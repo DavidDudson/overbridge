@@ -1,4 +1,4 @@
-description = "The overbridge window on sample data. Ctrl+K opens the command palette, and running Scenario: many swaps in a list of eighty workspaces."
+description = "The overbridge window on sample data. Ctrl+K opens the command palette, and running Scenario: many raises the count to eighty workspaces."
 width = 1280
 height = 720
 video = "gui-palette-4c70f8eb.mp4"

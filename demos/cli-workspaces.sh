@@ -1,7 +1,7 @@
 # A terminal demo: real commands against throwaway repos. `just demo-tui cli-workspaces`.
 kind=tui
 description="In a terminal, overbridge new creates a workspace holding two repositories, and overbridge status lists each workspace with its worktrees."
-poster_at=13
+poster_at_seconds=13
 
 play() {
   pause 1

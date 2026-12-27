@@ -95,7 +95,7 @@ gif() {
   echo "demo: $out"
 }
 
-# Seeds throwaway repos and workspaces for a terminal demo: nothing of the user's, no network, no agent.
+# Seeds throwaway repos for a terminal demo: nothing of the user's, no network, no agent.
 seed() {
   local r
   mkdir -p "$work/bin" "$work/src"
@@ -176,14 +176,14 @@ record() {
   icd=${OB_GUI_ICD:-$(ls /run/opengl-driver/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
   [ -e "$icd" ] || die "no lavapipe ICD; set OB_GUI_ICD to lvp_icd.<arch>.json"
   work=$(mktemp -d /tmp/obdm-XXXXXX) # short: unix socket paths hold 108 bytes
-  trap 'rm -rf "${work:-}"' EXIT
+  trap "rm -rf '$work'" EXIT
   env -i PATH="$PATH" LANG=C.UTF-8 LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" XDG_DATA_DIRS="${XDG_DATA_DIRS:-}" \
     ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"} VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd" \
     DEMO_ROOT="$root" bash "$root/.github/scripts/demo.sh" stage "$name" "$kind" "$work" "$ob" "$gui"
   [ -s "$work/raw.mp4" ] || die "nothing was recorded"
 
   ffmpeg -v error -y -i "$work/raw.mp4" -c copy -an -movflags +faststart "$work/video.mp4"
-  ffmpeg -v error -y -ss "${poster_at:-2}" -i "$work/video.mp4" -frames:v 1 "$work/poster.png"
+  ffmpeg -v error -y -ss "${poster_at_seconds:-2}" -i "$work/video.mp4" -frames:v 1 "$work/poster.png"
   within_limit "$work/video.mp4"
   within_limit "$work/poster.png"
   video=$name-$(digest "$work/video.mp4" | cut -c1-8).mp4
