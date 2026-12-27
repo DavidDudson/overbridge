@@ -50,6 +50,16 @@ pub(crate) struct Needed {
 }
 
 impl Needed {
+    /// What makes it new to the bell. A PR's link moves to its workspace once one claims it, so its name decides.
+    const fn arrival(&self) -> (Section, Result<&Spot, &str>) {
+        let name = match self.section {
+            Section::Agents => Ok(&self.target),
+            Section::Mergeable | Section::Reviews => Err(self.title.as_str()),
+        };
+
+        (self.section, name)
+    }
+
     /// The same thing to do, though what it says may have changed.
     fn same(&self, other: &Self) -> bool {
         (self.section, &self.target, &self.title) == (other.section, &other.target, &other.title)
@@ -79,9 +89,12 @@ pub(crate) struct Bell {
 impl Bell {
     /// Takes the list as it is now; true when an item arrived, which starts a flash.
     pub(crate) fn read(&mut self, items: &[Needed]) -> bool {
-        let arrived = items
-            .iter()
-            .any(|item| !self.seen.iter().any(|seen| seen.same(item)));
+        let arrived = items.iter().any(|item| {
+            !self
+                .seen
+                .iter()
+                .any(|seen| seen.arrival() == item.arrival())
+        });
         if self.seen != items {
             self.seen = items.to_vec();
         }
@@ -436,6 +449,29 @@ mod tests {
         looks.push(bell.look());
 
         assert_eq!(looks, [Flash, Lit, Flash, Lit, Lit]);
+    }
+
+    #[test]
+    fn a_review_that_gains_its_workspace_is_not_an_arrival() {
+        let asked = row(8);
+        let listed = needed(&Sources {
+            cards: &[],
+            question: None,
+            ready: Vec::new(),
+            gated: Vec::new(),
+            reviews: vec![&asked],
+        });
+        let opened: Vec<Needed> = listed
+            .iter()
+            .map(|item| Needed {
+                target: workspace("review-8"),
+                ..item.clone()
+            })
+            .collect();
+        let mut bell = Bell::default();
+        bell.read(&listed);
+
+        assert!(!bell.read(&opened));
     }
 
     #[test]
