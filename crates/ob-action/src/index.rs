@@ -145,7 +145,7 @@ fn runs(hunk: &str, side: Side) -> Vec<(u32, u32)> {
                     (next, Some((open.map_or(at, |(lo, _)| lo), next)), done)
                 } else if mark == Some(other) {
                     (at, open.or(Some((at, at))), done)
-                } else if mark == Some(' ') {
+                } else if matches!(mark, Some(' ') | None) {
                     done.extend(open);
                     (at.saturating_add(1), None, done)
                 } else {
@@ -278,6 +278,10 @@ mod tests {
     #[case::same_line(
         "@@ -13 +13 @@\n-d\n+D\n",
         Ok(Some("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -13 +13 @@\n-d\n+D\n"))
+    )]
+    #[case::after_a_blank_line_git_left_bare(
+        "@@ -12,2 +12,2 @@\n\n-d\n+D\n",
+        Ok(Some("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -12,2 +12,2 @@\n\n-d\n+D\n"))
     )]
     #[case::context_only("@@ -15 +15 @@\n-f\n+F\n", Ok(None))]
     #[case::reaching_past_it("@@ -13,3 +13,3 @@\n-d\n-e\n-f\n+D\n+E\n+F\n", Err(Inseparable))]
