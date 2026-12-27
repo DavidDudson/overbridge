@@ -186,11 +186,7 @@ mod tests {
         Status::Stalled,
         None
     )]
-    #[case::no_session(
-        "no tmux session to start its agent in",
-        Status::Pending,
-        Some(61_000)
-    )]
+    #[case::no_session("no tmux session to start its agent in", Status::Pending, Some(61_000))]
     #[case::not_found("1: not found in github", Status::Stalled, None)]
     #[case::claimed("claimed by workspace w2", Status::Stalled, None)]
     fn only_a_passing_failure_is_retried(

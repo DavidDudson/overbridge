@@ -75,9 +75,8 @@ fn socket_dir(var: &dyn Fn(&str) -> Option<OsString>, fallback: &Path) -> Option
     let dir = PathBuf::from(set("XDG_RUNTIME_DIR")?);
     let user = fs::metadata(&dir).ok()?.uid();
 
-    let listens = |root: &Path| {
-        UnixStream::connect(root.join(format!("tmux-{user}/default"))).is_ok()
-    };
+    let listens =
+        |root: &Path| UnixStream::connect(root.join(format!("tmux-{user}/default"))).is_ok();
 
     (!listens(fallback) && listens(&dir)).then_some(dir)
 }
