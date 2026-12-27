@@ -2665,8 +2665,8 @@ impl Shell {
             .map_while(|line| body.bounds_for_item(line))
             .take_while(|line| line.bottom() <= end)
             .count();
-        if shown > 0 {
-            self.review.shown(shown);
+        if body.bounds_for_item(0).is_some() {
+            self.review.shown(shown.max(1));
         }
     }
 
