@@ -81,7 +81,7 @@ use crate::layout::{
     Layout, diff_files, drawer_budget, drawer_height, layout, review_list, running_panel,
     top_beside_drawer,
 };
-use crate::layout::{Shows, Split};
+use crate::layout::{Right, RightPanel, Shows, Split};
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -370,6 +370,22 @@ impl Fold {
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
 
+/// What a drag of the right drawer's divider carries.
+struct RightDrag;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Drag {
+    Idle,
+    /// The divider moved and is not yet saved.
+    Held,
+}
+
+/// The right drawer and where the window's layout is kept.
+struct Drawers {
+    right: Right,
+    drag: Drag,
+}
+
 /// The panel under the context header. It folds on every workspace at once.
 struct ContextPanel {
     /// The ticket filter; its text follows the pane's.
@@ -459,6 +475,7 @@ pub(crate) struct Shell {
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
+    drawers: Drawers,
     more: MoreMenu,
     top_menu: Option<(String, Result<TopMenu, String>)>,
     cleanup_armed: Option<(String, Instant)>,
@@ -490,6 +507,28 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
+/// A stub window shows the same layout on every machine.
+fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
+    let saved = if stub {
+        Saved::default()
+    } else {
+        layout_file::load(root)
+    };
+    let drawers = Drawers {
+        right: saved.right,
+        drag: Drag::Idle,
+    };
+
+    (drawers, saved)
+}
+
+fn listening_link(settings: &Settings, cx: &Context<'_, Shell>) -> Option<(Link, Task<()>)> {
+    start_link(None, settings).map(|link| {
+        let listening = listen(link.events.clone(), cx);
+        (link, listening)
+    })
+}
+
 fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
@@ -503,6 +542,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
+        let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = launch
             .settings
@@ -515,10 +555,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let list = start_link(None, &launch.settings).map(|link| {
-            let listening = listen(link.events.clone(), cx);
-            (link, listening)
-        });
+        let list = listening_link(&launch.settings, cx);
         Self {
             needed: needed::Menu::default(),
             work_filter: Self::work_filter_field(window, cx),
@@ -564,7 +601,8 @@ impl Shell {
             composers: HashMap::new(),
             diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
-            diff_column: DiffColumn::new(layout_file::load(&root)),
+            diff_column: DiffColumn::new(saved),
+            drawers,
             root,
             daemon,
             tabs: Tabs::default(),
@@ -4883,17 +4921,33 @@ impl Shell {
         }
         let main = self.main_area(cx);
         let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
-        let width = if whole { sizes.wide } else { sizes.panel };
+        let default = if whole { sizes.wide } else { sizes.panel };
+        let area = f32::from(window.viewport_size().width) - sizes.sidebar;
+        let width = self.drawers.right.width(default, area, whole);
         let Some(panel) = self.side_panel(width, keyboard, cx) else {
             return main;
         };
 
+        let handle = self.right_handle(width, cx);
         Some(
             div()
+                .id("right-drawer")
                 .size_full()
                 .flex()
+                .relative()
+                .on_drag_move(
+                    cx.listener(|shell, moved: &DragMoveEvent<RightDrag>, _, cx| {
+                        let right = f32::from(moved.bounds.right());
+                        let pointer = f32::from(moved.event.position.x);
+                        let area = f32::from(moved.bounds.size.width);
+                        shell.drawers.right = shell.drawers.right.dragged(right - pointer, area);
+                        shell.drawers.drag = Drag::Held;
+                        cx.notify();
+                    }),
+                )
                 .child(div().flex_1().min_w_0().children(main))
                 .child(panel)
+                .child(handle)
                 .into_any_element(),
         )
     }
@@ -5173,9 +5227,36 @@ impl Shell {
             .child(self.sides_button(id, show, Shows::Both, cx))
             .into_any_element()
     }
-
-    /// Lies over the column's left border, so it takes no width.
     fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        self.column_divider(
+            "split-handle",
+            self.diff_column.px,
+            self.diff_column.dragging,
+        )
+        .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
+        .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
+            if click.click_count() == 2 {
+                shell.diff_column.split = Split::default();
+                shell.save_layout(cx);
+                cx.notify();
+            }
+        }))
+    }
+
+    fn right_handle(&self, width: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        self.column_divider("right-handle", width, self.drawers.drag == Drag::Held)
+            .on_drag(RightDrag, |_, _, _, cx| cx.new(|_| Empty))
+            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
+                if click.click_count() == 2 {
+                    shell.drawers.right = shell.drawers.right.reset();
+                    shell.save_layout(cx);
+                    cx.notify();
+                }
+            }))
+    }
+
+    /// Lies over the left border of the column `width` from the right, so it takes no width.
+    fn column_divider(&self, id: &'static str, width: f32, dragging: bool) -> Stateful<Div> {
         let half = f32::from(size::SPLIT_HANDLE) / 2.0;
         let line = div()
             .absolute()
@@ -5185,24 +5266,16 @@ impl Shell {
             .bg(rgb(self.theme.color(Token::Focus).hex()));
 
         div()
-            .id("split-handle")
-            .debug_selector(|| "split-handle".to_owned())
+            .id(id)
+            .debug_selector(move || id.to_owned())
             .absolute()
             .top_0()
             .bottom_0()
-            .right(px(self.diff_column.px - half))
+            .right(px(width - half))
             .w(px(f32::from(size::SPLIT_HANDLE)))
             .cursor_col_resize()
             .occlude()
-            .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
-                if click.click_count() == 2 {
-                    shell.diff_column.split = Split::default();
-                    shell.save_layout(cx);
-                    cx.notify();
-                }
-            }))
-            .children(self.diff_column.dragging.then_some(line))
+            .children(dragging.then_some(line))
     }
 
     fn fit_split(
@@ -5234,6 +5307,10 @@ impl Shell {
         if !cx.has_active_drag() {
             self.diff_column.dragging = false;
         }
+        if self.drawers.drag == Drag::Held && !cx.has_active_drag() {
+            self.drawers.drag = Drag::Idle;
+            self.save_layout(cx);
+        }
         if self.diff_column.unsaved() {
             self.save_layout(cx);
         }
@@ -5247,6 +5324,7 @@ impl Shell {
         let saved = Saved {
             split: self.diff_column.split,
             sides: self.diff_column.sides,
+            right: self.drawers.right,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5256,6 +5334,32 @@ impl Shell {
             }
             layout_file::save(&root, saved);
         }));
+    }
+
+    /// Shows again what the right drawer held when the window last closed.
+    fn reopen_right_drawer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay != Overlay::None {
+            return;
+        }
+        match self.drawers.right.shows {
+            Some(RightPanel::Requests) => self.toggle_tab(Tab::Requests, window, cx),
+            Some(RightPanel::Proposals) => self.toggle_proposals(window, cx),
+            None => {}
+        }
+    }
+
+    /// A screen that covers the drawer leaves what it holds.
+    fn track_right_drawer(&mut self, cx: &Context<'_, Self>) {
+        let shows = match self.overlay {
+            Overlay::Requests => Some(RightPanel::Requests),
+            Overlay::Proposals => Some(RightPanel::Proposals),
+            Overlay::None => None,
+            Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
+        };
+        if shows != self.drawers.right.shows {
+            self.drawers.right = self.drawers.right.showing(shows);
+            self.save_layout(cx);
+        }
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {
@@ -7157,6 +7261,7 @@ impl Shell {
                 cx.notify();
             })
             .detach();
+            self.reopen_right_drawer(window, cx);
             if let Some(seconds) = options.idle_seconds {
                 self.bench = Some(Self::bench_timeline(
                     Duration::from_secs(seconds),
@@ -7187,6 +7292,7 @@ impl Shell {
         let sizes = self.fit_top(sizes);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let above = self.above_pane(sizes, f32::from(viewport.height), cap);
+        self.track_right_drawer(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
@@ -9788,6 +9894,78 @@ mod tests {
         for (overlay, open, expect) in cases {
             assert_eq!(is_typing(overlay, open), expect, "{open:?}");
         }
+    }
+
+    #[gpui::test]
+    fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
+        cx: &mut TestAppContext,
+    ) {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, _| {
+            shell.root = root.path().to_path_buf();
+            shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+            shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            shell
+                .controller
+                .apply_sidebar(include_str!(
+                    "../../../proto/fixtures/gui/gui-sidebar.full.json"
+                ))
+                .expect("reads the fixture");
+            shell.controller.open_workspace("ws1");
+        });
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let right_edge = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            let handle = cx.debug_bounds("right-handle").expect("a handle").center();
+            (1600.0 - f32::from(handle.x)).round()
+        };
+
+        let before = right_edge(cx);
+        let from = cx.debug_bounds("right-handle").expect("a handle").center();
+        let to = gpui::point(px(1000.0), from.y);
+        let held = Some(MouseButton::Left);
+        cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+        let dragged = right_edge(cx);
+        let saved = layout_file::load(root.path());
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let shut = layout_file::load(root.path()).right.shows;
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.drawers.right = saved.right;
+                shell.reopen_right_drawer(window, cx);
+                cx.notify();
+            });
+        });
+        let reopened = right_edge(cx);
+        let handle = cx.debug_bounds("right-handle").expect("a handle").center();
+        for click_count in [2, 2] {
+            cx.simulate_event(gpui::MouseDownEvent {
+                position: handle,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+            cx.simulate_event(MouseUpEvent {
+                position: handle,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+        }
+        let reset = right_edge(cx);
+
+        assert_eq!(
+            (before, dragged, saved.right.shows, shut, reopened, reset),
+            (432.0, 600.0, Some(RightPanel::Requests), None, 600.0, 432.0)
+        );
     }
 
     #[gpui::test]

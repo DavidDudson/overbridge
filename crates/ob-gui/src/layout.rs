@@ -94,6 +94,59 @@ impl Split {
     }
 }
 
+/// What the right drawer shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RightPanel {
+    Requests,
+    Proposals,
+}
+
+/// The right drawer. No `size` is the default width.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Right {
+    size: Option<f32>,
+    pub(crate) shows: Option<RightPanel>,
+}
+
+impl Right {
+    /// The drawer after its divider is dragged to `width` in an `area` it shares with the pane.
+    pub(crate) fn dragged(self, width: f32, area: f32) -> Self {
+        Self {
+            size: right_within(width, area).or(self.size),
+            ..self
+        }
+    }
+
+    pub(crate) const fn showing(self, shows: Option<RightPanel>) -> Self {
+        Self { shows, ..self }
+    }
+
+    pub(crate) const fn reset(self) -> Self {
+        Self { size: None, ..self }
+    }
+
+    /// A whole file is never drawn narrower than its own default.
+    pub(crate) fn width(self, default: f32, area: f32, whole: bool) -> f32 {
+        self.size
+            .and_then(|size| right_within(size, area))
+            .map_or(
+                default,
+                |width| {
+                    if whole { width.max(default) } else { width }
+                },
+            )
+    }
+}
+
+fn right_within(width: f32, area: f32) -> Option<f32> {
+    let least = f32::from(size::RIGHT_DRAWER_MIN);
+    let most = area - f32::from(size::SPLIT_AGENT_MIN);
+
+    (most >= least).then(|| width.clamp(least, most))
+}
+
 fn within(diff: f32, main: f32) -> Option<f32> {
     let least = f32::from(size::SPLIT_DIFF_MIN);
     let most = main - f32::from(size::SPLIT_AGENT_MIN);
@@ -331,6 +384,25 @@ mod tests {
         let widths = [1200.0, 800.0, 600.0].map(|main| split.diff_width(main));
 
         assert_eq!(widths, [Some(600.0), Some(400.0), None]);
+    }
+
+    #[test]
+    fn a_dragged_drawer_keeps_its_minimum_and_the_panes() {
+        let cases = [
+            (500.0, 1000.0, false, 500.0),
+            (100.0, 1000.0, false, 320.0),
+            (900.0, 1000.0, false, 640.0),
+            (500.0, 679.0, false, 432.0),
+            (400.0, 1000.0, true, 432.0),
+        ];
+        for (dragged, area, whole, want) in cases {
+            let width = Right::default()
+                .dragged(dragged, area)
+                .width(432.0, area, whole);
+            assert_eq!((dragged, area, width), (dragged, area, want));
+        }
+        let reset = Right::default().dragged(500.0, 1000.0).reset();
+        assert!((reset.width(432.0, 1000.0, false) - 432.0).abs() < f32::EPSILON);
     }
 
     #[test]

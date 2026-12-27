@@ -124,6 +124,7 @@ values! {
     /// The least width of each side of the main split.
     SPLIT_AGENT_MIN = 360,
     SPLIT_DIFF_MIN = 320,
+    RIGHT_DRAWER_MIN = 320,
     /// The width of the area that drags the split's divider.
     SPLIT_HANDLE = 6,
         SPLIT_RAIL = 32,

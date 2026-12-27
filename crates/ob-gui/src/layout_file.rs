@@ -4,16 +4,18 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::layout::Split;
+use crate::layout::{Right, Split};
 use crate::sides::Sides;
 
-/// What the window keeps. A file with no sides shows Claude and the diff.
+/// What the window keeps. An older file lacks keys, which take defaults.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Saved {
     #[serde(flatten)]
     pub(crate) split: Split,
     #[serde(flatten)]
     pub(crate) sides: Sides,
+    #[serde(default, rename = "right-drawer")]
+    pub(crate) right: Right,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -41,6 +43,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::layout::RightPanel;
     use crate::sides::{Content, Side};
 
     #[test]
@@ -50,6 +53,9 @@ mod tests {
         let layout = Saved {
             split: Split::dragged(500.0, 1000.0),
             sides: Sides::default().picked(Side::Left, Content::Shell),
+            right: Right::default()
+                .dragged(400.0, 1000.0)
+                .showing(Some(RightPanel::Proposals)),
         };
 
         let missing = load(root.path());
@@ -75,6 +81,7 @@ mod tests {
             Saved {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
+                right: Right::default(),
             }
         );
     }
