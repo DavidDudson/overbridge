@@ -1,7 +1,7 @@
 //! The drawing of a local check: the icon of its kind over the line of its scope, tinted by its result.
 
 use gpui::{
-    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb, svg,
 };
 use ob_gui_api::{Theme, Token, metrics::size};
@@ -67,10 +67,8 @@ pub(crate) fn drawings() -> impl Iterator<Item = Drawing> {
         .chain(SCOPES.into_iter().filter_map(line))
 }
 
-/// The icon of `command` in the `token` of its result. Words on hover say what it shows.
-pub(crate) fn check_icon(command: &str, token: Token, theme: &Theme) -> AnyElement {
-    let icon = CheckIcon::of(command);
-    let words = SharedString::from(icon.words());
+/// The two layers of `icon` in `token`, with nothing on hover.
+pub(crate) fn drawn(icon: CheckIcon, token: Token, theme: &Theme) -> Div {
     let colour = rgb(theme.color(token).hex());
     let edge = px(f32::from(size::CHECK_ICON));
     let layer = move |(path, _): Drawing| {
@@ -82,15 +80,24 @@ pub(crate) fn check_icon(command: &str, token: Token, theme: &Theme) -> AnyEleme
             .size(edge)
             .text_color(colour)
     };
-    let theme = theme.clone();
 
     div()
-        .id("check-icon")
         .relative()
         .flex_none()
         .size(edge)
         .child(layer(kind(icon.kind)))
         .children(line(icon.scope).map(layer))
+}
+
+/// The icon of `command` in the `token` of its result. Words on hover say what it shows.
+pub(crate) fn check_icon(command: &str, token: Token, theme: &Theme) -> AnyElement {
+    let icon = CheckIcon::of(command);
+    let words = SharedString::from(icon.words());
+    let drawing = drawn(icon, token, theme);
+    let theme = theme.clone();
+
+    drawing
+        .id("check-icon")
         .tooltip(move |window, cx| tooltip::hovered(words.clone(), theme.clone(), window, cx))
         .into_any_element()
 }
