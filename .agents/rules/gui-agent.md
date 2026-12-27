@@ -9,6 +9,7 @@ paths:
   - "crates/ob-gui/src/thread/**"
   - "crates/ob-gui/src/shell.rs"
   - "crates/ob-gui/src/controller.rs"
+  - "crates/ob-gui/src/more_host.rs"
 ---
 
 - Head the Orchestrator pane with no title: only the context and the model and effort picker, from `/view/agent/@root` (`Facts` in `orchestrator.rs`). A pick restarts the orchestrator only after the dialog that says what it costs, and report the view's `settings.error`.
