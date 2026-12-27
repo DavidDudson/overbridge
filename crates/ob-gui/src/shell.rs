@@ -9107,6 +9107,62 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_failed_read_after_a_toggle_or_an_editor_leaves_the_error_on_the_diff(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    visit_rounds: 0,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        let failed = |cx: &mut VisualTestContext, from: Opening| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+                    shell.diff_error = None;
+                    match from {
+                        Opening::Editor => shell.reopen_diff("work", window, cx),
+                        Opening::Toggle | Opening::Cover => {
+                            shell.start_open("work".to_owned(), from, cx);
+                        }
+                    }
+                });
+            });
+            cx.run_until_parked();
+            shell.update(cx, |shell, _| {
+                shell.diff_error.take().map(|(_, message)| message)
+            })
+        };
+
+        let said = [Opening::Toggle, Opening::Editor].map(|from| failed(cx, from));
+
+        let expected = Some("No server: cannot load the diff".to_owned());
+        assert_eq!(said, [expected.clone(), expected]);
+    }
+
+    #[gpui::test]
     fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
         let dir = std::env::temp_dir().join(format!("obg-full-{}", std::process::id()));
         let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
