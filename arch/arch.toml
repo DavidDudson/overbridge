@@ -27,6 +27,7 @@ ob-argv = 1
 ob-automation = 2
 ob-armada = 3
 ob-cli = 3
+ob-daemon-proto = 2
 ob-channel = 1
 ob-comments = 2
 ob-config = 2

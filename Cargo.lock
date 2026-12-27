@@ -5349,6 +5349,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-daemon-proto"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-proto",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "sha1",
+]
+
+[[package]]
 name = "ob-decor"
 version = "0.1.0-dev"
 dependencies = [
@@ -6706,6 +6717,7 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
+ "ob-daemon-proto",
  "ob-diff",
  "ob-findings",
  "ob-finish",
@@ -6767,6 +6779,7 @@ name = "obd-client"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
+ "ob-daemon-proto",
  "ob-fs",
  "ob-spawn",
  "obd",
