@@ -259,7 +259,7 @@ const DIFF: &[Row] = &[
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
-    row(&["m"], "Unified or split"),
+    row(&["m"], "Unified, split or word diff"),
     row(&["enter"], "Open or close a hidden file"),
     row(&["a"], "Diff: focused or everything"),
     row(&["c"], "Relaxed context"),

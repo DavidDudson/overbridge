@@ -94,7 +94,7 @@ fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
 /// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
 const fn grounds(tone: Tone) -> (Token, Token) {
     match tone {
-        Tone::Context | Tone::Removed => (Token::Deck, Token::Deck),
+        Tone::Context | Tone::Removed | Tone::Changed => (Token::Deck, Token::Deck),
         Tone::Added => (Token::DiffAdded, Token::DiffChanged),
     }
 }
@@ -103,6 +103,7 @@ const fn grounds(tone: Tone) -> (Token, Token) {
 const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
+        Tone::Changed => None,
         Tone::Added => Some(Token::InkBright),
         Tone::Removed => Some(Token::InkMuted),
     }
@@ -110,7 +111,7 @@ const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
 
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
-        Tone::Added => Token::InkBright,
+        Tone::Added | Tone::Changed => Token::InkBright,
         Tone::Context | Tone::Removed => Token::InkMuted,
     }
 }
@@ -119,7 +120,7 @@ const fn gutter_token(tone: Tone) -> Token {
 const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
     match tone {
         Tone::Added if !marked => Some(Token::DiffAdded),
-        Tone::Added | Tone::Context | Tone::Removed => None,
+        Tone::Added | Tone::Context | Tone::Removed | Tone::Changed => None,
     }
 }
 
@@ -135,6 +136,7 @@ const fn sign(tone: Tone) -> &'static str {
         Tone::Context => "\u{a0}\u{a0}",
         Tone::Added => "+\u{a0}",
         Tone::Removed => "\u{2212}\u{a0}",
+        Tone::Changed => "~\u{a0}",
     }
 }
 
@@ -1071,6 +1073,11 @@ impl DiffPane {
 
     fn piece(&self, tone: Tone, segment: &Segment) -> Div {
         let piece = div().child(display(&segment.text));
+        let piece = match segment.tone {
+            Some(Tone::Removed) => piece.line_through(),
+            _ => piece,
+        };
+        let tone = segment.tone.unwrap_or(tone);
         let piece = match text_token(tone, segment.token) {
             Some(token) => piece.text_color(self.colour(token)),
             None => piece,
@@ -1476,7 +1483,8 @@ impl DiffPane {
         };
         let layout = match self.state.mode() {
             Mode::Split => "unified view",
-            Mode::Inline => "split view",
+            Mode::Inline => "word diff",
+            Mode::Words => "split view",
         };
         let follow = if self.follow {
             "stop following"
