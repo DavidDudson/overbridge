@@ -458,6 +458,17 @@ mod tests {
     }
 
     #[test]
+    fn a_grouped_history_call_is_not_scoped() {
+        let (_dir, env) = root_with("");
+        let exec = native("history").with_env(env).with_next_major(true);
+
+        assert_eq!(
+            exec.run(&words("history --by hooks")).stdout,
+            golden("hooks.txt")
+        );
+    }
+
+    #[test]
     fn a_history_call_outside_a_workspace_names_the_flags_to_pass() {
         let (_dir, env) = root_with("");
         let env = env.map(|env| Env { name: None, ..env });
