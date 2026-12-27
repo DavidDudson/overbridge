@@ -439,6 +439,25 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
 }
 
 #[gpui::test]
+fn a_restored_follow_choice_starts_the_reload_loop(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-follow-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.diff_header.prefs.follow = true;
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+
+    let looping = shell.update(cx, |shell, _| shell.follows.contains_key("work"));
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert!(looping);
+}
+
+#[gpui::test]
 fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);

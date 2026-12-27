@@ -191,6 +191,12 @@ pub(super) fn panel_area(
     let on_pick = panel_pick(cx);
     let narrow = panel_in_column(shell, ws);
     let picked = shell.picked_layout();
+    let shared = shell.diff_header.prefs;
+    let chosen = shell.over.peek.pane.as_mut()?.sync_prefs(shared);
+    if let Some(chosen) = chosen {
+        shell.diff_header.prefs = chosen;
+        shell.save_layout(cx);
+    }
     let pane = shell.over.peek.pane.as_mut()?;
     pane.fit_mode(narrow, picked);
     let mode = pane.state().mode();

@@ -402,7 +402,7 @@ fn review_diff_area(
     )
 }
 
-/// The review diff's header, over a diff that holds no scope, turns or edits.
+/// The review diff's header: its pane is read only, and its scope button switches the review span.
 fn review_header(
     this: &mut Shell,
     window: &Window,
@@ -466,6 +466,7 @@ fn review_header(
             menu: diff_header::menu_entries(pane, on_pick),
             end,
             hint: None,
+            keep_hint: false,
         }
     });
     header.map_or_else(div, |header| {

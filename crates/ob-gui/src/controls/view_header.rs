@@ -57,6 +57,8 @@ pub(crate) struct ViewHeader {
     pub(crate) menu: Vec<Entry>,
     /// Takes the room left, cut short when there is too little.
     pub(crate) hint: Option<String>,
+    /// The hint answers what was just pressed, so controls give it room.
+    pub(crate) keep_hint: bool,
     /// Always drawn, ahead of the menu button, with its width.
     pub(crate) end: Vec<(f32, AnyElement)>,
 }
@@ -71,7 +73,13 @@ impl ViewHeader {
     ) -> Div {
         let gap = f32::from(space::S8);
         let ends: f32 = self.end.iter().map(|(width, _)| width + gap).sum();
-        let room = gap.mul_add(-2.0, width) - f32::from(size::CONTROL_BAR) - ends;
+        let kept: f32 = self
+            .hint
+            .iter()
+            .filter(|_| self.keep_hint)
+            .map(|hint| label_width(hint) + gap)
+            .sum();
+        let room = gap.mul_add(-2.0, width) - f32::from(size::CONTROL_BAR) - ends - kept;
         let widths: Vec<f32> = self.controls.iter().map(|control| control.width).collect();
         let shown = fit(room, &widths);
         let mut controls = self.controls;

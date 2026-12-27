@@ -4314,11 +4314,7 @@ impl Shell {
     }
 
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let width = if self.placement(workspace) == Placement::Column {
-            self.diff_column.px
-        } else {
-            self.diff_header.pane_width
-        };
+        let width = self.diff_width(workspace);
         let (header, body) = self.diff_parts(workspace, true, (width, Vec::new()), cx)?;
         Some(
             div()
@@ -4329,6 +4325,18 @@ impl Shell {
                 .child(div().flex_1().min_h(px(0.0)).child(body))
                 .into_any_element(),
         )
+    }
+
+    /// The width of the side that draws the diff.
+    fn diff_width(&self, workspace: &str) -> f32 {
+        let whole = self.diff_header.pane_width;
+        let beside = self.placement(workspace) == Placement::Column
+            && split_view::drawn_sides(self, workspace).len() > 1;
+        match self.diff_column.sides.side_of(Content::Diff) {
+            Some(Side::Left) if beside => whole - self.diff_column.px,
+            _ if beside => self.diff_column.px,
+            _ => whole,
+        }
     }
 
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -4389,13 +4397,19 @@ impl Shell {
     /// Shares a choice made in this pane, or gives it the shared ones.
     fn sync_diff_prefs(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let shared = self.diff_header.prefs;
-        let chosen = self
-            .diffs
-            .get(workspace)
-            .and_then(|pane| pane.sync_prefs(shared));
+        let Some(pane) = self.diffs.get(workspace) else {
+            return;
+        };
+        let followed = pane.following();
+        let chosen = pane.sync_prefs(shared);
+        // A restored or shared follow choice has no key press to start the reload loop.
+        let follow_changed = pane.following() != followed;
         if let Some(chosen) = chosen {
             self.diff_header.prefs = chosen;
             self.save_layout(cx);
+        }
+        if follow_changed {
+            self.set_follow(workspace, cx);
         }
     }
 
@@ -4415,6 +4429,7 @@ impl Shell {
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
+        let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
         let (hidden_files, hidden_lines) = pane.hidden();
@@ -4436,6 +4451,7 @@ impl Shell {
             controls,
             menu,
             hint,
+            keep_hint,
             end,
         }
         .draw(&self.theme, width, |entries| {

@@ -265,6 +265,7 @@ fn view_headers(theme: &Theme) -> Vec<AnyElement> {
                 entries: vec![Entry::Item(Item::new("Branch").checked(true))],
             }],
             hint: Some("2 files hidden".to_owned()),
+            keep_hint: false,
             ..ViewHeader::default()
         }
         .draw(theme, width, |_| {
