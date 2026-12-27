@@ -38,7 +38,13 @@ fn failed_on<'a>(
     stamp: &Pass,
     dir: &str,
 ) -> Option<&'a Failure> {
-    pass::failed_on(store, entry(repo, command, dir), stamp, &Cache::default())
+    pass::failed_on(
+        store,
+        entry(repo, command, dir),
+        stamp,
+        &Cache::default(),
+        &[],
+    )
 }
 
 fn network_failure(tail: &str) -> bool {
@@ -794,43 +800,6 @@ fn replay_line_is_the_ts_text() {
     }
 }
 
-#[test]
-fn check_kind_matches_ts() {
-    let cases: &[(&str, &str)] = &[
-        ("tsc --noEmit", "typecheck"),
-        ("nx run web:typecheck", "typecheck"),
-        ("oxlint src", "lint"),
-        ("vitest run src/a.test.ts", "test"),
-        ("bun test x", "test"),
-        ("pnpm build", "build"),
-        ("bun install", "other"),
-        ("cargo check -p x", "typecheck"),
-        ("cargo clippy", "lint"),
-        ("cargo fmt --check", "lint"),
-        ("TSC", "typecheck"),
-        ("just lint-all", "lint"),
-        ("contest", "other"),
-        ("cargo test", "test"),
-        ("latest", "other"),
-        ("make bundle", "build"),
-        ("rg build src", "other"),
-        ("grep -q x f && pnpm build", "build"),
-        ("spec_helper", "other"),
-        ("specs", "other"),
-        ("test-utils", "test"),
-        ("retest", "other"),
-        ("prettier --check .", "lint"),
-        ("pytest -q", "test"),
-        ("mypy .", "typecheck"),
-        ("İtest", "test"),
-        ("go vet ./..", "other"),
-    ];
-
-    for (command, kind) in cases {
-        assert_eq!(check_kind(command), *kind, "{command}");
-    }
-}
-
 #[rstest]
 #[case(1, "vitest run a.ts", "test")]
 #[case(1, "tsc", "typecheck")]
@@ -845,7 +814,7 @@ fn failure_kind_prefers_what_stopped_the_run(
     #[case] command: &str,
     #[case] kind: &str,
 ) {
-    assert_eq!(failure_kind(code, command), kind);
+    assert_eq!(failure_kind(code, command, &[]), kind);
 }
 
 #[test]

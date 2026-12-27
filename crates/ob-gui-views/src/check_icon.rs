@@ -12,6 +12,8 @@ pub enum CheckKind {
     GraphBuild,
     PreCommit,
     Assertions,
+    /// Too broad to run.
+    Refused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,35 +29,6 @@ pub struct CheckIcon {
     pub kind: CheckKind,
     pub scope: CheckScope,
 }
-
-/// A word of the command and the kind it names. A new tool is a row here.
-const WORDS: &[(&str, CheckKind)] = &[
-    ("fmt", CheckKind::Format),
-    ("format", CheckKind::Format),
-    ("rustfmt", CheckKind::Format),
-    ("prettier", CheckKind::Format),
-    ("oxfmt", CheckKind::Format),
-    ("tsc", CheckKind::Typecheck),
-    ("typecheck", CheckKind::Typecheck),
-    ("mypy", CheckKind::Typecheck),
-    ("pyright", CheckKind::Typecheck),
-    ("lint", CheckKind::Lint),
-    ("clippy", CheckKind::Lint),
-    ("eslint", CheckKind::Lint),
-    ("oxlint", CheckKind::Lint),
-    ("knip", CheckKind::Lint),
-    ("ruff", CheckKind::Lint),
-    ("biome", CheckKind::Lint),
-    ("test", CheckKind::Test),
-    ("tests", CheckKind::Test),
-    ("vitest", CheckKind::Test),
-    ("jest", CheckKind::Test),
-    ("pytest", CheckKind::Test),
-    ("nextest", CheckKind::Test),
-    ("build", CheckKind::Build),
-    ("compile", CheckKind::Build),
-    ("bundle", CheckKind::Build),
-];
 
 /// The modes of the `check` command, which take no command of their own.
 const MODES: &[(&str, CheckKind)] = &[
@@ -107,37 +80,18 @@ fn words(command: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The words that can name the kind: not a flag, not the package a flag names, not a path.
-fn verbs<'a>(words: &[&'a str]) -> impl Iterator<Item = &'a str> {
-    words
-        .iter()
-        .scan(false, |named, &word| {
-            let skip = std::mem::replace(named, NAMES_ONE.contains(&word));
-            let verb = !skip && !word.starts_with('-') && !word.contains(['/', '.']);
+/// The icon's kind for a classified check; `None` draws as whatever mode runs it, else as other.
+const fn drawn_as(kind: ob_shellview::CheckKind) -> Option<CheckKind> {
+    use ob_shellview::CheckKind as Kind;
 
-            Some(verb.then_some(word))
-        })
-        .flatten()
-}
-
-fn named(word: &str) -> Option<CheckKind> {
-    WORDS
-        .iter()
-        .find(|(known, _)| *known == word)
-        .map(|(_, kind)| *kind)
-}
-
-fn kind_of(words: &[&str]) -> Option<CheckKind> {
-    // Where the first naming word would mislead.
-    match words {
-        ["cargo", "check", ..] => return Some(CheckKind::Typecheck),
-        ["cargo", "xtask", ..] => return Some(CheckKind::Other),
-        ["biome", "format", ..] => return Some(CheckKind::Format),
-        _ => {}
+    match kind {
+        Kind::Test | Kind::Visual => Some(CheckKind::Test),
+        Kind::Lint | Kind::Deps => Some(CheckKind::Lint),
+        Kind::Typecheck => Some(CheckKind::Typecheck),
+        Kind::Format => Some(CheckKind::Format),
+        Kind::Build => Some(CheckKind::Build),
+        Kind::Budget | Kind::Docs | Kind::Codegen | Kind::Git | Kind::Other => None,
     }
-
-    verbs(words)
-        .find_map(|word| named(word).or_else(|| word.split([':', '-', '_', ',']).find_map(named)))
 }
 
 /// What each flag that names a package or project was given.
@@ -211,6 +165,12 @@ fn scope_of(words: &[&str]) -> CheckScope {
 }
 
 impl CheckIcon {
+    /// Nothing was checked, so it has no scope.
+    pub const REFUSED: Self = Self {
+        kind: CheckKind::Refused,
+        scope: CheckScope::Unknown,
+    };
+
     #[must_use]
     pub fn of(command: &str) -> Self {
         let words = words(command);
@@ -223,7 +183,9 @@ impl CheckIcon {
         };
 
         Self {
-            kind: kind_of(&words).or_else(mode).unwrap_or(CheckKind::Other),
+            kind: drawn_as(ob_shellview::check_kind(command, &[]))
+                .or_else(mode)
+                .unwrap_or(CheckKind::Other),
             scope: scope_of(&words),
         }
     }
@@ -235,7 +197,14 @@ impl CheckIcon {
 
         Self {
             scope: CheckScope::Unknown,
-            ..Self::of(&spaced)
+            kind: ob_shellview::kind_of_name(&spaced)
+                .or_else(|| {
+                    spaced
+                        .contains("cargo check")
+                        .then_some(ob_shellview::CheckKind::Typecheck)
+                })
+                .and_then(drawn_as)
+                .unwrap_or(CheckKind::Other),
         }
     }
 
@@ -243,6 +212,7 @@ impl CheckIcon {
     #[must_use]
     pub fn words(self) -> String {
         let kind = match self.kind {
+            CheckKind::Refused => return "Refused: too broad to run".to_owned(),
             CheckKind::Test => "Test",
             CheckKind::Lint => "Lint",
             CheckKind::Typecheck => "Typecheck",
@@ -287,6 +257,11 @@ mod tests {
             let scope = CheckScope::Unknown;
             assert_eq!(CheckIcon::of_job(name), CheckIcon { kind, scope }, "{name}");
         }
+    }
+
+    #[test]
+    fn a_refused_run_says_only_why_nothing_was_checked() {
+        assert_eq!(CheckIcon::REFUSED.words(), "Refused: too broad to run");
     }
 
     #[test]

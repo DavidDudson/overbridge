@@ -24,6 +24,7 @@ ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
 ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
+ob-automation = { path = "../ob-automation" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-state = { path = "../ob-state" }
@@ -31,6 +32,7 @@ ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
+ob-time = { path = "../ob-time" }
 ob-gui-diff = { path = "../ob-gui-diff" }
 ob-inbox = { path = "../ob-inbox" }
 ob-localreview = { path = "../ob-localreview" }

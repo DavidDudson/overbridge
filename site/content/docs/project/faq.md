@@ -9,7 +9,7 @@ The workspace loaded no plugins because `overbridge` found no package beside its
 
 ## The GUI window is blank
 
-Check that `[gui] enabled = true` is set in `repos.toml` and that `OVERBRIDGE_GUI_BIN` or `ob-gui` on PATH is the build you expect. On NixOS the Nix package finds the host GPU driver under `/run/opengl-driver/lib`; a binary built elsewhere will not. If it is still blank, run `ob-gui` from a terminal and read what it prints.
+Check that the `ob-gui` in use (`OVERBRIDGE_GUI_BIN`, else beside `overbridge`, else on PATH) is the build you expect. On NixOS the Nix package finds the host GPU driver under `/run/opengl-driver/lib`; a binary built elsewhere will not. If it is still blank, run `ob-gui` from a terminal and read what it prints.
 
 ## `overbridge start` or `checkout` refuses
 

@@ -72,7 +72,11 @@ values! {
     /// Pixels.
     size:
     ICON = 16,
+    /// A local check's icon, at the size to use; the others fit a heading, a dense row and the smallest one.
     CHECK_ICON = 18,
+    CHECK_ICON_LARGE = 24,
+    CHECK_ICON_SMALL = 16,
+    CHECK_ICON_SMALLEST = 14,
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,

@@ -412,6 +412,13 @@
     "StateStep": {
       "description": "One step of the work.",
       "properties": {
+        "checks": {
+          "description": "The local checks recorded for the checks step, the failing ones first.",
+          "items": {
+            "$ref": "#/$defs/StepCheck"
+          },
+          "type": "array"
+        },
         "key": {
           "type": "string"
         },
@@ -475,6 +482,22 @@
         "done",
         "total",
         "list"
+      ],
+      "type": "object"
+    },
+    "StepCheck": {
+      "description": "A local check command and its last outcome.",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "command",
+        "passed"
       ],
       "type": "object"
     },

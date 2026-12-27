@@ -11,6 +11,7 @@ mod pm;
 mod start_names;
 #[cfg(test)]
 mod tests;
+mod tracker;
 #[cfg(test)]
 mod write_tests;
 
@@ -23,6 +24,7 @@ use serde_json::Value;
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
 use pm::{Edit, NewItem};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
+pub use tracker::{Written as TrackerWrite, sync_tracker};
 
 use crate::{Exit, Io, Server};
 

@@ -24,7 +24,7 @@
           craneLib = (crane.mkLib pkgs).overrideToolchain (p: p.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml);
           src = pkgs.lib.cleanSourceWith {
             src = ./.;
-            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/(rust-style|manual)\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/([^/]+\\.md|.*\\.html)$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null || builtins.match ".*/(\\.github/workflows(/pages\\.yml)?|site(/scripts(/gen-reference\\.sh)?)?)$" path != null;
+            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/changelog(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/(rust-style|manual)\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/([^/]+\\.md|.*\\.html)$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null || builtins.match ".*/(\\.github/workflows(/pages\\.yml)?|site(/scripts(/(gen-reference|changelog-pages)\\.sh)?)?)$" path != null;
             name = "source";
           };
           common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
@@ -145,6 +145,8 @@
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });
 
+      homeManagerModules.default = import ./nix/home-manager.nix self;
+
       # `nix run .#gui-dev [scenario]`: the packaged window against the stub daemon, so it touches no server, repo or agent.
       apps = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (s: {
         gui-dev = {
@@ -183,7 +185,7 @@
           docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.cargo-nextest pkgs.taplo pkgs.cargo-watch ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr ]);
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr pkgs.wtype ]);
             # The GUI crate's native libraries are found at build time through pkg-config and loaded at run time from the library path.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (pkgs.lib.makeLibraryPath guiNative);
             # The CPU Vulkan driver `just gui-shot` renders with, so a screenshot does not depend on the GPU.

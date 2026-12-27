@@ -30,7 +30,7 @@ use crate::reclaim_pass::{
     Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
     ReclaimReport, Sig, pressure_pass, reclaim_pass,
 };
-use crate::usage_pass::{COMPARABLE_MS, sample, server_pid};
+use crate::usage_pass::{Against, COMPARABLE_MS, sample, server_pid};
 use crate::usage_record::{append, read_machine};
 
 /// The real process effects.
@@ -385,7 +385,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     let ticket = taken.unwrap_or_else(|| {
         own.insert(Taken {
             measured: measured(previous, now),
-            snapshot: sample(root, meta, procs, now, previous),
+            snapshot: sample(root, meta, procs, now, Against::cpu(previous)),
         })
     });
     let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);

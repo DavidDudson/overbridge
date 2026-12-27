@@ -14,11 +14,12 @@ use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_automation::Note;
-use ob_gh::{PrContext, parse_utc};
+use ob_gh::PrContext;
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
+use ob_time::parse_utc;
 use ob_watch::{
     Cause, CauseKind, DigestSource, DraftHold, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer,
     Trigger, TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of,
@@ -236,6 +237,7 @@ pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
 
 const fn cause_word(kind: CauseKind) -> &'static str {
     match kind {
+        CauseKind::Retarget => "merged parent",
         CauseKind::Conflict => "merge conflict",
         CauseKind::Ci => "failed CI",
         CauseKind::Review => "review comments",
@@ -907,6 +909,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
                             conflict: None,
                             threads: None,
                             ci_rearmed: None,
+                            retarget: None,
                             extra: Extra::new(),
                         }
                     }),

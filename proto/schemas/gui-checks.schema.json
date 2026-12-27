@@ -1,5 +1,20 @@
 {
   "$defs": {
+    "CheckOutcome": {
+      "examples": [
+        "passed",
+        "failed",
+        "never-ran",
+        "timed-out",
+        "stalled",
+        "killed",
+        "missing-tool",
+        "reused",
+        "replayed",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "Column": {
       "properties": {
         "label": {
@@ -47,11 +62,33 @@
             "null"
           ]
         },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a finished check ended; other rows have none."
+        },
         "retried": {
           "type": "boolean"
         },
         "running": {
           "type": "boolean"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSeries"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A target's own history, on the targets view."
         },
         "sort": {
           "items": {
@@ -91,6 +128,93 @@
         }
       ]
     },
+    "Split": {
+      "description": "One group's part of each bucket, 0 where it has none.",
+      "properties": {
+        "cpu": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        },
+        "waiting": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "cpu",
+        "waiting"
+      ],
+      "type": "object"
+    },
+    "TargetSeries": {
+      "description": "One target's finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.",
+      "properties": {
+        "failed": {
+          "description": "Percent of those runs that did not pass.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "from": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runMs": {
+          "description": "Mean run time of the runs that passed or failed.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "tests": {
+          "description": "Tests the tool counted, per run.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "to": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "runMs",
+        "failed",
+        "runs",
+        "tests"
+      ],
+      "type": "object"
+    },
     "Tone": {
       "examples": [
         "plain",
@@ -106,6 +230,22 @@
     "Trends": {
       "description": "Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.",
       "properties": {
+        "byKind": {
+          "default": [],
+          "description": "`cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.",
+          "items": {
+            "$ref": "#/$defs/Split"
+          },
+          "type": "array"
+        },
+        "byWorkspace": {
+          "default": [],
+          "description": "The same split by workspace.",
+          "items": {
+            "$ref": "#/$defs/Split"
+          },
+          "type": "array"
+        },
         "cpu": {
           "description": "Cores busy on average.",
           "items": {
@@ -169,6 +309,7 @@
       "examples": [
         "queue",
         "runs",
+        "targets",
         "bash",
         "repl",
         "tools",

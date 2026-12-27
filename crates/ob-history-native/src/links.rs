@@ -178,6 +178,13 @@ fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
 
     pair.insert("state".to_owned(), Value::from(state));
 
+    if let Some(title) = pr
+        .get("title")
+        .filter(|title| title.as_str().is_some_and(|text| !text.is_empty()))
+    {
+        pair.insert("title".to_owned(), title.clone());
+    }
+
     if let Some(url) = link
         .get("url")
         .and_then(Value::as_str)
@@ -680,18 +687,22 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
             next.insert("title".to_owned(), title.clone());
         }
 
-        match items
-            .iter_mut()
-            .find(|events| events.get("id").and_then(Value::as_str) == Some(id))
-        {
-            Some(slot) => {
-                if next.get("url").is_none() {
-                    slot.remove("url");
-                }
-                slot.extend(next);
-            }
-            None => items.push(next),
+        if let Some(labels) = item.get("labels") {
+            next.insert("labels".to_owned(), labels.clone());
         }
+
+        let held = items
+            .iter()
+            .position(|events| events.get("id").and_then(Value::as_str) == Some(id));
+        let mut slot = held.map_or_else(Obj::new, |at| items.remove(at));
+
+        for gone in ["url", "labels"] {
+            if !next.contains_key(gone) {
+                slot.remove(gone);
+            }
+        }
+        slot.extend(next);
+        items.push(slot);
     }
     items
 }
@@ -865,6 +876,27 @@ mod tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn the_cache_reading_orders_the_items_and_drops_removed_labels() {
+        let old = serde_json::json!({ "items": [{ "id": "2", "labels": ["bug"] }] });
+        let cache =
+            serde_json::json!({ "links": [{ "item": { "id": "1" } }, { "item": { "id": "2" } }] });
+        let cache = cache.as_object().cloned().unwrap_or_default();
+
+        assert_eq!(
+            Value::from(
+                items_of(Some(&old), &cache)
+                    .into_iter()
+                    .map(Value::Object)
+                    .collect::<Vec<_>>()
+            ),
+            serde_json::json!([
+                { "id": "1", "provider": "github" },
+                { "id": "2", "provider": "github" }
+            ])
+        );
+    }
 
     #[rstest]
     #[case("ENG-123", "jira")]

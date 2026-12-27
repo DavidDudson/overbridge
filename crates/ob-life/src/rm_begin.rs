@@ -140,6 +140,7 @@ fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
         host: None,
         obd: None,
         stdin: &String::new,
+        before_window: &|| {},
     };
 
     attention_tabs(&ctx).unwrap_or_else(|_unordered| {
@@ -173,7 +174,7 @@ fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, Rem
         record.shift_remove("removing");
         record.insert(
             "removing".to_owned(),
-            json!({"since": ob_gh::iso_text(io.now_ms), "cause": cause}),
+            json!({"since": ob_time::iso_text(io.now_ms), "cause": cause}),
         );
 
         Ok(true)

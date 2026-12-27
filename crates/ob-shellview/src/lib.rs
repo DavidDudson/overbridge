@@ -8,6 +8,7 @@ mod comments;
 pub mod corpus;
 mod invocations;
 pub mod js;
+mod kind;
 mod quote;
 mod redact;
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub use bash_pattern::{
 };
 pub use comments::blank_comment_quotes;
 pub use invocations::{Invocation, command_invocations, invocations, runner_in};
+pub use kind::{CheckKind, check_kind, kind_of_name};
 pub use quote::shell_quote;
 pub use redact::{
     JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS, holds_secret, redact_command, redact_message,

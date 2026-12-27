@@ -164,6 +164,19 @@ impl Terminals {
         }
     }
 
+    /// Lets the bench hold more panes live than `pane-cap`.
+    pub(crate) const fn keep_up_to(&mut self, cap: usize) {
+        self.cap = cap;
+    }
+
+    /// How many panes have a program running behind them.
+    pub(crate) fn live(&self) -> usize {
+        self.slots
+            .values()
+            .filter(|slot| matches!(slot, Slot::Live(pane) if pane.status().is_none()))
+            .count()
+    }
+
     fn pane_config(&self, kind: PaneKind) -> PaneConfig {
         let mut config = pane_config(kind, &self.theme);
         config.view.cursor_blink = self.cursor_blink;

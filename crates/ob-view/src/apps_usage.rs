@@ -20,6 +20,9 @@ pub struct SampleIn {
     pub pgid: u32,
     pub rss_kb: u64,
     pub cpu_seconds: f64,
+    /// Share of the GPUs, only where processes can be read.
+    #[serde(default)]
+    pub gpu_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -73,6 +76,11 @@ pub fn apps_usage(input: Input) -> AppsUsage {
                     .as_ref()
                     .and_then(|previous| cpu_pct(group, previous, input.now_ms)),
                 memory_kb: group.iter().map(|sample| sample.rss_kb).sum(),
+                gpu_pct: group
+                    .iter()
+                    .filter_map(|sample| sample.gpu_pct)
+                    .reduce(|sum, share| sum + share)
+                    .map(Figure::from),
                 up_seconds: input.now_ms.saturating_sub(app.started_at_ms) / 1000,
                 workspace: app.workspace,
                 repo: app.repo,

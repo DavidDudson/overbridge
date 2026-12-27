@@ -10,6 +10,9 @@ lint:
     bash .github/scripts/docs-allowlist.sh
     bash .github/scripts/prompt-lint.sh
 
+# The lint target of `check --changed`: a subset of CI's static gates.
+static: lint rs-fmt rs-doc rs-machete rs-arch
+
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
 docs-gen:
     bash site/scripts/gen-reference.sh
@@ -64,7 +67,7 @@ rs-fmt:
 hooks:
     git config core.hooksPath .githooks
 
-# The writing form of rs-fmt: the agent pre-push hook runs it (overbridge.yml `pre-commit.run`).
+# The writing form of rs-fmt.
 rs-fmt-fix:
     cargo fmt --all
     taplo fmt
@@ -100,7 +103,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished"
+    @echo "full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished bench"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
@@ -112,11 +115,12 @@ gui-shot scenario="full" size="1280x720":
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished bench; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
-gui-bench scenario="many" idle_seconds="10" rounds="3":
+gui-bench scenario="bench" idle_seconds="10" rounds="3":
     cargo build --release -p ob-gui
+    cargo build --release -p ob-pty --example session_host
     .github/scripts/gui-bench.sh target/release/ob-gui {{scenario}} {{idle_seconds}} {{rounds}}
 
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one

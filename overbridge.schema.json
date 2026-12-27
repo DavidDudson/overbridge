@@ -53,6 +53,27 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "With worklist-project: the board Status values to list, e.g. [Backlog, Ready]. Default: every status except Done."
         },
+        "sync": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "GitHub only: what overbridge writes to the tracker for the items workspaces claim. Off unless set.",
+          "properties": {
+            "assign": { "type": "boolean", "description": "Assign a claimed open issue to you." },
+            "status": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["project"],
+              "description": "The Projects board whose Status follows the workspace. A stage with no option named is not written.",
+              "properties": {
+                "project": { "type": "string", "description": "The board, <owner>/<number>." },
+                "todo": { "type": "string", "description": "Released with no PR." },
+                "in-progress": { "type": "string", "description": "Claimed, with no PR or only draft PRs." },
+                "in-review": { "type": "string", "description": "A PR is ready for review." },
+                "done": { "type": "string", "description": "Every PR merged." }
+              }
+            }
+          }
+        },
         "worklist-join": {
           "type": "boolean",
           "description": "false keeps this repo's GitHub issues as their own rows of the work list, and its PRs unlinked, even when they name a Jira ticket. Default: true."
@@ -194,6 +215,29 @@
         "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): when the plain name exists locally or on origin and no workspace holds the item, so no branch is reused. always: every proposal. never: the plain name, and start refuses when that branch exists and no workspace holds the item. `overbridge start --unique` forces it once." }
       }
     },
+    "stack": {
+      "description": "PR stack rules. See docs/config-sections-reference.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "style": { "enum": ["gh-stack", "branch", "none"] },
+        "max-depth": { "type": "integer", "minimum": 0 },
+        "on-depth": { "enum": ["squash", "refuse"] },
+        "intensity": { "enum": ["off", "low", "medium", "high"] },
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "single-pr-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "target-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "min-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "max-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "max-files": { "type": ["integer", "null"], "minimum": 0 },
+            "siblings": { "type": ["boolean", "null"] }
+          }
+        }
+      }
+    },
     "icebox": {
       "description": "Settings for `overbridge icebox`. Every key is optional.",
       "type": "object",
@@ -217,11 +261,11 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "auto: open when an app is ready; manual: only on `overbridge browser open`; off: never. Default manual, so an agent-started app cannot take over the diff slot.",
+          "description": "manual: only on `overbridge browser open`; off: never; auto: same as manual. Default manual.",
           "enum": ["auto", "manual", "off", false]
         },
         "idle-close-minutes": {
-          "description": "Minutes a hidden browser stays alive before it closes; 0 keeps it. Default 10.",
+          "description": "Ignored: has no effect.",
           "type": "integer",
           "minimum": 0
         },
@@ -300,13 +344,24 @@
       "properties": {
         "split": { "description": "Run each changed project and target as its own check (default true); false is one nx run-many over all of them.", "type": "boolean" },
         "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } },
-        "cargo": { "description": "A Cargo repo without Nx: commands by target name, run over only the packages the branch reaches. typecheck defaults to cargo clippy and test to cargo test. {packages} becomes their -p flags; when a change is outside every package, commands.<target> runs, else the command with --workspace.", "type": "object", "additionalProperties": { "anyOf": [{ "type": "string", "pattern": "\\{packages\\}" }, { "const": false }] } }
+        "cargo": { "description": "A Cargo repo without Nx: commands by target name, run over only the packages the branch reaches. typecheck defaults to cargo clippy and test to cargo test. {packages} becomes their -p flags; when a change is outside every package, commands.<target> runs, else the command with --workspace.", "type": "object", "additionalProperties": { "anyOf": [{ "type": "string", "pattern": "\\{packages\\}" }, { "const": false }] } },
+        "reach": { "description": "With cargo: by glob, the packages a changed file outside every package reaches, with their dependents. A file that sits in none and matches no glob still runs the whole suite.", "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
       }
+    },
+    "check-defer": {
+      "description": "Command prefixes that `overbridge check` refuses while the workspace task list has an implementation task not yet started, so slow gates run once the change is complete. --force runs anyway. A workspace with no tasks is unaffected.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
     },
     "check-inputs": {
       "description": "Check command (exactly as passed to `overbridge check`, after the `--`) to the globs, relative to the repo root, of the files it reads. A pass is reused while those files (tracked and untracked, not ignored) are unchanged, whatever else in the tree changes. `--force` reruns; a failure is never reused; globs that match no file turn the reuse off.",
       "type": "object",
       "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+    },
+    "check-kinds": {
+      "description": "This repo's own recipes and the kind of check each runs, for history, stats and how long a failure replays. A key is the leading words of the command past env and wrappers (`just check`), or a task or script name alone (`check`); the longest match wins over the built-in rules.",
+      "type": "object",
+      "additionalProperties": { "enum": ["test", "lint", "typecheck", "format", "build", "budget", "deps", "visual", "docs", "codegen", "git", "other"] }
     },
     "check-queue": {
       "description": "How `overbridge check` queues a command. Every key is optional.",

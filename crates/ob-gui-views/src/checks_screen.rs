@@ -2,6 +2,8 @@
 
 use ob_gui_api::Token;
 
+use crate::checks_trends::LegendEntry;
+
 use crate::perf_machine::Graph;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +76,7 @@ pub struct CheckLine {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChecksScreen {
-    pub tabs: [&'static str; 5],
+    pub tabs: [&'static str; 6],
     pub tab: usize,
     /// The window picked, on a view that has one.
     pub window: Option<usize>,
@@ -89,6 +91,9 @@ pub struct ChecksScreen {
     pub confirming: Option<String>,
     pub tiles: Vec<CheckTile>,
     pub graphs: Option<[Graph; 4]>,
+    /// The split picked, when the graphs are shown.
+    pub split: Option<usize>,
+    pub legend: Vec<LegendEntry>,
     pub columns: Vec<CheckHead>,
     /// The column of check commands, drawn after their icons; a list of calls has none.
     pub command: Option<usize>,

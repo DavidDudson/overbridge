@@ -45,6 +45,7 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("perf", "summary-24h.txt", &["--hours", "24"]),
     ("perf", "total.txt", &["--by", "total"]),
     ("perf", "total.json", &["--by", "total", "--json"]),
+    ("perf", "type.txt", &["--by", "type"]),
     ("perf", "commands.txt", &["--by", "commands"]),
     ("perf", "commands.json", &["--by", "commands", "--json"]),
     (
@@ -58,6 +59,8 @@ const CASES: &[(&str, &str, &[&str])] = &[
         &["--by", "commands", "--failed"],
     ),
     ("perf", "repo.txt", &["--by", "repo"]),
+    ("perf", "flaky.txt", &["--by", "flaky"]),
+    ("perf", "flaky.json", &["--by", "flaky", "--json"]),
     ("perf", "repo.json", &["--by", "repo", "--json"]),
     ("perf", "repo-24h.txt", &["--by", "repo", "--hours", "24"]),
     ("perf", "calls.txt", &["--by", "calls"]),

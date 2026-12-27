@@ -281,7 +281,7 @@ fn apply_marks(
         &outcome.removals,
         &heads,
         &outcome.faulted,
-        &ob_gh::iso_text(ctx.now_ms),
+        &ob_time::iso_text(ctx.now_ms),
     ) {
         return;
     }
@@ -418,7 +418,7 @@ fn settle_check_waits(
 
 /// Record that `ws`'s blocker went without merging, once.
 fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
-    let at = ob_gh::iso_text(ctx.now_ms);
+    let at = ob_time::iso_text(ctx.now_ms);
     let written = update_state(&ctx.env.meta(), |root| {
         if let Some(blocked) = root
             .get_mut("workspaces")

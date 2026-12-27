@@ -17,6 +17,8 @@ pub const PUSH_AND_STOP: &str = "Then push and stop.";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TriggerKind {
+    /// The PR is stacked on a branch that already merged.
+    Retarget,
     /// Bot review activity or open bot threads.
     Feedback,
     /// A merge conflict.
@@ -136,7 +138,21 @@ pub fn triggers_for(
         why: "CI failed".into(),
     });
 
-    [feedback, conflict, ci].into_iter().flatten().collect()
+    // a draft is retargeted too: its changes are stranded either way
+    let retarget = row
+        .parent_merged
+        .filter(|_| fired.and_then(|fired| fired.retarget.as_deref()) != Some(head))
+        .map(|parent| Trigger {
+            kind: TriggerKind::Retarget,
+            threads: None,
+            key: head.to_owned(),
+            why: format!("its parent #{parent} already merged"),
+        });
+
+    [retarget, feedback, conflict, ci]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// `fired` minus what the PR no longer shows, so the same state coming back fires again; `None` when nothing changes.
@@ -175,8 +191,12 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
         conflict: None,
         threads: None,
         ci_rearmed: None,
+        retarget: None,
         extra: ob_proto::Extra::new(),
     });
+    if let Some(trigger) = has(TriggerKind::Retarget) {
+        fired.retarget = Some(trigger.key.clone());
+    }
     if let Some(trigger) = has(TriggerKind::Conflict) {
         fired.conflict = Some(trigger.key.clone());
     }
@@ -214,6 +234,14 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
 pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
     let head = row.head.as_deref().filter(|head| !head.is_empty());
     let found: Vec<Trigger> = [
+        head.filter(|_| row.parent_merged.is_some())
+            .zip(row.parent_merged)
+            .map(|(head, parent)| Trigger {
+                kind: TriggerKind::Retarget,
+                threads: None,
+                key: head.to_owned(),
+                why: format!("its parent #{parent} already merged"),
+            }),
         head.filter(|_| row.mergeable.as_deref() == Some("CONFLICTING"))
             .map(|head| Trigger {
                 kind: TriggerKind::Conflict,
@@ -255,6 +283,10 @@ pub struct TaskLayer {
 
 /// What the triggers ask about, for the digest of the held context bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one independent flag per trigger kind"
+)]
 pub struct Wants {
     /// Review feedback.
     pub feedback: bool,
@@ -262,6 +294,8 @@ pub struct Wants {
     pub conflict: bool,
     /// Failed CI.
     pub ci: bool,
+    /// A base that already merged.
+    pub retarget: bool,
 }
 
 /// What `triggers` ask about.
@@ -272,6 +306,7 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
         feedback: any(TriggerKind::Feedback),
         conflict: any(TriggerKind::Conflict),
         ci: any(TriggerKind::Ci),
+        retarget: any(TriggerKind::Retarget),
     }
 }
 
@@ -307,10 +342,24 @@ pub fn prompt_for(
             )
         });
 
+    let retarget = if wants.retarget {
+        format!(
+            " First retarget it with `gh pr edit {url} --base <default branch>`, so its changes are not stranded."
+        )
+    } else {
+        String::new()
+    };
+
+    let ci = if wants.ci && wants.retarget {
+        " Also read the failing checks once with the `pr_checks` tool and fix them."
+    } else {
+        ""
+    };
+
     if wants.feedback {
-        format!("/pickup {url} ({why}).{mv}{facts} {PUSH_AND_STOP}")
-    } else if wants.conflict {
-        format!("/merge-main ({why}).{mv}{facts} {PUSH_AND_STOP}")
+        format!("/pickup {url} ({why}).{mv}{retarget}{ci}{facts} {PUSH_AND_STOP}")
+    } else if wants.conflict || wants.retarget {
+        format!("/merge-main ({why}).{mv}{retarget}{ci}{facts} {PUSH_AND_STOP}")
     } else {
         format!(
             "{why}.{mv} Read the failing checks once with the `pr_checks` tool and fix them.{facts} {PUSH_AND_STOP}"
@@ -361,6 +410,7 @@ mod tests {
             conflict: conflict.map(str::to_owned),
             threads: threads.map(str::to_owned),
             ci_rearmed: None,
+            retarget: None,
             extra: ob_proto::Extra::new(),
         }
     }
@@ -371,6 +421,29 @@ mod tests {
             head: Some("abc".into()),
             ..PrFacts::default()
         }
+    }
+
+    #[test]
+    fn a_merged_parent_asks_for_a_retarget_once_per_head() {
+        let stranded = PrFacts {
+            parent_merged: Some(3100),
+            draft: true,
+            ..row()
+        };
+        let watched = entry("2026-12-10T00:00:00Z", None);
+
+        let first = triggers_for(&watched, &stranded, &bots(), &OPEN_GATE);
+        assert_eq!(kinds(&first), [(TriggerKind::Retarget, "abc")]);
+        assert_eq!(
+            prompt_for(&first, URL, None, None),
+            "/merge-main (overbridge watch: its parent #3100 already merged on https://github.com/o/r/pull/7). First retarget it with `gh pr edit https://github.com/o/r/pull/7 --base <default branch>`, so its changes are not stranded. Then push and stop."
+        );
+
+        let after = mark_fired(&watched, &first, "2026-12-15T00:00:00.000Z");
+        assert_eq!(
+            kinds(&triggers_for(&after, &stranded, &bots(), &OPEN_GATE)),
+            []
+        );
     }
 
     fn kinds(triggers: &[Trigger]) -> Vec<(TriggerKind, &str)> {
@@ -495,6 +568,7 @@ mod tests {
             Some(WatchFired {
                 ci: None,
                 conflict: Some("abc".into()),
+                retarget: None,
                 threads: None,
                 ci_rearmed: Some("abc".into()),
                 extra: ob_proto::Extra::new(),

@@ -6,7 +6,7 @@ use gpui::{
 };
 use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{RequestButton, RequestSections, ViewLine};
+use ob_gui_views::{PaneButton, RequestSections, ViewLine};
 
 use crate::controls::button::{Button, Variant};
 use crate::fonts;
@@ -39,16 +39,7 @@ pub(crate) fn panel(
         .border_1()
         .border_color(rgb(theme.color(Token::Line).hex()))
         .rounded(px(f32::from(radius::CONTROL)));
-    let buttons = div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .gap(px(f32::from(space::S6)))
-        .children(sections.buttons.iter().enumerate().map(|(at, offered)| {
-            div()
-                .debug_selector(move || format!("request-button-{at}"))
-                .child(button(at, *offered, theme, on_press))
-        }));
+    let buttons = button_bar("request-button", &sections.buttons, theme, on_press);
 
     div()
         .id("requests-panel")
@@ -68,7 +59,32 @@ pub(crate) fn panel(
         .into_any_element()
 }
 
-fn button(at: usize, offered: RequestButton, theme: &Theme, on_press: &OnPress) -> Button {
+/// A pane's buttons in a row, the first one primary. `name` tells one bar's buttons from another's.
+pub(crate) fn button_bar(
+    name: &'static str,
+    offered: &[PaneButton],
+    theme: &Theme,
+    on_press: &OnPress,
+) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .gap(px(f32::from(space::S6)))
+        .children(offered.iter().enumerate().map(|(at, offered)| {
+            div()
+                .debug_selector(move || format!("{name}-{at}"))
+                .child(button(name, at, *offered, theme, on_press))
+        }))
+}
+
+fn button(
+    name: &'static str,
+    at: usize,
+    offered: PaneButton,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> Button {
     let press = Rc::clone(on_press);
     let variant = if at == 0 {
         Variant::Primary
@@ -76,7 +92,7 @@ fn button(at: usize, offered: RequestButton, theme: &Theme, on_press: &OnPress) 
         Variant::Secondary
     };
 
-    Button::new(("request-button", at), offered.label, theme)
+    Button::new((name, at), offered.label, theme)
         .variant(variant)
         .on_click(move |event, window, cx| {
             if event.click_count() <= 1 {

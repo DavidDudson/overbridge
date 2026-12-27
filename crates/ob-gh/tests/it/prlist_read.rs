@@ -12,7 +12,7 @@ use ob_gh::{
     detail_graphql, gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews,
     review_detail_query, search_graphql,
 };
-use ob_prlist::Reuse;
+use ob_prlist::{Listed, Reuse};
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};
@@ -142,6 +142,60 @@ async fn my_prs_are_read_as_the_typescript_code_reads_them() {
         seen.sort();
         assert_eq!(seen, want, "{name}: detail calls");
     }
+}
+
+#[tokio::test]
+async fn a_refresh_reads_only_the_prs_that_moved_or_lost_their_parent() {
+    let fake = Fake::new(|query, vars| {
+        Ok(if query.starts_with("query($ids") {
+            let nodes: Vec<Value> = texts(&vars["ids"])
+                .iter()
+                .map(|id| json!({ "number": 2, "url": format!("u{id}"), "repository": { "nameWithOwner": "o/r" } }))
+                .collect();
+            json!({ "data": { "nodes": nodes } })
+        } else {
+            json!({ "data": { "search": { "nodes": [{ "id": "1" }, { "id": "2" }, { "id": "3" }] }, "recent": { "nodes": [] } } })
+        })
+    });
+    let listed: Vec<Listed> = [("1", "u1 new"), ("2", "u2 same"), ("3", "u3 same")]
+        .map(|(id, line)| Listed {
+            id: id.to_owned(),
+            url: format!("u{id}"),
+            line: line.to_owned(),
+        })
+        .into();
+    let old = [
+        json!({ "url": "u1", "repo": "o/r" }),
+        json!({ "url": "u2", "repo": "o/r", "base": "main" }),
+        json!({ "url": "u3", "repo": "o/r", "base": "parent" }),
+        json!({ "url": "u4", "repo": "o/r", "branch": "parent" }),
+    ];
+
+    let rows = read_full_rows(
+        &Shared(Arc::clone(&fake)),
+        &FullRead {
+            kind: PrListKind::Prs,
+            orgs: &[],
+            page_sizes: &[10],
+            login: None,
+            old_rows: &old,
+            listed: &listed,
+            signature: Some("u1 old\nu2 same\nu3 same"),
+            now: 0,
+            forced: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let read: Vec<Vec<String>> = locked(&fake.calls)
+        .iter()
+        .filter(|call| call.1.get("ids").is_some())
+        .map(|call| texts(&call.1["ids"]))
+        .collect();
+    assert_eq!(read, [["1", "3"]]);
+    let urls: Vec<&str> = rows.iter().filter_map(|row| row["url"].as_str()).collect();
+    assert_eq!(urls, ["u1", "u2", "u3"]);
 }
 
 #[tokio::test]

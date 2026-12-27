@@ -46,6 +46,8 @@ pub struct ProcNode {
     pub rss_kb: f64,
     #[serde(rename = "elapsedSeconds", default)]
     pub elapsed_seconds: f64,
+    #[serde(rename = "gpuPercent", default)]
+    pub gpu_percent: Option<f64>,
     pub children: Vec<Self>,
 }
 
@@ -57,6 +59,8 @@ pub struct UsageGroup {
     pub cpu_percent: f64,
     #[serde(rename = "rssKb")]
     pub rss_kb: f64,
+    #[serde(rename = "gpuPercent", default)]
+    pub gpu_percent: Option<f64>,
     pub procs: i64,
     pub roots: Vec<ProcNode>,
     pub subagents: Vec<SubagentNode>,
@@ -168,6 +172,14 @@ fn cells(name: &str, procs: &str, cpu: f64, rss_kb: f64, extra: &str) -> String 
     )
 }
 
+/// The GPU share leads the last column, only where one is read.
+fn with_gpu(share: Option<f64>, rest: &str) -> String {
+    share.map_or_else(
+        || rest.to_owned(),
+        |share| format!("gpu {}  {rest}", format_cpu(share)),
+    )
+}
+
 fn flatten<'a>(node: &'a ProcNode, into: &mut Vec<&'a ProcNode>) {
     into.push(node);
 
@@ -218,7 +230,7 @@ fn walk(group: &UsageGroup, node: &ProcNode, depth: usize, into: &mut Vec<ProcRo
             "",
             node.cpu_percent,
             node.rss_kb,
-            &node.label,
+            &with_gpu(node.gpu_percent, &node.label),
         ),
         kind: group.kind,
         is_group: false,
@@ -302,7 +314,7 @@ pub fn proc_rows(
                     &group.procs.to_string(),
                     group.cpu_percent,
                     group.rss_kb,
-                    &extra,
+                    &with_gpu(group.gpu_percent, &extra),
                 ),
                 kind: group.kind,
                 is_group: true,
@@ -370,8 +382,13 @@ pub fn render_procs(
     let procs: i64 = groups.iter().map(|group| group.procs).sum();
     let cpu: f64 = groups.iter().map(|group| group.cpu_percent).sum();
     let rss: f64 = groups.iter().map(|group| group.rss_kb).sum();
+    let gpu = groups
+        .iter()
+        .filter_map(|group| group.gpu_percent)
+        .reduce(|sum, share| sum + share)
+        .map_or_else(String::new, |share| format!("   gpu {}", format_cpu(share)));
     let legend = format!(
-        "j/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree {}",
+        "j/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree {}",
         if state.tree { "off" } else { "on" }
     );
     let title = sort_title(frame.sort, &PROC_COLUMNS);
@@ -407,7 +424,7 @@ pub fn render_procs(
     ));
     out.push(box_row(&fit(
         &format!(
-            "total   {procs} processes   cpu {}   mem {}",
+            "total   {procs} processes   cpu {}   mem {}{gpu}",
             format_cpu(cpu),
             format_kb(rss)
         ),

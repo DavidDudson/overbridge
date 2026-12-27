@@ -453,6 +453,8 @@ pub struct WatchFired {
     pub threads: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_rearmed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

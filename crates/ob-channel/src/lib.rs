@@ -1,3 +1,5 @@
+//! Whether this build takes breaking changes: a nightly, or `OVERBRIDGE_NEXT=1`.
+
 #[must_use]
 pub fn next_major() -> bool {
     let opt_in = std::env::var("OVERBRIDGE_NEXT").ok();

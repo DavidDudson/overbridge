@@ -3,11 +3,13 @@
 pub mod args;
 pub mod flow;
 pub mod queue;
+pub mod reason;
 pub mod record;
 
 mod args_error;
 mod assertions;
 mod changed;
+mod counts;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
@@ -16,6 +18,7 @@ mod nx_profile;
 mod outcome_facts;
 mod progress_facts;
 mod shell_cmd;
+mod targets;
 mod worklist_facts;
 
 pub use flow::{Exit, Sources, run};

@@ -11,13 +11,13 @@ mod checks_screen;
 mod checks_trends;
 mod config;
 mod epic_graph;
-mod epics;
 mod fetch;
 mod finish;
 mod finished;
 mod graph_view;
 mod held;
 mod key;
+mod level_fields;
 mod lines;
 mod lists;
 mod matches;
@@ -52,6 +52,7 @@ mod usage_chips;
 mod work_decor;
 mod work_detail;
 mod work_graph;
+mod work_groups;
 mod work_people;
 mod work_picks;
 mod work_relations;
@@ -61,28 +62,29 @@ mod worklist;
 
 pub use call::{
     ActionCall, Verdict, app_call, check_kill_call, check_move_call, cleanup_call,
-    guess_decide_call, icebox_call, kill_call, proposal_decide_call, relaunch_call,
-    review_approve_call, review_ask_call, review_dismiss_call, review_draft_call, review_send_call,
-    review_summary_call, review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call,
-    silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
+    guess_decide_call, icebox_call, kill_call, level_mapping_call, proposal_decide_call,
+    relaunch_call, review_approve_call, review_ask_call, review_dismiss_call, review_draft_call,
+    review_send_call, review_summary_call, review_toggle_call, rm_backup_call, rm_call, send_call,
+    ship_request_call, silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };
 pub use check_icon::{CheckIcon, CheckKind, CheckScope};
 pub use checks_pane::ChecksPane;
 pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
+pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
-pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use finished::{FinishedPane, LinkTarget, link_target, step_state};
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{HeldPane, Spot};
 pub use key::{PerfWindow, PrKind, ViewKey};
+pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
-pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, Matches};
+pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
-pub use perf_machine::{Graph, Level, MachineFigure, MachinePanel};
+pub use perf_machine::{Bar, Graph, Level, MachineFigure, MachinePanel};
 pub use perf_narrow::{Toolbar, chip_label};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};
@@ -91,7 +93,7 @@ pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
-pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
+pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
@@ -110,6 +112,7 @@ pub use usage_chips::{
 };
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
+pub use work_groups::{GroupHead, Grouping};
 pub use work_picks::{Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};

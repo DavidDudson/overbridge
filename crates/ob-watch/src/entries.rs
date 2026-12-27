@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_gh::parse_utc;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, AgentLaunch, State, WatchEntry, Workspace};
+use ob_time::parse_utc;
 
 use crate::facts::PrFacts;
 
@@ -493,6 +493,7 @@ mod tests {
             fired: Some(WatchFired {
                 ci: None,
                 conflict: Some("abc".into()),
+                retarget: None,
                 threads: None,
                 ci_rearmed: None,
                 extra: ob_proto::Extra::new(),

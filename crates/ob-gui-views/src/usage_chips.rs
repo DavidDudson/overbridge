@@ -19,6 +19,7 @@ pub enum Heat {
 pub enum Measure {
     Cpu,
     Memory,
+    Gpu,
     Procs,
 }
 
@@ -29,17 +30,19 @@ impl Measure {
         match self {
             Self::Cpu => Some(Resource::Cpu),
             Self::Memory => Some(Resource::Memory),
+            Self::Gpu => Some(Resource::Gpu),
             Self::Procs => None,
         }
     }
 
-    /// Where `attention` and `high` start: CPU in percent of one core, memory in KB, processes by count.
+    /// Where `attention` and `high` start: CPU in percent of one core, memory in KB, GPU in percent, processes by count.
     const fn levels(self) -> (f64, f64) {
         const GIB: f64 = 1024.0 * 1024.0;
 
         match self {
             Self::Cpu => (200.0, 400.0),
             Self::Memory => (4.0 * GIB, 8.0 * GIB),
+            Self::Gpu => (70.0, 90.0),
             Self::Procs => (50.0, 150.0),
         }
     }
@@ -90,7 +93,8 @@ pub struct ProcessLine {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsageDetail {
-    pub graphs: [UsageGraph; 2],
+    /// CPU and memory, then GPU where it is read.
+    pub graphs: Vec<UsageGraph>,
     pub processes: Vec<ProcessLine>,
     pub more: usize,
     pub subagents: Vec<String>,
@@ -102,11 +106,22 @@ pub fn usage_chips(group: &PerfProcGroup) -> Vec<UsageChip> {
     let memory = group.rss_kb.get();
     let counted = u32::try_from(group.procs).unwrap_or(u32::MAX);
 
-    vec![
+    let gpu = group
+        .gpu_pct
+        .map(|share| chip(Measure::Gpu, share.get(), cpu_text(share.get())));
+
+    [
         chip(Measure::Cpu, cpu, cpu_text(cpu)),
         chip(Measure::Memory, memory, memory_text(memory)),
-        chip(Measure::Procs, f64::from(counted), group.procs.to_string()),
     ]
+    .into_iter()
+    .chain(gpu)
+    .chain([chip(
+        Measure::Procs,
+        f64::from(counted),
+        group.procs.to_string(),
+    )])
+    .collect()
 }
 
 /// The top is the largest sample, never under `floor`, so a quiet workspace draws low.
@@ -147,9 +162,13 @@ fn processes<'a>(found: &'a [PerfProc], depth: u16) -> Box<dyn Iterator<Item = P
                 .filter(|ch| !ch.is_control())
                 .collect(),
             figures: format!(
-                "{}  {}",
+                "{}  {}{}",
                 cpu_text(process.cpu_pct.get()),
-                memory_text(process.rss_kb.get())
+                memory_text(process.rss_kb.get()),
+                process.gpu_pct.map_or_else(String::new, |share| format!(
+                    "  GPU {}",
+                    cpu_text(share.get())
+                ))
             ),
         };
 
@@ -175,7 +194,23 @@ pub fn usage_detail(group: &PerfProcGroup) -> UsageDetail {
         graphs: [
             graph(Measure::Cpu, &cpu, 100.0, cpu_text),
             graph(Measure::Memory, &memory, 1024.0 * 1024.0, memory_text),
-        ],
+        ]
+        .into_iter()
+        .chain(group.gpu_pct.map(|now| {
+            let read: Vec<f64> = group
+                .series
+                .iter()
+                .filter_map(|at| at.gpu_pct)
+                .map(ob_proto::gui::Figure::get)
+                .collect();
+            let read = if read.is_empty() {
+                vec![now.get()]
+            } else {
+                read
+            };
+            graph(Measure::Gpu, &read, 100.0, cpu_text)
+        }))
+        .collect(),
         processes: all.into_iter().take(MOST_ROWS).collect(),
         more,
         subagents: group
@@ -192,6 +227,32 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_read_gpu_adds_a_chip_a_graph_and_a_process_figure() {
+        let found = group(
+            10.0,
+            1024,
+            1,
+            &json!({
+                "gpuPct": 95.0,
+                "roots": [{
+                    "pid": 1, "comm": "a", "label": "a", "cpuPct": 10, "rssKb": 1024,
+                    "gpuPct": 95, "children": [],
+                }],
+            }),
+        );
+
+        let chip = usage_chips(&found).remove(2);
+        let detail = usage_detail(&found);
+
+        assert_eq!(
+            (chip.measure, chip.text.as_str(), chip.heat),
+            (Measure::Gpu, "95%", Heat::High)
+        );
+        assert_eq!(detail.graphs[2].text, "95%  \u{b7}  top 100%");
+        assert_eq!(detail.processes[0].figures, "10%  1M  GPU 95%");
+    }
 
     fn group(cpu: f64, kb: u64, procs: u64, more: &Value) -> PerfProcGroup {
         let mut found = json!({
@@ -231,7 +292,10 @@ mod tests {
             {"cpuPct": 200, "rssKb": 524_288},
             {"cpuPct": 100, "rssKb": 524_288},
         ]});
-        let [cpu, memory] = usage_detail(&group(100.0, 524_288, 1, &series)).graphs;
+        let graphs = usage_detail(&group(100.0, 524_288, 1, &series)).graphs;
+        let [cpu, memory] = &*graphs else {
+            panic!("two graphs without a GPU: {graphs:?}");
+        };
 
         assert_eq!(cpu.points, [(0.0, 0.25), (0.5, 1.0), (1.0, 0.5)]);
         assert_eq!(cpu.text, "100%  \u{b7}  top 200%");

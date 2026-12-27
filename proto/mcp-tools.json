@@ -452,6 +452,11 @@
           "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch",
           "type": "string",
           "example": "pr"
+        },
+        {
+          "name": "focus",
+          "description": "Item to finish first: repo#id, or the id when only one repo has it",
+          "type": "string"
         }
       ],
       "readOnly": false,
@@ -560,6 +565,29 @@
         "drop"
       ],
       "description": "Take an item out of an armada; its workspace stays."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "item",
+          "description": "Item to finish first: repo#id, or the id when only one repo has it; none clears it",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_focus",
+      "cli": [
+        "armada",
+        "focus"
+      ],
+      "description": "Set or clear an armada's focus: until it lands, only it and what it waits on start or thaw, unless none of them can move."
     },
     {
       "positionals": [
@@ -2749,7 +2777,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity",
+          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity",
           "type": "string",
           "example": "commands"
         },
@@ -2758,6 +2786,11 @@
           "description": "Window in hours, a number such as 24 or 0.5",
           "type": "number",
           "example": 24
+        },
+        {
+          "name": "all",
+          "description": "Every workspace's rows, a long reply; where the default is this workspace only",
+          "type": "boolean"
         },
         {
           "name": "idle",

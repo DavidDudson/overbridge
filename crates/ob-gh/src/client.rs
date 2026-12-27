@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use crate::rate::{Observed, RateBudget, RateGate};
-use crate::time::parse_utc;
+use ob_time::parse_utc;
 
 const RATE_LIMIT_QUERY: &str = "query{rateLimit{remaining resetAt}}";
 

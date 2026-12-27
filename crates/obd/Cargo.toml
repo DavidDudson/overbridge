@@ -35,7 +35,6 @@ serde.workspace = true
 serde_json.workspace = true
 ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
-ob-armada = { path = "../ob-armada" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-checks = { path = "../ob-checks" }
@@ -55,6 +54,7 @@ ob-gui-chat = { path = "../ob-gui-chat" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-gh = { path = "../ob-gh" }
+ob-time = { path = "../ob-time" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }

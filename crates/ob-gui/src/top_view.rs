@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::input::InputState;
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{StepList, Theme, Token};
+use ob_gui_api::{CiMark, StepList, Theme, Token};
 use ob_gui_views::{Extent, LineView, Ready, Sort, TicketView, Tone, TopView};
 
 use crate::controls::button::Button;
@@ -330,6 +330,8 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
     pub(crate) steps: Option<&'a StepList>,
+    /// Drawn on the CI step.
+    pub(crate) ci: Option<CiMark>,
     pub(crate) note: Option<&'a str>,
     /// The filter field's text and focus.
     pub(crate) filter: &'a Entity<InputState>,
@@ -345,7 +347,9 @@ pub(crate) fn top(
     scroll: &ScrollHandle,
     theme: &Theme,
 ) -> impl IntoElement {
-    let Around { down, on_click, .. } = around;
+    let Around {
+        ci, down, on_click, ..
+    } = around;
     let steps = around.steps.map(|steps| {
         div()
             .id("steps")
@@ -361,7 +365,7 @@ pub(crate) fn top(
                 Token::InkMuted,
                 format!("Steps {}", steps.count()),
             ))
-            .child(step_rows(steps, theme))
+            .child(step_rows(steps, ci, theme))
     });
     let rows: Vec<_> = view
         .tickets

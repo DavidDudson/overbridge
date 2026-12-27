@@ -167,6 +167,8 @@ pub struct UsageSampleRecord {
     /// CPU share over the last interval, percent of one core.
     pub cpu: Number,
     pub procs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<Number>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -190,6 +192,8 @@ pub struct MachineSampleRecord {
     pub psi_cpu: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psi_io: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<Number>,
     #[serde(flatten)]
     pub extra: Extra,
 }

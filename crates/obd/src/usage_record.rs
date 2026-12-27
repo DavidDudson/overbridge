@@ -4,6 +4,7 @@
 //! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Off Linux
 //! the machine cannot be read, so nothing is recorded.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -14,7 +15,7 @@ use ob_history::store::file_for;
 use ob_proc::usage::{self, GroupKind};
 use serde::{Deserialize, Serialize};
 
-use crate::machine_darwin;
+use crate::{gpu, machine_darwin};
 
 /// `USAGE_PASS_MS`.
 pub const USAGE_PASS_MS: f64 = 10_000.0;
@@ -64,6 +65,9 @@ pub struct MachineRaw {
     pub swap_pages: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psi: Option<Psi>,
+    /// GPU use, 0-100, where one can be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_percent: Option<f64>,
 }
 
 /// `cpu  user nice system idle iowait irq softirq steal ...` of /proc/stat.
@@ -147,6 +151,7 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
             memory_full: item.1,
             io: pi.map_or(0.0, |index| index.0),
         }),
+        gpu_percent: None,
     })
 }
 
@@ -154,14 +159,28 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
 /// reads `read_machine` alone, so its machine loop stays off where there is no `/proc`.
 #[must_use]
 pub fn sample_machine(now: f64) -> Option<MachineRaw> {
-    if cfg!(target_os = "macos") {
+    let (raw, gpu_percent) = if cfg!(target_os = "macos") {
         let cores = std::thread::available_parallelism()
             .ok()
             .and_then(|count| u32::try_from(count.get()).ok())
             .map_or(1.0, f64::from);
-        return machine_darwin::read(now, cores, &machine_darwin::run);
-    }
-    read_machine(now)
+        (
+            machine_darwin::read(now, cores, &machine_darwin::run)?,
+            gpu::darwin(&machine_darwin::run),
+        )
+    } else {
+        (
+            read_machine(now)?,
+            gpu::linux(Path::new("/sys/class/drm"), &machine_darwin::run),
+        )
+    };
+    Some(MachineRaw { gpu_percent, ..raw })
+}
+
+/// Each process's GPU share now, where the machine reports it.
+#[must_use]
+pub fn sample_processes() -> Option<BTreeMap<u32, f64>> {
+    gpu::processes(Path::new("/sys/class/drm"), &machine_darwin::run)
 }
 
 /// The one-minute load average.
@@ -193,6 +212,8 @@ pub struct MachineSample {
     pub swap_rate: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psi: Option<Psi>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_percent: Option<f64>,
 }
 
 #[must_use]
@@ -225,6 +246,7 @@ pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample
             0.0
         },
         psi: now.psi,
+        gpu_percent: now.gpu_percent,
     }
 }
 
@@ -246,6 +268,8 @@ pub struct UsageSampleRecord {
     #[serde(serialize_with = "js_number")]
     pub cpu: f64,
     pub procs: usize,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "opt_js")]
+    pub gpu: Option<f64>,
 }
 
 /// The whole machine at one moment.
@@ -273,6 +297,8 @@ pub struct MachineSampleRecord {
     pub psi_cpu: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "opt_js")]
     pub psi_io: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "opt_js")]
+    pub gpu: Option<f64>,
 }
 
 /// serde's `serialize_with` hands an `Option<f64>` field by reference; generic over `Copy + Into<Option<f64>>`.
@@ -354,6 +380,7 @@ pub fn workspace_records(snapshot: &usage::Snapshot) -> Vec<(String, UsageSample
                     rss_kb: guard.rss_kb,
                     cpu: round_to(guard.cpu_percent, 1),
                     procs: guard.procs,
+                    gpu: guard.gpu_percent.map(|item| round_to(item, 1)),
                 },
             )
         })
@@ -374,6 +401,7 @@ pub fn machine_record(sample: &MachineSample, load1: Option<f64>) -> MachineSamp
         psi_memory: sample.psi.map(|entry| round_to(entry.memory, 1)),
         psi_cpu: sample.psi.map(|entry| round_to(entry.cpu, 1)),
         psi_io: sample.psi.map(|entry| round_to(entry.io, 1)),
+        gpu: sample.gpu_percent.map(|item| round_to(item, 1)),
     }
 }
 
@@ -573,6 +601,7 @@ mod tests {
             swap_total_kb: 100.0,
             swap_free_kb: 75.0,
             swap_pages: None,
+            gpu_percent: None,
             psi: Some(Psi {
                 cpu: 1.04,
                 memory: 2.26,
@@ -644,6 +673,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_gpu_reading_is_recorded_and_none_is_left_out() {
+        let read = MachineRaw {
+            gpu_percent: Some(7.25),
+            ..raw(5_000.0, 150.0, 1100.0)
+        };
+
+        let with = serde_json::to_value(machine_record(&sample_of(&read, None), None)).unwrap();
+        let without =
+            serde_json::to_value(machine_record(&sample_of(&raw(1.0, 1.0, 2.0), None), None))
+                .unwrap();
+
+        assert_eq!(with["gpu"], serde_json::json!(7.3));
+        assert_eq!(without.get("gpu"), None);
+    }
+
     #[rstest]
     #[case::none_yet(None, 100.0, true)]
     #[case::clock_went_back(Some(200.0), 100.0, true)]
@@ -691,6 +736,7 @@ mod tests {
             name: name.to_owned(),
             kind,
             cpu_percent: 12.34,
+            gpu_percent: None,
             rss_kb: 2048,
             procs: 3,
             roots: vec![],
@@ -703,7 +749,7 @@ mod tests {
                 group("tab", GroupKind::Orchestration),
                 group("srv", GroupKind::Server),
             ],
-            cpu_seconds: std::collections::BTreeMap::new(),
+            cpu_seconds: BTreeMap::new(),
         }
     }
 

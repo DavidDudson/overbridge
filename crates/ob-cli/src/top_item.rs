@@ -190,6 +190,7 @@ struct Ticket {
     summary: Option<String>,
     status: Option<String>,
     parent: Option<String>,
+    labels: Vec<String>,
 }
 
 struct Node {
@@ -197,18 +198,47 @@ struct Node {
     title: String,
     status: String,
     url: String,
+    labels: Vec<String>,
+}
+
+/// The names of a label list: plain strings, or objects with a `name`.
+fn names_of(labels: Option<&Json>) -> Vec<String> {
+    match labels {
+        Some(Json::Arr(labels)) => labels
+            .iter()
+            .filter_map(|label| label.as_str().or_else(|| label.get("name")?.as_str()))
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The `labels` entry, left out when there are none.
+fn labels_entry(labels: &[String]) -> Option<(String, Json)> {
+    (!labels.is_empty()).then(|| {
+        let labels = labels.iter().cloned().map(Json::Str).collect();
+
+        ("labels".to_owned(), Json::Arr(labels))
+    })
 }
 
 impl Node {
     fn json(&self) -> Json {
         let text = |value: &str| Json::Str(value.to_owned());
 
-        Json::Obj(vec![
+        let fields = [
             ("id".to_owned(), text(&self.id)),
             ("title".to_owned(), text(&self.title)),
             ("status".to_owned(), text(&self.status)),
             ("url".to_owned(), text(&self.url)),
-        ])
+        ];
+
+        Json::Obj(
+            fields
+                .into_iter()
+                .chain(labels_entry(&self.labels))
+                .collect(),
+        )
     }
 
     fn from_json(row: &Json) -> Option<Self> {
@@ -219,6 +249,7 @@ impl Node {
             title: text("title")?,
             status: text("status")?,
             url: text("url")?,
+            labels: names_of(row.get("labels")),
         })
     }
 }
@@ -333,6 +364,7 @@ impl Provider<'_> {
             summary: at(&["fields", "summary"]),
             status: at(&["fields", "status", "name"]),
             parent: at(&["fields", "parent", "key"]),
+            labels: names_of(raw.get("fields").and_then(|fields| fields.get("labels"))),
         })
     }
 
@@ -362,6 +394,7 @@ impl Provider<'_> {
                         title: item.title,
                         status: item.state.to_lowercase(),
                         url: item.url,
+                        labels: item.labels,
                     }]
                 });
             }
@@ -393,6 +426,7 @@ impl Provider<'_> {
                 .and_then(Json::as_str)
                 .map_or_default(str::to_lowercase),
             url,
+            labels: names_of(issue.get("labels")),
         }])
     }
 
@@ -414,6 +448,7 @@ impl Provider<'_> {
                 status: ticket.status.unwrap_or_default(),
                 url: self.link(&current)?,
                 id: current.clone(),
+                labels: ticket.labels,
             });
             seen.push(current);
             key = ticket.parent;
@@ -554,11 +589,17 @@ fn lineage_of(
 
 fn row(url: &str, node: &Node) -> Json {
     let text = |value: &str| Json::Str(value.to_owned());
-    let item = Json::Obj(vec![
+    let fields = [
         ("id".to_owned(), text(&node.id)),
         ("title".to_owned(), text(&node.title)),
         ("status".to_owned(), text(&node.status)),
-    ]);
+    ];
+    let item = Json::Obj(
+        fields
+            .into_iter()
+            .chain(labels_entry(&node.labels))
+            .collect(),
+    );
 
     Json::Obj(vec![
         ("label".to_owned(), text(&node.id)),
@@ -593,6 +634,7 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
             title: title.clone().unwrap_or_default(),
             status: String::new(),
             url: link.clone(),
+            labels: Vec::new(),
         };
 
         vec![row(&link, &only)]

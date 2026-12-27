@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use ob_gui_api::{Key, Modifiers, Pane as _};
 use ob_gui_views::{Fetch, FetchError, PerfPane, PerfView, Query, Sort, TurnsPane, rows};
-use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
+use ob_proto::gui::{LevelMapping, WorkRow, WorkStatus, Worklist};
 
 const RUNS: usize = 50;
 const TICKETS: usize = 1000;
@@ -169,6 +169,7 @@ fn main() -> Result<(), std::io::Error> {
         rows: (0..TICKETS).map(ticket).collect(),
         scope: None,
         notes: Vec::new(),
+        levels: LevelMapping::default(),
     };
     let mut out = std::io::stdout();
     let mut worst: f64 = 0.0;

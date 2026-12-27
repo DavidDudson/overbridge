@@ -18,11 +18,12 @@ use crate::reclaim_run::{self, Taken};
 use crate::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [pass::Name; 5] = [
+pub const SUPPORTED: [pass::Name; 6] = [
     pass::Name::Usage,
     pass::Name::Reap,
     pass::Name::Reclaim,
     pass::Name::Priority,
+    pass::Name::Tracker,
     pass::Name::Export,
 ];
 
@@ -112,8 +113,17 @@ impl SystemDeps {
                 let now = now_ms();
                 let previous = self.core.usage().last();
                 let measured = reclaim_run::measured(previous.as_deref(), now);
-                let snapshot =
-                    usage_pass::sample(&self.root, &self.meta, procs, now, previous.as_deref());
+                let gpu = usage_record::sample_processes();
+                let snapshot = usage_pass::sample(
+                    &self.root,
+                    &self.meta,
+                    procs,
+                    now,
+                    usage_pass::Against {
+                        previous: previous.as_deref(),
+                        gpu: gpu.as_ref(),
+                    },
+                );
                 self.taken = Some(Taken {
                     snapshot: snapshot.clone(),
                     measured,
@@ -155,6 +165,10 @@ impl SystemDeps {
                     self.core.machine().keep_pressure(pressure);
                 }
             }),
+            (pass::Name::Tracker, _) => {
+                crate::tracker_run::start(&self.root, &self.rt, &self.core);
+                Ok(())
+            }
             (pass::Name::Reap, Some(procs)) => {
                 reap_run::run(&self.root, &self.meta, &self.rt, procs)
             }

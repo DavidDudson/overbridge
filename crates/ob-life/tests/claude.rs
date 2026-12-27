@@ -92,6 +92,7 @@ fn launched(case: &Value) -> Res<Value> {
             host: None,
             obd: None,
             stdin: &String::new,
+            before_window: &|| {},
         },
         tab,
         &words(case, "extra"),

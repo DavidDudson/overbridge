@@ -45,7 +45,8 @@ const fn civil_from_days(days: i64) -> (i64, i64, i64) {
 }
 
 /// `YYYY-MM-DD` (UTC) of a time in milliseconds since the epoch.
-pub(crate) fn date_text(ms: u64) -> String {
+#[must_use]
+pub fn date_text(ms: u64) -> String {
     let (year, month, day) = civil_from_days(i64::try_from(ms / 86_400_000).unwrap_or(0));
     format!("{year:04}-{month:02}-{day:02}")
 }
@@ -65,7 +66,8 @@ pub fn iso_text(ms: u64) -> String {
 }
 
 /// `HH:MM:SS` (UTC) of a time in milliseconds since the epoch.
-pub(crate) fn clock_text(ms: u64) -> String {
+#[must_use]
+pub fn clock_text(ms: u64) -> String {
     let secs = ms / 1000 % 86_400;
     format!(
         "{:02}:{:02}:{:02} UTC",

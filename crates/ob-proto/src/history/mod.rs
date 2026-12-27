@@ -14,11 +14,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error as _};
 use serde_json::Value;
 
 pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
+pub use ops::CLASSIFIER;
 pub use ops::{
     AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface,
-    CheckRecord, CheckReuseRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord,
-    HookImpl, HookName, HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats, ReclaimRecord,
-    RequestHistoryRecord, ReuseOutcome, StageRecord, TasksRecord,
+    CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode, DenialRecord, DenialSource,
+    EngineErrorOp, EngineErrorRecord, FailReason, HookImpl, HookName, HookOutcome, HookRecord,
+    JobOutcome, JobRecord, NxStats, ReclaimRecord, RequestHistoryRecord, ReuseOutcome, StageRecord,
+    TasksRecord, TurnRecord,
 };
 pub use review::{
     FindingOutcome, FindingRecord, ReviewOutcomeItem, ReviewOutcomeRecord, ReviewRecord,
@@ -127,6 +129,7 @@ records! {
     ReviewOutcome(ReviewOutcomeRecord) => "review-outcome",
     Stage(StageRecord) => "stage",
     Tasks(TasksRecord) => "tasks",
+    Turn(TurnRecord) => "turn",
     Reclaim(ReclaimRecord) => "reclaim",
     Denial(DenialRecord) => "denial",
     Audit(AuditRecord) => "audit",

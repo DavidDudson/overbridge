@@ -102,6 +102,9 @@ pub struct Item {
     pub held: bool,
     /// A pass saw the held workspace iceboxed, so one no longer iceboxed was woken by something else.
     pub frozen: bool,
+    /// Its workspace waits on the user or is iceboxed.
+    #[serde(skip_serializing_if = "is_default")]
+    pub waiting: bool,
     /// Times its agent reported a block, which tells one thaw message from the next.
     pub blocks: u32,
     /// The closed PR a retry gave up on.
@@ -143,6 +146,9 @@ pub struct Armada {
     pub name: String,
     pub mode: Mode,
     pub paused: bool,
+    /// The key of the item to finish first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
     pub items: Vec<Item>,
 }
 

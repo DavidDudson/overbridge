@@ -6,27 +6,29 @@ use ob_proto::gui::checks::{
     ViewName as ChecksViewName,
 };
 use ob_table::{
-    CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, SortState, duration_text,
-    flip_direction, natural_desc, sort_rows, step_column,
+    CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, Outcome, SortState,
+    duration_text, flip_direction, natural_desc, pass_pct, sort_rows, step_column,
 };
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
 use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
-use crate::checks_trends::graphs;
+use crate::checks_trends::{SplitBy, graphs, legend, target_graphs};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
-use crate::perf_machine::Hovered;
+use crate::perf_machine::{Graph, Hovered};
 use crate::slot::Slot;
 
-const VIEWS: [(ChecksViewName, &str); 5] = [
+const VIEWS: [(ChecksViewName, &str); 6] = [
     (ChecksViewName::Queue, "Queue"),
     (ChecksViewName::Runs, "Check runs"),
+    (ChecksViewName::Targets, "Targets"),
     (ChecksViewName::Bash, "Bash calls"),
     (ChecksViewName::Repl, "REPL calls"),
     (ChecksViewName::Tools, "Tool calls"),
 ];
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const TARGET_KINDS: &[FilterKind] = &[FilterKind::All, FilterKind::Slow, FilterKind::Failed];
 
 macro_rules! value {
     ($at:literal) => {
@@ -76,6 +78,7 @@ fn columns(model: &Checks) -> Vec<Column<ChecksRow>> {
 const fn default_sort(view: ChecksViewName) -> Option<SortState> {
     let column = match view {
         ChecksViewName::Runs => "5",
+        ChecksViewName::Targets => "2",
         ChecksViewName::Bash | ChecksViewName::Repl => "3",
         ChecksViewName::Tools => "4",
         ChecksViewName::Queue | ChecksViewName::Unknown => return None,
@@ -91,12 +94,21 @@ fn waited_ms(row: &ChecksRow) -> Option<f64> {
     }
 }
 
+fn outcome_of(row: &ChecksRow) -> Option<Outcome> {
+    let name = row.outcome?.as_str();
+
+    Outcome::ALL
+        .into_iter()
+        .find(|outcome| outcome.name() == name)
+}
+
 fn kept(row: &ChecksRow, filter: CallFilter) -> bool {
     match filter.kind {
         FilterKind::All => true,
         FilterKind::Slow => row.ms.is_some_and(|ms| ms > filter.slow_ms),
         FilterKind::Failed => row.failed,
         FilterKind::Retried => row.retried,
+        FilterKind::Outcome => outcome_of(row) == Some(filter.outcome),
         FilterKind::Large => row.chars.is_some_and(|chars| {
             chars.get() > f64::from(u32::try_from(filter.large_chars).unwrap_or(u32::MAX))
         }),
@@ -124,6 +136,7 @@ pub struct ChecksPane {
     call: Option<ActionCall>,
     read: bool,
     hovered: Hovered,
+    split: SplitBy,
 }
 
 impl Default for ChecksPane {
@@ -142,6 +155,7 @@ impl Default for ChecksPane {
             call: None,
             read: false,
             hovered: None,
+            split: SplitBy::default(),
         }
     }
 }
@@ -279,6 +293,7 @@ impl ChecksPane {
     fn window_shown(&self) -> &'static str {
         self.window.unwrap_or(match self.view {
             ChecksViewName::Queue | ChecksViewName::Runs => "24h",
+            ChecksViewName::Targets => "7d",
             ChecksViewName::Bash
             | ChecksViewName::Repl
             | ChecksViewName::Tools
@@ -290,6 +305,7 @@ impl ChecksPane {
         match self.view {
             ChecksViewName::Queue => &[],
             ChecksViewName::Runs => CHECK_KINDS,
+            ChecksViewName::Targets => TARGET_KINDS,
             ChecksViewName::Bash
             | ChecksViewName::Repl
             | ChecksViewName::Tools
@@ -303,7 +319,8 @@ impl ChecksPane {
         } else if let Some(next) = self.filter.next_threshold() {
             self.filter = next;
         } else {
-            "Only the slow and large filters have a threshold".clone_into(&mut self.message);
+            "t sets the threshold of the slow, large and outcome filters"
+                .clone_into(&mut self.message);
         }
         self.top();
     }
@@ -398,6 +415,7 @@ impl ChecksPane {
             "r" => self.read = true,
             "v" => self.next_view(),
             "w" => self.next_window(),
+            "b" => self.split = self.split.next(),
             "/" | "t" if !queue => self.filter_key(key),
             _ if queue => return self.queue_key(key),
             _ => return false,
@@ -422,6 +440,11 @@ impl ChecksPane {
         if tab != self.tab() {
             self.show(tab);
         }
+    }
+
+    pub fn pick_split(&mut self, at: usize) {
+        self.cancel();
+        self.split = SplitBy::ALL.get(at).copied().unwrap_or(self.split);
     }
 
     pub fn pick_window(&mut self, at: usize) {
@@ -511,6 +534,18 @@ impl ChecksPane {
         }
     }
 
+    /// The queue's trends, else the picked target's.
+    fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<[Graph; 4]> {
+        model
+            .and_then(|model| model.trends.as_ref())
+            .map(|found| graphs(found, self.split, self.hovered))
+            .or_else(|| {
+                rows.get(self.cursor)
+                    .and_then(|row| row.series.as_ref())
+                    .map(|found| target_graphs(found, self.hovered))
+            })
+    }
+
     #[must_use]
     pub fn screen(&self) -> ChecksScreen {
         let model = self.slot.model();
@@ -558,9 +593,13 @@ impl ChecksPane {
             tiles: model
                 .filter(|_| self.shows_queue())
                 .map_or_else(Vec::new, |model| tiles(model, &rows)),
-            graphs: model
+            graphs: self.graphs_shown(model, &rows),
+            split: model
                 .and_then(|model| model.trends.as_ref())
-                .map(|found| graphs(found, self.hovered)),
+                .and_then(|_| SplitBy::ALL.iter().position(|by| *by == self.split)),
+            legend: model
+                .and_then(|model| model.trends.as_ref())
+                .map_or_else(Vec::new, |found| legend(found, self.split, self.hovered)),
             columns: model.map_or_else(Vec::new, |model| {
                 model
                     .columns
@@ -628,12 +667,22 @@ impl ChecksPane {
             };
         }
         let failed = rows.iter().filter(|row| row.failed).count();
+        if self.view == ChecksViewName::Targets {
+            return format!(
+                "{} of {} targets · {failed} with failures",
+                rows.len(),
+                model.rows.len()
+            );
+        }
         let ran = duration_text(rows.iter().filter_map(|row| row.ms).sum());
         let totals = if self.view == ChecksViewName::Runs {
             let waited: f64 = rows.iter().filter_map(waited_ms).sum();
 
+            let rate = pass_pct(rows.iter().filter_map(outcome_of))
+                .map_or_else(String::new, |pct| format!(" · {pct}% passed"));
+
             format!(
-                "{} runs · {failed} not ok · ran {ran} · waited {}",
+                "{} runs{rate} · {failed} not ok · ran {ran} · waited {}",
                 rows.len(),
                 duration_text(format!("{waited:.0}").parse().unwrap_or(0))
             )
@@ -661,6 +710,7 @@ impl ChecksPane {
                     .to_owned();
             }
             ChecksViewName::Runs => "check runs",
+            ChecksViewName::Targets => "checks with a target",
             ChecksViewName::Bash => "Bash calls",
             ChecksViewName::Repl => "REPL calls",
             ChecksViewName::Tools | ChecksViewName::Unknown => "tool calls",
@@ -670,6 +720,9 @@ impl ChecksPane {
         match (note.is_empty(), self.view) {
             (false, _) => format!("No {noun} match {note}"),
             (true, ChecksViewName::Runs) => "No checks finished in this window".to_owned(),
+            (true, ChecksViewName::Targets) => {
+                "No checks with a target finished in this window".to_owned()
+            }
             (true, _) => format!("No {noun} in this window"),
         }
     }
@@ -699,6 +752,7 @@ const fn filter_label(kind: FilterKind) -> &'static str {
         FilterKind::Failed => "Failed",
         FilterKind::Retried => "Retried",
         FilterKind::Large => "Large",
+        FilterKind::Outcome => "Outcome",
     }
 }
 
@@ -758,6 +812,7 @@ mod tests {
 
     const QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
     const RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
+    const TARGETS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.targets.json");
 
     struct Body(&'static str);
 
@@ -1010,12 +1065,32 @@ mod tests {
         assert!(selected(&pane).contains("nx test web"));
     }
 
+    #[test]
+    fn the_graphs_follow_the_picked_target() {
+        let mut pane = ChecksPane::new();
+        press(&mut pane, &["v", "v"]);
+        pane.refresh(&Body(TARGETS));
+        let first_runs = |pane: &ChecksPane| {
+            let screen = pane.screen();
+            (
+                screen.status.clone(),
+                screen.graphs.map(|graphs| graphs[0].clone()),
+            )
+        };
+        let (summary, before) = first_runs(&pane);
+        press(&mut pane, &["down"]);
+        let (_, after) = first_runs(&pane);
+
+        assert_eq!(summary, "3 of 3 targets · 2 with failures");
+        assert!(before.is_some() && before != after, "{before:?} {after:?}");
+    }
+
     #[rstest]
     #[case::view(&["v"], "/view/checks/runs")]
     #[case::window(&["v", "w"], "/view/checks/runs/7d")]
-    #[case::kept_across_views(&["v", "w", "v"], "/view/checks/bash/7d")]
+    #[case::kept_across_views(&["v", "w", "v", "v"], "/view/checks/bash/7d")]
     #[case::queue_key(&["w"], "/view/checks/queue/7d")]
-    #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v"], "/view/checks/queue/7d")]
+    #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v", "v"], "/view/checks/queue/7d")]
     fn a_key_chooses_what_is_read(#[case] keys: &[&str], #[case] path: &str) {
         let mut pane = ChecksPane::new();
         press(&mut pane, keys);

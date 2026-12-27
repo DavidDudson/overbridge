@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_proc::usage::{ProcNode, Snapshot};
 use ob_proc::{GroupSample, Procs};
 use ob_view::apps_usage::{Input, Previous, RecordIn, SampleIn, apps_usage};
 use serde_json::json;
@@ -86,6 +88,21 @@ fn unreadable() -> Reply {
     Reply::json(502, &json!({ "error": "cannot sample the apps" }))
 }
 
+/// The GPU share of every process the last usage pass read one for.
+fn gpu_shares(snapshot: &Snapshot) -> BTreeMap<u32, f64> {
+    let mut left: Vec<&ProcNode> = snapshot
+        .groups
+        .iter()
+        .flat_map(|group| &group.roots)
+        .collect();
+    let mut shares = BTreeMap::new();
+    while let Some(node) = left.pop() {
+        shares.extend(node.gpu_percent.map(|share| (node.pid, share)));
+        left.extend(&node.children);
+    }
+    shares
+}
+
 pub(crate) async fn reply(core: &Core) -> Option<Reply> {
     let root = core.view()?.root.clone();
     let previous = core.apps_usage().read(Instant::now());
@@ -94,6 +111,8 @@ pub(crate) async fn reply(core: &Core) -> Option<Reply> {
         return Some(unreadable());
     };
     let now_ms = now_ms();
+    let held = core.usage().last();
+    let gpu = held.as_deref().map_or_default(gpu_shares);
 
     core.apps_usage().keep(Previous {
         at_ms: now_ms,
@@ -112,6 +131,7 @@ pub(crate) async fn reply(core: &Core) -> Option<Reply> {
                 pgid: sample.pgid,
                 rss_kb: sample.rss_kb,
                 cpu_seconds: sample.cpu_seconds,
+                gpu_pct: gpu.get(&sample.pid).copied(),
             })
             .collect(),
         previous: previous.filter(|kept| now_ms.saturating_sub(kept.at_ms) >= WINDOW_MS),
@@ -122,7 +142,6 @@ pub(crate) async fn reply(core: &Core) -> Option<Reply> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
 
     use pretty_assertions::assert_eq;
 

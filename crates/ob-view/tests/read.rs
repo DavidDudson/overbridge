@@ -525,6 +525,60 @@ fn a_view_that_is_not_there_is_a_named_error() -> Res {
 }
 
 #[test]
+fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let armada = |name: &str, ws: &str| {
+        json!({ "name": name, "items": [
+            { "repo": "app", "id": "7", "title": "Add it", "status": "running", "workspace": ws }
+        ] })
+    };
+
+    assert_eq!(
+        get(meta, "armadas").map_err(|err| err.to_string())?,
+        json!({ "armadas": [] })
+    );
+    put(
+        meta,
+        "state.json",
+        &json!({ "version": 1, "workspaces": { "w1": {}, "w2": {} } }),
+    )?;
+    put(meta, "armada/night.json", &armada("night", "w1"))?;
+    put(meta, "armada/day.json", &armada("day", "w9"))?;
+    put(meta, "armada/night-2.json", &armada("night-2", "w8"))?;
+    put(
+        meta,
+        "armada/misshapen.json",
+        &json!({ "name": "misshapen", "items": 3 }),
+    )?;
+    fs::write(meta.join("armada/torn.json"), "{").map_err(|err| err.to_string())?;
+
+    let view = get(meta, "armadas").map_err(|err| err.to_string())?;
+    let names: Vec<&Value> = field(&view, "armadas")?
+        .as_array()
+        .ok_or("not a list")?
+        .iter()
+        .filter_map(|armada| armada.get("name"))
+        .collect();
+
+    assert_eq!(names, ["day", "night", "night-2"]);
+
+    let sidebar = get(meta, "sidebar").map_err(|err| err.to_string())?;
+    let members: Vec<Option<&Value>> = field(&sidebar, "workspaces")?
+        .as_array()
+        .ok_or("not a list")?
+        .iter()
+        .map(|row| row.get("armada"))
+        .collect();
+
+    assert_eq!(
+        members,
+        [Some(&json!({ "name": "night", "item": "app#7" })), None]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_missing_state_file_is_no_workspaces() -> Res {
     let dir = temp_dir()?;
 

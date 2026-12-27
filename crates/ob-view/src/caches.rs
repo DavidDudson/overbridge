@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use ob_proto::gui::{WorkRow, Worklist};
+use ob_proto::gui::{LevelMapping, WorkRow, Worklist};
 use ob_worklist::Wait;
 use serde::Deserialize as _;
 use serde_json::Value;
@@ -76,6 +76,7 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
                 viewers: Vec::new(),
                 scope: None,
                 notes: Vec::new(),
+                levels: LevelMapping::default(),
             },
             |raw| Worklist {
                 at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
@@ -86,6 +87,10 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
                     .get("scope")
                     .and_then(|scope| serde_json::from_value(scope.clone()).ok()),
                 notes: strings_of(&raw, "notes"),
+                levels: raw
+                    .get("levels")
+                    .and_then(|levels| serde_json::from_value(levels.clone()).ok())
+                    .unwrap_or_default(),
             },
         );
 

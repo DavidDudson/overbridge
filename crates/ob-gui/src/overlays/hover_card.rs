@@ -382,7 +382,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
     let steps = look.steps.map(|steps| {
         part(theme)
             .child(labelled("Steps", steps.count(), theme))
-            .child(rows(&steps, theme))
+            .child(rows(&steps, look.ci, theme))
     });
     let context = look.context.map(|pct| {
         let gauge = ContextGauge::new(theme, pct, 100, format!("{pct}%"));

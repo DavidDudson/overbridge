@@ -61,14 +61,14 @@ const WORK: &[Row] = &[
     row(&["o"], "Open in browser"),
     row(&["n"], "Start loop on the ticket"),
     row(&["m"], "Levels and matches"),
-    row(&["e"], "Group by epic"),
+    row(&["e"], "Group by repo, nothing or epic"),
     row(&["v"], "Switch between list and graph"),
     row(&["+", "=", "-"], "Zoom the graph"),
     row(&["0"], "Fit the graph"),
     row(&["t"], "Switch the graph between tasks and epics"),
     row(&["g"], "Show the next initiative"),
-    row(&["z"], "Fold or reopen the epic"),
-    row(&["Z"], "Fold or unfold all epics"),
+    row(&["z"], "Fold or reopen the group"),
+    row(&["Z"], "Fold or unfold all groups"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
@@ -154,6 +154,7 @@ const CHECKS: &[Row] = &[
     row(&["S"], "Flip the sort"),
     row(&["r"], "Refresh"),
     row(&["w"], "Next time window"),
+    row(&["b"], "Split the graphs by kind or workspace"),
     row(&["/"], "Next filter"),
     row(&["t"], "Next filter threshold"),
     row(&["K"], "Move a waiting check up"),
@@ -717,6 +718,26 @@ mod tests {
 
             assert_eq!(listed, taken, "{place:?}");
         }
+    }
+
+    #[test]
+    fn the_sheet_is_the_one_the_docs_page_is_built_from() {
+        let sheet: Vec<_> = groups(Place::Window, Some("ctrl-space"))
+            .into_iter()
+            .map(|group| {
+                let rows: Vec<_> = group
+                    .rows
+                    .into_iter()
+                    .map(|row| serde_json::json!([row.keys, row.does]))
+                    .collect();
+                serde_json::json!({ "title": group.title, "rows": rows })
+            })
+            .collect();
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/gui-keys.json"))
+                .expect("the fixture is JSON");
+
+        assert_eq!(serde_json::Value::Array(sheet), fixture);
     }
 
     #[test]

@@ -7,6 +7,7 @@ wire_enum! {
     ViewName {
         Queue => "queue",
         Runs => "runs",
+        Targets => "targets",
         Bash => "bash",
         Repl => "repl",
         Tools => "tools",
@@ -21,6 +22,20 @@ wire_enum! {
         Running => "running",
         Warn => "warn",
         Muted => "muted",
+    }
+}
+
+wire_enum! {
+    CheckOutcome {
+        Passed => "passed",
+        Failed => "failed",
+        NeverRan => "never-ran",
+        TimedOut => "timed-out",
+        Stalled => "stalled",
+        Killed => "killed",
+        MissingTool => "missing-tool",
+        Reused => "reused",
+        Replayed => "replayed",
     }
 }
 
@@ -53,6 +68,27 @@ pub struct Row {
     pub ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chars: Option<Figure>,
+    /// How a finished check ended; other rows have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<CheckOutcome>,
+    /// A target's own history, on the targets view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<TargetSeries>,
+}
+
+/// One target's finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSeries {
+    pub from: i64,
+    pub to: i64,
+    /// Mean run time of the runs that passed or failed.
+    pub run_ms: Vec<Option<Figure>>,
+    /// Percent of those runs that did not pass.
+    pub failed: Vec<Option<Figure>>,
+    pub runs: Vec<Option<Figure>>,
+    /// Tests the tool counted, per run.
+    pub tests: Vec<Option<Figure>>,
 }
 
 /// Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.
@@ -69,6 +105,21 @@ pub struct Trends {
     pub waiting: Vec<Option<Figure>>,
     /// Mean run time of the checks that ended.
     pub run_ms: Vec<Option<Figure>>,
+    /// `cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.
+    #[serde(default)]
+    pub by_kind: Vec<Split>,
+    /// The same split by workspace.
+    #[serde(default)]
+    pub by_workspace: Vec<Split>,
+}
+
+/// One group's part of each bucket, 0 where it has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Split {
+    pub label: String,
+    pub cpu: Vec<Figure>,
+    pub waiting: Vec<Figure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

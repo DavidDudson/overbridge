@@ -334,7 +334,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m                                                                           \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m   gh-stack                        9 turns   12.0k real  108.0k cache    $0.20                                                  \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -370,7 +370,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -710,7 +710,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m                                                                           \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m   gh-stack                        9 turns   12.0k real  108.0k cache    $0.20                                                  \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -746,7 +746,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -1107,7 +1107,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by real tokens · by cost ▼\u001b[0m                                                                                  \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m   humanizer                       9 turns   12.0k real  108.0k cache    $1.50                                                  \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -1143,7 +1143,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -1504,7 +1504,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by real tokens · by cost ▼\u001b[0m                                                                                  \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m   humanizer                       9 turns   12.0k real  108.0k cache    $1.50                                                  \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -1540,7 +1540,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -1669,7 +1669,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -1705,7 +1705,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -1834,7 +1834,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -1870,7 +1870,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -2020,7 +2020,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -2056,7 +2056,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -2206,7 +2206,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -2242,7 +2242,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -2420,7 +2420,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -2456,7 +2456,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -2634,7 +2634,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -2670,7 +2670,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -2869,7 +2869,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -2905,7 +2905,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }
@@ -3104,7 +3104,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh   q quit   w window                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
      ]
     },
@@ -3140,7 +3140,7 @@
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   tab table   v view   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
      ]
     }

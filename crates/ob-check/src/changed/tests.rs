@@ -216,6 +216,7 @@ fn project_lists_and_steps_match() -> TestResult {
                 .map(|_| list(plan_json, "testArgs")),
             cargo: BTreeMap::new(),
             changed: None,
+            reach: Vec::new(),
         };
         let got = nx_step(&plan, &text(case, "project"), &text(case, "target"));
 
@@ -299,6 +300,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
                 .map(|_| list(plan_json, "testArgs")),
             cargo: BTreeMap::new(),
             changed: None,
+            reach: Vec::new(),
         };
         let script = Script {
             steps: field(case, "steps")?

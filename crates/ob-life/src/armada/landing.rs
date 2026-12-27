@@ -27,6 +27,25 @@ enum Landing {
     Stranded,
 }
 
+fn git(ctx: &Ctx<'_>, bare: &Path, args: &[&str]) -> Result<ob_spawn::Captured, Failure> {
+    let mut command = Command::new("git");
+
+    command.arg("-C").arg(bare).args(args);
+    ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+        .map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Whether `commit` is on the default branch itself. A stack merge leaves each layer's commit there while the
+/// PR's base still names its parent branch.
+fn on_default(ctx: &Ctx<'_>, bare: &Path, default: &str, commit: &str) -> Result<bool, Failure> {
+    if !git(ctx, bare, &["fetch", "--quiet", "origin", default])?.success {
+        return Err(Failure::say("git could not fetch the default branch"));
+    }
+    let remote = format!("refs/remotes/origin/{default}");
+
+    Ok(git(ctx, bare, &["merge-base", "--is-ancestor", commit, &remote])?.success)
+}
+
 /// Whether the history of `head`, the head of PR `number`, holds `commit` or, after a rebase, its patch.
 fn holds(
     ctx: &Ctx<'_>,
@@ -34,13 +53,7 @@ fn holds(
     (number, head): (u64, &str),
     commit: &str,
 ) -> Result<bool, Failure> {
-    let git = |args: &[&str]| {
-        let mut command = Command::new("git");
-
-        command.arg("-C").arg(bare).args(args);
-        ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
-            .map_err(|fault| Failure::say(fault.to_string()))
-    };
+    let git = |args: &[&str]| git(ctx, bare, args);
 
     let failed =
         |what: &str| Failure::say(format!("git could not {what} for pull request #{number}"));
@@ -75,7 +88,7 @@ fn holds(
     Ok(!listed.is_empty() && listed.lines().all(|line| line.starts_with('-')))
 }
 
-/// Follow every branch PR that holds the change: it landed if any route reaches the default branch.
+/// Follow every branch PR that holds the change: it landed if any route's commit or base reaches the default branch.
 fn trace(
     ctx: &Ctx<'_>,
     (slug, bare, default): (&str, &Path, &str),
@@ -83,6 +96,7 @@ fn trace(
 ) -> Result<Landing, Failure> {
     let mut routes = vec![from];
     let mut waiting = false;
+    let mut unfetched = None;
 
     for _ in 0..MAX_HOPS {
         let Some(at) = routes.pop() else {
@@ -91,6 +105,11 @@ fn trace(
 
         if at.base == default {
             return Ok(Landing::Landed);
+        }
+        match on_default(ctx, bare, default, &at.commit) {
+            Ok(true) => return Ok(Landing::Landed),
+            Ok(false) => {}
+            Err(why) => unfetched = Some(why),
         }
         let repository = light_read::read(ctx, slug, (&[], std::slice::from_ref(&at.base)), false)
             .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
@@ -102,6 +121,10 @@ fn trace(
                 routes.push(carrier.merge);
             }
         }
+    }
+
+    if let Some(why) = unfetched {
+        return Err(why);
     }
 
     Ok(if waiting || !routes.is_empty() {

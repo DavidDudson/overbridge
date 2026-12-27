@@ -2523,7 +2523,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2535,6 +2535,10 @@
                     }
                   ],
                   "description": "Window in hours, a number such as 24 or 0.5 [number or numeric string, e.g. 24]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every workspace's rows, a long reply; where the default is this workspace only [boolean, e.g. true]"
                 },
                 "idle": {
                   "type": "boolean",

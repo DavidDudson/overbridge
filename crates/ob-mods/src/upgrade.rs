@@ -369,13 +369,25 @@ fn upgrade_archive(
     })
 }
 
-fn upgrade_homebrew(deps: &Deps<'_>, requested: Option<&str>) -> Res<Installed> {
+/// A `--HEAD` install's keg is named `HEAD-<commit>`.
+fn is_head_install(exe: &Path) -> bool {
+    exe.components()
+        .any(|part| part.as_os_str().to_string_lossy().starts_with("HEAD-"))
+}
+
+fn upgrade_homebrew(deps: &Deps<'_>, exe: &Path, requested: Option<&str>) -> Res<Installed> {
     if requested.is_some() {
         return Err(Fail::new(
             "Homebrew installs only the latest release. Run 'overbridge upgrade' with no version",
         ));
     }
-    deps.say(&stdout_of(deps, &["brew", "upgrade", "overbridge"])?);
+    let upgrade: &[&str] = if is_head_install(exe) {
+        // without it brew leaves a HEAD install as it is
+        &["brew", "upgrade", "--fetch-HEAD", "overbridge"]
+    } else {
+        &["brew", "upgrade", "overbridge"]
+    };
+    deps.say(&stdout_of(deps, upgrade)?);
     let listed = stdout_of(deps, &["brew", "list", "--versions", "overbridge"])?;
     let prefix = stdout_of(deps, &["brew", "--prefix", "overbridge"])?;
     let prefix = PathBuf::from(last_line(&prefix));
@@ -398,9 +410,9 @@ fn update_install(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str>) -
 
     match kind(setup.exe) {
         Kind::Archive(dir) => upgrade_archive(deps, setup, dir, asked),
-        Kind::Homebrew => upgrade_homebrew(deps, requested),
+        Kind::Homebrew => upgrade_homebrew(deps, setup.exe, requested),
         Kind::Nix => Err(Fail(format!(
-            "Nix manages this overbridge ({exe}). Update your flake input ('nix flake update') and rebuild, or run 'nix profile upgrade'. Then run 'overbridge migrate'"
+            "Nix manages this overbridge ({exe}). Update your flake input ('nix flake update') and rebuild, or run 'nix profile upgrade overbridge'. Then run 'overbridge migrate'"
         ))),
         Kind::Npm => Err(Fail(format!(
             "overbridge is no longer published to npm ({exe}). Remove that package, then install with Homebrew or a release archive: {}#readme",

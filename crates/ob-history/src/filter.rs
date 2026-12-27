@@ -8,6 +8,8 @@ use crate::report::field;
 /// What a filter keeps. Each field is a condition; every one set must hold.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Criteria {
+    /// Check runs only: the one outcome to list.
+    pub outcome: Option<ob_table::Outcome>,
     /// Calls that took longer than this many ms.
     pub slower_than_ms: Option<f64>,
     /// Calls that failed.

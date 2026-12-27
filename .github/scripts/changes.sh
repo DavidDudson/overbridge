@@ -15,7 +15,7 @@ while IFS= read -r p || [ -n "$p" ]; do
   n=$((n + 1))
   case "$p" in
     # A Rust test reads it for the generated pages' sources.
-    site/scripts/gen-reference.sh) rust=true site=true ;;
+    site/scripts/gen-reference.sh|site/scripts/changelog-pages.sh) rust=true site=true ;;
     site/*) site=true ;;
     .github/*|justfile) rust=true nix=true gui=true site=true budget=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
@@ -24,6 +24,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/manual.md) rust=true site=true ;;
     docs/config-sections-reference.md|docs/stats-export.md) site=true ;;
     # Rust test data that generated docs pages are also built from.
+    crates/ob-gui/tests/fixtures/gui-keys.json) rust=true gui=true site=true ;;
     proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-life/tests/fixtures/key-owners.json) rust=true site=true ;;
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
@@ -36,7 +37,11 @@ while IFS= read -r p || [ -n "$p" ]; do
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
     xtask/src/budget*|.cargo/*) rust=true budget=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|.config/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
+    # The skills reference page is built from each skill's front matter.
+    plugin/skills/*|plugin-review/skills/*) rust=true site=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
+    # The binary embeds the changelog entries.
+    changelog/*) rust=true nix=true site=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.

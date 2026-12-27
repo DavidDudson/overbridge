@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
+{% block nav_holonet %} aria-current="page"{% endblock %}
+{% block head %}<link rel="alternate" type="application/atom+xml" title="{{ config.title }} changelog" href="{{ get_url(path='changelog/atom.xml') }}">{% endblock %}
+{% block content %}<div class="page changelog"><h1>{{ section.title }}</h1>{{ section.content | safe }}
+<p><a href="{{ get_url(path='changelog/atom.xml') }}">Feed</a></p>
+{% if not section.pages %}<p>No entries yet.</p>{% endif %}
+{% set releases = load_data(path="data/changelog.json") %}
+{% for v in releases %}
+<section>
+{% if v == "unreleased" %}<h2 id="unreleased">Not yet released</h2><p>Arrives in the next release.</p>{% else %}<h2 id="v{{ v }}">v{{ v }}</h2><p><a href="https://github.com/DavidDudson/overbridge/releases/tag/v{{ v }}">Technical notes for v{{ v }}</a></p>{% endif %}
+{% for group in ["added", "changed", "deprecated", "removed", "fixed", "security"] %}
+{% set_global headed = false %}
+{% for entry in section.pages %}{% if entry.extra.version == v and entry.extra.group == group %}
+{% if not headed %}<h3>{{ group | capitalize }}</h3>{% set_global headed = true %}{% endif %}
+<article id="{{ entry.slug }}"><h4><a href="{{ entry.permalink }}">{{ entry.title }}</a></h4>
+{% include "changelog-item.html" %}</article>
+{% endif %}{% endfor %}
+{% endfor %}
+</section>
+{% endfor %}</div>{% endblock %}

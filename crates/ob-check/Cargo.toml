@@ -13,6 +13,7 @@ publish.workspace = true
 ob-glob = { path = "../ob-glob" }
 ob-termtext = { path = "../ob-termtext" }
 ob-checkq = { path = "../ob-checkq" }
+ob-table = { path = "../ob-table" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
@@ -22,7 +23,9 @@ ob-git = { path = "../ob-git" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
+ob-turn = { path = "../ob-turn" }
 ob-stacks = { path = "../ob-stacks" }
+ob-task = { path = "../ob-task" }
 ob-ws = { path = "../ob-ws" }
 regress.workspace = true
 serde_json.workspace = true

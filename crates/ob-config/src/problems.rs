@@ -10,6 +10,8 @@ pub(crate) struct Problems {
     pub(crate) partial: bool,
     /// Set when native code could not judge an input (see `ConfigError::Defer`).
     pub(crate) defer: Option<String>,
+    /// `ob_channel::next_major`: settings nothing acts on are refused.
+    pub(crate) next_major: bool,
 }
 
 pub(crate) fn at(path: &str, key: &str) -> String {
@@ -21,11 +23,12 @@ pub(crate) fn at(path: &str, key: &str) -> String {
 }
 
 impl Problems {
-    pub(crate) const fn new(partial: bool) -> Self {
+    pub(crate) fn new(partial: bool) -> Self {
         Self {
             list: Vec::new(),
             partial,
             defer: None,
+            next_major: ob_channel::next_major(),
         }
     }
 
