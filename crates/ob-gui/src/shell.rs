@@ -396,6 +396,8 @@ struct Drawers {
     right: Right,
     /// The right drawer was reopened at start and has not been given the keyboard.
     idle: bool,
+    /// Whether the open right drawer was too narrow to draw last frame.
+    unseen: bool,
     /// The turns.
     left: Edge,
     /// The top pane.
@@ -537,6 +539,7 @@ fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
         left: saved.left,
         bottom: saved.bottom,
         drag: Drag::Idle,
+        unseen: false,
     };
 
     (drawers, saved)
@@ -2420,7 +2423,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let unseen = self.drawers.unseen && self.overlay == overlay;
         self.focus_turns(false);
+        if unseen {
+            self.take_panel_keyboard();
+            window.focus(&self.focus, cx);
+            return;
+        }
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => self.toggle_review(window, cx),
@@ -7458,7 +7467,9 @@ impl Shell {
         let taken = self.right_fit(sizes, width).beside();
         let drawn = !self.overlay.is_panel()
             && self.controller.workspaces().focused().is_some_and(|ws| {
-                self.diff_column.shown(ws, Width::Wide) == Placement::Column
+                self.diff_column.split.shows != Shows::Left
+                    && (self.diff_column.width() == Width::Narrow
+                        || self.diff_column.shown(ws, Width::Wide) == Placement::Column)
             });
         let column = sizes
             .with_split(self.diff_column.split, width - taken)
@@ -7493,7 +7504,26 @@ impl Shell {
     fn around_bottom(&self) -> f32 {
         let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER + size::MIN_TERMINAL;
 
-        f32::from(chrome) + f32::from(pr_header::height(&self.header())) + summary_height()
+        f32::from(chrome)
+            + f32::from(pr_header::height(&self.header()))
+            + summary_height()
+            + self.banner_height()
+    }
+
+    /// One row of the hold banner, above the pane of a held workspace.
+    fn banner_height(&self) -> f32 {
+        let held = self.controller.panel_workspace().is_some_and(|ws| {
+            let cards = self.controller.workspaces().cards();
+            cards
+                .iter()
+                .any(|card| card.ws == ws && card.face.hold.is_some())
+        });
+
+        if held {
+            2.0_f32.mul_add(f32::from(space::S8), f32::from(size::TOOL_ROW))
+        } else {
+            0.0
+        }
     }
 
     /// What lies above and below the pane, which the diff's height goes without.
@@ -7891,6 +7921,11 @@ impl Shell {
         let bottom = self.bottom_fit(sizes, f32::from(viewport.height));
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
+        let right = self.right_fit(sizes, width);
+        self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
+        if [left, bottom, right].contains(&Fit::Over) {
+            self.terminals.show(Vec::new());
+        }
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.turns_element(left, cx);
         let (strip, column) = match left {
@@ -10253,7 +10288,16 @@ mod tests {
         cx.simulate_keystrokes("alt-n alt-n");
         cx.run_until_parked();
         let shut = layout_file::load(root.path()).left;
+        cx.simulate_resize(gpui::size(px(850.0), px(900.0)));
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-n");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let asked_again = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
 
+        assert!(asked_again == (Overlay::Requests, false));
         assert!(kept.left.open && kept.bottom.open);
         assert_eq!(
             (kept.left.size, kept.bottom.size.is_some()),
