@@ -20,7 +20,7 @@ use crate::query::str_of;
 use crate::reply_error::ReplyError;
 use crate::review_rows::{ReviewRead, read_reviews};
 use crate::rows::{merged_row_of, open_row_of};
-use crate::time::{date_text, iso_text};
+use ob_time::{date_text, iso_text};
 
 /// PRs per detail call: GitHub takes about a second per PR to resolve the fragment, and its gateway gives up (502/504) near 10 s.
 pub(crate) const PRS_PER_CALL: usize = 4;

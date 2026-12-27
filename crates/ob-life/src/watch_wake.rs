@@ -3,8 +3,9 @@
 use std::convert::Infallible;
 
 use ob_fs::{LockPolicy, SystemPace, read_json, update_json};
-use ob_gh::{PrListKind, bundle_file, context_dir, iso_text, read_stored};
+use ob_gh::{PrListKind, bundle_file, context_dir, read_stored};
 use ob_proto::state::{State, WatchEntry};
+use ob_time::iso_text;
 use ob_watch::{
     DigestSource, PrFacts, TaskLayer, Trigger, digest_of, find_watch_key, holds_watched_branch,
     manual_triggers, mark_fired, prompt_for, take_single_flight, wants_of, watch_key,

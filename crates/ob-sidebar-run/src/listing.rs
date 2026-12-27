@@ -3,9 +3,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use ob_gh::parse_utc;
 use ob_proto::state::{State, review_approved};
 use ob_sidebar::Record;
+use ob_time::parse_utc;
 use ob_watch::watched_workspaces;
 use serde_json::Value;
 

@@ -15,7 +15,7 @@ use crate::reviewers::{
     Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
     count_human_unresolved, count_unresolved, reviewer_statuses,
 };
-use crate::time::parse_utc;
+use ob_time::parse_utc;
 
 /// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
 pub(crate) const REVIEW_FIELDS: &str = r"

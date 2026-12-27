@@ -94,7 +94,7 @@ fn is_removing(removing: &RemovingIn, probe: Probe<'_>) -> bool {
         return u32::try_from(pid).is_ok_and(probe.alive);
     }
 
-    ob_gh::parse_utc(&removing.since)
+    ob_time::parse_utc(&removing.since)
         .is_some_and(|since| probe.now_ms.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 

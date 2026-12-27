@@ -1,5 +1,5 @@
-use ob_gh::parse_utc;
 use ob_proto::state::Workspace;
+use ob_time::parse_utc;
 use thiserror::Error;
 
 /// How long a removal mark hides the workspace before its worker has written its pid.

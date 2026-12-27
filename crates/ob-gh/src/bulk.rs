@@ -15,7 +15,7 @@ use crate::client::{GhClient, GhError};
 use crate::item::{GhItem, ItemKind};
 use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, finish, parse_items};
 use crate::rate::{Clock, Hold, RateGate};
-use crate::time::parse_utc;
+use ob_time::parse_utc;
 
 /// Where GraphQL queries go: [`GhClient`] in the server, a fake in tests.
 pub trait GraphQl: Send + Sync + 'static {
