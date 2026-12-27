@@ -72,7 +72,8 @@ paths:
 - Never restart an agent whose workspace is being removed. Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
 - Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Keep a supervised agent down after `/session/<id>/signal`, however it exits: `claude` handles SIGTERM and exits with a code. Only a relaunch request starts it again.
-- An `onRequest` supervisor (the `@root` session) restarts only on a relaunch request, never by the restart policy. When the restarted agent exits at once, or its launch cannot be built, undo the stored orchestrator choice, record why, and start it once on the previous one.
+- Supervise every session `agent_ensure` starts, with the body the tmux pane sends for a workspace's agent.
+- A `fresh` supervisor (`@root`, `@explore`) starts a new session whenever one ends, with the restart backoff; only a stop keeps it down. When a relaunched orchestrator exits at once, or its launch cannot be built, undo the stored orchestrator choice, record why, and start it once on the previous one.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
 - Call `begin_restore` before anything is served, and make every session route, `agent_ensure` and the wire socket wait for `SessionHandle::restored`. Put the progress on the sidebar view as `restore` while the take-over runs, and publish `sidebar` after each step.

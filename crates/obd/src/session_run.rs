@@ -539,7 +539,7 @@ async fn apply_request(
         return;
     }
     // the orchestrator goes back to the setting its old argv runs on
-    if sup.on_request {
+    if sup.fresh {
         undo(&sup.meta, UNBUILT).await;
         return;
     }
@@ -616,8 +616,9 @@ async fn next_restart(
     request: Option<&RelaunchRequest>,
     exited: &Exited,
 ) -> Option<Restart> {
-    if sup.on_request && request.is_none() {
-        return undone_after(handle, body, sup, exited).await;
+    let afresh = sup.fresh && request.is_none();
+    if afresh && let Some(back) = undone_after(handle, body, sup, exited).await {
+        return Some(back);
     }
 
     match next_step(request, &exited.facts, &sup.extra, true) {
@@ -626,7 +627,7 @@ async fn next_restart(
             streak,
             delay,
         } => Some(Restart {
-            extra,
+            extra: if afresh { Vec::new() } else { extra },
             streak,
             delay,
         }),
@@ -656,8 +657,7 @@ fn taken(
     // a change that waits for rest never brings back an agent someone else ended
     let stopped = matches!(after_agent_exit(facts), AfterExit::Stop);
     let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms())
-        .filter(|found| !found.when_idle || ended_to_relaunch || !stopped)
-        .filter(|_| !sup.on_request || ended_to_relaunch);
+        .filter(|found| !found.when_idle || ended_to_relaunch || !stopped);
 
     (stopped, request)
 }
@@ -683,7 +683,9 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         let facts = ExitFacts {
             elapsed: started.elapsed(),
             streak,
-            ended_for_good: handle.asked_to_stop(&id) || ended_for_good(&sup.meta, &sup.ws),
+            // a tab's `/exit` ends one session, not the tab
+            ended_for_good: handle.asked_to_stop(&id)
+                || (!sup.fresh && ended_for_good(&sup.meta, &sup.ws)),
             signal: session.exit().and_then(|err| err.signal),
         };
         let (stopped, request) = taken(&sup, &facts, ended_to_relaunch);
@@ -988,12 +990,12 @@ mod tests {
         .to_string()
     }
 
-    fn on_request_body(script: &str, cwd: &Path, meta: &Path) -> String {
+    fn tab_body(script: &str, cwd: &Path, meta: &Path) -> String {
         json!({
             "id": "w",
             "cwd": cwd,
             "supervise": {
-                "ws": "@root", "meta": meta, "head": ["sh", "-c", script, "sh"], "onRequest": true,
+                "ws": "@root", "meta": meta, "head": ["sh", "-c", script, "sh"], "fresh": true,
             },
             "argv": ["sh", "-c", script, "sh"],
         })
@@ -1001,19 +1003,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_on_request_session_stays_down_when_the_agent_ends_by_itself() {
+    async fn a_tab_starts_fresh_after_its_session_ends_until_it_is_stopped() {
         let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent/@root.json"),
+            r#"{"state":"end","reason":"prompt_input_exit"}"#,
+        )
+        .unwrap();
         let handle = SessionHandle::native();
-        let script = format!("echo run >> {}", out.display());
-        let body = on_request_body(&script, dir.path(), &dir.path().join("meta"));
+        // the first session ends at once, the next one stays
+        let script = format!(
+            "echo \"run $@\" >> {0}; if [ $(wc -l < {0}) -gt 1 ]; then exec sleep 30; fi",
+            out.display()
+        );
+        let body = tab_body(&script, dir.path(), &meta);
 
         assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
-        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
-            .await
-            .unwrap();
+        wait_for_lines(&out, 2).await;
+        stop_and_wait(&handle).await;
 
-        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run \nrun \n");
     }
 
     #[tokio::test]
@@ -1036,7 +1048,7 @@ mod tests {
             "echo \"$@\" >> {0}; if [ $# -eq 0 ]; then exec sleep 30; fi",
             out.display()
         );
-        let body = on_request_body(&script, dir.path(), &meta);
+        let body = tab_body(&script, dir.path(), &meta);
         assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
         wait_for_lines(&out, 1).await;
 
@@ -1051,13 +1063,12 @@ mod tests {
             },
         )
         .unwrap();
-        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
-            .await
-            .unwrap();
+        wait_for_lines(&out, 4).await;
+        stop_and_wait(&handle).await;
 
         assert_eq!(
             std::fs::read_to_string(&out).unwrap(),
-            "\n--continue\n--continue\n"
+            "\n--continue\n--continue\n\n"
         );
         let held = ob_launch::chosen_orchestrator(&meta);
         assert_eq!((held.launch, held.error.as_deref()), (None, Some(UNDONE)));
@@ -1080,7 +1091,7 @@ mod tests {
             "echo run >> {0}; if [ $# -eq 0 ]; then exec sleep 30; fi",
             out.display()
         );
-        let body = on_request_body(&script, dir.path(), &meta);
+        let body = tab_body(&script, dir.path(), &meta);
         assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
         wait_for_lines(&out, 1).await;
 
@@ -1095,12 +1106,19 @@ mod tests {
             },
         )
         .unwrap();
-        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
-            .await
-            .unwrap();
+        wait_for_lines(&out, 3).await;
+        stop_and_wait(&handle).await;
 
         let held = ob_launch::chosen_orchestrator(&meta);
         assert_eq!((held.launch, held.error.as_deref()), (None, Some(UNBUILT)));
+    }
+
+    async fn stop_and_wait(handle: &SessionHandle) {
+        let stop = answer(handle, &Call::Signal("w".into()), br#"{"signal":"term"}"#);
+        assert_eq!(stop.status, 200);
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(handle))
+            .await
+            .unwrap();
     }
 
     async fn wait_idle(handle: &SessionHandle) {

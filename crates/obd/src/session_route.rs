@@ -100,13 +100,13 @@ pub struct Supervise {
     /// The env names the launch settings set, dropped before a restart takes the current ones.
     #[serde(default, rename = "launchEnv", skip_serializing_if = "Vec::is_empty")]
     pub launch_env: Vec<String>,
-    /// Start the agent again only on a relaunch request, never because it ended.
+    /// Each start is a new session, however the last one ended; only a stop keeps it down (an orchestration tab).
     #[serde(
         default,
-        rename = "onRequest",
+        alias = "onRequest",
         skip_serializing_if = "std::ops::Not::not"
     )]
-    pub on_request: bool,
+    pub fresh: bool,
 }
 
 impl Supervise {
