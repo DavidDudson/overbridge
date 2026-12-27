@@ -220,6 +220,7 @@ impl InputsDeps for OnePath {
 #[case::ci_script(".github/scripts/docs-allowlist.sh", [true, true, true, true])]
 #[case::site_script("site/scripts/gen-reference.sh", [true, true, true, true])]
 #[case::new_folder("brand-new/thing.txt", [true, true, true, true])]
+#[case::changelog_entry("changelog/armadas.md", [true, true, true, true])]
 #[case::readme("README.md", [true, false, false, false])]
 #[case::manual("docs/manual.md", [true, false, false, false])]
 #[case::site_page("site/content/_index.md", [false, false, false, false])]
@@ -318,6 +319,7 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
 #[case::workflow_runs_all(&[".github/workflows/ci.yml"], ["true", "true", "true"])]
 #[case::unknown_path_runs_all(&["something/new.bin"], ["true", "true", "true"])]
 #[case::empty_diff_runs_all(&[], ["true", "true", "true"])]
+#[case::embedded_changelog(&["changelog/armadas.md"], ["true", "true", "false"])]
 fn changes_decides_areas(#[case] paths: &[&str], #[case] want: [&str; 3]) -> Result<(), String> {
     assert_eq!(areas(paths, &[("CI_PR", "true")])?, want);
     Ok(())
