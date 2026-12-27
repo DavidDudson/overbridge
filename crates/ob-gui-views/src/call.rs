@@ -311,6 +311,23 @@ pub fn start_call(repo: &str, id: &str) -> ActionCall {
     ActionCall::new(Action::Start, [("repo", repo.into()), ("id", id.into())])
 }
 
+/// `items` are `<repo>#<id>`.
+#[must_use]
+pub(crate) fn loop_start_call(items: &[String], at_once: u32) -> ActionCall {
+    ActionCall::new(
+        Action::LoopStart,
+        [
+            ("items", Value::from(items.to_vec())),
+            ("atOnce", at_once.into()),
+        ],
+    )
+}
+
+#[must_use]
+pub(crate) fn loop_stop_call() -> ActionCall {
+    ActionCall::new(Action::LoopStop, [])
+}
+
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::Icebox, [("workspace", workspace.into())])
@@ -566,6 +583,8 @@ mod tests {
             kill_call("w1"),
             app_call("w1", "api", "web", true),
             start_call("app", "ENG-1"),
+            loop_start_call(&["app#1".to_owned()], 2),
+            loop_stop_call(),
         ];
 
         let words: Vec<(Vec<String>, bool)> = calls
@@ -634,6 +653,16 @@ mod tests {
                     false
                 ),
                 (["start", "app", "ENG-1"].map(str::to_owned).to_vec(), false),
+                (
+                    ["armada", "loop", "app#1", "--at-once", "2"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+                (
+                    ["armada", "pause", "loop"].map(str::to_owned).to_vec(),
+                    true
+                ),
             ]
         );
     }
