@@ -19,8 +19,12 @@ just gui-run waiting    # one build, no watcher
 |---|---|
 | `full`, `empty`, `many` | the fixture set, nothing, 80 workspaces |
 | `long`, `unicode` | long titles and goals, wide and combining text |
-| `waiting`, `ci-failing` | agents waiting for input, failing and merged PRs |
+| `waiting`, `ci-failing` | agents waiting for input; failing, conflicting and merged PRs |
 | `errors`, `old-server`, `offline` | 500 replies, 404 views, a dropped connection |
+| `action-fails` | views load, an action fails |
+| `groups`, `headers` | one workspace per sidebar group; one per pane header case |
+| `requests`, `vacant` | open requests; no workspace and a work list |
+| `restoring`, `orchestrator`, `finished` | agents still attaching; the orchestrator; the Finished screen |
 
 Scenarios don't set the window size; `just gui-shot <scenario> 800x600` renders a narrow one.
 
@@ -40,8 +44,8 @@ Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/
 
 ```sh
 just gui-shot full            # target/gui-shots/full.png at 1280x720
-just gui-shots                # every golden scenario
-just gui-golden               # compare with test/gui-golden
+just gui-shots                # every scenario
+just gui-golden               # compare full, empty, many and waiting with test/gui-golden
 just gui-golden-bless         # accept new pixels; say why in the PR
 ```
 
@@ -50,4 +54,4 @@ A shot runs the window in a headless `cage` compositor on Mesa's lavapipe, so it
 ## Limits
 
 - Diff panes are rebuilt on a theme reload, and terminal panes keep their colours until reopened.
-- No scenario serves a diff, so large diffs are not covered.
+- The stub diff is small, so large diffs are not covered.

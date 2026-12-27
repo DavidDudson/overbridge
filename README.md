@@ -19,19 +19,20 @@
 ```sh
 overbridge init
 overbridge repo add app git@github.com:you/app.git
+overbridge new scratch -r app   # `up` needs at least one workspace
 overbridge up
 overbridge start app 12    # workspace gh-app-12 on issue 12, in a new tab
 ```
 
 ## Install
 
-You need `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
+You need Claude Code, `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
 
 ```sh
 nix profile install github:DavidDudson/overbridge
 ```
 
-Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
+Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and link its `ob` as `overbridge` from a folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
 
 ## Releases
 
@@ -43,7 +44,7 @@ Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manua
 |---|---|
 | [Start](https://daviddudson.github.io/overbridge/hangar/) | install, first workspace |
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
-| [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, agents, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
+| [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
 | [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration, environment |
 | [Full manual](docs/manual.md) | every key, pane and command in one file |
 

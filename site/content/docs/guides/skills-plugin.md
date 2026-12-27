@@ -1,21 +1,31 @@
 +++
 title = "Skills and plugin"
-weight = 2
+weight = 6
 +++
 
-`plugin/` ships the Claude Code skills each workspace loads. The main ones:
+Every workspace and orchestrator Claude loads two plugins: `overbridge` (`plugin/`) and `overbridge-review` (`plugin-review/`). You don't install them. Run a skill as a slash command. Some, such as `loop-item` and `mob-review`, also run when you ask in your own words. [Skills](@/docs/reference/skills.md) describes each one.
 
-| Skill | What it does |
+## `overbridge`
+
+| To | Skills |
 |---|---|
-| `workspace`, `workspace-admin` | how to work inside a workspace, and the admin commands |
-| `loop-item`, `scope-item` | the work loop and its scope gate |
-| `ship-pr` | commit, review, PR, stacks, green build, bot feedback |
-| `pickup` | action PR review feedback; resolve bot threads |
-| `merge-main` | merge or rebase the default branch in |
-| `update-library`, `audit-vulns`, `audit-arch` | dependency and architecture work |
-| `audit-history` | where time and context went, from recorded history |
-| `whip`, `cleanup` | from the orchestrator: nudge unfinished workspaces, report what to remove |
+| run a work item | `loop-item`, `scope-item`, `plan` |
+| run many items in order | `armada` |
+| ship and keep a branch current | `ship-pr`, `pickup`, `merge-main` |
+| approve changes before they land | `propose-changes` |
+| resume earlier work | `read-handoff` |
+| work inside and across workspaces | `workspace`, `workspace-admin` |
+| drive from the orchestrator | `whip`, `cleanup` |
+| maintain dependencies and architecture | `update-library`, `audit-vulns`, `audit-arch` |
+| learn from recorded history | `audit-history` |
+| write and shorten text | `writing`, `distill` |
 
-The root `config.yml` can extend skills without editing them. Every workspace Claude also loads the bundled mods (plain JavaScript hooks); `overbridge mods ls` lists them.
+## `overbridge-review`
+
+`mob-review` runs a panel of `persona-*` reviewers over a pull request or branch. `update-personas` lints them and checks their pinned versions. Add your own personas per repo or for all repos: see the [Claude Code plugin](@/docs/reference/manual.md#claude-code-plugin) reference.
+
+## Extending
+
+The root `config.yml` can [extend skills](@/docs/reference/manual.md#skill-extensions) without editing them. Workspace Claudes also load the bundled mods (plain JavaScript hooks); `overbridge mods ls` lists them.
 
 The agent calls overbridge through [native tools](@/docs/reference/tools.md), not shell commands.

@@ -5,6 +5,8 @@
 #   reference/configuration.md  docs/config-sections-reference.md
 #   reference/manual.md         docs/manual.md
 #   reference/keys.md           crates/ob-life/tests/fixtures/key-owners.json
+#   reference/gui-keys.md       crates/ob-gui/tests/fixtures/gui-keys.json
+#   reference/skills.md         the front matter of plugin*/skills/*/SKILL.md
 #   guides/stats-export.md      docs/stats-export.md
 #   changelog.md                the latest GitHub releases
 set -euo pipefail
@@ -13,7 +15,8 @@ out="$root/site/content/docs"
 gh="https://github.com/DavidDudson/overbridge/blob/main"
 mkdir -p "$out/reference" "$out/guides"
 
-note() { printf '<div class="callout" role="note"><p>Generated from <a href="%s/%s"><code>%s</code></a>. Edit that file, not this page.</p></div>\n\n' "$gh" "$1" "$1"; }
+# A source ending in /** is a folder, matched by the same glob in pages.yml.
+note() { printf '<div class="callout" role="note"><p>Generated from <a href="%s/%s"><code>%s</code></a>. Edit that file, not this page.</p></div>\n\n' "$gh" "${1%/\*\*}" "${1%/\*\*}"; }
 head_of() { # title weight source
   printf '+++\ntitle = "%s"\nweight = %s\n\n[extra]\nsource = "%s"\n+++\n\n' "$1" "$2" "$3"
   note "$3"
@@ -90,6 +93,47 @@ head_of() { # title weight source
   ' "$root/crates/ob-life/tests/fixtures/key-owners.json"
 } > "$out/reference/keys.md"
 
+# GUI keys: the window's shortcuts sheet, from the data its test pins.
+{
+  head_of "GUI keys" 7 "crates/ob-gui/tests/fixtures/gui-keys.json"
+  printf 'The keys of the [native window](@/docs/guides/gui.md), as its `?` sheet lists them with the default leader, `Ctrl-Space`. `[keys] leader` in `repos.toml` changes it. The Work screen also lists the keys your config binds.\n\n'
+  jq -r '
+    def code: split(" ") | map("`" + gsub("\\|"; "\\|") + "`") | join(" ");
+    .[] |
+    "## \(.title)\n\n| key | does |\n|---|---|\n" +
+    (.rows | map("| \(.[0] | code) | \(.[1] | gsub("\\|"; "\\|")) |") | join("\n")) + "\n"
+  ' "$root/crates/ob-gui/tests/fixtures/gui-keys.json"
+} > "$out/reference/gui-keys.md"
+
+# Skills: each plugin's skills, named and described by their front matter.
+skill_rows() { # folder plugin-name
+  printf '## `%s`\n\n| skill | use |\n|---|---|\n' "$2"
+  for f in "$root/$1"/skills/*/SKILL.md; do
+    awk -v plugin="$2" '
+      /^---$/ { if (++fence == 2) exit; next }
+      sub(/^name: */, "") { name = $0 }
+      sub(/^description: */, "") {
+        if ($0 ~ /^\047.*\047$/) { $0 = substr($0, 2, length($0) - 2); gsub(/\047\047/, "\047") }
+        else if ($0 ~ /^".*"$/) { $0 = substr($0, 2, length($0) - 2); gsub(/\\"/, "\"") }
+        # Escape HTML outside code spans only: Markdown prints an entity inside one literally.
+        n = split($0, part, "`"); text = ""
+        for (i = 1; i <= n; i++) {
+          if (i % 2) { gsub(/&/, "\\&amp;", part[i]); gsub(/</, "\\&lt;", part[i]); gsub(/>/, "\\&gt;", part[i]) }
+          text = text (i > 1 ? "`" : "") part[i]
+        }
+        gsub(/\|/, "\\|", text)
+      }
+      END { printf "| `/%s:%s` | %s |\n", plugin, name, text }
+    ' "$f"
+  done
+  printf '\n'
+}
+{
+  head_of "Skills" 6 "plugin/skills/**"
+  skill_rows plugin overbridge
+  skill_rows plugin-review overbridge-review
+} > "$out/reference/skills.md"
+
 # Stats export: the format document, minus its title; the sample file link points at GitHub.
 {
   head_of "Stats export" 5 "docs/stats-export.md"
@@ -98,7 +142,7 @@ head_of() { # title weight source
 # Manual: the long reference (every key, pane and command), links to repo files pointed at GitHub.
 {
   head_of "Full manual" 10 "docs/manual.md"
-  tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s/#root-configyml/#root-config-yml/g"
+  tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s#](config-sections-reference.md#](@/docs/reference/configuration.md#g" -e "s/#root-configyml/#root-config-yml/g"
 } > "$out/reference/manual.md"
 
 # Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.
