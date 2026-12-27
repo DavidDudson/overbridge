@@ -107,6 +107,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     let plain = ticket(CMD, Kind::Plain);
     let waits = WaitsMs::from([(WaitCause::Load, 1500), (WaitCause::Queue, 500)]);
     let cpu = WaitsMs::from([(WaitCause::Cpu, 7)]);
+    let by_head = WaitsMs::from([(WaitCause::Load, 300)]);
     let none = WaitsMs::new();
     let runs = [
         Run {
@@ -115,6 +116,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended_ms: Some(9000),
             exit: 0,
             waits_ms: &waits,
+            head_ms: &by_head,
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: Some(120),
@@ -130,6 +132,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended_ms: None,
             exit: 143,
             waits_ms: &cpu,
+            head_ms: &none,
             ended: Ended::Killed,
             usage: None,
         },
@@ -139,6 +142,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended_ms: Some(2500),
             exit: 1,
             waits_ms: &none,
+            head_ms: &none,
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: None,
@@ -152,7 +156,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"heavy":true,"peakBytes":2048,"cpuMs":15}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15}"#,
         "\n",
         r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993}}"#,
         "\n",

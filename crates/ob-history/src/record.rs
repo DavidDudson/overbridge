@@ -248,6 +248,8 @@ pub struct Check {
     pub queued_ms: f64,
     #[serde(rename = "waitsMs")]
     pub waits_ms: Option<Waits>,
+    #[serde(rename = "headMs")]
+    pub head_ms: Option<Box<Waits>>,
     pub heavy: Option<bool>,
     #[serde(rename = "runMs")]
     pub run_ms: f64,
