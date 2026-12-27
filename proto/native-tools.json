@@ -2761,6 +2761,11 @@
           "example": 24
         },
         {
+          "name": "all",
+          "description": "Every workspace's rows, a long reply; where the default is this workspace only",
+          "type": "boolean"
+        },
+        {
           "name": "idle",
           "description": "Include idle",
           "type": "boolean"

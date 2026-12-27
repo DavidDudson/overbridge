@@ -184,6 +184,8 @@ pub struct Io<'io> {
     pub obd: Option<&'io SocketApi>,
     /// What was piped to the command, read when a command asks.
     pub stdin: &'io dyn Fn() -> String,
+    /// Run just before the GUI window opens: `ob` replaces an older obd here.
+    pub before_window: &'io dyn Fn(),
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -206,6 +208,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) host: Option<&'ctx SocketApi>,
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
+    pub(crate) before_window: &'ctx dyn Fn(),
 }
 
 impl Ctx<'_> {
@@ -237,6 +240,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         host: io.host,
         obd: io.obd,
         stdin: io.stdin,
+        before_window: io.before_window,
     }
 }
 

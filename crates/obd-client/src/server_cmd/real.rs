@@ -11,7 +11,7 @@ use obd::files::{meta_dir, pid_alive};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
-use super::{Clock, Control, Marks, Probe, Refusal, obd_command, run};
+use super::{Clock, Control, Marks, Probe, Refusal, obd_command, replace, run};
 use crate::{CallOptions, Client, clear_start_error, note_start_error, start_error};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -251,6 +251,20 @@ pub fn server(args: &[&str], out: &mut dyn Write) -> Result<i32, Refusal> {
     let host = process(&|name| std::env::var(name).ok());
 
     run(&host, args, out)
+}
+
+/// Read the server's hello with this build's identity and replace a server older than it, saying on `out` what failed.
+pub fn replace_older(out: &mut dyn Write) {
+    let var = |name: &str| std::env::var(name).ok();
+    let client = Client::from_env(
+        var,
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        SystemTime::now(),
+    );
+
+    replace(&process(&var), &client.handshake(), out);
 }
 
 /// `overbridge serve`: run obd in the foreground with this process's stdio; its exit code.

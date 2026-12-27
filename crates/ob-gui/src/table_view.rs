@@ -149,7 +149,12 @@ pub(crate) fn table(
                                 .items_center()
                                 .gap(px(f32::from(space::S6)))
                                 .text_color(paint(Token::Ink))
-                                .child(check_icon(&value.text, value.token, &theme))
+                                .child(check_icon(
+                                    &value.text,
+                                    size::CHECK_ICON,
+                                    value.token,
+                                    &theme,
+                                ))
                                 .child(
                                     div()
                                         .min_w_0()

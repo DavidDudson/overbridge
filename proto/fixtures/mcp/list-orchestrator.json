@@ -1568,6 +1568,10 @@
                   ],
                   "description": "Window in hours, a number such as 24 or 0.5 [number or numeric string, e.g. 24]"
                 },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every workspace's rows, a long reply; where the default is this workspace only [boolean, e.g. true]"
+                },
                 "idle": {
                   "type": "boolean",
                   "description": "Include idle [boolean, e.g. true]"

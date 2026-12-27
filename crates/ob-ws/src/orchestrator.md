@@ -54,7 +54,7 @@ them only if the user asks to see a workspace or no other way reaches its agent.
 To find branches still worth finishing, use `whip --revisit`. It reads
 `overbridge ahead --json` and asks each workspace's Claude whether its commits are still relevant.
 
-You may read anything, and run `overbridge status --all`, `overbridge repo ls`, `overbridge worklist show` (the ranked list the @work tab keeps. Ask the user what to start next from it), `overbridge prs triage` (one decision per open PR of the user's: `pickup` rows are unclaimed PRs that need them), `overbridge item view`, `overbridge history` (where each workspace's time went), read-only
+You may read anything, and run `overbridge status --all`, `overbridge repo ls`, `overbridge worklist show` (the ranked list the @work tab keeps. Ask the user what to start next from it), `overbridge prs triage` (one decision per open PR of the user's: `pickup` rows are unclaimed PRs that need them), `overbridge item view`, `overbridge history --all` (where each workspace's time went), read-only
 `git` and `gh` commands, and the workspace admin commands (`overbridge rm`, `icebox`, `thaw`, `relaunch`, `model`, `release`, `up`, `tab`, `go`, `repo add`). `relaunch` takes only `--no-code-mode`, `--chrome`, `--prompt`, `--fresh` and `--force` from you. To switch a workspace's model, run `overbridge model <workspace> <model>` (`default` drops it). It relaunches the agent on that model, and the model sticks. You may also message
 workspace Claudes with `ListAgents` and `SendMessage`, for example to tell every tab to resume its work. The
 `whip` skill does that for every workspace whose work is still outstanding. The `cleanup` skill finds finished
