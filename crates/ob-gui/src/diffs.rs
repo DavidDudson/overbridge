@@ -1,7 +1,7 @@
 //! One pane per workspace, read from obd's `GET /view/diff/<ws>` on first use. obd owns every git mutation: a hunk action is
 //! the `diff-patch` action posted to it, and the pane keeps only its cursor and mode.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ob_action::{Action, DiffView, EditedFile, Edits, HeldMark, Scope, TurnSpan};
@@ -93,6 +93,28 @@ pub(crate) struct Loader {
     ws: String,
 }
 
+/// A patch to post and the read that follows it, so a background thread can do both.
+pub(crate) struct PatchJob {
+    post: Pending,
+    loader: Loader,
+}
+
+pub(crate) struct Patched {
+    posted: Result<(), String>,
+    read: Result<Loaded, String>,
+}
+
+impl PatchJob {
+    /// A refused post reads too: the hunk was built from a diff that may have moved on.
+    pub(crate) fn run(self) -> Patched {
+        let posted = self.post.send();
+        Patched {
+            posted,
+            read: self.loader.load(),
+        }
+    }
+}
+
 fn no_daemon() -> String {
     "No server: cannot load the diff".to_owned()
 }
@@ -165,6 +187,8 @@ pub(crate) struct Diffs {
     recent: Recent,
     cap: usize,
     actions: Actions,
+    /// The workspaces with a patch in flight.
+    patching: HashSet<String>,
 }
 
 impl Diffs {
@@ -178,6 +202,7 @@ impl Diffs {
             folders: HashMap::new(),
             recent: Recent::default(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
+            patching: HashSet::new(),
         }
     }
 
@@ -289,22 +314,30 @@ impl Diffs {
         Ok(pane)
     }
 
-    /// On a failed read the pane keeps what it shows.
-    pub(crate) fn switch(
-        &mut self,
-        workspace: &str,
-        scope: Scope,
-        at: Option<u64>,
-    ) -> Result<(), String> {
-        let loader = Loader {
+    /// Reads `scope` in place of the one shown.
+    pub(crate) fn switch_loader(&self, workspace: &str, scope: Scope, at: Option<u64>) -> Loader {
+        Loader {
             scope,
             at,
             ..self.loader(workspace)
-        };
-        self.show(workspace, loader.load()?)
+        }
     }
 
-    fn show(&mut self, workspace: &str, loaded: Loaded) -> Result<(), String> {
+    /// `None` when the pane already shows that turn.
+    pub(crate) fn turn_loader(&self, workspace: &str, at: u64) -> Option<Loader> {
+        let shown = self.panes.get(workspace).is_some_and(|pane| {
+            pane.scope() == Scope::Turn && pane.turn().is_some_and(|turn| turn.at == at)
+        });
+        (!shown).then(|| self.switch_loader(workspace, Scope::Turn, Some(at)))
+    }
+
+    /// Shows a read from [`switch_loader`](Self::switch_loader), at `file`.
+    pub(crate) fn show_read(
+        &mut self,
+        workspace: &str,
+        loaded: Loaded,
+        file: Option<(&str, &str)>,
+    ) -> Result<(), String> {
         let scope = loaded.scope;
         let shown = self.keep_folders(workspace, loaded);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
@@ -315,39 +348,6 @@ impl Diffs {
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
         pane.describe(shown.turn, shown.note);
-        Ok(())
-    }
-
-    pub(crate) fn show_turn(
-        &mut self,
-        workspace: &str,
-        at: u64,
-        file: Option<(&str, &str)>,
-    ) -> Result<(), String> {
-        self.switch(workspace, Scope::Turn, Some(at))?;
-        file.map_or(Ok(()), |file| self.goto(workspace, file))
-    }
-
-    /// `None` when the pane already shows that turn.
-    pub(crate) fn turn_loader(&self, workspace: &str, at: u64) -> Option<Loader> {
-        let shown = self.panes.get(workspace).is_some_and(|pane| {
-            pane.scope() == Scope::Turn && pane.turn().is_some_and(|turn| turn.at == at)
-        });
-        (!shown).then(|| Loader {
-            scope: Scope::Turn,
-            at: Some(at),
-            ..self.loader(workspace)
-        })
-    }
-
-    /// Shows a turn read by [`turn_loader`](Self::turn_loader), at `file`.
-    pub(crate) fn show_followed(
-        &mut self,
-        workspace: &str,
-        loaded: Loaded,
-        file: Option<(&str, &str)>,
-    ) -> Result<(), String> {
-        self.show(workspace, loaded)?;
         file.map_or(Ok(()), |file| self.goto(workspace, file))
     }
 
@@ -408,13 +408,16 @@ impl Diffs {
         Some(folder.join(&diff.path))
     }
 
-    /// Posts the one-hunk `patch` as `diff.patch`, then reads the diff again and keeps the cursor on that file.
-    pub(crate) fn apply(
+    /// The one-hunk `patch` as `diff.patch`. One at a time for a workspace, until [`patched`](Self::patched).
+    pub(crate) fn prepare_patch(
         &mut self,
         workspace: &str,
         action: PatchAction,
         patch: &str,
-    ) -> Result<(), String> {
+    ) -> Result<PatchJob, String> {
+        if self.patching.contains(workspace) {
+            return Err("A patch is still being applied".to_owned());
+        }
         let repo = self
             .panes
             .get(workspace)
@@ -433,20 +436,40 @@ impl Diffs {
         .into_iter()
         .map(|(key, value)| (key.to_owned(), serde_json::Value::String(value.to_owned())))
         .collect();
-        self.actions.post(&ActionCall {
+        let post = self.actions.prepare(&ActionCall {
             action: Action::DiffPatch.name(),
             args,
         })?;
-        let shown = self.read(workspace)?;
-        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.describe(shown.turn, shown.note);
-        pane.expect_repos(&shown.repos);
-        pane.refresh_in_place(shown.files, shown.focus);
-        pane.set_repos(shown.repos);
-        pane.set_findings(shown.findings);
-        pane.set_risks(shown.risks);
-        pane.keep_trail(shown.trail);
-        Ok(())
+        self.patching.insert(workspace.to_owned());
+        Ok(PatchJob {
+            post,
+            loader: self.loader(workspace),
+        })
+    }
+
+    /// Shows the read that followed a patch and keeps the cursor on that file. A refused post is the error.
+    pub(crate) fn patched(&mut self, workspace: &str, patched: Patched) -> Result<(), String> {
+        self.patching.remove(workspace);
+        let reread = patched.read.map(|loaded| self.reread(workspace, loaded));
+        patched.posted.and(reread)
+    }
+
+    /// Dropped when the pane is gone or has left the scope the read was for.
+    fn reread(&mut self, workspace: &str, loaded: Loaded) {
+        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
+        if !self.has(workspace) || (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
+            return;
+        }
+        let shown = self.keep_folders(workspace, loaded);
+        if let Some(pane) = self.panes.get_mut(workspace) {
+            pane.describe(shown.turn, shown.note);
+            pane.expect_repos(&shown.repos);
+            pane.refresh_in_place(shown.files, shown.focus);
+            pane.set_repos(shown.repos);
+            pane.set_findings(shown.findings);
+            pane.set_risks(shown.risks);
+            pane.keep_trail(shown.trail);
+        }
     }
 
     pub(crate) fn writing(&self, workspace: &str) -> bool {
@@ -584,6 +607,16 @@ mod tests {
         posted
     }
 
+    fn switch(diffs: &mut Diffs, scope: Scope, at: Option<u64>) -> Result<(), String> {
+        let loaded = diffs.switch_loader("work", scope, at).load()?;
+        diffs.show_read("work", loaded, None)
+    }
+
+    fn apply(diffs: &mut Diffs, action: PatchAction, patch: &str) -> Result<(), String> {
+        let patched = diffs.prepare_patch("work", action, patch)?.run();
+        diffs.patched("work", patched)
+    }
+
     fn open_on_hunk(diffs: &mut Diffs) -> String {
         let pane = diffs.open("work").expect("opens");
         pane.key(&ob_gui_api::Key {
@@ -612,9 +645,7 @@ mod tests {
         let (mut diffs, sent) = diffs_on(&dir, "{}");
         diffs.open("work").expect("opens");
         let late = diffs.loader("work").load().expect("reads");
-        diffs
-            .switch("work", Scope::Uncommitted, None)
-            .expect("switches");
+        switch(&mut diffs, Scope::Uncommitted, None).expect("switches");
         let installed = diffs.install("work", late);
         let asked = sent.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
@@ -631,6 +662,29 @@ mod tests {
                 ]
                 .map(str::to_owned)
                 .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn a_second_patch_waits_for_the_one_in_flight() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-twice-{}", std::process::id()));
+        let (mut diffs, _sent) = diffs_on(&dir, "{\"id\":\"act-1\",\"status\":\"ok\"}");
+        let patch = open_on_hunk(&mut diffs);
+        let first = diffs.prepare_patch("work", PatchAction::Stage, &patch);
+        let second = diffs.prepare_patch("work", PatchAction::Stage, &patch);
+        let landed = first
+            .map(PatchJob::run)
+            .map(|read| diffs.patched("work", read));
+        let third = diffs.prepare_patch("work", PatchAction::Stage, &patch);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(
+            (second.err(), landed, third.is_ok()),
+            (
+                Some("A patch is still being applied".to_owned()),
+                Ok(Ok(())),
+                true
             )
         );
     }
@@ -694,7 +748,10 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
         let (mut diffs, sent) = diffs_on(&dir, "{}");
         diffs.open("work").expect("opens");
-        let shown = diffs.show_turn("work", 1000, file);
+        let shown = diffs
+            .switch_loader("work", Scope::Turn, Some(1000))
+            .load()
+            .and_then(|loaded| diffs.show_read("work", loaded, file));
         let asked = sent.lock().expect("lock").last().cloned();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
@@ -728,7 +785,7 @@ mod tests {
         let first = diffs.turn_loader("shown", 1000).map(|loader| {
             loader
                 .load()
-                .and_then(|loaded| diffs.show_followed("shown", loaded, None))
+                .and_then(|loaded| diffs.show_read("shown", loaded, None))
         });
         let again = diffs.turn_loader("shown", 1000).is_some();
         let other = diffs.turn_loader("shown", 2000).is_some();
@@ -785,7 +842,7 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-diffs-{}", std::process::id()));
         let (mut diffs, posted) = diffs_on(&dir, "{\"id\":\"act-1\",\"status\":\"ok\"}");
         let patch = open_on_hunk(&mut diffs);
-        let applied = diffs.apply("work", PatchAction::Stage, &patch);
+        let applied = apply(&mut diffs, PatchAction::Stage, &patch);
         let sent: Vec<serde_json::Value> = posted
             .lock()
             .expect("lock")
@@ -874,14 +931,21 @@ mod tests {
     #[test]
     fn a_refusal_from_obd_is_the_error_and_no_socket_says_obd_serves_the_diff() {
         let dir = PathBuf::from("/tmp").join(format!("obg-refused-{}", std::process::id()));
-        let (mut diffs, _posted) = diffs_on(
+        let (mut diffs, sent) = diffs_on(
             &dir,
             "{\"id\":\"act-1\",\"status\":\"failed\",\"error\":\"git apply failed\\n\"}",
         );
         let patch = open_on_hunk(&mut diffs);
-        let refused = diffs.apply("work", PatchAction::Revert, &patch);
+        let refused = apply(&mut diffs, PatchAction::Revert, &patch);
+        let asked = sent.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         let mut alone = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+        assert!(
+            asked
+                .last()
+                .is_some_and(|line| line.starts_with("GET /view/diff/work")),
+            "a refused patch reads the diff again: {asked:?}"
+        );
         assert_eq!(
             (refused, alone.open("w").err()),
             (Err("git apply failed".to_owned()), Some(no_daemon()))
