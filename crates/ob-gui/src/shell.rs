@@ -9,11 +9,11 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::checks_view::{self, ChecksPick};
 use crate::hold_banner;
 use gpui::{
-    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
-    DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
-    ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle, ScrollStrategy,
-    SharedString, Stateful, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
-    deferred, div, list, px, relative, rgb,
+    AnyElement, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent, ClipboardItem,
+    Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement,
+    KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle,
+    ScrollStrategy, SharedString, Stateful, Subscription, Task, UniformListScrollHandle,
+    WeakEntity, Window, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -46,6 +46,7 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
+use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
@@ -175,6 +176,8 @@ const MENU_READ: Duration = Duration::from_secs(40);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+/// How long a bench visit keeps a workspace shown, so its reads answer and its frames are drawn.
+const VISIT_HOLD: Duration = Duration::from_millis(150);
 
 const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
 
@@ -6713,24 +6716,102 @@ impl Shell {
         cx.notify();
     }
 
-    /// Renders are counted for `hold` after `SETTLE`, then the counts print and the window quits.
-    fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
-        cx.spawn(async move |this, cx| {
+    /// Renders are counted for `hold` after `SETTLE`, then the counts print, the visit rounds run and the window quits.
+    fn bench_timeline(hold: Duration, window: &Window, cx: &Context<'_, Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             if this.update(cx, |shell, _| shell.stats.settle()).is_err() {
                 return;
             }
+            let before = Usage::now();
             cx.background_executor().timer(hold).await;
+            let idle_cpu_ms = Usage::now().cpu_ms.saturating_sub(before.cpu_ms);
             if this.update(cx, |shell, _| shell.stats.freeze()).is_err() {
                 return;
             }
             cx.background_executor().timer(REPORT_GRACE).await;
-            this.update(cx, |shell, cx| {
-                writeln!(std::io::stderr(), "{}", shell.stats.report()).unwrap_or_default();
-                cx.quit();
-            })
+            let Ok((rounds, listed)) = this.update(cx, |shell, _| shell.report_idle(idle_cpu_ms))
+            else {
+                return;
+            };
+            if Self::visit_rounds(&this, rounds, &listed, cx)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            this.update(cx, |_, cx| cx.quit()).unwrap_or_default();
+        })
+    }
+
+    /// Prints the idle figures, then says what to visit.
+    fn report_idle(&self, idle_cpu_ms: u64) -> (u32, Vec<String>) {
+        writeln!(
+            std::io::stderr(),
+            "{}\nidle_cpu_ms={idle_cpu_ms}\nidle_anon_kib={}",
+            self.stats.report(),
+            Usage::now().anon_kib
+        )
+        .unwrap_or_default();
+        let listed = self.controller.workspaces().cards();
+
+        (
+            self.options.visit_rounds,
+            listed.iter().map(|card| card.ws.clone()).collect(),
+        )
+    }
+
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn visit_rounds(
+        this: &WeakEntity<Self>,
+        rounds: u32,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        for round in 1..=rounds {
+            Self::visit_round(this, round, listed, cx).await?;
+        }
+
+        Ok(())
+    }
+
+    /// Shows every workspace in turn and prints what that cost.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn visit_round(
+        this: &WeakEntity<Self>,
+        round: u32,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let gone = |_| ();
+        let (before, renders) = this
+            .update(cx, |shell, _| (Usage::now(), shell.stats.renders()))
+            .map_err(gone)?;
+        for ws in listed {
+            this.update_in(cx, |shell, window, cx| shell.go_to(ws, window, cx))
+                .map_err(gone)?;
+            cx.background_executor().timer(VISIT_HOLD).await;
+        }
+        this.update(cx, |shell, _| {
+            let usage = Usage::now();
+            writeln!(
+                std::io::stderr(),
+                "visit_round={round} visits={} cpu_ms={} renders={} build_p95_us={} anon_kib={}",
+                listed.len(),
+                usage.cpu_ms.saturating_sub(before.cpu_ms),
+                shell.stats.renders().saturating_sub(renders),
+                shell.stats.p95_micros_since(renders),
+                usage.anon_kib
+            )
             .unwrap_or_default();
         })
+        .map_err(gone)
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6768,7 +6849,11 @@ impl Shell {
             })
             .detach();
             if let Some(seconds) = options.idle_seconds {
-                self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
+                self.bench = Some(Self::bench_timeline(
+                    Duration::from_secs(seconds),
+                    window,
+                    cx,
+                ));
             }
         }
         self.close_finished_editor(window, cx);
@@ -7842,6 +7927,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -7921,6 +8007,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8005,6 +8092,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8087,6 +8175,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8189,6 +8278,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8237,6 +8327,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8267,6 +8358,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8899,6 +8991,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8955,6 +9048,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9036,6 +9130,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9086,6 +9181,7 @@ mod tests {
                         exit_after_first_frame: false,
                         report_first_frame: false,
                         idle_seconds: None,
+                        visit_rounds: 0,
                         watch_theme: false,
                     },
                     theme,
@@ -9149,6 +9245,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9253,6 +9350,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9364,6 +9462,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9420,6 +9519,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9482,6 +9582,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9540,6 +9641,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),

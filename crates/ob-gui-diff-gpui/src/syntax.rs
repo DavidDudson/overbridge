@@ -1,9 +1,10 @@
 //! A side is parsed as the whole file where its text is known, else one hunk at a time, which may misread a construct
 //! that opens above the hunk.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use ob_diff::{FileDiff, Grammar, LineKind, MAX_WHOLE_BYTES};
 use ob_diffview::HunkId;
@@ -118,12 +119,17 @@ fn config(grammar: Option<Grammar>) -> Option<HighlightConfiguration> {
     Some(config)
 }
 
-/// Each built at its first use: compiling a query takes milliseconds.
-#[derive(Default)]
+/// Each built at its first use and shared by every pane: compiling a query takes milliseconds, which a frame that opens
+/// a new pane cannot spend again.
 struct Configs {
-    by_grammar: [OnceCell<Option<HighlightConfiguration>>; Grammar::ALL.len()],
-    inline: OnceCell<Option<HighlightConfiguration>>,
+    by_grammar: [OnceLock<Option<HighlightConfiguration>>; Grammar::ALL.len()],
+    inline: OnceLock<Option<HighlightConfiguration>>,
 }
+
+static CONFIGS: Configs = Configs {
+    by_grammar: [const { OnceLock::new() }; Grammar::ALL.len()],
+    inline: OnceLock::new(),
+};
 
 impl Configs {
     fn get(&self, grammar: Grammar) -> Option<&HighlightConfiguration> {
@@ -141,7 +147,6 @@ impl Configs {
 
 struct Engine {
     highlighter: Highlighter,
-    configs: Configs,
     max_bytes: usize,
 }
 
@@ -153,7 +158,7 @@ impl Engine {
         let Some(grammar) = Grammar::for_path(path).filter(|_| size <= self.max_bytes) else {
             return found;
         };
-        let Some(config) = self.configs.get(grammar) else {
+        let Some(config) = CONFIGS.get(grammar) else {
             return found;
         };
         let mut text = String::with_capacity(size);
@@ -166,8 +171,7 @@ impl Engine {
                 start
             })
             .collect();
-        let configs = &self.configs;
-        for (range, token) in colours(&mut self.highlighter, config, configs, &text) {
+        for (range, token) in colours(&mut self.highlighter, config, &CONFIGS, &text) {
             spread(&mut found, &starts, lines, range, token);
         }
         found
@@ -201,7 +205,6 @@ impl Syntax {
         Self {
             engine: Engine {
                 highlighter: Highlighter::new(),
-                configs: Configs::default(),
                 max_bytes,
             },
             texts: Vec::new(),
