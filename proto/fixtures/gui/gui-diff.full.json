@@ -3,7 +3,10 @@
     {
       "repo": "app",
       "diff": "diff --git a/a.ts b/a.ts\n",
-      "base": "origin/feat/a"
+      "base": "origin/feat/a",
+      "index": [
+        { "path": "a.ts", "staged": [{ "start": 3, "len": 1 }], "unstaged": [] }
+      ]
     },
     {
       "repo": "lib",

@@ -99,6 +99,34 @@
       ],
       "type": "object"
     },
+    "FileIndex": {
+      "description": "One file with staged changes.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "staged": {
+          "description": "Lines of `HEAD` the index changes.",
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "type": "array"
+        },
+        "unstaged": {
+          "description": "Lines of the worktree the index does not hold yet.",
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "staged",
+        "unstaged"
+      ],
+      "type": "object"
+    },
     "FileNote": {
       "description": "One file of a diff.",
       "properties": {
@@ -355,6 +383,16 @@
             "null"
           ]
         },
+        "index": {
+          "description": "The files with staged changes; absent outside the uncommitted scope and when git could not say.",
+          "items": {
+            "$ref": "#/$defs/FileIndex"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "notes": {
           "anyOf": [
             {
@@ -397,6 +435,26 @@
       "required": [
         "lines",
         "items"
+      ],
+      "type": "object"
+    },
+    "Span": {
+      "description": "One side of a hunk header: the first line and how many. No lines means \"after `start`\".",
+      "properties": {
+        "len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "len"
       ],
       "type": "object"
     }

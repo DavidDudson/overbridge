@@ -2219,6 +2219,50 @@ pub struct PrThreads {
     pub error: Option<String>,
 }
 
+/// One file with staged changes.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct FileIndex {
+    pub path: String,
+    /// Lines of `HEAD` the index changes.
+    pub staged: Vec<Span>,
+    /// Lines of the worktree the index does not hold yet.
+    pub unstaged: Vec<Span>,
+}
+
+/// One side of a hunk header: the first line and how many. No lines means "after `start`".
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct Span {
+    pub start: u32,
+    pub len: u32,
+}
+
 /// One repo's part of a workspace diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RepoDiff {
@@ -2232,6 +2276,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// The files with staged changes; absent outside the uncommitted scope and when git could not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<Vec<FileIndex>>,
     /// Why this repo could not be read; `diff` is then empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

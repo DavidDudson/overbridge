@@ -340,6 +340,7 @@ mod tests {
             error: None,
             files: 2,
             head: None,
+            index: None,
         }];
         let files = |state: &DiffState| -> Vec<usize> {
             state

@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::ops::{Range, RangeInclusive};
 
+use ob_action::HunkIndex;
 use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 use ob_proto::gui::{ItemNote, ItemStatus};
@@ -716,6 +717,33 @@ impl DiffState {
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
         hidden(&self.files, &self.mask)
+    }
+
+    /// What the index holds of a hunk; absent when its repo does not say.
+    #[must_use]
+    pub fn hunk_index(&self, id: HunkId) -> Option<HunkIndex> {
+        let files = repo_of(&self.repos, id.file)?.index.as_deref()?;
+        // As the diff reads: padding widens a header.
+        let file = self.source.get(id.file)?;
+        let hunk = file.hunks.get(id.hunk)?;
+        let lines = hunk.lines.iter().map(|line| {
+            let mark = match line.kind {
+                LineKind::Added => '+',
+                LineKind::Removed => '-',
+                LineKind::Context => ' ',
+            };
+            format!("\n{mark}{}", line.text)
+        });
+        let text: String = std::iter::once(hunk.header.clone()).chain(lines).collect();
+        Some(HunkIndex::of(files, &file.path, &text))
+    }
+
+    #[must_use]
+    pub fn cursor_hunk_index(&self) -> Option<HunkIndex> {
+        self.layout
+            .row(self.cursor)
+            .and_then(hunk_of)
+            .and_then(|id| self.hunk_index(id))
     }
 
     #[must_use]

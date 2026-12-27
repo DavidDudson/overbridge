@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use ob_proto::gui::{DiffNotes, Risk};
+use ob_proto::gui::{DiffNotes, FileIndex, Risk};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
+use crate::index::{self, Side};
 use crate::runner::Git;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +110,9 @@ pub struct RepoDiff {
     /// Absent when the noise analysis failed; everything is then shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// The files with staged changes; absent outside the uncommitted scope and when git could not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<Vec<FileIndex>>,
     /// `diff` is then empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -314,11 +318,16 @@ fn plain(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
 
+fn inseparable(_: index::Inseparable) -> Failure {
+    Failure::new("a nearby staged or unstaged change cannot be separated from this hunk")
+}
+
 fn fingerprint(view: &DiffView) -> u64 {
     let mut hasher = DefaultHasher::new();
     for repo in &view.repos {
         repo.repo.hash(&mut hasher);
         repo.diff.hash(&mut hasher);
+        repo.index.hash(&mut hasher);
         repo.error.hash(&mut hasher);
     }
     view.held.hash(&mut hasher);
@@ -422,6 +431,7 @@ impl<G: Git> DiffHost<G> {
                         diff: String::new(),
                         base: None,
                         notes: None,
+                        index: None,
                         error: None,
                     });
                     continue;
@@ -442,11 +452,15 @@ impl<G: Git> DiffHost<G> {
                 Ok(diff) => (diff, None),
                 Err(failure) => (String::new(), Some(failure.to_string())),
             };
+            let index = (scope == Scope::Uncommitted && !diff.is_empty())
+                .then(|| self.index_of(&dir))
+                .flatten();
             repos.push(RepoDiff {
                 repo: name,
                 diff,
                 base,
                 notes: None,
+                index,
                 error,
             });
         }
@@ -481,6 +495,7 @@ impl<G: Git> DiffHost<G> {
                 diff,
                 base: None,
                 notes: None,
+                index: None,
                 error,
             });
         }
@@ -573,11 +588,17 @@ impl<G: Git> DiffHost<G> {
     /// Overrides every user setting that changes a path or the text, so the diff parses.
     fn diff_of(&self, dir: &Path, index: Option<&Path>, revs: &[&str]) -> Result<String, Failure> {
         let unified = format!("--unified={}", (self.context)(dir).max(GIT_CONTEXT));
+        let args: Vec<&str> = std::iter::once(unified.as_str())
+            .chain(revs.iter().copied())
+            .collect();
+        self.raw_diff(dir, index, &args)
+    }
+
+    fn raw_diff(&self, dir: &Path, index: Option<&Path>, rest: &[&str]) -> Result<String, Failure> {
         let mut args = vec![
             "-c",
             "core.quotepath=off",
             "diff",
-            &unified,
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
@@ -585,7 +606,7 @@ impl<G: Git> DiffHost<G> {
             "--dst-prefix=b/",
             "--submodule=short",
         ];
-        args.extend_from_slice(revs);
+        args.extend_from_slice(rest);
         index.map_or_else(
             || self.git.run(dir, &args, ""),
             |index| self.git.run_indexed(dir, index, &args, ""),
@@ -684,7 +705,8 @@ impl<G: Git> DiffHost<G> {
         Ok(view)
     }
 
-    /// Runs after every earlier action on the same worktree.
+    /// Runs after every earlier action on the same worktree. The patch must still match the files. Of the index, only
+    /// what lies within the hunk moves, so a partly staged one can be staged, unstaged or reverted.
     ///
     /// # Errors
     /// A name that leaves its folder, a repo that is not a worktree, a patch past the size limit, or git's refusal.
@@ -705,14 +727,72 @@ impl<G: Git> DiffHost<G> {
             .ok_or_else(|| Failure::new(format!("{} is not a repo of {}", args.repo, args.ws)))?;
         let lock = Arc::clone(locked(&self.locks).entry(dir.clone()).or_default());
         let _turn = locked(&lock);
-        if args.action == PatchKind::Revert && self.deletes_untracked(&dir, &args.patch)? {
-            return Err(Failure::new(
-                "git has no copy of this untracked file, so reverting would lose it; delete it yourself",
-            ));
+        let apply = |flags: &[&str], patch: &str| {
+            let base = ["apply", "--recount"];
+            let line: Vec<&str> = base.iter().chain(flags).chain(&["-"]).copied().collect();
+            self.git.run(&dir, &line, patch).map(drop)
+        };
+        let restore = |part: &str, failure: Failure| match apply(&["--cached"], part) {
+            Ok(()) => Err(failure),
+            Err(again) => Err(Failure::new(format!(
+                "{failure}; the index was not restored: {again}"
+            ))),
+        };
+        apply(&["--reverse", "--check"], &args.patch)?;
+        if self.deletes_untracked(&dir, &args.patch)? {
+            return match args.action {
+                PatchKind::Stage => apply(&["--cached"], &args.patch),
+                PatchKind::Unstage => Err(Failure::new("nothing in this hunk is staged")),
+                PatchKind::Revert => Err(Failure::new(
+                    "git has no copy of this untracked file, so reverting would lose it; delete it yourself",
+                )),
+            };
         }
-        self.git
-            .run(&dir, args.action.git_args(), &args.patch)
-            .map(drop)
+        let path = index::patch_path(&args.patch)
+            .ok_or_else(|| Failure::new("the patch names no file"))?;
+        let literal = format!(":(literal){path}");
+        match args.action {
+            PatchKind::Stage => {
+                let part = self.raw_diff(&dir, None, &["--unified=3", "--", &literal])?;
+                let part = index::within(&part, &args.patch, Side::New)
+                    .map_err(inseparable)?
+                    .ok_or_else(|| Failure::new("this hunk is already staged"))?;
+                apply(&["--cached"], &part)
+            }
+            PatchKind::Unstage => {
+                let part = self.staged_part(&dir, &literal, &args.patch)?;
+                let part = part.ok_or_else(|| Failure::new("nothing in this hunk is staged"))?;
+                apply(&["--cached", "--reverse"], &part)
+            }
+            PatchKind::Revert => {
+                let part = self.staged_part(&dir, &literal, &args.patch)?;
+                if let Some(part) = &part {
+                    apply(&["--cached", "--reverse"], part)?;
+                }
+                apply(&["--reverse"], &args.patch).or_else(|failure| match &part {
+                    Some(part) => restore(part, failure),
+                    None => Err(failure),
+                })
+            }
+        }
+    }
+
+    /// The staged hunks of one file within `patch`, as a patch.
+    fn staged_part(&self, dir: &Path, file: &str, patch: &str) -> Result<Option<String>, Failure> {
+        let part = self.raw_diff(dir, None, &["--cached", "--unified=3", "--", file])?;
+        index::within(&part, patch, Side::Old).map_err(inseparable)
+    }
+
+    /// The files of `dir` with staged changes; `None` when git could not say.
+    fn index_of(&self, dir: &Path) -> Option<Vec<FileIndex>> {
+        let staged = self
+            .raw_diff(dir, None, &["--cached", "--unified=0"])
+            .ok()?;
+        if staged.is_empty() {
+            return Some(Vec::new());
+        }
+        let unstaged = self.raw_diff(dir, None, &["--unified=0"]).ok()?;
+        Some(index::files_of(&staged, &unstaged))
     }
 
     /// Each moved workspace once; a diff not read for `ttl` is dropped from the list.
@@ -768,6 +848,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::HunkIndex;
     use crate::runner::SystemGit;
 
     const LIMIT: Duration = Duration::from_secs(10);
@@ -780,6 +861,11 @@ mod tests {
                 diff: "@@ -1 +1 @@\n-a\n+b\n".to_owned(),
                 base: Some("origin/main".to_owned()),
                 notes: None,
+                index: Some(vec![FileIndex {
+                    path: "a.rs".to_owned(),
+                    staged: vec![ob_proto::gui::Span { start: 1, len: 1 }],
+                    unstaged: Vec::new(),
+                }]),
                 error: None,
             }],
             held: vec![HeldMark {
@@ -896,6 +982,104 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
             "one\ntwo\n"
+        );
+    }
+
+    /// `a.txt` with line 2 staged as `staged`, then left as `now`; `HUNK`-shaped for the worktree.
+    fn hunk_of(host: &DiffHost<SystemGit>, repo: &Path, staged: &str, now: &str) -> String {
+        std::fs::write(repo.join("a.txt"), staged).expect("write");
+        git(repo, &["add", "a.txt"]);
+        std::fs::write(repo.join("a.txt"), now).expect("write");
+        host.view("w", Scope::Uncommitted, Instant::now())
+            .expect("view")
+            .repos
+            .remove(0)
+            .diff
+    }
+
+    /// The text of the index and of the worktree after `action`.
+    #[rstest]
+    #[case::revert_of_a_staged_hunk(PatchKind::Revert, "one\nthree\n", "one\ntwo\n", "one\ntwo\n")]
+    #[case::revert_of_a_partly_staged_hunk(
+        PatchKind::Revert,
+        "one\nfour\n",
+        "one\ntwo\n",
+        "one\ntwo\n"
+    )]
+    #[case::stage_of_the_rest(PatchKind::Stage, "one\nfour\n", "one\nthree\n", "one\nthree\n")]
+    #[case::unstage_of_the_staged_part(
+        PatchKind::Unstage,
+        "one\nfour\n",
+        "one\ntwo\n",
+        "one\nthree\n"
+    )]
+    fn a_hunk_the_index_holds_in_part_or_whole_takes_each_action(
+        #[case] action: PatchKind,
+        #[case] staged: &str,
+        #[case] index: &str,
+        #[case] worktree: &str,
+    ) {
+        let (_root, host, repo) = fixture();
+        let patch = hunk_of(&host, &repo, staged, "one\nthree\n");
+
+        assert_eq!(
+            host.patch(&PatchArgs {
+                action,
+                patch,
+                ..stage("w", "r")
+            }),
+            Ok(())
+        );
+
+        assert_eq!(
+            (
+                git(&repo, &["show", ":a.txt"]),
+                std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
+            ),
+            (index.to_owned(), worktree.to_owned())
+        );
+    }
+
+    #[rstest]
+    #[case::stage_when_staged(PatchKind::Stage, "one\nthree\n", "this hunk is already staged")]
+    #[case::unstage_when_not(PatchKind::Unstage, "one\ntwo\n", "nothing in this hunk is staged")]
+    fn an_action_that_cannot_apply_says_why(
+        #[case] action: PatchKind,
+        #[case] staged: &str,
+        #[case] why: &str,
+    ) {
+        let (_root, host, repo) = fixture();
+        let patch = hunk_of(&host, &repo, staged, "one\nthree\n");
+
+        assert_eq!(
+            host.patch(&PatchArgs {
+                action,
+                patch,
+                ..stage("w", "r")
+            }),
+            Err(Failure::new(why))
+        );
+    }
+
+    #[test]
+    fn a_git_add_moves_the_watch_and_the_view_names_what_is_staged() {
+        let (_root, host, repo) = fixture();
+        let start = Instant::now();
+        let ttl = Duration::from_secs(60);
+        host.view("w", Scope::Uncommitted, start).expect("view");
+
+        git(&repo, &["add", "a.txt"]);
+
+        assert_eq!(host.changed(start, ttl), ["w"]);
+        let view = host.view("w", Scope::Uncommitted, start).expect("view");
+        let files = view.repos.first().and_then(|repo| repo.index.as_deref());
+        assert_eq!(
+            files.map(|files| HunkIndex::of(
+                files,
+                "a.txt",
+                "@@ -1,2 +1,2 @@\n one\n-two\n+three\n"
+            )),
+            Some(HunkIndex::Staged)
         );
     }
 
@@ -1017,6 +1201,57 @@ mod tests {
             .expect("view");
 
         assert!(first_diff(&view).contains("deleted file mode"));
+    }
+
+    #[test]
+    fn a_revert_the_worktree_refuses_leaves_the_index_as_it_was() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_root, host, repo) = fixture();
+        let folder = repo.join("d");
+        let file = folder.join("f");
+        let mode = |bits| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits));
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(&file, "one\n").expect("file");
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-qm", "d"]);
+        std::fs::write(&file, "two\n").expect("file");
+        git(&repo, &["add", "."]);
+        std::fs::write(&file, "three\n").expect("file");
+        let revert = PatchArgs {
+            action: PatchKind::Revert,
+            patch: git(&repo, &["diff", "HEAD", "--", "d/f"]),
+            ..stage("w", "r")
+        };
+
+        mode(0o555).expect("read only");
+        let reverted = host.patch(&revert);
+        mode(0o755).expect("writable");
+
+        assert!(reverted.is_err());
+        assert_eq!(git(&repo, &["show", ":d/f"]), "two\n");
+    }
+
+    #[test]
+    fn a_hunk_of_an_untracked_file_is_staged() {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("new.txt"), "fresh\n").expect("file");
+        let view = host.view("w", Scope::Uncommitted, Instant::now());
+        let diff = view.expect("view").repos.remove(0).diff;
+        let patch = diff
+            .find("diff --git a/new.txt")
+            .and_then(|at| diff.get(at..))
+            .expect("new file")
+            .to_owned();
+
+        assert_eq!(
+            host.patch(&PatchArgs {
+                patch,
+                ..stage("w", "r")
+            }),
+            Ok(())
+        );
+        assert_eq!(git(&repo, &["show", ":new.txt"]), "fresh\n");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use ob_diff::{FileDiff, FileStatus, LineKind};
 use ob_gui_api::Token;
+use ob_proto::gui::FileIndex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrHead {
@@ -16,6 +17,8 @@ pub struct RepoSection {
     /// Repos hold consecutive files, in section order.
     pub files: usize,
     pub head: Option<PrHead>,
+    /// The files with staged changes; absent when the diff does not say.
+    pub index: Option<Vec<FileIndex>>,
 }
 
 #[must_use]
@@ -135,6 +138,7 @@ mod tests {
             error: error.map(str::to_owned),
             files,
             head: None,
+            index: None,
         }
     }
 

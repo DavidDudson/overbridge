@@ -306,6 +306,7 @@ impl ReviewDiff {
                     head: self
                         .head(&target.repo, target.number)
                         .or_else(|| Some(head_of(&target))),
+                    index: None,
                 });
                 files.extend(parsed);
             }

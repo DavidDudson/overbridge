@@ -4,13 +4,16 @@
 //! vouch for ([`refuse`]), maps the rest to one command line ([`argv`]) and runs it once per key ([`Ledger`]).
 
 mod error;
+mod index;
 mod ledger;
 mod request;
 mod runner;
 mod worktree;
 
 pub use error::Failure;
+pub use index::HunkIndex;
 pub use ledger::{Begin, Entry, Ledger, Outcome, Snapshot};
+pub use ob_proto::gui::{FileIndex, Span};
 pub use request::{
     Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, is_pane_id, refuse,
 };
