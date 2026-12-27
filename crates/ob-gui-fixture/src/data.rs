@@ -458,6 +458,13 @@ fn serve(views: &Views) -> Table {
         }
         put(format!("/view/finished/{ws}"), &summary);
     }
+    serve_workspaces(views, &mut table);
+    table
+}
+
+/// The views served once per sidebar workspace.
+fn serve_workspaces(views: &Views, table: &mut Table) {
+    let mut put = |path: String, body: &Value| table.insert(path, reply(body));
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
             continue;
@@ -491,7 +498,6 @@ fn serve(views: &Views) -> Table {
             &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
         );
     }
-    table
 }
 
 fn review_threads() -> Value {
