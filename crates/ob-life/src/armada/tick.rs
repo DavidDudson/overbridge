@@ -187,12 +187,14 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
             Some(record) => {
                 let iceboxed = record.get("iceboxed").is_some_and(|mark| !mark.is_null());
                 let fact = if item.held {
-                    Fact::Iceboxed(iceboxed)
+                    Some(Fact::Iceboxed(iceboxed))
+                } else if iceboxed {
+                    Some(Fact::Waiting(true))
                 } else {
-                    Fact::Waiting(iceboxed || asks(ctx, ws))
+                    asks(ctx, ws).map(Fact::Waiting)
                 };
 
-                found.push((item.key(), fact));
+                found.extend(fact.map(|fact| (item.key(), fact)));
             }
         }
     }
@@ -200,14 +202,14 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     Ok((found, unread))
 }
 
-/// Whether `ws`'s agent waits on the user.
-fn asks(ctx: &Ctx<'_>, ws: &str) -> bool {
+/// Whether `ws`'s agent waits on the user. `None` once its state is stale, so an old question stands.
+fn asks(ctx: &Ctx<'_>, ws: &str) -> Option<bool> {
     let now = serde_json::Number::from(ctx.now_ms)
         .as_f64()
         .unwrap_or_default();
     let alive = |pid: u32| pid_alive(u64::from(pid));
 
-    ob_ws::agent_state(&ctx.env.meta(), ws, now, &alive).as_deref() == Some("waiting")
+    ob_ws::agent_state(&ctx.env.meta(), ws, now, &alive).map(|state| state == "waiting")
 }
 
 /// How many workspaces may run now: the configured limit, less while the machine is loaded.
@@ -481,6 +483,7 @@ fn thaw_item(
         item.status = Status::Running;
         item.held = false;
         item.frozen = false;
+        item.waiting = false;
         item.base = base;
     })?;
 

@@ -125,6 +125,7 @@ fn apply(item: &mut Item, fact: &Fact) {
         Fact::Iceboxed(true) => item.frozen = item.held,
         Fact::Iceboxed(false) => {
             if item.held && item.frozen {
+                item.waiting = false;
                 item.held = false;
                 item.frozen = false;
                 settle(item, Status::Running);
