@@ -1545,8 +1545,8 @@ impl DiffPane {
         let noted: Vec<(usize, Side)> = self
             .state
             .comment_rows()
-            .into_iter()
-            .filter_map(|(row, at)| Some((row, self.state.comments().items().get(at)?.side)))
+            .iter()
+            .filter_map(|&(row, at)| Some((row, self.state.comments().items().get(at)?.side)))
             .collect();
         let rows: Vec<Div> = views
             .iter()
