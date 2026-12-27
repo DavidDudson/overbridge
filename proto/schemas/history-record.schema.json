@@ -1982,10 +1982,10 @@
     },
     "TurnRecord": {
       "additionalProperties": true,
-      "description": "The category of a turn that ended. A later line with the same `at` replaces an earlier one.",
+      "description": "The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.",
       "properties": {
         "at": {
-          "description": "Epoch ms when the turn started.",
+          "description": "Epoch ms when the agent stopped.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -1993,8 +1993,8 @@
         "category": {
           "type": "string"
         },
-        "endedAt": {
-          "description": "Epoch ms when the agent stopped.",
+        "startedAt": {
+          "description": "Epoch ms when the turn started.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -2002,7 +2002,7 @@
       },
       "required": [
         "at",
-        "endedAt",
+        "startedAt",
         "category"
       ],
       "type": "object"

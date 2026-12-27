@@ -983,8 +983,8 @@ mod tests {
             line
         };
         let text = summary(&[
-            json!({"kind": "turn", "at": 1000, "endedAt": 2000, "category": "implementing"}),
-            json!({"kind": "turn", "at": 1000, "endedAt": 3000, "category": "fixing CI"}),
+            json!({"kind": "turn", "at": 2000, "startedAt": 1000, "category": "implementing"}),
+            json!({"kind": "turn", "at": 3000, "startedAt": 1000, "category": "fixing CI"}),
             // asked at 2500, ends long after its turn
             check(
                 9000,

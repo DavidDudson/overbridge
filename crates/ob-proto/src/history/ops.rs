@@ -144,14 +144,14 @@ pub struct CheckRecord {
     pub extra: Extra,
 }
 
-/// The category of a turn that ended. A later line with the same `at` replaces an earlier one.
+/// The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRecord {
-    /// Epoch ms when the turn started.
-    pub at: u64,
     /// Epoch ms when the agent stopped.
-    pub ended_at: u64,
+    pub at: u64,
+    /// Epoch ms when the turn started.
+    pub started_at: u64,
     pub category: String,
     #[serde(flatten)]
     pub extra: Extra,

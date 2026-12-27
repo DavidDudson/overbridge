@@ -265,10 +265,10 @@ pub struct Check {
 /// The category of a turn that ended.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TurnCategory {
-    /// Epoch ms the turn started.
+    /// Epoch ms the turn ended.
     pub at: f64,
-    #[serde(rename = "endedAt")]
-    pub ended_at: f64,
+    #[serde(rename = "startedAt")]
+    pub started_at: f64,
     pub category: String,
 }
 

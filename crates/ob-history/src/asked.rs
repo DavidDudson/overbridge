@@ -22,11 +22,11 @@ impl<'a> Turns<'a> {
 
         // a turn that stopped twice has two lines; the later stop saw more of it
         turns.sort_by(|left, right| {
-            left.at
-                .total_cmp(&right.at)
-                .then(right.ended_at.total_cmp(&left.ended_at))
+            left.started_at
+                .total_cmp(&right.started_at)
+                .then(right.at.total_cmp(&left.at))
         });
-        turns.dedup_by(|later, first| later.at.total_cmp(&first.at).is_eq());
+        turns.dedup_by(|later, first| later.started_at.total_cmp(&first.started_at).is_eq());
         Self(turns)
     }
 
@@ -37,12 +37,12 @@ impl<'a> Turns<'a> {
     /// The category of the turn that was running when `check` was asked for.
     pub(crate) fn category(&self, check: &Check) -> &'a str {
         let asked = check.at - check.run_ms - check.queued_ms;
-        let started = self.0.partition_point(|turn| turn.at <= asked);
+        let started = self.0.partition_point(|turn| turn.started_at <= asked);
 
         started
             .checked_sub(1)
             .and_then(|last| self.0.get(last))
-            .filter(|turn| asked <= turn.ended_at)
+            .filter(|turn| asked <= turn.at)
             .map_or(UNKNOWN, |turn| turn.category.as_str())
     }
 }

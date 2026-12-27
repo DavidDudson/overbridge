@@ -6,15 +6,20 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::ring;
+use crate::snapshot::read_start;
 use crate::timeline::{RingTurn, TurnFile, entries_of, record_of, whole};
 
 /// History lines are appended as things happen, so one this much older than the turn ends the read.
 const APPEND_SKEW_MS: f64 = 60_000.0;
 
-/// The `turn` record of the newest turn in `ws`'s ring, classified from the records `history` holds for it.
+/// The `turn` record of the turn the current snapshot started, classified from the records `history` holds for it.
 #[must_use]
 pub fn turn_record(meta: &Path, ws: &str, history: &Path, now: u64) -> Option<Value> {
-    let turn = ring::read(meta, ws).pop()?;
+    // a prompt whose snapshot failed leaves no start, and the ring's newest turn is then an older one
+    let (started, _) = read_start(meta, ws)?;
+    let turn = ring::read(meta, ws)
+        .pop()
+        .filter(|turn| (turn.at - started).abs() < 1.0)?;
     let text = fs::read(history).unwrap_or_default();
 
     record_from(&turn, &String::from_utf8_lossy(&text), now)
@@ -52,7 +57,9 @@ fn record_from(turn: &ring::Turn, history: &str, ended_at: u64) -> Option<Value>
     };
     let entry = entries_of(&[ring_turn], &records, ended_at).pop()?;
 
-    Some(json!({"kind": "turn", "at": at, "endedAt": ended_at, "category": entry.category.name()}))
+    Some(
+        json!({"kind": "turn", "at": ended_at, "startedAt": at, "category": entry.category.name()}),
+    )
 }
 
 #[cfg(test)]
@@ -90,7 +97,36 @@ mod tests {
 
         assert_eq!(
             record_from(&turn, HISTORY, 102_000),
-            Some(json!({"kind": "turn", "at": 99_000, "endedAt": 102_000, "category": category}))
+            Some(json!({"kind": "turn", "at": 102_000, "startedAt": 99_000, "category": category}))
         );
+    }
+
+    #[rstest]
+    #[case::the_snapshot_of_this_turn(99_000, true)]
+    #[case::no_snapshot_since_an_older_turn(150_000, false)]
+    fn only_the_turn_the_snapshot_started_is_recorded(
+        #[case] snapshot_at: u64,
+        #[case] recorded: bool,
+    ) -> std::io::Result<()> {
+        let meta = tempfile::tempdir()?;
+        let turn = ring::Turn {
+            at: 99_000.0,
+            start: Vec::new(),
+            end: None,
+            prompt: Some("fix it".to_owned()),
+            ended_at: None,
+            files: None,
+        };
+        ring::write(meta.path(), "w", &[turn])?;
+        fs::write(
+            crate::snapshot::turn_snapshot_path(meta.path(), "w"),
+            json!({"at": snapshot_at, "trees": {}}).to_string(),
+        )?;
+
+        let line = turn_record(meta.path(), "w", &meta.path().join("none.jsonl"), 102_000);
+
+        assert_eq!(line.is_some(), recorded);
+
+        Ok(())
     }
 }
