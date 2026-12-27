@@ -11,7 +11,7 @@ use ob_proto::gui::{ItemNote, ItemStatus};
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comment, Comments, Side};
 use crate::copy::rows_text;
-use crate::edited::edited_line;
+use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
@@ -107,7 +107,7 @@ pub struct DiffState {
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
     /// Per file, the line its last change landed on.
-    edited: BTreeMap<(RepoKey, String), (LineKind, usize)>,
+    edited: BTreeMap<(RepoKey, String), Spot>,
 }
 
 impl DiffState {
@@ -215,7 +215,7 @@ impl DiffState {
     }
 
     /// A file that reads as before keeps its line.
-    fn edits_in(&self, next: &Self) -> BTreeMap<(RepoKey, String), (LineKind, usize)> {
+    fn edits_in(&self, next: &Self) -> BTreeMap<(RepoKey, String), Spot> {
         let held: BTreeMap<(RepoKey, &str), &FileDiff> = self
             .source
             .iter()
@@ -229,19 +229,37 @@ impl DiffState {
                 let repo = repo_key(&next.repos, at);
                 let old = held.get(&(repo.clone(), file.path.as_str())).copied();
                 let key = (repo, file.path.clone());
-                let line = if old == Some(file) {
-                    self.edited.get(&key).copied()
-                } else {
-                    edited_line(old, file)
-                };
+                let line = remembered(old, file, self.edited.get(&key).copied());
                 line.map(|line| (key, line))
             })
             .collect()
     }
 
+    /// Takes every change of the diff as new, such as another turn's.
+    pub fn restart_edits(&mut self) {
+        self.edited = self
+            .source
+            .iter()
+            .enumerate()
+            .filter_map(|(at, file)| {
+                let key = (repo_key(&self.repos, at), file.path.clone());
+                edited_line(None, file).map(|line| (key, line))
+            })
+            .collect();
+    }
+
     /// For a diff that replaced the last one without an edit, such as another scope's.
     pub fn forget_edits(&mut self) {
         self.edited.clear();
+    }
+
+    /// Unfolds the file and shows what focus skipped in it.
+    fn uncover(&mut self, file: usize, height: usize) {
+        self.folds.retain(|fold| fold.file != file);
+        if !self.is_open(file) {
+            self.set_open(file, true, height);
+        }
+        self.relayout(height);
     }
 
     /// The line the file's last change landed on, a third of the way down; its header when none is known.
@@ -260,8 +278,14 @@ impl DiffState {
             Some((HunkId { file, hunk }, kind, no))
         });
         if let Some((id, kind, no)) = found {
-            if self.folds.remove(&id) {
-                self.relayout(height);
+            let old = kind == LineKind::Removed;
+            let drawn = self
+                .layout
+                .window(0, self.layout.len())
+                .iter()
+                .any(|row| self.row_line(row, old) == Some((id, no, kind)));
+            if !drawn {
+                self.uncover(file, height);
             }
             self.goto_line_of(id, no, kind, height);
             let above = self.cursor.saturating_sub(height / 3);

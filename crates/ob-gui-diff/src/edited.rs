@@ -23,9 +23,32 @@ fn agreeing<'a>(
         .count()
 }
 
+/// A line's kind and its number.
+pub(crate) type Spot = (LineKind, usize);
+
+/// The line to remember for `new`: the one `held` for `old`, moved along, when no changed line differs.
+pub(crate) fn remembered(
+    old: Option<&FileDiff>,
+    new: &FileDiff,
+    held: Option<Spot>,
+) -> Option<Spot> {
+    match old {
+        Some(old) if old == new => held,
+        Some(old)
+            if changed(old).count() == changed(new).count()
+                && agreeing(changed(old), changed(new)) == changed(new).count() =>
+        {
+            let (kind, no) = held?;
+            let at = changed(old).position(|line| line.kind == kind && line.no == no)?;
+            changed(new).nth(at).map(|line| (line.kind, line.no))
+        }
+        _ => edited_line(old, new),
+    }
+}
+
 /// The first changed line of `new` that `old` does not have in its place. An edit that only takes a change
 /// back leaves none, so the line where the two diffs part stands in.
-pub(crate) fn edited_line(old: Option<&FileDiff>, new: &FileDiff) -> Option<(LineKind, usize)> {
+pub(crate) fn edited_line(old: Option<&FileDiff>, new: &FileDiff) -> Option<Spot> {
     let kept = old.map_or(0, |old| agreeing(changed(old), changed(new)));
     changed(new)
         .nth(kept)
@@ -52,6 +75,18 @@ mod tests {
     }
 
     const BEFORE: &str = "@@ -1,2 +1,3 @@\n a\n+one\n b\n";
+
+    #[rstest]
+    #[case::lines_moved_down("@@ -41,2 +41,3 @@\n a\n+one\n b\n", (LineKind::Added, 42))]
+    #[case::context_changed("@@ -1,2 +1,3 @@\n z\n+one\n b\n", (LineKind::Added, 2))]
+    fn a_reload_without_an_edit_keeps_the_line(#[case] new: &str, #[case] line: Spot) {
+        let held = Some((LineKind::Added, 2));
+
+        assert_eq!(
+            remembered(Some(&diff(BEFORE)), &diff(new), held),
+            Some(line)
+        );
+    }
 
     #[rstest]
     #[case::first_sight(None, BEFORE, (LineKind::Added, 2))]

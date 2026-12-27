@@ -906,6 +906,11 @@ impl DiffPane {
         self.refresh_in_place(files, focus);
     }
 
+    /// Takes every change of the diff as new, such as another turn's.
+    pub fn restart_edits(&mut self) {
+        self.state.restart_edits();
+    }
+
     /// For a diff that replaced the last one without an edit, such as another scope's.
     pub fn forget_edits(&mut self) {
         self.state.forget_edits();
