@@ -32,8 +32,7 @@ pub use commands::{
 };
 pub use dash_builder::{DashTable, DashboardExtra};
 pub use dash_rows::{
-    CheckPressure, CycleRow, HourPressure, IdleWorkspace, PrRow, ReclaimRow, StageTally, TaskRow,
-    WaitsMs,
+    CheckPressure, CycleRow, HourPressure, IdleWorkspace, PrRow, ReclaimRow, StageTally, WaitsMs,
 };
 pub use dashboard::{
     Compaction, Cost, DashboardView, GroupTally, SkillCost, Subagents, Summary, Tally, Tokens,

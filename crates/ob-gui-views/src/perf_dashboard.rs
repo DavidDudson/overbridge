@@ -563,35 +563,6 @@ fn span(value: Option<Figure>) -> String {
     value.map_or_else(|| "n/a".to_owned(), |value| duration(value.get()))
 }
 
-fn tasks(found: &PerfDashboard) -> Vec<DashItem> {
-    found
-        .tasks
-        .iter()
-        .map(|row| {
-            let skipped = if row.acs_skipped.get() > 0.0 {
-                format!(" · {} skipped", number(row.acs_skipped.get()))
-            } else {
-                String::new()
-            };
-            let removed = if row.removed { " (removed)" } else { "" };
-
-            DashItem {
-                muted: row.removed,
-                ..item(
-                    &row.ws,
-                    format!("{} left", number(row.left.get())),
-                    format!(
-                        "blocked {} · AC {}/{}{skipped}{removed}",
-                        number(row.blocked.get()),
-                        number(row.acs_met.get()),
-                        number(row.acs_met.get() + row.acs_open.get()),
-                    ),
-                )
-            }
-        })
-        .collect()
-}
-
 fn reclaims(found: &PerfDashboard) -> Vec<DashItem> {
     found
         .reclaims
@@ -734,7 +705,6 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
 
     [
         Some(stages(&found.stages)),
-        Some(section("Tasks and acceptance criteria", None, tasks(found))),
         Some(wide(section(
             "Reclaimed (a workspace held most of the machine, so its builds were stopped)",
             None,
@@ -774,7 +744,6 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         && summary.check_runs.get() <= 0.0
         && found.slowest.is_empty()
         && found.stages.is_empty()
-        && found.tasks.is_empty()
         && found.reclaims.is_empty()
         && perf.denials.is_empty()
     {
@@ -916,7 +885,6 @@ mod tests {
                 ("Checks", Some(PerfView::CheckRuns)),
                 ("Skills used", None),
                 ("Time per lifecycle stage", None),
-                ("Tasks and acceptance criteria", None),
                 (
                     "Reclaimed (a workspace held most of the machine, so its builds were stopped)",
                     None

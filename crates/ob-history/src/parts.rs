@@ -5,8 +5,6 @@ use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ob_proto::gui::TaskCounts;
-
 use crate::error::HistoryError;
 use crate::lean::{Interner, Lean};
 use crate::prices::Prices;
@@ -36,7 +34,6 @@ pub(crate) struct WsPart {
     pub(crate) calls: calls::Held,
     pub(crate) prs: prs::Facts,
     pub(crate) panels: Vec<reviews::Panel>,
-    pub(crate) tasks: Option<(f64, TaskCounts)>,
     pub(crate) last_turn: Option<f64>,
 }
 
@@ -84,13 +81,6 @@ impl WsPart {
         let lean = Lean::new(&dated, &mut strings);
         let timeline = stages::Timeline::new(&records, prices);
         let panels = reviews::panels(&records, prices);
-        let tasks = records.iter().rev().find_map(|rec| {
-            if let Record::Tasks(row) = rec {
-                Some((row.at, row.counts))
-            } else {
-                None
-            }
-        });
         let last_turn = last_turn_at(&records);
         let floor = now - RECENT_MS;
         let mut recent: Vec<Record> = records
@@ -114,7 +104,6 @@ impl WsPart {
             calls,
             prs,
             panels,
-            tasks,
             last_turn,
         }
     }

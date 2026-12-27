@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
 
 use crate::lean::Interner;
@@ -526,11 +525,10 @@ pub struct Stage {
     pub from: Option<String>,
 }
 
-/// The workspace's task counts changed.
+/// The workspace's task counts changed. No view reads the counts.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Tasks {
     pub at: f64,
-    pub counts: TaskCounts,
 }
 
 /// The reclaimer (or the machine loop) acted on this workspace's processes.
