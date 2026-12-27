@@ -418,6 +418,7 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         ("kept", "merged"),
         ("rebased", "merged"),
         ("none", "stalled"),
+        ("on-default", "merged"),
         ("unfetched", "pr-open"),
     ] {
         let server = Server::start("armada-stranded");
@@ -439,6 +440,9 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         git(&source, &["switch", "-q", "-c", "rebased", "HEAD~1"])?;
         git(&source, &["commit", "-q", "--allow-empty", "-m", "moved"])?;
         git(&source, &["cherry-pick", "child"])?;
+        if carried == "on-default" {
+            git(&source, &["branch", "-q", "-f", "main", "child"])?;
+        }
         let from = source.to_string_lossy().into_owned();
         git(&bare, &["fetch", "-q", &from, "child", "rebased"])?;
         let oid = |name: &str| -> Res<String> {
@@ -470,7 +474,7 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         github_stacked(
             &world,
             &child,
-            if carried == "none" {
+            if carried == "none" || carried == "on-default" {
                 r#"{"h0":{"nodes":[]}}"#
             } else {
                 &parent
