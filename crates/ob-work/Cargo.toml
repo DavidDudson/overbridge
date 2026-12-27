@@ -32,7 +32,7 @@ ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
-ob-gui-diff = { path = "../ob-gui-diff" }
+ob-diffview = { path = "../ob-diffview" }
 ob-inbox = { path = "../ob-inbox" }
 ob-localreview = { path = "../ob-localreview" }
 ob-proto = { path = "../ob-proto" }
