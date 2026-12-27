@@ -475,6 +475,8 @@ pub fn wait_for_start(
     let mut announced: Option<(Gate, Vec<String>)> = None;
     let mut waits_ms = WaitsMs::new();
     let mut last: Option<Open> = None;
+    // a poll shorter than the CPU window has no new reading, so the one before it stands
+    let mut last_cpu = None;
 
     loop {
         let overrides = read_overrides(cfg.dir);
@@ -486,7 +488,8 @@ pub fn wait_for_start(
 
         let now = env.clock.now_ms();
         let load1 = env.host.load1();
-        let cpu_percent = read_cpu();
+        let cpu_percent = read_cpu().or(last_cpu);
+        last_cpu = cpu_percent;
         let machine = Machine {
             load1,
             cores,
@@ -844,6 +847,34 @@ mod tests {
         assert_eq!(
             (result.outcome.started, result.outcome.waits_ms, result.now),
             (true, waits(&[(WaitCause::Cpu, 550)]), 550)
+        );
+    }
+
+    #[test]
+    fn a_slot_freed_between_cpu_samples_is_taken_on_the_last_reading() {
+        let staying = ticket(50, 500, Some(0));
+        let leaving = ticket(60, 600, Some(0));
+        let query = queue(&[&staying, &leaving]);
+        me_in(&query);
+        let mut settings = settings(Some(2));
+        settings.max_cpu_percent = 100.0;
+        let mut host = host(0.0, &[]);
+        host.still_reads = Cell::new(2);
+        let gone = query.dir.join(file_name(&leaving));
+        let result = run(
+            &query,
+            &settings,
+            &host,
+            60,
+            Box::new(move |num| {
+                if num == 2 {
+                    drop(fs::remove_file(&gone));
+                }
+            }),
+        );
+        assert_eq!(
+            (result.outcome.waits_ms, result.now),
+            (waits(&[(WaitCause::Parallel, 400)]), 400)
         );
     }
 
