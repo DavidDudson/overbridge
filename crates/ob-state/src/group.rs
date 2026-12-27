@@ -43,6 +43,7 @@ pub enum Group {
     ChangesRequested,
     BurningTokens,
     WaitingOnChecks,
+    WaitingOnCi,
     WaitingOnOthers,
     Idle,
     Done,
@@ -51,7 +52,7 @@ pub enum Group {
 
 impl Group {
     /// Every group in list order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::CommentProposals,
         Self::WaitingForInput,
         Self::PlanToApprove,
@@ -63,6 +64,7 @@ impl Group {
         Self::ChangesRequested,
         Self::BurningTokens,
         Self::WaitingOnChecks,
+        Self::WaitingOnCi,
         Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
@@ -84,6 +86,7 @@ impl Group {
             Self::ChangesRequested => "changes-requested",
             Self::BurningTokens => "burning-tokens",
             Self::WaitingOnChecks => "waiting-on-checks",
+            Self::WaitingOnCi => "waiting-on-ci",
             Self::WaitingOnOthers => "waiting-on-others",
             Self::Idle => "idle",
             Self::Done => "done",
@@ -110,6 +113,7 @@ impl Group {
             Self::ChangesRequested => "Changes requested",
             Self::BurningTokens => "Working",
             Self::WaitingOnChecks => "Waiting on checks",
+            Self::WaitingOnCi => "Waiting on CI",
             Self::WaitingOnOthers => "Waiting on others",
             Self::Idle => "Idle",
             Self::Done => "Done",
@@ -132,6 +136,7 @@ impl Group {
             Self::ChangesRequested => "failure.changes",
             Self::BurningTokens => "run.working",
             Self::WaitingOnChecks => "wait.check",
+            Self::WaitingOnCi => "run.ci",
             Self::WaitingOnOthers => "wait.reviewer",
             Self::Idle => "rest.idle",
             Self::Done => "rest.merged",
@@ -152,7 +157,10 @@ impl Group {
             | Self::CiFailing
             | Self::Conflict
             | Self::ChangesRequested => Block::NeedsYou,
-            Self::BurningTokens | Self::WaitingOnChecks | Self::WaitingOnOthers => Block::Active,
+            Self::BurningTokens
+            | Self::WaitingOnChecks
+            | Self::WaitingOnCi
+            | Self::WaitingOnOthers => Block::Active,
             Self::Idle | Self::Done => Block::Quiet,
             Self::Iceboxed => Block::Frozen,
         }
@@ -265,10 +273,12 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
         "failure.changes" => Group::ChangesRequested,
         "pending.review" | "ready.mergeable" => Group::ReviewReady,
         // only Claude itself working burns tokens: these mean it stopped or is blocked on a check
-        "wait.check" | "run.check" | "wait.ci" | "run.ci" => Group::WaitingOnChecks,
+        "wait.check" | "run.check" => Group::WaitingOnChecks,
         "run.working" => Group::BurningTokens,
         key if key.starts_with("fixing.") => Group::BurningTokens,
         _ if has(facts, &["checks"]) => Group::WaitingOnChecks,
+        // a local check holds a slot here, so it outranks CI
+        "wait.ci" | "run.ci" => Group::WaitingOnCi,
         key if key.starts_with("wait.") || key.starts_with("run.") => Group::WaitingOnOthers,
         "rest.merged" | "rest.closed" => Group::Done,
         _ if facts.cleanup_marked => Group::Done,
@@ -368,8 +378,8 @@ mod tests {
             ("wait.reviewer", &[], Group::WaitingOnOthers),
             ("wait.check", &[], Group::WaitingOnChecks),
             ("run.check", &[], Group::WaitingOnChecks),
-            ("run.ci", &[], Group::WaitingOnChecks),
-            ("wait.ci", &[], Group::WaitingOnChecks),
+            ("run.ci", &[], Group::WaitingOnCi),
+            ("wait.ci", &[], Group::WaitingOnCi),
             ("run.background", &[], Group::WaitingOnOthers),
             ("run.review", &[], Group::WaitingOnOthers),
             ("rest.merged", &[], Group::Done),
@@ -433,6 +443,7 @@ mod tests {
             ("", Group::WaitingOnChecks),
             ("rest.idle", Group::WaitingOnChecks),
             ("wait.reviewer", Group::WaitingOnChecks),
+            ("run.ci", Group::WaitingOnChecks),
             ("run.working", Group::BurningTokens),
             ("failure.unsaved", Group::Stuck),
         ];
