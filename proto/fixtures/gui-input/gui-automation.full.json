@@ -11,16 +11,6 @@
       "reason": "checks green, approved"
     },
     {
-      "id": "1767355080000-1-0000000002",
-      "at": 1767355080000,
-      "trigger": "watch",
-      "action": "scan",
-      "outcome": "no-op",
-      "first": 1767349200000,
-      "count": 142,
-      "reason": "nothing to wake"
-    },
-    {
       "id": "1767354660000-1-0000000003",
       "at": 1767354660000,
       "trigger": "automerge",
@@ -68,6 +58,16 @@
       "ws": "w1",
       "target": "cargo",
       "reason": "CPU pressure"
+    },
+    {
+      "id": "1767355080000-1-0000000002",
+      "at": 1767355080000,
+      "trigger": "watch",
+      "action": "scan",
+      "outcome": "no-op",
+      "first": 1767349200000,
+      "count": 142,
+      "reason": "nothing to wake"
     },
     {
       "id": "1767265200000-1-0000000008",
