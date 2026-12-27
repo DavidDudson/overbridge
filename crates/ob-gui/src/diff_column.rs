@@ -53,12 +53,25 @@ impl DiffColumn {
     /// The diff follows a change of width only while it has the keyboard.
     pub(crate) fn fit(&mut self, column: Option<f32>) {
         match (self.narrow, column) {
-            (true, Some(_)) => self.full.clear(),
+            (true, Some(_)) => self.widen(),
             (false, None) => self.full.extend(self.focused.clone()),
             (true, None) | (false, Some(_)) => {}
         }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+    }
+
+    fn widen(&mut self) {
+        self.full.clear();
+        if self.focused.is_some() {
+            self.keep_diff_in_split();
+        }
+    }
+
+    fn keep_diff_in_split(&mut self) {
+        if self.split.shows == Shows::Agent {
+            self.split.shows = Shows::Both;
+        }
     }
 
     pub(crate) const fn room(&mut self, roomy: bool) {
@@ -166,13 +179,12 @@ impl DiffColumn {
         if self.narrow {
             self.fill(ws);
         } else {
-            self.hidden.remove(ws);
+            self.keep_diff_in_split();
             self.focus(ws);
         }
     }
 
     fn fill(&mut self, ws: &str) {
-        self.hidden.remove(ws);
         self.full.insert(ws.to_owned());
         self.focus(ws);
     }
