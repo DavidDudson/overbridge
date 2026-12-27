@@ -44,7 +44,10 @@ export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1
 # Lavapipe on the calling thread: its worker threads spin on idle cores, so the CPU figures would follow the machine's load.
 export LP_NUM_THREADS="${LP_NUM_THREADS:-0}"
 # the GPU run reads the adapter from the log
-[ "$gpu" != 1 ] || OB_GUI_LOG="${OB_GUI_LOG:-info}"
+case "$gpu:${OB_GUI_LOG:-}" in
+  1:debug | 1:trace) ;;
+  1:*) OB_GUI_LOG=info ;;
+esac
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG="${OB_GUI_LOG:-warn}" OB_GUI_IDLE_SECONDS="$idle_seconds" OB_GUI_VISIT_ROUNDS="$rounds"
 export GUI_BENCH_BIN="$(realpath "$bin")" GUI_BENCH_LOG="$work/ob-gui.log" GUI_BENCH_SIZE="${GUI_BENCH_SIZE:-1920x1080}"
 
@@ -52,6 +55,11 @@ if [ "$scenario" = bench ]; then
   [ -x "$host" ] || { echo "gui-bench: $host is not built (cargo build --release -p ob-pty --example session_host)" >&2; exit 1; }
   "$host" "$work/.overbridge/session.sock" &
   host_pid=$!
+  for _ in $(seq 100); do
+    [ -S "$work/.overbridge/session.sock" ] && break
+    sleep 0.05
+  done
+  [ -S "$work/.overbridge/session.sock" ] || { echo "gui-bench: the session host did not start" >&2; exit 1; }
 fi
 
 run() {
@@ -91,3 +99,7 @@ if [ "$gpu" = 1 ]; then
 fi
 grep -E '^(theme_load_ms|first_frame_ms|idle_|build_p95_us|visit_round|terminals=|cursor_idle|screen=)' "$work/ob-gui.log" ||
   { cat "$work/ob-gui.log" >&2; echo "gui-bench: no figures" >&2; exit 1; }
+# a phase that never happened must not read as a cheap one
+[ "$scenario" != bench ] ||
+  { grep -q '^terminals=8 live=8 ' "$work/ob-gui.log" && grep -q '^cursor_idle_renders=[1-9]' "$work/ob-gui.log"; } ||
+  { echo "gui-bench: the panes were not all live, or no cursor blinked" >&2; exit 1; }

@@ -181,7 +181,7 @@ const REPORT_GRACE: Duration = Duration::from_secs(5);
 const VISIT_HOLD: Duration = Duration::from_millis(150);
 /// Long enough for a screen's read, or a terminal's replay, to draw.
 const SCREEN_HOLD: Duration = Duration::from_secs(1);
-/// Shell panes the bench opens; past `pane-cap` the earliest are dropped.
+/// Shell panes the bench opens and holds live at once.
 const BENCH_TERMINALS: usize = 8;
 
 const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
@@ -7566,6 +7566,8 @@ impl Shell {
         if !bench {
             return Ok(());
         }
+        this.update(cx, |shell, _| shell.terminals.keep_up_to(BENCH_TERMINALS))
+            .map_err(drop)?;
         Self::terminal_panes(this, listed, cx).await?;
         Self::focused_cursor(this, hold, cx).await?;
         Self::other_screens(this, cx).await
@@ -7588,10 +7590,11 @@ impl Shell {
             })
             .map_err(drop)?;
             cx.background_executor().timer(SCREEN_HOLD).await;
-            this.update(cx, |_, _| {
+            this.update(cx, |shell, _| {
                 writeln!(
                     std::io::stderr(),
-                    "terminals={opened} anon_kib={}",
+                    "terminals={opened} live={} anon_kib={}",
+                    shell.terminals.live(),
                     Usage::now().anon_kib
                 )
                 .unwrap_or_default();

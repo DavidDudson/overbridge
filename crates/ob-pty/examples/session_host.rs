@@ -1,15 +1,21 @@
 //! The session host `just gui-bench` gives its terminal panes: every session runs the same program, which fills the
-//! scrollback, asks for a blinking cursor and then waits. Run: `session_host <socket>`.
+//! scrollback, asks for a blinking cursor and then waits. Its output is read in batches, so no client falls
+//! far enough behind to be dropped. Run: `session_host <socket>`.
 
 use std::error::Error;
+use std::io::{self, BufRead, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 use ob_pty::daemon::{self, Idle};
 use ob_pty::{Backend, Failure, Host, NativePty, Size, Spawn, Spawned};
 
-/// Whatever a client asks for is replaced, so no figure follows the user's shell or folders.
+/// Long enough for the program to fill the terminal's buffer between reads.
+const BATCH: Duration = Duration::from_millis(5);
+
+/// Replaces the program and folder a client asks for, so no figure follows the user's shell or folders.
 struct Fixed;
 
 impl Backend for Fixed {
@@ -22,7 +28,36 @@ impl Backend for Fixed {
             cwd: "/".into(),
         };
 
-        NativePty.spawn(&spec, size)
+        let spawned = NativePty.spawn(&spec, size)?;
+
+        Ok(Spawned {
+            reader: Box::new(Batched(spawned.reader)),
+            ..spawned
+        })
+    }
+}
+
+/// Waits before each read, so the terminal's many small writes reach a client as a few chunks.
+struct Batched(Box<dyn BufRead + Send>);
+
+impl Read for Batched {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl BufRead for Batched {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the pause is what batches the reads; no event says the program is done writing"
+    )]
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        thread::sleep(BATCH);
+        self.0.fill_buf()
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.0.consume(amount);
     }
 }
 
