@@ -55,7 +55,7 @@ pub fn search_graphql(page_size: usize) -> String {
 #[must_use]
 pub fn detail_graphql() -> String {
     format!(
-        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F baseRef{{associatedPullRequests(first:1,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{number state}}}}}} number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner defaultBranchRef{{name}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F baseRef{{associatedPullRequests(first:1,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{number state baseRefName headRefOid}}}} target{{oid}} branchProtectionRule{{id}} rules{{totalCount}}}} number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner defaultBranchRef{{name}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     )
 }
 
@@ -244,6 +244,16 @@ async fn read_moved_prs<Gql: GraphQl>(
         .await
         .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
     let Search { ids, merged } = search_from_reply(&reply).map_err(|err| err.to_string())?;
+    // a PR that merged since the probe is no longer found: its held row goes with it
+    let found: HashSet<&str> = listed
+        .iter()
+        .filter(|pull| ids.contains(&pull.id))
+        .map(|pull| pull.url.as_str())
+        .collect();
+    let kept: Vec<Value> = kept
+        .into_iter()
+        .filter(|row| found.contains(text_of(row, "url")))
+        .collect();
     let held: HashSet<&str> = kept.iter().map(|row| text_of(row, "url")).collect();
     let stands: HashSet<&str> = listed
         .iter()

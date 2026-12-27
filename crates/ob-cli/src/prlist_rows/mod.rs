@@ -3,7 +3,7 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
 //! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
-use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts};
+use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts, merged_parent};
 use serde_json::{Map, Value, json};
 
 use crate::prlist_status::{
@@ -126,7 +126,7 @@ pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec
 #[must_use]
 pub fn detail_command(ids: &[String]) -> Vec<String> {
     let query = format!(
-        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F baseRef{{associatedPullRequests(first:1,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{number state baseRefName headRefOid}}}} target{{oid}} branchProtectionRule{{id}} rules{{totalCount}}}} number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner defaultBranchRef{{name}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     );
     let mut args = Vec::new();
 
@@ -614,6 +614,10 @@ fn insert_ref_fields(row: &mut Obj, node: &Obj, module: &Mapped) {
         if let Some(val) = text(node, from).filter(|val| !val.is_empty()) {
             row.insert(key.into(), json!(val));
         }
+    }
+
+    if let Some(parent) = merged_parent(node) {
+        row.insert("parentMerged".into(), json!(parent));
     }
 
     if node.get("isCrossRepository") == Some(&Value::Bool(true)) {

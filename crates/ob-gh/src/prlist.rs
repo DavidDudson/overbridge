@@ -8,6 +8,7 @@
 //! [`PrListDeps`] (no network or disk in tests). [`PrListService`] is the route: single flight per list, a
 //! TTL, and a back-off after a failure.
 
+use std::collections::HashSet;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -302,12 +303,40 @@ fn quiet_outcome<Deps: PrListDeps>(
     }))
 }
 
-fn page_sizes_of(kind: PrListKind, probes: &[Probe]) -> Vec<usize> {
-    let cap = if kind == PrListKind::Reviews {
+/// The most rows one full read of a list asks for in one search.
+fn listed_cap(kind: PrListKind) -> usize {
+    if kind == PrListKind::Reviews {
         REVIEW_PAGE_SIZE
     } else {
         MAX_PAGE_SIZE
+    }
+}
+
+/// The probe lines whose rows may be reused: a notification is news a line may not carry, so the PRs it names lose
+/// theirs. None when it names none: any PR may have changed.
+fn unnamed_lines(signature: &str, rows: &[Value], notif: Option<&NotifAnswer>) -> Option<String> {
+    let Some(NotifAnswer::Changed { prs, .. }) = notif else {
+        return Some(signature.to_owned());
     };
+    let named: HashSet<&str> = rows
+        .iter()
+        .filter(|row| {
+            let repo = row.get("repo").and_then(Value::as_str).unwrap_or("");
+            let number = row.get("number").and_then(Value::as_u64).unwrap_or(0);
+            prs.contains(&format!("{}#{number}", repo.to_lowercase()))
+        })
+        .filter_map(|row| row.get("url")?.as_str())
+        .collect();
+    let lines: Vec<&str> = signature
+        .lines()
+        .filter(|line| !named.contains(line.split(' ').next().unwrap_or("")))
+        .collect();
+
+    (!prs.is_empty()).then(|| lines.join("\n"))
+}
+
+fn page_sizes_of(kind: PrListKind, probes: &[Probe]) -> Vec<usize> {
+    let cap = listed_cap(kind);
     probes
         .iter()
         .map(|part| cap.min(page_size_for(part.count)))
@@ -356,12 +385,14 @@ async fn attempt<Deps: PrListDeps>(
     let page_sizes = page_sizes_of(kind, &probes);
     let listed: Vec<Listed> = probes
         .iter()
-        .flat_map(|probe| probe.found.iter().take(REVIEW_PAGE_SIZE).cloned())
+        .flat_map(|probe| probe.found.iter().take(listed_cap(kind)).cloned())
         .collect();
-    let held = old.signature.as_deref().filter(|_| {
+    let held = old
+        .signature
+        .as_deref()
         // a webhook delivery names no PR, so it reads every row
-        !hinted && !force && is_current(old, now) && old.login == login
-    });
+        .filter(|_| !hinted && !force && is_current(old, now) && old.login == login)
+        .and_then(|signature| unnamed_lines(signature, &old.rows, notif.as_ref()));
     let rows = deps
         .read_full(&FullRead {
             kind,
@@ -370,7 +401,7 @@ async fn attempt<Deps: PrListDeps>(
             login: login.as_deref(),
             old_rows: &old.rows,
             listed: &listed,
-            signature: held,
+            signature: held.as_deref(),
             now,
             forced: force,
         })

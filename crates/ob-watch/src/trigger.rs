@@ -234,6 +234,14 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
 pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
     let head = row.head.as_deref().filter(|head| !head.is_empty());
     let found: Vec<Trigger> = [
+        head.filter(|_| row.parent_merged.is_some())
+            .zip(row.parent_merged)
+            .map(|(head, parent)| Trigger {
+                kind: TriggerKind::Retarget,
+                threads: None,
+                key: head.to_owned(),
+                why: format!("its parent #{parent} already merged"),
+            }),
         head.filter(|_| row.mergeable.as_deref() == Some("CONFLICTING"))
             .map(|head| Trigger {
                 kind: TriggerKind::Conflict,
@@ -342,10 +350,16 @@ pub fn prompt_for(
         String::new()
     };
 
+    let ci = if wants.ci && wants.retarget {
+        " Also read the failing checks once with the `pr_checks` tool and fix them."
+    } else {
+        ""
+    };
+
     if wants.feedback {
-        format!("/pickup {url} ({why}).{mv}{retarget}{facts} {PUSH_AND_STOP}")
+        format!("/pickup {url} ({why}).{mv}{retarget}{ci}{facts} {PUSH_AND_STOP}")
     } else if wants.conflict || wants.retarget {
-        format!("/merge-main ({why}).{mv}{retarget}{facts} {PUSH_AND_STOP}")
+        format!("/merge-main ({why}).{mv}{retarget}{ci}{facts} {PUSH_AND_STOP}")
     } else {
         format!(
             "{why}.{mv} Read the failing checks once with the `pr_checks` tool and fix them.{facts} {PUSH_AND_STOP}"

@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use ob_prlist::{JobState, is_rabbit_check, job_counts};
+use ob_prlist::{JobState, is_rabbit_check, job_counts, merged_parent};
 
 use crate::gates::{ci_of_checks, failing_checks, pending_checks};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -261,7 +261,9 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     put("base", text(&own(node, "baseRefName")));
     put(
         "parentMerged",
-        merged_parent(node).map(|parent| json!(parent)),
+        node.as_object()
+            .and_then(merged_parent)
+            .map(|parent| json!(parent)),
     );
     put("crossRepo", flag(is_true(node, "isCrossRepository")));
     put(
@@ -288,19 +290,6 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     Some(Value::Object(row))
 }
 
-/// The merged PR whose head is this one's base, when that branch is not the default one: nothing carries this PR's
-/// changes further until it is retargeted. A newer PR from the branch means it is in use again.
-fn merged_parent(node: &Value) -> Option<u64> {
-    let base = node.get("baseRefName")?.as_str()?;
-    let trunk = node
-        .pointer("/repository/defaultBranchRef/name")?
-        .as_str()?;
-    let parent = node.pointer("/baseRef/associatedPullRequests/nodes/0")?;
-    let stranded = base != trunk && str_of(parent, "state") == Some("MERGED");
-
-    parent.get("number")?.as_u64().filter(|_| stranded)
-}
-
 /// A recently merged PR as a row; only its identity and merge time are read.
 #[must_use]
 pub(crate) fn merged_row_of(node: &Value) -> Option<Value> {
@@ -321,24 +310,6 @@ pub(crate) fn merged_row_of(node: &Value) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    #[rstest::rstest]
-    #[case::merged_parent("parent", "MERGED", Some(3100))]
-    #[case::open_parent("parent", "OPEN", None)]
-    #[case::default_base("main", "MERGED", None)]
-    fn a_pr_on_a_merged_branch_names_its_parent(
-        #[case] base: &str,
-        #[case] state: &str,
-        #[case] expected: Option<u64>,
-    ) {
-        let node = serde_json::json!({
-            "baseRefName": base,
-            "repository": { "defaultBranchRef": { "name": "main" } },
-            "baseRef": { "associatedPullRequests": { "nodes": [{ "number": 3100, "state": state }] } },
-        });
-
-        assert_eq!(merged_parent(&node), expected);
-    }
-
     use serde_json::json;
 
     use super::*;
