@@ -97,6 +97,7 @@ pub(crate) fn read(now: f64, cores: f64, run: Run<'_>) -> Option<MachineRaw> {
             .zip(pages(&vm, "Swapouts"))
             .map(|(read_in, written_out)| read_in + written_out),
         psi: None,
+        gpu_percent: None,
     })
 }
 

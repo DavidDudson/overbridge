@@ -25,6 +25,7 @@ use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
 
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const SPLITS: [&str; 2] = ["Kind", "Workspace"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ChecksPick {
@@ -37,6 +38,7 @@ pub(crate) enum ChecksPick {
     Act(String, CheckAct),
     Answer(bool),
     Sample(usize, usize, bool),
+    Split(usize),
 }
 
 impl ChecksPick {
@@ -55,6 +57,7 @@ impl ChecksPick {
             Self::Act(id, act) => pane.act(id, *act),
             Self::Answer(yes) => pane.answer(*yes),
             Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
+            Self::Split(at) => pane.pick_split(*at),
         }
     }
 }
@@ -113,13 +116,7 @@ pub(crate) fn screen(
         .child(tabs)
         .child(controls(shown, theme, &pick))
         .children((!shown.tiles.is_empty()).then(|| tiles(shown, theme)))
-        .children(graphs.is_some().then(|| {
-            div()
-                .flex_none()
-                .px(px(f32::from(space::S12)))
-                .text_color(paint(Token::InkMuted))
-                .child("Graphs cover finished checks")
-        }))
+        .children(graphs.is_some().then(|| graph_bar(shown, theme, &pick)))
         .children(graphs)
         .children(
             (!shown.message.is_empty() && shown.confirming.is_none()).then(|| {
@@ -137,6 +134,51 @@ pub(crate) fn screen(
                 .as_ref()
                 .map(|question| confirm(question, theme, &pick)),
         )
+        .into_any_element()
+}
+
+/// What the graphs cover, the split's toggle and its legend.
+fn graph_bar(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let split = shown.split.map(|selected| {
+        let pick = Rc::clone(pick);
+
+        div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .child("By")
+            .child(
+                SegmentedControl::new("checks-split", SPLITS, selected, theme)
+                    .on_select(move |at, window, cx| pick(ChecksPick::Split(at), window, cx)),
+            )
+    });
+
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .items_center()
+        .gap(px(f32::from(space::S12)))
+        .px(px(f32::from(space::S12)))
+        .pb(px(f32::from(space::S8)))
+        .text_color(paint(Token::InkMuted))
+        .child("Graphs cover finished checks")
+        .children(split)
+        .children(shown.legend.iter().map(|entry| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S4)))
+                .child(div().size(px(f32::from(space::S8))).bg(paint(entry.token)))
+                .child(entry.label.clone())
+                .children(
+                    entry
+                        .value
+                        .clone()
+                        .map(|value| div().text_color(paint(Token::InkBright)).child(value)),
+                )
+        }))
         .into_any_element()
 }
 
@@ -401,7 +443,7 @@ fn line(
                 base.flex()
                     .items_center()
                     .gap(px(f32::from(space::S6)))
-                    .child(check_icon(cell, row.icon, theme))
+                    .child(check_icon(cell, size::CHECK_ICON, row.icon, theme))
                     .child(
                         div()
                             .min_w_0()

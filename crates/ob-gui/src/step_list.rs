@@ -1,12 +1,18 @@
 //! A workspace's steps: the card's meter and the listed rows. A listed step's state is a shape as well as a colour.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Div, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    Div, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div, px, rgb,
+};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
-use ob_gui_api::{StepList, StepMark, StepRow, Theme, Token};
+use ob_gui_api::{CiMark, StepCheck, StepList, StepMark, StepRow, Theme, Token};
+use ob_gui_views::CheckIcon;
 
+use crate::check_icon::check_icon;
+use crate::ci_view;
 use crate::lucide::Lucide;
+use crate::overlays::tooltip::Tooltip;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
@@ -91,7 +97,64 @@ pub(crate) fn mark(mark: StepMark, theme: &Theme) -> Div {
     }
 }
 
-fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
+/// How many icons a row holds.
+const SHOWN_CHECKS: usize = 6;
+
+/// One check for each icon and result, the first of them, in the order given.
+fn shown_checks(checks: &[StepCheck]) -> Vec<&StepCheck> {
+    let mut seen = Vec::new();
+
+    checks
+        .iter()
+        .filter(|check| {
+            let face = (CheckIcon::of(&check.command), check.passed);
+            let new = !seen.contains(&face);
+            seen.push(face);
+            new
+        })
+        .take(SHOWN_CHECKS)
+        .collect()
+}
+
+const fn check_token(passed: bool) -> Token {
+    if passed {
+        Token::StatusDone
+    } else {
+        Token::StatusFailed
+    }
+}
+
+fn checks(step: &StepRow, theme: &Theme) -> Option<Div> {
+    let shown = shown_checks(&step.checks);
+
+    (!shown.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(f32::from(space::S2)))
+            .children(shown.into_iter().enumerate().map(|(at, check)| {
+                div().id(("step-check", at)).child(check_icon(
+                    &check.command,
+                    size::CHECK_ICON_SMALLEST,
+                    check_token(check.passed),
+                    theme,
+                ))
+            }))
+    })
+}
+
+fn ci_mark(step: &StepRow, ci: Option<CiMark>, theme: &Theme) -> Option<Tooltip> {
+    ci.filter(|_| step.ci).map(|mark| {
+        Tooltip::new(
+            "step-ci",
+            ci_view::words(mark),
+            ci_view::mark(mark, theme),
+            theme,
+        )
+    })
+}
+
+fn row(step: &StepRow, ci: Option<CiMark>, theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -103,6 +166,8 @@ fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
                 .w(px(f32::from(size::STEP_NAME)))
                 .child(step.label.clone()),
         )
+        .children(checks(step, theme))
+        .children(ci_mark(step, ci, theme))
         .child(
             div()
                 .flex_1()
@@ -117,22 +182,50 @@ fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
         )
 }
 
-/// Every step on its own line.
-pub(crate) fn rows(steps: &StepList, theme: &Theme) -> Div {
+/// Every step on its own line; `ci` is drawn on the CI step.
+pub(crate) fn rows(steps: &StepList, ci: Option<CiMark>, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .children(steps.rows.iter().map(|step| row(step, theme)))
+        .children(steps.rows.iter().map(|step| row(step, ci, theme)))
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use ob_gui_api::{StepMark, Token};
+    use ob_gui_api::{StepCheck, StepMark, Token};
     use pretty_assertions::assert_eq;
 
-    use super::{segment_token, shape};
+    use super::{segment_token, shape, shown_checks};
+
+    #[test]
+    fn a_row_draws_one_icon_for_each_kind_scope_and_result() {
+        let check = |command: &str, passed| StepCheck {
+            command: command.to_owned(),
+            passed,
+        };
+        let checks = [
+            check("cargo test -p a", false),
+            check("cargo test -p a", true),
+            check("cargo test -p b", true),
+            check("cargo clippy -p a", true),
+        ];
+
+        let shown: Vec<_> = shown_checks(&checks)
+            .iter()
+            .map(|check| (check.command.as_str(), check.passed))
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("cargo test -p a", false),
+                ("cargo test -p a", true),
+                ("cargo clippy -p a", true),
+            ]
+        );
+    }
 
     const MARKS: [StepMark; 5] = [
         StepMark::Pending,

@@ -144,6 +144,7 @@ pub(crate) fn open_window(
         window.env("OB_GUI_THEME", theme);
     }
 
+    (ctx.before_window)();
     window
         .status()
         .map(|status| status.code().unwrap_or(1))

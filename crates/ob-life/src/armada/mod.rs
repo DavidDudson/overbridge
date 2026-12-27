@@ -6,7 +6,9 @@
 
 use std::path::PathBuf;
 
-use ob_armada::{Armada, ArmadaSection, Item, Linked, Mode, Status, check};
+use ob_armada::{
+    Armada, ArmadaSection, Item, Limits, Linked, Mode, Stacking, Status, chain, check, focus_stuck,
+};
 use ob_section::Section as _;
 use serde::Deserialize;
 
@@ -22,7 +24,7 @@ mod read;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | retry <name> <item> | pause <name> | resume <name> | rm <name> | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -152,12 +154,18 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
     let mode = parsed
         .value("mode")
         .map_or_else(|| section(ctx).map(|found| found.mode), mode_of)?;
-    let armada = Armada {
+    let listed = Armada {
         name: name.to_owned(),
         mode,
         paused: false,
+        focus: None,
         items: items_of(listed)?,
     };
+    let focus = parsed
+        .value("focus")
+        .map(|word| key_of(&listed, word))
+        .transpose()?;
+    let armada = Armada { focus, ..listed };
 
     check(&armada).map_err(|fault| Failure::say(fault.to_string()))?;
     for item in &armada.items {
@@ -200,6 +208,36 @@ fn line_of(item: &Item) -> String {
     format!("  {}", parts.join("  "))
 }
 
+/// `focus app#3 (chain: app#1, app#3)`, while a focus is still to land.
+fn focus_of(armada: &Armada) -> Option<String> {
+    let chain: Vec<String> = chain(armada).into_iter().collect();
+    let key = armada.focus.as_ref().filter(|_| !chain.is_empty())?;
+
+    Some(format!("focus {key} (chain: {})", chain.join(", ")))
+}
+
+/// Why the focus lets other items run, when nothing in its chain can move.
+fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure> {
+    if armada.focus.is_none() {
+        return Ok(None);
+    }
+    let stacking = tick::stackings(ctx, armada)?;
+    let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
+    let limits = Limits {
+        max_parallel: usize::MAX,
+        open: usize::MAX,
+        now_ms: ctx.now_ms,
+        repo: &repo,
+    };
+
+    Ok(focus_stuck(armada, limits).map(|why| {
+        format!(
+            "focus stuck ({}), so other items fill free slots",
+            why.join(", ")
+        )
+    }))
+}
+
 fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
     let paused = if armada.paused { ", paused" } else { "" };
 
@@ -209,6 +247,9 @@ fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
         armada.name,
         mode_word(armada.mode)
     ));
+    if let Some(focus) = focus_of(armada) {
+        drop(writeln!(ctx.out, "  {focus}"));
+    }
     for item in &armada.items {
         drop(writeln!(ctx.out, "{}", line_of(item)));
     }
@@ -233,6 +274,9 @@ fn status(ctx: &mut Ctx<'_>, name: Option<&str>, json: bool) -> Result<(), Failu
     }
     for armada in &armadas {
         report(ctx, armada);
+        if let Some(why) = stuck_focus(ctx, armada)? {
+            drop(writeln!(ctx.out, "  {why}"));
+        }
         if !armada.done()
             && let repos = tick::repos_of(armada)
             && !repos.is_empty()
@@ -260,10 +304,11 @@ fn list(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 
         drop(writeln!(
             ctx.out,
-            "{}  {}  {landed}/{} landed",
+            "{}  {}  {landed}/{} landed{}",
             armada.name,
             mode_word(armada.mode),
-            armada.items.len()
+            armada.items.len(),
+            focus_of(&armada).map_or_else(String::new, |focus| format!("  {focus}"))
         ));
     }
 
@@ -343,6 +388,7 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
     edit(ctx, name, |armada| {
         let key = key_of(armada, word)?;
 
+        armada.focus.take_if(|focus| *focus == key);
         armada.items.retain(|item| item.key() != key);
         for item in &mut armada.items {
             item.after.retain(|after| *after != key);
@@ -400,6 +446,7 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
                 item.merged_into = None;
                 item.held = false;
                 item.frozen = false;
+                item.waiting = false;
                 item.linked = Linked::Untried;
 
                 Ok(format!("{key} is pending again"))
@@ -419,6 +466,26 @@ fn pause(ctx: &mut Ctx<'_>, name: &str, paused: bool) -> Result<(), Failure> {
     })
 }
 
+/// Set the item to finish first, or clear it with none.
+fn focus(ctx: &mut Ctx<'_>, name: &str, word: Option<&str>) -> Result<(), Failure> {
+    edit(ctx, name, |armada| {
+        let key = word.map(|word| key_of(armada, word)).transpose()?;
+
+        if let Some(key) = &key
+            && armada.item(key).is_some_and(|item| item.status.landed())
+        {
+            return Err(Failure::say(format!("{key} has already landed")));
+        }
+        let said = key.as_ref().map_or_else(
+            || format!("{} has no focus", armada.name),
+            |key| format!("{} now finishes {key} first", armada.name),
+        );
+        armada.focus = key;
+
+        Ok(said)
+    })
+}
+
 /// `overbridge armada`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(
@@ -429,6 +496,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "repo",
             "title",
             "after",
+            "focus",
             "on",
             "why",
             "max-starts",
@@ -456,6 +524,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ["drop", name, item] => drop_item(ctx, name, item),
         ["dep", name, item] => dep(ctx, (name, item), &parsed),
         ["retry", name, item] => retry(ctx, name, item),
+        ["focus", name] => focus(ctx, name, None),
+        ["focus", name, item] => focus(ctx, name, Some(item)),
         ["pause", name] => pause(ctx, name, true),
         ["resume", name] => pause(ctx, name, false),
         ["rm", name] => remove(ctx, name),

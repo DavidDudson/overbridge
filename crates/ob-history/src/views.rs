@@ -2,6 +2,7 @@
 //!
 //! The views fold the history files in `<meta>/history`. A view this module does not fold is [`Ran::NotPorted`].
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -21,8 +22,8 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, spend,
-    usage_view,
+    asks, blocked, cache, context_view, faults, flaky, jobs, pr_view, queue, review_report, spend,
+    usage_view, work_type,
 };
 use crate::{
     capacity, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
@@ -31,17 +32,18 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 30] = [
-    "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
-    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context", "patterns",
-    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "capacity", "",
+const VIEWS: [&str; 32] = [
+    "repo", "commands", "total", "type", "prs", "skills", "queue", "usage", "machine", "denials",
+    "errors", "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context",
+    "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks",
+    "capacity", "flaky", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 21] = [
-    "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
-    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks", "gh",
-    "capacity",
+const PORTED: [&str; 23] = [
+    "repo", "commands", "total", "type", "hooks", "lsp", "calls", "cache", "blocked", "context",
+    "jobs", "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
+    "gh", "capacity", "flaky",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -134,6 +136,7 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
     }
     Ok(Plan {
         criteria: Criteria {
+            outcome: None,
             slower_than_ms: slower.flatten(),
             failed: opts.flags.failed,
             retried: opts.flags.retried,
@@ -653,6 +656,23 @@ fn by_records(
     out
 }
 
+/// `--by flaky`: it reads the whole history, since a run is a rerun by what came before the window.
+fn by_flaky(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, HistoryError> {
+    let all = read(env, opts.ws.as_deref(), 0.0)?;
+    let rows = flaky::rows(&all, since);
+    let mut out = Printed::default();
+
+    if opts.json {
+        out.out = format!("{}\n", pretty(&flaky::to_json(&rows)));
+    } else if rows.is_empty() {
+        out.out.push_str("no reruns or flaky checks\n");
+    } else {
+        lines(&mut out.out, &flaky::lines(&rows));
+    }
+
+    Ok(out)
+}
+
 /// `--by capacity`: how many workspaces each repo runs well. It always reads every workspace, and saves what it shows.
 fn by_capacity(opts: &Options, env: &Env<'_>) -> Result<Printed, HistoryError> {
     let all = read(env, None, env.now - capacity::HISTORY_MS)?;
@@ -764,6 +784,55 @@ fn by_merged(by_total: bool, opts: &Options, point: &Plan, env: &Env<'_>, rows: 
     out
 }
 
+/// `--by type`: the workspaces of each work type added up, `unknown` last.
+fn by_type(opts: &Options, env: &Env<'_>, rows: &[Row]) -> Printed {
+    let types = rows
+        .iter()
+        .fold(BTreeMap::<String, Vec<&Row>>::new(), |mut types, rec| {
+            let links = env.deps.and_then(|data| data.links.get(&rec.ws));
+            let kind = env.deps.map_or_else(
+                || work_type::UNKNOWN.to_owned(),
+                |data| work_type::of(links, &data.work_types),
+            );
+            types.entry(kind).or_default().push(rec);
+            types
+        });
+    let (unknown, known): (Vec<_>, Vec<_>) = types
+        .into_iter()
+        .partition(|(kind, _)| kind == work_type::UNKNOWN);
+    let merged = known.into_iter().chain(unknown).map(|(kind, rows)| {
+        let summary = summary::merge(&rows.iter().map(|rec| &rec.summary).collect::<Vec<_>>());
+        (kind, rows, summary)
+    });
+    let mut out = Printed::default();
+
+    if opts.json {
+        let list = merged
+            .map(|(kind, rows, summary)| {
+                let ws = rows.iter().map(|rec| rec.ws.clone()).collect::<Vec<_>>();
+                serde_json::json!({"type": kind, "workspaces": ws, "summary": summary.to_json()})
+            })
+            .collect();
+        out.out = format!("{}\n", pretty(&Value::Array(list)));
+    } else {
+        for (kind, rows, summary) in merged {
+            let denials = merge_denials(
+                &rows
+                    .iter()
+                    .map(|rec| rec.denials.clone())
+                    .collect::<Vec<_>>(),
+            );
+            let plural = if rows.len() == 1 { "" } else { "s" };
+            let title = format!("type {kind} ({} workspace{plural})", rows.len());
+            lines(
+                &mut out.out,
+                &summary_lines(&title, &summary, &[], &denials, env.now),
+            );
+        }
+    }
+    out
+}
+
 /// Runs `o` (already checked by [`plan`]) for the views folded here.
 ///
 /// # Errors
@@ -799,6 +868,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     if by == Some("capacity") {
         return Ok(Ran::Printed(by_capacity(opts, env)?));
     }
+    if by == Some("flaky") {
+        return Ok(Ran::Printed(by_flaky(opts, env, since)?));
+    }
     let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("prs") {
         return Ok(Ran::Printed(by_prs(opts, env, &all, since)));
@@ -826,6 +898,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     if rows.is_empty() && !opts.json {
         out.err.push_str("no history yet\n");
         return Ok(Ran::Printed(out));
+    }
+    if by == Some("type") {
+        return Ok(Ran::Printed(by_type(opts, env, &rows)));
     }
     if matches!(by, Some("total" | "commands")) {
         let merged = by_merged(by == Some("total"), opts, point, env, &rows);

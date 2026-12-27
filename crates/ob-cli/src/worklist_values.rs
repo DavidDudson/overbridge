@@ -5,7 +5,11 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_proto::gui::LevelMapping;
+
 use serde_json::{Map, Value, json};
+
+use crate::worklist_levels;
 
 /// Entries older than this are dropped on write.
 const KEEP_MS: i64 = 90 * 24 * 60 * 60_000;
@@ -35,6 +39,13 @@ impl Values {
     #[must_use]
     pub fn forced(self, forced: bool) -> Self {
         Self { forced, ..self }
+    }
+
+    /// The user's level mapping, saved in the same folder.
+    pub(crate) fn mapping(&self) -> LevelMapping {
+        self.path
+            .parent()
+            .map_or_else(LevelMapping::default, worklist_levels::read)
     }
 
     /// The same kind of file, named `name`, in the same folder.

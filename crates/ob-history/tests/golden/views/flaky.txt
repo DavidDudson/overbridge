@@ -1,0 +1,6 @@
+4 reruns after a failure, 33m38s spent rerunning
+
+flaky reruns rerunning  runs  command
+    0      2    16m21s    11  app  bun test --quiet
+    0      1     9m35s     6  overbridge  cargo clippy --quiet
+    0      1     7m42s     8  overbridge  bun test --quiet

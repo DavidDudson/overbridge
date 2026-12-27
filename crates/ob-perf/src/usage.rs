@@ -35,6 +35,11 @@ pub struct UsageRow {
     pub last_cpu: f64,
     #[serde(rename = "lastProcs")]
     pub last_procs: i64,
+    /// Only for a workspace whose samples read a GPU.
+    #[serde(default)]
+    pub gpu: Option<Stat>,
+    #[serde(rename = "lastGpu", default)]
+    pub last_gpu: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -160,9 +165,22 @@ fn cpu_cell(percent: f64) -> String {
     pad_start(&format_cpu(percent), 5)
 }
 
-fn usage_line(row: &UsageRow) -> String {
+/// `gpu` adds the last and top GPU shares, when any listed workspace read one.
+fn usage_line(row: &UsageRow, gpu: bool) -> String {
+    let graphics = if gpu {
+        let cell = |share: Option<f64>| share.map_or_else(|| " ".repeat(5), cpu_cell);
+
+        format!(
+            "  {} {}",
+            cell(row.last_gpu),
+            cell(row.gpu.map(|stat| stat.max))
+        )
+    } else {
+        String::new()
+    };
+
     format!(
-        "{} {} {} {} {}  {} {} {}  {}",
+        "{} {} {} {} {}  {} {} {}  {}{graphics}",
         pad_end(&head(&row.ws, 26), 26),
         mem(row.last_mem_kb),
         mem(row.mem_kb.avg),
@@ -218,7 +236,7 @@ fn limit_summary(view: Option<&LimitsView>) -> String {
     )
 }
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   v view   r refresh   q quit   w window";
 
 fn detail(row: Option<&UsageRow>, frame: &UsageFrame<'_>) -> [String; 2] {
     let Some(row) = row else {
@@ -253,6 +271,7 @@ fn detail(row: Option<&UsageRow>, frame: &UsageFrame<'_>) -> [String; 2] {
 pub fn render_usage(list: &[UsageRow], frame: &UsageFrame<'_>) -> Vec<String> {
     let sort = frame.sort;
     let inner = frame.width.saturating_sub(4);
+    let gpu = list.iter().any(|row| row.gpu.is_some());
     let body = frame.height.saturating_sub(CHROME).max(1);
     let mark = |label: &str, padded: String, id: &str, right: bool| {
         mark_cell(&padded, label, sort, id, right)
@@ -269,6 +288,11 @@ pub fn render_usage(list: &[UsageRow], frame: &UsageFrame<'_>) -> Vec<String> {
         mark("max", pad_start("max", 5), "cpumax", true),
         mark("procs", pad_start("procs", 5), "procs", true),
     );
+    let header = if gpu {
+        format!("{header}  {:>5} {:>5}", "gpu", "max")
+    } else {
+        header
+    };
     let title = sort_title(sort, &USAGE_COLUMNS);
     let title = if title.is_empty() {
         "default order"
@@ -285,7 +309,7 @@ pub fn render_usage(list: &[UsageRow], frame: &UsageFrame<'_>) -> Vec<String> {
     let visible: Vec<&UsageRow> = list.iter().skip(frame.offset).take(body).collect();
 
     for (index, row) in visible.iter().enumerate() {
-        let text = fit(&usage_line(row), inner);
+        let text = fit(&usage_line(row, gpu), inner);
 
         rows.push(box_row(
             &if frame.offset.saturating_add(index) == frame.selected {

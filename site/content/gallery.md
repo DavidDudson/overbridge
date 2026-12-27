@@ -37,7 +37,7 @@ nix run github:DavidDudson/overbridge
 <div class="panel">
 
 ```sh
-cargo install --git https://github.com/DavidDudson/overbridge ob
+cargo build --release --locked -p ob -p obd -p ob-hook
 ```
 
 </div>

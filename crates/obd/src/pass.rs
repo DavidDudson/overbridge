@@ -18,12 +18,20 @@ pub enum Name {
     Reap,
     Reclaim,
     Priority,
+    /// Writes to the issue tracker what workspaces claim.
+    Tracker,
     /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable.
     Export,
 }
 
 /// The tick passes, in run order.
-pub const PASS_ORDER: [Name; 4] = [Name::Usage, Name::Reap, Name::Reclaim, Name::Priority];
+pub const PASS_ORDER: [Name; 5] = [
+    Name::Usage,
+    Name::Reap,
+    Name::Reclaim,
+    Name::Priority,
+    Name::Tracker,
+];
 
 /// How often the tick fires; the TS server's `PASS_TICK_MS`.
 pub const PASS_TICK: Duration = Duration::from_secs(10);
@@ -37,7 +45,7 @@ impl Name {
     pub const fn every(self) -> Duration {
         match self {
             Self::Usage => Duration::from_secs(10),
-            Self::Reap => Duration::from_secs(60),
+            Self::Reap | Self::Tracker => Duration::from_secs(60),
             Self::Reclaim | Self::Priority => Duration::from_secs(20),
             Self::Export => crate::export::TICK,
         }
@@ -50,6 +58,7 @@ impl Name {
             Self::Reap => "reap",
             Self::Reclaim => "reclaim",
             Self::Priority => "priority",
+            Self::Tracker => "tracker",
             Self::Export => "export",
         }
     }
@@ -65,7 +74,7 @@ impl Name {
     /// Whether this pass reads the shared process list (priority reads its own).
     #[must_use]
     pub const fn uses_proc_list(self) -> bool {
-        !matches!(self, Self::Priority | Self::Export)
+        !matches!(self, Self::Priority | Self::Tracker | Self::Export)
     }
 }
 
@@ -181,10 +190,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::never_run(&[], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority])]
-    #[case::beats_not_come(&[(Name::Usage, 95), (Name::Reap, 95), (Name::Reclaim, 95), (Name::Priority, 95)], 100, &[])]
-    #[case::slack_counts(&[(Name::Usage, 91), (Name::Reap, 41), (Name::Reclaim, 81), (Name::Priority, 81)], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority])]
-    #[case::only_reap_waits(&[(Name::Usage, 90), (Name::Reap, 50), (Name::Reclaim, 80), (Name::Priority, 80)], 100, &[Name::Usage, Name::Reclaim, Name::Priority])]
+    #[case::never_run(&[], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority, Name::Tracker])]
+    #[case::beats_not_come(&[(Name::Usage, 95), (Name::Reap, 95), (Name::Reclaim, 95), (Name::Priority, 95), (Name::Tracker, 95)], 100, &[])]
+    #[case::slack_counts(&[(Name::Usage, 91), (Name::Reap, 41), (Name::Reclaim, 81), (Name::Priority, 81), (Name::Tracker, 41)], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority, Name::Tracker])]
+    #[case::only_reap_waits(&[(Name::Usage, 90), (Name::Reap, 50), (Name::Reclaim, 80), (Name::Priority, 80), (Name::Tracker, 50)], 100, &[Name::Usage, Name::Reclaim, Name::Priority])]
     fn due(#[case] last: &[(Name, u64)], #[case] now: u64, #[case] want: &[Name]) {
         let last: HashMap<_, _> = last
             .iter()

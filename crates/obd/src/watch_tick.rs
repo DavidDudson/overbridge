@@ -236,6 +236,7 @@ pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
 
 const fn cause_word(kind: CauseKind) -> &'static str {
     match kind {
+        CauseKind::Retarget => "merged parent",
         CauseKind::Conflict => "merge conflict",
         CauseKind::Ci => "failed CI",
         CauseKind::Review => "review comments",
@@ -907,6 +908,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
                             conflict: None,
                             threads: None,
                             ci_rearmed: None,
+                            retarget: None,
                             extra: Extra::new(),
                         }
                     }),

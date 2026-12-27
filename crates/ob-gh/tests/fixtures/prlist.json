@@ -2,10 +2,10 @@
  "probes": [
   {
    "name": "two PRs",
-   "reply": "{\"data\":{\"search\":{\"nodes\":[{\"url\":\"https://github.com/o/r/pull/2\",\"updatedAt\":\"2026-03-02T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"url\":\"https://github.com/o/r/pull/1\",\"updatedAt\":\"2026-03-01T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]}}}",
+   "reply": "{\"data\":{\"search\":{\"nodes\":[{\"url\":\"https://github.com/o/r/pull/2\",\"mergeable\":\"CONFLICTING\",\"updatedAt\":\"2026-03-02T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"url\":\"https://github.com/o/r/pull/1\",\"updatedAt\":\"2026-03-01T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]}}}",
    "expected": {
     "ok": {
-     "signature": "https://github.com/o/r/pull/1 2026-03-01T00:00:00Z PENDING\nhttps://github.com/o/r/pull/2 2026-03-02T00:00:00Z SUCCESS",
+     "signature": "https://github.com/o/r/pull/1 2026-03-01T00:00:00Z PENDING \nhttps://github.com/o/r/pull/2 2026-03-02T00:00:00Z SUCCESS CONFLICTING",
      "count": 2
     }
    }
@@ -15,7 +15,7 @@
    "reply": "{\"data\":{\"search\":{\"nodes\":[{\"url\":\"https://github.com/o/r/pull/3\",\"updatedAt\":\"2026-03-02T00:00:00Z\",\"commits\":{\"nodes\":[]}},{\"url\":\"https://github.com/o/r/pull/4\"}]}}}",
    "expected": {
     "ok": {
-     "signature": "https://github.com/o/r/pull/3 2026-03-02T00:00:00Z \nhttps://github.com/o/r/pull/4  ",
+     "signature": "https://github.com/o/r/pull/3 2026-03-02T00:00:00Z  \nhttps://github.com/o/r/pull/4   ",
      "count": 2
     }
    }
@@ -730,7 +730,7 @@
   }
  ],
  "text": {
-  "probeQuery": "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
+  "probeQuery": "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
   "mentionQuery": [
    {
     "count": 1,

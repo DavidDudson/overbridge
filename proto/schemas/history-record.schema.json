@@ -164,6 +164,60 @@
       ],
       "type": "string"
     },
+    "CheckCounts": {
+      "additionalProperties": true,
+      "description": "Test and lint counts a check's tool printed.",
+      "properties": {
+        "errors": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "passed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skipped": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "toolMs": {
+          "description": "The duration the tool says it took.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "warnings": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "CheckRecord": {
       "additionalProperties": true,
       "description": "One `overbridge check` run.",
@@ -174,11 +228,31 @@
           "minimum": 0,
           "type": "integer"
         },
+        "classifier": {
+          "description": "Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "cls": {
           "$ref": "#/$defs/CommandClass"
         },
         "command": {
           "type": "string"
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "cpuMs": {
           "type": [
@@ -186,9 +260,30 @@
             "null"
           ]
         },
+        "detached": {
+          "description": "Run by a holder after the asking call gave up waiting.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dir": {
+          "description": "The folder of the worktree it ran in; none at the root.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "exit": {
           "format": "int64",
           "type": "integer"
+        },
+        "failedTests": {
+          "description": "How many tests failed, when the output said.",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "full": {
           "description": "The whole command line, secrets blanked.",
@@ -231,6 +326,16 @@
             "null"
           ]
         },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckRunMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "nx": {
           "anyOf": [
             {
@@ -250,11 +355,46 @@
         "queuedMs": {
           "type": "number"
         },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set on a run that failed; absent on a pass and on records from before reasons."
+        },
         "repo": {
           "type": "string"
         },
         "runMs": {
           "type": "number"
+        },
+        "targets": {
+          "description": "Cargo packages, Nx projects or spec files it named.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tool": {
+          "description": "The program and subcommand the check ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tree": {
+          "description": "The git tree of the worktree the command ran on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "waitsMs": {
           "additionalProperties": {
@@ -286,6 +426,16 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "classifier": {
+          "description": "Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "cls": {
           "$ref": "#/$defs/CommandClass"
@@ -321,6 +471,15 @@
         "outcome"
       ],
       "type": "object"
+    },
+    "CheckRunMode": {
+      "examples": [
+        "single",
+        "changed",
+        "pre-commit",
+        "graph-build"
+      ],
+      "type": "string"
     },
     "ClaudeEvent": {
       "examples": [
@@ -526,6 +685,11 @@
         "typecheck",
         "format",
         "git",
+        "budget",
+        "deps",
+        "visual",
+        "docs",
+        "codegen",
         "other"
       ],
       "type": "string"
@@ -845,6 +1009,18 @@
       ],
       "type": "object"
     },
+    "FailReason": {
+      "examples": [
+        "compile",
+        "test",
+        "lint",
+        "budget",
+        "environment",
+        "empty",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "FindingOutcome": {
       "examples": [
         "open",
@@ -1136,6 +1312,12 @@
           "type": "integer"
         },
         "cpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gpu": {
           "type": [
             "number",
             "null"
@@ -1954,6 +2136,33 @@
       ],
       "type": "object"
     },
+    "TurnRecord": {
+      "additionalProperties": true,
+      "description": "The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms when the agent stopped.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "category": {
+          "type": "string"
+        },
+        "startedAt": {
+          "description": "Epoch ms when the turn started.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "startedAt",
+        "category"
+      ],
+      "type": "object"
+    },
     "TurnUsage": {
       "additionalProperties": true,
       "description": "What one turn's new transcript lines add up to.",
@@ -2210,6 +2419,12 @@
           "description": "CPU share over the last interval, percent of one core.",
           "type": "number"
         },
+        "gpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "procs": {
           "format": "uint64",
           "minimum": 0,
@@ -2395,6 +2610,23 @@
           "properties": {
             "kind": {
               "const": "tasks"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/TurnRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "turn"
             }
           },
           "required": [

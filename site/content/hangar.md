@@ -3,7 +3,7 @@ title = "Hangar"
 template = "page.html"
 +++
 
-To get overbridge aboard you need `git`, `gh` and `tmux` on your PATH, and a [Nerd Font](https://www.nerdfonts.com) in your terminal for the pane icons. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
+To get overbridge aboard you need Claude Code, `git`, `gh` and `tmux` on your PATH, and a [Nerd Font](https://www.nerdfonts.com) in your terminal for the pane icons. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
 
 Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 
@@ -35,7 +35,7 @@ The formula installs the release archive whole and links `overbridge`, `ob`, `ob
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd` and `ob-hook` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads.
 
-Put the folder on your PATH, or link `ob` as `overbridge` from a PATH folder, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
+Link `ob` as `overbridge` from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
 Each archive carries a build provenance attestation:
 
@@ -52,12 +52,14 @@ cd overbridge
 cargo build --release --locked -p ob -p obd -p ob-hook
 ```
 
+The binaries are in `target/release`. Keep the checkout, which holds the plugins, link `target/release/ob` as `overbridge` from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
+
 </div>
 </div>
 
 ## Upgrading
 
-Run `overbridge upgrade`, then restart running Claude sessions. It updates a release archive in place or runs `brew upgrade overbridge`, then applies any pending [migrations](https://github.com/DavidDudson/overbridge/blob/main/docs/manual.md#upgrade-and-migrate). On Nix, rebuild and then run `overbridge migrate`.
+Run `overbridge upgrade`, then restart running Claude sessions. It updates a release archive in place or runs `brew upgrade overbridge`, then applies any pending [migrations](https://github.com/DavidDudson/overbridge/blob/main/docs/manual.md#upgrade-and-migrate). On Nix, run `nix profile upgrade overbridge` (or update your flake input and rebuild). For a source build, pull and rebuild. After either, your next `overbridge` command applies pending migrations, and the flake's `homeManagerModules.default` applies them at activation.
 
 ## Check the install
 
@@ -65,7 +67,7 @@ Run `overbridge upgrade`, then restart running Claude sessions. It updates a rel
 overbridge --version
 ```
 
-The version matches the one shown in this site's header.
+The version matches the one shown in this site's header. The workspace skills also need the `gh-stack` skill; `overbridge prereqs` checks for it.
 
 ## Next
 

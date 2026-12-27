@@ -561,6 +561,16 @@ pub struct StateStep {
     /// Why it is skipped, not needed or failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The local checks recorded for the checks step, the failing ones first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<StepCheck>,
+}
+
+/// A local check command and its last outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StepCheck {
+    pub command: String,
+    pub passed: bool,
 }
 
 /// The steps this kind of work owes and how far along it is.
@@ -754,6 +764,9 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub waiting_since: Option<u64>,
+    /// The armada the workspace is an item of; absent outside one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armada: Option<RowArmada>,
     /// The work item's title with no id or conventional prefix; absent when none is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -1458,6 +1471,93 @@ pub struct Worklist {
     pub scope: Option<WorklistScope>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
+    /// The user's edited level mapping; left out when the built-in rules hold.
+    #[serde(default, skip_serializing_if = "LevelMapping::is_empty")]
+    pub levels: LevelMapping,
+}
+
+/// Which issue types and priority labels the user maps to the graph's levels, beside the built-in rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LevelMapping {
+    #[serde(skip_serializing_if = "is_default")]
+    pub jira: LevelNames,
+    #[serde(skip_serializing_if = "is_default")]
+    pub github: LevelNames,
+    #[serde(skip_serializing_if = "is_default")]
+    pub priority: PriorityLabels,
+}
+
+/// One tracker's issue type names per level.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LevelNames {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub initiative: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub epic: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subtask: Vec<String>,
+}
+
+/// The labels read as each priority, P0 first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct PriorityLabels {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p0: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p1: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p2: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p3: Vec<String>,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    value == &T::default()
+}
+
+fn names_one(names: &[String], wanted: &str) -> bool {
+    names
+        .iter()
+        .any(|name| name.trim().to_lowercase() == wanted.trim().to_lowercase())
+}
+
+impl LevelMapping {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+
+    /// The most urgent priority, 0 to 3, that one of `labels` is listed under.
+    #[must_use]
+    pub fn priority_of(&self, labels: &[&str]) -> Option<u8> {
+        let ranks = &self.priority;
+
+        (0_u8..)
+            .zip([&ranks.p0, &ranks.p1, &ranks.p2, &ranks.p3])
+            .find(|(_, names)| labels.iter().any(|label| names_one(names, label)))
+            .map(|(rank, _)| rank)
+    }
+}
+
+impl LevelNames {
+    /// The level `kind` is listed under.
+    #[must_use]
+    pub fn level_of(&self, kind: &str) -> Option<&'static str> {
+        [
+            ("initiative", &self.initiative),
+            ("epic", &self.epic),
+            ("task", &self.task),
+            ("subtask", &self.subtask),
+        ]
+        .into_iter()
+        .find(|(_, names)| names_one(names, kind))
+        .map(|(level, _)| level)
+    }
 }
 
 /// One AI reviewer on a listed PR.
@@ -1720,6 +1820,8 @@ pub struct AppUsage {
     pub cpu_pct: Option<Figure>,
     pub memory_kb: u64,
     pub up_seconds: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_pct: Option<Figure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2027,6 +2129,79 @@ pub struct ProposalRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Proposals {
     pub rows: Vec<ProposalRow>,
+}
+
+wire_enum! {
+    /// What unblocks an armada's item.
+    ArmadaMode {
+        Merge => "merge",
+        Pr => "pr",
+    }
+}
+
+wire_enum! {
+    /// Where an armada's item is.
+    ArmadaStatus {
+        Pending => "pending",
+        Running => "running",
+        PrOpen => "pr-open",
+        Merged => "merged",
+        Dropped => "dropped",
+        Stalled => "stalled",
+    }
+}
+
+/// One work item of an armada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArmadaItem {
+    /// `<repo>#<id>`, what `after` and `focus` name.
+    pub key: String,
+    pub repo: String,
+    pub id: String,
+    pub title: String,
+    /// The keys of the items this one waits on: the dependency edges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    pub status: ArmadaStatus,
+    /// Blocked by its agent, with its workspace frozen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+    /// Its workspace waits on the user or is iceboxed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
+    /// Why it is stalled, blocked or being retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+}
+
+/// One armada, its items in the order it lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Armada {
+    pub name: String,
+    pub mode: ArmadaMode,
+    pub paused: bool,
+    /// The key of the item to finish first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    pub items: Vec<ArmadaItem>,
+}
+
+/// `GET /view/armadas`: every armada, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Armadas {
+    pub armadas: Vec<Armada>,
+}
+
+/// The armada item a workspace works on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RowArmada {
+    pub name: String,
+    /// The item's key.
+    pub item: String,
 }
 
 /// A line range the agent flagged for the reviewer.

@@ -5,39 +5,26 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
-    CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
+    CLASSIFIER, CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode, CommandClass,
+    HistoryRecord, NxStats, ReuseOutcome,
 };
-use ob_shellview::js::{self, is_match, trim, words};
-use ob_shellview::redact_command;
+use ob_shellview::js::{is_match, trim, words};
+use ob_shellview::{CheckKind, check_kind, redact_command};
 use regress::Regex;
 use serde_json::{Map, Number, Value};
+
+use crate::reason::Failure;
+
+use crate::targets::targets_of;
 
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-const PROGRAM_PATTERNS: [(&str, &str); 6] = [
-    ("git", r"^\s*(git|gh)\b"),
-    ("typecheck", r"\b(typecheck|tsc|mypy|pyright|type-check)\b"),
-    (
-        "lint",
-        r"\b(lint|eslint|clippy|ruff|biome|shellcheck|statix)\b",
-    ),
-    (
-        "format",
-        r"\b(fmt|format|prettier|rustfmt|nixfmt|treefmt)\b",
-    ),
-    ("test", r"\b(test|tests|vitest|jest|pytest|spec|e2e)\b"),
-    (
-        "build",
-        r"\b(build|compile|bundle|nix build|cargo build|webpack|vite)\b",
-    ),
-];
 const TASK_RUNNERS: &[&str] = &["just", "make", "task", "nx", "turbo", "mise"];
 const PACKAGE_MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
 const VALUE_FLAGS: &[&str] = &[
@@ -60,12 +47,6 @@ const VALUE_FLAGS: &[&str] = &[
 ];
 const EXEC_WORDS: &[&str] = &["run", "x", "exec", "dlx"];
 
-static CLASS_PATTERNS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
-    PROGRAM_PATTERNS
-        .iter()
-        .map(|(name, pattern)| (*name, js::re(pattern, "")))
-        .collect()
-});
 const LABEL_STOP: [char; 5] = ['=', ':', '\'', '"', '$'];
 const TASK_STOP: [char; 4] = ['=', '\'', '"', '$'];
 
@@ -78,21 +59,22 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
-/// The coarse class of a command.
-pub fn classify_command(command: &str) -> CommandClass {
-    let name = CLASS_PATTERNS
-        .iter()
-        .find(|(_, re)| is_match(re, command))
-        .map_or("other", |(name, _)| name);
-
-    match name {
-        "git" => CommandClass::Git,
-        "typecheck" => CommandClass::Typecheck,
-        "lint" => CommandClass::Lint,
-        "format" => CommandClass::Format,
-        "test" => CommandClass::Test,
-        "build" if !ob_shellview::searches(command) => CommandClass::Build,
-        _ => CommandClass::Other,
+/// The class of a command: what it checks, by `recipes` (the repo's `check-kinds`) before the built-in tables.
+#[must_use]
+pub fn classify_command(command: &str, recipes: &[(String, CheckKind)]) -> CommandClass {
+    match check_kind(command, recipes) {
+        CheckKind::Test => CommandClass::Test,
+        CheckKind::Lint => CommandClass::Lint,
+        CheckKind::Typecheck => CommandClass::Typecheck,
+        CheckKind::Format => CommandClass::Format,
+        CheckKind::Build => CommandClass::Build,
+        CheckKind::Budget => CommandClass::Budget,
+        CheckKind::Deps => CommandClass::Deps,
+        CheckKind::Visual => CommandClass::Visual,
+        CheckKind::Docs => CommandClass::Docs,
+        CheckKind::Codegen => CommandClass::Codegen,
+        CheckKind::Git => CommandClass::Git,
+        CheckKind::Other => CommandClass::Other,
     }
 }
 
@@ -264,6 +246,10 @@ pub enum Ended {
         nx: Option<Box<NxStats>>,
         /// The time limit the run had, in seconds.
         limit_seconds: Option<u64>,
+        /// Why it failed; none for a pass, a timeout or a queue give-up.
+        failure: Option<Failure>,
+        /// What the tool counted, when its output was kept.
+        counts: Option<Box<CheckCounts>>,
     },
     /// Someone stopped it.
     Killed,
@@ -274,6 +260,8 @@ pub enum Ended {
 pub struct Run<'a> {
     /// The run's ticket.
     pub ticket: &'a Ticket,
+    /// The repo's `check-kinds`.
+    pub recipes: &'a [(String, CheckKind)],
     /// Epoch ms when the run started, or when the queue gave up.
     pub started_ms: i64,
     /// Epoch ms when it ended; none for a check that never ran.
@@ -287,6 +275,11 @@ pub struct Run<'a> {
     /// How it ended.
     pub ended: Ended,
     pub usage: Option<Usage>,
+    /// The worktree's tree when the command started; none when it never ran or git could not say.
+    pub tree: Option<&'a str>,
+    /// The folder of the worktree the command runs in, empty at the root.
+    pub dir: &'a str,
+    pub mode: CheckRunMode,
 }
 
 /// `waits` under its record keys; none when nothing waited.
@@ -313,14 +306,22 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
             WaitCause::Overhead
         },
     );
-    let (nx, limit_s, killed) = match &run.ended {
-        Ended::Exited { nx, limit_seconds } => (
+    let (nx, limit_s, counts, killed, failure) = match &run.ended {
+        Ended::Exited {
+            nx,
+            limit_seconds,
+            failure,
+            counts,
+        } => (
             nx.as_deref().cloned(),
             limit_seconds.map(Number::from),
+            counts.as_deref().cloned(),
             None,
+            failure.clone(),
         ),
-        Ended::Killed => (None, None, Some(true)),
+        Ended::Killed => (None, None, None, Some(true), None),
     };
+    let found = targets_of(&me.command);
 
     CheckRecord {
         at: u64::try_from(at).unwrap_or(0),
@@ -328,7 +329,8 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         command: command_label(&me.command),
         full: Some(redact_command(&me.command)),
         group: Some(command_group(&me.command)),
-        cls: classify_command(&me.command),
+        cls: classify_command(&me.command, run.recipes),
+        classifier: Some(CLASSIFIER),
         queued_ms: Number::from(queued_ms),
         waits_ms: keyed(&waits),
         head_ms: keyed(run.head_ms),
@@ -343,11 +345,26 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         nx,
         peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
         cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
+        failed_tests: failure
+            .as_ref()
+            .and_then(|found| found.failed_tests)
+            .map(Number::from),
+        reason: failure.map(|found| found.reason),
+        tree: run.tree.map(str::to_owned),
+        dir: (!run.dir.is_empty()).then(|| run.dir.to_owned()),
+        targets: found
+            .as_ref()
+            .filter(|found| !found.targets.is_empty())
+            .map(|found| found.targets.clone()),
+        tool: found.map(|found| found.tool),
+        counts,
+        mode: Some(run.mode.clone()),
+        detached: me.hold.is_some().then_some(true),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 18] = [
+const RECORD_ORDER: [&str; 27] = [
     "kind",
     "at",
     "repo",
@@ -366,6 +383,15 @@ const RECORD_ORDER: [&str; 18] = [
     "heavy",
     "peakBytes",
     "cpuMs",
+    "reason",
+    "failedTests",
+    "tree",
+    "dir",
+    "tool",
+    "targets",
+    "counts",
+    "mode",
+    "detached",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {
@@ -480,14 +506,21 @@ pub fn append(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
 
 /// The `check-reuse` record of a call answered at `at` without running `command`.
 #[must_use]
-pub fn reuse(at: i64, repo: &str, command: &str, outcome: ReuseOutcome) -> CheckReuseRecord {
+pub fn reuse(
+    at: i64,
+    repo: &str,
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    outcome: ReuseOutcome,
+) -> CheckReuseRecord {
     CheckReuseRecord {
         at: u64::try_from(at).unwrap_or(0),
         repo: repo.to_owned(),
         command: command_label(command),
         full: Some(redact_command(command)),
         group: Some(command_group(command)),
-        cls: classify_command(command),
+        cls: classify_command(command, recipes),
+        classifier: Some(CLASSIFIER),
         outcome,
         extra: Map::new(),
     }

@@ -1,14 +1,19 @@
 //! `overbridge usage [--json]`: sample every process now and print each group.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_fs::{Pace, SystemPace};
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{Group, Snapshot};
-use obd::usage_pass::{COMPARABLE_MS, sample};
+use obd::usage_pass::{Against, COMPARABLE_MS, sample};
+use obd::usage_record::sample_processes;
 
 use crate::{Exit, Io, Stored, jsnum, scan};
+
+/// Where the GPU column goes, after memory, when one is read.
+const GPU_AT: usize = 5;
 
 /// What the TS command threw, as its CLI printed it: `overbridge: <message>`.
 const NO_PROCS: &str =
@@ -72,8 +77,22 @@ fn row(group: &Group) -> Vec<String> {
 
 /// One row per group: name, kind, processes, CPU and memory.
 pub(crate) fn format_usage(snapshot: &Snapshot) -> String {
-    let body: Vec<Vec<String>> = snapshot.groups.iter().map(row).collect();
-    let widths: Vec<usize> = HEADER
+    let gpu = snapshot
+        .groups
+        .iter()
+        .any(|group| group.gpu_percent.is_some());
+    let mut header = HEADER.to_vec();
+    let mut body: Vec<Vec<String>> = snapshot.groups.iter().map(row).collect();
+    if gpu {
+        header.insert(GPU_AT, "gpu");
+        for (cells, group) in body.iter_mut().zip(&snapshot.groups) {
+            cells.insert(
+                GPU_AT,
+                group.gpu_percent.map_or_else(String::new, format_cpu),
+            );
+        }
+    }
+    let widths: Vec<usize> = header
         .iter()
         .enumerate()
         .map(|(column, head)| {
@@ -93,7 +112,7 @@ pub(crate) fn format_usage(snapshot: &Snapshot) -> String {
             .trim_end()
             .to_owned()
     };
-    let head: Vec<String> = HEADER.iter().map(|word| (*word).to_owned()).collect();
+    let head: Vec<String> = header.iter().map(|word| (*word).to_owned()).collect();
 
     std::iter::once(line(&head))
         .chain(body.iter().map(|cells| line(cells)))
@@ -120,12 +139,21 @@ fn sample_with_baseline(
             &meta,
             &(feed.list)()?,
             now_ms,
-            previous.as_ref(),
+            Against {
+                previous: previous.as_ref(),
+                gpu: (feed.gpu)().as_ref(),
+            },
         ));
     }
 
     // Linux gives no CPU share from one sample, so take two
-    let first = sample(&env.root, &meta, &(feed.list)()?, now_ms, None);
+    let first = sample(
+        &env.root,
+        &meta,
+        &(feed.list)()?,
+        now_ms,
+        Against::default(),
+    );
 
     pace.pause(BASELINE);
 
@@ -136,13 +164,18 @@ fn sample_with_baseline(
         &meta,
         &(feed.list)()?,
         later,
-        Some(&first),
+        Against {
+            previous: Some(&first),
+            gpu: (feed.gpu)().as_ref(),
+        },
     ))
 }
 
 pub(crate) struct Feed<'run> {
     pub list: Lister<'run>,
     pub stored: Stored<'run>,
+    /// Each process's GPU share, where the machine reports it.
+    pub gpu: &'run dyn Fn() -> Option<BTreeMap<u32, f64>>,
 }
 
 /// Run `args` (the words after `usage`) over `list`.
@@ -190,6 +223,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, stored: Stored<'_>)
         &mut Feed {
             list: &mut || scan::list(&runtime),
             stored,
+            gpu: &sample_processes,
         },
         &SystemPace,
     )
@@ -233,7 +267,7 @@ mod tests {
         let empty = Snapshot {
             at: 1.0,
             groups: Vec::new(),
-            cpu_seconds: std::collections::BTreeMap::new(),
+            cpu_seconds: BTreeMap::new(),
         };
 
         assert_eq!(format!("{}\n", format_usage(&empty)), EMPTY);
@@ -272,6 +306,7 @@ mod tests {
             &mut Feed {
                 list: &mut || Some(Vec::new()),
                 stored: &|| None,
+                gpu: &|| None,
             },
             &pace,
         );
@@ -294,6 +329,7 @@ mod tests {
             &mut Feed {
                 list: &mut || None,
                 stored: &|| None,
+                gpu: &|| None,
             },
             &pace,
         );
@@ -332,6 +368,7 @@ mod tests {
             &mut Feed {
                 list: &mut || Some(Vec::new()),
                 stored: &|| Some(stored.clone()),
+                gpu: &|| None,
             },
             &pace,
         );

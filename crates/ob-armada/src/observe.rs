@@ -31,6 +31,8 @@ pub enum Fact {
     WorkspaceGone,
     /// Whether the workspace of a held item is iceboxed.
     Iceboxed(bool),
+    /// Whether the workspace of an item not held waits on the user or is iceboxed.
+    Waiting(bool),
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
@@ -52,6 +54,14 @@ pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
 
             lines.push(format!("{key} is {}{why}", item.status.word()));
         }
+    }
+    if let Some(key) = armada.focus.take_if(|key| {
+        armada
+            .items
+            .iter()
+            .any(|item| item.key() == *key && item.status.landed())
+    }) {
+        lines.push(format!("{key} landed, so it is no longer the focus"));
     }
 
     lines
@@ -115,12 +125,15 @@ fn apply(item: &mut Item, fact: &Fact) {
         Fact::Iceboxed(true) => item.frozen = item.held,
         Fact::Iceboxed(false) => {
             if item.held && item.frozen {
+                item.waiting = false;
                 item.held = false;
                 item.frozen = false;
                 settle(item, Status::Running);
             }
         }
+        Fact::Waiting(waiting) => item.waiting = *waiting,
         Fact::WorkspaceGone => {
+            item.waiting = false;
             if item.status == Status::Running || item.held {
                 item.held = false;
                 item.workspace = None;
@@ -230,6 +243,19 @@ mod tests {
         }
 
         assert_eq!(fleet.item("app#1").map(|item| item.status), Some(want));
+    }
+
+    #[rstest]
+    #[case::open(PrState::Open, Some("app#1"))]
+    #[case::landed(PrState::Merged, None)]
+    fn a_landed_focus_is_cleared(#[case] state: PrState, #[case] want: Option<&str>) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        put(&mut fleet, "1", Status::Running);
+        fleet.focus = Some("app#1".to_owned());
+
+        observe(&mut fleet, &[("app#1".to_owned(), pr(state))]);
+
+        assert_eq!(fleet.focus.as_deref(), want);
     }
 
     #[test]

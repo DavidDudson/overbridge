@@ -35,7 +35,8 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 26] = [
+const BUILT: [&str; 27] = [
+    "armadas",
     "automation",
     "finished",
     "apps",
@@ -377,13 +378,10 @@ pub(crate) async fn answer(
 
                     settings.marks = view_marks::marks(from, &finisher, now);
                     let limits = crate::reclaim_run::load_config(&root).ok();
-                    settings.holds = ob_view::hold::Holds {
-                        armadas: view_marks::armadas(&meta.join("armada")),
-                        ..view_marks::holds(
-                            machine.as_ref(),
-                            limits.as_ref().map(|config| &config.machine),
-                        )
-                    };
+                    settings.holds = view_marks::holds(
+                        machine.as_ref(),
+                        limits.as_ref().map(|config| &config.machine),
+                    );
                 }
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
@@ -418,6 +416,7 @@ mod tests {
         assert_eq!(
             [
                 view_of("/view/sidebar"),
+                view_of("/view/armadas"),
                 view_of("/view/agent/w1"),
                 view_of("/view/top/w1"),
                 view_of("/view/worklist"),
@@ -431,6 +430,7 @@ mod tests {
             ],
             [
                 Some("sidebar"),
+                Some("armadas"),
                 Some("agent/w1"),
                 Some("top/w1"),
                 Some("worklist"),

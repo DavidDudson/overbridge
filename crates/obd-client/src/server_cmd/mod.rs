@@ -5,9 +5,11 @@ use std::io::Write;
 
 use serde_json::Value;
 
+use crate::Handshake;
+
 mod real;
 
-pub use real::{serve, server};
+pub use real::{replace_older, serve, server};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[&["server"], &["serve"]];
@@ -490,6 +492,27 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
     }
 }
 
+/// Stop an older server and start this build's in its place. Every other verdict leaves the server alone: a newer or
+/// unrelated build is not this client's to replace.
+fn replace(host: &dyn Host, verdict: &Handshake, out: &mut dyn Write) {
+    let Handshake::Replace(hello) = verdict else {
+        return;
+    };
+    let old = &hello.id.version;
+
+    if !stop_server(host, false, out) {
+        say(
+            out,
+            &format!("the older server ({old}) did not stop. Run `overbridge server restart`"),
+        );
+    } else if start_and_wait(host).is_none() {
+        say(
+            out,
+            "server did not come back. Run `overbridge serve` to see why",
+        );
+    }
+}
+
 /// The argv that runs obd in the foreground: obd is the server, and a second one exits at once. `self_cmd` is what obd runs
 /// for the watch effects it has no port for and for the actions it serves (`POST /v1/action`, which the review pane and the
 /// GUI send human decisions to).
@@ -497,7 +520,7 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
 pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
     let mut cmd = vec![bin.to_owned(), "--stem".to_owned(), "server".to_owned()];
 
-    for pass in ["usage", "reap", "reclaim", "priority"] {
+    for pass in ["usage", "reap", "reclaim", "priority", "tracker"] {
         cmd.extend(["--own-pass".to_owned(), pass.to_owned()]);
     }
     for word in self_cmd {
@@ -514,10 +537,12 @@ pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
 mod tests {
     use std::cell::{Cell, RefCell};
 
+    use obd::version::BuildId;
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
     use super::*;
+    use crate::Hello;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mood {
@@ -725,6 +750,54 @@ mod tests {
     }
 
     #[test]
+    fn only_an_older_server_is_replaced() {
+        let hello = || Hello {
+            id: BuildId {
+                version: "v1".to_owned(),
+                build_time: None,
+            },
+            protocol: 1,
+            pid: Some(42),
+            started_at_ms: None,
+            exe: None,
+            exe_replaced: false,
+        };
+        let cases: [(Handshake, &[&str]); 5] = [
+            (
+                Handshake::Replace(hello()),
+                &["mark", "term", "unmark", "spawn"],
+            ),
+            (Handshake::Refuse(hello()), &[]),
+            (Handshake::Mismatch(hello()), &[]),
+            (Handshake::Match(hello()), &[]),
+            (Handshake::NoHello, &[]),
+        ];
+
+        for (verdict, calls) in cases {
+            let host = Fake::new(Mood::Polite);
+
+            replace(&host, &verdict, &mut Vec::new());
+
+            assert_eq!(*host.calls.borrow(), calls, "{verdict:?}");
+        }
+    }
+
+    #[test]
+    fn an_older_server_that_will_not_stop_is_never_killed() {
+        let host = Fake::new(Mood::Stubborn);
+        let hello = Hello::parse(r#"{"version":"v1"}"#).expect("hello");
+        let mut out = Vec::new();
+
+        replace(&host, &Handshake::Replace(hello), &mut out);
+
+        assert_eq!(*host.calls.borrow(), ["mark", "term", "unmark"]);
+        assert_eq!(
+            String::from_utf8_lossy(&out),
+            "the older server (v1) did not stop. Run `overbridge server restart`\n"
+        );
+    }
+
+    #[test]
     fn restart_stops_then_waits_for_the_new_server() {
         let host = Fake::new(Mood::Polite);
 
@@ -809,7 +882,7 @@ mod tests {
     fn obd_runs_the_passes_the_watch_command_and_the_actions() {
         assert_eq!(
             obd_command("/bin/obd", &["/bin/ob".to_owned()]).join(" "),
-            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --watch-arg /bin/ob --action-arg /bin/ob serve"
+            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --own-pass tracker --watch-arg /bin/ob --action-arg /bin/ob serve"
         );
     }
 }

@@ -1,3 +1,4 @@
+use ob_proto::history::FailReason;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
@@ -49,10 +50,10 @@ const LOW: &str = "\u{f072e}";
     "build",
     CommandClass::Build
 )]
-#[case("find . -execdir make build", "find .", "build", CommandClass::Build)]
+#[case("find . -execdir make build", "find .", "build", CommandClass::Other)]
 #[case("rg -l x $(cargo build)", "rg", "rg", CommandClass::Build)]
-#[case("fd -Hx make build", "fd", "build", CommandClass::Build)]
-#[case("rg --pre=./build.sh x", "rg", "rg", CommandClass::Build)]
+#[case("fd -Hx make build", "fd", "build", CommandClass::Other)]
+#[case("rg --pre=./build.sh x", "rg", "rg", CommandClass::Other)]
 #[case("A_1=2 npm run build", "npm run build", "build", CommandClass::Build)]
 #[case("a-b=1 ls", "", "a-b=1", CommandClass::Other)]
 #[case("echo a:b", "echo", "echo", CommandClass::Other)]
@@ -66,7 +67,7 @@ fn describes_commands(
 ) {
     assert_eq!(command_label(command), label);
     assert_eq!(command_group(command), group);
-    assert_eq!(classify_command(command), cls);
+    assert_eq!(classify_command(command, &[]), cls);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -112,6 +113,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     let runs = [
         Run {
             ticket: &ran,
+            recipes: &[],
             started_ms: 5000,
             ended_ms: Some(9000),
             exit: 0,
@@ -120,14 +122,28 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: Some(120),
+                failure: None,
+                counts: Some(Box::new(CheckCounts {
+                    passed: Some(3),
+                    failed: Some(0),
+                    skipped: None,
+                    errors: None,
+                    warnings: None,
+                    tool_ms: None,
+                    extra: Map::new(),
+                })),
             },
             usage: Some(Usage {
                 peak_bytes: 2048,
                 cpu_ms: 15,
             }),
+            tree: Some("9f2c"),
+            dir: "web",
+            mode: CheckRunMode::Changed,
         },
         Run {
             ticket: &held,
+            recipes: &[],
             started_ms: 5000,
             ended_ms: None,
             exit: 143,
@@ -135,9 +151,13 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             head_ms: &none,
             ended: Ended::Killed,
             usage: None,
+            tree: None,
+            dir: "",
+            mode: CheckRunMode::Single,
         },
         Run {
             ticket: &plain,
+            recipes: &[],
             started_ms: 2000,
             ended_ms: Some(2500),
             exit: 1,
@@ -146,8 +166,16 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: None,
+                failure: Some(Failure {
+                    reason: FailReason::Test,
+                    failed_tests: Some(2),
+                }),
+                counts: None,
             },
             usage: None,
+            tree: None,
+            dir: "",
+            mode: CheckRunMode::PreCommit,
         },
     ];
 
@@ -156,11 +184,11 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"tree":"9f2c","dir":"web","tool":"cargo test","targets":["ob-check"],"counts":{"passed":3,"failed":0},"mode":"changed","classifier":1}"#,
         "\n",
-        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993}}"#,
+        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"tool":"cargo test","targets":["ob-check"],"mode":"single","detached":true,"classifier":1}"#,
         "\n",
-        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000}}"#,
+        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"reason":"test","failedTests":2,"tool":"cargo test","targets":["ob-check"],"mode":"pre-commit","classifier":1}"#,
         "\n",
     );
 

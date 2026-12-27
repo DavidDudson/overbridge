@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_shellview::js;
+use ob_shellview::{CheckKind, check_kind, js};
 use serde::Serialize;
 use serde::ser::{SerializeMap as _, Serializer};
 use serde_json::Value;
@@ -253,9 +253,10 @@ pub fn failed_on<'a>(
     entry: Entry<'_>,
     stamp: &Pass,
     cache: &Cache,
+    recipes: &[(String, CheckKind)],
 ) -> Option<&'a Failure> {
     let failure = store.get(&entry.key())?;
-    let limit = cache.failure_max_age_ms(check_kind(entry.command) == "test");
+    let limit = cache.failure_max_age_ms(check_kind(entry.command, recipes) == CheckKind::Test);
 
     (failure.tree == stamp.tree
         && stamp.at_ms.saturating_sub(failure.at_ms) < limit
@@ -337,34 +338,14 @@ pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, c
     write_atomic(&failures_file(meta), &text, true).unwrap_or(());
 }
 
-/// What a failed check was, from its command by a rough word match: the class
-/// `history --by failures` shows.
-#[must_use]
-pub fn check_kind(command: &str) -> &'static str {
-    let ch = command.to_lowercase();
-    let has = |pattern: &str| js::is_match(&js::re(pattern, ""), &ch);
-
-    if has(r"\b(?:tsc|typecheck|type-check|mypy|pyright|cargo check)\b") {
-        "typecheck"
-    } else if has(r"\b(?:lint|eslint|oxlint|biome|ruff|clippy|prettier|format|fmt)\b") {
-        "lint"
-    } else if has(r"\b(?:test|tests|vitest|jest|pytest|spec)\b") {
-        "test"
-    } else if has(r"\b(?:build|compile|bundle)\b") && !ob_shellview::searches(command) {
-        "build"
-    } else {
-        "other"
-    }
-}
-
 /// The kind of a failed run: what stopped it when it did not fail by itself (queue give-up, time limit, stall or signal), else the command's.
 #[must_use]
-pub fn failure_kind(code: i64, command: &str) -> &'static str {
+pub fn failure_kind(code: i64, command: &str, recipes: &[(String, CheckKind)]) -> &'static str {
     match code {
         75 => "queue",
         124 => "timeout",
         ch if ch >= 128 => "killed",
-        _ => check_kind(command),
+        _ => check_kind(command, recipes).name(),
     }
 }
 

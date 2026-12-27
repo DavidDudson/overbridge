@@ -151,10 +151,14 @@ pub enum Token {
     TerminalSelection,
     /// ANSI colour 0 to 15: 0 to 7 normal, 8 to 15 bright.
     Ansi(u8),
+    /// The fill of one group in a stacked graph, 0 to 4, taken in order. Never a status.
+    Series(u8),
 }
 
 const ANSI_COUNT: u8 = 16;
-const TOKEN_COUNT: usize = 54;
+/// The groups a stacked graph colours.
+pub const SERIES_COUNT: u8 = 5;
+const TOKEN_COUNT: usize = 59;
 
 const NAMED: [(Token, &str); 38] = [
     (Token::Deck, "deck"),
@@ -198,19 +202,23 @@ const NAMED: [(Token, &str); 38] = [
 ];
 
 impl Token {
-    /// The 16 ANSI colours last.
+    /// The 16 ANSI colours, then the series, last.
     pub fn all() -> impl Iterator<Item = Self> {
         NAMED
             .iter()
             .map(|(token, _)| *token)
             .chain((0..ANSI_COUNT).map(Self::Ansi))
+            .chain((0..SERIES_COUNT).map(Self::Series))
     }
 
-    /// The `snake_case` name a theme file uses (`ansi_3` for `Ansi(3)`).
+    /// The `snake_case` name a theme file uses (`ansi_3` for `Ansi(3)`, `series_1` for `Series(1)`).
     #[must_use]
     pub fn name(self) -> String {
         if let Self::Ansi(index) = self {
             return format!("ansi_{index}");
+        }
+        if let Self::Series(index) = self {
+            return format!("series_{index}");
         }
         NAMED
             .iter()
@@ -315,6 +323,11 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x00b4_8ead, // ansi_13 bright magenta
     0x003f_c1c1, // ansi_14 bright cyan
     0x00ff_ffff, // ansi_15 bright white
+    0x0033_8ced, // series_0
+    0x00e7_6624, // series_1
+    0x0000_a888, // series_2
+    0x00d2_8e05, // series_3
+    0x00e2_4d8b, // series_4
 ];
 
 /// In [`Token::all`] order; syntax, terminal, ANSI and changed-word colours are not from the artboard and clear the contrast floors.
@@ -373,6 +386,11 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x0094_40a5, // ansi_13 bright magenta
     0x000a_7686, // ansi_14 bright cyan
     0x0012_171c, // ansi_15 bright white
+    0x0025_7de0, // series_0
+    0x00d4_571a, // series_1
+    0x0000_8a6e, // series_2
+    0x009c_6b00, // series_3
+    0x00c9_3d79, // series_4
 ];
 
 /// In [`Token::all`] order; values the artboard lacks are chosen as for [`DAYLIGHT`].
@@ -431,6 +449,11 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x00f0_b8ff, // ansi_13 bright magenta
     0x0099_f5f5, // ansi_14 bright cyan
     0x00ff_ffff, // ansi_15 bright white
+    0x0033_8ced, // series_0
+    0x00e7_6624, // series_1
+    0x0000_a888, // series_2
+    0x00d2_8e05, // series_3
+    0x00e2_4d8b, // series_4
 ];
 
 struct Builtin {
@@ -630,6 +653,9 @@ impl Theme {
                 3.0,
             ));
         }
+        for index in 0..SERIES_COUNT {
+            checks.push(check("series", Token::Series(index), Token::Deck, 3.0));
+        }
 
         checks
     }
@@ -737,7 +763,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (77, 9, 18, 6, 4, 8, 14)
+            (82, 9, 18, 6, 4, 8, 14)
         );
     }
 

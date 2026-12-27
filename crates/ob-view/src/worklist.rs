@@ -95,6 +95,7 @@ pub fn worklist(input: Input) -> Worklist {
         })
         .collect();
 
+    let levels = cache.levels;
     let mut notes = cache.notes;
 
     notes.extend(decor.error);
@@ -102,6 +103,7 @@ pub fn worklist(input: Input) -> Worklist {
     Worklist {
         rows,
         notes,
+        levels,
         columns: decor.columns,
         ..cache
     }

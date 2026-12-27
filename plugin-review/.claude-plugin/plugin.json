@@ -1,5 +1,5 @@
 {
   "name": "overbridge-review",
-  "description": "Project-agnostic review panel for overbridge workspaces: mob-review, review-pr and persona reviewers, configured by review.* in overbridge.yml.",
+  "description": "Project-agnostic review panel for overbridge workspaces: mob-review and persona reviewers, configured by review.* in overbridge.yml.",
   "author": { "name": "David Dudson" }
 }

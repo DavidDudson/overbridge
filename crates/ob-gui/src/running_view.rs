@@ -43,6 +43,7 @@ fn cells(
         actions,
     ]: [Div; 8],
     figures: [Div; 3],
+    gpu: Option<Div>,
 ) -> Div {
     let [cpu, memory, up] = figures;
     line()
@@ -53,6 +54,7 @@ fn cells(
         .child(started_at.w(px(running::STARTED_AT)).flex_none().truncate())
         .child(cpu.w(px(running::CPU)).flex_none())
         .child(memory.w(px(running::MEMORY)).flex_none())
+        .children(gpu.map(|gpu| gpu.w(px(running::CPU)).flex_none()))
         .child(up.w(px(running::UP)).flex_none())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
@@ -78,6 +80,7 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
         up,
         status,
         problem,
+        gpu,
     ] = running.headings().map(|(at, label)| {
         let on_intent = Rc::clone(on_intent);
         let head = resource_label(running_list::resource_of(at), label, theme)
@@ -101,6 +104,7 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
             div(),
         ],
         [cpu, memory, up],
+        running.reads_gpu().then_some(gpu),
     )
 }
 
@@ -144,6 +148,7 @@ struct Look<'a> {
     zone: TimeZone,
     cursor: Option<usize>,
     down: bool,
+    gpu: bool,
     theme: &'a Theme,
     on_intent: &'a OnIntent,
 }
@@ -155,6 +160,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         down,
         theme,
         on_intent,
+        gpu,
         ..
     } = look;
     let app = &entry.app;
@@ -203,6 +209,10 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         .map_or_else(Default::default, |found| {
             [found.cpu, found.memory, found.up]
         });
+    let gpu = gpu.then(|| {
+        let read = entry.figures.as_ref().map(|found| found.gpu.clone());
+        ink(Token::Ink, read.unwrap_or_default(), theme)
+    });
 
     cells(
         [
@@ -224,6 +234,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
             div().children(open).child(toggle).children(go),
         ],
         figures.map(|figure| ink(Token::Ink, figure, theme)),
+        gpu,
     )
     .id(("running-row", index))
     .clickable_unless(Some(index) == cursor, theme)
@@ -378,6 +389,7 @@ pub(crate) fn screen(
         down,
         theme,
         on_intent,
+        gpu: running.reads_gpu(),
     };
     let rows: Vec<_> = entries
         .iter()

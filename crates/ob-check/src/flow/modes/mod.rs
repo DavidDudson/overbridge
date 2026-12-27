@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_git::{GitFailure, RepoSpec};
+use ob_proto::history::CheckRunMode;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
@@ -178,6 +179,7 @@ impl Steps for Plain<'_> {
             grep: None,
             force: self.at.force || stdout.is_some(),
             command: cmd.to_vec(),
+            mode: CheckRunMode::GraphBuild,
             ..self.at.clone()
         };
 
@@ -254,6 +256,26 @@ fn graph(
     };
 
     Exit::Code(graph_build(&build, &steps))
+}
+
+/// `check-changed.reach` as glob and packages.
+fn reach_of(config: &Value) -> Vec<(String, Vec<String>)> {
+    config
+        .pointer("/checkChanged/reach")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(glob, names)| {
+            let names = names.as_array().into_iter().flatten();
+
+            (
+                glob.clone(),
+                names
+                    .filter_map(|name| name.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+        .collect()
 }
 
 /// The strings of the object at `pointer`, by name.
@@ -364,6 +386,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         test_args: words("/checkChanged/testArgs"),
         cargo,
         changed,
+        reach: reach_of(&target.config),
     };
     let runner = Runner {
         env,

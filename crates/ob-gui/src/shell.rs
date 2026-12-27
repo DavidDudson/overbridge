@@ -28,19 +28,19 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
-    Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
-    Theme, Token, key_name,
+    Activity, Card, CiMark, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size,
+    Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, PerfView, PerfWindow,
-    TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call,
-    std_duration, thaw_call,
+    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, LEVEL_FIELDS, LevelField,
+    PerfView, PerfWindow, TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call,
+    start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LevelMapping, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -86,7 +86,7 @@ use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_hei
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
-use crate::matches_panel::matches_panel;
+use crate::matches_panel::{LevelsPress, LevelsView, matches_panel};
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -162,6 +162,8 @@ pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 const TOP_BORDER: f32 = 1.0;
+const BENEATH: f32 = 0.4;
+const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -501,6 +503,8 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    /// The level mapping's fields while it is being edited.
+    levels_fields: Option<Vec<Entity<InputState>>>,
     context: ContextPanel,
     work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
@@ -579,11 +583,7 @@ impl Shell {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
-        let section = launch
-            .settings
-            .sock
-            .as_ref()
-            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+        let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
@@ -594,6 +594,7 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work_filter: Self::work_filter_field(window, cx),
+            levels_fields: None,
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
@@ -2748,6 +2749,15 @@ impl Shell {
         cx.notify();
     }
 
+    fn press_proposal(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let key = Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        self.proposals_key(&key, None, window, cx);
+        cx.notify();
+    }
+
     /// True when the pane used it.
     fn proposals_key(
         &mut self,
@@ -2858,12 +2868,14 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
+        let saved_levels = call.action == "level-mapping";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
+                shell.reread_mapped(saved_levels && result.is_ok(), cx);
                 shell.tab_answered(reply, result);
                 shell.reread_checks(cx);
                 cx.notify();
@@ -2872,6 +2884,15 @@ impl Shell {
         })
         .detach();
     }
+    /// A saved level mapping closes its fields; the boards apply it only when they are read again.
+    /// A failed save keeps what was typed.
+    fn reread_mapped(&mut self, saved: bool, cx: &Context<'_, Self>) {
+        if saved {
+            self.levels_fields = None;
+            self.refresh_worklist(true, cx);
+        }
+    }
+
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
@@ -4133,9 +4154,15 @@ impl Shell {
     }
 
     fn review_diff_key(&mut self, key: &Key, cx: &Context<'_, Self>) -> bool {
-        let (used, copied) = self.review_diff.key(key);
+        let (used, copied) = self.review_diff.route(key, self.tabs.held());
         if let Some(text) = copied {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        if used && self.review_diff.beneath(self.tabs.held()) {
+            self.reveal_review();
         }
         used
     }
@@ -4163,11 +4190,13 @@ impl Shell {
         )
         .sidebar;
         let beside = review_list(width, sidebar);
-        let place = beside.and_then(|_| self.review_diff.place());
+        let full = self.review_diff.full();
+        let diff_shown = beside.is_some() || full;
+        let place = diff_shown.then(|| self.review_diff.place()).flatten();
         self.tabs.held().look_at(place);
         let shown = self.tabs.held().model().cloned();
         let spot = shown
-            .filter(|_| beside.is_some() && !self.review_diff.full())
+            .filter(|_| beside.is_some() && !full)
             .and_then(|review| self.review_diff.spot(&review));
         self.tabs.held().comment_at(spot);
         if self.controller.review_count() == 0 && self.tabs.prs().no_reviews() {
@@ -4175,16 +4204,39 @@ impl Shell {
         }
         let ask = self.ask_box(cx);
         let held = self.tabs.held().view();
-        if self.review_diff.full() {
-            return self.review_diff_area(window, "Close", cx);
-        }
         let findings = (!held.is_empty()).then(|| {
             lines_view::listed_wrapping(&held, &self.theme)
                 .id("review-held")
-                .max_h(relative(0.4))
+                .max_h(relative(BENEATH))
                 .overflow_y_scroll()
                 .track_scroll(&self.held_scroll)
         });
+        if full {
+            let beneath = self.review_diff.beneath(self.tabs.held());
+            let asking = self.tabs.asking();
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.review_diff_area(window, "Close", cx))
+                .children(
+                    findings
+                        .filter(|_| beneath)
+                        .map(|findings| findings.min_h(relative(BENEATH))),
+                )
+                .children(ask.filter(|_| asking).map(|ask| {
+                    // the height the diff is sized around; a longer draft keeps its end in view
+                    div()
+                        .h(px(f32::from(ASK_BENEATH)))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .justify_end()
+                        .overflow_hidden()
+                        .child(ask)
+                }))
+                .into_any_element();
+        }
         let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
             return div()
@@ -4275,14 +4327,16 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let picker = cx.weak_entity();
-        let on_pick: OnPick = Rc::new(move |pick, _, cx| {
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
             picker
-                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, cx))
+                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, window, cx))
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
         let scope = self.review_diff.scope();
         let beside = !self.review_diff.full();
+        let beneath = self.review_diff.beneath(self.tabs.held());
+        let asking = self.tabs.asking();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -4291,11 +4345,22 @@ impl Shell {
                 .child(status)
                 .into_any_element();
         };
+        let height = u32::from(viewport.height)
+            .saturating_sub(u32::from(size::TITLE_BAR))
+            .saturating_sub(u32::from(size::PANE_HEADER));
+        let ask = if !beside && asking {
+            u32::from(ASK_BENEATH)
+        } else {
+            0
+        };
+        let under = if beneath {
+            u32::from(viewport.height).saturating_mul(2) / 5
+        } else {
+            0
+        };
         pane.resized(Size {
             width: u32::from(viewport.width),
-            height: u32::from(viewport.height)
-                .saturating_sub(u32::from(size::TITLE_BAR))
-                .saturating_sub(u32::from(size::PANE_HEADER)),
+            height: height.saturating_sub(under.saturating_add(ask)),
         });
         pane.fit_mode(beside);
         let count = read_label(
@@ -4305,6 +4370,23 @@ impl Shell {
         );
         let files = pane.file_column(&on_pick);
         let body = pane.view_picking(&on_pick);
+        let scope = scope.map(|scope| {
+            Button::new("review-diff-scope", scope, &self.theme)
+                .in_bar()
+                .variant(Variant::Ghost)
+                .on_click(cx.listener(|shell, _, _, cx| {
+                    shell.review_diff.toggle_span();
+                    cx.notify();
+                }))
+        });
+        let full = Button::new("review-diff-full", hint, &self.theme)
+            .in_bar()
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.review_diff.toggle_full();
+                window.focus(&shell.focus, cx);
+                cx.notify();
+            }));
         full_diff::frame(
             &self.theme,
             div()
@@ -4312,7 +4394,7 @@ impl Shell {
                 .flex()
                 .gap(px(f32::from(space::S8)))
                 .children(scope)
-                .child(hint),
+                .child(full),
             full_diff::Column {
                 width: diff_files(width),
                 count,
@@ -4322,10 +4404,11 @@ impl Shell {
         )
     }
 
-    fn pick_in_review_diff(&mut self, pick: Pick, cx: &mut Context<'_, Self>) {
+    fn pick_in_review_diff(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(text) = self.review_diff.pick(pick) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+        self.ask_thread_write(window, cx);
         cx.notify();
     }
 
@@ -4817,20 +4900,88 @@ impl Shell {
         cx.notify();
     }
 
+    fn press_levels(
+        &mut self,
+        press: LevelsPress,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match press {
+            LevelsPress::Change => {
+                let mapping = self.tabs.work().levels();
+                let fields: Vec<_> = LEVEL_FIELDS
+                    .iter()
+                    .map(|field| level_field(field, &mapping, window, cx))
+                    .collect();
+                if let Some(first) = fields.first() {
+                    window.focus(&first.focus_handle(cx), cx);
+                }
+                self.levels_fields = Some(fields);
+            }
+            LevelsPress::Save => {
+                let texts: Vec<String> = self
+                    .levels_fields
+                    .iter()
+                    .flatten()
+                    .map(|field| field.read(cx).value().to_string())
+                    .collect();
+                if !texts.is_empty() {
+                    self.tabs.work().save_levels(&texts);
+                }
+                if let Some((from, call)) = self.tabs.take_call() {
+                    self.post_tab_call(from, call, cx);
+                }
+                window.focus(&self.focus, cx);
+            }
+            LevelsPress::Cancel => {
+                self.levels_fields = None;
+                window.focus(&self.focus, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Escape cancels an open edit, also after a failed save left no field focused.
+    fn leave_levels(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let editing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.levels_fields.is_some()
+            && self.tabs.work().matches().is_some();
+        if !editing || keystroke.key != "escape" {
+            return false;
+        }
+        self.press_levels(LevelsPress::Cancel, window, cx);
+
+        true
+    }
+
     fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(matches) = self.tabs.work().matches() {
             let answering = cx.entity().downgrade();
+            let pressing = cx.entity().downgrade();
 
             return Some(matches_panel(
                 matches,
                 width,
                 &self.theme,
+                &LevelsView {
+                    editing: self.levels_fields.as_deref(),
+                    press: Rc::new(move |press, window, cx| {
+                        let _gone =
+                            pressing.update(cx, |shell, cx| shell.press_levels(press, window, cx));
+                    }),
+                },
                 move |guess, link, _, cx| {
                     let _gone =
                         answering.update(cx, |shell, cx| shell.answer_guess(guess, link, cx));
                 },
             ));
         }
+        self.levels_fields = None;
         let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
@@ -5308,7 +5459,7 @@ impl Shell {
     }
 
     /// The proposal's head and question stay put around its scrolled text.
-    fn proposal_panel(&mut self) -> AnyElement {
+    fn proposal_panel(&mut self, cx: &Context<'_, Self>) -> AnyElement {
         self.panel.show(self.proposals.body());
         let at = (
             "Proposals",
@@ -5324,9 +5475,24 @@ impl Shell {
         }
         let rows = Rc::clone(&self.panel.text);
         let theme = self.theme.clone();
+        let buttons = self.proposals.buttons();
+        let notable = buttons.iter().any(|button| button.key == "n");
+        let shell = cx.entity().downgrade();
         let text = list(self.panel.proposal.clone(), move |index, _, _| {
-            rows.get(index)
-                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full())
+            let row = rows
+                .get(index)
+                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full());
+            if !notable {
+                return row.into_any_element();
+            }
+            let shell = shell.clone();
+            div()
+                .id(("proposal-line", index))
+                .debug_selector(move || format!("proposal-line-{index}"))
+                .w_full()
+                .child(row)
+                .clickable(&theme)
+                .on_click(move |_, _, cx| note_line(&shell, index, cx))
                 .into_any_element()
         });
 
@@ -5336,6 +5502,11 @@ impl Shell {
             self.panel.said.clone_from(&said);
         }
 
+        let on_press = proposal_presses(cx.entity().downgrade());
+        let bar = (!buttons.is_empty()).then(|| {
+            requests_view::button_bar("proposal-button", &buttons, &self.theme, &on_press)
+                .p(px(f32::from(size::DRAWER_PAD)))
+        });
         let head = self.proposals.head();
         let shown: String = head.iter().take(2).map(ViewLine::text).collect();
 
@@ -5365,6 +5536,7 @@ impl Shell {
                     .track_scroll(&self.panel.foot)
                     .child(lines_view::wrapped_block(&said, &self.theme)),
             )
+            .children(bar)
             .into_any_element()
     }
 
@@ -5383,7 +5555,7 @@ impl Shell {
                     requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
                 ("Requests", content)
             }
-            Overlay::Proposals => ("Proposals", self.proposal_panel()),
+            Overlay::Proposals => ("Proposals", self.proposal_panel(cx)),
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
 
@@ -7228,6 +7400,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         self.leave_work_filter(keystroke, window, cx)
+            || self.leave_levels(keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
     }
@@ -8261,6 +8434,9 @@ impl Shell {
     ) -> Option<AnyElement> {
         let (view, note, scroll) = prepared.filter(|_| self.context.fold == Fold::Open)?;
         let steps = self.header().card.and_then(|card| card.steps);
+        let ci = self
+            .panel_card()
+            .and_then(|card| CiMark::of_claims(&card.claims));
         let clicked = cx.weak_entity();
         let on_click: top_view::OnClick = Rc::new(move |click, window, cx| {
             clicked
@@ -8269,6 +8445,7 @@ impl Shell {
         });
         let around = top_view::Around {
             steps: steps.as_ref(),
+            ci,
             note: note.as_deref(),
             filter: &self.context.filter,
             down: self.link.down(),
@@ -8278,14 +8455,19 @@ impl Shell {
         Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
     }
 
-    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    /// The list card of the workspace whose panels show.
+    fn panel_card(&self) -> Option<&Card> {
         let ws = self.controller.panel_workspace()?;
-        let card = self
-            .controller
+        self.controller
             .workspaces()
             .cards()
             .iter()
-            .find(|card| card.ws == ws)?;
+            .find(|card| card.ws == ws)
+    }
+
+    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let ws = self.controller.panel_workspace()?;
+        let card = self.panel_card()?;
         let hold = card.face.hold.as_ref()?;
         let link = |wait: &HoldWait| {
             (wait.url.is_some() || wait.ws.is_some() || wait.checks)
@@ -8962,6 +9144,28 @@ impl Render for Shell {
     }
 }
 
+fn level_field(
+    field: &LevelField,
+    mapping: &LevelMapping,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> Entity<InputState> {
+    let text = field.text(mapping);
+
+    cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(field.built_in)
+            .default_value(text)
+    })
+}
+
+fn views_section(settings: &Settings) -> GuiViewsSection {
+    settings
+        .sock
+        .as_ref()
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
+}
+
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
     settings.sock.clone().map(|sock| {
         Daemon::new(
@@ -8981,6 +9185,23 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
     Rc::new(move |name, _, cx| {
         shell
             .update(cx, |shell, cx| shell.press_request(name, cx))
+            .unwrap_or_default();
+    })
+}
+
+fn note_line(shell: &WeakEntity<Shell>, shown: usize, cx: &mut App) {
+    shell
+        .update(cx, |shell, cx| {
+            shell.proposals.note_at(shown);
+            cx.notify();
+        })
+        .unwrap_or_default();
+}
+
+fn proposal_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
+    Rc::new(move |name, window, cx| {
+        shell
+            .update(cx, |shell, cx| shell.press_proposal(name, window, cx))
             .unwrap_or_default();
     })
 }
@@ -9640,6 +9861,71 @@ mod tests {
         let pane = cx.debug_bounds("orchestrator-pane").expect("the pane");
         let window_width = cx.update(|window, _| window.viewport_size().width);
         assert_eq!(pane.right(), window_width);
+    }
+
+    #[gpui::test]
+    fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let target = ob_gui_views::ReviewTarget {
+            repo: "acme/api".to_owned(),
+            number: 1,
+            order: Some(1),
+            ci: None,
+            updated: String::new(),
+            since: None,
+        };
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+        let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
+        let said = include_str!("../../../proto/fixtures/gui/gui-pr-threads.full.json")
+            .replace("src/app.ts", "a.rs")
+            .replace("\"line\": 12", "\"line\": 1")
+            .replace("\"resolved\": true", "\"resolved\": false");
+
+        shell.update_in(cx, |shell, window, cx| {
+            let job = shell
+                .review_diff
+                .want(vec![target.clone()])
+                .expect("a read");
+            let read = (
+                target,
+                serde_json::from_value(view).map_err(|error| error.to_string()),
+                Ok(serde_json::from_str(&said).expect("fixture")),
+            );
+            let loaded = ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![read],
+            };
+            assert!(shell.review_diff.install(loaded, Theme::darcula()));
+            let press = |name: &str, modifiers| Key {
+                name: name.to_owned(),
+                modifiers,
+            };
+            shell.review_diff.key(&press("d", Modifiers::SHIFT));
+            for _ in 0..20 {
+                if shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+                {
+                    break;
+                }
+                shell.review_diff.key(&press("j", Modifiers::NONE));
+            }
+            assert!(
+                shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+            );
+            shell.pick_in_review_diff(
+                Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+
+        assert!(cx.update(Window::has_active_dialog));
     }
 
     fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
@@ -10744,6 +11030,63 @@ mod tests {
     }
 
     #[gpui::test]
+    fn change_levels_edits_the_mapping_until_saved_or_escaped(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-levels-{}.sock", std::process::id()));
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
+        let (shell, cx) = bare_shell(cx);
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("m");
+        cx.run_until_parked();
+        let press = |cx: &mut VisualTestContext, press| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| shell.press_levels(press, window, cx));
+            });
+            cx.run_until_parked();
+        };
+        let editing = |cx: &mut VisualTestContext| {
+            shell.update(cx, |shell, cx| {
+                shell
+                    .levels_fields
+                    .as_ref()
+                    .map(|fields| fields[2].read(cx).value().to_string())
+            })
+        };
+
+        press(cx, LevelsPress::Change);
+        let opened = editing(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let escaped = editing(cx);
+        press(cx, LevelsPress::Change);
+        press(cx, LevelsPress::Save);
+        let refused = editing(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let left = editing(cx);
+        press(cx, LevelsPress::Change);
+        shell.update(cx, |shell, cx| shell.reread_mapped(true, cx));
+        let saved = editing(cx);
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!(
+            (opened, escaped, refused, left, saved),
+            (
+                Some("Feature".to_owned()),
+                None,
+                Some("Feature".to_owned()),
+                None,
+                None
+            )
+        );
+    }
+
+    #[gpui::test]
     fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
@@ -11098,6 +11441,42 @@ mod tests {
         let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
         assert_eq!([repeated, covered], [true, false]);
+
+        assert_proposal_clicks(&shell, cx);
+    }
+
+    /// The proposals panel by mouse, in the window the requests test built.
+    fn assert_proposal_clicks(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+        shell.update(cx, |shell, _| {
+            shell.cover = Cover::None;
+            shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
+        });
+        cx.simulate_keystrokes("alt-r alt-p");
+        shell.update(cx, |shell, cx| {
+            let rows = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
+            shell.proposals.apply(Ok(rows.to_owned()));
+            cx.notify();
+        });
+        cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+        cx.run_until_parked();
+        let mut click = |selector: &'static str| {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                (shell.proposals.wants_escape(), shell.proposals.writing())
+            })
+        };
+
+        // Approve, cancel it, then note the added line under the three header lines of the diff.
+        assert_eq!(
+            [
+                click("proposal-button-0"),
+                click("proposal-button-1"),
+                click("proposal-line-4")
+            ],
+            [(true, false), (false, false), (true, true)]
+        );
     }
 
     #[gpui::test]

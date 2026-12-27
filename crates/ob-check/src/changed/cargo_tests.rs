@@ -64,7 +64,9 @@ fn everything(file: &str) -> Reach {
 fn changes_reach_packages(#[case] changed: &[&str], #[case] expected: Reach) {
     let changed: Vec<String> = changed.iter().map(|file| (*file).to_owned()).collect();
 
-    assert_eq!(reach(&metadata(), &changed), expected);
+    let reaches = [("skills/**".to_owned(), vec!["a".to_owned()])];
+
+    assert_eq!(reach(&metadata(), &changed, &reaches), expected);
 }
 
 #[rstest]
@@ -153,6 +155,7 @@ fn a_cargo_run_scopes_only_its_targets(
         test_args: None,
         cargo: map(&[("test", "cargo test {packages}")]),
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
+        reach: Vec::new(),
     };
     let fake = Fake {
         list_code,

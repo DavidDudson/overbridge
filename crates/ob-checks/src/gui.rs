@@ -3,21 +3,21 @@ use std::collections::BTreeSet;
 use num_traits::ToPrimitive as _;
 use ob_checkq::estimate::format_duration;
 use ob_checkq::ticket::file_name;
-use ob_checkq::watch::Outcome;
 use ob_history::calls::Call;
 use ob_history::calls::filtered;
 use ob_history::filter::Criteria;
 use ob_history::num::to_f64;
 use ob_proto::gui::Figure;
 use ob_proto::gui::checks::{
-    Checks, Column as ChecksColumn, Row as ChecksRow, SortValue as ChecksSort, Tone as ChecksTone,
-    ViewName as ChecksViewName,
+    CheckOutcome, Checks, Column as ChecksColumn, Row as ChecksRow, SortValue as ChecksSort,
+    Tone as ChecksTone, ViewName as ChecksViewName,
 };
-use ob_table::{Cell, Column, Kind};
+use ob_table::{Cell, Column, Kind, Outcome};
 
 use crate::calls::{call_cells, took_ms};
 use crate::queue::queue_cells;
-use crate::recent::{millis, outcome, recent_cells};
+use crate::recent::{millis, recent_cells};
+use crate::targets::{TargetRow, target_columns, target_rows};
 use crate::trends::trends;
 use crate::{
     CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, SHOWN_RUNS, Source, Tool,
@@ -29,6 +29,7 @@ const RETRIED: Criteria = Criteria {
     failed: false,
     retried: true,
     larger_than_chars: None,
+    outcome: None,
 };
 
 fn since(window: &str, now: i64) -> i64 {
@@ -81,6 +82,22 @@ fn queue_row(row: &CheckRow, columns: &[Column<CheckRow>], now: i64) -> ChecksRo
         retried: false,
         ms: None,
         chars: None,
+        outcome: None,
+        series: None,
+    }
+}
+
+const fn wire_outcome(outcome: Outcome) -> CheckOutcome {
+    match outcome {
+        Outcome::Passed => CheckOutcome::Passed,
+        Outcome::Failed => CheckOutcome::Failed,
+        Outcome::NeverRan => CheckOutcome::NeverRan,
+        Outcome::TimedOut => CheckOutcome::TimedOut,
+        Outcome::Stalled => CheckOutcome::Stalled,
+        Outcome::Killed => CheckOutcome::Killed,
+        Outcome::MissingTool => CheckOutcome::MissingTool,
+        Outcome::Reused => CheckOutcome::Reused,
+        Outcome::Replayed => CheckOutcome::Replayed,
     }
 }
 
@@ -90,7 +107,7 @@ fn run_row(
     retried: &BTreeSet<String>,
     now: i64,
 ) -> ChecksRow {
-    let ended = outcome(&row.record);
+    let ended = row.outcome();
     let key = recent_key(row);
 
     ChecksRow {
@@ -98,15 +115,21 @@ fn run_row(
         sort: sorts(columns, row),
         tone: match ended {
             Outcome::Passed => ChecksTone::Ok,
-            Outcome::Failed | Outcome::TimedOut | Outcome::Stalled => ChecksTone::Failed,
-            Outcome::GaveUp => ChecksTone::Warn,
-            Outcome::Killed => ChecksTone::Muted,
+            Outcome::Failed
+            | Outcome::TimedOut
+            | Outcome::Stalled
+            | Outcome::MissingTool
+            | Outcome::Replayed => ChecksTone::Failed,
+            Outcome::NeverRan => ChecksTone::Warn,
+            Outcome::Killed | Outcome::Reused => ChecksTone::Muted,
         },
         running: false,
-        failed: ended != Outcome::Passed,
+        failed: ended.not_ok(),
+        outcome: Some(wire_outcome(ended)),
         retried: retried.contains(&key),
         ms: Some(millis(&row.record.run_ms)),
         chars: None,
+        series: None,
         key,
     }
 }
@@ -140,6 +163,8 @@ fn call_row(
         ms: took_ms(call).and_then(|ms| ms.max(0.0).to_u64()),
         chars: (call.out.is_some() || call.err.is_some())
             .then(|| Figure::from(call.out.unwrap_or(0.0) + call.err.unwrap_or(0.0))),
+        outcome: None,
+        series: None,
         key,
     }
 }
@@ -195,6 +220,59 @@ fn runs(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
     }
 }
 
+fn target_row(row: &TargetRow, columns: &[Column<TargetRow>], now: i64) -> ChecksRow {
+    let ago = u64::try_from(now.saturating_sub(row.last_ms)).unwrap_or(0);
+    let change = row
+        .change_percent
+        .map_or_else(|| "-".to_owned(), |change| format!("{change:+.0}%"));
+
+    ChecksRow {
+        key: format!("{}@{}", row.tool, row.target),
+        cells: vec![
+            row.target.clone(),
+            row.tool.clone(),
+            row.runs.to_string(),
+            format!("{:.0}%", row.failed_percent),
+            format_duration(row.mean_ms.to_u64().unwrap_or(0)),
+            change,
+            format_duration(ago),
+        ],
+        sort: sorts(columns, row),
+        tone: if row.last_failed {
+            ChecksTone::Failed
+        } else {
+            ChecksTone::Plain
+        },
+        running: false,
+        failed: row.failed_percent > 0.0,
+        retried: false,
+        ms: row.mean_ms.to_u64(),
+        chars: None,
+        series: Some(row.series.clone()),
+        outcome: None,
+    }
+}
+
+fn targets(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
+    let window = window.unwrap_or("7d");
+    let from = since(window, now);
+    let found = source.checks(from, now);
+    let shown = target_columns();
+
+    Checks {
+        view: ChecksViewName::Targets,
+        window: Some(window.to_owned()),
+        columns: columns(&shown),
+        rows: target_rows(&found, from, now)
+            .iter()
+            .map(|row| target_row(row, &shown, now))
+            .collect(),
+        clear: None,
+        fault: None,
+        trends: None,
+    }
+}
+
 fn calls(
     source: &mut dyn Source,
     view: ChecksViewName,
@@ -232,6 +310,7 @@ pub fn model_of(
     Some(match view {
         ChecksViewName::Queue => queue(source, window, now),
         ChecksViewName::Runs => runs(source, window, now),
+        ChecksViewName::Targets => targets(source, window, now),
         ChecksViewName::Bash => calls(source, view, Tool::Bash, window, now),
         ChecksViewName::Repl => calls(source, view, Tool::Repl, window, now),
         ChecksViewName::Tools => calls(source, view, Tool::All, window, now),

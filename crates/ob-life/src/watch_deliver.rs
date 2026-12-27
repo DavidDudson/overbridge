@@ -165,7 +165,7 @@ pub(crate) fn reopen(
 /// The inbox notice of a watch message: that of its most urgent cause.
 pub(crate) fn notice_of(causes: &[Cause]) -> Notice {
     match causes.iter().map(|cause| cause.kind).min() {
-        Some(CauseKind::Conflict) => Notice::Conflict,
+        Some(CauseKind::Retarget | CauseKind::Conflict) => Notice::Conflict,
         Some(CauseKind::Ci) => Notice::Ci,
         Some(CauseKind::Review) | None => Notice::Task,
     }
@@ -174,6 +174,11 @@ pub(crate) fn notice_of(causes: &[Cause]) -> Notice {
 fn asked_of(cause: &Cause) -> Raise {
     let at = format!("{}#{}", cause.repo, cause.pr);
     let (source, kind, title) = match cause.kind {
+        CauseKind::Retarget => (
+            "retarget",
+            TaskKind::Conflict,
+            format!("retarget off the merged parent on {at}"),
+        ),
         CauseKind::Conflict => (
             "conflict",
             TaskKind::Conflict,

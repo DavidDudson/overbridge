@@ -24,8 +24,8 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    automation, caches, components, facts, find, finished, held, inbox, progress, proposals, prs,
-    reading, requests, script, state as card, steps, tasks, top, turns, worklist,
+    armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
+    proposals, prs, reading, requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -389,6 +389,23 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
     let turn = json_file(&meta.join("agent").join(format!("{ws}.turn.json")));
 
     gauge_of(&context, turn.as_ref(), Value::from(now_ms).as_f64()?)
+}
+
+/// Every armada file, by name. A missing folder is none; an unreadable or misshapen file is left out.
+fn stored_armadas(meta: &Path) -> Vec<armadas::Stored> {
+    let mut files: Vec<PathBuf> = fs::read_dir(meta.join("armada"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+
+    // by name: `night-2.json` sorts before `night.json` as a path
+    files.sort_by(|left, right| left.file_stem().cmp(&right.file_stem()));
+    files
+        .iter()
+        .filter_map(|path| serde_json::from_str(&fs::read_to_string(path).ok()?).ok())
+        .collect()
 }
 
 /// A missing file is no workspaces.
@@ -973,6 +990,8 @@ fn sidebar_view(
     let waiting = waiting_requests(meta, probe.now_ms);
     let mut marks = settings.marks.clone();
     let mut holds = settings.holds.clone();
+    let armadas = stored_armadas(meta);
+    holds.armadas = armadas::stalls(&armadas);
     let cards = names
         .iter()
         .map(|ws| {
@@ -1018,6 +1037,7 @@ fn sidebar_view(
         stuck,
         marks,
         holds,
+        armadas,
         cards,
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
@@ -1292,6 +1312,9 @@ pub fn view_with(
         ("finished", None) => finished_list(meta),
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
+        ("armadas", None) => model(&armadas::armadas(armadas::Input {
+            armadas: stored_armadas(meta),
+        })),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;

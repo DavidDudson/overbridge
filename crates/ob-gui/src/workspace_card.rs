@@ -3,9 +3,7 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{
-    Activity, Card, CiMark, CiState, Claim, Face, HoldFace, Priority, StepList, Theme, Token,
-};
+use ob_gui_api::{Activity, Card, CiMark, Claim, Face, HoldFace, Priority, StepList, Theme, Token};
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
 use crate::ci_view;
@@ -362,7 +360,7 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
         .children(look.ci.map(|mark| {
             let id = SharedString::from(format!("ci-{ws}"));
 
-            Tooltip::new(id, ci_words(mark), ci_view::mark(mark, theme), theme)
+            Tooltip::new(id, ci_view::words(mark), ci_view::mark(mark, theme), theme)
         }))
 }
 
@@ -380,20 +378,6 @@ fn step_meter(steps: &StepList, count: Div, theme: &Theme) -> Div {
                 .typeset(text::CAPTION)
                 .child(steps.count()),
         )
-}
-
-fn ci_words(mark: CiMark) -> String {
-    let state = match mark.state {
-        CiState::Running => "CI running",
-        CiState::Waiting => "waiting on checks",
-        CiState::Passed => "CI passed",
-        CiState::Failed => "CI failed",
-    };
-
-    mark.label().map_or_else(
-        || state.to_owned(),
-        |count| format!("{state}, {count} jobs done"),
-    )
 }
 
 fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
@@ -434,7 +418,7 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .children(look.ci.map(|mark| {
             let id = SharedString::from(format!("ci-{ws}"));
 
-            Tooltip::new(id, ci_words(mark), ci_view::mark(mark, theme), theme)
+            Tooltip::new(id, ci_view::words(mark), ci_view::mark(mark, theme), theme)
         }))
         .children(look.tasks.map(|tasks| {
             line(Token::InkMuted)

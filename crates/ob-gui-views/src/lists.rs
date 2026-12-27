@@ -5,15 +5,16 @@ use std::collections::BTreeSet;
 
 use ob_gui_api::metrics::graph::ZOOM_STEP;
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{PrRow, Prs, Worklist, WorklistScope};
+use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
-use crate::call::{ActionCall, guess_decide_call, silence_toggle_call};
+use crate::call::{ActionCall, guess_decide_call, level_mapping_call, silence_toggle_call};
 use crate::epic_graph;
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
+use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Stage, sections, stage_of};
@@ -403,6 +404,19 @@ impl WorklistPane {
         self.slot
             .model()
             .map_or(0, |list| matches::matches(list).guesses.len())
+    }
+
+    /// The level mapping the list was read with.
+    #[must_use]
+    pub fn levels(&self) -> LevelMapping {
+        self.slot
+            .model()
+            .map_or_else(LevelMapping::default, |list| list.levels.clone())
+    }
+
+    /// Queues the save of the edited fields, in the order of `LEVEL_FIELDS`.
+    pub fn save_levels(&mut self, texts: &[String]) {
+        self.call = Some(level_mapping_call(&mapping_of(texts)));
     }
 
     pub fn answer_guess(&mut self, guess: &GuessLine, link: bool) {

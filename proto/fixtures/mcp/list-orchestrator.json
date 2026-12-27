@@ -347,6 +347,10 @@
                 "mode": {
                   "type": "string",
                   "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch [string, e.g. \"pr\"]"
+                },
+                "focus": {
+                  "type": "string",
+                  "description": "Item to finish first: repo#id, or the id when only one repo has it [string]"
                 }
               },
               "required": [
@@ -448,6 +452,30 @@
               "required": [
                 "name",
                 "item"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_focus",
+            "description": "Set or clear an armada's focus: until it lands, only it and what it waits on start or thaw, unless none of them can move.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Item to finish first: repo#id, or the id when only one repo has it; none clears it [string]"
+                }
+              },
+              "required": [
+                "name"
               ],
               "additionalProperties": false
             },
@@ -1555,7 +1583,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -1567,6 +1595,10 @@
                     }
                   ],
                   "description": "Window in hours, a number such as 24 or 0.5 [number or numeric string, e.g. 24]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every workspace's rows, a long reply; where the default is this workspace only [boolean, e.g. true]"
                 },
                 "idle": {
                   "type": "boolean",

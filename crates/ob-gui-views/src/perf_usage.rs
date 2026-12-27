@@ -12,7 +12,8 @@ const fn resource(title: &'static str, of: Resource) -> Column {
     }
 }
 
-pub(crate) const COLUMNS: [Column; 9] = [
+/// The GPU columns come last, shown only when a workspace's samples read one.
+const COLUMNS: [Column; 13] = [
     Column {
         title: "Workspace",
         kind: Kind::Text,
@@ -25,7 +26,23 @@ pub(crate) const COLUMNS: [Column; 9] = [
     resource("CPU avg", Resource::Cpu),
     resource("CPU p95", Resource::Cpu),
     resource("CPU max", Resource::Cpu),
+    resource("GPU now", Resource::Gpu),
+    resource("GPU avg", Resource::Gpu),
+    resource("GPU p95", Resource::Gpu),
+    resource("GPU max", Resource::Gpu),
 ];
+const WITHOUT_GPU: usize = 9;
+
+pub(crate) fn columns(perf: Option<&Perf>) -> &'static [Column] {
+    let gpu = perf.is_some_and(reads_gpu);
+    COLUMNS
+        .get(..if gpu { COLUMNS.len() } else { WITHOUT_GPU })
+        .unwrap_or(&COLUMNS)
+}
+
+fn reads_gpu(perf: &Perf) -> bool {
+    perf.usage.iter().any(|found| found.gpu.is_some())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LimitRow {
@@ -38,7 +55,7 @@ pub struct LimitRow {
 pub(crate) fn rows(perf: &Perf) -> Vec<(Row, PerfMarks)> {
     perf.usage
         .iter()
-        .map(|found| (row(found), found.marks.clone()))
+        .map(|found| (row(found, reads_gpu(perf)), found.marks.clone()))
         .collect()
 }
 
@@ -106,7 +123,7 @@ fn limit(label: &'static str, found: Option<PerfLimit>, now: i64) -> LimitRow {
     }
 }
 
-fn row(found: &PerfUsage) -> Row {
+fn row(found: &PerfUsage, gpu: bool) -> Row {
     let shown: String = found.ws.chars().filter(|ch| !ch.is_control()).collect();
     let name = Cell {
         value: Some(Value::Text(shown.clone())),
@@ -118,12 +135,32 @@ fn row(found: &PerfUsage) -> Row {
         [found.last_mem_kb, mem.avg, mem.p95, mem.max].map(|kb| figure(kb.get(), size(kb.get())));
     let processor = [found.last_cpu, cpu.avg, cpu.p95, cpu.max]
         .map(|share| figure(share.get(), percent(share.get())));
+    let graphics = gpu.then(|| {
+        let stat = found.gpu;
+        [
+            found.last_gpu,
+            stat.map(|gpu| gpu.avg),
+            stat.map(|gpu| gpu.p95),
+            stat.map(|gpu| gpu.max),
+        ]
+        .map(|share| {
+            share.map_or_else(
+                || Cell {
+                    value: None,
+                    text: String::new(),
+                    token: Token::InkMuted,
+                },
+                |share| figure(share.get(), percent(share.get())),
+            )
+        })
+    });
 
     Row {
         id: found.ws.clone(),
         cells: std::iter::once(name)
             .chain(memory)
             .chain(processor)
+            .chain(graphics.into_iter().flatten())
             .collect(),
     }
 }

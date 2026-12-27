@@ -27,6 +27,8 @@ guard:
 
 An agent that needs a rule changed files a proposal with `overbridge guard propose`; you apply it.
 
+A command the guard blocks can still be run once: the agent asks with `overbridge request`, you decide, and no model decides anything. The agent cannot approve, list or edit its own requests. A turn that read outside text, such as GitHub or the web, marks its request as tainted, which is a flag for you to read the command closely. See [requests](@/docs/reference/manual.md#requests).
+
 ## Limits
 
 <div class="callout warn" role="note"><p>The guard is a guardrail, not a sandbox. Bash is checked by pattern, so an obfuscated command can get past it. On macOS the default filesystem ignores case, which the guard's path checks do not.</p></div>

@@ -18,6 +18,8 @@ pub const AGENT_JOIN_SECONDS: u64 = BASH_TOOL_TIMEOUT_SECONDS - JOIN_MARGIN_SECO
 pub struct Stamped {
     pub queued_at_ms: i64,
     pub hold: Hold,
+    /// The asking run's mode, which the holder's own argv does not carry.
+    pub mode: Option<String>,
 }
 
 /// `None` for a missing or malformed value.
@@ -26,6 +28,7 @@ pub fn parse(raw: Option<&str>) -> Option<Stamped> {
     let value: Value = serde_json::from_str(raw.filter(|text| !text.is_empty())?).ok()?;
 
     Some(Stamped {
+        mode: value.get("mode").and_then(Value::as_str).map(str::to_owned),
         queued_at_ms: value.get("queuedAtMs").and_then(Value::as_i64)?,
         hold: Hold {
             stamp: value.get("stamp")?.as_str()?.to_owned(),
@@ -38,12 +41,16 @@ impl Stamped {
     /// The value of [`HOLD_ENV`].
     #[must_use]
     pub fn to_env(&self) -> String {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "queuedAtMs": self.queued_at_ms,
             "stamp": self.hold.stamp,
             "passDir": self.hold.pass_dir,
-        })
-        .to_string()
+        });
+
+        if let (Some(fields), Some(mode)) = (value.as_object_mut(), &self.mode) {
+            fields.insert("mode".to_owned(), Value::from(mode.as_str()));
+        }
+        value.to_string()
     }
 }
 
@@ -128,11 +135,12 @@ mod tests {
         let held = Stamped {
             queued_at_ms: 1700,
             hold: hold(),
+            mode: Some("changed".to_owned()),
         };
 
         assert_eq!(
             held.to_env(),
-            r#"{"queuedAtMs":1700,"stamp":"tree","passDir":"web"}"#
+            r#"{"queuedAtMs":1700,"stamp":"tree","passDir":"web","mode":"changed"}"#
         );
         assert_eq!(parse(Some(&held.to_env())), Some(held));
     }

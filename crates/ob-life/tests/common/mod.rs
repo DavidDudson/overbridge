@@ -70,6 +70,7 @@ pub(crate) struct Opts<'a> {
     pub(crate) extra: &'a [(&'a str, &'a str)],
     pub(crate) stdin: &'a str,
     pub(crate) obd: Option<&'a ob_life::SocketApi>,
+    pub(crate) before_window: Option<&'a dyn Fn()>,
 }
 
 /// `drive` with the options of `opts`.
@@ -80,7 +81,12 @@ pub(crate) fn drive_with(
     mux: &dyn ob_life::Session,
     opts: Opts<'_>,
 ) -> Res<Ran> {
-    let Opts { extra, stdin, obd } = opts;
+    let Opts {
+        extra,
+        stdin,
+        obd,
+        before_window,
+    } = opts;
 
     let env = Env {
         root: world.root.clone(),
@@ -118,6 +124,11 @@ pub(crate) fn drive_with(
             host: None,
             obd,
             stdin: &|| stdin.to_owned(),
+            before_window: &|| {
+                if let Some(hook) = before_window {
+                    hook();
+                }
+            },
         },
     )
     .unwrap_or(-1);

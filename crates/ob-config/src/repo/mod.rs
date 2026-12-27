@@ -5,6 +5,7 @@ use crate::approvals::APPROVAL_KINDS;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
 use crate::problems::Problems;
+use ob_shellview::CheckKind;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -39,6 +40,8 @@ const TOP_KEYS: &[&str] = &[
     "shell",
     "check-queue",
     "check-inputs",
+    "check-defer",
+    "check-kinds",
     "check-scope",
     "check-assertions",
     "check-changed",
@@ -70,6 +73,15 @@ const PM_KEYS: &[&str] = &[
     "worklist-project",
     "worklist-statuses",
     "worklist-join",
+    "sync",
+];
+const SYNC_KEYS: &[&str] = &["assign", "status"];
+/// The `sync.status` keys that name a board option, with their resolved names.
+const SYNC_STATUSES: &[(&str, &str)] = &[
+    ("todo", "todo"),
+    ("in-progress", "inProgress"),
+    ("in-review", "inReview"),
+    ("done", "done"),
 ];
 const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
@@ -81,7 +93,7 @@ const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes"
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
-const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo"];
+const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
 const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully", "local-review"];
 const REVIEW_KEYS: &[&str] = &[
@@ -350,6 +362,8 @@ pub fn validate_config(
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
+    check_defer(&mut pred, raw, &mut config);
+    check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
@@ -560,6 +574,33 @@ fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         put_in(config, &["checkChanged", "testArgs"], json!(args));
     }
     cargo_commands(pred, changed, config);
+    reach_globs(pred, changed, config);
+}
+
+/// `check-changed.reach`: by glob, the Cargo packages a file outside every package reaches.
+fn reach_globs(pred: &mut Problems, changed: &Obj, config: &mut Value) {
+    let Some(val) = def(changed, "reach") else {
+        return;
+    };
+    let Value::Object(reach) = val else {
+        pred.add(
+            "check-changed.reach",
+            "expected a mapping of glob to a list of package names",
+        );
+
+        return;
+    };
+
+    let globs: Obj = js_keys(reach)
+        .into_iter()
+        .filter_map(|glob| {
+            let names = pred.string_list(reach, glob, "check-changed.reach")?;
+
+            Some((glob.to_owned(), json!(names)))
+        })
+        .collect();
+
+    put_in(config, &["checkChanged", "reach"], Value::Object(globs));
 }
 
 /// `check-changed.cargo`: by target name, a command holding `{packages}`, or `false` for no Cargo scoping.
@@ -740,6 +781,46 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             None => pred.add("agent.local-review", "expected true or false"),
         }
     }
+}
+
+fn check_defer(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    if def(raw, "check-defer").is_none() {
+        return;
+    }
+    if let Some(commands) = pred.string_list(raw, "check-defer", "") {
+        config["checkDefer"] = json!(commands);
+    }
+}
+
+fn check_kinds(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "check-kinds") else {
+        return;
+    };
+    let Value::Object(recipes) = val else {
+        pred.add("check-kinds", "expected a mapping of recipe to check kind");
+
+        return;
+    };
+
+    let mut kinds = serde_json::Map::new();
+
+    for recipe in js_keys(recipes) {
+        match recipes
+            .get(recipe)
+            .and_then(Value::as_str)
+            .and_then(CheckKind::from_name)
+        {
+            Some(kind) => {
+                kinds.insert(recipe.clone(), json!(kind.name()));
+            }
+            None => pred.add(
+                &format!("check-kinds.{recipe}"),
+                "expected one of test, lint, typecheck, format, build, budget, deps, visual, docs, codegen, git or other",
+            ),
+        }
+    }
+
+    put_in(config, &["checkKinds"], Value::Object(kinds));
 }
 
 fn check_inputs(pred: &mut Problems, raw: &Obj, config: &mut Value) {

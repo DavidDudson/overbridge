@@ -1,0 +1,418 @@
+[
+  {
+    "title": "Screens",
+    "rows": [
+      ["F1", "Orchestrator"],
+      ["F2", "Fleet"],
+      ["F3", "Reviews"],
+      ["F4", "Work"],
+      ["F5", "Repos"],
+      ["F6", "Running"],
+      ["F7", "Checks"],
+      ["F8", "Finished"],
+      ["F9", "Perf"],
+      ["F10", "Audit"],
+      ["Ctrl-K", "Command palette"],
+      ["?", "Keyboard shortcuts"],
+      ["1-9", "Answer the orchestrator's question"],
+      ["Ctrl-Space", "Prefix for top button keys"],
+      ["Ctrl-Space s", "Collapse or expand the sidebar"],
+      ["Ctrl-Space .", "Open the More menu"],
+      ["Ctrl-Space 1-9", "Start or stop an app"],
+      ["Ctrl-Space i p u w c", "Open a PR or link"],
+      ["Ctrl-Space D", "Show or hide the diff"],
+      ["Ctrl-Space t", "Show or hide the shell"],
+      ["Ctrl-Space b", "Back (not available in the window)"],
+      ["Ctrl-Space C", "Clean up"],
+      ["Ctrl-Space e", "Open in editor"],
+      ["Ctrl-Space w", "Open the work item"],
+      ["Ctrl-Space M", "Model and effort"],
+      ["Ctrl-Space R", "Restart the agent"],
+      ["Ctrl-Space f", "Icebox or thaw"],
+      ["Ctrl-Space X", "Clean up"],
+      ["Ctrl-Space i", "PR details"],
+      ["Ctrl-Space y", "Copy PR link"],
+      ["Ctrl-Space m", "Merge PR"],
+      ["Ctrl-Space l", "Show the failed check's log"],
+      ["Ctrl-Space a", "Apps"]
+    ]
+  },
+  {
+    "title": "Panes and tabs",
+    "rows": [
+      ["Alt-Space", "Go to where you are needed"],
+      ["Alt-W", "Next waiting workspace"],
+      ["Alt-]", "Next tab"],
+      ["Alt-[", "Previous tab"],
+      ["Alt-.", "Next workspace"],
+      ["Alt-,", "Previous workspace"],
+      ["Alt-1", "Workspace by number, 1 to 9"],
+      ["Alt-X", "Close tab"],
+      ["Alt-T", "Top pane"],
+      ["Alt-N", "Turns drawer"],
+      ["Alt-Escape", "Back to the list"],
+      ["Alt-S", "Agent or shell"],
+      ["Alt-D", "Diff"],
+      ["Alt-Shift-D", "Full diff"],
+      ["Alt-A", "Agent side"],
+      ["Alt-Z", "Maximize or restore a side"],
+      ["Alt-E", "Editor"],
+      ["Ctrl-Alt-C", "Resume in the shell"],
+      ["Alt-I", "Chat composer"],
+      ["Alt-L", "Local review"],
+      ["Alt-P", "Proposals"],
+      ["Alt-R", "Requests"],
+      ["Alt-M", "Perf"]
+    ]
+  },
+  {
+    "title": "Workspace list",
+    "rows": [
+      ["j", "Move down"],
+      ["k", "Move up"],
+      ["g", "Jump to the first row"],
+      ["G", "Jump to the last row"],
+      ["enter", "Open the selection"],
+      ["i", "Open ticket link"],
+      ["n", "New workspace"],
+      ["e", "Open in editor"],
+      ["o", "Open in the browser"],
+      ["R", "Restart the agent"],
+      ["d", "Kill workspace"],
+      ["X", "Remove workspace…"],
+      ["z", "Icebox or thaw workspace"],
+      ["space", "Expand block"],
+      ["c", "Toggle group fold"],
+      ["s", "Sort the list"],
+      ["f", "Focus \"Needs you\""],
+      ["v", "Compact cards"],
+      ["b", "Group by decorator"],
+      ["q", "Quit"],
+      ["h", "Back through the tabs visited"],
+      ["l", "Forward through the tabs visited"],
+      ["1-3", "Start a suggested item, with no workspaces"]
+    ]
+  },
+  {
+    "title": "Work",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["s", "Sort by epic, priority or ticket"],
+      ["< [", "Sort by the column to the left"],
+      ["> ]", "Sort by the column to the right"],
+      ["S", "Reverse the sort"],
+      ["r", "Refresh boards"],
+      ["x", "Silence or un-silence"],
+      ["o", "Open in browser"],
+      ["n", "Start loop on the ticket"],
+      ["m", "Levels and matches"],
+      ["e", "Group by repo, nothing or epic"],
+      ["v", "Switch between list and graph"],
+      ["+ = -", "Zoom the graph"],
+      ["0", "Fit the graph"],
+      ["t", "Switch the graph between tasks and epics"],
+      ["g", "Show the next initiative"],
+      ["z", "Fold or reopen the group"],
+      ["Z", "Fold or unfold all groups"],
+      ["/", "Filter"],
+      ["1", "High and up"],
+      ["2", "Can start"],
+      ["3", "Blocked"],
+      ["4", "Needs you"],
+      ["5", "Mine"],
+      ["6", "Re-approve"],
+      ["7", "Unresolved"],
+      ["8", "No owner"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Reviews",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["s", "Sort"],
+      ["x", "Silence or un-silence"],
+      ["o", "Open on GitHub"],
+      ["D", "Full diff of the review"],
+      ["b", "Since your review or the whole diff"],
+      ["h", "Show or hide the PR's review threads"],
+      ["/", "Ask the agent about the change"],
+      ["f", "Move to or from the findings"],
+      ["F", "Finish the review: comment, approve, request changes or dismiss"],
+      ["space", "Turn a finding on or off"],
+      ["a", "Turn every finding on or off"],
+      ["c", "Comment on the diff's line, or from the finding"],
+      ["e", "Edit your comment"],
+      ["d", "Discard your comment"],
+      ["m", "Edit the overall comment"],
+      ["w", "Ask the agent to write the overall comment"],
+      ["esc", "Leave the findings"],
+      ["enter", "Open the review workspace"],
+      ["tab", "Yours or asked of you"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Finish review",
+    "rows": [
+      ["c", "Choose comment"],
+      ["a", "Choose approve"],
+      ["r", "Choose request changes"],
+      ["d", "Choose dismiss"],
+      ["f", "Send anyway when the PR has moved"],
+      ["enter", "Send the choice"],
+      ["esc", "Back"]
+    ]
+  },
+  {
+    "title": "Requests",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["a", "Approve once"],
+      ["w", "Approve for the workspace"],
+      ["d", "Deny"],
+      ["N", "Deny with a note; enter sends it"],
+      ["y", "Confirm"],
+      ["esc", "Cancel"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Running",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["enter", "Open its address"],
+      ["r", "Restart it"],
+      ["l", "Open its whole log"],
+      ["s", "Start or stop"],
+      ["g", "Go to the workspace or repo"],
+      ["x", "Stop leftover apps"],
+      ["1-6", "Toggle a filter chip"],
+      ["< >", "Sort by column"],
+      ["S", "Reverse the sort"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Repos",
+    "rows": [
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Perf",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First row"],
+      ["G", "Last row"],
+      ["< >", "Sort column"],
+      ["S", "Reverse the sort"],
+      ["enter", "Open the section's view"],
+      ["/", "Filter rows"],
+      ["x", "Problems only"],
+      ["t", "Slow threshold"],
+      ["v", "Next view"],
+      ["w", "Next window"],
+      ["space", "Open or close a process group"],
+      ["t", "Open or close all process groups"],
+      ["b", "By workspace or repo"],
+      ["K", "Move the check up"],
+      ["J", "Move the check down"],
+      ["T", "Move the check to the top"],
+      ["B", "Move the check to the bottom"],
+      ["d", "Kill the check"],
+      ["y", "Confirm the kill"],
+      ["n", "Keep the check"],
+      ["r", "Refresh"],
+      ["tab", "Next findings table or call filter"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Checks",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First row"],
+      ["G", "Last row"],
+      ["v", "Next view"],
+      ["> ]", "Sort by the next column"],
+      ["< [", "Sort by the previous column"],
+      ["S", "Flip the sort"],
+      ["r", "Refresh"],
+      ["w", "Next time window"],
+      ["b", "Split the graphs by kind or workspace"],
+      ["/", "Next filter"],
+      ["t", "Next filter threshold"],
+      ["K", "Move a waiting check up"],
+      ["J", "Move it down"],
+      ["T", "Move it to the top"],
+      ["B", "Move it to the bottom"],
+      ["d", "Kill the check, then y"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Finished",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Audit",
+    "rows": [
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Top pane",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First row"],
+      ["G", "Last row"],
+      ["enter", "Open the selection"],
+      ["/", "Filter"],
+      ["s", "Sort"],
+      ["r", "Refresh"],
+      ["esc h left", "Clear the filter"],
+      ["1-9", "Press a button"]
+    ]
+  },
+  {
+    "title": "Turns drawer",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["l right", "Unfold"],
+      ["h left", "Fold"],
+      ["space", "Show or hide its files"],
+      ["enter d", "Show its diff"],
+      ["e", "Open the file in the editor"],
+      ["a", "Show all turns or the latest three"],
+      ["t", "Category totals"],
+      ["m", "Diff: focused or everything"],
+      ["c", "Diff: more context"],
+      ["esc", "Close"]
+    ]
+  },
+  {
+    "title": "Diff",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["Ctrl-D pagedown", "Page down"],
+      ["Ctrl-U pageup", "Page up"],
+      ["g home", "First line"],
+      ["G end", "Last line"],
+      ["n", "Next hunk"],
+      ["N", "Previous hunk"],
+      ["]", "Next file"],
+      ["[", "Previous file"],
+      ["l", "File list; enter jumps, esc closes"],
+      ["D", "Full diff; D, q or esc closes it"],
+      ["h", "Show or hide the PR's review threads"],
+      ["r", "Reply to the thread under the cursor"],
+      ["S", "Resolve the thread under the cursor"],
+      ["z", "Fold"],
+      ["Z", "Fold all"],
+      ["e", "Expand all"],
+      ["m", "Unified or split"],
+      ["enter", "Open or close a hidden file"],
+      ["a", "Diff: focused or everything"],
+      ["c", "Relaxed context"],
+      ["v", "Select lines"],
+      ["y", "Copy"],
+      ["o", "Edit the file"],
+      ["f", "Follow the agent"],
+      [",", "Older edit"],
+      [".", "Newer edit"],
+      ["t", "Change what is compared"],
+      ["{", "Older turn"],
+      ["}", "Newer turn"],
+      ["s", "Stage"],
+      ["u", "Unstage"],
+      ["R", "Revert"],
+      ["i", "Comment on the line"],
+      ["I", "Comment on the removed line"],
+      ["x", "Remove the line's comment"],
+      ["X", "Remove outdated comments"],
+      ["Ctrl-Enter", "Send the comments to the agent"]
+    ]
+  },
+  {
+    "title": "Local review",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First row"],
+      ["G", "Last row"],
+      ["enter", "Review chunk by chunk"],
+      ["z", "Thaw"],
+      ["d", "Drop from the list"],
+      ["r", "Refresh"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Local review · chunks",
+    "rows": [
+      ["]", "Next chunk"],
+      ["[", "Previous chunk"],
+      ["}", "Next risky chunk"],
+      ["{", "Previous risky chunk"],
+      ["g home", "First chunk"],
+      ["G end", "Last chunk"],
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["space", "Page down"],
+      ["c", "Add a note"],
+      ["s", "Send the notes"],
+      ["y", "Approve"],
+      ["r", "Refresh"],
+      ["q esc", "Back to the list"]
+    ]
+  },
+  {
+    "title": "Proposals",
+    "rows": [
+      ["[", "Previous proposal"],
+      ["]", "Next proposal"],
+      ["j down", "Scroll the diff down"],
+      ["k up", "Scroll the diff up"],
+      ["J", "Next change"],
+      ["K", "Previous change"],
+      ["a", "Approve"],
+      ["Y", "Approve all of the workspace"],
+      ["d", "Deny"],
+      ["e", "Edit the reply (enter saves), or apply and open the editor"],
+      ["c", "Ask for a change; enter sends it"],
+      ["n", "Note on the selected line; enter keeps it"],
+      ["x", "Discard the line's note"],
+      ["y", "Confirm"],
+      ["esc", "Back"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Chat composer",
+    "rows": [
+      ["enter", "Send"],
+      ["Shift-Enter Alt-Enter", "New line"],
+      ["tab", "Complete"],
+      ["up down", "Move, then history"],
+      ["Ctrl-A home", "Start of the line"],
+      ["Ctrl-E end", "End of the line"],
+      ["Ctrl-W", "Delete the word"],
+      ["Ctrl-U", "Delete the line"],
+      ["esc", "Clear"]
+    ]
+  }
+]
