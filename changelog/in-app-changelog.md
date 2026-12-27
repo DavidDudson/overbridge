@@ -5,4 +5,5 @@ date = 2026-12-28
 
 [extra]
 group = "added"
+media = "demos/changelog-0c9af0d9.mp4"
 +++
