@@ -572,7 +572,9 @@ fn demo_site(description: &str, video_sha256: &str) -> Result<tempfile::TempDir,
         .status()
         .map_err(|error| error.to_string())?;
 
-    init.success().then_some(root).ok_or_else(|| "git init".to_owned())
+    init.success()
+        .then_some(root)
+        .ok_or_else(|| "git init".to_owned())
 }
 
 fn demo(root: &Path, command: &str, max_bytes: &str) -> Result<(i32, String), String> {
@@ -606,7 +608,9 @@ fn demo_fetch_takes_only_described_verified_small_media(
     assert_eq!(code, i32::from(!refusal.is_empty()), "{err}");
     assert!(err.contains(refusal), "{err}");
     assert_eq!(
-        root.path().join("site/static/demos/a-00000000.mp4").exists(),
+        root.path()
+            .join("site/static/demos/a-00000000.mp4")
+            .exists(),
         refusal.is_empty()
     );
     Ok(())
