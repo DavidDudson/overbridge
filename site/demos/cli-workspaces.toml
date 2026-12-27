@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge new creates a workspace holding two repositories, and overbridge status lists each workspace with its worktrees."
+width = 1280
+height = 720
+video = "cli-workspaces-49267b13.mp4"
+video_sha256 = "49267b1306aff96da04b8cfe67473cf87cc93c9b7ea4f164717ed4647ec04ca6"
+poster = "cli-workspaces-f93b3265.png"
+poster_sha256 = "f93b3265d7f08cd96f40a7dfcdb835f548816b273762adbddcc011c86eac388e"
