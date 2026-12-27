@@ -3,6 +3,7 @@
 mod anchor;
 mod comments;
 mod copy;
+mod edited;
 mod findings;
 mod focus;
 mod fold;

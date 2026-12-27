@@ -1,6 +1,6 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::{Range, RangeInclusive};
 
 use ob_action::HunkIndex;
@@ -11,6 +11,7 @@ use ob_proto::gui::{ItemNote, ItemStatus};
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comment, Comments, Side};
 use crate::copy::rows_text;
+use crate::edited::edited_line;
 use crate::findings::Findings;
 use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
@@ -105,6 +106,8 @@ pub struct DiffState {
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
+    /// Per file, the line its last change landed on.
+    edited: BTreeMap<(RepoKey, String), (LineKind, usize)>,
 }
 
 impl DiffState {
@@ -136,6 +139,7 @@ impl DiffState {
             threads_hidden: false,
             risks: Risks::default(),
             columns: None,
+            edited: BTreeMap::new(),
         }
     }
 
@@ -171,6 +175,7 @@ impl DiffState {
         next.set_risks(self.risks.clone(), 1);
         next.set_focus(focus, 1);
         next.folds = self.folds_in(&next);
+        next.edited = self.edits_in(&next);
         next.relayout(1);
         next.top = next.top.min(next.max_top(height.max(1)));
         if let Some(place) = place {
@@ -207,6 +212,63 @@ impl DiffState {
                     })
             })
             .collect()
+    }
+
+    /// A file that reads as before keeps its line.
+    fn edits_in(&self, next: &Self) -> BTreeMap<(RepoKey, String), (LineKind, usize)> {
+        let held: BTreeMap<(RepoKey, &str), &FileDiff> = self
+            .source
+            .iter()
+            .enumerate()
+            .map(|(at, file)| ((repo_key(&self.repos, at), file.path.as_str()), file))
+            .collect();
+        next.source
+            .iter()
+            .enumerate()
+            .filter_map(|(at, file)| {
+                let repo = repo_key(&next.repos, at);
+                let old = held.get(&(repo.clone(), file.path.as_str())).copied();
+                let key = (repo, file.path.clone());
+                let line = if old == Some(file) {
+                    self.edited.get(&key).copied()
+                } else {
+                    edited_line(old, file)
+                };
+                line.map(|line| (key, line))
+            })
+            .collect()
+    }
+
+    /// For a diff that replaced the last one without an edit, such as another scope's.
+    pub fn forget_edits(&mut self) {
+        self.edited.clear();
+    }
+
+    /// The line the file's last change landed on, a third of the way down; its header when none is known.
+    pub fn goto_edit(&mut self, file: usize, height: usize) -> bool {
+        if !self.open_file(file, height) {
+            return false;
+        }
+        let found = self.files.get(file).and_then(|shown| {
+            let key = (repo_key(&self.repos, file), shown.path.clone());
+            let &(kind, no) = self.edited.get(&key)?;
+            let hunk = shown.hunks.iter().position(|hunk| {
+                hunk.lines
+                    .iter()
+                    .any(|line| line.kind == kind && line.no == no)
+            })?;
+            Some((HunkId { file, hunk }, kind, no))
+        });
+        if let Some((id, kind, no)) = found {
+            if self.folds.remove(&id) {
+                self.relayout(height);
+            }
+            self.goto_line_of(id, no, kind, height);
+            let above = self.cursor.saturating_sub(height / 3);
+            self.top = above.min(self.max_top(height.max(1)));
+            self.reveal(height);
+        }
+        true
     }
 
     fn place(&self) -> Option<Place> {
