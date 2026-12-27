@@ -834,6 +834,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                     run_start,
                     end: ch.at,
                     waits: ch.waits_ms.as_ref(),
+                    head: None,
                 },
             });
         }
@@ -845,6 +846,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
             run_start: rc.span.run_start,
             end: rc.span.end,
             waits: rc.span.waits,
+            head: None,
         })
         .collect();
 

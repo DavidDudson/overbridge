@@ -763,8 +763,7 @@ impl PerfHost {
 
         self.local
             .refresh(now, force, || {
-                ob_history_native::fold_perf(meta, ob_task::counts_of, &worklist_cmd::top)
-                    .map_err(|why| why.0)
+                ob_history_native::fold_perf(meta, &worklist_cmd::top).map_err(|why| why.0)
             })
             .map_err(|why| format!("perf views not rebuilt: {why}"))
     }
@@ -805,8 +804,7 @@ impl ob_perf_cmd::Host for PerfHost {
         let meta = &self.meta;
 
         self.local.views(served, now, || {
-            ob_history_native::fold_perf(meta, ob_task::counts_of, &worklist_cmd::top)
-                .map_err(|why| why.0)
+            ob_history_native::fold_perf(meta, &worklist_cmd::top).map_err(|why| why.0)
         })
     }
 

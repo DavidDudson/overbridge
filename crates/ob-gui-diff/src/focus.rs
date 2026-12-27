@@ -334,6 +334,16 @@ mod tests {
     }
 
     #[test]
+    fn going_to_an_edit_inside_a_skipped_run_opens_the_file() {
+        let mut state = state();
+        state.restart_edits();
+
+        state.goto_edit(0, 80);
+
+        assert_eq!(state.cursor_target(), Some((0, Some(1))));
+    }
+
+    #[test]
     fn the_file_list_leaves_out_hidden_files_until_everything_is_shown() {
         let repos = vec![RepoSection {
             name: "app".to_owned(),

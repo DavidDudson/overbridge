@@ -1,5 +1,7 @@
 //! Survives a layout rebuild: a fold or mode change moves rows, not lines.
 
+use std::collections::HashMap;
+
 use ob_diffview::{HunkId, Row};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +142,68 @@ impl Anchor {
             Self::Loose(_) => None,
         }
     }
+}
+
+/// Gives `index` to every line `row` holds that no earlier row did.
+fn claim(found: &mut [Option<usize>], wanted: &[(usize, Anchor)], row: &Row, index: usize) {
+    for &(at, anchor) in wanted {
+        if let Some(slot) = found.get_mut(at)
+            && slot.is_none()
+            && holds(row, anchor)
+        {
+            *slot = Some(index);
+        }
+    }
+}
+
+/// [`find`] for many lines at once, in one pass over the rows.
+#[must_use]
+pub(crate) fn find_lines(rows: &[Row], wanted: &[(HunkId, usize)]) -> Vec<Option<usize>> {
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let mut asked: HashMap<(usize, usize), Vec<(usize, Anchor)>> = HashMap::new();
+    for (at, &(id, line)) in wanted.iter().enumerate() {
+        let hunk = asked.entry((id.file, id.hunk)).or_default();
+        hunk.push((at, Anchor::Line(id, line)));
+    }
+    let mut lines = vec![None; wanted.len()];
+    let (mut hunks, mut files) = (HashMap::new(), HashMap::new());
+    for (index, row) in rows.iter().enumerate() {
+        match row {
+            Row::File { file } => {
+                files.entry(*file).or_insert(index);
+            }
+            Row::Hunk { id, .. } => {
+                hunks.entry((id.file, id.hunk)).or_insert(index);
+            }
+            Row::Context { id, .. }
+            | Row::Removed { id, .. }
+            | Row::Added { id, .. }
+            | Row::Gap { id, .. }
+            | Row::Pair { id, .. } => {
+                if let Some(here) = asked.get(&(id.file, id.hunk)) {
+                    claim(&mut lines, here, row, index);
+                }
+            }
+            Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Item { .. } => {}
+        }
+    }
+    lines
+        .into_iter()
+        .zip(wanted)
+        .map(|(found, (id, _))| {
+            found
+                .or_else(|| hunks.get(&(id.file, id.hunk)).copied())
+                .or_else(|| files.get(&id.file).copied())
+        })
+        .collect()
 }
 
 /// Falls back to the hunk header, or file header, when a fold hid the line.

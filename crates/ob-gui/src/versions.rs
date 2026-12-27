@@ -11,7 +11,7 @@ pub(crate) fn version(found: Option<&Components>) -> Option<String> {
     found.and_then(|found| found.server.version.clone())
 }
 
-/// One line per process; a build unlike the server's says so in words.
+/// One line per process but the PTY holders; a build unlike the server's says so in words.
 pub(crate) fn tip(found: &Components, gui: &BuildId, now_ms: u64, zone: &TimeZone) -> String {
     let server = &found.server;
     let gui = Component {
@@ -33,17 +33,11 @@ pub(crate) fn tip(found: &Components, gui: &BuildId, now_ms: u64, zone: &TimeZon
         .mcp
         .iter()
         .map(|row| format!("  {}", line(row, server, zone)));
-    let holders = found
-        .holders
-        .iter()
-        .map(|row| format!("  {}", line(row, server, zone)));
 
     [own, line(&gui, server, zone)]
         .into_iter()
         .chain((!found.mcp.is_empty()).then(|| "MCP".to_owned()))
         .chain(mcp)
-        .chain((!found.holders.is_empty()).then(|| "Holders".to_owned()))
-        .chain(holders)
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -100,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn each_process_is_listed_and_other_builds_are_marked() {
+    fn processes_but_holders_are_listed_and_other_builds_are_marked() {
         let found = Components {
             server: Component {
                 started_at_ms: Some(0),
@@ -123,8 +117,7 @@ mod tests {
             tip(&found, &gui, 120_000, &TimeZone::UTC),
             "obd  v2  built 1 Jan 00:01  up 2m\n\
              GUI  v2  built 1 Jan 00:01\n\
-             MCP\n  ws1  v1  differs\n  ws2  unknown\n\
-             Holders\n  agent-ws1  v2  built 1 Jan 00:01\n  agent-ws2  v2  built 1 Jan 00:00  differs"
+             MCP\n  ws1  v1  differs\n  ws2  unknown"
         );
     }
 }

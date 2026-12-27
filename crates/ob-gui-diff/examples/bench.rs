@@ -103,7 +103,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "gutter marks of a viewport",
         timed(|| state.gutter_marks(VIEWPORT)),
     ));
-    rows.push(("comment rows (50 comments)", timed(|| state.comment_rows())));
+    rows.push((
+        "comment rows (50 comments)",
+        timed(|| state.comment_rows().len()),
+    ));
     let mut selecting = state.clone();
     selecting.toggle_selection();
     selecting.move_cursor(Move::Down(VIEWPORT), VIEWPORT);

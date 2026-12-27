@@ -76,11 +76,13 @@ values! {
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,
+    /// The least a full workspace card stands; its title wraps past it.
     CARD = 64,
     CARD_COMPACT = 36,
-    CARD_TALL = 88,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 12,
+    /// The least width of a workspace card's plate and ticket column; a long id widens it.
+    CARD_LEAD = 52,
     PRIORITY_ICON = 14,
     HOVER_CARD = 378,
     INDICATOR_POPOVER = 432,
@@ -200,11 +202,13 @@ values! {
 }
 
 values! {
-    /// Milliseconds. A state change draws at once; only the running glyph moves.
+    /// Milliseconds. A state change draws at once; only the running glyph and the bell's flash move.
     motion:
     GLYPH_TURN_MS = 1600,
     /// How long a terminal's "Copied" hint stays.
     COPIED_MS = 1500,
+    /// Half a period of the bell's flash.
+    BELL_BLINK_MS = 200,
 }
 
 pub mod graph {
@@ -242,6 +246,7 @@ pub mod running {
     pub const PORT: f32 = 64.0;
     pub const OWNER: f32 = 140.0;
     pub const STARTED: f32 = 72.0;
+    pub const STARTED_AT: f32 = 96.0;
     pub const CPU: f32 = 68.0;
     pub const MEMORY: f32 = 92.0;
     pub const UP: f32 = 56.0;
@@ -251,7 +256,7 @@ pub mod running {
     pub const PANEL: f32 = 380.0;
     pub const PANEL_BELOW: f32 = 280.0;
     pub const FACT: f32 = 72.0;
-    pub const TABLE_MIN: f32 = 640.0;
+    pub const TABLE_MIN: f32 = 784.0;
 }
 
 #[cfg(test)]

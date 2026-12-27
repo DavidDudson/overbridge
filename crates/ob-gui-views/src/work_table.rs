@@ -5,9 +5,9 @@ use ob_worklist::{
     step_column,
 };
 
-use crate::epics::EpicHead;
 use crate::lines::{Mark, Span, ViewLine};
 use crate::work_decor;
+use crate::work_groups::GroupHead;
 use crate::work_people;
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
@@ -39,7 +39,7 @@ pub struct WorkTable {
     pub above: Vec<ViewLine>,
     pub heads: Vec<TableHead>,
     pub rows: Vec<WorkLine>,
-    pub groups: Vec<EpicHead>,
+    pub groups: Vec<GroupHead>,
     pub below: Vec<ViewLine>,
 }
 
@@ -56,6 +56,23 @@ struct Seen<'a> {
 
 fn number(value: usize) -> Cell {
     Cell::Number(i64::try_from(value).unwrap_or(i64::MAX))
+}
+
+/// In progress before the rest, each by the server's rank, which alone puts ready tickets first.
+fn started_then_rank(row: &Row<'_>) -> Option<Cell> {
+    const AFTER_STARTED: i64 = 1 << 32;
+
+    let rank = row
+        .work
+        .ranking
+        .as_ref()
+        .and_then(|ranking| i64::try_from(ranking.rank).ok());
+
+    match row.ready {
+        Ready::Wip => Some(rank.unwrap_or(0)),
+        Ready::Yes | Ready::No => rank.map(|rank| AFTER_STARTED.saturating_add(rank)),
+    }
+    .map(Cell::Number)
 }
 
 fn text(value: &str) -> Option<Cell> {
@@ -112,12 +129,7 @@ fn ticket_columns<'model>() -> [TicketColumn<'model>; 6] {
                 label: "Status",
                 kind: Kind::Number,
                 starts_asc: true,
-                value: |row| {
-                    row.work
-                        .ranking
-                        .as_ref()
-                        .map(|ranking| number(ranking.rank))
-                },
+                value: started_then_rank,
             },
             cell: |row, _| status_span(row),
         },

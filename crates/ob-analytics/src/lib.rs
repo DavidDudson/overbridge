@@ -31,6 +31,7 @@ mod upkeep;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+pub use ingest::Resume;
 pub use summary::{Summary, Total};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +154,26 @@ impl Store {
         since_ts: i64,
     ) -> Result<Vec<u8>, AnalyticsError> {
         read::lines(&self.db, dir, ws, since_ts)
+    }
+
+    /// [`Store::lines_since`], with where the ingested log was read up to; none while the database
+    /// holds no line of it.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn lines_to_resume(
+        &self,
+        source: &Source,
+        since_ts: i64,
+    ) -> Result<Option<(Vec<u8>, Resume)>, AnalyticsError> {
+        let Source::Lines { dir, ws } = source else {
+            return Ok(None);
+        };
+        let Some(resume) = ingest::read_cursor(&self.db, source)? else {
+            return Ok(None);
+        };
+
+        Ok(Some((read::lines(&self.db, dir, ws, since_ts)?, resume)))
     }
 
     /// The lines that start a skill or a session, in the order they were stored.

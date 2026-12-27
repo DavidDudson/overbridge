@@ -68,18 +68,17 @@
           "label": "1",
           "url": "https://github.com/acme/app/issues/1",
           "item": { "id": "1", "title": "add x", "status": "open" }
+        },
+        {
+          "label": "app#7",
+          "url": "https://github.com/acme/app/pull/7",
+          "pr": { "repo": "app", "number": 7, "stack": [6, 7] }
         }
       ]
     }
   },
   "inbox": {
     "ws1": 2
-  },
-  "tools": {
-    "ws1": [
-      { "tool": "Bash", "label": "cargo clippy" },
-      { "tool": "Edit" }
-    ]
   },
   "checks": [
     { "repo": "app", "number": 7, "ci": "failure", "failing": ["lint"] }

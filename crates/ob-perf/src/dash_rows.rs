@@ -45,18 +45,6 @@ pub struct ReclaimRow {
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
-pub struct TaskRow {
-    pub ws: String,
-    pub left: f64,
-    pub blocked: f64,
-    pub acs_met: f64,
-    pub acs_skipped: f64,
-    pub acs_open: f64,
-    pub removed: bool,
-}
-
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
 pub struct PrRow {
     pub ws: String,
     pub repo: String,
@@ -210,46 +198,6 @@ pub(crate) const STAGE_COLUMNS: [Column<StageTally>; 10] = [
         Some(Cell::Float(row.external_wait_ms))
     }),
 ];
-
-pub(crate) const TASK_COLUMNS: [Column<TaskRow>; 5] = [
-    column("workspace", "workspace", Kind::Text, |row| {
-        Some(Cell::Text(row.ws.clone()))
-    }),
-    column("left", "left", Kind::Number, |row| {
-        Some(Cell::Float(row.left))
-    }),
-    column("blocked", "blocked", Kind::Number, |row| {
-        Some(Cell::Float(row.blocked))
-    }),
-    column("met", "AC met", Kind::Number, |row| {
-        Some(Cell::Float(row.acs_met))
-    }),
-    column("skipped", "skipped", Kind::Number, |row| {
-        Some(Cell::Float(row.acs_skipped))
-    }),
-];
-
-pub(crate) fn task_lines(rows: &[TaskRow]) -> Vec<String> {
-    rows.iter()
-        .map(|row| {
-            let skipped = if row.acs_skipped > 0.0 {
-                format!(" · {} skipped", js_str(row.acs_skipped))
-            } else {
-                String::new()
-            };
-            let removed = if row.removed { "  (removed)" } else { "" };
-
-            format!(
-                "{}  left {}  blocked {}  AC {}/{}{skipped}{removed}",
-                pad_end(&head(&pad_end(&row.ws, 28), 28), 28),
-                pad_start(&js_str(row.left), 3),
-                pad_start(&js_str(row.blocked), 3),
-                js_str(row.acs_met),
-                js_str(row.acs_met + row.acs_open),
-            )
-        })
-        .collect()
-}
 
 pub(crate) const RECLAIM_COLUMNS: [Column<ReclaimRow>; 6] = [
     column("workspace", "workspace", Kind::Text, |row| {

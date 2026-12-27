@@ -62,7 +62,6 @@ pub(crate) struct HoverLook {
     context: Option<u64>,
     turn: Option<String>,
     indicators: [Indicator; 3],
-    tools: Vec<String>,
     hold: Option<HoldFace>,
 }
 
@@ -223,7 +222,6 @@ impl HoverLook {
                 .turn
                 .map(|turn| turn_line(turn, card.activity == Activity::Busy)),
             indicators: indicators(face),
-            tools: face.tools.iter().map(|line| one_line(line)).collect(),
             hold: face.hold.clone(),
         }
     }
@@ -413,13 +411,6 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
                 .gap(px(f32::from(space::S12)))
                 .children(look.indicators.map(|one| indicators_view::mark(one, theme))),
         );
-    let tools = (!look.tools.is_empty()).then(|| {
-        part(theme).typeset(text::READOUT).children(
-            look.tools
-                .into_iter()
-                .map(|line| div().truncate().child(line)),
-        )
-    });
 
     surface(div(), theme, radius::PANE)
         .flex()
@@ -447,7 +438,6 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
         .children(steps)
         .child(facts)
         .children(job_part(&look.graphs, theme))
-        .children(tools)
         .into_any_element()
 }
 
@@ -486,6 +476,7 @@ mod tests {
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
             jobs: None,
+            stack: Vec::new(),
             job_list: Vec::new(),
         }
     }
@@ -494,6 +485,7 @@ mod tests {
     fn each_listed_pr_has_a_graph_named_by_repo_only_among_several() {
         let listed = |repo: &str| Claim {
             repo: repo.to_owned(),
+            stack: Vec::new(),
             job_list: vec![HeaderJob {
                 name: "test".to_owned(),
                 workflow: String::new(),

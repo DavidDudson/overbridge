@@ -203,6 +203,16 @@
             "null"
           ]
         },
+        "headMs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The `queue` part of `waits_ms` split by what held the head ticket.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "heavy": {
           "type": [
             "boolean",

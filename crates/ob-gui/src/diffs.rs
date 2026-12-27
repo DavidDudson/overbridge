@@ -343,6 +343,7 @@ impl Diffs {
         if opening {
             pane.set_trail(shown.trail);
         } else {
+            pane.forget_edits();
             pane.keep_trail(shown.trail);
         }
         pane.set_repos(shown.repos);
@@ -385,10 +386,14 @@ impl Diffs {
         }
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
+            let turned = pane.turn().map(|turn| turn.at) != shown.turn.as_ref().map(|turn| turn.at);
             let described = pane.describe(shown.turn, shown.note);
             pane.expect_repos(&shown.repos);
             let moved = pane.refresh(shown.files, shown.focus);
             let regrouped = pane.set_repos(shown.repos);
+            if turned {
+                pane.restart_edits();
+            }
             let flagged = pane.set_risks(shown.risks);
             let followed = pane.set_trail(shown.trail);
             pane.set_findings(shown.findings)
@@ -476,6 +481,7 @@ impl Diffs {
             pane.expect_repos(&shown.repos);
             pane.refresh_in_place(shown.files, shown.focus);
             pane.set_repos(shown.repos);
+            pane.forget_edits();
             pane.set_findings(shown.findings);
             pane.set_risks(shown.risks);
             pane.keep_trail(shown.trail);
