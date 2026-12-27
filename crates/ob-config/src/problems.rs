@@ -10,7 +10,7 @@ pub(crate) struct Problems {
     pub(crate) partial: bool,
     /// Set when native code could not judge an input (see `ConfigError::Defer`).
     pub(crate) defer: Option<String>,
-    /// `ob_channel::next_major`: keys nothing reads are refused.
+    /// `ob_channel::next_major`: settings nothing acts on are refused.
     pub(crate) next_major: bool,
 }
 

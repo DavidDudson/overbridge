@@ -235,3 +235,32 @@ fn a_rewritten_file_keeps_its_mode() {
         0o666
     );
 }
+
+#[test]
+fn the_unread_keys_are_listed_only_where_set() {
+    let root = tempfile::tempdir().unwrap();
+    let row = &ob_migrate::MIGRATIONS[0];
+    let paths = Paths {
+        root: root.path().to_path_buf(),
+        home: root.path().to_path_buf(),
+    };
+    let step = |key: &str| Change::Manual {
+        step: format!("remove `{key}` from config.yml and any overbridge.yml that sets it"),
+    };
+
+    assert!(row.gated);
+    assert_eq!((row.plan)(&paths).unwrap(), []);
+    fs::write(
+        root.path().join("config.yml"),
+        "logs: {}\ntimeouts: {gh-seconds: 5, git-seconds: 5}\nrepos: {web: {browser: {mode: auto}}}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        (row.plan)(&paths).unwrap(),
+        [
+            step("logs"),
+            step("timeouts.gh-seconds"),
+            step("browser.mode: auto")
+        ]
+    );
+}

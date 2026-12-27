@@ -13,9 +13,14 @@ pub(super) fn browser(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         return;
     };
     let Value::Object(block) = val else {
+        let keys = if pred.next_major {
+            BROWSER_KEYS_NEXT
+        } else {
+            BROWSER_KEYS
+        };
         pred.add(
             "browser",
-            "expected a mapping with mode, idle-close-minutes, profile",
+            &format!("expected a mapping with {}", keys.join(", ")),
         );
 
         return;
