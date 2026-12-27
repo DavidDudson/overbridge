@@ -8,7 +8,7 @@ use gpui::{
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{EpicHead, Mark, Span, TableHead, WorkLine, WorkTable};
+use ob_gui_views::{GroupHead, Mark, Span, TableHead, WorkLine, WorkTable};
 
 use crate::controls::clickable::Clickable as _;
 use crate::lines_view;
@@ -39,7 +39,7 @@ fn title(head: &TableHead) -> String {
     }
 }
 
-fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
+fn group_heading(head: &GroupHead, theme: &Theme, fold: OnFold) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let key = head.key.clone();
     let chevron = if head.open {
@@ -49,7 +49,7 @@ fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
     };
 
     div()
-        .id(SharedString::from(format!("work-epic-{key}")))
+        .id(SharedString::from(format!("work-group-{key}")))
         .flex()
         .flex_none()
         .items_center()
@@ -83,9 +83,9 @@ fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
         .into_any_element()
 }
 
-fn insert_headings(body: &mut Vec<AnyElement>, groups: &[EpicHead], theme: &Theme, fold: &OnFold) {
+fn insert_headings(body: &mut Vec<AnyElement>, groups: &[GroupHead], theme: &Theme, fold: &OnFold) {
     for head in groups.iter().rev() {
-        body.insert(head.before, epic_heading(head, theme, Rc::clone(fold)));
+        body.insert(head.before, group_heading(head, theme, Rc::clone(fold)));
     }
 }
 

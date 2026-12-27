@@ -5,11 +5,11 @@ use ob_gui_api::metrics::graph::{EPIC_NODE_H, EPIC_NODE_W, FRAME_HEAD, GAP_Y, MA
 use ob_proto::gui::{ReviewerState, WorkLevel, WorkPr, WorkPrState, WorkRow, WorkStatus, Worklist};
 use ob_worklist::{age, key_of};
 
-use crate::epics::epic_key;
 use crate::lines::Span;
 use crate::work_graph::{
     EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph, mark_chain, places,
 };
+use crate::work_groups::epic_key;
 use crate::work_people::{is_viewer, name_of, pr_state, review_word};
 use crate::worklist::{Ready, Row, epic_text, ready_of};
 

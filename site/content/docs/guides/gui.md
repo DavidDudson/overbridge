@@ -17,7 +17,7 @@ The default Nix package, Homebrew and the release archives do not include `ob-gu
 
 ## Screens
 
-The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list or graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step) and Perf (timings, resources and failures). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
+The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step) and Perf (timings, resources and failures). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
 

@@ -772,7 +772,7 @@ defaults:
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
-| `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all` |
+| `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
 | `board.columns` | none | map Projects v2 `Status` names to `todo`, `in-progress`, `blocked`, `done`. Needs `read:project` |
 | `loop.approve` | `ask` | `auto` treats plan and scope as approved (`SPLIT` and `CLARIFY` still stop) |
 | `loop.pr` | `true` | `false` stops after self-review, work committed (`--no-pr`, `--pr`) |

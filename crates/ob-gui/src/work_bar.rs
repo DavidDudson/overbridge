@@ -6,7 +6,7 @@ use gpui::{
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::{size, space};
-use ob_gui_views::{Chip, ChipState, WorklistScope};
+use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
@@ -39,18 +39,43 @@ pub(crate) fn scope_switch(
     )
 }
 
+const GROUPINGS: [(Grouping, &str); 3] = [
+    (Grouping::Repo, "By repo"),
+    (Grouping::Flat, "Next up"),
+    (Grouping::Epic, "By epic"),
+];
+
 pub(crate) fn group_switch(
-    by_epic: bool,
+    grouping: Grouping,
     theme: &Theme,
-    group: impl Fn(bool, &mut Window, &mut App) + 'static,
+    group: impl Fn(Grouping, &mut Window, &mut App) + 'static,
 ) -> SegmentedControl {
-    SegmentedControl::new(
-        "work-group",
-        ["Next up", "By epic"],
-        usize::from(by_epic),
-        theme,
+    let on = GROUPINGS
+        .iter()
+        .position(|(option, _)| *option == grouping)
+        .unwrap_or(GROUPINGS.len());
+
+    SegmentedControl::new("work-group", GROUPINGS.map(|(_, label)| label), on, theme).on_select(
+        move |index, window, cx| {
+            if let Some((chosen, _)) = GROUPINGS.get(index) {
+                group(*chosen, window, cx);
+            }
+        },
     )
-    .on_select(move |index, window, cx| group(index == 1, window, cx))
+}
+
+pub(crate) fn blocked_toggle(
+    show: bool,
+    theme: &Theme,
+    pick: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new("work-show-blocked", "Show blocked", theme)
+        .variant(if show {
+            Variant::Primary
+        } else {
+            Variant::Secondary
+        })
+        .on_click(move |_, window, cx| pick(!show, window, cx))
 }
 
 pub(crate) fn view_switch(
