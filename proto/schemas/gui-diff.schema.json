@@ -99,6 +99,51 @@
       ],
       "type": "object"
     },
+    "EditedFile": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path"
+      ],
+      "type": "object"
+    },
+    "Edits": {
+      "properties": {
+        "latest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditedFile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recent": {
+          "items": {
+            "$ref": "#/$defs/EditedFile"
+          },
+          "type": "array"
+        },
+        "seq": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "recent"
+      ],
+      "type": "object"
+    },
     "FileIndex": {
       "description": "One file with staged changes.",
       "properties": {
@@ -193,6 +238,56 @@
         "path",
         "hidden",
         "hunks"
+      ],
+      "type": "object"
+    },
+    "FindingSeverity": {
+      "examples": [
+        "change-requested",
+        "nit",
+        "future",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "HeldMark": {
+      "description": "One held review finding on a line of the diff.",
+      "properties": {
+        "file": {
+          "description": "Relative to the repo.",
+          "type": "string"
+        },
+        "keep": {
+          "description": "Whether the review sends it.",
+          "type": "boolean"
+        },
+        "line": {
+          "description": "In the new file.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "description": "Empty when the workspace holds no repo that matches the reviewed PR.",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        "stale": {
+          "description": "The checkout left the commit the finding was prepared for, so `line` may point elsewhere.",
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "severity",
+        "keep",
+        "summary"
       ],
       "type": "object"
     },
@@ -415,6 +510,46 @@
       ],
       "type": "object"
     },
+    "Risk": {
+      "description": "A line range the agent flagged for the reviewer.",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "lines": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "file",
+        "why"
+      ],
+      "type": "object"
+    },
     "SourceNote": {
       "description": "The new side of one file.",
       "properties": {
@@ -457,22 +592,104 @@
         "len"
       ],
       "type": "object"
+    },
+    "TurnSpan": {
+      "description": "Turns are named by when they began (ms).",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "clock": {
+          "description": "Local time of day, `HH:MM`.",
+          "type": "string"
+        },
+        "latest": {
+          "description": "The newest turn; a read that names no turn shows it.",
+          "type": "boolean"
+        },
+        "newer": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "older": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "latest",
+        "clock"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /view/diff/<ws>`.",
   "properties": {
+    "edits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Edits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The agent's recent edits."
+    },
+    "held": {
+      "description": "The held review findings to draw on the diff.",
+      "items": {
+        "$ref": "#/$defs/HeldMark"
+      },
+      "type": "array"
+    },
+    "note": {
+      "description": "Why there is nothing to show, when an empty diff would not say.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "repos": {
       "description": "Each repo of the workspace, in name order.",
       "items": {
         "$ref": "#/$defs/RepoDiff"
       },
       "type": "array"
+    },
+    "risks": {
+      "items": {
+        "$ref": "#/$defs/Risk"
+      },
+      "type": "array"
+    },
+    "turn": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TurnSpan"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The turn shown, in the turn scope."
     }
   },
   "required": [
     "repos"
   ],
-  "title": "Diff",
+  "title": "DiffView",
   "type": "object"
 }

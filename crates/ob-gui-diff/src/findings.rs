@@ -1,4 +1,4 @@
-use ob_action::{HeldMark, Tier};
+use ob_action::{FindingSeverity, HeldMark};
 use ob_diff::FileDiff;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,11 +92,11 @@ impl Findings {
     }
 }
 
-const fn rank(tier: Tier) -> u8 {
+const fn rank(tier: FindingSeverity) -> u8 {
     match tier {
-        Tier::ChangeRequested => 0,
-        Tier::Nit => 1,
-        Tier::Future => 2,
+        FindingSeverity::ChangeRequested => 0,
+        FindingSeverity::Nit => 1,
+        FindingSeverity::Future | FindingSeverity::Unknown => 2,
     }
 }
 
@@ -107,7 +107,13 @@ mod tests {
 
     use super::*;
 
-    fn mark(file: &str, line: usize, severity: Tier, keep: bool, summary: &str) -> HeldMark {
+    fn mark(
+        file: &str,
+        line: usize,
+        severity: FindingSeverity,
+        keep: bool,
+        summary: &str,
+    ) -> HeldMark {
         HeldMark {
             repo: String::new(),
             stale: false,
@@ -121,10 +127,16 @@ mod tests {
 
     fn findings() -> Findings {
         Findings::new(vec![
-            mark("a.rs", 9, Tier::Nit, true, "later\u{1b}[2J\nline"),
-            mark("a.rs", 4, Tier::ChangeRequested, false, "off"),
-            mark("a.rs", 4, Tier::Future, true, "sent"),
-            mark("gone.rs", 1, Tier::Nit, true, "elsewhere"),
+            mark(
+                "a.rs",
+                9,
+                FindingSeverity::Nit,
+                true,
+                "later\u{1b}[2J\nline",
+            ),
+            mark("a.rs", 4, FindingSeverity::ChangeRequested, false, "off"),
+            mark("a.rs", 4, FindingSeverity::Future, true, "sent"),
+            mark("gone.rs", 1, FindingSeverity::Nit, true, "elsewhere"),
         ])
     }
 
@@ -167,7 +179,7 @@ mod tests {
             repo: repo.to_owned(),
             file: "a.rs".to_owned(),
             line: 1,
-            severity: Tier::Nit,
+            severity: FindingSeverity::Nit,
             keep: true,
             stale,
             summary: String::new(),

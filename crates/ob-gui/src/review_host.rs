@@ -13,7 +13,7 @@ use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
     ship_request_call, thaw_call, thaw_prompt_call,
 };
-use ob_proto::gui::{Diff, Review};
+use ob_proto::gui::{DiffView, Review};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -69,7 +69,7 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     let body = daemon
         .get(&format!("/view/diff/{ws}?scope=committed"))
         .map_err(|error| error.to_string())?;
-    let view: Diff = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+    let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut chunks = Vec::new();
     for repo in view.repos {
         if let Some(error) = repo.error {

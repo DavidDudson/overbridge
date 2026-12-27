@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use ob_proto::gui::{DiffNotes, FileIndex, Risk};
+use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
@@ -88,180 +88,8 @@ impl Scope {
     }
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct RepoDiff {
-    /// Relative to the workspace.
-    pub repo: String,
-    pub diff: String,
-    /// Absent when the diff starts at `HEAD` and when no base was found.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base: Option<String>,
-    /// Absent when the noise analysis failed; everything is then shown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<DiffNotes>,
-    /// The files with staged changes; absent outside the uncommitted scope and when git could not say.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<Vec<FileIndex>>,
-    /// `diff` is then empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-/// `GET /view/diff/<ws>`.
-#[derive(
-    Debug,
-    Clone,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct DiffView {
-    /// In name order.
-    pub repos: Vec<RepoDiff>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<TurnSpan>,
-    /// Why there is nothing to show, when an empty diff would not say.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held: Vec<HeldMark>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub risks: Vec<Risk>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub edits: Option<Edits>,
-}
-
-#[derive(
-    Debug,
-    Clone,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct Edits {
-    pub seq: u64,
-    pub latest: Option<EditedFile>,
-    pub recent: Vec<EditedFile>,
-}
-
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct EditedFile {
-    pub repo: String,
-    pub path: String,
-}
-
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug, Clone, Copy))]
-#[serde(rename_all = "kebab-case")]
-pub enum Tier {
-    ChangeRequested,
-    Nit,
-    Future,
-}
-
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct HeldMark {
-    /// Empty when the workspace holds no repo that matches the reviewed PR.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub repo: String,
-    /// Relative to the repo.
-    pub file: String,
-    /// In the new file.
-    pub line: usize,
-    pub severity: Tier,
-    /// Whether the review sends it.
-    pub keep: bool,
-    /// The checkout left the commit the finding was prepared for, so `line` may point elsewhere.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub stale: bool,
-    pub summary: String,
-}
-
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
 type RiskReader = Box<dyn Fn(&str) -> Vec<Risk> + Send + Sync>;
-
-/// Turns are named by when they began (ms).
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-)]
-#[rkyv(derive(Debug))]
-pub struct TurnSpan {
-    pub at: u64,
-    /// The newest turn; a read that names no turn shows it.
-    pub latest: bool,
-    /// Local time of day, `HH:MM`.
-    pub clock: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub older: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub newer: Option<u64>,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoTrees {
@@ -847,6 +675,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    use ob_proto::gui::FindingSeverity;
+
     use super::*;
     use crate::HunkIndex;
     use crate::runner::SystemGit;
@@ -872,7 +702,7 @@ mod tests {
                 repo: "r".to_owned(),
                 file: "a.rs".to_owned(),
                 line: 3,
-                severity: Tier::Nit,
+                severity: FindingSeverity::Nit,
                 keep: true,
                 stale: false,
                 summary: "s".to_owned(),
@@ -1494,7 +1324,7 @@ mod tests {
             repo: String::new(),
             file: "a.txt".to_owned(),
             line: 1,
-            severity: Tier::Nit,
+            severity: FindingSeverity::Nit,
             keep,
             stale: false,
             summary: "why".to_owned(),

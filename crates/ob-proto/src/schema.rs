@@ -69,7 +69,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-review", schema_of::<gui::Review>()),
         ("gui-held", schema_of::<gui::HeldReview>()),
         ("gui-pr-threads", schema_of::<gui::PrThreads>()),
-        ("gui-diff", schema_of::<gui::Diff>()),
+        ("gui-diff", schema_of::<gui::DiffView>()),
         ("gui-diff-panel", schema_of::<gui::DiffPanel>()),
         ("gui-spawn", schema_of::<gui::SpawnSpec>()),
         ("gui-tasks", schema_of::<gui::TaskStatus>()),
