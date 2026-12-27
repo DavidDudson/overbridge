@@ -73,6 +73,84 @@
       ],
       "type": "object"
     },
+    "LevelMapping": {
+      "additionalProperties": false,
+      "description": "Which issue types and priority labels the user maps to the graph's levels, beside the built-in rules.",
+      "properties": {
+        "github": {
+          "$ref": "#/$defs/LevelNames"
+        },
+        "jira": {
+          "$ref": "#/$defs/LevelNames"
+        },
+        "priority": {
+          "$ref": "#/$defs/PriorityLabels"
+        }
+      },
+      "type": "object"
+    },
+    "LevelNames": {
+      "additionalProperties": false,
+      "description": "One tracker's issue type names per level.",
+      "properties": {
+        "epic": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "initiative": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "subtask": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "task": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "PriorityLabels": {
+      "additionalProperties": false,
+      "description": "The labels read as each priority, P0 first.",
+      "properties": {
+        "p0": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "p1": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "p2": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "p3": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "ReviewerState": {
       "examples": [
         "requested",
@@ -550,6 +628,10 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "levels": {
+      "$ref": "#/$defs/LevelMapping",
+      "description": "The user's edited level mapping; left out when the built-in rules hold."
     },
     "notes": {
       "description": "One line per repo or project that could not be read.",

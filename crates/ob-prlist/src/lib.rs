@@ -11,6 +11,7 @@ mod jobs;
 mod linked;
 mod lists;
 mod notif;
+mod parent;
 mod refs;
 mod reply;
 mod reuse;
@@ -29,6 +30,7 @@ pub use notif::{
     DEFAULT_POLL_SECONDS, MAX_POLL_SECONDS, NOTIFS_PER_PAGE, NotifAnswer, NotifState, NotifVerdict,
     is_quiet, judge_notifs, notif_request, notif_state_path, read_notif_state, write_notif_state,
 };
+pub use parent::merged_parent;
 pub use refs::insert_refs;
 pub use reply::RestReply;
 pub use reuse::{Listed, Reuse, split_reuse};

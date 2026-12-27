@@ -73,7 +73,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "requests".to_owned(),
             "agent:@root".to_owned(),
         ],
-        "worklist-guesses.json" => vec!["worklist".to_owned()],
+        "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
         "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
             "prs:prs".to_owned(),
@@ -137,7 +137,7 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             vec!["worklist".to_owned()]
         }
         "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
-            vec!["sidebar".to_owned()]
+            vec!["armadas".to_owned(), "sidebar".to_owned()]
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
@@ -529,10 +529,11 @@ mod tests {
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "worklist-guesses.json", &["worklist"])]
+    #[case("", "level-mapping.json", &["worklist"])]
     #[case("", "limits.json", &["sidebar"])]
     #[case("", "main-ci.json", &["sidebar"])]
     #[case("", "reclaim.json", &["sidebar"])]
-    #[case("armada", "night.json", &["sidebar"])]
+    #[case("armada", "night.json", &["armadas", "sidebar"])]
     #[case("armada", "night.lock", &[])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]

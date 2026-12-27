@@ -7,6 +7,7 @@ use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
 use ob_ids::GithubRepo;
+use ob_proto::gui::LevelMapping;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -384,6 +385,24 @@ pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
+/// `row` with the priority the user listed one of its labels under, when the tracker names none.
+fn with_priority(mut row: Value, mapping: &LevelMapping) -> Value {
+    let labels: Vec<&str> = row
+        .get("labels")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let named = mapping.priority_of(&labels);
+
+    if let (Some(priority), Some(fields)) = (named, row.as_object_mut()) {
+        fields.entry("priority").or_insert_with(|| json!(priority));
+    }
+
+    row
+}
+
 /// The scope every read shares; none when they differ or one names none.
 fn common_scope(reads: &[Read]) -> Option<String> {
     let first = reads.first()?.scope.as_ref()?;
@@ -539,8 +558,22 @@ fn scope_of(source: &Source) -> Option<String> {
     scope.map(|scope| scope.name().to_owned())
 }
 
-/// A source that fails adds a note and no rows.
 fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
+    let read = read_tracker(ctx, state, facts);
+    let mapping = ctx.values.mapping();
+
+    Read {
+        rows: read
+            .rows
+            .into_iter()
+            .map(|row| with_priority(row, &mapping))
+            .collect(),
+        ..read
+    }
+}
+
+/// A source that fails adds a note and no rows.
+fn read_tracker(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
     let mut unread = None;
     let mut uncounted = None;
     let mut waits = Vec::new();
@@ -1860,5 +1893,20 @@ mod tests {
         bad["labels"] = json!("x");
 
         assert_eq!((is_work_row(&good), is_work_row(&bad)), (true, false));
+    }
+
+    #[test]
+    fn a_listed_label_sets_a_priority_the_tracker_does_not() {
+        let mut mapping = LevelMapping::default();
+        mapping.priority.p1 = vec!["urgent".to_owned()];
+
+        let priorities = [
+            json!({"labels":["Urgent"]}),
+            json!({"labels":["Urgent"],"priority":3}),
+            json!({"labels":["x"]}),
+        ]
+        .map(|row| with_priority(row, &mapping)["priority"].as_u64());
+
+        assert_eq!(priorities, [Some(1), Some(3), None]);
     }
 }

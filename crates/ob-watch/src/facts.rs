@@ -92,6 +92,8 @@ pub struct PrFacts {
     pub ci: Option<String>,
     /// Head commit.
     pub head: Option<String>,
+    /// The merged PR this one is still stacked on.
+    pub parent_merged: Option<u64>,
     /// When the head was last pushed (ISO).
     pub head_pushed_at: Option<String>,
     /// Last update (ISO).

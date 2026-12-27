@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 
-use ob_proto::gui::{WorkLinkKind, Worklist};
+use ob_proto::gui::{LevelMapping, WorkLinkKind, Worklist};
 use ob_worklist::key_of;
+
+use crate::level_fields::{LEVEL_FIELDS, LevelField};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinedLine {
@@ -82,8 +84,57 @@ pub const LEVELS: [LevelLine; 7] = [
     ),
 ];
 
+/// One row of the level table under the mapping in use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelText {
+    pub graph: &'static str,
+    pub jira: String,
+    pub github: String,
+}
+
+/// [`LEVELS`] with the listed names ahead of the built-in rules they add to.
+fn level_texts(mapping: &LevelMapping) -> Vec<LevelText> {
+    let cell = |field: Option<&LevelField>, built_in: &str| {
+        let listed = field.map_or_else(String::new, |field| field.text(mapping));
+        if listed.is_empty() {
+            built_in.to_owned()
+        } else {
+            format!("{listed}, or {built_in}")
+        }
+    };
+    let (named, priorities) = LEVEL_FIELDS.split_at(8);
+    let labels = priorities
+        .iter()
+        .zip(["P0", "P1", "P2", "P3"])
+        .map(|(field, rank)| (rank, field.text(mapping)))
+        .filter(|(_, listed)| !listed.is_empty())
+        .fold(String::new(), |labels, (rank, listed)| {
+            labels + "; " + rank + ": " + &listed
+        });
+    let mut pairs = named.chunks(2);
+
+    LEVELS
+        .iter()
+        .map(|level| {
+            let pair = pairs.next().unwrap_or_default();
+            let github = cell(pair.get(1), level.github);
+
+            LevelText {
+                graph: level.graph,
+                jira: cell(pair.first(), level.jira),
+                github: if level.graph == "Priority" {
+                    github + &labels
+                } else {
+                    github
+                },
+            }
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Matches {
+    pub levels: Vec<LevelText>,
     pub joined: Vec<JoinedLine>,
     pub guesses: Vec<GuessLine>,
 }
@@ -130,7 +181,11 @@ pub(crate) fn matches(list: &Worklist) -> Matches {
         })
         .collect();
 
-    Matches { joined, guesses }
+    Matches {
+        levels: level_texts(&list.levels),
+        joined,
+        guesses,
+    }
 }
 
 #[cfg(test)]
@@ -165,6 +220,24 @@ mod tests {
     }
 
     #[test]
+    fn listed_names_lead_the_rule_they_add_to() {
+        let mapping: LevelMapping = serde_json::from_value(json!({
+            "jira": {"epic": ["Feature"]},
+            "priority": {"p1": ["urgent", "hot"]},
+        }))
+        .expect("a mapping");
+
+        let rows = level_texts(&mapping);
+
+        assert_eq!(rows[1].jira, "Feature, or Epic");
+        assert_eq!(rows[2].jira, "Story, task or bug");
+        assert_eq!(
+            rows[5].github,
+            "Priority field in the project, or a P0 to P3 label; P1: urgent, hot"
+        );
+    }
+
+    #[test]
     fn joined_tickets_and_open_guesses_are_listed() {
         let list: Worklist = serde_json::from_value(json!({"at": 1, "notes": [], "rows": [{
             "repo": "ENG", "id": "ENG-1", "title": "Audit", "url": "u", "status": "todo",
@@ -174,9 +247,15 @@ mod tests {
         }]}))
         .expect("a worklist");
 
+        let found = matches(&list);
+
         assert_eq!(
-            matches(&list),
             Matches {
+                levels: Vec::new(),
+                ..found
+            },
+            Matches {
+                levels: Vec::new(),
                 joined: vec![JoinedLine {
                     key: "ENG-1".to_owned(),
                     title: "Audit".to_owned(),

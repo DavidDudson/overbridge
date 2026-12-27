@@ -391,6 +391,16 @@ fn a_guess_answer_with_no_words_is_refused() {
     );
 }
 
+#[test]
+fn a_level_mapping_with_no_words_is_refused() {
+    let out = native(&env("root", None).unwrap(), &["worklist", "levels"]);
+
+    assert_eq!(
+        out,
+        Outcome::Failed("usage: overbridge worklist levels <mapping-json>".to_owned())
+    );
+}
+
 /// A command added to `PORTED` needs a golden case.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -405,6 +415,7 @@ fn every_ported_command_has_a_golden_case() {
         .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(std::iter::once(vec!["native-tools", "json"]))
         .chain(std::iter::once(vec!["worklist", "guess"]))
+        .chain(std::iter::once(vec!["worklist", "levels"]))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()

@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MIGRATE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS,
-    REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, route,
+    REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, migrates_first, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -86,6 +86,10 @@ fn main() -> Result<()> {
 
     if let Some(meta) = &meta {
         ob_meter::gh::init(&ob::caller_name(&args), meta);
+    }
+
+    if migrates_first(&args) {
+        migrate_pending();
     }
 
     if let Some(code) = rust_command(&args) {
@@ -1445,6 +1449,33 @@ fn package_dir() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok();
 
     ob_cli::package_dir(&|name| std::env::var(name).ok(), exe.as_deref())
+}
+
+/// An upgrade by a package manager (`nix flake update`) runs no command of ours, so the next one migrates.
+fn migrate_pending() {
+    let (Some(env), Some(home)) = (Env::from_process(), std::env::var_os("HOME")) else {
+        return;
+    };
+    if !env.root.is_dir() {
+        return;
+    }
+    // stderr, so a command's own output stays readable by a program; a closed one cannot be reported anywhere
+    let say = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+
+    ob_migrate::auto(
+        &ob_migrate::Paths {
+            root: env.root,
+            home: home.into(),
+        },
+        ob_migrate::MIGRATIONS,
+        ob_proc::next_major(),
+        // a daemon's or a hook's child has no terminal, and may be acting for an agent
+        || !std::io::stderr().is_terminal() || ob_proc::under_agent(),
+        &ob_migrate::Io {
+            out: &say,
+            err: &say,
+        },
+    );
 }
 
 /// None when the words are not `migrate`.

@@ -542,13 +542,32 @@ overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
 | --- | --- |
 | release archive | downloads, checks the `.sha256` and swaps the files (needs `curl` and `tar`) |
 | Homebrew | `brew upgrade overbridge` (latest only) |
-| Nix, source build | changes nothing; rebuild, then `overbridge migrate` |
+| Nix, source build | changes nothing; rebuild, and the next command migrates |
 
 It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs.
+
+After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpacked archive), the first command you run in a terminal, `overbridge serve` included, applies what is pending and reports it on stderr. Agent hooks, `guard`, commands run under an agent and runs with no terminal never do. A migration with a step for you stays pending, with a note to run `overbridge migrate`. A migration that fails changes nothing, is reported, and is tried again.
 
 ### Nix
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+
+`homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
+
+```nix
+{
+  imports = [ inputs.overbridge.homeManagerModules.default ];
+  programs.overbridge.enable = true;
+}
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `programs.overbridge.enable` | `false` | install overbridge and migrate at activation |
+| `programs.overbridge.package` | this flake's `default` package | the package to install |
+| `programs.overbridge.root` | `~/workspaces` | the workspaces root to migrate (`OVERBRIDGE_ROOT`) |
+
+A failed migration only warns; the rest of the activation runs.
 
 ### Releases
 
@@ -846,6 +865,8 @@ defaults:
 | `ide.link` | per editor | link template with `{path}`, `{line}`, `{relpath}`, `{owner}`, `{repo}`, `{sha}`; needs `{path}` or `{relpath}` |
 | `ide.github` | `true` | add a GitHub permalink |
 | `reclaim` | on | root only; see [the server](#the-server): `enabled`, `cpu-percent` 80, `memory-percent` 80, `samples` 3, `grace-seconds` 5, and `machine` (`enabled`, `dry-run`, `cpu-limit` 90, `memory-percent` 92, `memory-critical` 97, `swap-rate` 500, `psi-memory` 25, `psi-cpu` 0, `samples` 3, `clear-samples` 4, `cooldown-seconds` 60, `sleep-max-seconds` 600, `pause` true, `pause-die-seconds` 3600, `min-share` 3, `protect`; `machine: false`) |
+
+In the GUI, **Change levels** (in **Levels and matches**) edits which Jira and GitHub issue types count as each level and which labels mean P0 to P3. A listed name wins over the built-in rule; an empty field keeps it. A priority label applies only where the ticket has no priority of its own, on Jira and GitHub alike. It is saved per machine in `level-mapping.json` under the meta folder.
 
 GitHub items are read with `gh`, Jira with [jira-cli](https://github.com/ankitpokhrel/jira-cli), so no token goes in config. A branch names its item when it contains the id.
 

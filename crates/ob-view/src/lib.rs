@@ -4,6 +4,7 @@
 
 pub mod apps;
 pub mod apps_usage;
+pub mod armadas;
 mod caches;
 mod change;
 pub mod components;

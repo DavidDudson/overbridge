@@ -18,7 +18,7 @@ pub(crate) const PAGE_HEADROOM: usize = 5;
 pub const REVIEW_PAGE_SIZE: usize = 50;
 
 /// The probe query: one GraphQL point.
-pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// What one probe saw.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +82,8 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
         .filter_map(|node| {
             let url = node.get("url").and_then(Value::as_str)?;
             let updated = node.get("updatedAt").and_then(Value::as_str).unwrap_or("");
+            // a base that moves turns a PR conflicting with no new update time
+            let mergeable = node.get("mergeable").and_then(Value::as_str).unwrap_or("");
             let rollup = node
                 .pointer("/commits/nodes/0/commit/statusCheckRollup/state")
                 .and_then(Value::as_str)
@@ -93,7 +95,7 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
                     .unwrap_or("")
                     .to_owned(),
                 url: url.to_owned(),
-                line: format!("{url} {updated} {rollup}"),
+                line: format!("{url} {updated} {rollup} {mergeable}"),
             })
         })
         .collect();
