@@ -583,6 +583,21 @@ mod tests {
 
     use super::{CardLook, Lucide, PlateState};
 
+    #[test]
+    fn a_stalled_item_draws_the_failed_plate_and_why() {
+        let card = workspace("idle", "Idle", Face::default());
+        let cases = [("PR closed", "Stalled: PR closed"), ("", "Stalled")];
+
+        for (why, expected) in cases {
+            let look = CardLook::stalled(&card, why);
+
+            assert_eq!(
+                (look.plate, look.detail.as_str(), look.detail_ink),
+                (PlateState::Stuck, expected, Token::StatusFailed)
+            );
+        }
+    }
+
     fn workspace(group: &str, block: &str, face: Face) -> Card {
         Card {
             ws: "ws1".to_owned(),
