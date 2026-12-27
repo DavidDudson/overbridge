@@ -122,6 +122,8 @@ fn row(entry: Entry, live: &BTreeSet<String>) -> AutomationRow {
 
 /// The PR page a `owner/name#number` target names.
 fn pr_url(target: &str) -> Option<String> {
+    // a watch nudge names its workspace first
+    let target = target.rsplit_once(':').map_or(target, |(_, pr)| pr);
     let (slug, number) = target.split_once('#')?;
     let (owner, name) = slug.split_once('/')?;
     let plain = |part: &str| {
@@ -174,6 +176,7 @@ mod tests {
 
     #[rstest]
     #[case::pr("acme/app#12", Some("https://github.com/acme/app/pull/12"))]
+    #[case::after_a_workspace("w1:acme/app#3", Some("https://github.com/acme/app/pull/3"))]
     #[case::no_slug("#12", None)]
     #[case::not_a_pr("cargo", None)]
     #[case::odd_slug("a c/app#1", None)]

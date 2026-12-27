@@ -83,6 +83,11 @@ fn day(at_ms: u64, now_ms: u64, zone: &TimeZone) -> String {
     at.strftime("%-d %b %Y").to_string()
 }
 
+/// The time the log is ordered and paged by.
+fn started(row: &AutomationRow) -> u64 {
+    row.first.unwrap_or(row.at)
+}
+
 /// A run of scans also says when it went on.
 fn reason(row: &AutomationRow, zone: &TimeZone) -> String {
     match (row.first, row.count) {
@@ -186,7 +191,11 @@ fn entry(row: &AutomationRow, zone: &TimeZone, theme: &Theme, on_act: &OnAct) ->
         .text_color(paint(theme, Some(body)))
         .child(cell(
             TIME_W,
-            ink(Token::InkMuted, format_at(row.at, "%H:%M:%S", zone), theme),
+            ink(
+                Token::InkMuted,
+                format_at(started(row), "%H:%M:%S", zone),
+                theme,
+            ),
         ))
         .child(cell(OUTCOME_W, ink(token, word, theme)))
         .child(cell(
@@ -406,6 +415,20 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
             .into_any_element(),
         ];
     }
+    // unfiltered still means the default window, which leaves older entries out
+    if rows.is_empty() && pane.filters().window != PerfWindow::All {
+        return vec![
+            centred(
+                "Nothing in the last 24 h",
+                "Older entries are not shown.",
+                theme,
+            )
+            .child(button("audit-all", "Show all time", theme, on_act, || {
+                Act::Window(PerfWindow::All)
+            }))
+            .into_any_element(),
+        ];
+    }
     if rows.is_empty() {
         return vec![
             centred(
@@ -417,7 +440,10 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
         ];
     }
     let (zone, now) = (TimeZone::system(), status_bar::epoch_ms());
-    let days: Vec<String> = rows.iter().map(|row| day(row.at, now, &zone)).collect();
+    let days: Vec<String> = rows
+        .iter()
+        .map(|row| day(started(row), now, &zone))
+        .collect();
     let older = pane.has_older().then(|| {
         div()
             .flex()

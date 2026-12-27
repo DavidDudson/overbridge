@@ -420,8 +420,12 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
 }
 
 /// An unreadable record is left out of the list, as any bad row is.
-fn automation_view(meta: &Path, query: &ob_automation::Query) -> Result<Value, ViewError> {
-    let log = ob_automation::Log::new(meta, ob_automation::AutomationSection::default());
+fn automation_view(
+    meta: &Path,
+    limits: ob_automation::AutomationSection,
+    query: &ob_automation::Query,
+) -> Result<Value, ViewError> {
+    let log = ob_automation::Log::new(meta, limits);
     let page = log.page(query);
     let recent = log.page(&ob_automation::Query {
         limit: Some(RECENT_ENTRIES),
@@ -1094,6 +1098,8 @@ pub struct Settings {
     pub working_hours: Option<Value>,
     /// Minutes the local zone is east of UTC; the caller reads it.
     pub offset_min: f64,
+    /// The automation log's limits, which the caller reads from the root.
+    pub automation: ob_automation::AutomationSection,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -1114,6 +1120,7 @@ impl Settings {
             holds: Holds::default(),
             working_hours: working_hours(root),
             offset_min: 0.0,
+            automation: ob_automation::AutomationSection::default(),
         }
     }
 }
@@ -1307,7 +1314,7 @@ pub fn view_with(
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
 
-            automation_view(meta, &query)
+            automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta),
         ("finished", Some(ws)) => finished_summary(meta, ws),

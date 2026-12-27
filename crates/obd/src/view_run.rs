@@ -197,6 +197,8 @@ fn view_settings(root: &Path) -> Settings {
     static OFFSET_MIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
     let mut settings = Settings::of(&root_config(root));
+    let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
+    settings.automation = ob_automation::AutomationSection::of_root(root, parse);
     if settings.working_hours.is_some() {
         settings.offset_min = *OFFSET_MIN.get_or_init(ob_history_native::local_offset_min);
     }
