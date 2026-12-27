@@ -149,7 +149,7 @@ impl Lean {
             .iter()
             .filter_map(|rec| {
                 if let Record::Reclaim(reclaim) = rec {
-                    Some(reclaim.clone())
+                    Some(Reclaim::clone(reclaim))
                 } else {
                     None
                 }

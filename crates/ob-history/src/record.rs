@@ -4,10 +4,12 @@
 //! (`store::read_all` drops it).
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
 
+use crate::lean::Interner;
 use crate::ordered::Ordered;
 use serde_json::Value;
 
@@ -70,31 +72,164 @@ pub struct Script {
     pub json: Option<bool>,
 }
 
-/// A Claude hook event.
+/// A string of a hook event, shared between the records that repeat it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Text(Arc<str>);
+
+impl Text {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Text {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<str> for Text {
+    fn eq(&self, other: &str) -> bool {
+        *self.0 == *other
+    }
+}
+
+impl PartialEq<&str> for Text {
+    fn eq(&self, other: &&str) -> bool {
+        *self.0 == **other
+    }
+}
+
+impl<'de> Deserialize<'de> for Text {
+    fn deserialize<De: serde::Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
+        String::deserialize(deserializer).map(|text| Self(text.into()))
+    }
+}
+
+/// A Claude hook event. The fields most events lack sit in [`Rare`], reached through `Deref`, so a held record stays small.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(from = "ClaudeLine")]
 pub struct Claude {
     pub at: f64,
-    pub event: String,
-    pub tool: Option<String>,
-    pub id: Option<String>,
-    pub cls: Option<String>,
-    pub label: Option<String>,
-    pub pattern: Option<String>,
+    pub event: Text,
+    pub tool: Option<Text>,
+    pub id: Option<Text>,
+    pub cls: Option<Text>,
+    pub label: Option<Text>,
+    pub pattern: Option<Text>,
     pub segs: Option<f64>,
     pub pipes: Option<f64>,
-    pub script: Option<Script>,
     pub out: Option<f64>,
     pub err: Option<f64>,
     pub lines: Option<f64>,
-    pub fail: Option<String>,
-    pub session: Option<String>,
-    pub ntype: Option<String>,
-    pub source: Option<String>,
-    pub trigger: Option<String>,
+    pub session: Option<Text>,
+    pub agent: Option<Text>,
+    pub atype: Option<Text>,
+    pub rare: Option<Box<Rare>>,
+}
+
+/// The fields of a [`Claude`] event that few events carry.
+#[derive(Debug, Clone)]
+pub struct Rare {
+    pub script: Option<Box<Script>>,
+    pub fail: Option<Text>,
+    pub ntype: Option<Text>,
+    pub source: Option<Text>,
+    pub trigger: Option<Text>,
     pub chars: Option<f64>,
     pub auto: Option<bool>,
-    pub agent: Option<String>,
-    pub atype: Option<String>,
+}
+
+impl Rare {
+    const NONE: &'static Self = &Self {
+        script: None,
+        fail: None,
+        ntype: None,
+        source: None,
+        trigger: None,
+        chars: None,
+        auto: None,
+    };
+
+    const fn is_none(&self) -> bool {
+        self.script.is_none()
+            && self.fail.is_none()
+            && self.ntype.is_none()
+            && self.source.is_none()
+            && self.trigger.is_none()
+            && self.chars.is_none()
+            && self.auto.is_none()
+    }
+}
+
+impl std::ops::Deref for Claude {
+    type Target = Rare;
+
+    fn deref(&self) -> &Rare {
+        self.rare.as_deref().unwrap_or(Rare::NONE)
+    }
+}
+
+/// A [`Claude`] event as its line writes it.
+#[derive(Deserialize)]
+struct ClaudeLine {
+    at: f64,
+    event: Text,
+    tool: Option<Text>,
+    id: Option<Text>,
+    cls: Option<Text>,
+    label: Option<Text>,
+    pattern: Option<Text>,
+    segs: Option<f64>,
+    pipes: Option<f64>,
+    script: Option<Box<Script>>,
+    out: Option<f64>,
+    err: Option<f64>,
+    lines: Option<f64>,
+    fail: Option<Text>,
+    session: Option<Text>,
+    ntype: Option<Text>,
+    source: Option<Text>,
+    trigger: Option<Text>,
+    chars: Option<f64>,
+    auto: Option<bool>,
+    agent: Option<Text>,
+    atype: Option<Text>,
+}
+
+impl From<ClaudeLine> for Claude {
+    fn from(line: ClaudeLine) -> Self {
+        let rare = Rare {
+            script: line.script,
+            fail: line.fail,
+            ntype: line.ntype,
+            source: line.source,
+            trigger: line.trigger,
+            chars: line.chars,
+            auto: line.auto,
+        };
+        Self {
+            at: line.at,
+            event: line.event,
+            tool: line.tool,
+            id: line.id,
+            cls: line.cls,
+            label: line.label,
+            pattern: line.pattern,
+            segs: line.segs,
+            pipes: line.pipes,
+            out: line.out,
+            err: line.err,
+            lines: line.lines,
+            session: line.session,
+            agent: line.agent,
+            atype: line.atype,
+            rare: (!rare.is_none()).then(|| Box::new(rare)),
+        }
+    }
 }
 
 /// A check's queue wait split by cause. Held as read: the keys are the wait causes.
@@ -184,6 +319,31 @@ pub struct Context {
 }
 
 impl Claude {
+    /// This event with every string that repeats across events taken from `strings`; an `id` rarely repeats.
+    pub(crate) fn shared(mut self, strings: &mut Interner) -> Self {
+        let mut share = |text: &mut Text| text.0 = strings.intern(&text.0);
+        share(&mut self.event);
+        [
+            &mut self.tool,
+            &mut self.cls,
+            &mut self.label,
+            &mut self.pattern,
+            &mut self.session,
+            &mut self.agent,
+            &mut self.atype,
+        ]
+        .into_iter()
+        .flatten()
+        .for_each(&mut share);
+        if let Some(rare) = &mut self.rare {
+            [&mut rare.fail, &mut rare.ntype, &mut rare.source, &mut rare.trigger]
+                .into_iter()
+                .flatten()
+                .for_each(&mut share);
+        }
+        self
+    }
+
     /// A `SubagentStop` that no run stands behind: no type, no start and no usage record. It is not counted.
     pub(crate) fn is_phantom_stop(&self, started: bool, measured: &HashSet<&str>) -> bool {
         !started
@@ -503,17 +663,17 @@ pub enum Record {
     #[serde(rename = "claude")]
     Claude(Claude),
     #[serde(rename = "check")]
-    Check(Check),
+    Check(Box<Check>),
     #[serde(rename = "check-reuse")]
     CheckReuse(CheckReuse),
     #[serde(rename = "usage")]
-    Usage(UsageRec),
+    Usage(Box<UsageRec>),
     #[serde(rename = "context")]
     Context(Context),
     #[serde(rename = "subagent")]
-    Subagent(Subagent),
+    Subagent(Box<Subagent>),
     #[serde(rename = "review")]
-    Review(Review),
+    Review(Box<Review>),
     #[serde(rename = "review-outcome")]
     ReviewOutcome(ReviewOutcome),
     #[serde(rename = "stage")]
@@ -521,7 +681,7 @@ pub enum Record {
     #[serde(rename = "tasks")]
     Tasks(Tasks),
     #[serde(rename = "reclaim")]
-    Reclaim(Reclaim),
+    Reclaim(Box<Reclaim>),
     #[serde(rename = "denial")]
     Denial(Denial),
     #[serde(rename = "audit")]
@@ -533,7 +693,7 @@ pub enum Record {
     #[serde(rename = "job")]
     Job(JobRun),
     #[serde(rename = "engine-error")]
-    EngineError(EngineError),
+    EngineError(Box<EngineError>),
     #[serde(rename = "usage-sample")]
     UsageSample(UsageSample),
     #[serde(rename = "machine-sample")]
@@ -586,4 +746,15 @@ pub struct Linked<'a> {
     pub ws: &'a str,
     pub records: &'a [&'a Record],
     pub links: Option<&'a Value>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+
+    #[test]
+    fn a_held_record_stays_small() {
+        // the perf parts keep every record of 7 days, so box a variant or a rare field that grows past this
+        assert!(size_of::<Record>() <= 256, "{}", size_of::<Record>());
+    }
 }
