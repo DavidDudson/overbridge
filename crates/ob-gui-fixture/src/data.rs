@@ -146,20 +146,32 @@ fn empty() -> Views {
 /// Serve `fixture`, and tag the sidebar rows of its items' workspaces; a held item's card is frozen.
 fn armada(views: &mut Views, fixture: &str) {
     views.armadas = load(fixture);
-    let members: Vec<(Value, Value, bool, Value)> = rows(&views.armadas, "armadas")
+    let members: Vec<(Value, Value, bool, Value, bool)> = rows(&views.armadas, "armadas")
         .iter()
         .flat_map(|armada| {
-            rows(armada, "items").into_iter().filter_map(|item| {
+            let items = rows(armada, "items");
+            let lost: Vec<Value> = items
+                .iter()
+                .filter(|item| {
+                    matches!(
+                        item.get("status").and_then(Value::as_str),
+                        Some("stalled" | "dropped")
+                    )
+                })
+                .filter_map(|item| item.get("key").cloned())
+                .collect();
+            items.into_iter().filter_map(move |item| {
                 let member = json!({"name": armada.get("name"), "item": item.get("key")});
                 let held = item.get("held") == Some(&Value::Bool(true));
                 let blocker = item.pointer("/after/0").cloned().unwrap_or_default();
-                Some((item.get("workspace")?.clone(), member, held, blocker))
+                let gone = lost.contains(&blocker);
+                Some((item.get("workspace")?.clone(), member, held, blocker, gone))
             })
         })
         .collect();
     let mut cards = rows(&views.sidebar, "workspaces");
     for card in &mut cards {
-        let Some((_, member, held, blocker)) =
+        let Some((_, member, held, blocker, gone)) =
             members.iter().find(|(ws, ..)| card.get("ws") == Some(ws))
         else {
             continue;
@@ -169,7 +181,7 @@ fn armada(views: &mut Views, fixture: &str) {
         set(card, "blocked", json!(held));
         if *held {
             set(card, "group", json!("iceboxed"));
-            let why = json!({"reason": "blocked", "armada": member.get("name"), "item": blocker});
+            let why = json!({"reason": "blocked", "armada": member.get("name"), "item": blocker, "gone": gone});
             set(card, "hold", why);
         } else if let Some(fields) = card.as_object_mut() {
             fields.remove("hold");
@@ -845,6 +857,7 @@ mod tests {
             assert_eq!(card["armada"]["item"], "overbridge#9");
             assert_eq!(card["blocked"] == true, frozen);
             assert_eq!(card["group"] == "iceboxed", frozen);
+            assert_eq!(card["hold"]["gone"] == true, frozen);
         }
     }
 
