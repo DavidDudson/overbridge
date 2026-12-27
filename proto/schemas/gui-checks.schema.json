@@ -103,6 +103,68 @@
       ],
       "type": "string"
     },
+    "Trends": {
+      "description": "Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.",
+      "properties": {
+        "cpu": {
+          "description": "Cores busy on average.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "from": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "memory": {
+          "description": "Peak bytes of the largest check running.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "runMs": {
+          "description": "Mean run time of the checks that ended.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "to": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "waiting": {
+          "description": "Checks waiting on average.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "cpu",
+        "memory",
+        "waiting",
+        "runMs"
+      ],
+      "type": "object"
+    },
     "ViewName": {
       "examples": [
         "queue",
@@ -140,6 +202,16 @@
         "$ref": "#/$defs/Row"
       },
       "type": "array"
+    },
+    "trends": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Trends"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "view": {
       "$ref": "#/$defs/ViewName"

@@ -13,6 +13,7 @@ mod app_log;
 mod apps_menu;
 mod apps_menu_view;
 mod card_menu;
+mod checks_view;
 mod chords;
 mod component_gallery;
 mod composer_host;

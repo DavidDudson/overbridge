@@ -51,7 +51,7 @@ fn id_of(word: &str) -> Option<u64> {
 }
 
 /// `owner/name`, from the end of a slug, host or URL; none for a `{repo}` placeholder or a variable.
-fn slug_of(word: &str) -> Option<String> {
+pub(crate) fn slug_of(word: &str) -> Option<String> {
     let mut parts = word.trim_matches(['"', '\'']).rsplit('/');
     let name = parts.next()?;
     let owner = parts.next()?;
@@ -62,7 +62,7 @@ fn slug_of(word: &str) -> Option<String> {
         .then(|| format!("{owner}/{name}"))
 }
 
-fn name_of(slug: &str) -> &str {
+pub(crate) fn name_of(slug: &str) -> &str {
     slug.rsplit('/').next().unwrap_or(slug)
 }
 
@@ -94,7 +94,12 @@ fn origin_is(worktree: &Path, slug: &str) -> bool {
 /// Whether `ci logs` can serve `read`: it names no repo, or one the workspace at `ws_path` holds from that origin.
 #[must_use]
 pub fn served(read: &LogRead, ws_path: &Path, repos: Option<&[String]>) -> bool {
-    read.repo.as_deref().is_none_or(|slug| {
+    held(read.repo.as_deref(), ws_path, repos)
+}
+
+/// Whether `repo` is unnamed, or one the workspace at `ws_path` holds from that origin.
+pub(crate) fn held(repo: Option<&str>, ws_path: &Path, repos: Option<&[String]>) -> bool {
+    repo.is_none_or(|slug| {
         let name = name_of(slug);
 
         repos.is_none_or(|held| held.iter().any(|repo| repo == name))

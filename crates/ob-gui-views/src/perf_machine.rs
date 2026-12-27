@@ -298,7 +298,7 @@ fn highest(series: &[Option<Figure>]) -> f64 {
     clippy::cast_precision_loss,
     reason = "a screen position needs no more than f32"
 )]
-fn runs(series: &[Option<Figure>], top: f64) -> Vec<Vec<(f32, f32)>> {
+pub(crate) fn runs(series: &[Option<Figure>], top: f64) -> Vec<Vec<(f32, f32)>> {
     let last = series.len().saturating_sub(1).max(1) as f64;
     let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
     let mut open = false;

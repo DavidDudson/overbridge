@@ -156,6 +156,22 @@ fn set(value: &mut Value, key: &str, new: Value) {
     }
 }
 
+fn queue_over(window: &str) -> Value {
+    let mut queue = load(CHECKS_QUEUE);
+    let span: Option<u64> = match window {
+        "1h" => Some(3_600_000),
+        "24h" => Some(86_400_000),
+        "7d" => Some(604_800_000),
+        _ => None,
+    };
+    if let Some((span, trends)) = span.zip(queue.get_mut("trends"))
+        && let Some(to) = trends.get("to").and_then(Value::as_u64)
+    {
+        set(trends, "from", json!(to.saturating_sub(span)));
+    }
+    queue
+}
+
 fn rows(value: &Value, key: &str) -> Vec<Value> {
     value
         .get(key)
@@ -419,6 +435,7 @@ fn serve(views: &Views) -> Table {
         let mut runs = load(CHECKS_RUNS);
         set(&mut runs, "window", json!(window));
         put(format!("/view/checks/runs/{window}"), &runs);
+        put(format!("/view/checks/queue/{window}"), &queue_over(window));
     }
     for view in ["bash", "repl", "tools"] {
         let mut calls = load(CHECKS_CALLS);
@@ -614,6 +631,19 @@ mod tests {
     }
 
     #[test]
+    fn a_queue_windows_graphs_span_that_window() {
+        let queue = body(&table(Scenario::Full), "/view/checks/queue/1h");
+        let at = |key: &str| {
+            queue
+                .pointer(key)
+                .and_then(Value::as_u64)
+                .unwrap_or_default()
+        };
+
+        assert_eq!(at("/trends/to") - at("/trends/from"), 3_600_000);
+    }
+
+    #[test]
     fn the_full_scenario_serves_every_view_and_each_workspace() {
         let table = table(Scenario::Full);
         let paths: Vec<&str> = table.keys().map(String::as_str).collect();
@@ -629,6 +659,10 @@ mod tests {
                 "/view/bindings",
                 "/view/checks/bash",
                 "/view/checks/queue",
+                "/view/checks/queue/1h",
+                "/view/checks/queue/24h",
+                "/view/checks/queue/7d",
+                "/view/checks/queue/all",
                 "/view/checks/repl",
                 "/view/checks/runs",
                 "/view/checks/runs/1h",

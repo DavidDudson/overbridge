@@ -7,13 +7,16 @@ use ob_proto::gui::checks::{
 };
 use ob_table::{
     CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, SortState, duration_text,
-    flip_direction, sort_rows, step_column,
+    flip_direction, natural_desc, sort_rows, step_column,
 };
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
+use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
+use crate::checks_trends::graphs;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
-use crate::lines::{Span, ViewLine, error_line, step};
+use crate::lines::step;
+use crate::perf_machine::Hovered;
 use crate::slot::Slot;
 
 const VIEWS: [(ChecksViewName, &str); 5] = [
@@ -24,7 +27,6 @@ const VIEWS: [(ChecksViewName, &str); 5] = [
     (ChecksViewName::Tools, "Tool calls"),
 ];
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
-const CELL_MAX: usize = 28;
 
 macro_rules! value {
     ($at:literal) => {
@@ -82,14 +84,6 @@ const fn default_sort(view: ChecksViewName) -> Option<SortState> {
     Some(SortState { column, desc: true })
 }
 
-fn head(label: &str, sort: Option<SortState>) -> String {
-    match sort {
-        Some(sort) if sort.desc => format!("{label}▼"),
-        Some(_) => format!("{label}▲"),
-        None => label.to_owned(),
-    }
-}
-
 fn waited_ms(row: &ChecksRow) -> Option<f64> {
     match value_at(row, 4) {
         Some(Cell::Float(ms)) => Some(ms),
@@ -110,6 +104,12 @@ fn kept(row: &ChecksRow, filter: CallFilter) -> bool {
 }
 
 #[derive(Debug)]
+struct Kill {
+    ticket: String,
+    question: String,
+}
+
+#[derive(Debug)]
 pub struct ChecksPane {
     slot: Slot<Checks>,
     view: ChecksViewName,
@@ -118,11 +118,12 @@ pub struct ChecksPane {
     filter: CallFilter,
     cursor: usize,
     selected: Option<String>,
-    confirm: Option<String>,
+    confirm: Option<Kill>,
     message: String,
     done: String,
     call: Option<ActionCall>,
     read: bool,
+    hovered: Hovered,
 }
 
 impl Default for ChecksPane {
@@ -140,6 +141,7 @@ impl Default for ChecksPane {
             done: String::new(),
             call: None,
             read: false,
+            hovered: None,
         }
     }
 }
@@ -154,10 +156,10 @@ impl ChecksPane {
     pub fn view_key(&self) -> ViewKey {
         let name = self.view.as_str();
 
-        ViewKey::CheckViews(match self.window {
-            Some(window) if self.view != ChecksViewName::Queue => format!("{name}/{window}"),
-            _ => name.to_owned(),
-        })
+        ViewKey::CheckViews(
+            self.window
+                .map_or_else(|| name.to_owned(), |window| format!("{name}/{window}")),
+        )
     }
 
     #[must_use]
@@ -243,41 +245,61 @@ impl ChecksPane {
     }
 
     fn next_view(&mut self) {
-        let at = VIEWS
+        let at = self.tab().saturating_add(1);
+
+        self.show(if at < VIEWS.len() { at } else { 0 });
+    }
+
+    fn tab(&self) -> usize {
+        VIEWS
             .iter()
             .position(|(view, _)| *view == self.view)
-            .map_or(0, |at| at.saturating_add(1));
+            .unwrap_or_default()
+    }
 
-        if let Some((view, _)) = VIEWS.get(at).or_else(|| VIEWS.first()) {
+    fn show(&mut self, tab: usize) {
+        if let Some((view, _)) = VIEWS.get(tab) {
             self.view = *view;
         }
         self.filter.kind = FilterKind::All;
+        self.hovered = None;
         self.reset();
     }
 
     fn next_window(&mut self) {
-        let now = self.window.unwrap_or(if self.view == ChecksViewName::Runs {
-            "24h"
-        } else {
-            "1h"
-        });
         let at = WINDOWS
             .iter()
-            .position(|window| *window == now)
+            .position(|window| *window == self.window_shown())
             .map_or(0, |at| at.saturating_add(1));
 
         self.window = WINDOWS.get(at).or_else(|| WINDOWS.first()).copied();
         self.reset();
     }
 
+    fn window_shown(&self) -> &'static str {
+        self.window.unwrap_or(match self.view {
+            ChecksViewName::Queue | ChecksViewName::Runs => "24h",
+            ChecksViewName::Bash
+            | ChecksViewName::Repl
+            | ChecksViewName::Tools
+            | ChecksViewName::Unknown => "1h",
+        })
+    }
+
+    const fn kinds(&self) -> &'static [FilterKind] {
+        match self.view {
+            ChecksViewName::Queue => &[],
+            ChecksViewName::Runs => CHECK_KINDS,
+            ChecksViewName::Bash
+            | ChecksViewName::Repl
+            | ChecksViewName::Tools
+            | ChecksViewName::Unknown => CALL_KINDS,
+        }
+    }
+
     fn filter_key(&mut self, key: &str) {
         if key == "/" {
-            let kinds = if self.view == ChecksViewName::Runs {
-                CHECK_KINDS
-            } else {
-                CALL_KINDS
-            };
-            self.filter = self.filter.next_kind(kinds);
+            self.filter = self.filter.next_kind(self.kinds());
         } else if let Some(next) = self.filter.next_threshold() {
             self.filter = next;
         } else {
@@ -328,18 +350,19 @@ impl ChecksPane {
 
         match way {
             None => {
-                self.message = format!("Kill {}?", described(&row));
-                self.confirm = Some(row.key);
+                let question = format!("Kill {}?", described(&row));
+
+                self.message.clone_from(&question);
+                self.confirm = Some(Kill {
+                    ticket: row.key,
+                    question,
+                });
             }
             Some(_) if row.running => {
                 "A running check has already started; only waiting checks move"
                     .clone_into(&mut self.message);
             }
-            Some(_)
-                if self
-                    .sort()
-                    .is_some_and(|sort| sort.column != "0" || sort.desc) =>
-            {
+            Some(_) if !self.in_queue_order() => {
                 "Sort by # (queue order) to move checks".clone_into(&mut self.message);
             }
             Some(way) => {
@@ -359,7 +382,7 @@ impl ChecksPane {
     fn press(&mut self, key: &str) -> bool {
         self.message.clear();
 
-        if let Some(ticket) = self.confirm.take() {
+        if let Some(Kill { ticket, .. }) = self.confirm.take() {
             if key == "y" {
                 self.note_kill(&ticket);
                 self.call = Some(check_kill_call(&ticket));
@@ -374,7 +397,7 @@ impl ChecksPane {
             ">" | "]" | "<" | "[" | "S" => self.resort(key),
             "r" => self.read = true,
             "v" => self.next_view(),
-            "w" if !queue => self.next_window(),
+            "w" => self.next_window(),
             "/" | "t" if !queue => self.filter_key(key),
             _ if queue => return self.queue_key(key),
             _ => return false,
@@ -383,67 +406,192 @@ impl ChecksPane {
         true
     }
 
-    #[must_use]
-    pub fn lines(&self) -> Vec<ViewLine> {
-        let (mut pinned, listed) = self.parts();
-        pinned.extend(listed);
+    fn in_queue_order(&self) -> bool {
+        self.sort()
+            .is_none_or(|sort| sort.column == "0" && !sort.desc)
+    }
 
-        pinned
+    /// The row the cursor is on, for the renderer to scroll to.
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn pick_view(&mut self, tab: usize) {
+        self.cancel();
+        if tab != self.tab() {
+            self.show(tab);
+        }
+    }
+
+    pub fn pick_window(&mut self, at: usize) {
+        self.cancel();
+        let picked = WINDOWS.get(at).copied();
+
+        if let Some(window) = picked.filter(|window| *window != self.window_shown()) {
+            self.window = Some(window);
+            self.hovered = None;
+            self.reset();
+        }
+    }
+
+    pub fn pick_filter(&mut self, at: usize) {
+        self.cancel();
+        if let Some(kind) = self.kinds().get(at) {
+            self.filter.kind = *kind;
+            self.top();
+        }
+    }
+
+    pub fn step_threshold(&mut self) {
+        self.cancel();
+        self.filter_key("t");
+    }
+
+    /// A click on the sorted column turns it round.
+    pub fn sort_column(&mut self, at: usize) {
+        self.cancel();
+        let Some(model) = self.slot.model() else {
+            return;
+        };
+        let columns = columns(model);
+        let Some(column) = columns.get(at) else {
+            return;
+        };
+        let desc = match self.sort() {
+            Some(sort) if sort.column == column.id => !sort.desc,
+            _ => natural_desc(column),
+        };
+        let next = SortState {
+            column: column.id,
+            desc,
+        };
+
+        self.sorts.insert(self.view.as_str(), Some(next));
+        self.follow();
+    }
+
+    pub fn select(&mut self, id: &str) {
+        self.cancel();
+        let rows = self.rows();
+
+        if let Some(at) = rows.iter().position(|row| row.key == id) {
+            self.cursor = at;
+            self.settle(&rows);
+        }
+    }
+
+    /// A row's button: the same as its key on that row.
+    pub fn act(&mut self, id: &str, act: CheckAct) {
+        self.select(id);
+        if self.selected.as_deref() == Some(id) {
+            self.press(act.key());
+        }
+    }
+
+    pub fn answer(&mut self, yes: bool) {
+        if self.confirm.is_some() {
+            self.press(if yes { "y" } else { "n" });
+        }
+    }
+
+    pub fn hover(&mut self, graph: usize, sample: usize, entered: bool) {
+        let at = Some((graph, sample));
+
+        if entered {
+            self.hovered = at;
+        } else if self.hovered == at {
+            self.hovered = None;
+        }
+    }
+
+    fn cancel(&mut self) {
+        if self.confirm.take().is_some() {
+            self.message.clear();
+        }
     }
 
     #[must_use]
-    pub fn parts(&self) -> (Vec<ViewLine>, Vec<ViewLine>) {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
-
-        out.push(tabs(self.view));
-        let Some(model) = self.slot.model() else {
-            if out.len() == 1 {
-                out.push(ViewLine::plain("Reading\u{2026}", Token::InkMuted));
-            }
-            return (out, Vec::new());
-        };
+    pub fn screen(&self) -> ChecksScreen {
+        let model = self.slot.model();
         let rows = self.rows();
-
-        out.push(ViewLine::plain(self.status(model, &rows), Token::InkMuted));
-        let message = if self.message.is_empty() {
-            model.fault.as_deref().unwrap_or_default()
-        } else {
-            &self.message
-        };
-        out.push(ViewLine::plain(
-            plain(message),
-            if self.confirm.is_some() {
-                Token::StatusAttention
-            } else {
-                Token::Ink
-            },
-        ));
-        if rows.is_empty() {
-            return (out, vec![ViewLine::plain(self.empty(), Token::InkMuted)]);
-        }
-        let widths = widths(model, &rows);
         let sort = self.sort();
-        let heads = model
-            .columns
-            .iter()
-            .zip(VALUES)
-            .map(|(column, (id, _))| head(&column.label, sort.filter(|sort| sort.column == id)))
-            .collect::<Vec<_>>();
+        let fault = model.and_then(|model| model.fault.as_deref());
 
-        out.push(ViewLine::plain(laid(&heads, &widths), Token::InkMuted));
-        let listed = rows
-            .iter()
-            .enumerate()
-            .map(|(at, row)| ViewLine {
-                spans: vec![Span::new(
-                    plain(&laid(&row.cells, &widths)),
-                    token(row.tone),
-                )],
-                selected: at == self.cursor,
-            })
-            .collect();
+        ChecksScreen {
+            tabs: VIEWS.map(|(_, label)| label),
+            tab: self.tab(),
+            window: self.windowed().then(|| {
+                WINDOWS
+                    .iter()
+                    .position(|window| *window == self.window_shown())
+                    .unwrap_or_default()
+            }),
+            filters: self
+                .kinds()
+                .iter()
+                .map(|kind| (filter_label(*kind), *kind == self.filter.kind))
+                .collect(),
+            threshold: self
+                .filter
+                .next_threshold()
+                .is_some()
+                .then(|| self.filter.note()),
+            status: model.map_or_else(String::new, |model| self.status(model, &rows)),
+            message: plain(&self.message),
+            fault: self
+                .slot
+                .error()
+                .map(str::to_owned)
+                .or_else(|| fault.map(plain)),
+            confirming: self.confirm.as_ref().map(|kill| plain(&kill.question)),
+            tiles: model
+                .filter(|_| self.shows_queue())
+                .map_or_else(Vec::new, |model| tiles(model, &rows)),
+            graphs: model
+                .and_then(|model| model.trends.as_ref())
+                .map(|found| graphs(found, self.hovered)),
+            columns: model.map_or_else(Vec::new, |model| {
+                model
+                    .columns
+                    .iter()
+                    .zip(VALUES)
+                    .map(|(column, (id, _))| CheckHead {
+                        title: plain(&column.label),
+                        numeric: column.numeric,
+                        sorted: sort.filter(|sort| sort.column == id).map(|sort| sort.desc),
+                    })
+                    .collect()
+            }),
+            rows: rows
+                .iter()
+                .enumerate()
+                .map(|(at, row)| CheckLine {
+                    id: row.key.clone(),
+                    cells: row.cells.iter().map(|cell| plain(cell)).collect(),
+                    token: token(row.tone),
+                    selected: at == self.cursor,
+                    acts: match (self.shows_queue(), row.running) {
+                        (false, _) => RowActs::None,
+                        (true, false) if self.in_queue_order() => RowActs::MoveAndKill,
+                        (true, _) => RowActs::Kill,
+                    },
+                })
+                .collect(),
+            empty: match model {
+                None => self
+                    .slot
+                    .error()
+                    .is_none()
+                    .then(|| "Reading\u{2026}".to_owned()),
+                Some(_) => rows.is_empty().then(|| self.empty()),
+            },
+        }
+    }
 
-        (out, listed)
+    /// The queue's window is its graphs'; a call view has one too.
+    const fn windowed(&self) -> bool {
+        !matches!(self.view, ChecksViewName::Unknown)
     }
 
     fn status(&self, model: &Checks, rows: &[ChecksRow]) -> String {
@@ -524,68 +672,43 @@ pub(crate) const fn token(tone: ChecksTone) -> Token {
     }
 }
 
-fn widths(model: &Checks, rows: &[ChecksRow]) -> Vec<usize> {
-    model
-        .columns
-        .iter()
-        .enumerate()
-        .map(|(at, column)| {
-            rows.iter()
-                .filter_map(|row| row.cells.get(at))
-                .map(|cell| cell.chars().count())
-                .chain([column.label.chars().count().saturating_add(1)])
-                .max()
-                .unwrap_or(0)
-                .min(CELL_MAX)
-        })
-        .collect()
-}
-
-fn laid(cells: &[String], widths: &[usize]) -> String {
-    let last = cells.len().saturating_sub(1);
-
-    cells
-        .iter()
-        .zip(widths)
-        .enumerate()
-        .map(|(at, (cell, width))| {
-            if at == last {
-                return cell.clone();
-            }
-            let cut: String = if cell.chars().count() > *width {
-                cell.chars()
-                    .take(width.saturating_sub(1))
-                    .chain(['…'])
-                    .collect()
-            } else {
-                cell.clone()
-            };
-
-            format!("{cut:<width$}")
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn tabs(shown: ChecksViewName) -> ViewLine {
-    ViewLine {
-        spans: VIEWS
-            .iter()
-            .map(|(view, label)| {
-                let token = if *view == shown {
-                    Token::InkBright
-                } else {
-                    Token::InkMuted
-                };
-
-                Span::new(format!("{label}   "), token)
-            })
-            .collect(),
-        selected: false,
+const fn filter_label(kind: FilterKind) -> &'static str {
+    match kind {
+        FilterKind::All => "All",
+        FilterKind::Slow => "Slow",
+        FilterKind::Failed => "Failed",
+        FilterKind::Retried => "Retried",
+        FilterKind::Large => "Large",
     }
 }
 
-impl Pane<Vec<ViewLine>> for ChecksPane {
+fn tiles(model: &Checks, rows: &[ChecksRow]) -> Vec<CheckTile> {
+    let running = rows.iter().filter(|row| row.running).count();
+    let tile = |label, value, token| CheckTile {
+        label,
+        value,
+        token,
+    };
+
+    vec![
+        tile("Running", running.to_string(), Token::StatusRunning),
+        tile(
+            "Waiting",
+            rows.len().saturating_sub(running).to_string(),
+            Token::StatusAttention,
+        ),
+        tile(
+            "Time to clear",
+            model
+                .clear
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |clear| format!("~{clear}")),
+            Token::InkBright,
+        ),
+    ]
+}
+
+impl Pane<ChecksScreen> for ChecksPane {
     fn title(&self) -> String {
         "checks".to_owned()
     }
@@ -598,8 +721,8 @@ impl Pane<Vec<ViewLine>> for ChecksPane {
         }
     }
 
-    fn view(&mut self) -> Vec<ViewLine> {
-        self.lines()
+    fn view(&mut self) -> ChecksScreen {
+        self.screen()
     }
 }
 
@@ -657,14 +780,15 @@ mod tests {
     }
 
     fn selected(pane: &ChecksPane) -> String {
-        pane.lines()
+        pane.screen()
+            .rows
             .iter()
-            .find(|line| line.selected)
-            .map_or_default(ViewLine::text)
+            .find(|row| row.selected)
+            .map_or_else(String::new, |row| row.cells.join(" "))
     }
 
     fn message(pane: &ChecksPane) -> String {
-        pane.lines().get(2).map_or_default(ViewLine::text)
+        pane.screen().message
     }
 
     fn sent(pane: &mut ChecksPane) -> Option<(&'static str, serde_json::Value)> {
@@ -720,22 +844,106 @@ mod tests {
     }
 
     #[test]
-    fn the_queue_status_counts_running_and_waiting_apart() {
-        let pane = read(QUEUE, &[]);
-        let status = pane.lines().get(1).map_or_default(ViewLine::text);
+    fn the_queue_tiles_count_running_and_waiting_apart() {
+        let screen = read(QUEUE, &[]).screen();
+        let tiles: Vec<_> = screen
+            .tiles
+            .iter()
+            .take(2)
+            .map(|tile| (tile.label, tile.value.as_str()))
+            .collect();
 
-        assert!(status.starts_with("1 running · "), "{status}");
-        assert!(status.contains(" waiting"), "{status}");
+        assert_eq!(tiles, [("Running", "1"), ("Waiting", "2")]);
+    }
+
+    #[rstest]
+    #[case::queue_order(&[], [RowActs::Kill, RowActs::MoveAndKill, RowActs::MoveAndKill])]
+    #[case::sorted(&[">", ">"], [RowActs::Kill; 3])]
+    fn only_a_waiting_check_in_queue_order_offers_moves(
+        #[case] keys: &[&str],
+        #[case] want: [RowActs; 3],
+    ) {
+        let mut offered: Vec<_> = read(QUEUE, keys)
+            .screen()
+            .rows
+            .iter()
+            .map(|row| row.acts)
+            .collect();
+        offered.sort_by_key(|acts| *acts == RowActs::MoveAndKill);
+
+        assert_eq!(offered, want);
     }
 
     #[test]
-    fn a_kill_prompt_is_pinned_apart_from_the_rows() {
-        let pane = read(QUEUE, &["j", "d"]);
-        let (pinned, listed) = pane.parts();
+    fn a_rows_kill_button_asks_first_and_another_click_drops_the_question() {
+        let mut pane = read(QUEUE, &[]);
+        let ids: Vec<_> = pane.screen().rows.into_iter().map(|row| row.id).collect();
+        let [first, second, _] = &*ids else {
+            panic!("three rows")
+        };
 
-        assert!(pinned.iter().any(|line| line.text().starts_with("Kill ")));
-        assert_eq!(pinned.iter().filter(|line| line.selected).count(), 0);
-        assert_eq!(listed.iter().position(|line| line.selected), Some(1));
+        pane.act(second, CheckAct::Kill);
+        assert!(pane.screen().confirming.is_some());
+        pane.select(first);
+        pane.answer(true);
+        assert_eq!((pane.screen().confirming, sent(&mut pane)), (None, None));
+
+        pane.act(second, CheckAct::Kill);
+        pane.answer(true);
+        assert_eq!(
+            sent(&mut pane).map(|(action, _)| action),
+            Some("check-kill")
+        );
+    }
+
+    #[test]
+    fn the_kill_question_keeps_its_check_when_a_move_reply_lands() {
+        let mut pane = read(QUEUE, &[]);
+        let id = pane
+            .screen()
+            .rows
+            .into_iter()
+            .nth(1)
+            .map(|row| row.id)
+            .unwrap();
+
+        pane.act(&id, CheckAct::Kill);
+        let asked = pane.screen().confirming;
+        pane.posted(Ok(()));
+
+        assert_eq!(pane.screen().confirming, asked);
+    }
+
+    #[test]
+    fn a_picked_window_is_read_for_the_queues_graphs() {
+        let mut pane = ChecksPane::new();
+
+        pane.pick_window(2);
+
+        assert_eq!(
+            (pane.view_key().path(), pane.take_read()),
+            ("/view/checks/queue/7d".to_owned(), true)
+        );
+    }
+
+    #[test]
+    fn a_clicked_text_column_starts_ascending() {
+        let mut pane = read(QUEUE, &[]);
+        let at = pane
+            .screen()
+            .columns
+            .iter()
+            .position(|column| column.title.eq_ignore_ascii_case("workspace"))
+            .unwrap();
+
+        pane.sort_column(at);
+
+        let sorted = pane
+            .screen()
+            .columns
+            .get(at)
+            .and_then(|column| column.sorted);
+        assert_eq!(sorted, Some(false));
     }
 
     #[test]
@@ -743,7 +951,7 @@ mod tests {
         let mut pane = ChecksPane::new();
         press(&mut pane, &["v"]);
         pane.refresh(&AllTime);
-        let status = pane.lines().get(1).map_or_default(ViewLine::text);
+        let status = pane.screen().status;
 
         assert!(status.starts_with("All time · 2 of 2"), "{status}");
     }
@@ -755,10 +963,8 @@ mod tests {
 
         let pane = runs(&["/", "/"]);
         assert_eq!(
-            pane.lines().get(1).map(ViewLine::text),
-            Some(
-                "Last 24h · 1 of 2 · failed · 1 runs · 1 not ok · ran 1m35s · waited 4s".to_owned()
-            )
+            pane.screen().status,
+            "Last 24h · 1 of 2 · failed · 1 runs · 1 not ok · ran 1m35s · waited 4s"
         );
     }
 
@@ -775,7 +981,8 @@ mod tests {
     #[case::view(&["v"], "/view/checks/runs")]
     #[case::window(&["v", "w"], "/view/checks/runs/7d")]
     #[case::kept_across_views(&["v", "w", "v"], "/view/checks/bash/7d")]
-    #[case::queue_has_none(&["v", "w", "v", "v", "v", "v"], "/view/checks/queue")]
+    #[case::queue_key(&["w"], "/view/checks/queue/7d")]
+    #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v"], "/view/checks/queue/7d")]
     fn a_key_chooses_what_is_read(#[case] keys: &[&str], #[case] path: &str) {
         let mut pane = ChecksPane::new();
         press(&mut pane, keys);

@@ -6,11 +6,13 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::checks_view::{self, ChecksPick};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
     Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, ListAlignment, ListOffset,
     ListState as VirtualList, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
-    Subscription, Task, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    Subscription, Task, UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px,
+    relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -2440,16 +2442,23 @@ impl Shell {
 
     fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
         self.reread_checks(cx);
-        if outcome != KeyOutcome::Ignored
-            && let Some(row) = self
-                .tabs
-                .checks_parts()
-                .1
-                .iter()
-                .position(|line| line.selected)
-        {
-            self.pane_scrolls.checks.scroll_to_item(row);
+        if outcome != KeyOutcome::Ignored {
+            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         }
+    }
+
+    fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
+        pick.apply(self.tabs.checks());
+        // The clicked control holds the focus, where the shell hears no key.
+        if pick.clicked() {
+            window.focus(&self.focus, cx);
+            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
+        }
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        self.reread_checks(cx);
+        cx.notify();
     }
 
     fn tail_log(&self, cx: &Context<'_, Self>) {
@@ -3562,17 +3571,19 @@ impl Shell {
             .into_any_element()
     }
 
-    fn checks_area(&self) -> AnyElement {
-        let (pinned, listed) = self.tabs.checks_parts();
-        let rows = lines_view::scrolled(&listed, &self.theme, &self.pane_scrolls.checks);
+    fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
 
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(lines_view::pinned(&pinned, &self.theme))
-            .child(div().flex_1().min_h_0().child(rows))
-            .into_any_element()
+        checks_view::screen(
+            &self.tabs.checks_shown().screen(),
+            &self.theme,
+            &self.pane_scrolls.checks,
+            move |pick, window, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
+                    .unwrap_or_default();
+            },
+        )
     }
 
     fn review_diff_area(
@@ -3683,7 +3694,7 @@ impl Shell {
             return Some(self.reviews_area(&rows, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
-            return Some(self.checks_area());
+            return Some(self.checks_area(cx));
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -6856,7 +6867,7 @@ impl Shell {
 #[derive(Default)]
 struct PaneScrolls {
     reviews: ScrollHandle,
-    checks: ScrollHandle,
+    checks: UniformListScrollHandle,
     finished: ScrollHandle,
 }
 

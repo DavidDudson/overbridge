@@ -55,6 +55,22 @@ pub struct Row {
     pub chars: Option<Figure>,
 }
 
+/// Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Trends {
+    pub from: i64,
+    pub to: i64,
+    /// Cores busy on average.
+    pub cpu: Vec<Option<Figure>>,
+    /// Peak bytes of the largest check running.
+    pub memory: Vec<Option<Figure>>,
+    /// Checks waiting on average.
+    pub waiting: Vec<Option<Figure>>,
+    /// Mean run time of the checks that ended.
+    pub run_ms: Vec<Option<Figure>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
@@ -67,4 +83,6 @@ pub struct Checks {
     pub clear: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trends: Option<Trends>,
 }

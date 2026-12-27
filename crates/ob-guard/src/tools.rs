@@ -51,7 +51,8 @@ pub struct Ctx {
     pub native_loaded: bool,
     /// `gh-bulk.nudge`.
     pub gh_nudge: GhNudge,
-    /// `ob_proc::next_major`: raw job-log reads are refused, unless `gh-bulk.nudge` is off.
+    /// `ob_proc::next_major`: raw job-log reads and hand-written Copilot requests are refused,
+    /// unless `gh-bulk.nudge` is off.
     pub next_major: bool,
     pub ship_ask: Option<&'static str>,
     /// `guard.browser-mcp`: may the agent call the `chrome-devtools` MCP server that drives its browser panel.
@@ -370,6 +371,26 @@ mod tests {
         let said = matches!(&verdict, Verdict::Block(why) if why.contains("overbridge ci logs app --job 7"));
 
         assert_eq!(said, refused, "{verdict:?}");
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, true)]
+    #[case::stable(false, false)]
+    fn a_hand_written_copilot_request_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            gh_nudge: GhNudge::Unrecorded,
+            next_major,
+            ..ctx(Path::new("/w"))
+        };
+        let cmd = "gh api repos/{owner}/{repo}/pulls/7/requested_reviewers -f reviewers[]=Copilot";
+        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx);
+        let said = format!("{verdict:?}").contains("overbridge pr request-reviews app --pr 7");
+        let blocked = matches!(verdict, Verdict::Block(_));
+
+        assert_eq!((said, blocked), (true, refused), "{verdict:?}");
     }
 
     fn call(tool: &str, input: &Value) -> hook::Input {
