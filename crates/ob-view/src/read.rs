@@ -829,9 +829,11 @@ fn held_view(meta: &Path, ws: String, reviews: Option<&Value>) -> Result<Value, 
     let asks = json_file(&meta.join("review-asks").join(format!("{ws}.json")))
         .and_then(|raw| raw.get("asks")?.as_array().cloned())
         .unwrap_or_default();
+    let drafts = json_file(&meta.join("review-drafts").join(format!("{ws}.json")));
 
     model(&held::held(held::Input {
         asks,
+        drafts,
         progress,
         ws,
         env,

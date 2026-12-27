@@ -747,6 +747,9 @@ fn every_route_has_a_golden_case() {
             // `review ask|answer` are pinned by the unit tests in src/review/ask.rs
             "ask",
             "answer",
+            // `review draft|summary` are pinned by the unit tests in src/review/draft.rs
+            "draft",
+            "summary",
             // `review coderabbit` is replayed from tests/golden/review-coderabbit.json by the unit tests in src/review/coderabbit_tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs

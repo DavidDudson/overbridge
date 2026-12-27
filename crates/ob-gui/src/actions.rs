@@ -148,6 +148,8 @@ impl Actions {
                 | Action::CheckMove
                 | Action::CheckKill
                 | Action::ReviewAsk
+                | Action::ReviewDraft
+                | Action::ReviewSummary
                 | Action::ReviewToggle
                 | Action::ReviewSend
                 | Action::ReviewDismiss

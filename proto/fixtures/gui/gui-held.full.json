@@ -61,5 +61,25 @@
       "about": "acme/app#7 src/a.ts:3",
       "question": "Is the last row read?"
     }
-  ]
+  ],
+  "drafts": [
+    {
+      "id": 1,
+      "file": "src/a.ts",
+      "line": 3,
+      "body": "Read the last row too.",
+      "finding": 0
+    },
+    {
+      "id": 2,
+      "file": "src/b.ts",
+      "line": 5,
+      "left": true,
+      "body": "Why was this removed?",
+      "stale": true
+    }
+  ],
+  "summary": "Fix the loop before merging.",
+  "summaryAsked": true,
+  "draftsRev": 4
 }

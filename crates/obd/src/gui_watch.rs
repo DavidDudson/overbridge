@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 19] = [
+const WATCHED_DIRS: [&str; 20] = [
     "",
     "agent",
     "armada",
@@ -28,6 +28,7 @@ const WATCHED_DIRS: [&str; 19] = [
     "propose",
     "requests",
     "review-asks",
+    "review-drafts",
     "review-held",
     "review-progress",
     "turn",
@@ -161,7 +162,7 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
                 .chain(held)
                 .collect()
         }),
-        "review-progress" | "review-asks" => keys_for_change("review-held", name),
+        "review-progress" | "review-asks" | "review-drafts" => keys_for_change("review-held", name),
         "diff-panel" => name
             .strip_suffix(".json")
             .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use ob_history::time::parse_iso;
 use ob_proto::gui::{
-    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk, ReviewProgress,
+    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk, ReviewDraft,
+    ReviewProgress,
 };
 use ob_proto::state::EnvStatus;
 use serde::Deserialize;
@@ -64,6 +65,63 @@ pub struct Input {
     /// The rows of `<meta>/review-asks/<ws>.json`.
     #[serde(default)]
     pub asks: Vec<Value>,
+    /// `<meta>/review-drafts/<ws>.json`.
+    #[serde(default)]
+    pub drafts: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct DraftsIn {
+    slug: String,
+    pr: u64,
+    #[serde(default)]
+    rev: u64,
+    #[serde(default)]
+    drafts: Vec<Value>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    asked: bool,
+}
+
+#[derive(Deserialize)]
+struct DraftIn {
+    id: u64,
+    file: String,
+    line: u64,
+    #[serde(default)]
+    left: bool,
+    #[serde(default)]
+    head: String,
+    body: String,
+    #[serde(default)]
+    replaces: Option<ReplacedIn>,
+}
+
+#[derive(Deserialize)]
+struct ReplacedIn {
+    file: String,
+    line: u64,
+    summary: String,
+}
+
+fn draft(row: Value, held: Option<&HeldFindings>) -> Option<ReviewDraft> {
+    let draft: DraftIn = serde_json::from_value(row).ok()?;
+    let finding = draft.replaces.as_ref().and_then(|of| {
+        held?.findings.iter().find(|found| {
+            found.line == of.line && found.file == of.file && found.summary == of.summary
+        })
+    });
+
+    Some(ReviewDraft {
+        id: draft.id,
+        file: draft.file,
+        line: draft.line,
+        left: draft.left,
+        stale: held.is_some_and(|held| held.head != draft.head),
+        finding: finding.map(|found| found.id),
+        body: draft.body,
+    })
 }
 
 #[derive(Deserialize)]
@@ -166,7 +224,11 @@ pub fn held(input: Input) -> HeldReview {
         listed,
         progress,
         asks,
+        drafts,
     } = input;
+    let drafts = drafts
+        .and_then(|raw| serde_json::from_value::<DraftsIn>(raw).ok())
+        .filter(|file| file.pr == env.pr && file.slug.eq_ignore_ascii_case(&env.slug));
     let asks = asks
         .into_iter()
         .filter_map(|row| ask_of(row, &env))
@@ -198,6 +260,20 @@ pub fn held(input: Input) -> HeldReview {
         |held| moved(&env, held, listed.as_ref()),
     );
 
+    let drafts_rev = held
+        .as_ref()
+        .map(|_| drafts.as_ref().map_or(0, |file| file.rev));
+    let summary_asked = drafts.as_ref().is_some_and(|file| file.asked);
+    let (summary, drafts) = drafts.map_or_else(Default::default, |file| {
+        let rows = file
+            .drafts
+            .into_iter()
+            .filter_map(|row| draft(row, held.as_ref()))
+            .collect();
+
+        (file.summary, rows)
+    });
+
     HeldReview {
         ws,
         slug: env.slug,
@@ -210,6 +286,10 @@ pub fn held(input: Input) -> HeldReview {
             .filter(|_| !matches!(env.status, EnvStatus::Approved | EnvStatus::Posted)),
         new_commits,
         asks,
+        drafts,
+        summary,
+        summary_asked,
+        drafts_rev,
     }
 }
 
@@ -247,6 +327,7 @@ mod tests {
             listed: None,
             progress: Some(ReviewProgress { done: 1, total: 2 }),
             asks: Vec::new(),
+            drafts: None,
         });
 
         assert_eq!(view.progress.is_some(), shown);

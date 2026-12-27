@@ -64,6 +64,10 @@ pub enum Action {
     ReviewDismiss,
     /// A question to the review workspace's agent about the change under review.
     ReviewAsk,
+    /// Adds, edits or discards one of the user's own review comments.
+    ReviewDraft,
+    /// Sets the review's overall comment, or asks the agent to write it.
+    ReviewSummary,
     /// Records the rows a pane needs, then fits every panel height.
     FitHeights,
     /// Brings every tab's widths back to the layout.
@@ -79,7 +83,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 49] = [
+const ALL: [Action; 51] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -120,6 +124,8 @@ const ALL: [Action; 49] = [
     Action::ReviewSend,
     Action::ReviewDismiss,
     Action::ReviewAsk,
+    Action::ReviewDraft,
+    Action::ReviewSummary,
     Action::FitHeights,
     Action::FitWidths,
     Action::DiffPanelClose,
@@ -181,6 +187,8 @@ impl Action {
             Self::ReviewSend => "review-send",
             Self::ReviewDismiss => "review-dismiss",
             Self::ReviewAsk => "review-ask",
+            Self::ReviewDraft => "review-draft",
+            Self::ReviewSummary => "review-summary",
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
             Self::DiffPanelClose => "diff-panel-close",
@@ -218,6 +226,8 @@ impl Action {
                 | Self::ReviewSend
                 | Self::ReviewDismiss
                 | Self::ReviewAsk
+                | Self::ReviewDraft
+                | Self::ReviewSummary
         )
     }
 }
@@ -562,6 +572,8 @@ fn top_args(
         | Action::ReviewSend
         | Action::ReviewDismiss
         | Action::ReviewAsk
+        | Action::ReviewDraft
+        | Action::ReviewSummary
         | Action::FitHeights
         | Action::FitWidths
         | Action::DiffPanelClose
@@ -595,6 +607,67 @@ fn review_dismiss_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Res
     Ok(())
 }
 
+fn number_arg(args: &Map<String, Value>, key: &str) -> Result<Option<u64>, Refusal> {
+    args.get(key)
+        .map(|value| {
+            value
+                .as_u64()
+                .ok_or_else(|| refused(400, format!("args.{key} must be a whole number")))
+        })
+        .transpose()
+}
+
+/// A new comment names a `file` and `line` or a `finding`; an `id` edits it with `body` or drops it with `discard`.
+fn review_draft_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(
+        args,
+        &["workspace", "id", "finding", "at", "head", "file", "line", "left", "body", "discard"],
+    )?;
+    if let Some(id) = number_arg(args, "id")? {
+        line.push(id.to_string());
+    }
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    if args.contains_key("file") {
+        line.extend(["--file".to_owned(), free_text(args, "file")?.to_owned()]);
+    }
+    if let Some(at) = number_arg(args, "line")? {
+        line.extend(["--line".to_owned(), at.to_string()]);
+    }
+    if let Some(id) = number_arg(args, "finding")? {
+        line.extend(["--finding".to_owned(), id.to_string()]);
+    }
+    if args.contains_key("at") {
+        line.extend(["--at".to_owned(), word(args, "at")?.to_owned()]);
+    }
+    if args.contains_key("head") {
+        line.extend(["--head".to_owned(), word(args, "head")?.to_owned()]);
+    }
+    if flag(args, "left")? {
+        line.push("--left".to_owned());
+    }
+    if flag(args, "discard")? {
+        line.push("--discard".to_owned());
+    }
+    if args.contains_key("body") {
+        line.extend(["--body".to_owned(), free_text(args, "body")?.to_owned()]);
+    }
+    Ok(())
+}
+
+fn review_summary_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "body", "write"])?;
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    if flag(args, "write")? {
+        line.push("--write".to_owned());
+    } else {
+        let Some(body) = args.get("body").and_then(Value::as_str) else {
+            return Err(refused(400, "args.body must be a string".to_owned()));
+        };
+        line.extend(["--body".to_owned(), body.to_owned()]);
+    }
+    Ok(())
+}
+
 fn review_ask_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "question", "file", "line"])?;
     line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
@@ -612,7 +685,8 @@ fn review_ask_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<
 }
 
 fn review_send_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace", "event", "at", "force"])?;
+    only(args, &["workspace", "event", "at", "force", "rev"])?;
+    let rev = number_arg(args, "rev")?;
     let (verb, extra) = match word(args, "event")? {
         "comment" => ("post", None),
         "request-changes" => ("post", Some("--request-changes")),
@@ -632,6 +706,9 @@ fn review_send_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
     line.push(word(args, "at")?.to_owned());
     if flag(args, "force")? {
         line.push("--force".to_owned());
+    }
+    if let Some(rev) = rev {
+        line.extend(["--rev".to_owned(), rev.to_string()]);
     }
     Ok(())
 }
@@ -858,6 +935,8 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewSend => vec!["review".to_owned()],
         Action::ReviewDismiss => vec!["review".to_owned(), "dismiss".to_owned()],
         Action::ReviewAsk => vec!["review".to_owned(), "ask".to_owned()],
+        Action::ReviewDraft => vec!["review".to_owned(), "draft".to_owned()],
+        Action::ReviewSummary => vec!["review".to_owned(), "summary".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
@@ -966,6 +1045,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewSend => review_send_args(args, &mut line)?,
         Action::ReviewDismiss => review_dismiss_args(args, &mut line)?,
         Action::ReviewAsk => review_ask_args(args, &mut line)?,
+        Action::ReviewDraft => review_draft_args(args, &mut line)?,
+        Action::ReviewSummary => review_summary_args(args, &mut line)?,
         Action::CiRerun => ci_rerun_args(args, &mut line)?,
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
@@ -1348,6 +1429,11 @@ mod tests {
     #[case("review-toggle", json!({"workspace": "w1", "id": "all", "keep": true, "at": "2026-12-01T10:00:00Z"}), &["review", "toggle", "all", "--keep", "--ws", "w1", "--at", "2026-12-01T10:00:00Z"])]
     #[case("review-ask", json!({"workspace": "w1", "question": "-why?"}), &["review", "ask", "--ws", "w1", "--", "-why?"])]
     #[case("review-ask", json!({"workspace": "w1", "question": "why", "file": "a b.rs", "line": 3}), &["review", "ask", "--ws", "w1", "--file", "a b.rs", "--line", "3", "--", "why"])]
+    #[case("review-draft", json!({"workspace": "w1", "file": "a.rs", "line": 3, "left": true, "body": "-why"}), &["review", "draft", "--ws", "w1", "--file", "a.rs", "--line", "3", "--left", "--body", "-why"])]
+    #[case("review-draft", json!({"workspace": "w1", "id": 2, "discard": true}), &["review", "draft", "2", "--ws", "w1", "--discard"])]
+    #[case("review-summary", json!({"workspace": "w1", "write": true}), &["review", "summary", "--ws", "w1", "--write"])]
+    #[case("review-summary", json!({"workspace": "w1", "body": ""}), &["review", "summary", "--ws", "w1", "--body", ""])]
+    #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t", "rev": 4}), &["review", "post", "--ws", "w1", "--at", "t", "--rev", "4"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
     #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
@@ -1442,6 +1528,8 @@ mod tests {
     #[case("review-send", json!({"workspace": "w1", "event": "merge", "at": "t"}), 400)]
     #[case("review-send", json!({"workspace": "w1", "event": "comment"}), 400)]
     #[case("review-dismiss", json!({"workspace": "--all"}), 400)]
+    #[case("review-draft", json!({"workspace": "w1", "id": "2"}), 400)]
+    #[case("review-summary", json!({"workspace": "w1"}), 400)]
     #[case("review-toggle", json!({"workspace": "w1", "id": "--all", "keep": true, "at": "t"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]

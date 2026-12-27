@@ -5,6 +5,7 @@
 mod add;
 mod args;
 pub mod asks;
+pub mod drafts;
 mod cluster;
 mod collate;
 mod dispose;
