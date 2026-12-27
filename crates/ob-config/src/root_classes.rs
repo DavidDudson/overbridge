@@ -85,7 +85,7 @@ fn parse_class_nice(pred: &mut Problems, entry: &Obj, at: &str) -> Option<f64> {
     if let Some(nice) = nice
         && nice_ok.is_none()
     {
-        pred.add(&format!("{at}.nice"), &format!("expected a whole number from {} to {} (0 belongs to the multiplexer and the sidebars), got {}", fmt_num(MIN_WORKSPACE_NICE), fmt_num(MAX_NICE), stringify(nice)));
+        pred.add(&format!("{at}.nice"), &format!("expected a whole number from {} to {} (0 belongs to processes overbridge does not run), got {}", fmt_num(MIN_WORKSPACE_NICE), fmt_num(MAX_NICE), stringify(nice)));
     }
 
     nice_ok

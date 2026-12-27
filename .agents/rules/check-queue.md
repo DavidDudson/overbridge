@@ -54,7 +54,8 @@ paths:
 - Cover a new job row in `crates/ob/tests/job_rows.rs`.
 
 - Read process data only through `crates/ob-proc` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
-- Attribute a process to the workspace whose `OVERBRIDGE_NAME` it set, not an inherited one. Never touch the multiplexer, its ancestors or the server.
+- Attribute a process to the workspace whose `OVERBRIDGE_NAME` it set, not an inherited one. Count neither the multiplexer, its ancestors nor the server as part of a workspace.
+- Keep the CPU tiers in order: untouched processes, interface, daemon, orchestrator, workspace agents, workspace subprocesses. Only raise a nice value, and treat a process that starts an agent as the agent.
 - Leave a workspace with no class in its top cache without a target.
 - Treat unreadable state as "leave orphans alone" in `reap`. Move a gone workspace's folder aside only when it holds no workspace, and stop its processes first.
 - Keep `ob-proc` free of `unsafe`; ask `/proc` or `ps` for liveness instead of signalling.

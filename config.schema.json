@@ -391,11 +391,11 @@
       ]
     },
     "cpu-priority": {
-      "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
+      "description": "Whether overbridge sets nice values: on the GUI, tmux, its panes, the daemon, the orchestrator and each workspace's processes (by priority class, plus Darwin background on macOS). false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"
     },
     "priority-classes": {
-      "description": "The workspace priority classes, highest first: they order the check queue, break ties within a Jira priority in the @work list, and set each workspace's CPU priority. Every repo shares them, so the list lives here only. Default: high (nice 1), normal (the default class, nice 5), low (nice 9, Darwin background).",
+      "description": "The workspace priority classes, highest first: they order the check queue, break ties within a Jira priority in the @work list, and set each workspace's CPU priority. Every repo shares them, so the list lives here only. Default: high (agent nice 4), normal (the default class, nice 8), low (nice 12, Darwin background).",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -406,7 +406,7 @@
           "name": { "type": "string", "minLength": 1 },
           "icon": { "description": "Shown on the sidebar card and in the Stats (@perf) check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
           "default": { "description": "The class a claim gets when no rule or repo priority names one. Default: the first class.", "type": "boolean" },
-          "nice": { "description": "The nice value of the workspace's processes. 0 is kept for the multiplexer and the sidebars. Default: 1 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
+          "nice": { "description": "The nice value of the workspace's agent; every other process of the workspace gets 2 more, capped at 19. A value under 4 puts the agent level with or ahead of overbridge's own processes. Default: 4 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
           "background": { "description": "On macOS, also run the workspace's processes in Darwin background (efficiency cores, throttled disk I/O). Default: false, except for the built-in low class.", "type": "boolean" }
         }
       }
