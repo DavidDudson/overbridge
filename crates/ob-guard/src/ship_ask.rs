@@ -109,15 +109,14 @@ fn read_head_sha(wt: &Path) -> Option<String> {
     Some(line.split(' ').next()?.to_owned()).filter(|str_val| is_sha(str_val))
 }
 
-/// Every repo the mark names is at that commit and has no PR.
-#[must_use]
+/// Every repo the mark names is at that commit and has no PR.#[must_use]
 pub fn mark_live(
     heads: &Map<String, Value>,
     repos: &Map<String, Value>,
     root: &Path,
     ws: &str,
 ) -> bool {
-    !heads.is_empty()
+    (!heads.is_empty() || repos.is_empty())
         && heads.iter().all(|(repo, sha)| {
             repos.get(repo).is_some_and(|ch| {
                 ch.get("pr").is_none()

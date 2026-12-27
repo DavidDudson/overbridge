@@ -13,13 +13,12 @@ pub struct MarkRepo {
     pub pr: bool,
 }
 
-/// Whether a mark's `heads` still describe the workspace: every repo it names is still at that commit and has no PR.
-#[must_use]
+/// Whether a mark's `heads` still describe the workspace: every repo it names is still at that commit and has no PR.#[must_use]
 pub fn mark_live<Hasher: std::hash::BuildHasher>(
     heads: &BTreeMap<String, String>,
     repos: &std::collections::HashMap<String, MarkRepo, Hasher>,
 ) -> bool {
-    !heads.is_empty()
+    (!heads.is_empty() || repos.is_empty())
         && heads.iter().all(|(repo, sha)| {
             repos
                 .get(repo)
