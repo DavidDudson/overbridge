@@ -29,19 +29,21 @@ pub(crate) fn refresh(
     state: &State,
     slugs: &BTreeMap<String, Option<String>>,
     run: impl FnOnce(&str) -> String,
-) {
+) -> Option<bool> {
     let path = file(meta);
     let stored = read_json::<Value>(&path).ok().flatten();
     let number = |key: &str| stored.as_ref()?.get(key)?.as_u64();
     let age = number("tried").map(|tried| now.saturating_sub(tried));
 
     if age.is_some_and(|age| age < EVERY_MS) {
-        return;
+        return None;
     }
 
     let repos = claimed(state, slugs);
     let wanted: Vec<String> = repos.iter().map(|(_, slug)| slug.clone()).collect();
-    let (at, rows) = read_main_status(&wanted, run).map_or_else(
+    let found = read_main_status(&wanted, run);
+    let read = found.is_some();
+    let (at, rows) = found.map_or_else(
         || {
             let kept = stored
                 .as_ref()
@@ -67,6 +69,7 @@ pub(crate) fn refresh(
     if let Err(err) = write_atomic(&path, body.as_bytes()) {
         tracing::warn!("watch: could not write {}: {err}", path.display());
     }
+    Some(read)
 }
 
 #[cfg(test)]

@@ -3,7 +3,10 @@
 //! Thaw an iceboxed one if its reason lets the event through, reopen an agentless one on its conversation,
 //! restart a running one nothing can wake. Also handles blocker events, which senders only write.
 
+use crate::journal;
+use ob_automation::Note;
 use ob_fs::SystemPace;
+use ob_fs::inbox::holds;
 use ob_fs::inbox::{Once, Waiting, WakeClass, waking};
 use ob_inbox::push_once;
 use ob_mux::TabFocus;
@@ -80,6 +83,10 @@ fn thaw_for(
     Ok(true)
 }
 
+fn woke(ctx: &Ctx<'_>, ws: &str, action: &'static str, why: &str) {
+    journal(ctx).note(&Note::done(("watch", action), why).ws(ws));
+}
+
 /// Wake `ws` if an unread event calls for it; whether it was woken. `restart` is off while the watch is.
 pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, Failure> {
     if !ctx.mux.in_session() || ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
@@ -96,18 +103,29 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         let mark: Iceboxed = serde_json::from_value(mark.clone())
             .map_err(|fault| Failure::say(format!("{ws}: iceboxed: {fault}")))?;
 
-        return thaw_for(ctx, ws, &record, &mark, &waiting);
+        let thawed = thaw_for(ctx, ws, &record, &mark, &waiting)?;
+        if thawed {
+            woke(ctx, ws, "thaw", "thawed for an inbox event");
+        }
+
+        return Ok(thawed);
     }
     let overdue = waiting.iter().any(|event| {
         event.is_recent(ctx.now_ms) && event.at_ms.saturating_add(DEAD_GRACE_MS) <= ctx.now_ms
     });
 
     if !overdue || agent_running(ctx, ws) {
-        return if restart {
-            restart_stranded(ctx, ws)
-        } else {
-            Ok(false)
-        };
+        let restarted = restart && restart_stranded(ctx, ws)?;
+        if restarted {
+            woke(
+                ctx,
+                ws,
+                "restart",
+                "restarted an agent that no waiter could wake",
+            );
+        }
+
+        return Ok(restarted);
     }
     if !claim_try(ctx, ws)? {
         return Ok(false);
@@ -118,6 +136,12 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         &record,
         (role_for(&waiting), Some(REOPENED_PROMPT)),
     )?;
+    woke(
+        ctx,
+        ws,
+        "reopen",
+        "reopened a stopped agent for an inbox event",
+    );
 
     Ok(true)
 }
@@ -128,7 +152,7 @@ pub(crate) fn tell_blocker(
     ws: &str,
     merged: bool,
     prompt: &str,
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     let record = read_workspace(ctx, ws)?;
     let since = record
         .get("iceboxed")
@@ -149,8 +173,10 @@ pub(crate) fn tell_blocker(
         body: prompt,
     };
 
+    let told = holds(&ctx.env.meta(), ws, &id);
+
     if push_once(&ctx.env.meta(), ws, &once, &SystemPace) {
-        return Ok(());
+        return Ok(!told);
     }
 
     Err(Failure::say(format!("could not write {ws}'s inbox")))

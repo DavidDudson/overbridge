@@ -3,6 +3,7 @@
 //! obd starts it when it runs the watch tick. A port it cannot bind is logged and the receiver stays
 //! off; the daemon runs on.
 
+use ob_automation::{Note, Outcome};
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::fmt::Write as _;
@@ -355,15 +356,35 @@ impl Shared {
                     handle.repo
                 );
             }
+            self.journal(
+                Outcome::NoOp,
+                handle,
+                "ignored: no listed PR and not under github-orgs",
+            );
             return Ok(());
         }
         // the hint first: a refresh that runs between the two steps then still reads in full
-        append_hint(&ws.meta, handle)
-            .map_err(|err| tracing::warn!(error = %err, "webhooks: could not write the hint"))?;
+        append_hint(&ws.meta, handle).map_err(|err| {
+            tracing::warn!(error = %err, "webhooks: could not write the hint");
+            self.journal(Outcome::Failed, handle, "could not write the hint");
+        })?;
         ws.effects.invalidate(&handle.repo, &handle.numbers);
         ws.effects.expire_list();
         self.poke();
+        self.journal(Outcome::NoOp, handle, "a delivery asked for a refresh");
         Ok(())
+    }
+
+    /// Written off the request's thread: the caller holds the delivery ring.
+    fn journal(&self, outcome: Outcome, handle: &webhook::Hint, why: &str) {
+        let meta = self.wiring.meta.clone();
+        let repo = handle.repo.clone();
+        let why = why.to_owned();
+
+        drop(tokio::task::spawn_blocking(move || {
+            let log = ob_cli::automation_log(meta.parent().unwrap_or(&meta), &meta);
+            log.note(&Note::new(("webhook", "refresh"), outcome, &why).target(&repo));
+        }));
     }
 
     fn poke(self: &Arc<Self>) {

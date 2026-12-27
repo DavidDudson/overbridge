@@ -2,14 +2,15 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use ob_automation::{AutomationSection, Log, Note, Outcome, Query};
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{MainBreak, PrFacts, WatchConfig};
 use obd::pass;
 use obd::watch_nudge::StackLayer;
 use obd::watch_tick::{
-    AgentInfo, HeldContext, WatchActs, WatchAgents, WatchPrs, WatchReport, WatchRepos, WatchRows,
-    WatchStore, WsCache, watch_tick,
+    AgentInfo, HeldContext, WatchActs, WatchAgents, WatchJournal, WatchPrs, WatchReport,
+    WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use serde_json::{Value, json};
 use tracing::Level;
@@ -33,6 +34,28 @@ struct Fake {
     warned: RefCell<Vec<String>>,
     red: BTreeMap<String, MainBreak>,
     holder: Result<Option<String>, String>,
+    meta: tempfile::TempDir,
+}
+
+impl WatchJournal for Fake {
+    fn record(&self, note: &Note<'_>) {
+        Log::new(self.meta.path(), AutomationSection::default()).note(note);
+    }
+}
+
+/// The automation log's entries for `action`: outcome and reason, newest first.
+fn noted(file: &Fake, action: &str) -> Vec<(Outcome, String)> {
+    let query = Query {
+        action: Some(action.to_owned()),
+        ..Query::default()
+    };
+
+    Log::new(file.meta.path(), AutomationSection::default())
+        .page(&query)
+        .entries
+        .into_iter()
+        .map(|entry| (entry.outcome, entry.reason))
+        .collect()
 }
 
 impl WatchStore for Fake {
@@ -182,6 +205,7 @@ fn watching(over: Value) -> Value {
     json!({ "watching": { "acme/app#7": err } })
 }
 
+#[expect(clippy::expect_used, reason = "a fixture without a folder cannot run")]
 fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
     Fake {
         state,
@@ -209,6 +233,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         warned: RefCell::default(),
         red: BTreeMap::new(),
         holder: Ok(None),
+        meta: tempfile::tempdir().expect("tmp"),
     }
 }
 
@@ -342,6 +367,24 @@ fn a_conflict_is_sent_to_merge_main_once_per_head() -> Res<()> {
 }
 
 #[test]
+fn identical_scans_that_find_nothing_make_one_no_op_entry() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
+    file.now = T0 + 31 * 60_000;
+
+    tick(&mut file);
+    tick(&mut file);
+
+    assert_eq!(
+        noted(&file, "scan"),
+        [(
+            Outcome::NoOp,
+            "nothing to enroll, send or remove".to_owned()
+        )]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_busy_agent_finishes_before_it_is_told() -> Res<()> {
     let mut file = fake(
         state(watching(json!({})))?,
@@ -354,6 +397,10 @@ fn a_busy_agent_finishes_before_it_is_told() -> Res<()> {
         file.delivered.len(),
         0,
         "a busy agent finishes before it is told, check 1"
+    );
+    assert_eq!(
+        noted(&file, "deliver"),
+        [(Outcome::NoOp, "the agent is busy".to_owned())]
     );
 
     file.agents.get_mut("ws1").unwrap().state = Some(AgentState::Done);
@@ -383,6 +430,13 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
         *file.warned.borrow(),
         ["acme/app#7: failed: no tab; retrying after 30m"],
         "a failed delivery is logged at warn"
+    );
+    assert_eq!(
+        noted(&file, "deliver"),
+        [(
+            Outcome::Failed,
+            "merge conflict: failed: no tab; retrying after 30m".to_owned()
+        )]
     );
     assert_eq!(
         file.state.watching.as_ref().unwrap()["acme/app#7"]
@@ -508,6 +562,10 @@ fn an_idle_watched_workspace_is_removed_after_the_idle_limit_only() -> Res<()> {
         file.removed,
         vec!["ws1".to_owned()],
         "an idle watched workspace is removed after the idle limit only, check 3"
+    );
+    assert_eq!(
+        noted(&file, "remove"),
+        [(Outcome::Done, "watched and idle past the limit".to_owned())]
     );
     Ok(())
 }

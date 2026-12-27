@@ -50,6 +50,7 @@ pub mod worklist_refresh;
 pub mod worklist_values;
 mod worklist_waits;
 
+pub use automation::automation_log;
 pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};

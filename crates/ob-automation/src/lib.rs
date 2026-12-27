@@ -5,11 +5,13 @@
 
 mod config;
 mod entry;
+mod note;
 mod read;
 mod store;
 
 pub use config::AutomationSection;
 pub use entry::{Entry, Outcome, Record};
+pub use note::Note;
 pub use read::{Cursor, CursorError, Page, Query};
 pub use store::Log;
 

@@ -1,6 +1,7 @@
 //! The receiver over a real loopback socket: what a delivery does to the files and to the
 //! upstream's caches, and the secret source's timing. Secrets are test values; signatures below are
 //! literals computed outside this crate.
+use ob_automation::{AutomationSection, Log, Query};
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -125,6 +126,28 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
     let hints = std::fs::read_to_string(meta.path().join("watch-hints.jsonl")).expect("hints file");
     let lines: Vec<&str> = hints.lines().collect();
     assert_eq!(lines.len(), 2);
+    let log = Log::new(meta.path(), AutomationSection::default());
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while log.page(&Query::default()).entries.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the delivery is recorded");
+    let noted: Vec<(String, Option<String>, String)> = log
+        .page(&Query::default())
+        .entries
+        .into_iter()
+        .map(|entry| (entry.action, entry.target, entry.reason))
+        .collect();
+    assert_eq!(
+        noted.first(),
+        Some(&(
+            "refresh".to_owned(),
+            Some("o/r".to_owned()),
+            "a delivery asked for a refresh".to_owned()
+        ))
+    );
     assert!(
         lines[0].starts_with(
             r#"{"repo":"o/r","numbers":[7],"event":"pull_request","delivery":"11111111-aaaa","at":"#

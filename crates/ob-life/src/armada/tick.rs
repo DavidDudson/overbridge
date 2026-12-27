@@ -1,6 +1,9 @@
 //! One scheduling pass: read what became of each item, plan with `ob_armada`, then start, thaw, link and
 //! retarget. Each step is recorded as soon as it is done, so a pass cut short repeats nothing.
 
+use crate::journal;
+use ob_automation::Note;
+use ob_fs::inbox::holds;
 use ob_ids::GithubRepo;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -226,7 +229,13 @@ fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure
         body,
     };
 
+    let told = holds(&ctx.env.meta(), ws, id);
+
     if push_once(&ctx.env.meta(), ws, &once, &SystemPace) {
+        if !told {
+            let note = Note::done(("armada", "message"), "told it the armada moved");
+            journal(ctx).note(&note.ws(ws).target(id));
+        }
         Ok(())
     } else {
         Err(Failure::say(format!("could not write {ws}'s inbox")))
@@ -236,9 +245,11 @@ fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure
 /// Record the branch `ws`'s `repo` claim is based on, or that it is the default.
 fn set_claim_base(
     ctx: &mut Ctx<'_>,
+    armada: &str,
     (ws, repo): (&str, &str),
     base: Option<&str>,
 ) -> Result<(), Failure> {
+    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo);
     with_state(ctx, |_ctx, state| {
         // a removed workspace has no claim to change
         let Ok(found) = workspace(state, ws) else {
@@ -257,7 +268,17 @@ fn set_claim_base(
         }
 
         Ok(())
-    })
+    })?;
+    if was.as_deref() != base {
+        let why = base.map_or_else(
+            || "claim base cleared".to_owned(),
+            |base| format!("claim based on {base}"),
+        );
+        let note = Note::done(("armada", "claim-base"), &why).ws(ws);
+        journal(ctx).note(&note.repo(repo).target(armada));
+    }
+
+    Ok(())
 }
 
 /// The prompt a workspace of `armada` starts with.
@@ -370,6 +391,7 @@ fn start_item(
         Ok(ws) => ws,
         Err(why) => {
             let said = format!("{key}: start failed: {why}");
+            journal(ctx).note(&Note::failed(("armada", "start"), &said).target(&armada.name));
 
             let now_ms = ctx.now_ms;
 
@@ -387,6 +409,8 @@ fn start_item(
             .map(str::to_owned)
     });
     let said = format!("{key}: started in {ws}");
+    let note = Note::done(("armada", "start"), &said).ws(&ws);
+    journal(ctx).note(&note.target(&armada.name));
 
     record(ctx, &armada.name, &key, |item| {
         item.status = Status::Running;
@@ -431,9 +455,13 @@ fn thaw_item(
     tell(ctx, &ws, (&id, &body))?;
     set_claim_base(
         ctx,
+        &armada.name,
         (&ws, &item.repo),
         base.as_ref().map(|base| base.branch.as_str()),
     )?;
+    let why = format!("{key}: unblocked");
+    let note = Note::done(("armada", "thaw"), &why).ws(&ws);
+    journal(ctx).note(&note.target(&armada.name));
     record(ctx, &armada.name, &key, |item| {
         item.status = Status::Running;
         item.held = false;
@@ -452,7 +480,7 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
         };
 
         if ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo).as_ref() != Some(&base.branch) {
-            set_claim_base(ctx, (ws, &item.repo), Some(&base.branch))?;
+            set_claim_base(ctx, &armada.name, (ws, &item.repo), Some(&base.branch))?;
         }
     }
 
@@ -480,7 +508,7 @@ pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(
         let body = format!("Armada {name} no longer tracks {key}, so continue.{rebase}");
 
         tell(ctx, ws, (&id, &body))?;
-        set_claim_base(ctx, (ws, &item.repo), None)?;
+        set_claim_base(ctx, name, (ws, &item.repo), None)?;
     }
 
     Ok(())
@@ -511,6 +539,12 @@ fn link(ctx: &Ctx<'_>, armada: &Armada, (item, prs): (&Item, &[u64])) -> Result<
         ),
     };
 
+    let outcome = if done.is_ok() {
+        Note::done
+    } else {
+        Note::failed
+    };
+    journal(ctx).note(&outcome(("armada", "link"), &said).target(&armada.name));
     record(ctx, &armada.name, &key, |item| match done {
         Ok(_) => item.linked = Linked::Yes,
         Err(_) => item.linked = Linked::Failed,
@@ -557,11 +591,13 @@ fn retarget(
         );
 
         tell(ctx, ws, (&id, &body))?;
-        set_claim_base(ctx, (ws, &item.repo), None)?;
+        set_claim_base(ctx, &armada.name, (ws, &item.repo), None)?;
     }
     record(ctx, &armada.name, &key, |item| item.base = None)?;
+    let said = format!("{key}: {} landed, moved to {default}", from.parent);
+    journal(ctx).note(&Note::done(("armada", "retarget"), &said).target(&armada.name));
 
-    Ok(format!("{key}: {} landed, moved to {default}", from.parent))
+    Ok(said)
 }
 
 /// The parent has new commits: tell the child once a tip.
@@ -582,6 +618,16 @@ fn moved(ctx: &Ctx<'_>, armada: &Armada, (item, to): (&Item, Base)) -> Result<St
     record(ctx, &armada.name, &key, |item| item.base = Some(to))?;
 
     Ok(said)
+}
+
+fn key_of(action: &Action) -> &str {
+    match action {
+        Action::Start { key, .. }
+        | Action::Thaw { key, .. }
+        | Action::Link { key, .. }
+        | Action::Retarget { key, .. }
+        | Action::Moved { key, .. } => key,
+    }
 }
 
 fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<String, Failure> {
@@ -613,10 +659,15 @@ fn pass(
         return Ok(Vec::new());
     }
     let (found, mut lines) = gather(ctx, &armada)?;
+    for line in &lines {
+        journal(ctx).note(&Note::idle(("armada", "read"), line).target(name));
+    }
+    let observed = store::change(ctx, name, |armada| Ok(observe(armada, &found)))?;
+    for line in &observed {
+        journal(ctx).note(&Note::done(("armada", "observe"), line).target(name));
+    }
 
-    lines.extend(store::change(ctx, name, |armada| {
-        Ok(observe(armada, &found))
-    })?);
+    lines.extend(observed);
     let armada = store::read(ctx, name)?;
 
     rebase_claims(ctx, &armada)?;
@@ -640,13 +691,20 @@ fn pass(
         // a lock is stale by age, so a long pass keeps renewing its own
         std::fs::write(lock, b"")
             .map_err(|fault| Failure::say(format!("{}: {fault}", lock.display())))?;
+        let subject = format!("{name} {}", key_of(&action));
         match act(ctx, &armada, action) {
             Ok(line) => lines.push(line),
-            Err(Failure::Message(why)) => lines.push(why),
+            Err(Failure::Message(why)) => {
+                journal(ctx).note(&Note::idle(("armada", "act"), &why).target(&subject));
+                lines.push(why);
+            }
             Err(fault) => return Err(fault),
         }
     }
     lines.extend(tell_stuck(ctx, name)?);
+    if lines.is_empty() {
+        journal(ctx).note(&Note::idle(("armada", "scan"), "nothing to do").target(name));
+    }
 
     Ok(lines)
 }
@@ -684,6 +742,14 @@ fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
         })?;
     }
 
+    for one in found
+        .iter()
+        .filter(|one| !unsent.contains(&one.key.as_str()))
+    {
+        let why = format!("told the orchestrator {} is stuck", one.key);
+        journal(ctx).note(&Note::done(("armada", "message"), &why).target(name));
+    }
+
     Ok(found.into_iter().map(|one| one.body).collect())
 }
 
@@ -718,7 +784,11 @@ pub(crate) fn once(
     for name in names {
         match pass(ctx, &name, &mut starts, &lock) {
             Ok(said) => lines.extend(said.into_iter().map(|line| format!("{name}: {line}"))),
-            Err(Failure::Message(why)) => lines.push(format!("{name}: {why}")),
+            Err(Failure::Message(why)) => {
+                let failed = format!("failed: {why}");
+                journal(ctx).note(&Note::idle(("armada", "scan"), &failed).target(&name));
+                lines.push(format!("{name}: {why}"));
+            }
             Err(fault) => return Err(fault),
         }
     }
