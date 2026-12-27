@@ -52,7 +52,7 @@ fn synthetic() -> Result<String, std::fmt::Error> {
     Ok(text)
 }
 
-/// One changed line in a Rust file whose whole text is sent, so the first view parses all of it.
+/// One changed line in a Rust file whose whole text is sent, so the first view asks for all of it to be parsed.
 fn whole_file(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
     let text: Vec<String> = (0..TEXT_LINES)
         .map(|no| format!("let value_{no} = compute(first_{no}, \"text\"); // note"))

@@ -2,9 +2,10 @@
 //! that opens above the hunk.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 
 use ob_diff::{FileDiff, Grammar, LineKind, MAX_WHOLE_BYTES};
 use ob_diffview::HunkId;
@@ -151,6 +152,13 @@ struct Engine {
 }
 
 impl Engine {
+    fn new(max_bytes: usize) -> Self {
+        Self {
+            highlighter: Highlighter::new(),
+            max_bytes,
+        }
+    }
+
     /// The colours of each line, read as one text; all empty when the language is unknown or the text too big.
     fn lines(&mut self, path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
         let mut found: Vec<Vec<Colour>> = vec![Vec::new(); lines.len()];
@@ -178,11 +186,64 @@ impl Engine {
     }
 }
 
+/// A whole file to parse, away from the UI thread: it takes a frame's worth of time.
+pub(crate) struct Job {
+    file: usize,
+    path: String,
+    text: Arc<[String]>,
+    max_bytes: usize,
+}
+
+impl Job {
+    pub(crate) fn run(self) -> Parsed {
+        let lines: Vec<&str> = self.text.iter().map(String::as_str).collect();
+        Parsed {
+            file: self.file,
+            colours: Engine::new(self.max_bytes).lines(&self.path, &lines),
+            text: self.text,
+        }
+    }
+}
+
+pub(crate) struct Parsed {
+    file: usize,
+    text: Arc<[String]>,
+    colours: Vec<Vec<Colour>>,
+}
+
+#[derive(Default)]
+struct Post {
+    queued: Vec<Job>,
+    landed: Vec<Parsed>,
+}
+
+/// The parses wanted and done, shared with whoever runs them.
+#[derive(Clone, Default)]
+pub(crate) struct Mail(Rc<RefCell<Post>>);
+
+impl Mail {
+    pub(crate) fn take(&self) -> Vec<Job> {
+        std::mem::take(&mut self.0.borrow_mut().queued)
+    }
+
+    pub(crate) fn land(&self, parsed: Parsed) {
+        self.0.borrow_mut().landed.push(parsed);
+    }
+}
+
+/// A file parsed whole, or being parsed while `colours` is `None`.
+struct Whole {
+    path: String,
+    text: Arc<[String]>,
+    colours: Option<Vec<Vec<Colour>>>,
+}
+
 pub struct Syntax {
     engine: Engine,
     /// The new side of each file that has its text, in the diff's order.
-    texts: Vec<Option<Vec<String>>>,
-    whole: HashMap<usize, Vec<Vec<Colour>>>,
+    texts: Vec<Option<Arc<[String]>>>,
+    whole: HashMap<usize, Whole>,
+    mail: Mail,
     hunks: HashMap<(HunkId, bool, usize), Vec<Vec<Colour>>>,
 }
 
@@ -203,24 +264,44 @@ impl Syntax {
     #[must_use]
     pub fn new(max_bytes: usize) -> Self {
         Self {
-            engine: Engine {
-                highlighter: Highlighter::new(),
-                max_bytes,
-            },
+            engine: Engine::new(max_bytes),
             texts: Vec::new(),
             whole: HashMap::new(),
+            mail: Mail::default(),
             hunks: HashMap::new(),
         }
     }
 
-    /// Call when the files change, with the new side of each that has it.
+    /// Call when the files change, with the new side of each that has it. A file whose text stays keeps its colours.
     pub fn reset(&mut self, texts: Vec<Option<Vec<String>>>) {
-        self.texts = texts;
-        self.whole.clear();
+        let old: HashSet<Arc<[String]>> = std::mem::take(&mut self.texts)
+            .into_iter()
+            .flatten()
+            .collect();
+        self.texts = texts
+            .into_iter()
+            .map(|text| {
+                text.map(|text| {
+                    old.get(text.as_slice())
+                        .map_or_else(|| Arc::from(text), Arc::clone)
+                })
+            })
+            .collect();
+        let texts = &self.texts;
+        self.whole.retain(|file, whole| {
+            texts
+                .get(*file)
+                .and_then(Option::as_ref)
+                .is_some_and(|text| Arc::ptr_eq(text, &whole.text))
+        });
         self.hunks.clear();
     }
 
-    /// Empty when the language is unknown or the text too big.
+    pub(crate) fn mail(&self) -> Mail {
+        self.mail.clone()
+    }
+
+    /// Empty when the language is unknown, the text too big, or a whole file still being parsed.
     pub fn line(&mut self, files: &[FileDiff], id: HunkId, index: usize) -> &[Colour] {
         let Some(file) = files.get(id.file) else {
             return &[];
@@ -256,18 +337,53 @@ impl Syntax {
         (same && self.fits(text)).then_some(at)
     }
 
-    /// One line of a file parsed whole.
+    /// One line of a file parsed whole, which the first call only asks for.
     fn whole(&mut self, file: usize, path: &str, at: usize) -> &[Colour] {
-        let engine = &mut self.engine;
-        let text = self.texts.get(file).and_then(Option::as_ref);
+        self.receive();
+        if self.whole.get(&file).is_none_or(|whole| whole.path != path) {
+            self.ask(file, path);
+        }
         self.whole
-            .entry(file)
-            .or_insert_with(|| {
-                let lines: Vec<&str> = text.into_iter().flatten().map(String::as_str).collect();
-                engine.lines(path, &lines)
-            })
-            .get(at)
+            .get(&file)
+            .and_then(|whole| whole.colours.as_ref()?.get(at))
             .map_or(&[], Vec::as_slice)
+    }
+
+    fn ask(&mut self, file: usize, path: &str) {
+        let Some(text) = self.texts.get(file).and_then(Option::as_ref) else {
+            return;
+        };
+        if Grammar::for_path(path).is_none() {
+            return;
+        }
+        self.whole.insert(
+            file,
+            Whole {
+                path: path.to_owned(),
+                text: Arc::clone(text),
+                colours: None,
+            },
+        );
+        self.mail.0.borrow_mut().queued.push(Job {
+            file,
+            path: path.to_owned(),
+            text: Arc::clone(text),
+            max_bytes: self.engine.max_bytes,
+        });
+    }
+
+    /// Drops a parse of a text that is no longer the file's.
+    fn receive(&mut self) {
+        let landed = std::mem::take(&mut self.mail.0.borrow_mut().landed);
+        for parsed in landed {
+            if let Some(whole) = self
+                .whole
+                .get_mut(&parsed.file)
+                .filter(|whole| Arc::ptr_eq(&whole.text, &parsed.text))
+            {
+                whole.colours = Some(parsed.colours);
+            }
+        }
     }
 
     /// A text over the limit leaves the file to the per-hunk parse.
@@ -424,6 +540,17 @@ mod tests {
         HunkId { file: 0, hunk: 0 }
     }
 
+    /// Runs the parses asked for, as the pane does off the UI thread; says how many there were.
+    fn settle(syntax: &Syntax) -> usize {
+        let mail = syntax.mail();
+        let jobs = mail.take();
+        let count = jobs.len();
+        for job in jobs {
+            mail.land(job.run());
+        }
+        count
+    }
+
     #[test]
     fn rust_lines_get_keyword_string_and_comment_slots_per_side() {
         let files = files("a.rs");
@@ -508,6 +635,8 @@ mod tests {
         let mut syntax = Syntax::new(10_000);
         let mut first = |texts| {
             syntax.reset(texts);
+            syntax.line(&files, id(), 0);
+            settle(&syntax);
             syntax
                 .line(&files, id(), 0)
                 .first()
@@ -525,6 +654,41 @@ mod tests {
                 Some(Token::SyntaxKeyword),
                 Some(Token::SyntaxKeyword)
             )
+        );
+    }
+
+    #[test]
+    fn a_whole_file_is_plain_until_its_parse_lands_and_a_stale_parse_is_dropped() {
+        let files = files("a.rs");
+        let text = |first: &str| {
+            vec![Some(
+                [first, "let b = \"x\"; // note"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            )]
+        };
+        let mut syntax = Syntax::new(10_000);
+        let coloured = |syntax: &mut Syntax| !syntax.line(&files, id(), 2).is_empty();
+
+        syntax.reset(text("fn one() {}"));
+        let before = coloured(&mut syntax);
+        let asked = settle(&syntax);
+        let after = coloured(&mut syntax);
+        syntax.reset(text("fn one() {}"));
+        let kept = (coloured(&mut syntax), settle(&syntax));
+        syntax.reset(text("fn two() {}"));
+        let replaced = coloured(&mut syntax);
+        let late = syntax.mail().take();
+        syntax.reset(text("fn three() {}"));
+        coloured(&mut syntax);
+        for job in late {
+            syntax.mail().land(job.run());
+        }
+        let stale = coloured(&mut syntax);
+
+        assert_eq!(
+            (before, asked, after, kept, replaced, stale),
+            (false, 1, true, (true, 0), false, false)
         );
     }
 
