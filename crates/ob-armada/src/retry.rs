@@ -37,8 +37,11 @@ const TRANSIENT: [&str; 19] = [
     "hung up",
     "early eof",
     "network is unreachable",
-    "no tmux session",
+    NO_SESSION,
 ];
+
+/// The words of a start refused for want of a tmux session.
+const NO_SESSION: &str = "no tmux session";
 
 /// An item that keeps others waiting and that nobody was told of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,9 +70,14 @@ pub fn start_failed(item: &mut Item, why: &str, now_ms: u64) {
         return;
     }
     item.tries = item.tries.saturating_add(1);
-    let minutes = 1_u64
-        .checked_shl(item.tries.saturating_sub(1))
-        .map_or(MAX_DELAY_MIN, |doubled| doubled.min(MAX_DELAY_MIN));
+    // a session can appear at any time, and a try costs nothing, so it does not back off
+    let minutes = if why.contains(NO_SESSION) {
+        1
+    } else {
+        1_u64
+            .checked_shl(item.tries.saturating_sub(1))
+            .map_or(MAX_DELAY_MIN, |doubled| doubled.min(MAX_DELAY_MIN))
+    };
 
     item.retry_at = Some(now_ms.saturating_add(minutes.saturating_mul(60_000)));
     item.why = Some(format!(
@@ -195,6 +203,17 @@ mod tests {
         start_failed(&mut item, why, 1000);
 
         assert_eq!((item.status, item.retry_at), (status, retry_at));
+    }
+
+    #[test]
+    fn a_missing_session_is_tried_again_every_minute() {
+        let mut item = Item::default();
+
+        for _ in 0..4 {
+            start_failed(&mut item, "no tmux session to start its agent in", 0);
+        }
+
+        assert_eq!(item.retry_at, Some(60_000));
     }
 
     #[test]
