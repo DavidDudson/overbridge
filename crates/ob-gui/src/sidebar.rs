@@ -164,8 +164,8 @@ pub(crate) struct Rail<'a> {
     pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
 }
 
-/// Numbers count every card, listed or not, as Alt does.
-pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
+/// Fleet's cards on every screen. Numbers count every card, listed or not, as Alt does.
+pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
     let mut number = 0_usize;
     let mut plates = Vec::new();
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
@@ -175,7 +175,7 @@ pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
             number = number.saturating_add(1);
             number
         });
-        if !listing.admits(card) {
+        if !Listing::Own.admits(card) {
             continue;
         }
         // By the card's state, not its heading: a decorator's grouping renames `block`.
@@ -207,18 +207,6 @@ fn by_block(states: BTreeMap<Group, Vec<String>>) -> Vec<(&'static str, Vec<Badg
     }
 
     blocks
-}
-
-pub(crate) fn fleet(cards: &[Card]) -> Vec<(&'static str, Vec<Badge>)> {
-    let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
-
-    for card in cards {
-        if let Some(group) = card.group.as_deref().and_then(Group::from_key) {
-            states.entry(group).or_default().push(card.ws.clone());
-        }
-    }
-
-    by_block(states)
 }
 
 fn rank(card: &Card) -> Option<Rank> {
@@ -665,7 +653,7 @@ mod tests {
         Activity, Ci, ContextUse, Face, HoldFace, HoldKind, HoldWait, LastTurn, Priority, Progress,
         Tallies, TaskTally,
     };
-    use ob_gui_api::{Command, Listing, Target};
+    use ob_gui_api::{Command, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -674,7 +662,7 @@ mod tests {
 
     use super::{
         Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
-        cards, fleet, needs_you, rail, view_caption,
+        cards, needs_you, rail, view_caption,
     };
 
     #[test]
@@ -690,37 +678,6 @@ mod tests {
 
         assert_eq!(needs_you(&sidebar).into_iter().collect::<Vec<_>>(), ["#1"]);
         Ok(())
-    }
-
-    #[test]
-    fn the_fleet_counts_every_state_in_block_order_whatever_the_heading() {
-        let cards = [
-            ("frozen", "iceboxed"),
-            ("idle", "idle"),
-            ("busy", "burning-tokens"),
-            ("asks", "waiting-for-input"),
-            ("unknown", "from-a-newer-server"),
-        ]
-        .map(|(ws, group)| {
-            let mut card = grouped(ws, group, None);
-            card.block = Some("decorated".to_owned());
-            card
-        });
-
-        let counted: Vec<_> = fleet(&cards)
-            .into_iter()
-            .map(|(block, badges)| (block, badges[0].names.join(",")))
-            .collect();
-
-        assert_eq!(
-            counted,
-            [
-                ("needs you", "asks".to_owned()),
-                ("active", "busy".to_owned()),
-                ("quiet", "idle".to_owned()),
-                ("iceboxed", "frozen".to_owned()),
-            ]
-        );
     }
 
     #[test]
@@ -753,7 +710,7 @@ mod tests {
             card.block = Some("infra".to_owned());
         }
 
-        let shown = rail(&cards, Listing::All);
+        let shown = rail(&cards);
 
         let plates: Vec<_> = shown
             .plates
@@ -796,7 +753,7 @@ mod tests {
             })
             .collect();
 
-        let numbers: Vec<_> = rail(&cards, Listing::All)
+        let numbers: Vec<_> = rail(&cards)
             .plates
             .iter()
             .map(|(_, number)| *number)
@@ -806,7 +763,7 @@ mod tests {
     }
 
     #[test]
-    fn a_card_the_listing_leaves_out_keeps_its_number() {
+    fn the_rail_leaves_reviews_out_and_they_keep_their_number() {
         let card = |ws: &str, review| ob_gui_api::Card {
             ws: ws.to_owned(),
             activity: Activity::Idle,
@@ -824,7 +781,7 @@ mod tests {
         };
         let cards = [card("a", false), card("r", true), card("b", false)];
 
-        let shown: Vec<_> = rail(&cards, Listing::Own)
+        let shown: Vec<_> = rail(&cards)
             .plates
             .iter()
             .map(|(card, number)| (card.ws.as_str(), *number))

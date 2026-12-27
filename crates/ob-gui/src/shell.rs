@@ -7699,14 +7699,24 @@ impl Shell {
         })
     }
 
-    /// A glyph stands for the note the full sidebar spells out.
-    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
+    /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
+    /// list to expand.
+    fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
         let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        let shell = cx.entity().downgrade();
+        // The rail goes with the screen, so nothing would tell it the pointer left.
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.controller.release();
+                shell.go_to(ws, window, cx);
+                shell.controller.reveal(ws);
+            });
+        });
         // The leader chord's prompt needs no glyph.
         let note = self
             .notice
             .as_ref()
-            .filter(|_| !self.controller.awaiting_button());
+            .filter(|_| !orchestrating && !self.controller.awaiting_button());
         let problem = note.map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::MessageSquare)
@@ -7730,45 +7740,20 @@ impl Shell {
             .child(div().flex_1().min_h_0().w_full().child(rail::plates(
                 self.controller.workspaces(),
                 &self.theme,
-                &pointer.open,
+                &pick,
                 &pointer,
                 rail::Marks {
                     restore: self.controller.restore(),
                     leaving: &self.removals.leaving,
                 },
             )))
-            .child(self.sidebar_toggle(cx))
+            .children((!orchestrating).then(|| self.sidebar_toggle(cx)))
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(row) = SCREENS.iter().find(|row| row.screen == screen) {
             self.show_screen(row, window, cx);
         }
-    }
-
-    fn fleet_column(&self, cx: &Context<'_, Self>) -> Div {
-        let shell = cx.entity().downgrade();
-        let open: rail::Open = Rc::new(move |window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.show(Screen::Fleet, window, cx);
-                cx.notify();
-            });
-        });
-
-        div()
-            .w(px(f32::from(size::RAIL)))
-            .h_full()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .items_center()
-            .border_r_1()
-            .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(div().flex_1().min_h_0().w_full().child(rail::strip(
-                self.controller.workspaces().cards(),
-                &self.theme,
-                &open,
-            )))
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
@@ -7954,10 +7939,8 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(if orchestrating {
-                self.fleet_column(cx)
-            } else if self.controller.collapsed() {
-                self.rail_column(cx)
+            .child(if orchestrating || self.controller.collapsed() {
+                self.rail_column(orchestrating, cx)
             } else {
                 self.list_column(sizes.sidebar, window, cx)
             })
@@ -9918,7 +9901,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
+    fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut made = None;
@@ -9952,13 +9935,29 @@ mod tests {
         cx.simulate_keystrokes("f1");
         cx.run_until_parked();
         let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
-        let count = cx.debug_bounds("fleet-iceboxed").expect("a count");
+        // The Orchestrator, then Work: each draws the rail and each count leads to Fleet.
+        let opened = ["f1", "f4"].map(|screen| {
+            shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
+            cx.simulate_keystrokes(screen);
+            cx.run_until_parked();
+            let count = cx.debug_bounds("rail-iceboxed").expect("a count");
 
-        cx.simulate_click(count.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
+            shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+            cx.simulate_click(count.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
 
-        let open = shell.update(cx, |shell, _| shell.open_tab());
-        assert_eq!((still_held, open), (false, None));
+            shell.update(cx, |shell, _| {
+                let selected = shell.controller.workspaces().selected();
+                let selected = selected.map(|card| card.ws.clone());
+                let held = shell.controller.hover("ws1", false);
+                let collapsed = shell.controller.collapsed();
+                (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
+            })
+        });
+
+        let ws2 = || Some("ws2".to_owned());
+        let fleet = (ws2(), ws2(), false, None, false);
+        assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
     }
 
     #[gpui::test]
