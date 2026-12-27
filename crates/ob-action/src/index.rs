@@ -1,5 +1,7 @@
 //! Which changes of a `HEAD`-to-worktree hunk the index holds.
 
+use std::collections::BTreeMap;
+
 use ob_proto::gui::{FileIndex, Span};
 
 /// The old and new side of a `@@ -a,b +c,d @@` header.
@@ -277,15 +279,16 @@ pub(crate) fn files_of(staged: &str, unstaged: &str) -> Vec<FileIndex> {
     let side = |file: &Section<'_>, side: Side| {
         file.hunks.iter().filter_map(|hunk| side.of(hunk)).collect()
     };
-    let loose: Vec<Section<'_>> = sections(unstaged).collect();
+    let loose: BTreeMap<String, Section<'_>> = sections(unstaged)
+        .filter_map(|file| Some((file.path()?, file)))
+        .collect();
     sections(staged)
         .filter_map(|file| {
             let path = file.path()?;
             Some(FileIndex {
                 staged: side(&file, Side::Old),
                 unstaged: loose
-                    .iter()
-                    .find(|other| other.path().as_ref() == Some(&path))
+                    .get(&path)
                     .map_or_else(Vec::new, |other| side(other, Side::New)),
                 path,
             })
