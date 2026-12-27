@@ -359,7 +359,8 @@ async fn attempt<Deps: PrListDeps>(
         .flat_map(|probe| probe.found.iter().take(REVIEW_PAGE_SIZE).cloned())
         .collect();
     let held = old.signature.as_deref().filter(|_| {
-        kind == PrListKind::Reviews && !force && is_current(old, now) && old.login == login
+        // a webhook delivery names no PR, so it reads every row
+        !hinted && !force && is_current(old, now) && old.login == login
     });
     let rows = deps
         .read_full(&FullRead {

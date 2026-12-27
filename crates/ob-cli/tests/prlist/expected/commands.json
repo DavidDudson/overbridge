@@ -38,7 +38,7 @@
     "api",
     "graphql",
     "-f",
-    "query=query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
+    "query=query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
     "-f",
     "q=is:pr x"
   ],

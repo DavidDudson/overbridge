@@ -493,6 +493,7 @@ mod tests {
             fired: Some(WatchFired {
                 ci: None,
                 conflict: Some("abc".into()),
+                retarget: None,
                 threads: None,
                 ci_rearmed: None,
                 extra: ob_proto::Extra::new(),

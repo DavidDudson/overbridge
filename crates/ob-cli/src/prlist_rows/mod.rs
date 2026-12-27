@@ -42,7 +42,7 @@ reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1
 commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search the probe runs.
-const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// The fields read of each review request.
 const REVIEW_FIELDS: &str = "
@@ -834,11 +834,16 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
         .filter_map(|name_n| {
             let url = text(name_n, "url")?;
             let state = probe_rollup(name_n).unwrap_or_default();
+            // a base that moves turns a PR conflicting with no new update time
+            let mergeable = text(name_n, "mergeable").unwrap_or("");
 
             Some(Listed {
                 id: owned(name_n, "id").unwrap_or_default(),
                 url: url.to_owned(),
-                line: format!("{url} {} {state}", text(name_n, "updatedAt").unwrap_or("")),
+                line: format!(
+                    "{url} {} {state} {mergeable}",
+                    text(name_n, "updatedAt").unwrap_or("")
+                ),
             })
         })
         .collect();
