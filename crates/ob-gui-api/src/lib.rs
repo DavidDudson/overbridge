@@ -1,5 +1,6 @@
 //! The contract between the GUI shell and its panes. No toolkit, window system or I/O: a toolkit change touches only `ob-gui` and the panes' render functions.
 
+mod ci;
 mod geometry;
 mod header;
 mod highlight;
@@ -13,6 +14,7 @@ mod steps;
 mod theme;
 mod workspaces;
 
+pub use ci::{CiMark, CiState, ClaimJobs, HeaderJob, JobGroup, JobState, job_groups};
 pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use header::{
     Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,

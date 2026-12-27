@@ -459,6 +459,23 @@ pub struct RepoClaim {
     /// The names of the failing checks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failing: Vec<String>,
+    /// How far the PR's checks are; absent when the PR list does not know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs: Option<ClaimJobs>,
+    /// The PR's checks as the workspace's top cache last read them; empty when it holds none.
+    #[serde(default, rename = "jobList", skip_serializing_if = "Vec::is_empty")]
+    pub job_list: Vec<TopJob>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ClaimJobs {
+    /// Passed, failed and skipped.
+    pub done: u64,
+    pub total: u64,
+    pub running: u64,
+    /// The check list was cut short, so the counts are partial.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
 }
 
 /// One drawn item of a workspace's state card: its headline or a chip.
@@ -1030,6 +1047,43 @@ pub struct TopChecks {
     pub pending: u64,
     /// The names of the failed checks, in the order GitHub lists them.
     pub failing: Vec<String>,
+    /// Every check of the head, in the order GitHub lists them; empty from a cache that predates it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<TopJob>,
+}
+
+wire_enum! {
+    TopJobState {
+        Queued => "queued",
+        Running => "running",
+        // held back by a deployment or environment gate
+        Waiting => "waiting",
+        Passed => "passed",
+        Failed => "failed",
+        Skipped => "skipped",
+    }
+}
+
+/// One check of a PR's head.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TopJob {
+    pub name: String,
+    /// The GitHub Actions workflow; absent for a check no workflow ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    pub state: TopJobState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    /// Epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<u64>,
+    /// The names of the same workflow's checks this one waits on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
 }
 
 /// A PR a top-panel link names.

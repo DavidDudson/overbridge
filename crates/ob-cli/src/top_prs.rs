@@ -7,9 +7,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_ids::{GithubTarget, GithubUrl};
-use ob_prlist::is_rabbit_check;
+use ob_prlist::{JobState, is_rabbit_check};
 use serde_json::Value;
 
+use crate::job_needs::{self, Workflow};
 use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
@@ -152,7 +153,7 @@ fn checks_of(view: &Value) -> &[Value] {
 }
 
 /// The header's check counts and failing names, `CodeRabbit`'s left out; none when no other check ran.
-fn check_summary(checks: &[Value]) -> Option<Json> {
+fn check_summary(checks: &[Value], workflows: &[Workflow]) -> Option<Json> {
     let (mut passed, mut pending) = (0_u64, 0_u64);
     let mut failing: Vec<&str> = Vec::new();
 
@@ -187,8 +188,93 @@ fn check_summary(checks: &[Value]) -> Option<Json> {
                         .collect(),
                 ),
             ),
+            pair("jobs", Json::Arr(jobs_of(checks, workflows))),
         ])
     })
+}
+
+/// Each check but `CodeRabbit`'s, in the order GitHub lists them.
+fn jobs_of(checks: &[Value], workflows: &[Workflow]) -> Vec<Json> {
+    let listed: Vec<(&Value, &str, JobState)> = checks
+        .iter()
+        .filter_map(|check| {
+            let name = text(check, "name").or_else(|| text(check, "context"))?;
+            let state = JobState::of(
+                text(check, "status"),
+                text(check, "conclusion"),
+                text(check, "state"),
+            )?;
+
+            (!is_rabbit_check(name)).then_some((check, name, state))
+        })
+        .collect();
+    let named: Vec<(&str, &str)> = listed
+        .iter()
+        .map(|(check, name, _)| (text(check, "workflowName").unwrap_or_default(), *name))
+        .collect();
+
+    listed
+        .iter()
+        .zip(job_needs::needs(workflows, &named))
+        .map(|((check, name, state), needs)| job_row(check, name, *state, needs))
+        .collect()
+}
+
+fn job_row(check: &Value, name: &str, state: JobState, needs: Vec<String>) -> Json {
+    // `gh` prints year 1 for a time that has not come
+    let time = |key: &str| text(check, key).and_then(date_ms).filter(|ms| *ms > 0);
+    let link = text(check, "detailsUrl").or_else(|| text(check, "targetUrl"));
+    let workflow = text(check, "workflowName").filter(|found| !found.is_empty());
+    let mut row = vec![pair("name", Json::Str(name.to_owned()))];
+
+    row.extend(workflow.map(|found| pair("workflow", Json::Str(found.to_owned()))));
+    row.push(pair("state", Json::Str(state.name().to_owned())));
+    row.extend(
+        link.filter(|found| !found.is_empty())
+            .map(|found| pair("url", Json::Str(found.to_owned()))),
+    );
+    row.extend(time("startedAt").map(|ms| pair("startedAt", Json::Int(ms.to_string()))));
+    row.extend(time("completedAt").map(|ms| pair("completedAt", Json::Int(ms.to_string()))));
+
+    if !needs.is_empty() {
+        row.push(pair(
+            "needs",
+            Json::Arr(needs.into_iter().map(Json::Str).collect()),
+        ));
+    }
+
+    Json::Obj(row)
+}
+
+/// The workflow files of commit `head`, from the worktree; none when the commit is not there.
+fn workflows_at(reader: &Reader<'_>, dir: &Path, view: &Value) -> Vec<Workflow> {
+    let actions = checks_of(view)
+        .iter()
+        .any(|check| text(check, "workflowName").is_some_and(|name| !name.is_empty()));
+    let head = text(view, "headRefOid")
+        .filter(|oid| !oid.is_empty() && oid.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let Some(head) = head.filter(|_| actions) else {
+        return Vec::new();
+    };
+    let git = |args: &[&str]| {
+        let cmd: Vec<String> = std::iter::once("git")
+            .chain(args.iter().copied())
+            .map(str::to_owned)
+            .collect();
+
+        exec(reader, &cmd, dir)
+    };
+    let listed = git(&["ls-tree", "--name-only", head, ".github/workflows/"]).unwrap_or_default();
+
+    listed
+        .lines()
+        .filter(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        })
+        .filter_map(|path| job_needs::parse(path, &git(&["show", &format!("{head}:{path}")])?))
+        .collect()
 }
 
 fn check_failed(check: &Value) -> bool {
@@ -470,6 +556,7 @@ fn progress_facts(
     status: &str,
     old: Option<&Json>,
     human: Option<u64>,
+    workflows: &[Workflow],
 ) -> Option<Vec<(String, Json)>> {
     let checks = checks_of(view);
     let pending = checks.iter().any(check_pending);
@@ -477,7 +564,7 @@ fn progress_facts(
         pair("checksPending", Json::Bool(pending)),
         pair("hasChecks", Json::Bool(!checks.is_empty())),
     ];
-    if let Some(summary) = check_summary(checks) {
+    if let Some(summary) = check_summary(checks, workflows) {
         facts.push(pair("checks", summary));
     }
     let finished = checks
@@ -576,6 +663,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         status,
         old_pr(&reader.old, &at.claim.repo, number),
         human,
+        &workflows_at(reader, at.dir, view),
     )?);
 
     if !at.stack.is_empty() {
@@ -1070,7 +1158,7 @@ mod tests {
             json!({"name": "old", "status": "COMPLETED", "conclusion": "STALE"}),
             json!({"context": "CodeRabbit", "state": "FAILURE"}),
         ];
-        let got = check_summary(&checks);
+        let got = check_summary(&checks, &[]);
 
         assert_eq!(
             got,
@@ -1081,8 +1169,88 @@ mod tests {
                     "failing",
                     Json::Arr(vec![Json::Str("ci/deploy".to_owned())])
                 ),
+                pair(
+                    "jobs",
+                    Json::Arr(
+                        [
+                            ("build", "passed"),
+                            ("ci/deploy", "failed"),
+                            ("test", "running"),
+                            ("docs", "skipped"),
+                            ("old", "skipped"),
+                        ]
+                        .map(|(name, state)| Json::Obj(vec![
+                            pair("name", Json::Str(name.to_owned())),
+                            pair("state", Json::Str(state.to_owned())),
+                        ]))
+                        .into()
+                    )
+                ),
             ]))
         );
-        assert_eq!(check_summary(&checks[5..]), None);
+        assert_eq!(check_summary(&checks[5..], &[]), None);
+    }
+
+    struct Tree;
+
+    impl Gh for Tree {
+        fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
+            let stdout = match cmd.join(" ").as_str() {
+                "git ls-tree --name-only abc123 .github/workflows/" => {
+                    ".github/workflows/ci.yml\n.github/workflows/README.md\n"
+                }
+                "git show abc123:.github/workflows/ci.yml" => {
+                    "name: CI\njobs:\n  fmt: {}\n  test:\n    needs: fmt\n"
+                }
+                _ => "",
+            };
+
+            Some(Done {
+                ok: !stdout.is_empty(),
+                code: Some(i32::from(stdout.is_empty())),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+        }
+
+        fn var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn now(&self) -> i64 {
+            0
+        }
+    }
+
+    #[rstest]
+    #[case::from_the_head_commit("abc123", "CI", &["fmt"])]
+    #[case::not_an_object_name("--all", "CI", &[])]
+    #[case::a_check_no_workflow_runs("abc123", "", &[])]
+    fn job_needs_come_from_the_workflow_files_at_the_head(
+        #[case] head: &str,
+        #[case] workflow: &str,
+        #[case] want: &[&str],
+    ) {
+        let reader = Reader {
+            gh: &Tree,
+            root: Path::new("/root"),
+            ws: "w1",
+            claims: &[],
+            old: Previous {
+                links: &[],
+                branches: None,
+            },
+            shared: Shared::NONE,
+            force: false,
+        };
+        let view = json!({
+            "headRefOid": head,
+            "statusCheckRollup": [{"name": "test", "workflowName": workflow}],
+        });
+        let found = workflows_at(&reader, Path::new("/root/w1/app"), &view);
+        let needs = job_needs::needs(&found, &[(workflow, "test"), (workflow, "fmt")]);
+        let want: Vec<String> = want.iter().map(|&job| job.to_owned()).collect();
+
+        assert_eq!(needs, [want, Vec::new()]);
     }
 }

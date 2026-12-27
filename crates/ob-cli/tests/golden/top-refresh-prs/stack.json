@@ -61,7 +61,14 @@
         "checks": {
           "passed": 0,
           "pending": 1,
-          "failing": []
+          "failing": [],
+          "jobs": [
+            {
+              "name": "build",
+              "state": "running",
+              "startedAt": 1780304400000
+            }
+          ]
         },
         "decision": "APPROVED",
         "humanThreads": 0,

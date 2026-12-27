@@ -40,7 +40,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
-commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search for up to `page_size` open PRs' ids, plus the recent merges. It asks for no PR details, so it stays fast at any size.
 #[must_use]

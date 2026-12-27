@@ -4,9 +4,9 @@ use std::time::Duration;
 use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ContextUse, Figure, LimitRisk, LimitWindow,
-    MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
-    SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, LimitRisk,
+    LimitWindow, MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar,
+    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
@@ -36,6 +36,18 @@ pub struct CheckIn {
     pub ci: Option<String>,
     #[serde(default)]
     pub failing: Option<Vec<String>>,
+    #[serde(default)]
+    pub jobs: Option<JobsIn>,
+    #[serde(default, rename = "checksCut")]
+    pub checks_cut: bool,
+}
+
+/// A row's job counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct JobsIn {
+    pub done: u64,
+    pub total: u64,
+    pub running: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -150,6 +162,23 @@ pub struct LinkIn {
     pub url: Option<String>,
     #[serde(default)]
     pub item: Option<LinkItemIn>,
+    #[serde(default)]
+    pub pr: Option<LinkPrIn>,
+}
+
+/// The PR a top cache's link row names, with its checks.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkPrIn {
+    pub repo: String,
+    pub number: u64,
+    #[serde(default)]
+    pub checks: Option<LinkChecksIn>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkChecksIn {
+    #[serde(default)]
+    pub jobs: Vec<TopJob>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -424,8 +453,18 @@ fn usage(input: &Input) -> Option<UsageLimits> {
     (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
 }
 
-/// A claim with what the PR list says of its checks.
-fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn]) -> RepoClaim {
+/// The checks of PR `pr` in `repo`, as the workspace's top cache holds them.
+fn job_list(top: Option<&TopIn>, repo: &str, pr: Option<u64>) -> Vec<TopJob> {
+    top.into_iter()
+        .flat_map(|top| &top.links)
+        .filter_map(|link| link.pr.as_ref())
+        .find(|found| found.repo == repo && Some(found.number) == pr)
+        .and_then(|found| found.checks.as_ref())
+        .map_or_default(|checks| checks.jobs.clone())
+}
+
+/// A claim with what the PR list says of its checks, and the top cache of each one.
+fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn], top: Option<&TopIn>) -> RepoClaim {
     let found = claim.pr.and_then(|pr| {
         checks
             .iter()
@@ -433,6 +472,7 @@ fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn]) -> RepoClaim {
     });
 
     RepoClaim {
+        job_list: job_list(top, repo, claim.pr),
         repo: repo.to_owned(),
         branch: claim.branch.clone(),
         pr: claim.pr,
@@ -440,6 +480,14 @@ fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn]) -> RepoClaim {
         failing: found
             .and_then(|check| check.failing.clone())
             .unwrap_or_default(),
+        jobs: found.and_then(|check| {
+            check.jobs.map(|jobs| ClaimJobs {
+                done: jobs.done,
+                total: jobs.total,
+                running: jobs.running,
+                cut: check.checks_cut,
+            })
+        }),
     }
 }
 
@@ -511,7 +559,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     repos: work
                         .repos
                         .iter()
-                        .map(|(repo, claim)| claimed(repo, claim, &input.checks))
+                        .map(|(repo, claim)| {
+                            claimed(repo, claim, &input.checks, input.tops.get(ws))
+                        })
                         .collect(),
                     iceboxed: work.iceboxed.is_some(),
                     blocked: work
@@ -550,6 +600,44 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_claim_carries_the_checks_its_top_cache_holds_for_the_same_pr() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": { "w1": { "repos": {
+                "app": { "branch": "feat/x", "pr": 7 },
+                "web": { "branch": "feat/x", "pr": 8 }
+            } } } },
+            "tops": { "w1": { "links": [
+                { "pr": { "repo": "app", "number": 7, "checks": { "jobs": [
+                    { "name": "test", "state": "running" }
+                ] } } },
+                { "pr": { "repo": "web", "number": 9, "checks": { "jobs": [
+                    { "name": "lint", "state": "passed" }
+                ] } } }
+            ] } }
+        }))
+        .unwrap();
+
+        let got: Vec<(String, Vec<String>)> = sidebar(&input).workspaces[0]
+            .repos
+            .iter()
+            .map(|claim| {
+                let names = claim.job_list.iter().map(|job| job.name.clone()).collect();
+
+                (claim.repo.clone(), names)
+            })
+            .collect();
+
+        assert_eq!(
+            got,
+            [
+                ("app".to_owned(), vec!["test".to_owned()]),
+                ("web".to_owned(), Vec::new()),
+            ]
+        );
+    }
 
     #[test]
     fn a_workspaces_record_and_marks_move_it_as_in_the_sidebar_pane() {

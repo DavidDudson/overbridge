@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use ob_prlist::is_rabbit_check;
+use ob_prlist::{JobState, is_rabbit_check, job_counts};
 
 use crate::gates::{ci_of_checks, failing_checks, pending_checks};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -52,6 +52,25 @@ fn contexts(node: &Value) -> Option<&Value> {
     head_commit(node)
         .and_then(|node| obj_of(node, "statusCheckRollup"))
         .and_then(|node| node.get("contexts"))
+}
+
+/// The row's job counts, `CodeRabbit`'s checks left out.
+fn jobs_of(checks: &[Check]) -> Option<Value> {
+    job_counts(checks.iter().filter_map(|check| {
+        let name = check
+            .name
+            .as_deref()
+            .or(check.context.as_deref())
+            .unwrap_or("");
+
+        (!is_rabbit_check(name)).then(|| {
+            JobState::of(
+                check.status.as_deref(),
+                check.conclusion.as_deref(),
+                check.state.as_deref(),
+            )
+        })?
+    }))
 }
 
 /// Whether the head's check list stopped at the query's page.
@@ -235,6 +254,7 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
         (ci == "pending" && rollup_state(node) == Some("PENDING"))
             .then(|| json!(pending_checks(&view.reviewer.checks))),
     );
+    put("jobs", jobs_of(&view.reviewer.checks));
     put("humanThreads", count(view.human_unresolved));
     put("botThreads", count(view.bot_unresolved));
     put("branch", text(&own(node, "headRefName")));

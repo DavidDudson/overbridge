@@ -93,6 +93,10 @@ fn check_of(node: &Value) -> Value {
     ] {
         put(&mut out, key, text(node, key));
     }
+    let workflow = node
+        .pointer("/checkSuite/workflowRun/workflow/name")
+        .filter(|name| name.is_string());
+    put(&mut out, "workflowName", workflow.cloned());
     Value::Object(out)
 }
 

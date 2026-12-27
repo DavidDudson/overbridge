@@ -1,11 +1,11 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
-    LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Tallies,
-    Target, TaskTally,
+    Activity, Card, CheckResult, Ci, Claim, ClaimJobs, Command, ContextUse, Face, LastTurn,
+    LimitRisk, LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts,
+    Tallies, Target, TaskTally,
 };
-use ob_gui_views::step_list;
+use ob_gui_views::{header_job, step_list};
 use ob_proto::gui::{
     MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
     SidebarRow, Top,
@@ -648,6 +648,13 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
         pr: claim.pr,
         ci,
         failing: claim.failing.clone(),
+        jobs: claim.jobs.map(|jobs| ClaimJobs {
+            done: jobs.done,
+            total: jobs.total,
+            running: jobs.running,
+            cut: jobs.cut,
+        }),
+        job_list: claim.job_list.iter().filter_map(header_job).collect(),
     }
 }
 
