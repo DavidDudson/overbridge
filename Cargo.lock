@@ -6289,6 +6289,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-history",
+ "ob-ids",
  "ob-inbox",
  "ob-mux",
  "ob-pane",

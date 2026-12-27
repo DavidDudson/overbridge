@@ -557,3 +557,32 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
         links,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::Pm;
+
+    #[rstest]
+    #[case::plain_github(json!({"name": "github", "project": "acme/widget"}), Some("8"))]
+    #[case::fitting_template(
+        json!({"name": "github", "project": "acme/widget", "branch": "feat/{number}-{slug}"}),
+        Some("8")
+    )]
+    #[case::unfit_template(
+        json!({"name": "github", "project": "acme/widget", "branch": "x-{id}"}),
+        None
+    )]
+    #[case::jira_with_no_url(json!({"name": "jira", "project": "ENG"}), None)]
+    fn reads_the_item_only_from_a_usable_block(
+        #[case] block: serde_json::Value,
+        #[case] want: Option<&str>,
+    ) {
+        let pm = Pm::of(&json!({"projectManagement": block})).ok().flatten();
+
+        assert_eq!(pm.map(|pm| pm.item_id("feat/8-x")).as_deref(), want);
+    }
+}

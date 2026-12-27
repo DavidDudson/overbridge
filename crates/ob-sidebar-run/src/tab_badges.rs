@@ -284,27 +284,11 @@ fn is_work_row(row: &Value) -> bool {
         && optional("priority", Value::is_number)
 }
 
-/// A ticket key such as `ENG-12`.
-fn is_ticket(id: &str) -> bool {
-    let Some((head, tail)) = id.split_once('-') else {
-        return false;
-    };
-
-    head.chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_uppercase())
-        && head
-            .chars()
-            .all(|found| found.is_ascii_uppercase() || found.is_ascii_digit() || found == '_')
-        && !tail.is_empty()
-        && tail.chars().all(|found| found.is_ascii_digit())
-}
-
 /// How blockers name an item: its id if a ticket key, else `<repo>#<id>`.
 fn key_of(row: &Value) -> Option<String> {
     let id = word(row, "id")?;
 
-    if is_ticket(id) {
+    if is_jira_key(id) {
         Some(id.to_owned())
     } else {
         Some(format!("{}#{id}", word(row, "repo")?))
