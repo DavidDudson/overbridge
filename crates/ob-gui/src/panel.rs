@@ -27,6 +27,7 @@ pub(crate) struct Open {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Change {
     None,
+    Reread,
     Opened,
     Retargeted,
     Closed(Open),
@@ -84,7 +85,7 @@ impl PanelState {
         let kept = before.filter(|open| open.seq == panel.seq);
         let change = match before {
             None => Change::Opened,
-            Some(open) if open.seq == panel.seq => Change::None,
+            Some(open) if open.seq == panel.seq => Change::Reread,
             Some(_) => Change::Retargeted,
         };
         let fresh = kept.is_none();
@@ -171,7 +172,12 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
-    pub(crate) fn fill(&mut self, read: &DiffPanel, theme: &Theme) {
+    /// Reloads the pane it holds, which keeps the reader's place; `clear` first for another panel.
+    /// False when the pane already shows this read.
+    pub(crate) fn fill(&mut self, read: &DiffPanel, theme: &Theme) -> bool {
+        if self.pane.is_some() && self.last.as_ref() == Some(read) {
+            return false;
+        }
         self.last = Some(read.clone());
         let mut files: Vec<FileDiff> = Vec::new();
         let mut focus: Vec<Option<FileFocus>> = Vec::new();
@@ -191,10 +197,13 @@ impl Panel {
             });
             files.extend(parsed);
         }
-        let mut pane = DiffPane::new(Vec::new(), theme.clone(), pane_config()).read_only();
-        pane.set_files(files, focus);
+        let pane = self.pane.get_or_insert_with(|| {
+            DiffPane::new(Vec::new(), theme.clone(), pane_config()).read_only()
+        });
+        pane.expect_repos(&repos);
+        pane.refresh_in_place(files, focus);
         pane.set_repos(repos);
-        self.pane = Some(pane);
+        true
     }
 
     pub(crate) fn clear(&mut self) {
@@ -206,6 +215,8 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+
+    use ob_gui_api::{Key, Modifiers, Pane as _};
 
     use super::*;
 
@@ -224,6 +235,61 @@ mod tests {
             .expect("in range")
     }
 
+    fn diffs(paths: &[&str]) -> DiffPanel {
+        let hunks = "@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n";
+        let diff = paths.iter().fold(String::new(), |diff, path| {
+            diff + &format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{hunks}")
+        });
+        DiffPanel {
+            repos: vec![RepoDiff {
+                repo: "app".to_owned(),
+                diff,
+                base: None,
+                notes: None,
+                index: None,
+                error: None,
+            }],
+            ..panel(1, true)
+        }
+    }
+
+    #[test]
+    fn a_re_read_keeps_the_readers_place_and_layout() {
+        let mut shown = Panel::default();
+        shown.fill(&diffs(&["b.rs"]), &Theme::darcula());
+        let pane = shown.pane.as_mut().expect("a pane");
+        for name in ["n", "m"] {
+            pane.key(&Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            });
+        }
+        let place = |pane: &DiffPane| {
+            let state = pane.state();
+            let path = state
+                .current_file()
+                .and_then(|at| state.files().get(at))
+                .map(|file| file.path.clone());
+            (path, state.cursor_hunk_patch(), state.mode())
+        };
+        let before = place(pane);
+
+        shown.fill(&diffs(&["a.rs", "b.rs"]), &Theme::darcula());
+
+        let pane = shown.pane.as_ref().expect("a pane");
+        assert_eq!((pane.state().files().len(), place(pane)), (2, before));
+    }
+
+    #[test]
+    fn only_a_changed_read_redraws() {
+        let mut shown = Panel::default();
+
+        let drawn = [&["b.rs"][..], &["b.rs"], &["a.rs"]]
+            .map(|paths| shown.fill(&diffs(paths), &Theme::darcula()));
+
+        assert_eq!(drawn, [true, false, true]);
+    }
+
     #[test]
     fn a_panel_opens_retargets_and_closes_with_the_server() {
         let start = Instant::now();
@@ -237,12 +303,13 @@ mod tests {
         ]
         .map(|read| match state.apply("w", &read, start) {
             Change::None => "none",
+            Change::Reread => "reread",
             Change::Opened => "opened",
             Change::Retargeted => "retargeted",
             Change::Closed(_) => "closed",
         });
 
-        assert_eq!(seen, ["opened", "none", "retargeted", "closed"]);
+        assert_eq!(seen, ["opened", "reread", "retargeted", "closed"]);
     }
 
     #[test]

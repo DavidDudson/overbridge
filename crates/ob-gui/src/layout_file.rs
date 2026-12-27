@@ -4,16 +4,36 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::layout::Split;
+use crate::layout::{Edge, Right, Split};
 use crate::sides::Sides;
 
-/// What the window keeps. A file with no sides shows Claude and the diff.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+/// What the window keeps. An older file lacks keys, which take defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Saved {
     #[serde(flatten)]
     pub(crate) split: Split,
     #[serde(flatten)]
     pub(crate) sides: Sides,
+    #[serde(default, rename = "right-drawer")]
+    pub(crate) right: Right,
+    /// The turns.
+    #[serde(default, rename = "left-drawer")]
+    pub(crate) left: Edge,
+    /// The top pane.
+    #[serde(default = "Edge::bottom", rename = "bottom-drawer")]
+    pub(crate) bottom: Edge,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            split: Split::default(),
+            sides: Sides::default(),
+            right: Right::default(),
+            left: Edge::default(),
+            bottom: Edge::bottom(),
+        }
+    }
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -41,6 +61,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::layout::RightPanel;
     use crate::sides::{Content, Side};
 
     #[test]
@@ -50,6 +71,11 @@ mod tests {
         let layout = Saved {
             split: Split::dragged(500.0, 1000.0),
             sides: Sides::default().picked(Side::Left, Content::Shell),
+            right: Right::default()
+                .dragged(400.0, 1000.0)
+                .showing(Some(RightPanel::Proposals)),
+            left: Edge::default().opened(true),
+            bottom: Edge::default().dragged(200.0, 96, 800.0, 120),
         };
 
         let missing = load(root.path());
@@ -75,6 +101,9 @@ mod tests {
             Saved {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
+                right: Right::default(),
+                left: Edge::default(),
+                bottom: Edge::bottom(),
             }
         );
     }

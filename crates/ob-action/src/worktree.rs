@@ -3,8 +3,8 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -300,6 +300,20 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Keeps the index's mtime: git re-reads files written since, and a newer mtime would hide an edit that kept its size.
+/// A repo with no index yet starts from an empty one.
+fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !from.exists() {
+        return Ok(());
+    }
+    let written = std::fs::metadata(from)?.modified()?;
+    std::fs::copy(from, to)?;
+    std::fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(written)
+}
+
 fn plain(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
@@ -426,7 +440,15 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            let (diff, error) = match self.diff_of(&dir, &revs) {
+            // One rev compares with the worktree, where a new file may not be added yet.
+            let read = match revs.as_slice() {
+                // A file that vanishes or cannot be read must not take the tracked changes with it.
+                [rev] => self
+                    .worktree_diff(&dir, rev)
+                    .or_else(|_| self.diff_of(&dir, None, &[rev])),
+                _ => self.diff_of(&dir, None, &revs),
+            };
+            let (diff, error) = match read {
                 Ok(diff) => (diff, None),
                 Err(failure) => (String::new(), Some(failure.to_string())),
             };
@@ -464,7 +486,7 @@ impl<G: Git> DiffHost<G> {
             if !object(&pair.base) || !object(&pair.against) {
                 continue;
             }
-            let (diff, error) = match self.diff_of(dir, &[&pair.base, &pair.against]) {
+            let (diff, error) = match self.diff_of(dir, None, &[&pair.base, &pair.against]) {
                 Ok(diff) => (diff, None),
                 Err(failure) => (String::new(), Some(failure.to_string())),
             };
@@ -480,16 +502,99 @@ impl<G: Git> DiffHost<G> {
         Ok(repos)
     }
 
+    /// `rev` against the worktree, untracked files included. They are marked intent-to-add in a copy of the index, which
+    /// stores no file content and leaves the repo's own index alone.
+    fn worktree_diff(&self, dir: &Path, rev: &str) -> Result<String, Failure> {
+        let listed = self.git.run(
+            dir,
+            &["ls-files", "-z", "--others", "--exclude-standard"],
+            "",
+        )?;
+        if listed.is_empty() {
+            return self.diff_of(dir, None, &[rev]);
+        }
+        let removed = self.git.run(
+            dir,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "--diff-filter=D",
+                "-z",
+            ],
+            "",
+        )?;
+        let removed: HashSet<&str> = removed.split_terminator('\0').collect();
+        // A trailing `/` is a repo inside this one, which has no lines to show. A file removed from the index only
+        // would compare as unchanged once marked, hiding the removal.
+        let untracked: String = listed
+            .split_terminator('\0')
+            .filter(|path| !path.ends_with('/') && !removed.contains(path))
+            .flat_map(|path| [path, "\0"])
+            .collect();
+        if untracked.is_empty() {
+            return self.diff_of(dir, None, &[rev]);
+        }
+
+        let own = self.git.run(
+            dir,
+            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+            "",
+        )?;
+        let folder = tempfile::tempdir()?;
+        let index = folder.path().join("index");
+        copy_index(Path::new(own.trim_end_matches('\n')), &index)?;
+        self.git.run_indexed(
+            dir,
+            &index,
+            &[
+                "--literal-pathspecs",
+                "add",
+                "--intent-to-add",
+                "--sparse",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            &untracked,
+        )?;
+        self.diff_of(dir, Some(&index), &[rev])
+    }
+
+    /// Whether `hunk` adds a file the index does not hold, so reversing it would delete the only copy.
+    fn deletes_untracked(&self, dir: &Path, hunk: &str) -> Result<bool, Failure> {
+        let adds = hunk
+            .lines()
+            .take_while(|line| !line.starts_with("@@"))
+            .any(|line| line.starts_with("new file mode "));
+        if !adds {
+            return Ok(false);
+        }
+        // git names the path itself, since a header may quote it.
+        let counted = self
+            .git
+            .run(dir, &["apply", "--numstat", "-z", "-"], hunk)?;
+        let Some(path) = counted
+            .split_terminator('\0')
+            .find_map(|entry| entry.splitn(3, '\t').nth(2))
+        else {
+            return Ok(true);
+        };
+        self.git
+            .run(dir, &["--literal-pathspecs", "ls-files", "--", path], "")
+            .map(|listed| listed.is_empty())
+    }
+
     /// Overrides every user setting that changes a path or the text, so the diff parses.
-    fn diff_of(&self, dir: &Path, revs: &[&str]) -> Result<String, Failure> {
+    fn diff_of(&self, dir: &Path, index: Option<&Path>, revs: &[&str]) -> Result<String, Failure> {
         let unified = format!("--unified={}", (self.context)(dir).max(GIT_CONTEXT));
         let args: Vec<&str> = std::iter::once(unified.as_str())
             .chain(revs.iter().copied())
             .collect();
-        self.raw_diff(dir, &args)
+        self.raw_diff(dir, index, &args)
     }
 
-    fn raw_diff(&self, dir: &Path, rest: &[&str]) -> Result<String, Failure> {
+    fn raw_diff(&self, dir: &Path, index: Option<&Path>, rest: &[&str]) -> Result<String, Failure> {
         let mut args = vec![
             "-c",
             "core.quotepath=off",
@@ -502,7 +607,10 @@ impl<G: Git> DiffHost<G> {
             "--submodule=short",
         ];
         args.extend_from_slice(rest);
-        self.git.run(dir, &args, "")
+        index.map_or_else(
+            || self.git.run(dir, &args, ""),
+            |index| self.git.run_indexed(dir, index, &args, ""),
+        )
     }
 
     /// The `repos.toml` default branch, else the one the bare repository has checked out.
@@ -625,12 +733,21 @@ impl<G: Git> DiffHost<G> {
             self.git.run(&dir, &line, patch).map(drop)
         };
         apply(&["--reverse", "--check"], &args.patch)?;
+        if self.deletes_untracked(&dir, &args.patch)? {
+            return match args.action {
+                PatchKind::Stage => apply(&["--cached"], &args.patch),
+                PatchKind::Unstage => Err(Failure::new("nothing in this hunk is staged")),
+                PatchKind::Revert => Err(Failure::new(
+                    "git has no copy of this untracked file, so reverting would lose it; delete it yourself",
+                )),
+            };
+        }
         let path = index::patch_path(&args.patch)
             .ok_or_else(|| Failure::new("the patch names no file"))?;
         let literal = format!(":(literal){path}");
         match args.action {
             PatchKind::Stage => {
-                let part = self.raw_diff(&dir, &["--unified=3", "--", &literal])?;
+                let part = self.raw_diff(&dir, None, &["--unified=3", "--", &literal])?;
                 let part = index::within(&part, &args.patch, Side::New)
                     .map_err(inseparable)?
                     .ok_or_else(|| Failure::new("this hunk is already staged"))?;
@@ -652,17 +769,17 @@ impl<G: Git> DiffHost<G> {
 
     /// The staged hunks of one file within `patch`, as a patch.
     fn staged_part(&self, dir: &Path, file: &str, patch: &str) -> Result<Option<String>, Failure> {
-        let part = self.raw_diff(dir, &["--cached", "--unified=3", "--", file])?;
+        let part = self.raw_diff(dir, None, &["--cached", "--unified=3", "--", file])?;
         index::within(&part, patch, Side::Old).map_err(inseparable)
     }
 
     /// The files of `dir` with staged changes; `None` when git could not say.
     fn index_of(&self, dir: &Path) -> Option<Vec<FileIndex>> {
-        let staged = self.raw_diff(dir, &["--cached", "--unified=0"]).ok()?;
+        let staged = self.raw_diff(dir, None, &["--cached", "--unified=0"]).ok()?;
         if staged.is_empty() {
             return Some(Vec::new());
         }
-        let unstaged = self.raw_diff(dir, &["--unified=0"]).ok()?;
+        let unstaged = self.raw_diff(dir, None, &["--unified=0"]).ok()?;
         Some(index::files_of(&staged, &unstaged))
     }
 
@@ -986,6 +1103,127 @@ mod tests {
                 .map(|repo| repo.diff.contains("+++ b/café.txt\n")),
             Some(true)
         );
+    }
+
+    #[rstest]
+    #[case(Scope::Uncommitted)]
+    #[case(Scope::Branch)]
+    fn an_untracked_file_shows_and_the_index_is_left_alone(#[case] scope: Scope) {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join(".gitignore"), "skip.txt\n").expect("ignore");
+        std::fs::write(repo.join("skip.txt"), "ignored\n").expect("file");
+        std::fs::write(repo.join("new file.txt"), "fresh\n").expect("file");
+        git(&repo, &["init", "-q", "nested"]);
+        let before = git(&repo, &["status", "--porcelain"]);
+
+        let view = host.view("w", scope, Instant::now()).expect("view");
+
+        let diff = first_diff(&view);
+        assert_eq!(
+            ["+fresh\n", "+three\n", "+ignored\n"].map(|line| diff.contains(line)),
+            [true, true, false]
+        );
+        assert_eq!(git(&repo, &["status", "--porcelain"]), before);
+    }
+
+    #[test]
+    fn an_untracked_file_stages_and_is_not_reverted_until_git_holds_it() {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("new file.txt"), "fresh\n").expect("file");
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+        let diff = first_diff(&view);
+        let added = diff
+            .find("diff --git a/new file.txt")
+            .and_then(|at| diff.get(at..))
+            .unwrap_or_default()
+            .to_owned();
+        let send = |action| {
+            host.patch(&PatchArgs {
+                action,
+                patch: added.clone(),
+                ..stage("w", "r")
+            })
+        };
+
+        assert!(send(PatchKind::Revert).is_err());
+        assert!(repo.join("new file.txt").exists());
+        assert_eq!(send(PatchKind::Stage), Ok(()));
+        assert_eq!(git(&repo, &["show", ":new file.txt"]), "fresh\n");
+        assert_eq!(send(PatchKind::Revert), Ok(()));
+        assert!(!repo.join("new file.txt").exists());
+    }
+
+    fn first_diff(view: &DiffView) -> &str {
+        view.repos.first().map_or("", |part| part.diff.as_str())
+    }
+
+    #[test]
+    fn an_unreadable_untracked_file_leaves_the_tracked_changes() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("secret"), "x\n").expect("file");
+        std::fs::set_permissions(repo.join("secret"), std::fs::Permissions::from_mode(0o000))
+            .expect("chmod");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert!(first_diff(&view).contains("+three\n"));
+    }
+
+    #[test]
+    fn a_file_removed_from_the_index_only_still_shows_as_removed() {
+        let (_root, host, repo) = fixture();
+        git(&repo, &["rm", "-q", "--cached", "-f", "a.txt"]);
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert!(first_diff(&view).contains("deleted file mode"));
+    }
+
+    #[test]
+    fn a_hunk_of_an_untracked_file_is_staged() {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("new.txt"), "fresh\n").expect("file");
+        let view = host.view("w", Scope::Uncommitted, Instant::now());
+        let diff = view.expect("view").repos.remove(0).diff;
+        let patch = diff
+            .find("diff --git a/new.txt")
+            .and_then(|at| diff.get(at..))
+            .expect("new file")
+            .to_owned();
+
+        assert_eq!(
+            host.patch(&PatchArgs {
+                patch,
+                ..stage("w", "r")
+            }),
+            Ok(())
+        );
+        assert_eq!(git(&repo, &["show", ":new.txt"]), "fresh\n");
+    }
+
+    #[test]
+    fn a_staged_new_file_with_a_quoted_name_is_reverted() {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("say \"hi\".txt"), "fresh\n").expect("file");
+        git(&repo, &["add", "."]);
+        let patch = git(&repo, &["diff", "--cached", "--", "say \"hi\".txt"]);
+
+        let revert = PatchArgs {
+            action: PatchKind::Revert,
+            patch,
+            ..stage("w", "r")
+        };
+
+        assert_eq!(host.patch(&revert), Ok(()));
+        assert!(!repo.join("say \"hi\".txt").exists());
     }
 
     /// (committed line shown, loose line shown) for each scope.

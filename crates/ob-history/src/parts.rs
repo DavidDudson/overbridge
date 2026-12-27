@@ -97,6 +97,13 @@ impl WsPart {
             .into_iter()
             .filter(|rec| rec.at() >= floor)
             .filter_map(windowed)
+            .map(|rec| {
+                if let Record::Claude(event) = rec {
+                    Record::Claude(event.shared(&mut strings))
+                } else {
+                    rec
+                }
+            })
             .collect();
         recent.shrink_to_fit();
         Self {

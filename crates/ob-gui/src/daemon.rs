@@ -211,7 +211,10 @@ impl Daemon {
                 }
             })?;
         if u64::try_from(raw.len()).map_or(true, |size| size > MAX_REPLY) {
-            return Err(unavailable("the reply is too large"));
+            return Err(FetchError::TooLarge {
+                path: path.to_owned(),
+                mib: MAX_REPLY / (1024 * 1024),
+            });
         }
 
         parse_reply(&raw)
@@ -361,6 +364,22 @@ mod tests {
                 "Server answered 404: no workspace w9".to_owned()
             )
         );
+    }
+
+    #[test]
+    fn an_oversized_reply_says_which_and_the_limit() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-big-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let reply = format!("HTTP/1.0 200 OK\r\n\r\n{}", "x".repeat(4 * 1024 * 1024));
+        let server = serve(vec![reply.leak()], dir.join("s.sock"));
+
+        let refused = daemon_in(&dir).post("/refresh/top/w1").map_err(|error| error.to_string());
+
+        assert_eq!(
+            refused,
+            Err("Reply refused: /refresh/top/w1 is over the 4 MiB limit".to_owned())
+        );
+        server.join().expect("server");
     }
 
     #[test]

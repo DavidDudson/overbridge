@@ -25,13 +25,16 @@ pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'
 fn apply_panel(shell: &mut Shell, ws: &str, read: &DiffPanel, cx: &Context<'_, Shell>) -> bool {
     match shell.over.peek.state.apply(ws, read, Instant::now()) {
         Change::None => false,
+        Change::Reread => shell.over.peek.fill(read, &shell.theme),
         Change::Opened => {
+            shell.over.peek.pane = None;
             shell.over.peek.fill(read, &shell.theme);
             shell.over.peek.keyboard = Some(Keyboard::Take);
             tick_panel(shell, cx);
             true
         }
         Change::Retargeted => {
+            shell.over.peek.pane = None;
             shell.over.peek.fill(read, &shell.theme);
             true
         }

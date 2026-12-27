@@ -52,11 +52,12 @@ impl Section<'_> {
 
 /// A path as git writes it: C-quoted when it holds a quote, a backslash or a control byte.
 fn unquoted(text: &str) -> String {
+    let text = text.trim_end_matches('\t');
     let Some(body) = text
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
     else {
-        return text.trim_end_matches('\t').to_owned();
+        return text.to_owned();
     };
     let mut chars = body.chars();
     std::iter::from_fn(|| match chars.next()? {

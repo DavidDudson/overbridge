@@ -41,7 +41,7 @@ impl std::fmt::Display for PatchRefusal {
 
 impl std::error::Error for PatchRefusal {}
 
-/// `None` when [`patch_or_reason`] refuses.
+/// `None` when `patch_or_reason` refuses.
 #[must_use]
 pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
     patch_or_reason(file, hunk).ok()
