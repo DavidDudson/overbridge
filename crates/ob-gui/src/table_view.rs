@@ -29,7 +29,8 @@ fn cell(kind: Kind) -> gpui::Div {
     let base = div().px(px(f32::from(space::S8))).overflow_hidden();
     match kind {
         Kind::Text | Kind::Check => base.flex_1().min_w(px(f32::from(size::TABLE_TEXT))),
-        Kind::Number | Kind::Resource(_) => base.w(px(f32::from(size::TABLE_NUMBER))).flex_none(),
+        Kind::Number => base.w(px(f32::from(size::TABLE_NUMBER))).flex_none(),
+        Kind::Resource(_) => base.w(px(f32::from(size::TABLE_RESOURCE))).flex_none(),
     }
 }
 
@@ -43,7 +44,8 @@ pub(crate) struct Scrolls {
 fn width(column: &Column) -> f32 {
     f32::from(match column.kind {
         Kind::Text | Kind::Check => size::TABLE_TEXT,
-        Kind::Number | Kind::Resource(_) => size::TABLE_NUMBER,
+        Kind::Number => size::TABLE_NUMBER,
+        Kind::Resource(_) => size::TABLE_RESOURCE,
     })
 }
 

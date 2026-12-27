@@ -247,7 +247,7 @@ fn figures(found: &PerfMachine, now: i64) -> [MachineFigure; 4] {
         },
         MachineFigure {
             label: "Time under pressure",
-            resource: Some(Resource::Memory),
+            resource: None,
             text: format!("{} ({share} of covered time)", duration(pressure)),
         },
         MachineFigure {
