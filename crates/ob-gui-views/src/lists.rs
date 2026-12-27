@@ -1503,6 +1503,16 @@ mod tests {
     }
 
     #[test]
+    fn a_repo_heading_counts_need_you_only_among_the_tickets_it_counts() {
+        let mut pane = by_repo_pane();
+        pane.set_needs_you(BTreeSet::from(["u1".to_owned(), "u2".to_owned()]));
+
+        pane.set_filter("4");
+
+        assert_eq!(texts(&pane.lines())[0], "▾ web  1 ticket, 0 need you");
+    }
+
+    #[test]
     fn the_graph_shows_the_tables_tickets_ungrouped_and_keeps_the_selection() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(&by_epic_model()));

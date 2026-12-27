@@ -115,9 +115,7 @@ pub(crate) fn grouped<'model>(
                 .iter()
                 .filter(|work| grouping.key(work).as_deref() == Some(&*key))
         };
-        let waiting = all()
-            .filter(|work| needs_you.contains(&work.url) || needs_you.contains(&work.id))
-            .count();
+        let needs = |work: &WorkRow| needs_you.contains(&work.url) || needs_you.contains(&work.id);
         let (title, summary) = match grouping {
             Grouping::Epic => (
                 all()
@@ -125,7 +123,10 @@ pub(crate) fn grouped<'model>(
                     .find(|text| !text.is_empty())
                     .unwrap_or("No epic")
                     .to_owned(),
-                epic_summary(all().find_map(|work| work.epic_progress), waiting),
+                epic_summary(
+                    all().find_map(|work| work.epic_progress),
+                    all().filter(|work| needs(work)).count(),
+                ),
             ),
             Grouping::Repo | Grouping::Flat => (
                 if key.is_empty() {
@@ -133,7 +134,10 @@ pub(crate) fn grouped<'model>(
                 } else {
                     key.to_string()
                 },
-                repo_summary(members.len(), waiting),
+                repo_summary(
+                    members.len(),
+                    members.iter().filter(|row| needs(row.work)).count(),
+                ),
             ),
         };
         let open = !folded.contains(&(grouping, key.to_string()));
