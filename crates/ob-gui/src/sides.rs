@@ -10,15 +10,17 @@ pub(crate) enum Content {
     Browser,
     Shell,
     Editor,
+    Turns,
 }
 
 impl Content {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
         Self::Shell,
         Self::Editor,
+        Self::Turns,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -28,6 +30,7 @@ impl Content {
             Self::Browser => "Browser",
             Self::Shell => "Shell",
             Self::Editor => "Editor",
+            Self::Turns => "Turns",
         }
     }
 }
@@ -36,6 +39,15 @@ impl Content {
 pub(crate) enum Side {
     Left,
     Right,
+}
+
+impl Side {
+    const fn across(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,10 +91,7 @@ impl Sides {
             return self;
         }
         let (mine, other) = (self.of(side), content);
-        let across = match side {
-            Side::Left => self.right,
-            Side::Right => self.left,
-        };
+        let across = self.of(side.across());
         let kept = if across == other { mine } else { across };
         match side {
             Side::Left => Self {
@@ -106,6 +115,43 @@ impl Sides {
         self.side_of(Content::Claude).unwrap_or(not_diff)
     }
 
+    /// The turns take Claude's side or the one without the diff, which can then follow them.
+    #[must_use]
+    pub(crate) fn with_turns(self) -> Self {
+        if self.shows(Content::Turns) {
+            return self;
+        }
+        self.picked(self.beside_panel(), Content::Turns)
+    }
+
+    /// The turns' side goes back to Claude, or to the diff while Claude is already shown.
+    #[must_use]
+    pub(crate) fn without_turns(self) -> Self {
+        let back = if self.shows(Content::Claude) {
+            Content::Diff
+        } else {
+            Content::Claude
+        };
+        self.side_of(Content::Turns)
+            .map_or(self, |side| self.picked(side, back))
+    }
+
+    /// A diff asked for from the turns goes beside them.
+    #[must_use]
+    pub(crate) fn diff_beside_turns(self) -> Self {
+        self.side_of(Content::Turns)
+            .filter(|_| !self.shows(Content::Diff))
+            .map_or(self, |side| self.picked(side.across(), Content::Diff))
+    }
+
+    /// Where a followed diff is drawn: the diff's side, else one that leaves the turns.
+    pub(crate) fn peek_side(self) -> Side {
+        self.side_of(Content::Diff).unwrap_or_else(|| {
+            self.side_of(Content::Turns)
+                .map_or(Side::Right, Side::across)
+        })
+    }
+
     /// Where an editor opened from elsewhere is drawn.
     pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
@@ -118,7 +164,10 @@ impl Sides {
         if self.editor_host().is_some() {
             return self;
         }
-        self.picked(self.beside_panel(), Content::Editor)
+        let spare = self
+            .side_of(Content::Turns)
+            .map_or_else(|| self.beside_panel(), Side::across);
+        self.picked(spare, Content::Editor)
     }
 }
 
@@ -126,7 +175,7 @@ impl Sides {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::Content::{Browser, Claude, Diff, Editor, Shell};
+    use super::Content::{Browser, Claude, Diff, Editor, Shell, Turns};
     use super::*;
 
     const fn sides(left: Content, right: Content) -> Sides {
@@ -161,6 +210,48 @@ mod tests {
     }
 
     #[test]
+    fn turns_take_the_side_beside_the_diff_and_give_it_back() {
+        let cases = [
+            (sides(Claude, Diff), sides(Turns, Diff), sides(Claude, Diff)),
+            (sides(Diff, Claude), sides(Diff, Turns), sides(Diff, Claude)),
+            (sides(Diff, Shell), sides(Diff, Turns), sides(Diff, Claude)),
+            (
+                sides(Claude, Turns),
+                sides(Claude, Turns),
+                sides(Claude, Diff),
+            ),
+        ];
+        for (from, open, shut) in cases {
+            assert_eq!(
+                (from.with_turns(), from.with_turns().without_turns()),
+                (open, shut),
+                "{from:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_diff_asked_for_from_the_turns_goes_beside_them() {
+        let cases = [
+            (sides(Claude, Turns), sides(Diff, Turns), Side::Left),
+            (sides(Turns, Claude), sides(Turns, Diff), Side::Right),
+            (sides(Turns, Diff), sides(Turns, Diff), Side::Right),
+            (sides(Claude, Shell), sides(Claude, Shell), Side::Right),
+        ];
+        for (from, asked, peek) in cases {
+            assert_eq!(
+                (
+                    from.diff_beside_turns(),
+                    from.diff_beside_turns().peek_side()
+                ),
+                (asked, peek),
+                "{from:?}"
+            );
+        }
+        assert_eq!(sides(Claude, Turns).peek_side(), Side::Left);
+    }
+
+    #[test]
     fn a_side_panel_keeps_claudes_side_else_one_without_the_diff() {
         let cases = [
             (sides(Claude, Diff), Side::Left),
@@ -180,6 +271,7 @@ mod tests {
             (sides(Diff, Shell), sides(Diff, Editor)),
             (sides(Shell, Diff), sides(Editor, Diff)),
             (sides(Shell, Browser), sides(Editor, Browser)),
+            (sides(Turns, Diff), sides(Turns, Editor)),
         ];
         for (from, want) in cases {
             assert_eq!(from.hosting_editor(), want, "{from:?}");

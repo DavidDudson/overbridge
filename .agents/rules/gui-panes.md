@@ -24,7 +24,7 @@ paths:
   - "crates/ob-gui/src/header_host.rs"
 ---
 
-- The turns drawer shows context as a share of `Turns.contextWindow` (`ob-view` decides it from the context reading); without one it shows token counts. A cursor move queues `TurnsIntent::Follow`, which only repoints a diff already on screen and never takes the keyboard.
+- The turns pane shows context as a share of `Turns.contextWindow` (`ob-view` decides it from the context reading); without one it shows token counts. A cursor move queues `TurnsIntent::Follow`, which only repoints a diff already on screen and never takes the keyboard.
 - Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lands on the selected workspace's rows; requests list every workspace's, proposals show one at a time with its position. It wraps its lines, so what is approved is never cut. A row with `whole` draws the whole file in a wider panel, opened on the first change, with J and K stepping between changes; a row with `unshown` draws the hunks and says why. The server reads the file; the window only draws it. A title bar button shows only while the selected workspace has one waiting.
 - Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
 - Draw the proposals panel's buttons from `ProposalsPane::buttons`, pinned under its text. Offer and take a decision or note only on a pending proposal, and let a click on a line of the change write its note.

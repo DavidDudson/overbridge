@@ -16,9 +16,6 @@ pub(crate) struct Saved {
     pub(crate) sides: Sides,
     #[serde(default, rename = "right-drawer")]
     pub(crate) right: Right,
-    /// The turns.
-    #[serde(default, rename = "left-drawer")]
-    pub(crate) left: Edge,
     /// The top pane.
     #[serde(default = "Edge::bottom", rename = "bottom-drawer")]
     pub(crate) bottom: Edge,
@@ -30,7 +27,6 @@ impl Default for Saved {
             split: Split::default(),
             sides: Sides::default(),
             right: Right::default(),
-            left: Edge::default(),
             bottom: Edge::bottom(),
         }
     }
@@ -74,7 +70,6 @@ mod tests {
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
-            left: Edge::default().opened(true),
             bottom: Edge::default().dragged(200.0, 96, 800.0, 120),
         };
 
@@ -102,7 +97,6 @@ mod tests {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
                 right: Right::default(),
-                left: Edge::default(),
                 bottom: Edge::bottom(),
             }
         );

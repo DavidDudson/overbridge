@@ -147,7 +147,7 @@ fn right_within(width: f32, area: f32) -> Option<f32> {
     (most >= least).then(|| width.clamp(least, most))
 }
 
-/// The left or bottom drawer. No `size` is the default.
+/// The bottom drawer. No `size` is the default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Edge {
@@ -227,7 +227,7 @@ pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
         .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
 }
 
-/// The turns' one-line summary with the drawer shut.
+/// The turns' one-line summary while no side shows them.
 pub(crate) fn summary_height() -> f32 {
     f32::from(size::DRAWER_PAD).mul_add(2.0, f32::from(size::TOOL_ROW)) + 1.0
 }
