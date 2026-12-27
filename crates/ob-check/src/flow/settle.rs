@@ -63,6 +63,7 @@ pub(super) fn replay(
             at_ms: now,
         },
         &plan.checkq.cache,
+        &plan.target.check_kinds(),
     )?;
 
     if cached.at_ms < failures_since_ms {
@@ -81,7 +82,10 @@ pub(super) fn replay(
             cached.tail
         ));
     }
-    log(&failure_marker(failure_kind(cached.exit, command), true));
+    log(&failure_marker(
+        failure_kind(cached.exit, command, &plan.target.check_kinds()),
+        true,
+    ));
 
     Some((
         i32::try_from(cached.exit).unwrap_or(1),
@@ -146,7 +150,7 @@ pub(super) fn report(
     }
     if code != 0 {
         log(&failure_marker(
-            failure_kind(i64::from(code), command),
+            failure_kind(i64::from(code), command, &plan.target.check_kinds()),
             false,
         ));
     }
@@ -188,6 +192,7 @@ pub(super) fn stored_failure(stored: &Stored<'_>, stamp: &str) -> Option<String>
         entry,
         &pass,
         &stored.plan.checkq.cache,
+        &stored.plan.target.check_kinds(),
     )
     .map(|found| found.tail.clone())
 }

@@ -81,6 +81,12 @@ shell: direnv exec .
 #   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
 #     typecheck: cargo clippy {packages} --all-targets -- -D warnings
 #     test: cargo test {packages}
+# What your own recipes check, when the program and recipe name don't say. A key is the command's leading words or a
+# task name; kinds: test, lint, typecheck, format, build, budget, deps, visual, docs, codegen, git, other.
+# check-kinds:
+#   "just check": lint
+#   gui-shots: visual
+
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]

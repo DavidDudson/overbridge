@@ -3,9 +3,11 @@
 //! Every field a view reads is typed; an unknown field is ignored. A line of an unknown `kind`, or without a numeric `at`, is not a record
 //! (`store::read_all` drops it).
 
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use ob_shellview::check_kind;
 use serde::Deserialize;
 
 use crate::lean::Interner;
@@ -258,6 +260,45 @@ pub struct Check {
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     pub nx: Option<Nx>,
+    /// Which classifier set `cls`; a record without it is classified from `full` as it is read.
+    pub classifier: Option<u8>,
+}
+
+/// How many distinct commands [`class_of`] keeps before starting over.
+const CLASS_MEMO: usize = 4096;
+
+/// The class of an old record's command, parsed once per distinct line.
+fn class_of(command: &str) -> &'static str {
+    thread_local! {
+        static SEEN: RefCell<HashMap<String, &'static str>> = RefCell::default();
+    }
+
+    SEEN.with_borrow_mut(|seen| {
+        if let Some(class) = seen.get(command) {
+            return *class;
+        }
+        if seen.len() >= CLASS_MEMO {
+            seen.clear();
+        }
+
+        let class = check_kind(command, &[]).name();
+
+        seen.insert(command.to_owned(), class);
+        class
+    })
+}
+
+/// Reads a check run, classifying one written before there was a classifier.
+fn classified<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Box<Check>, D::Error> {
+    let mut check = Box::<Check>::deserialize(input)?;
+
+    if check.classifier.is_none()
+        && let Some(full) = &check.full
+    {
+        class_of(full).clone_into(&mut check.cls);
+    }
+
+    Ok(check)
 }
 
 /// A check answered from the pass or failure store.
@@ -669,7 +710,7 @@ pub enum Record {
     #[serde(rename = "claude")]
     Claude(Claude),
     #[serde(rename = "check")]
-    Check(Box<Check>),
+    Check(#[serde(deserialize_with = "classified")] Box<Check>),
     #[serde(rename = "check-reuse")]
     CheckReuse(CheckReuse),
     #[serde(rename = "usage")]
@@ -757,6 +798,23 @@ pub struct Linked<'a> {
 #[cfg(test)]
 mod tests {
     use super::Record;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::old_record(r#""full":"cargo nextest run""#, "test")]
+    #[case::classified(r#""full":"cargo nextest run","classifier":1"#, "other")]
+    #[case::no_command_line(r#""heavy":false"#, "other")]
+    fn an_old_check_is_classified_from_its_command_line(#[case] extra: &str, #[case] cls: &str) {
+        let line = format!(
+            r#"{{"kind":"check","at":1,"repo":"r","command":"c","cls":"other","queuedMs":0,"runMs":0,"exit":0,{extra}}}"#
+        );
+        let Record::Check(check) = serde_json::from_str(&line).unwrap() else {
+            panic!("not a check")
+        };
+
+        assert_eq!(check.cls, cls);
+    }
 
     #[test]
     fn a_held_record_stays_small() {

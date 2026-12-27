@@ -14,6 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error as _};
 use serde_json::Value;
 
 pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
+pub use ops::CLASSIFIER;
 pub use ops::{
     AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface,
     CheckRecord, CheckReuseRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord,

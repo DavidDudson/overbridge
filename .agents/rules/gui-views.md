@@ -14,4 +14,4 @@ paths:
 - `confirm` of a request decision refuses under an agent and when nothing was picked. It also refuses when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
-- `ob-gui-views` depends on `ob-diffview` (the word spans the diff pane marks), `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units`, `ob-worklist` (the filter terms and priority the TUI uses), `ob-table` (the sort and call filter the TUI uses) and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
+- `ob-gui-views` depends on `ob-diffview` (the word spans the diff pane marks), `ob-proto`, `ob-gui-api`, `ob-section`, `ob-shellview` (the check classifier), `ob-units`, `ob-worklist` (the filter terms and priority the TUI uses), `ob-table` (the sort and call filter the TUI uses) and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
