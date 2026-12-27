@@ -79,6 +79,17 @@
         "running": {
           "type": "boolean"
         },
+        "series": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSeries"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A target's own history, on the targets view."
+        },
         "sort": {
           "items": {
             "anyOf": [
@@ -140,6 +151,67 @@
         "label",
         "cpu",
         "waiting"
+      ],
+      "type": "object"
+    },
+    "TargetSeries": {
+      "description": "One target's finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.",
+      "properties": {
+        "failed": {
+          "description": "Percent of those runs that did not pass.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "from": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runMs": {
+          "description": "Mean run time of the runs that passed or failed.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "tests": {
+          "description": "Tests the tool counted, per run.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "to": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "runMs",
+        "failed",
+        "runs",
+        "tests"
       ],
       "type": "object"
     },
@@ -237,6 +309,7 @@
       "examples": [
         "queue",
         "runs",
+        "targets",
         "bash",
         "repl",
         "tools",

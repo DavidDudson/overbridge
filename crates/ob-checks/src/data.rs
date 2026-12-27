@@ -166,7 +166,8 @@ impl WsHistory {
                         reuse: None,
                     }),
                     HistoryRecord::CheckReuse(hit) => Some(RecentCheck::reused(&self.ws, *hit)),
-                    HistoryRecord::Claude(_)
+                    HistoryRecord::Turn(_)
+                    | HistoryRecord::Claude(_)
                     | HistoryRecord::Usage(_)
                     | HistoryRecord::Context(_)
                     | HistoryRecord::Subagent(_)
