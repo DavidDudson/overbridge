@@ -97,6 +97,8 @@ pub struct DiffState {
     /// The selection runs from it to the cursor.
     mark: Option<usize>,
     comments: Comments,
+    /// What [`Self::comment_rows`] answers, placed anew when the layout, a comment or a repo name changes.
+    comment_rows: Vec<(usize, usize)>,
     repos: Vec<RepoSection>,
     findings: Findings,
     threads: Threads,
@@ -129,6 +131,7 @@ impl DiffState {
             cursor: 0,
             mark: None,
             comments: Comments::default(),
+            comment_rows: Vec::new(),
             repos: Vec::new(),
             findings: Findings::default(),
             threads: Threads::default(),
@@ -1068,6 +1071,7 @@ impl DiffState {
 
     pub fn set_repos(&mut self, repos: Vec<RepoSection>) {
         self.repos = repos;
+        self.place_comments();
     }
 
     #[must_use]
@@ -1091,13 +1095,14 @@ impl DiffState {
 
     pub fn save_comment(&mut self, comment: Comment) {
         self.comments.save(comment);
+        self.place_comments();
     }
 
     #[must_use]
     pub fn comments_at_cursor(&self) -> Vec<usize> {
         self.comment_rows()
-            .into_iter()
-            .filter_map(|(row, index)| (row == self.cursor).then_some(index))
+            .iter()
+            .filter_map(|&(row, index)| (row == self.cursor).then_some(index))
             .collect()
     }
 
@@ -1109,8 +1114,11 @@ impl DiffState {
                 .get(*index)
                 .is_some_and(|comment| comment.side == Side::Old)
         });
-        here.first()
-            .is_some_and(|index| self.comments.remove(*index))
+        let removed = here
+            .first()
+            .is_some_and(|index| self.comments.remove(*index));
+        self.place_comments();
+        removed
     }
 
     #[must_use]
@@ -1121,10 +1129,12 @@ impl DiffState {
 
     pub fn drop_outdated_comments(&mut self) {
         self.comments.drop_outdated(&self.files, &self.repos);
+        self.place_comments();
     }
 
     pub fn remove_sent_comments(&mut self, sent: &[Comment]) {
         self.comments.remove_sent(sent);
+        self.place_comments();
     }
 
     #[must_use]
@@ -1143,17 +1153,27 @@ impl DiffState {
 
     /// `(row, comment index)` in comment order; an outdated comment has no row, one in a folded hunk sits on the hunk header.
     #[must_use]
-    pub fn comment_rows(&self) -> Vec<(usize, usize)> {
-        let rows = self.layout.window(0, self.layout.len());
+    pub fn comment_rows(&self) -> &[(usize, usize)] {
+        &self.comment_rows
+    }
+
+    fn place_comments(&mut self) {
         let located = self.comments.locate_all(&self.files, &self.repos);
-        located
+        self.place_located(located);
+    }
+
+    fn place_located(&mut self, located: Vec<Option<(HunkId, usize)>>) {
+        let (indices, lines): (Vec<_>, Vec<_>) = located
             .into_iter()
             .enumerate()
-            .filter_map(|(index, spot)| {
-                let (id, line) = spot?;
-                Some((anchor::find(rows, Anchor::Line(id, line))?, index))
-            })
-            .collect()
+            .filter_map(|(index, spot)| Some((index, spot?)))
+            .unzip();
+        let rows = self.layout.window(0, self.layout.len());
+        self.comment_rows = anchor::find_lines(rows, &lines)
+            .into_iter()
+            .zip(indices)
+            .filter_map(|(row, index)| Some((row?, index)))
+            .collect();
     }
 
     #[must_use]
@@ -1269,18 +1289,6 @@ impl DiffState {
         }
     }
 
-    /// A comment stays on screen where its line is one the padding brought.
-    fn reveal_commented(&self, plain: &mut [Shown]) {
-        let commented = self.comments.locate_all(&self.files, &self.repos);
-        for (id, line) in commented.into_iter().flatten() {
-            if let Some(Shown::Lines(hunks)) = plain.get_mut(id.file)
-                && let Some(shown) = hunks.get_mut(id.hunk).and_then(|lines| lines.get_mut(line))
-            {
-                *shown = true;
-            }
-        }
-    }
-
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
         let notes = self.findings.notes(&self.files);
@@ -1298,7 +1306,8 @@ impl DiffState {
             .enumerate()
             .map(|(at, file)| unpadded(file, self.padded.get(at).and_then(Option::as_ref)))
             .collect();
-        self.reveal_commented(&mut plain);
+        let commented = self.comments.locate_all(&self.files, &self.repos);
+        reveal_commented(&commented, &mut plain);
         // A file with a held finding shows every line of the diff: focus must not hide what a review flagged.
         let risks = self.risks.placed(&self.files);
         for (((file, under), flagged), plain) in mask.iter_mut().zip(&notes).zip(&risks).zip(&plain)
@@ -1348,6 +1357,7 @@ impl DiffState {
             loose_threads: &threads.loose,
         };
         self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
+        self.place_located(commented);
         self.mark = None;
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)
@@ -1512,6 +1522,17 @@ fn reveal_diff(mask: &mut Shown, plain: &Shown) {
             }
         }
         (mask, plain) => mask.clone_from(plain),
+    }
+}
+
+/// A comment stays on screen where its line is one the padding brought.
+fn reveal_commented(located: &[Option<(HunkId, usize)>], plain: &mut [Shown]) {
+    for &(id, line) in located.iter().flatten() {
+        if let Some(Shown::Lines(hunks)) = plain.get_mut(id.file)
+            && let Some(shown) = hunks.get_mut(id.hunk).and_then(|lines| lines.get_mut(line))
+        {
+            *shown = true;
+        }
     }
 }
 
@@ -1825,6 +1846,51 @@ diff --git a/b.rs b/b.rs
         assert_eq!(next.comments().items().len(), 0);
         assert!(diff.remove_comment());
         assert!(!diff.remove_comment());
+    }
+
+    #[test]
+    fn comment_rows_go_with_a_removed_sent_or_renamed_comment() {
+        type Change = fn(&mut DiffState);
+        let changes: [(&str, Change); 3] = [
+            ("removed", |diff| {
+                diff.remove_comment();
+            }),
+            ("sent", |diff| {
+                let sent = diff.comments().items().to_vec();
+                diff.remove_sent_comments(&sent);
+            }),
+            ("renamed", |diff| {
+                diff.set_repos(vec![RepoSection {
+                    name: "app".to_owned(),
+                    error: None,
+                    files: 2,
+                    head: None,
+                    index: None,
+                }]);
+            }),
+        ];
+        for (name, change) in changes {
+            let mut diff = state();
+            diff.move_cursor(Move::Down(4), 20);
+            comment(&mut diff, Side::New, "why");
+            assert_eq!(diff.comment_rows(), [(4, 0)], "{name}");
+            change(&mut diff);
+            assert_eq!(diff.comment_rows(), [], "{name}");
+        }
+    }
+
+    #[test]
+    fn dropping_an_outdated_comment_renumbers_the_rows() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(4), 20);
+        let mut gone = diff.draft_comment(Side::New).expect("a line");
+        gone.path = "gone.rs".to_owned();
+        gone.body = "old".to_owned();
+        diff.save_comment(gone);
+        comment(&mut diff, Side::New, "why");
+        assert_eq!(diff.comment_rows(), [(4, 1)]);
+        diff.drop_outdated_comments();
+        assert_eq!(diff.comment_rows(), [(4, 0)]);
     }
 
     #[test]
