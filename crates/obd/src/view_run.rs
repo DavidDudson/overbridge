@@ -118,6 +118,7 @@ fn artifacts(root: &Path, rest: &str) -> Result<Value, ViewError> {
 fn bindings(root: &Path) -> Result<Value, ViewError> {
     let (list, fault) = ob_bindings_run::load(root, ob_bindings::BindingPane::Tickets);
     let (window, _same_fault) = ob_bindings_run::load(root, ob_bindings::BindingPane::Window);
+    let (prs, _same_fault) = ob_bindings_run::load(root, ob_bindings::BindingPane::Prs);
     let row = |binding: &ob_bindings::KeyBinding| BindingRow {
         key: binding.key.clone(),
         label: binding.label.clone(),
@@ -128,6 +129,7 @@ fn bindings(root: &Path) -> Result<Value, ViewError> {
     let model = Bindings {
         bindings: list.iter().map(row).collect(),
         window: window.iter().map(row).collect(),
+        prs: prs.iter().map(row).collect(),
         fault,
     };
 

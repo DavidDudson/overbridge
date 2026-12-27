@@ -1,5 +1,4 @@
-//! The chords the desktop window takes itself, which a `bindings.gui` entry never shadows and may `press`. A test in
-//! `ob-gui` keeps them in step with its chord table.
+//! The chords the desktop window takes itself, which a `bindings.gui` entry never shadows.
 
 /// Chords a `press` may name, with what they do.
 pub(crate) const PRESSABLE: &[(&str, &str)] = &[
@@ -40,6 +39,7 @@ pub(crate) const PRESSABLE: &[(&str, &str)] = &[
 /// Taken by the window or its terminal, but not something a `press` names.
 pub(crate) const RESERVED: &[(&str, &str)] = &[
     ("ctrl-space", "the leader chord"),
+    ("ctrl-k", "the command palette"),
     ("ctrl-shift-c", "Copy"),
     ("ctrl-shift-v", "Paste"),
 ];
@@ -87,14 +87,45 @@ pub fn is_window_chord(chord: &str) -> bool {
                 after
             })
         });
-    let [ctrl, alt, _shift, logo] = held;
+    let [ctrl, alt, shift, logo] = held;
     let single = matches!(
         key.as_bytes(),
         [only] if only.is_ascii_graphic() && !only.is_ascii_uppercase()
     );
 
+    // The window names a shifted digit or symbol by the symbol it types, so shift never arrives with one.
+    let shifted_symbol = shift && single && !key.bytes().all(|byte| byte.is_ascii_lowercase());
+
     (ctrl || alt || logo)
+        && !shifted_symbol
         && (single || NAMED.contains(&key) || matches!(key, "f10" | "f11" | "f12"))
+}
+
+/// What the window does with `chord`, counting the chords it takes with more modifiers held.
+pub(crate) fn window_owner(chord: &str) -> Option<&'static str> {
+    let owned = |name: &str| {
+        PRESSABLE
+            .iter()
+            .chain(RESERVED)
+            .find(|(owned, _)| *owned == name)
+            .map(|(_, what)| *what)
+    };
+
+    owned(chord).or_else(|| {
+        let key = MODIFIERS.iter().fold(chord, |rest, modifier| {
+            rest.strip_prefix(modifier).unwrap_or(rest)
+        });
+        if !chord.contains("alt-") {
+            return None;
+        }
+        match key {
+            "escape" | "t" | "s" | "e" | "i" | "l" | "p" | "r" => owned(&format!("alt-{key}")),
+            "c" if chord.starts_with("ctrl-") => owned("ctrl-alt-c"),
+            "d" if chord.contains("shift-") => owned("alt-shift-d"),
+            "d" => owned("alt-d"),
+            _ => None,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -119,6 +150,9 @@ mod tests {
             ("alt-G", false),
             ("alt-ctrl-g", false),
             ("alt-gg", false),
+            ("alt-shift-1", false),
+            ("ctrl-shift-/", false),
+            ("alt-shift-enter", true),
         ];
         for (chord, expect) in cases {
             assert_eq!(is_window_chord(chord), expect, "{chord}");
@@ -127,13 +161,15 @@ mod tests {
 
     #[test]
     fn a_chord_the_window_takes_is_a_clash() {
-        let bound = json!({"gui": {"alt-w": {}, "ctrl-shift-c": {}, "alt-g": {}}});
+        let bound = json!({"gui": {"alt-w": {}, "ctrl-shift-c": {}, "alt-g": {}, "ctrl-k": {}, "ctrl-alt-s": {}}});
 
         assert_eq!(
             binding_conflicts(Some(&bound)),
             [
                 "bindings.gui.alt-w: 'alt-w' is taken by Next waiting workspace in the window",
                 "bindings.gui.ctrl-shift-c: 'ctrl-shift-c' is taken by Copy in the window",
+                "bindings.gui.ctrl-k: 'ctrl-k' is taken by the command palette in the window",
+                "bindings.gui.ctrl-alt-s: 'ctrl-alt-s' is taken by Agent or shell in the window",
             ]
         );
     }

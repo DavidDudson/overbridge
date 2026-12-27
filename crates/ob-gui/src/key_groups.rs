@@ -512,9 +512,21 @@ fn list() -> Group {
 }
 
 /// The config's keys: the Work screen's, listed after Work's own, and the window's chords, after the built-in ones.
-pub(crate) fn configured(work: &[(String, String)], chords: &[(String, String)]) -> Vec<Group> {
+pub(crate) fn configured(
+    work: &[(String, String)],
+    prs: &[(String, String)],
+    chords: &[(String, String)],
+    fault: Option<&str>,
+) -> Vec<Group> {
+    let fault: Vec<_> = fault
+        .map(|why| ("!".to_owned(), why.to_owned()))
+        .into_iter()
+        .collect();
+
     [
         (Place::Work, "Work · from config", work),
+        (Place::Prs, "PRs · from config", prs),
+        (Place::Chords, "Bindings · not read", fault.as_slice()),
         (Place::Chords, "Chords · from config", chords),
     ]
     .into_iter()
@@ -790,17 +802,25 @@ mod tests {
     #[test]
     fn configured_keys_make_a_group_only_when_there_are_some() {
         let bound = [("T".to_owned(), "Triage".to_owned())];
-        let rows = configured(&bound, &[])
+        let rows = configured(&bound, &[], &[], None)
             .into_iter()
             .flat_map(|group| group.rows)
             .map(|row| (row.keys, row.does))
             .collect::<Vec<_>>();
 
         assert_eq!(rows, [("T".to_owned(), "Triage".to_owned())]);
-        assert!(configured(&[], &[]).is_empty());
+        assert!(configured(&[], &[], &[], None).is_empty());
         assert_eq!(
-            configured(&[], &bound).first().map(|group| group.place),
+            configured(&[], &[], &bound, None)
+                .first()
+                .map(|group| group.place),
             Some(Place::Chords)
+        );
+        assert_eq!(
+            configured(&[], &[], &[], Some("bad yaml"))
+                .first()
+                .map(|group| group.title),
+            Some("Bindings · not read")
         );
     }
 

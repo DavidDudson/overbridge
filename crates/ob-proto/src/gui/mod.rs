@@ -2803,6 +2803,9 @@ pub struct Bindings {
     /// The desktop window's chords, `bindings.gui`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub window: Vec<BindingRow>,
+    /// The PR list's keys, `bindings.prs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<BindingRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
 }

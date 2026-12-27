@@ -104,6 +104,24 @@ pub fn row_target(root: &Path, id: &str, url: &str, repo: &str, repos: &[String]
     ticket_target(id, url, repo, workspace_for_item(&claims, id, repos))
 }
 
+/// A PR's target names the workspace that claims its branch.
+#[must_use]
+pub fn pr_row_target(
+    root: &Path,
+    number: u64,
+    url: &str,
+    repo: &str,
+    branch: &str,
+) -> BindingTarget {
+    let name = repo.rsplit('/').next().unwrap_or(repo);
+    let ws = claims(&root.join(".overbridge"))
+        .into_iter()
+        .find(|claim| claim.repo == name && claim.branch == branch)
+        .map(|claim| claim.ws);
+
+    ob_bindings::pr_target(number, url, repo, ws.as_deref())
+}
+
 #[derive(Debug)]
 pub struct Run {
     child: Child,

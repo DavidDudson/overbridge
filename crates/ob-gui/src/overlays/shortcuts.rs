@@ -188,8 +188,12 @@ mod tests {
 
     #[test]
     fn chords_from_config_show_beside_the_leading_group() {
-        let chords =
-            crate::key_groups::configured(&[], &[("alt-g".to_owned(), "lazy note".to_owned())]);
+        let chords = crate::key_groups::configured(
+            &[],
+            &[],
+            &[("alt-g".to_owned(), "lazy note".to_owned())],
+            None,
+        );
 
         let columns = columns(with_configured(groups(Place::Diff, None), chords));
 

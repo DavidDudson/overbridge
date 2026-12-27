@@ -10,7 +10,7 @@ use ob_worklist::{SortState, age_since};
 
 use crate::bound::{Bound, Chorded};
 use crate::call::{
-    ActionCall, guess_decide_call, level_mapping_call, loop_start_call, loop_stop_call,
+    ActionCall, Subject, guess_decide_call, level_mapping_call, loop_start_call, loop_stop_call,
     silence_toggle_call,
 };
 use crate::epic_graph;
@@ -269,6 +269,12 @@ impl WorklistPane {
     #[must_use]
     pub fn bound_keys(&self) -> Vec<(String, String)> {
         self.bound.keys()
+    }
+
+    /// Why the config's bindings could not be read.
+    #[must_use]
+    pub fn bindings_fault(&self) -> Option<String> {
+        self.bound.fault()
     }
 
     /// The config's window chords as (chord, label).
@@ -831,7 +837,7 @@ impl WorklistPane {
                 .slot
                 .model()
                 .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
-            self.call = self.bound.press(name, row);
+            self.call = self.bound.press(name, row.map(Subject::from));
         } else {
             return false;
         }
@@ -1052,8 +1058,9 @@ pub enum Goto {
 }
 
 /// Grouped by what to do about each.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PrsPane {
+    bound: Bound,
     mine: Slot<Prs>,
     asked: Slot<Prs>,
     yours: bool,
@@ -1064,11 +1071,60 @@ pub struct PrsPane {
     refused: Option<String>,
 }
 
+impl Default for PrsPane {
+    fn default() -> Self {
+        Self {
+            bound: Bound::prs(),
+            mine: Slot::default(),
+            asked: Slot::default(),
+            yours: false,
+            sort: Sort::default(),
+            cursor: 0,
+            call: None,
+            open: None,
+            refused: None,
+        }
+    }
+}
+
 impl PrsPane {
     /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reads the config's `bindings.prs` keys. Returns whether to redraw.
+    pub fn refresh_bindings(&mut self, fetch: &dyn Fetch) -> bool {
+        self.bound.refresh(fetch)
+    }
+
+    #[must_use]
+    pub fn bound_keys(&self) -> Vec<(String, String)> {
+        self.bound.keys()
+    }
+
+    #[must_use]
+    pub const fn prompting(&self) -> bool {
+        self.bound.prompting()
+    }
+
+    pub fn prompt_key(&mut self, key: &Key, typed: Option<&str>) {
+        self.call = self.bound.typed(key, typed);
+    }
+
+    pub fn ran(&mut self, result: Result<String, String>) {
+        self.bound.ran(result);
+    }
+
+    fn press_bound(&mut self, name: &str) -> bool {
+        if !self.bound.takes(name) {
+            return false;
+        }
+        let row = self.selected().map(Subject::from);
+        self.call = self.bound.press(name, row);
+
+        true
     }
 
     /// Returns whether to redraw.
@@ -1221,6 +1277,7 @@ impl PrsPane {
                 .chain(self.refused.as_deref())
                 .map(error_line),
         );
+        out.extend(self.bound.lines(self.shown().error().is_some()));
         let Some(list) = self.shown().model() else {
             return out;
         };
@@ -1324,7 +1381,7 @@ impl Pane<Vec<ViewLine>> for PrsPane {
             let kept = self.selected().map(|row| row.url.clone());
             self.sort = self.sort.next();
             self.reselect(kept.as_deref());
-        } else if !self.act(&name) {
+        } else if !self.act(&name) && !self.press_bound(&name) {
             return KeyOutcome::Ignored;
         }
 
@@ -1415,6 +1472,21 @@ mod tests {
         assert_eq!(pane.take_call(), Some(start_call(&repo, &pick.id)));
         let held = pane.picks().expect("still listed").picks.remove(0);
         assert!(held.start.iter().any(|offer| offer.starting));
+    }
+
+    #[test]
+    fn a_prs_binding_runs_on_the_pr_under_the_cursor() {
+        let bindings = r#"{"bindings":[],"prs":[{"key":"C","label":"copy link","digest":"d1"}]}"#;
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(PRS), PrKind::Reviews);
+        pane.refresh_bindings(&served(bindings));
+
+        press(&mut pane, &["C"]);
+
+        let args = pane.take_call().expect("a call").args;
+        let word = |name: &str| args.get(name).and_then(serde_json::Value::as_str);
+        assert_eq!(word("key"), Some("C"));
+        assert_eq!(word("id").and_then(|id| id.get(..1)), Some("#"));
     }
 
     fn press(pane: &mut impl Pane<Vec<ViewLine>>, names: &[&str]) {

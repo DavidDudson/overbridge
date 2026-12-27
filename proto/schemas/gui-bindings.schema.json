@@ -47,6 +47,13 @@
         "null"
       ]
     },
+    "prs": {
+      "description": "The PR list's keys, `bindings.prs`.",
+      "items": {
+        "$ref": "#/$defs/BindingRow"
+      },
+      "type": "array"
+    },
     "window": {
       "description": "The desktop window's chords, `bindings.gui`.",
       "items": {

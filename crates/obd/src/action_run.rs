@@ -260,10 +260,14 @@ fn binding_run(
 ) -> ob_bindings::Outcome {
     // A chord has more than one character, and its row's id names the focused workspace.
     let window = key.len() > 1;
-    let pane = if window {
-        ob_bindings::BindingPane::Window
-    } else {
-        ob_bindings::BindingPane::Tickets
+    let pr = row
+        .id
+        .strip_prefix('#')
+        .and_then(|number| number.parse::<u64>().ok());
+    let pane = match (window, pr) {
+        (true, _) => ob_bindings::BindingPane::Window,
+        (false, Some(_)) => ob_bindings::BindingPane::Prs,
+        (false, None) => ob_bindings::BindingPane::Tickets,
     };
     let (list, fault) = ob_bindings_run::load(host.root, pane);
     let found = ob_bindings::binding_for(&list, key)
@@ -278,19 +282,23 @@ fn binding_run(
             }),
         };
     };
-    let named = if row.repos.is_empty() {
-        row.repo
-    } else {
-        row.repos
-    };
-    let repos: Vec<String> = named.split(',').map(str::to_owned).collect();
-    let target = if window {
-        ob_bindings::BindingTarget {
+    let target = match (window, pr) {
+        (true, _) => ob_bindings::BindingTarget {
             name: Some(row.id.to_owned()).filter(|ws| !ws.is_empty()),
             ..ob_bindings::BindingTarget::default()
+        },
+        (false, Some(number)) => {
+            ob_bindings_run::pr_row_target(host.root, number, row.url, row.repo, row.repos)
         }
-    } else {
-        ob_bindings_run::row_target(host.root, row.id, row.url, row.repo, &repos)
+        (false, None) => {
+            let named = if row.repos.is_empty() {
+                row.repo
+            } else {
+                row.repos
+            };
+            let repos: Vec<String> = named.split(',').map(str::to_owned).collect();
+            ob_bindings_run::row_target(host.root, row.id, row.url, row.repo, &repos)
+        }
     };
 
     match ob_bindings_run::start(host, binding, &target, typed) {
@@ -568,6 +576,35 @@ mod tests {
         let refused = "the binding on 'N' changed since it was shown. Press r to read it again";
         assert_eq!(changed, (false, refused.to_owned(), false));
         assert_eq!(same, (true, String::new(), true));
+    }
+
+    #[test]
+    fn a_pr_key_runs_the_prs_binding_for_that_pr() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("config.yml"),
+            "bindings:\n  prs:\n    C:\n      label: note\n      run: printf %s \"$OVERBRIDGE_PR\" > ran\n",
+        )
+        .unwrap();
+        let (list, _) = ob_bindings_run::load(root.path(), ob_bindings::BindingPane::Prs);
+        let shown = ob_bindings_run::digest(&list[0]);
+        let never: Runner = Arc::new(|_, _| Ran {
+            ok: false,
+            output: String::new(),
+            error: "fell through".to_owned(),
+        });
+        let runner = with_binding_runs(root.path().to_path_buf(), Vec::new(), never);
+        let words = ["binding-run", "C", &shown, "#12", "u", "acme/app", "feat"].map(str::to_owned);
+
+        let ran = runner(&words, &Scene::default());
+
+        assert_eq!(
+            (
+                ran.error,
+                std::fs::read_to_string(root.path().join("ran")).ok()
+            ),
+            (String::new(), Some("12".to_owned()))
+        );
     }
 
     #[test]

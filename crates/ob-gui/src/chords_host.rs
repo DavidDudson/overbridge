@@ -6,7 +6,7 @@ use gpui::{Context, KeyDownEvent, Keystroke, Window};
 use ob_gui_views::{ActionCall, Chorded, ViewKey};
 
 use super::Shell;
-use crate::actions;
+use crate::{actions, palette_model};
 
 /// A press with Ctrl, Alt or Super, named as the config writes it, such as `ctrl-alt-g`.
 pub(crate) fn chord_name(keystroke: &Keystroke) -> Option<String> {
@@ -27,6 +27,10 @@ pub(crate) fn chord_name(keystroke: &Keystroke) -> Option<String> {
     Some(format!("{prefix}{}", keystroke.key))
 }
 
+pub(super) fn binds(shell: &mut Shell, keystroke: &Keystroke) -> bool {
+    chord_name(keystroke).is_some_and(|chord| shell.tabs.work().chord(&chord, None).is_some())
+}
+
 /// True when the config binds the chord.
 pub(super) fn on_chord(
     shell: &mut Shell,
@@ -34,20 +38,36 @@ pub(super) fn on_chord(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    if shell.overlay.covers() {
-        return false;
+    if event.is_held {
+        return binds(shell, &event.keystroke);
     }
     let ws = shell.controller.workspaces().focused().map(str::to_owned);
     let found = chord_name(&event.keystroke)
         .and_then(|chord| shell.tabs.work().chord(&chord, ws.as_deref()));
     match found {
         // A press names a built-in chord, which the config cannot bind, so this never loops.
-        Some(Chorded::Press(chord)) => shell.replay(&chord, window, cx),
+        Some(Chorded::Press(chord)) => press(shell, &chord, window, cx),
         Some(Chorded::Call(call)) => post(shell, call, cx),
         None => return false,
     }
 
     true
+}
+
+// Unlike `Shell::replay`, the focus stays where it is, since some chords act on the focused side.
+fn press(shell: &mut Shell, chord: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(keystroke) = palette_model::keystroke(chord) else {
+        return;
+    };
+    let event = KeyDownEvent {
+        keystroke,
+        is_held: false,
+        prefer_character_input: false,
+    };
+    shell.leave_full_diff(&event);
+    if !shell.on_pane_chord(&event, window, cx) {
+        shell.on_tab_chord(&event, window, cx);
+    }
 }
 
 fn post(shell: &Shell, call: ActionCall, cx: &Context<'_, Shell>) {

@@ -2501,7 +2501,7 @@ impl Shell {
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some()
-            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
+            || matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
@@ -2563,6 +2563,7 @@ impl Shell {
         }
         if screens::of_key(&event.keystroke).is_some()
             || CHORDS.iter().any(|chord| (chord.matches)(event))
+            || chords_host::binds(self, &event.keystroke)
         {
             self.cover = Cover::None;
             return false;
@@ -2699,7 +2700,9 @@ impl Shell {
             )
             .configured(crate::key_groups::configured(
                 &self.tabs.bound_keys(),
+                &self.tabs.pr_bound_keys(),
                 &self.tabs.window_keys(),
+                self.tabs.bindings_fault().as_deref(),
             ))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
@@ -2937,7 +2940,7 @@ impl Shell {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             Reply::Looped => self.tabs.work().looped(result),
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
-            Reply::Bound => self.tabs.work().ran(result),
+            Reply::Bound(tab) => self.tabs.binding_ran(tab, result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
     }
@@ -3026,12 +3029,11 @@ impl Shell {
         keystroke: &gpui::Keystroke,
         cx: &Context<'_, Self>,
     ) -> bool {
-        if tab != Tab::Work || !self.tabs.prompting() {
+        if !self.tabs.prompting(tab) {
             return false;
         }
         self.tabs
-            .work()
-            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+            .prompt_key(tab, &key_of(keystroke), keystroke.key_char.as_deref());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -6905,7 +6907,7 @@ struct PaneScrolls {
 enum Reply {
     Posted(Tab),
     Review(String),
-    Bound,
+    Bound(Tab),
     Looped,
     Started { repo: String, id: String },
 }
@@ -6914,7 +6916,7 @@ impl Reply {
     fn of(tab: Tab, call: &ActionCall) -> Self {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
-            (Action::BindingRun, ..) => Self::Bound,
+            (Action::BindingRun, ..) => Self::Bound(tab),
             (Action::LoopStart, ..) => Self::Looped,
             (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())

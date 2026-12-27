@@ -6,5 +6,8 @@
   "window": [
     { "key": "alt-g", "label": "lazy note", "digest": "77aa10" },
     { "key": "alt-j", "label": "proposals", "press": "alt-p", "digest": "31c4f9" }
+  ],
+  "prs": [
+    { "key": "C", "label": "copy link", "digest": "1f0b22" }
   ]
 }

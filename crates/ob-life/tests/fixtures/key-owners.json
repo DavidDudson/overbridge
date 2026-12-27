@@ -203,6 +203,7 @@
     "o"
   ],
   "owners": {
+    "gui": {},
     "sidebar": {
       " ": "expand this card",
       "0": "a number key",

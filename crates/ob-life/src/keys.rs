@@ -135,7 +135,7 @@ const PR_KEYS: &[(&str, &str)] = &[
     ("W", "wake workspace"),
 ];
 
-const PANES: [&str; 3] = ["sidebar", "tickets", "prs"];
+const PANES: [&str; 4] = ["sidebar", "tickets", "prs", "gui"];
 
 /// The one-character keys of the shared table that `keysets` use, with their action.
 fn shared_keys(keysets: &[&[&str]]) -> Vec<(&'static str, &'static str)> {
@@ -151,6 +151,10 @@ fn shared_keys(keysets: &[&[&str]]) -> Vec<(&'static str, &'static str)> {
 
 /// What already uses `key` in `pane`, or none when a binding may take it; a later owner of a key wins.
 fn key_owner(pane: &str, key: &str) -> Option<String> {
+    // Window chords are refused by `config check`, so none is ever shadowed here.
+    if pane == "gui" {
+        return None;
+    }
     if key.len() == 1 && key.chars().all(|digit| digit.is_ascii_digit()) {
         return Some("a number key".to_owned());
     }

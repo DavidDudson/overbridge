@@ -1030,6 +1030,8 @@ bindings:
 
 #### Desktop window chords
 
+The window's Work and PRs tabs take the `tickets` and `prs` keys on the row under the cursor, and the shortcuts sheet lists them.
+
 `bindings.gui` adds chords to the desktop window. They work wherever the keyboard is, terminals included, which is what a `bind -n` line in `tmux-conf` does in tmux.
 
 ```yaml

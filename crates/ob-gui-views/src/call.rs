@@ -1,12 +1,44 @@
 //! What a pane asks the shell to post to the action API; nothing here runs anything.
 
 use ob_action::Action;
-use ob_proto::gui::{BindingRow, WorkRow};
+use ob_proto::gui::{BindingRow, PrRow, WorkRow};
 use serde_json::{Map, Value};
 
 use ob_proto::gui::LevelMapping;
 
 use crate::matches::GuessLine;
+
+/// The listed row a config key acts on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Subject {
+    pub(crate) id: String,
+    url: String,
+    repo: String,
+    repos: String,
+}
+
+impl From<&WorkRow> for Subject {
+    fn from(row: &WorkRow) -> Self {
+        Self {
+            id: row.id.clone(),
+            url: row.url.clone(),
+            repo: row.repo.clone(),
+            repos: row.repos.as_deref().unwrap_or_default().join(","),
+        }
+    }
+}
+
+/// A PR's id starts with `#`, which no ticket's does, and its `repos` carries the head branch.
+impl From<&PrRow> for Subject {
+    fn from(row: &PrRow) -> Self {
+        Self {
+            id: format!("#{}", row.number),
+            url: row.url.clone(),
+            repo: row.repo.clone(),
+            repos: row.branch.clone().unwrap_or_default(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -49,7 +81,6 @@ pub enum Verdict {
     Rewrite(String),
 }
 
-#[must_use]
 /// A window chord acts on the focused workspace, if any.
 pub(crate) fn window_run_call(binding: &BindingRow, ws: Option<&str>) -> ActionCall {
     let mut call = ActionCall::new(
@@ -66,9 +97,10 @@ pub(crate) fn window_run_call(binding: &BindingRow, ws: Option<&str>) -> ActionC
     call
 }
 
+#[must_use]
 pub(crate) fn binding_run_call(
     binding: &BindingRow,
-    row: &WorkRow,
+    row: &Subject,
     text: Option<&str>,
 ) -> ActionCall {
     let mut call = ActionCall::new(
@@ -79,8 +111,11 @@ pub(crate) fn binding_run_call(
             ("id", row.id.as_str().into()),
         ],
     );
-    let repos = row.repos.as_deref().unwrap_or_default().join(",");
-    for (name, value) in [("url", &row.url), ("repo", &row.repo), ("repos", &repos)] {
+    for (name, value) in [
+        ("url", &row.url),
+        ("repo", &row.repo),
+        ("repos", &row.repos),
+    ] {
         if !value.is_empty() {
             call.args.insert(name.to_owned(), value.as_str().into());
         }

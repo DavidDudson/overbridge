@@ -1,7 +1,7 @@
 use ob_gui_api::{Key, Modifiers, Token, key_name};
-use ob_proto::gui::{BindingRow, Bindings, WorkRow};
+use ob_proto::gui::{BindingRow, Bindings};
 
-use crate::call::{ActionCall, binding_run_call, window_run_call};
+use crate::call::{ActionCall, Subject, binding_run_call, window_run_call};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::{Span, ViewLine, error_line};
@@ -19,12 +19,20 @@ pub enum Chorded {
 #[derive(Debug)]
 struct Prompt {
     binding: BindingRow,
-    row: WorkRow,
+    row: Subject,
     text: String,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) enum Listed {
+    #[default]
+    Tickets,
+    Prs,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Bound {
+    listed: Listed,
     slot: Slot<Bindings>,
     prompt: Option<Prompt>,
     running: Option<String>,
@@ -32,6 +40,28 @@ pub(crate) struct Bound {
 }
 
 impl Bound {
+    pub(crate) fn prs() -> Self {
+        Self {
+            listed: Listed::Prs,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn fault(&self) -> Option<String> {
+        self.slot.model()?.fault.as_deref().map(plain)
+    }
+
+    fn rows(&self) -> impl Iterator<Item = &BindingRow> {
+        let listed = self.listed;
+        self.slot
+            .model()
+            .into_iter()
+            .flat_map(move |model| match listed {
+                Listed::Tickets => &model.bindings,
+                Listed::Prs => &model.prs,
+            })
+    }
+
     pub(crate) fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         self.slot.refresh(fetch, &ViewKey::Bindings)
     }
@@ -41,18 +71,11 @@ impl Bound {
     }
 
     fn find(&self, name: &str) -> Option<&BindingRow> {
-        self.slot
-            .model()?
-            .bindings
-            .iter()
-            .find(|binding| binding.key == name)
+        self.rows().find(|binding| binding.key == name)
     }
 
     pub(crate) fn keys(&self) -> Vec<(String, String)> {
-        self.slot
-            .model()
-            .into_iter()
-            .flat_map(|model| &model.bindings)
+        self.rows()
             .map(|binding| (binding.key.clone(), plain(&binding.label)))
             .collect()
     }
@@ -83,12 +106,12 @@ impl Bound {
         self.find(name).is_some()
     }
 
-    pub(crate) fn press(&mut self, name: &str, row: Option<&WorkRow>) -> Option<ActionCall> {
+    pub(crate) fn press(&mut self, name: &str, row: Option<Subject>) -> Option<ActionCall> {
         if self.running.is_some() {
             return None;
         }
         let binding = self.find(name)?.clone();
-        let row = row?.clone();
+        let row = row?;
         if binding.prompt.is_none() {
             return Some(self.start(&binding, &row, None));
         }
@@ -101,7 +124,7 @@ impl Bound {
         None
     }
 
-    fn start(&mut self, binding: &BindingRow, row: &WorkRow, text: Option<&str>) -> ActionCall {
+    fn start(&mut self, binding: &BindingRow, row: &Subject, text: Option<&str>) -> ActionCall {
         self.running = Some(binding.label.clone());
         self.said = None;
         binding_run_call(binding, row, text)
@@ -259,7 +282,7 @@ mod tests {
 
     #[test]
     fn a_binding_without_a_prompt_runs_on_the_press() {
-        let call = loaded().press("T", Some(&row()));
+        let call = loaded().press("T", Some(Subject::from(&row())));
 
         assert_eq!(
             call.map(args),
@@ -280,20 +303,20 @@ mod tests {
                 .map(|line| line.spans[0].text.clone())
         };
 
-        assert!(bound.press("T", Some(&row())).is_some());
-        assert_eq!(bound.press("T", Some(&row())), None);
+        assert!(bound.press("T", Some(Subject::from(&row()))).is_some());
+        assert_eq!(bound.press("T", Some(Subject::from(&row()))), None);
         assert_eq!(last(&bound), Some("ticket sync running…".to_owned()));
 
         bound.ran(Ok("ticket sync: done".to_owned()));
         assert_eq!(last(&bound), Some("ticket sync: done".to_owned()));
-        assert!(bound.press("T", Some(&row())).is_some());
+        assert!(bound.press("T", Some(Subject::from(&row()))).is_some());
     }
 
     #[test]
     fn a_prompt_takes_the_typing_until_enter_or_escape() {
         let typed = |keys: &[(&str, Option<&str>)]| {
             let mut bound = loaded();
-            assert_eq!(bound.press("N", Some(&row())), None);
+            assert_eq!(bound.press("N", Some(Subject::from(&row()))), None);
             let calls: Vec<_> = keys
                 .iter()
                 .filter_map(|(name, text)| bound.typed(&key(name), *text).map(args))
