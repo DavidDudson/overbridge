@@ -189,6 +189,7 @@
   "ToolCalls": ["calls", "tool"],
   "Top": ["at", "buttons", "links", "ws"],
   "TopButton": ["key"],
+  "TargetSeries": ["failed", "from", "runMs", "runs", "tests", "to"],
   "TopChecks": ["failing", "passed", "pending"],
   "TopEditor": ["argv", "name"],
   "TopItem": ["id", "status", "title"],

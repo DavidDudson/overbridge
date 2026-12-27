@@ -9,6 +9,7 @@ mod moves;
 mod queue;
 mod queue_model;
 mod recent;
+mod targets;
 mod text;
 mod trends;
 

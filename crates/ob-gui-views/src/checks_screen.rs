@@ -76,7 +76,7 @@ pub struct CheckLine {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChecksScreen {
-    pub tabs: [&'static str; 5],
+    pub tabs: [&'static str; 6],
     pub tab: usize,
     /// The window picked, on a view that has one.
     pub window: Option<usize>,
