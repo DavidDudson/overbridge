@@ -1,5 +1,6 @@
 //! The badge of an orchestration tab: one icon per row it lists.
 
+use ob_ids::is_jira_key;
 use ob_sidebar::{BadgeIcon, QueueView, TabBadge};
 use serde_json::Value;
 
