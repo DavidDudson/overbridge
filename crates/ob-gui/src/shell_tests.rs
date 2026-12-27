@@ -2109,6 +2109,21 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
         })
     };
 
+    shell.update(cx, |shell, _| {
+        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Turns);
+    });
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let intent = TurnsIntent::Turn {
+                ws: "ws1".to_owned(),
+                turn_at: 1000,
+            };
+            shell.run_turns_intent(intent, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let asked_for_diff = seen(cx);
+    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
     press(cx, "alt-n");
     let opened = seen(cx);
     let kept = layout_file::load(root.path()).sides;
@@ -2133,6 +2148,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
         (Content::Turns, Content::Diff)
     );
     assert!(asked == (Overlay::Requests, false));
+    assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
 #[gpui::test]
