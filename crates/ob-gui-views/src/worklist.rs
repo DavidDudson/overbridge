@@ -114,12 +114,15 @@ impl Chip {
             Self::NoOwner => work_people::unowned(work),
             Self::HighAndUp => row_priority(work) <= 1,
             Self::CanStart => ready_of(work) == Ready::Yes,
-            Self::Blocked => {
-                ready_of(work) == Ready::No
-                    && matches!(work.status, WorkStatus::Todo | WorkStatus::Blocked)
-            }
+            Self::Blocked => blocked(work),
         }
     }
+}
+
+/// Neither free to start nor being worked on.
+#[must_use]
+pub(crate) fn blocked(work: &WorkRow) -> bool {
+    ready_of(work) == Ready::No && matches!(work.status, WorkStatus::Todo | WorkStatus::Blocked)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
