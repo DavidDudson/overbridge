@@ -10387,6 +10387,22 @@ mod tests {
         let ws2 = || Some("ws2".to_owned());
         let fleet = (ws2(), ws2(), false, None, false);
         assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
+
+        shell.update(cx, |shell, cx| {
+            let read = listed(&[("asks", "waiting-for-input"), ("ice", "iceboxed")]);
+            shell.take_sidebar(&read, cx).expect("reads");
+        });
+        cx.simulate_keystrokes("f1");
+        cx.run_until_parked();
+        let centres = [
+            "rail-plate-asks",
+            "rail-iceboxed-icon",
+            "rail-iceboxed-count",
+        ]
+        .map(|part| cx.debug_bounds(part).map(|bounds| bounds.center().x));
+
+        // Half of the rail's width inside its border.
+        assert_eq!(centres, [Some(px(25.5)); 3]);
     }
 
     #[gpui::test]
