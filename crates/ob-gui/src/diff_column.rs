@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
-use crate::layout::Split;
+use crate::layout::{Shows, Split};
 use crate::layout_file::Saved;
-use crate::sides::Sides;
+use crate::sides::{Content, Side, Sides};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
@@ -17,13 +17,23 @@ pub(crate) enum Placement {
     Full,
 }
 
+/// Whether the agent's header has room for its own buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HeaderRoom {
+    Roomy,
+    #[default]
+    Tight,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct DiffColumn {
     narrow: bool,
     pub(crate) px: f32,
     pub(crate) split: Split,
+    saved: Split,
+    pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
-    /// A drag of the divider is not yet saved.
+    /// The divider is being dragged.
     pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
     agent_seen: Option<String>,
@@ -31,7 +41,6 @@ pub(crate) struct DiffColumn {
     loading: Option<String>,
     again: bool,
     full: HashSet<String>,
-    hidden: HashSet<String>,
     focused: Option<String>,
     /// The layout write in flight, which the next one waits for.
     pub(crate) saving: Option<gpui::Task<()>>,
@@ -41,6 +50,7 @@ impl DiffColumn {
     pub(crate) fn new(saved: Saved) -> Self {
         Self {
             split: saved.split,
+            saved: saved.split,
             sides: saved.sides,
             ..Self::default()
         }
@@ -49,12 +59,31 @@ impl DiffColumn {
     /// The diff follows a change of width only while it has the keyboard.
     pub(crate) fn fit(&mut self, column: Option<f32>) {
         match (self.narrow, column) {
-            (true, Some(_)) => self.full.clear(),
+            (true, Some(_)) => self.widen(),
             (false, None) => self.full.extend(self.focused.clone()),
             (true, None) | (false, Some(_)) => {}
         }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+    }
+
+    fn widen(&mut self) {
+        self.full.clear();
+        if self.focused.is_some() {
+            self.keep_diff_in_split();
+        }
+    }
+
+    fn keep_diff_in_split(&mut self) {
+        self.reveal(self.sides.side_of(Content::Diff).unwrap_or(Side::Right));
+    }
+
+    pub(crate) const fn room(&mut self, roomy: bool) {
+        self.header = if roomy {
+            HeaderRoom::Roomy
+        } else {
+            HeaderRoom::Tight
+        };
     }
 
     pub(crate) const fn width(&self) -> Width {
@@ -63,6 +92,15 @@ impl DiffColumn {
         } else {
             Width::Wide
         }
+    }
+
+    /// True once for each change still to be saved; a drag is saved when it ends.
+    pub(crate) fn unsaved(&mut self) -> bool {
+        let unsaved = !self.dragging && self.split != self.saved;
+        if unsaved {
+            self.saved = self.split;
+        }
+        unsaved
     }
 
     pub(crate) fn stale_after_turn(&self, ws: &str) -> bool {
@@ -109,7 +147,7 @@ impl DiffColumn {
     pub(crate) fn shown(&self, ws: &str, width: Width) -> Placement {
         if self.full.contains(ws) {
             Placement::Full
-        } else if width == Width::Narrow || self.hidden.contains(ws) {
+        } else if width == Width::Narrow || self.split.shows == Shows::Left {
             Placement::Hidden
         } else {
             Placement::Column
@@ -117,10 +155,14 @@ impl DiffColumn {
     }
 
     pub(crate) fn has_keyboard(&self, ws: &str, width: Width) -> bool {
+        let drawn = |side| self.split.shows.includes(side);
         match self.shown(ws, width) {
             Placement::Full => true,
-            Placement::Column => self.focused.as_deref() == Some(ws),
-            Placement::Hidden => false,
+            Placement::Column | Placement::Hidden => {
+                width == Width::Wide
+                    && self.focused.as_deref() == Some(ws)
+                    && self.sides.side_of(Content::Diff).is_some_and(drawn)
+            }
         }
     }
 
@@ -129,11 +171,11 @@ impl DiffColumn {
             Placement::Full => self.close_full(ws),
             Placement::Hidden if width == Width::Narrow => self.fill(ws),
             Placement::Hidden => {
-                self.hidden.remove(ws);
+                self.split.shows = Shows::Both;
                 self.focus(ws);
             }
             Placement::Column if self.has_keyboard(ws, width) => {
-                self.hidden.insert(ws.to_owned());
+                self.split.shows = Shows::Left;
                 self.blur();
             }
             Placement::Column => self.focus(ws),
@@ -145,13 +187,12 @@ impl DiffColumn {
         if self.narrow {
             self.fill(ws);
         } else {
-            self.hidden.remove(ws);
+            self.keep_diff_in_split();
             self.focus(ws);
         }
     }
 
     fn fill(&mut self, ws: &str) {
-        self.hidden.remove(ws);
         self.full.insert(ws.to_owned());
         self.focus(ws);
     }
@@ -164,12 +205,13 @@ impl DiffColumn {
     /// Drops the choices made for every workspace `listed` does not name.
     pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
         self.full.retain(|ws| listed(ws));
-        self.hidden.retain(|ws| listed(ws));
     }
 
-    /// Shows the right-hand column again.
-    pub(crate) fn reveal(&mut self, ws: &str) {
-        self.hidden.remove(ws);
+    /// Shows the split again when `side` is the hidden one.
+    pub(crate) fn reveal(&mut self, side: Side) {
+        if !self.split.shows.includes(side) {
+            self.split.shows = Shows::Both;
+        }
     }
 
     pub(crate) fn focus(&mut self, ws: &str) {

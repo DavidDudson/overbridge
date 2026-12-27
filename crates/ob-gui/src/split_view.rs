@@ -12,6 +12,7 @@ use super::{Overlay, PAD, Shell};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
+use crate::layout::Shows;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry, Item};
@@ -40,10 +41,11 @@ fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
 }
 
 /// The sides of a wide split that are on screen: a side panel or a hidden column leaves one.
-fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
+pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
         None => Vec::new(),
         Some(sides) if shell.overlay.is_panel() => vec![sides.beside_panel()],
+        Some(_) if shell.right_only(ws) => vec![Side::Right],
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
     }
@@ -65,7 +67,7 @@ pub(super) fn editor_on_screen(shell: &Shell, ws: &str) -> bool {
         })
 }
 
-pub(super) fn make_room_for_editor(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
+pub(super) fn make_room_for_editor(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let Some(sides) = split_sides(shell) else {
         return;
     };
@@ -74,8 +76,8 @@ pub(super) fn make_room_for_editor(shell: &mut Shell, ws: &str, cx: &Context<'_,
         shell.diff_column.sides = hosting;
         shell.save_layout(cx);
     }
-    if hosting.editor_host() == Some(Side::Right) {
-        shell.diff_column.reveal(ws);
+    if let Some(host) = hosting.editor_host() {
+        shell.diff_column.reveal(host);
     }
 }
 
@@ -85,7 +87,7 @@ pub(super) fn host_running_editor(shell: &mut Shell, cx: &Context<'_, Shell>) {
         return;
     };
     if editor_runs(shell, &ws) {
-        make_room_for_editor(shell, &ws, cx);
+        make_room_for_editor(shell, cx);
     }
 }
 
@@ -185,8 +187,8 @@ pub(super) fn focus_shell_side(
     if shell.overlay.is_panel() {
         shell.overlay = Overlay::None;
     }
-    if shell.diff_column.sides.side_of(Content::Shell) == Some(Side::Right) {
-        shell.diff_column.reveal(&ws);
+    if let Some(side) = shell.diff_column.sides.side_of(Content::Shell) {
+        shell.diff_column.reveal(side);
     }
     shell.terminals.ensure(&ws, PaneKind::Shell, cx);
     let id = session_id(&ws, PaneKind::Shell);
@@ -214,10 +216,12 @@ pub(super) fn diff_chord_on_sides(
     match sides.side_of(Content::Diff) {
         Some(Side::Right) => return false,
         Some(Side::Left) if shell.diff_column.has_keyboard(&ws, Width::Wide) => {
+            shell.diff_column.split.shows = Shows::Right;
             shell.diff_column.blur();
             shell.focus_tab(window, cx);
         }
         Some(Side::Left) => {
+            shell.diff_column.reveal(Side::Left);
             shell.diff_column.focus(&ws);
             window.focus(&shell.focus, cx);
         }
@@ -235,9 +239,7 @@ fn pick_content(
 ) {
     shell.more.sides.open = None;
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
-    if let Some(ws) = shell.controller.workspaces().focused() {
-        shell.diff_column.reveal(ws);
-    }
+    shell.diff_column.reveal(side);
     shell.diff_column.blur();
     shell.save_layout(cx);
     shell.focus_tab(window, cx);

@@ -1,6 +1,8 @@
 use ob_gui_api::metrics::{running, size};
 use serde::{Deserialize, Serialize};
 
+use crate::sides::Side;
+
 /// At most.
 const TOP_SHARE: f32 = 0.45;
 
@@ -21,12 +23,49 @@ const DIFF_FILES: f32 = 372.0;
 impl Layout {
     /// The diff column at the user's split. A narrow window keeps none.
     pub(crate) fn with_split(self, split: Split, width: f32) -> Self {
+        let main = width - self.sidebar;
+        let column = |split_at: f32| match split.shows {
+            Shows::Right => main - f32::from(size::SPLIT_RAIL),
+            Shows::Both | Shows::Left => split_at,
+        };
+
         Self {
-            diff: self
-                .diff
-                .and_then(|_| split.diff_width(width - self.sidebar)),
+            diff: self.diff.and_then(|_| split.diff_width(main).map(column)),
             ..self
         }
+    }
+
+    /// Room in the agent's header for its own buttons; the diff's header holds the same two choices.
+    pub(crate) fn agent_roomy(self, shows: Shows, width: f32) -> bool {
+        let diff = match shows {
+            Shows::Left => 0.0,
+            Shows::Both | Shows::Right => self.diff.unwrap_or_default(),
+        };
+
+        width - self.sidebar - diff >= f32::from(size::SPLIT_AGENT_ROOMY)
+    }
+}
+
+/// The sides of the main split on screen. Hiding one is maximizing the other.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Shows {
+    #[default]
+    Both,
+    Left,
+    Right,
+}
+
+impl Shows {
+    pub(crate) const fn only(side: Side) -> Self {
+        match side {
+            Side::Left => Self::Left,
+            Side::Right => Self::Right,
+        }
+    }
+
+    pub(crate) fn includes(self, side: Side) -> bool {
+        self == Self::Both || self == Self::only(side)
     }
 }
 
@@ -34,6 +73,8 @@ impl Layout {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Split {
     diff: Option<f32>,
+    #[serde(default)]
+    pub(crate) shows: Shows,
 }
 
 impl Split {
@@ -41,6 +82,7 @@ impl Split {
     pub(crate) fn dragged(diff: f32, main: f32) -> Self {
         Self {
             diff: within(diff, main).map(|width| width / main),
+            shows: Shows::Both,
         }
     }
 
@@ -234,6 +276,51 @@ mod tests {
         for (dragged, main, want) in cases {
             let width = Split::dragged(dragged, main).diff_width(main);
             assert_eq!((dragged, main, width), (dragged, main, want));
+        }
+    }
+
+    #[test]
+    fn a_diff_alone_fills_the_split_beside_the_rail() {
+        let sizes = layout(1600.0, 900.0, 360, 300, false);
+        let cases = [
+            (Shows::Both, 1600.0, Some(432.0)),
+            (Shows::Left, 1600.0, Some(432.0)),
+            (Shows::Right, 1600.0, Some(1208.0)),
+            (Shows::Right, 900.0, None),
+        ];
+
+        for (shows, width, diff) in cases {
+            let split = Split {
+                shows,
+                ..Split::default()
+            };
+
+            assert_eq!(
+                (shows, width, sizes.with_split(split, width).diff),
+                (shows, width, diff)
+            );
+        }
+    }
+
+    #[test]
+    fn a_tight_agent_column_leaves_its_buttons_to_the_diff() {
+        let cases = [
+            (1280.0, Shows::Both, false),
+            (1280.0, Shows::Left, true),
+            (1600.0, Shows::Both, true),
+        ];
+
+        for (width, shows, roomy) in cases {
+            let split = Split {
+                shows,
+                ..Split::default()
+            };
+            let sizes = layout(width, 900.0, 360, 300, false).with_split(split, width);
+
+            assert_eq!(
+                (width, shows, sizes.agent_roomy(shows, width)),
+                (width, shows, roomy)
+            );
         }
     }
 
