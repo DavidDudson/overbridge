@@ -11,10 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 20] = [
+const WATCHED_DIRS: [&str; 21] = [
     "",
     "agent",
     "armada",
+    "automation",
     "holders",
     "context",
     "diff-panel",
@@ -118,6 +119,42 @@ fn records_a_build(dir: &str, name: &str) -> bool {
     )
 }
 
+fn has_extension(name: &str, extensions: &[&str]) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|found| extensions.iter().any(|one| found == *one))
+}
+
+fn finished_keys(ws: &str) -> Vec<String> {
+    vec!["finished".to_owned(), format!("finished:{ws}")]
+}
+
+fn proposal_keys(ws: &str) -> Vec<String> {
+    let mut keys = vec!["proposals".to_owned()];
+    keys.extend(step_keys(ws));
+
+    keys
+}
+
+fn held_keys(ws: &str) -> Vec<String> {
+    let held = (!ws.is_empty() && !ws.starts_with('.')).then(|| format!("held:{ws}"));
+
+    std::iter::once("prs:reviews".to_owned())
+        .chain(held)
+        .collect()
+}
+
+fn log_keys(dir: &str, name: &str) -> Vec<String> {
+    if dir == "history" {
+        return vec![HISTORY_KEY.to_owned()];
+    }
+    // the lock is taken by every write, which also changes a log file
+    has_extension(name, &["json", "jsonl"])
+        .then(|| "automation".to_owned())
+        .into_iter()
+        .collect()
+}
+
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
@@ -140,28 +177,17 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             vec!["sidebar".to_owned()]
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
-        "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
-            vec!["finished".to_owned(), format!("finished:{ws}")]
-        }),
-        "propose" => agent_workspace(name).map_or_else(Vec::new, |ws| {
-            let mut keys = vec!["proposals".to_owned()];
-            keys.extend(step_keys(ws));
-            keys
-        }),
+        "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
+        "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
         // what a workspace's step list is read from
         "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, step_keys),
-        "history" => vec![HISTORY_KEY.to_owned()],
+        "history" | "automation" => log_keys(dir, name),
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
             vec!["checks".to_owned(), "checks:queue".to_owned()]
         }
         // a review workspace is named after its repo, which may hold a dot
-        "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
-            let held = (!ws.is_empty() && !ws.starts_with('.')).then(|| format!("held:{ws}"));
-            std::iter::once("prs:reviews".to_owned())
-                .chain(held)
-                .collect()
-        }),
+        "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, held_keys),
         "review-progress" | "review-asks" | "review-drafts" => keys_for_change("review-held", name),
         "diff-panel" => name
             .strip_suffix(".json")
@@ -552,6 +578,9 @@ mod tests {
     #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("inbox", "ws1.json.tmp", &[])]
+    #[case("automation", "events.1.jsonl", &["automation"])]
+    #[case("automation", "idle-open.json", &["automation"])]
+    #[case("automation", "lock", &[])]
     #[case("outcomes", "ws1.json", &["finished", "finished:ws1"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1"])]

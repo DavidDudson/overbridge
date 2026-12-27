@@ -34,13 +34,15 @@ pub enum Scenario {
     Orchestrator,
     /// The Finished screen, open.
     Finished,
+    /// The Audit screen, open.
+    Audit,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -59,6 +61,7 @@ impl Scenario {
         Self::Headers,
         Self::Orchestrator,
         Self::Finished,
+        Self::Audit,
         Self::Bench,
     ];
 
@@ -84,15 +87,20 @@ impl Scenario {
             Self::Headers => "headers",
             Self::Orchestrator => "orchestrator",
             Self::Finished => "finished",
+            Self::Audit => "audit",
             Self::Bench => "bench",
         }
     }
 
     #[must_use]
     pub fn opens(self) -> Option<&'static str> {
-        [(Self::Orchestrator, "@root"), (Self::Finished, "@finished")]
-            .into_iter()
-            .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
+        [
+            (Self::Orchestrator, "@root"),
+            (Self::Finished, "@finished"),
+            (Self::Audit, "@audit"),
+        ]
+        .into_iter()
+        .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
     }
 
     #[must_use]
@@ -123,7 +131,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, bench"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, audit, bench"
         );
     }
 }

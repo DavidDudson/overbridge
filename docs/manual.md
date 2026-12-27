@@ -1974,6 +1974,12 @@ when. Removing a workspace records its ending: merged, or why it ended with no P
 every step with its state and reason, what the step produced, its retained screenshots and its links. A step with no
 state reads "not recorded". Up and down move the selection.
 
+### Audit screen
+
+The GUI's Audit screen (F10) lists the automation log of every workspace, removed ones included, newest first: what ran,
+what set it off, how it ended and why. Scans that found nothing are one entry with a count. Filter by workspace, action,
+outcome and time. A workspace or PR that still exists is a link. "Load older" reads the next page.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:

@@ -85,6 +85,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-tasks" => build(&input, &file, |index: tasks::Input| -> TaskStatus {
                 tasks(&index)
             }),
+            "gui-automation" => build(&input, &file, |index: ob_view::automation::Input| {
+                ob_view::automation::automation(index)
+            }),
             "gui-finished" => build(&input, &file, |index: finished::ListInput| {
                 finished::list(&index)
             }),

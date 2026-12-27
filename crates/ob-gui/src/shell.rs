@@ -50,6 +50,7 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
+use crate::audit_view;
 use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
@@ -2220,6 +2221,50 @@ impl Shell {
         }
     }
 
+    fn act_audit(&mut self, act: audit_view::Act, window: &mut Window, cx: &mut Context<'_, Self>) {
+        use audit_view::Act;
+
+        let pane = self.tabs.audit_pane();
+        let refiltered = match act {
+            Act::Window(picked) => pane.set_window(picked),
+            Act::Outcome(outcome) => pane.set_outcome(outcome),
+            Act::Workspace(ws) => pane.set_workspace(ws.as_deref()),
+            Act::Action(action) => pane.set_action(action.as_deref()),
+            Act::Clear => pane.clear_filters(),
+            Act::Older => {
+                if let Some(view) = pane.load_older() {
+                    self.read_view(view, cx);
+                }
+                false
+            }
+            Act::Follow(goto) => {
+                self.follow(goto, window, cx);
+                false
+            }
+        };
+        if refiltered {
+            self.read_tab(Tab::Audit, cx);
+            cx.notify();
+        }
+    }
+
+    fn audit_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_act: audit_view::OnAct = Rc::new(move |act, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.act_audit(act, window, cx))
+                .unwrap_or_default();
+        });
+
+        audit_view::screen(
+            self.tabs.audit_shown(),
+            &self.pane_scrolls.audit,
+            &self.theme,
+            &on_act,
+        )
+        .into_any_element()
+    }
+
     fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
         let on_select: finished_view::OnSelect = Rc::new(move |ws, _, cx| {
@@ -2400,6 +2445,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
+            Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -2461,7 +2507,11 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
-            Screen::Orchestrator | Screen::Repos | Screen::Perf | Screen::Finished => 0,
+            Screen::Orchestrator
+            | Screen::Repos
+            | Screen::Perf
+            | Screen::Finished
+            | Screen::Audit => 0,
         }
     }
 
@@ -3285,6 +3335,12 @@ impl Shell {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
+            Event::Stale(ViewKey::Automation(_)) => {
+                if self.open_tab() == Some(Tab::Audit) {
+                    self.read_tab(Tab::Audit, cx);
                 }
                 false
             }
@@ -4314,6 +4370,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
+            Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -8527,6 +8584,7 @@ struct PaneScrolls {
     reviews: ScrollHandle,
     checks: UniformListScrollHandle,
     finished: ScrollHandle,
+    audit: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]

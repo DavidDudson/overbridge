@@ -14,6 +14,7 @@ mod agent_usage_view;
 mod app_log;
 mod apps_menu;
 mod apps_menu_view;
+mod audit_view;
 mod bench;
 mod card_menu;
 mod check_icon;
