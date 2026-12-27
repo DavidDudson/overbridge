@@ -343,6 +343,7 @@ impl Diffs {
         if opening {
             pane.set_trail(shown.trail);
         } else {
+            pane.forget_edits();
             pane.keep_trail(shown.trail);
         }
         pane.set_repos(shown.repos);

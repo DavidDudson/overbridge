@@ -904,6 +904,10 @@ impl DiffPane {
         self.scope = scope;
         self.refused = None;
         self.refresh_in_place(files, focus);
+    }
+
+    /// For a diff that replaced the last one without an edit, such as another scope's.
+    pub fn forget_edits(&mut self) {
         self.state.forget_edits();
     }
 
@@ -2532,6 +2536,7 @@ Binary files a/i.png and b/i.png differ
         });
         let signalled = stands_on(&pane).0;
         pane.show(Scope::Branch, after, Vec::new());
+        pane.forget_edits();
         press(&mut pane, "g", ob_gui_api::Modifiers::NONE);
         press(&mut pane, ",", ob_gui_api::Modifiers::NONE);
         let another_scope = (pane.state().current_file(), stands_on(&pane).0 == "+3\n");
