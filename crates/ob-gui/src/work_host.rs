@@ -466,12 +466,13 @@ pub(super) fn work_graph_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyE
         .flex_col()
         .size_full()
         .child(lines_view::listed(&table.above, &this.theme))
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(work_graph(graph, view, &this.theme, &input)),
-        )
+        .child(div().flex_1().min_h_0().child(work_graph(
+            graph,
+            view,
+            &this.theme,
+            &input,
+            &ob_gui_views::EdgeKind::ALL,
+        )))
         .child(lines_view::listed(&table.below, &this.theme))
         .into_any_element()
 }

@@ -13,7 +13,8 @@
           "title": "Add the store",
           "status": "merged",
           "workspace": "ws1",
-          "pr": 12
+          "pr": 12,
+          "prUrl": "https://github.com/DavidDudson/overbridge/pull/12"
         },
         {
           "key": "overbridge#9",

@@ -138,6 +138,7 @@ const EYE = '👁'
 const INSTRUCTION = [
   'Use TodoWrite for any task of 3+ steps; name each step by what it does ("Adding a button to x/y", "Implementing AC D: Eat Pasta").',
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
+  'Text you write between a tool result and your next tool call can reach the user only as a one-line summary. Never put a table or anything else they must read in full there: put it in the reply that ends the turn, or, when they need it to answer a question, as plain text in the AskUserQuestion option descriptions (Markdown tables do not render there).',
   'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
   'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
   'Results of commands and scripts you start arrive on their own when they end; end the turn or call Poll once instead of a loop, and put what you need from a result in the script\'s return value so the REPL row shows it.',

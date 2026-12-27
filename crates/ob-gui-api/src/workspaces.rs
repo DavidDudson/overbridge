@@ -487,6 +487,15 @@ impl Workspaces {
                 .unwrap_or_else(|| !head.finished())
     }
 
+    /// False for a name with no head.
+    #[must_use]
+    pub fn armada_is_open(&self, name: &str) -> bool {
+        self.armadas
+            .iter()
+            .find(|head| head.name == name)
+            .is_some_and(|head| self.armada_open(head))
+    }
+
     fn section_open(&self, section: Section<'_>) -> bool {
         match section {
             Section::Armada(head) => self.armada_open(head),

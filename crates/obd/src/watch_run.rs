@@ -276,6 +276,24 @@ impl Port<'_> {
         }
     }
 
+    fn refresh_releases(&self) {
+        // only through the daemon's client: this runs above the gates, where a `gh` spawn would reach tests
+        if self.run.core.as_deref().and_then(Core::gh).is_none() {
+            return;
+        }
+        let read =
+            crate::releases::refresh(&self.run.meta, epoch_ms(), |query| self.graphql(query));
+
+        if let Some(read) = read {
+            let why = if read {
+                "read the releases"
+            } else {
+                "the read failed, so the last releases stay"
+            };
+            self.record(&Note::idle(("watch", "releases"), why));
+        }
+    }
+
     /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
     fn soft(&self, kind: &'static str, what: &str) {
         if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
@@ -771,6 +789,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
             return Beat::Skipped;
         }
     }
+    // above the gates below: the window shows release notes with the watch off too
+    port.refresh_releases();
     if !port.facts.in_session {
         port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(

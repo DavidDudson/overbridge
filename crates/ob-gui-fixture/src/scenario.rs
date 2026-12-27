@@ -110,6 +110,9 @@ impl Scenario {
             (Self::Orchestrator, "@root"),
             (Self::Finished, "@finished"),
             (Self::Audit, "@audit"),
+            (Self::ArmadaRunning, "@armada"),
+            (Self::ArmadaBlocked, "@armada"),
+            (Self::ArmadaFinished, "@armada"),
         ]
         .into_iter()
         .find_map(|(scenario, tab)| (scenario == self).then_some(tab))

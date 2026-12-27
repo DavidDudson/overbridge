@@ -168,6 +168,7 @@ const fn icon_of(group: Group) -> Lucide {
         Group::Stuck
         | Group::BurningTokens
         | Group::WaitingOnChecks
+        | Group::WaitingOnCi
         | Group::WaitingOnOthers
         | Group::Idle
         | Group::Done

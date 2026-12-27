@@ -6,6 +6,7 @@ mod rows;
 mod syntax;
 
 pub use keys::{Command, Effect, SCOPES, apply, command, next_scope, scope_label};
+pub use ob_diffview::Mode;
 pub use pane::{DiffConfig, DiffPane, OnPick, Pick};
 pub use rows::{Cell, Flag, HiddenFile, RowView, Segment, Tone, row_view};
 pub use syntax::{Painter, Syntax};

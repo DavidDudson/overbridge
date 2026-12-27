@@ -162,7 +162,7 @@ fn starting(root: &Path, meta: &Path, ws: &str, cutoff: u64) -> bool {
     })
 }
 
-/// The workspaces working now; an idle or stuck one is not active.
+/// The workspaces working now; an idle, stuck or CI-waiting one is not active.
 ///
 /// One counts when it is not iceboxed, being removed, admin or review, and has Claude or a subagent working, a check
 /// queued or running, or was just created or thawed.

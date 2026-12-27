@@ -894,7 +894,7 @@ const fn lane_glyph(lane: Lane) -> &'static str {
     match lane {
         Lane::Group(group) => match group {
             Group::BurningTokens => "\u{f0493}",
-            Group::WaitingOnChecks | Group::WaitingOnOthers => "\u{f051f}",
+            Group::WaitingOnChecks | Group::WaitingOnCi | Group::WaitingOnOthers => "\u{f051f}",
             Group::Idle => "■",
             Group::Done => "◇",
             Group::Iceboxed => "\u{f06d0}",

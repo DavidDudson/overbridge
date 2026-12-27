@@ -28,6 +28,7 @@ pub(crate) enum Place {
     Checks,
     Finished,
     Audit,
+    Armada,
     Top,
     Turns,
     Diff,
@@ -259,7 +260,7 @@ const DIFF: &[Row] = &[
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
-    row(&["m"], "Unified or split"),
+    row(&["m"], "Unified, split or word diff"),
     row(&["enter"], "Open or close a hidden file"),
     row(&["a"], "Diff: focused or everything"),
     row(&["c"], "Relaxed context"),
@@ -322,11 +323,12 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+const ARMADA: &[Row] = &[DOWN, UP, CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 17] = [
+const PANES: [(Place, &str, &[Row]); 18] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -337,6 +339,7 @@ const PANES: [(Place, &str, &[Row]); 17] = [
     (Place::Checks, "Checks", CHECKS),
     (Place::Finished, "Finished", FINISHED),
     (Place::Audit, "Audit", AUDIT),
+    (Place::Armada, "Armada", ARMADA),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -539,8 +542,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView, ProposalsPane,
-        PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ArmadaPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView,
+        ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -689,6 +692,12 @@ mod tests {
                 }),
             ),
             (
+                Place::Armada,
+                taken(true, |key| {
+                    ArmadaPane::default().key(key) == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Top,
                 taken(false, consumes(|| Box::new(TopPane::new("ws")))),
             ),
@@ -755,9 +764,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 20);
+        assert_eq!(from_window.len(), 21);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 20);
+        assert_eq!(from_diff.len(), 21);
     }
 
     #[test]

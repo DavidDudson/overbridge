@@ -18,7 +18,7 @@ paths:
 - Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
 - Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` fails on a stale pair.
 - Read maps whose key order the output keeps (`state.json` workspaces and claims, the top cache buttons) as `Ordered`, never a sorted map. Read agent files without a catch-all field, since serde buffers the whole object.
-- Read `<meta>/armada` for a view only through `ob-view`'s slim types (`armadas.rs`), held to `ob_armada::Armada` by its test. Leave out a file that does not parse, and publish `armadas` and `sidebar` when one changes.
+- Read `<meta>/armada` for a view only through `ob-view`'s slim types (`armadas.rs`), held to `ob_armada::Armada` by its test. Leave a file that does not parse out of the armadas, name it with its error in the view's `unreadable`, and publish `armadas` and `sidebar` when one changes.
 - Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.

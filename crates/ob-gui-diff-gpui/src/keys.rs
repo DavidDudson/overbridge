@@ -7,6 +7,8 @@ use ob_gui_diff::{DiffState, Move, PatchAction, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// Show this layout; `ToggleMode` cycles them.
+    Layout(Mode),
     Down,
     Up,
     PageDown,
@@ -82,6 +84,8 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    /// The user picked this layout; the shell keeps it and fits every pane to it.
+    Layout(Mode),
     ThreadReply {
         thread: String,
         about: String,
@@ -199,9 +203,15 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ToggleMode => {
             let other = match state.mode() {
                 Mode::Split => Mode::Inline,
-                Mode::Inline => Mode::Split,
+                Mode::Inline => Mode::Words,
+                Mode::Words => Mode::Split,
             };
             state.set_mode(other, height);
+            return Effect::Layout(other);
+        }
+        Command::Layout(mode) => {
+            state.set_mode(mode, height);
+            return Effect::Layout(mode);
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {
@@ -314,12 +324,14 @@ mod tests {
         let hunk_row = diff.cursor();
         apply(&mut diff, Command::ToggleMode, 20);
         let inline = diff.mode();
+        apply(&mut diff, Command::ToggleMode, 20);
+        let words = diff.mode();
         apply(&mut diff, Command::Bottom, 20);
         let bottom = diff.cursor();
         apply(&mut diff, Command::Top, 20);
         assert_eq!(
-            (hunk_row, inline, bottom > hunk_row, diff.cursor()),
-            (1, Mode::Inline, true, 0)
+            (hunk_row, inline, words, bottom > hunk_row, diff.cursor()),
+            (1, Mode::Inline, Mode::Words, true, 0)
         );
         apply(&mut diff, Command::Down, 20);
         assert_eq!(

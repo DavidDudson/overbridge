@@ -230,7 +230,7 @@ struct Draw<'a> {
     index: usize,
     active: usize,
     keyboard: bool,
-    /// The taller strip pads its tabs more.
+    /// The taller strip is the title bar's, which fits every screen beside its buttons by padding less.
     tall: bool,
     count: usize,
 }
@@ -260,7 +260,7 @@ impl Draw<'_> {
             }))
             .children(self.close(item.closable, &item.title, on_close));
         let selected = self.index == self.active;
-        let padding = space::S12;
+        let padding = if self.tall { space::S8 } else { space::S12 };
         let focus = colour(Token::Focus);
         let group = self.group.clone();
         Tab::new(self.group.clone())

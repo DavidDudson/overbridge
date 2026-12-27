@@ -1,0 +1,691 @@
+//! The Armada screen: every armada, and the picked one's remaining work, progress and order. It holds the read and the
+//! selection; the renderer draws them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ob_gui_api::metrics::graph::{MARGIN, NODE_H, NODE_W};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
+use ob_proto::gui::{Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas};
+
+use crate::call::{ActionCall, armada_pause_call, armada_retry_call};
+use crate::fetch::Fetch;
+use crate::graph_view::GraphView;
+use crate::key::{ViewKey, plain};
+use crate::lines::Span;
+use crate::lists::Goto;
+use crate::slot::Slot;
+use crate::work_graph::{EdgeKind, GraphEdge, GraphNode, WorkGraph, places};
+
+/// One armada of the list, or one whose file the server could not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArmadaEntry {
+    pub name: String,
+    /// Landed over all, or why there is no count.
+    pub count: String,
+    /// Paused, done or stalled; none for one running as it should.
+    pub word: Option<Span>,
+    pub readable: bool,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArmadaRow {
+    /// Its place among the armada's items, as the graph counts them.
+    pub index: usize,
+    pub key: String,
+    pub number: String,
+    pub title: String,
+    pub state: Span,
+    /// Why it is where it is, or what it waits on.
+    pub why: String,
+    pub workspace: Option<String>,
+    /// It needs no workspace any more.
+    pub landed: bool,
+    pub pr: Option<(String, Option<String>)>,
+    pub retry: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArmadaDetail {
+    pub name: String,
+    /// `Running · pr mode`.
+    pub state: String,
+    pub paused: bool,
+    pub finished: bool,
+    pub stats: Vec<Span>,
+    /// What has not landed; a finished armada lists everything.
+    pub rows: Vec<ArmadaRow>,
+    /// The landed rows, empty while they are folded away.
+    pub landed_rows: Vec<ArmadaRow>,
+    /// How many the fold holds; none for a finished armada.
+    pub folded: usize,
+}
+
+const fn landed(item: &ArmadaItem) -> bool {
+    matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped)
+}
+
+fn finished(armada: &Armada) -> bool {
+    !armada.items.is_empty() && armada.items.iter().all(landed)
+}
+
+/// Waiting on the user: its agent asks, or the item stalled.
+const fn needs_you(item: &ArmadaItem) -> bool {
+    matches!(item.status, ArmadaStatus::Stalled)
+        || matches!(item.status, ArmadaStatus::Running) && item.waiting && !item.held
+}
+
+fn number(id: &str) -> String {
+    let id = plain(id);
+    if id.chars().all(|letter| letter.is_ascii_digit()) {
+        format!("#{id}")
+    } else {
+        id
+    }
+}
+
+/// The numbers of what it waits on that has not landed.
+fn waits(item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) -> Vec<String> {
+    item.after
+        .iter()
+        .filter_map(|key| by_key.get(key.as_str()))
+        .filter(|blocker| !landed(blocker))
+        .map(|blocker| number(&blocker.id))
+        .collect()
+}
+
+fn state(item: &ArmadaItem) -> Span {
+    let (word, token) = match item.status {
+        ArmadaStatus::Merged => ("Merged", Token::StageMerged),
+        ArmadaStatus::Dropped => ("Dropped", Token::InkMuted),
+        ArmadaStatus::Stalled => ("Stalled", Token::StatusFailed),
+        _ if item.held => ("Blocked", Token::StatusAttention),
+        ArmadaStatus::PrOpen => ("PR open", Token::StageMergeable),
+        ArmadaStatus::Running if item.waiting => ("Needs you", Token::StatusAttention),
+        ArmadaStatus::Running => ("Running", Token::StatusRunning),
+        ArmadaStatus::Pending => ("Waiting", Token::InkMuted),
+        ArmadaStatus::Unknown => ("Unknown", Token::InkMuted),
+    };
+
+    Span::new(word, token)
+}
+
+fn why(item: &ArmadaItem, waits: &[String]) -> String {
+    if let Some(reason) = item.reason.as_deref().filter(|_| !landed(item)) {
+        return plain(&reason.replace('\n', " "));
+    }
+
+    if matches!(item.status, ArmadaStatus::Dropped) && item.pr.is_none() {
+        return "Closed with no PR".to_owned();
+    }
+    if matches!(item.status, ArmadaStatus::PrOpen) {
+        return "Awaiting review".to_owned();
+    }
+    if matches!(item.status, ArmadaStatus::Running) && item.waiting && !item.held {
+        return "Its agent is asking".to_owned();
+    }
+    if landed(item) || waits.is_empty() {
+        return String::new();
+    }
+
+    format!("Waits on {}", waits.join(", "))
+}
+
+fn row(index: usize, item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) -> ArmadaRow {
+    ArmadaRow {
+        index,
+        key: item.key.clone(),
+        number: number(&item.id),
+        title: plain(&item.title),
+        state: state(item),
+        why: why(item, &waits(item, by_key)),
+        workspace: item.workspace.clone().filter(|_| !landed(item)),
+        landed: landed(item),
+        pr: item.pr.map(|pr| (format!("#{pr}"), item.pr_url.clone())),
+        retry: item.status == ArmadaStatus::Stalled,
+    }
+}
+
+fn by_key(armada: &Armada) -> BTreeMap<&str, &ArmadaItem> {
+    armada
+        .items
+        .iter()
+        .map(|item| (item.key.as_str(), item))
+        .collect()
+}
+
+fn count(armada: &Armada, wanted: impl Fn(&ArmadaItem) -> bool) -> usize {
+    armada.items.iter().filter(|item| wanted(item)).count()
+}
+
+fn stats(armada: &Armada) -> Vec<Span> {
+    let status = |status| count(armada, |item| item.status == status);
+    let merged = count(armada, landed);
+    let stalled = status(ArmadaStatus::Stalled);
+
+    vec![
+        Span::new(
+            format!("{merged} of {} landed", armada.items.len()),
+            Token::InkBright,
+        ),
+        Span::new(
+            format!("{} PR open", status(ArmadaStatus::PrOpen)),
+            Token::Ink,
+        ),
+        Span::new(
+            format!("{} running", status(ArmadaStatus::Running)),
+            Token::Ink,
+        ),
+        Span::new(
+            format!("{stalled} stalled"),
+            if stalled > 0 {
+                Token::StatusFailed
+            } else {
+                Token::Ink
+            },
+        ),
+        Span::new(
+            format!("{} pending", status(ArmadaStatus::Pending)),
+            Token::Ink,
+        ),
+    ]
+}
+
+fn word(armada: &Armada) -> Option<Span> {
+    let stalled = count(armada, |item| item.status == ArmadaStatus::Stalled);
+
+    if finished(armada) {
+        Some(Span::new("done", Token::InkMuted))
+    } else if armada.paused {
+        Some(Span::new("paused", Token::InkMuted))
+    } else {
+        (stalled > 0).then(|| Span::new(format!("{stalled} stalled"), Token::StatusFailed))
+    }
+}
+
+fn heading(armada: &Armada) -> String {
+    let mode = match armada.mode {
+        ArmadaMode::Pr => " · pr mode",
+        ArmadaMode::Merge => " · merge mode",
+        ArmadaMode::Unknown => "",
+    };
+    let state = if finished(armada) {
+        "Finished"
+    } else if armada.paused {
+        "Paused"
+    } else {
+        "Running"
+    };
+
+    format!("{state}{mode}")
+}
+
+/// Left to right in the order items can land; an edge is marked once its blocker has.
+fn graph(armada: &Armada) -> WorkGraph {
+    let at: BTreeMap<&str, usize> = armada
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| (item.key.as_str(), index))
+        .collect();
+    let by_key = by_key(armada);
+    let mut seen = BTreeSet::new();
+    let edges: Vec<GraphEdge> = armada
+        .items
+        .iter()
+        .enumerate()
+        .flat_map(|(to, item)| item.after.iter().map(move |key| (to, key)))
+        .filter_map(|(to, key)| {
+            let &from = at.get(key.as_str())?;
+            let done = by_key.get(key.as_str()).is_some_and(|item| landed(item));
+
+            (from != to).then_some(GraphEdge {
+                from,
+                to,
+                kind: if done {
+                    EdgeKind::Finished
+                } else {
+                    EdgeKind::Waits
+                },
+                on_chain: false,
+            })
+        })
+        .filter(|edge| seen.insert((edge.from, edge.to)))
+        .collect();
+    let size = (NODE_W, NODE_H);
+    let nodes: Vec<GraphNode> = armada
+        .items
+        .iter()
+        .zip(places(&edges, armada.items.len(), size))
+        .map(|(item, (left, top))| {
+            let waits = waits(item, &by_key);
+            let state = match (item.status, waits.as_slice()) {
+                (ArmadaStatus::Pending, [only]) => {
+                    Span::new(format!("Waits on {only}"), Token::InkMuted)
+                }
+                (ArmadaStatus::Pending, [_, _, ..]) => {
+                    Span::new(format!("Waits on {}", waits.len()), Token::InkMuted)
+                }
+                _ => state(item),
+            };
+
+            GraphNode {
+                id: number(&item.id),
+                title: plain(&item.title),
+                state,
+                priority: None,
+                facts: Vec::new(),
+                progress: None,
+                bar: Vec::new(),
+                faded: landed(item),
+                selected: false,
+                left,
+                top,
+            }
+        })
+        .collect();
+    let far = |along: fn(&GraphNode) -> f32, extent: f32| {
+        nodes.iter().map(along).fold(0.0_f32, f32::max) + extent + MARGIN
+    };
+
+    WorkGraph {
+        width: far(|node| node.left, size.0),
+        height: far(|node| node.top, size.1),
+        nodes,
+        edges,
+        frames: Vec::new(),
+        node: size,
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ArmadaPane {
+    view: Slot<Armadas>,
+    selected: Option<String>,
+    show_landed: bool,
+    graph_view: GraphView,
+    call: Option<ActionCall>,
+    open: Option<Goto>,
+    refused: Option<String>,
+}
+
+impl ArmadaPane {
+    /// Returns whether to redraw.
+    pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        let changed = self.view.refresh(fetch, &ViewKey::Armadas);
+        // before the first read there is nothing to choose from, so a pick made early stands
+        if changed && self.view.model().is_some() && self.picked().is_none() {
+            let first = self.armadas().find(|armada| !finished(armada));
+            let first = first.or_else(|| self.armadas().next());
+            let name = first.map(|armada| armada.name.clone());
+            self.pick(name);
+        }
+
+        changed
+    }
+
+    fn armadas(&self) -> impl Iterator<Item = &Armada> {
+        self.view.model().into_iter().flat_map(|view| &view.armadas)
+    }
+
+    fn picked(&self) -> Option<&Armada> {
+        let selected = self.selected.as_deref()?;
+
+        self.armadas().find(|armada| armada.name == selected)
+    }
+
+    fn pick(&mut self, name: Option<String>) {
+        if self.selected != name {
+            self.selected = name;
+            self.show_landed = false;
+            self.graph_view = GraphView::default();
+        }
+    }
+
+    pub fn select(&mut self, name: &str) {
+        self.pick(Some(name.to_owned()));
+    }
+
+    #[must_use]
+    pub fn selected(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
+    /// Items across every armada that wait on the user.
+    #[must_use]
+    pub fn needs_you(&self) -> usize {
+        self.armadas().map(|armada| count(armada, needs_you)).sum()
+    }
+
+    /// None until the first read.
+    #[must_use]
+    pub fn entries(&self) -> Option<Vec<ArmadaEntry>> {
+        let view = self.view.model()?;
+        let readable = view.armadas.iter().map(|armada| ArmadaEntry {
+            name: armada.name.clone(),
+            count: format!("{}/{}", count(armada, landed), armada.items.len()),
+            word: word(armada),
+            readable: true,
+            selected: self.selected.as_deref() == Some(armada.name.as_str()),
+        });
+        let broken = view.unreadable.iter().map(|broken| ArmadaEntry {
+            name: plain(&broken.name),
+            count: "Can't read its file".to_owned(),
+            word: None,
+            readable: false,
+            selected: false,
+        });
+
+        Some(readable.chain(broken).collect())
+    }
+
+    #[must_use]
+    pub fn detail(&self) -> Option<ArmadaDetail> {
+        let armada = self.picked()?;
+        let by_key = by_key(armada);
+        let done = finished(armada);
+        let rows = |wanted: fn(&ArmadaItem) -> bool| -> Vec<ArmadaRow> {
+            armada
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| wanted(item))
+                .map(|(index, item)| row(index, item, &by_key))
+                .collect()
+        };
+
+        Some(ArmadaDetail {
+            name: armada.name.clone(),
+            state: heading(armada),
+            paused: armada.paused,
+            finished: done,
+            stats: stats(armada),
+            rows: if done {
+                rows(|_| true)
+            } else {
+                rows(|item| !landed(item))
+            },
+            landed_rows: if done || !self.show_landed {
+                Vec::new()
+            } else {
+                rows(landed)
+            },
+            folded: if done { 0 } else { count(armada, landed) },
+        })
+    }
+
+    pub const fn toggle_landed(&mut self) {
+        self.show_landed = !self.show_landed;
+    }
+
+    #[must_use]
+    pub const fn shows_landed(&self) -> bool {
+        self.show_landed
+    }
+
+    #[must_use]
+    pub fn graph(&self) -> Option<WorkGraph> {
+        self.picked().map(graph)
+    }
+
+    #[must_use]
+    pub const fn graph_view(&self) -> &GraphView {
+        &self.graph_view
+    }
+
+    pub const fn graph_view_mut(&mut self) -> &mut GraphView {
+        &mut self.graph_view
+    }
+
+    /// Opens the item's workspace while it has one, else its PR.
+    pub fn open_item(&mut self, index: usize) {
+        let Some(item) = self.picked().and_then(|armada| armada.items.get(index)) else {
+            return;
+        };
+
+        let workspace = item.workspace.clone().filter(|_| !landed(item));
+        self.open = match (workspace, item.pr_url.clone()) {
+            (Some(ws), Some(url)) => Some(Goto::WorkspaceOr(ws, url)),
+            (ws, url) => ws.map(Goto::Workspace).or_else(|| url.map(Goto::Url)),
+        };
+    }
+
+    pub fn open(&mut self, goto: Goto) {
+        self.open = Some(goto);
+    }
+
+    pub const fn take_open(&mut self) -> Option<Goto> {
+        self.open.take()
+    }
+
+    /// Pauses a running armada, resumes a paused one.
+    pub fn toggle_pause(&mut self) {
+        self.call = self
+            .picked()
+            .filter(|armada| !finished(armada))
+            .map(|armada| armada_pause_call(&armada.name, !armada.paused));
+    }
+
+    pub fn retry(&mut self, key: &str) {
+        self.call = self
+            .picked()
+            .filter(|armada| {
+                armada
+                    .items
+                    .iter()
+                    .any(|item| item.key == key && item.status == ArmadaStatus::Stalled)
+            })
+            .map(|armada| armada_retry_call(&armada.name, key));
+    }
+
+    pub const fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take()
+    }
+
+    /// A refusal stands until the next action answers.
+    pub fn posted(&mut self, result: Result<(), String>) {
+        self.refused = result.err().map(|why| plain(&why));
+    }
+
+    /// Up and down pick an armada and stop at the ends.
+    pub fn key(&mut self, key: &Key) -> KeyOutcome {
+        if key.modifiers != Modifiers::NONE {
+            return KeyOutcome::Ignored;
+        }
+        let delta = match key.name.as_str() {
+            "j" | "down" => 1,
+            "k" | "up" => -1,
+            _other => return KeyOutcome::Ignored,
+        };
+        let names: Vec<&str> = self.armadas().map(|armada| armada.name.as_str()).collect();
+        let at = names
+            .iter()
+            .position(|name| Some(*name) == self.selected.as_deref());
+        let next = at
+            .map(|at| crate::lines::step(at, delta, names.len()))
+            .and_then(|to| names.get(to))
+            .map(|name| (*name).to_owned());
+        if next.is_some() {
+            self.pick(next);
+        }
+
+        KeyOutcome::Consumed
+    }
+
+    pub fn errors(&self) -> impl Iterator<Item = &str> {
+        let broken = self
+            .view
+            .model()
+            .into_iter()
+            .flat_map(|view| &view.unreadable)
+            .map(|broken| broken.error.as_str());
+
+        self.view
+            .error()
+            .into_iter()
+            .chain(self.refused.as_deref())
+            .chain(broken)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+    use crate::fetch::FetchError;
+
+    struct Body(String);
+
+    impl Fetch for Body {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    struct Down;
+
+    impl Fetch for Down {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Err(FetchError::Unavailable("down".to_owned()))
+        }
+    }
+
+    fn item(id: u32, status: &str, after: &[u32]) -> serde_json::Value {
+        let after: Vec<String> = after.iter().map(|id| format!("app#{id}")).collect();
+
+        json!({"key": format!("app#{id}"), "repo": "app", "id": id.to_string(), "title": "t",
+            "status": status, "after": after, "workspace": format!("ws{id}"), "pr": id.saturating_add(100),
+            "prUrl": format!("https://github.com/acme/app/pull/{}", id.saturating_add(100))})
+    }
+
+    fn pane() -> ArmadaPane {
+        let mut waiting = item(3, "running", &[1]);
+        waiting["waiting"] = json!(true);
+        let view = json!({"armadas": [
+            {"name": "done", "mode": "pr", "paused": false, "items": [item(9, "merged", &[])]},
+            {"name": "night", "mode": "pr", "paused": false, "items": [
+                item(1, "merged", &[]), item(2, "stalled", &[1]), waiting,
+                item(4, "pending", &[1, 2, 3]),
+            ]},
+        ], "unreadable": [{"name": "infra", "error": "bad json"}]});
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&Body(view.to_string()));
+        pane
+    }
+
+    #[test]
+    fn the_first_unfinished_armada_opens_with_its_remaining_work_and_why() {
+        let pane = pane();
+        let detail = pane.detail().expect("picked");
+        let rows: Vec<_> = detail
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.number.as_str(),
+                    row.state.text.as_str(),
+                    row.why.as_str(),
+                    row.retry,
+                )
+            })
+            .collect();
+
+        assert_eq!((detail.name.as_str(), detail.folded), ("night", 1));
+        assert_eq!(
+            rows,
+            [
+                ("#2", "Stalled", "", true),
+                ("#3", "Needs you", "Its agent is asking", false),
+                ("#4", "Waiting", "Waits on #2, #3", false),
+            ]
+        );
+        assert_eq!(pane.needs_you(), 2);
+        let counts: Vec<_> = pane
+            .entries()
+            .expect("read")
+            .into_iter()
+            .map(|entry| (entry.name, entry.count))
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                ("done".to_owned(), "1/1".to_owned()),
+                ("night".to_owned(), "1/4".to_owned()),
+                ("infra".to_owned(), "Can't read its file".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_graph_marks_edges_whose_blocker_landed_and_orders_left_to_right() {
+        let graph = pane().graph().expect("picked");
+        let kinds: Vec<_> = graph
+            .edges
+            .iter()
+            .map(|edge| (edge.from, edge.to, edge.kind))
+            .collect();
+
+        assert_eq!(
+            kinds,
+            [
+                (0, 1, EdgeKind::Finished),
+                (0, 2, EdgeKind::Finished),
+                (0, 3, EdgeKind::Finished),
+                (1, 3, EdgeKind::Waits),
+                (2, 3, EdgeKind::Waits),
+            ]
+        );
+        assert!(graph.nodes[0].left < graph.nodes[1].left);
+        assert!(graph.nodes[1].left < graph.nodes[3].left);
+        assert_eq!(graph.nodes[3].state.text, "Waits on 2");
+    }
+
+    #[test]
+    fn an_item_opens_its_workspace_and_a_landed_one_its_pr() {
+        let mut pane = pane();
+
+        pane.open_item(1);
+        let pr = "https://github.com/acme/app/pull/102".to_owned();
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::WorkspaceOr("ws2".to_owned(), pr))
+        );
+        pane.open_item(0);
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::Url("https://github.com/acme/app/pull/101".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_pick_made_before_the_first_read_stands() {
+        let mut pane = ArmadaPane::default();
+        pane.select("night");
+
+        pane.refresh(&Down);
+
+        assert_eq!(pane.selected(), Some("night"));
+    }
+
+    #[test]
+    fn pause_and_retry_post_only_where_they_apply() {
+        let mut pane = pane();
+
+        pane.toggle_pause();
+        assert_eq!(pane.take_call(), Some(armada_pause_call("night", true)));
+        pane.retry("app#3");
+        assert_eq!(pane.take_call(), None);
+        pane.retry("app#2");
+        assert_eq!(pane.take_call(), Some(armada_retry_call("night", "app#2")));
+
+        pane.key(&Key {
+            name: "k".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        pane.toggle_pause();
+        let call = pane.take_call();
+        assert_eq!((pane.selected(), call), (Some("done"), None));
+    }
+}

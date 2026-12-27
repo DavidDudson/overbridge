@@ -6,11 +6,13 @@ use gpui::{
     App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, SharedString, Styled as _, Window, div, px,
 };
+use gpui_component::Icon;
 use gpui_component::button::{Toggle, ToggleGroup};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{focus_within, paint, ringed};
+use crate::lucide::Lucide;
 
 type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -26,6 +28,12 @@ fn step(selected: usize, count: usize, key: &str) -> Option<usize> {
     }
 }
 
+enum Segment {
+    Text(SharedString),
+    /// The name is the tooltip.
+    Icon(Lucide, SharedString),
+}
+
 /// A click on the selected one only turns it off, which changes nothing.
 fn picked(states: &[bool], selected: usize) -> Option<usize> {
     states
@@ -37,7 +45,7 @@ fn picked(states: &[bool], selected: usize) -> Option<usize> {
 #[derive(IntoElement)]
 pub(crate) struct SegmentedControl {
     id: SharedString,
-    options: Vec<SharedString>,
+    options: Vec<Segment>,
     selected: usize,
     theme: Theme,
     show_focus: bool,
@@ -53,9 +61,32 @@ impl SegmentedControl {
         selected: usize,
         theme: &Theme,
     ) -> Self {
+        let options = options.into_iter().map(|label| Segment::Text(label.into()));
+        Self::of(id, options.collect(), selected, theme)
+    }
+
+    /// Icon segments, each with a name.
+    pub(crate) fn icons(
+        id: impl Into<SharedString>,
+        options: impl IntoIterator<Item = (Lucide, &'static str)>,
+        selected: usize,
+        theme: &Theme,
+    ) -> Self {
+        let options = options
+            .into_iter()
+            .map(|(icon, name)| Segment::Icon(icon, name.into()));
+        Self::of(id, options.collect(), selected, theme)
+    }
+
+    fn of(
+        id: impl Into<SharedString>,
+        options: Vec<Segment>,
+        selected: usize,
+        theme: &Theme,
+    ) -> Self {
         Self {
             id: id.into(),
-            options: options.into_iter().map(Into::into).collect(),
+            options,
             selected,
             theme: theme.clone(),
             show_focus: false,
@@ -95,24 +126,33 @@ impl RenderOnce for SegmentedControl {
             (size::CONTROL, space::S16)
         };
         let height = px(f32::from(control.saturating_sub(2 * OUTLINE)));
-        let items = self.options.into_iter().enumerate().map(|(index, label)| {
-            let on = index == selected;
-            let (fill, ink) = if on {
-                (Token::Selected, Token::InkBright)
-            } else {
-                (Token::Deck, Token::Ink)
-            };
-            Toggle::new(index)
-                .label(label)
-                .checked(on)
-                .h(height)
-                .px(px(f32::from(pad)))
-                .rounded_none()
-                .text_size(px(f32::from(text::LABEL.size)))
-                .bg(colour(fill))
-                .text_color(colour(ink))
-                .cursor_pointer()
-        });
+        let items = self
+            .options
+            .into_iter()
+            .enumerate()
+            .map(|(index, segment)| {
+                let on = index == selected;
+                let (fill, ink) = if on {
+                    (Token::Selected, Token::InkBright)
+                } else {
+                    (Token::Deck, Token::Ink)
+                };
+                let toggle = match segment {
+                    Segment::Text(label) => Toggle::new(index).label(label),
+                    Segment::Icon(icon, name) => {
+                        Toggle::new(index).icon(Icon::new(icon)).tooltip(name)
+                    }
+                };
+                toggle
+                    .checked(on)
+                    .h(height)
+                    .px(px(f32::from(pad)))
+                    .rounded_none()
+                    .text_size(px(f32::from(text::LABEL.size)))
+                    .bg(colour(fill))
+                    .text_color(colour(ink))
+                    .cursor_pointer()
+            });
         let group = ToggleGroup::new(self.id)
             .segmented()
             .single()

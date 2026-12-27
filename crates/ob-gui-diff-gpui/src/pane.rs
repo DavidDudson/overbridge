@@ -91,10 +91,15 @@ fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
     new.iter().position(|file| !old.contains(file))
 }
 
+/// Whether a row has a number to comment on for each side.
+fn two_sided(view: &RowView, mode: Mode) -> bool {
+    mode == Mode::Words || matches!(view, RowView::Split { .. })
+}
+
 /// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
 const fn grounds(tone: Tone) -> (Token, Token) {
     match tone {
-        Tone::Context | Tone::Removed => (Token::Deck, Token::Deck),
+        Tone::Context | Tone::Removed | Tone::Changed => (Token::Deck, Token::Deck),
         Tone::Added => (Token::DiffAdded, Token::DiffChanged),
     }
 }
@@ -103,6 +108,7 @@ const fn grounds(tone: Tone) -> (Token, Token) {
 const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
+        Tone::Changed => None,
         Tone::Added => Some(Token::InkBright),
         Tone::Removed => Some(Token::InkMuted),
     }
@@ -110,7 +116,7 @@ const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
 
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
-        Tone::Added => Token::InkBright,
+        Tone::Added | Tone::Changed => Token::InkBright,
         Tone::Context | Tone::Removed => Token::InkMuted,
     }
 }
@@ -119,7 +125,7 @@ const fn gutter_token(tone: Tone) -> Token {
 const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
     match tone {
         Tone::Added if !marked => Some(Token::DiffAdded),
-        Tone::Added | Tone::Context | Tone::Removed => None,
+        Tone::Added | Tone::Context | Tone::Removed | Tone::Changed => None,
     }
 }
 
@@ -135,6 +141,7 @@ const fn sign(tone: Tone) -> &'static str {
         Tone::Context => "\u{a0}\u{a0}",
         Tone::Added => "+\u{a0}",
         Tone::Removed => "\u{2212}\u{a0}",
+        Tone::Changed => "~\u{a0}",
     }
 }
 
@@ -278,8 +285,6 @@ pub struct DiffPane {
     sending: Vec<Comment>,
     /// The next diff's repo sections, until it is taken.
     next_repos: Option<Vec<RepoSection>>,
-    /// The user picked the layout, so the host's width no longer does.
-    mode_chosen: bool,
     wheel: f32,
     column_wheel: f32,
     /// The file column's first row once wheeled, for the file that was current then.
@@ -316,7 +321,6 @@ impl DiffPane {
             unposted: None,
             sending: Vec::new(),
             next_repos: None,
-            mode_chosen: false,
             wheel: 0.0,
             column_wheel: 0.0,
             column_top: None,
@@ -350,12 +354,10 @@ impl DiffPane {
         self.next_repos = Some(repos.to_vec());
     }
 
-    /// Unified in a narrow host and split in a wide one, until the user picks.
-    pub fn fit_mode(&mut self, narrow: bool) {
-        if !self.mode_chosen {
-            let mode = if narrow { Mode::Inline } else { Mode::Split };
-            self.state.set_mode(mode, self.rows);
-        }
+    /// The picked layout, else unified in a narrow host and split in a wide one.
+    pub fn fit_mode(&mut self, narrow: bool, picked: Option<Mode>) {
+        let by_width = if narrow { Mode::Inline } else { Mode::Split };
+        self.state.set_mode(picked.unwrap_or(by_width), self.rows);
     }
 
     #[must_use]
@@ -1069,8 +1071,35 @@ impl DiffPane {
         self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
+    /// One of a word-diff row's two numbers; blank where the line is on the other side only.
+    fn side_number(
+        &self,
+        number: Option<usize>,
+        cell: &Cell,
+        marked: bool,
+        (side, gutter): (Side, Gutter<'_>),
+    ) -> Div {
+        number.map_or_else(
+            || div().w(px(self.config.number_width)).flex_none(),
+            |number| {
+                let cell = Cell {
+                    number,
+                    tone: cell.tone,
+                    segments: Vec::new(),
+                    finding: cell.finding.filter(|_| side == Side::New),
+                };
+                self.number(&cell, marked, side, gutter)
+            },
+        )
+    }
+
     fn piece(&self, tone: Tone, segment: &Segment) -> Div {
         let piece = div().child(display(&segment.text));
+        let piece = match segment.tone {
+            Some(Tone::Removed) => piece.line_through(),
+            _ => piece,
+        };
+        let tone = segment.tone.unwrap_or(tone);
         let piece = match text_token(tone, segment.token) {
             Some(token) => piece.text_color(self.colour(token)),
             None => piece,
@@ -1153,6 +1182,7 @@ impl DiffPane {
         Columns {
             line: code(inner),
             half: code(inner / 2.0),
+            words: code(inner - self.config.number_width),
             note: fit(inner - f32::from(space::S8)),
         }
     }
@@ -1262,6 +1292,10 @@ impl DiffPane {
                 .text_color(self.colour(Token::InkBright))
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
             RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
+            RowView::Line { old, new, cell } if self.state.mode() == Mode::Words => wide
+                .child(self.side_number(*old, cell, marked, (Side::Old, gutter)))
+                .child(self.side_number(*new, cell, marked, (Side::New, gutter)))
+                .child(self.text(cell, self.state.columns().map(|columns| columns.words))),
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell, marked, Side::New, gutter))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.line))),
@@ -1474,10 +1508,6 @@ impl DiffPane {
                 on_pick,
             )
         };
-        let layout = match self.state.mode() {
-            Mode::Split => "unified view",
-            Mode::Inline => "split view",
-        };
         let follow = if self.follow {
             "stop following"
         } else {
@@ -1499,7 +1529,6 @@ impl DiffPane {
                     on_pick,
                 )
             }))
-            .child(toggle(layout, Command::ToggleMode))
             .children((!self.read_only).then(|| toggle(follow, Command::Follow)));
         Some(self.clickable(row, Pick::List, on_pick))
     }
@@ -1658,7 +1687,7 @@ impl DiffPane {
             .enumerate()
             .map(|(offset, (view, mark))| {
                 let index = top.saturating_add(offset);
-                let split = matches!(view, RowView::Split { .. });
+                let split = two_sided(view, self.state.mode());
                 let has = |side| noted.contains(&(index, side));
                 let gutter = Gutter {
                     index,
@@ -1794,7 +1823,6 @@ impl DiffPane {
             self.keep_in_view();
             return KeyOutcome::Consumed;
         }
-        self.mode_chosen |= command == Command::ToggleMode;
         let effect = apply(&mut self.state, command, self.rows);
         self.keep_in_view();
         if effect == Effect::Follow {
@@ -2613,6 +2641,7 @@ Binary files a/i.png and b/i.png differ
             Columns {
                 line: 92,
                 half: 42,
+                words: 86,
                 note: 98,
             }
         );
@@ -2852,20 +2881,37 @@ Binary files a/i.png and b/i.png differ
     }
 
     #[test]
-    fn a_narrow_host_draws_unified_until_the_user_picks_a_layout() {
+    fn a_narrow_host_draws_unified_until_a_layout_is_picked() {
         let files = vec![file("a.rs", "x")];
         let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
-        let fit = |pane: &mut DiffPane, narrow| {
-            pane.fit_mode(narrow);
+        let mut fit = |narrow, picked| {
+            pane.fit_mode(narrow, picked);
             pane.state().mode()
         };
-        let by_width = [fit(&mut pane, true), fit(&mut pane, false)];
-        key(&mut pane, "m");
-        let chosen = [fit(&mut pane, false), fit(&mut pane, true)];
+
+        let by_width = [fit(true, None), fit(false, None)];
+        let picked = [fit(false, Some(Mode::Inline)), fit(true, Some(Mode::Split))];
 
         assert_eq!(
-            (by_width, chosen),
-            ([Mode::Inline, Mode::Split], [Mode::Inline, Mode::Inline])
+            (by_width, picked),
+            ([Mode::Inline, Mode::Split], [Mode::Inline, Mode::Split])
+        );
+    }
+
+    #[test]
+    fn switching_the_layout_reports_the_one_now_shown() {
+        let files = vec![file("a.rs", "x")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+
+        let by_key = press(&mut pane, "m", ob_gui_api::Modifiers::NONE);
+        pane.pick(Pick::Command(Command::Layout(Mode::Split)));
+
+        assert_eq!(
+            (by_key, pane.take_effects()),
+            (
+                vec![Effect::Layout(Mode::Inline)],
+                vec![Effect::Layout(Mode::Split)]
+            )
         );
     }
 

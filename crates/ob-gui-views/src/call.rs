@@ -88,6 +88,26 @@ pub fn check_kill_call(ticket: &str) -> ActionCall {
     ActionCall::new(Action::CheckKill, [("id", ticket.into())])
 }
 
+/// `pause` false resumes.
+#[must_use]
+pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
+    let action = if pause {
+        Action::ArmadaPause
+    } else {
+        Action::ArmadaResume
+    };
+
+    ActionCall::new(action, [("name", name.into())])
+}
+
+#[must_use]
+pub fn armada_retry_call(name: &str, item: &str) -> ActionCall {
+    ActionCall::new(
+        Action::ArmadaRetry,
+        [("name", name.into()), ("item", item.into())],
+    )
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {

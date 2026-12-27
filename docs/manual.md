@@ -1208,6 +1208,10 @@ The GUI's Audit screen (F10) lists the automation log of every workspace, remove
 what set it off, how it ended and why. Scans that found nothing are one entry with a count. Filter by workspace, action,
 outcome and time. A workspace or PR that still exists is a link. "Load older" reads the next page.
 
+### Armada screen
+
+GUI F11, or a click on an armada in the sidebar: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. The **Orchestration** frame lists Orchestrator (`@root`), Work (`@work`), PRs (`@prs`), Requests (`@requests`), Local review (`@local-review`), Perf (`@perf`) and Explore (`@explore`); the **Workspaces** frame lists workspaces.
@@ -1231,7 +1235,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 | Block | Groups, in order |
 | --- | --- |
 | Needs you | comment proposals, needs input, plan to approve, requests, stuck, review ready, CI failing, conflict, changes requested |
-| Active | working, waiting on checks, waiting on others |
+| Active | working, waiting on checks, waiting on CI, waiting on others |
 | Quiet | idle, done |
 
 **Sidebar controls.**

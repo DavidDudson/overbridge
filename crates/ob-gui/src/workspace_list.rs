@@ -117,6 +117,7 @@ fn head_ink(section: &str) -> Token {
             Group::Stuck | Group::CiFailing | Group::Conflict => Token::StatusFailed,
             Group::BurningTokens => Token::StatusRunning,
             Group::WaitingOnChecks
+            | Group::WaitingOnCi
             | Group::WaitingOnOthers
             | Group::Idle
             | Group::Done
