@@ -17,7 +17,7 @@ commands:
 
 # `check --changed` scopes these to the packages the changes reach, with the CI recipes' flags and profile so their build
 # artifacts are shared. A change that reaches everything lints the whole workspace, GUI included. It tests with
-# `commands.test`, or only the reached packages where the root config lists that recipe in `check-scope.full-suite-recipes`.
+# `commands.test`, or only the reached packages where the root config lists that recipe in `check-scope.full-suite-recipes` under `enforce`.
 check-changed:
   cargo:
     typecheck: cargo clippy {packages} --all-targets --all-features --locked --profile ci -- -D warnings

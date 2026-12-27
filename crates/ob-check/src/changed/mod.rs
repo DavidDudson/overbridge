@@ -472,7 +472,7 @@ fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
     })
 }
 
-/// The command of each target that has one, and whether a target was skipped because nothing changed.
+/// The command of each target that has one, and whether a target was skipped.
 fn planned_commands(
     plan: &ChangedPlan,
     deps: &dyn Deps,
