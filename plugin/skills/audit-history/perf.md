@@ -8,7 +8,7 @@ Use a window long enough to be typical (a week), and say which one you used.
 
 ```text
 mcp__overbridge__history {"by": "repo", "hours": "168"}     # check runs per repo, with groups and full commands
-mcp__overbridge__history {"hours": "168"}                   # rows of {ws, summary}: Claude time split, tools, check groups
+mcp__overbridge__history {"hours": "168", "all": true}      # rows of {ws, summary}: Claude time split, tools, check groups
 mcp__overbridge__history {"by": "repo", "hours": "24"}      # the same, for today only
 mcp__overbridge__history {"by": "queue", "hours": "168"}    # check-queue pressure by hour: depth, waits, cap vs gate
 mcp__overbridge__history {"by": "prs", "hours": "168"}      # per PR: time to green, review wait, rework, cost
