@@ -336,27 +336,32 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
 
 /// Makes every `git add` in `dir` hang far past the close budget.
 fn stall(dir: &Path) -> Fallible {
-    git(dir, &["config", "filter.stall.clean", "sleep 20; cat"])?;
+    git(dir, &["config", "filter.stall.clean", "sleep 5; cat"])?;
     put(dir, ".git/info/attributes", "* filter=stall\n")?;
     put(dir, "edit.txt", "changed\n")
 }
 
 #[test]
-fn a_stalled_git_holds_the_turn_end_no_longer_than_the_close_budget() {
+fn a_stalled_repo_leaves_the_whole_turn_for_the_next_prompt() {
     let root = tempfile::tempdir().unwrap();
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
     busy(&ws_dir.join("app")).unwrap();
+    busy(&ws_dir.join("lib")).unwrap();
     record(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
-    stall(&ws_dir.join("app")).unwrap();
+    stall(&ws_dir.join("lib")).unwrap();
+    let opts = Options {
+        close_budget: Duration::from_secs(1),
+        ..Options::default()
+    };
 
     let began = Instant::now();
-    close_turn(&meta, &ws_dir, "w", &Options::default()).unwrap();
+    close_turn(&meta, &ws_dir, "w", &opts).unwrap();
     let held = began.elapsed();
 
-    assert!(held < Duration::from_secs(8), "held {held:?}");
+    assert!(held < Duration::from_secs(4), "held {held:?}");
     assert!(
         ring::read(&meta, "w")[0].end.is_none(),
-        "left for the next prompt to end"
+        "not closed with app alone"
     );
 }
 

@@ -302,16 +302,14 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
     let repos: Vec<String> = last.start.iter().map(|(rule, _)| rule.clone()).collect();
     let end = trees_now(ws_dir, &repos, options.seed, until, limit);
 
-    if end.is_empty() {
+    // A repo the deadline cut off would drop out of a closed turn for good; the next prompt ends it with all of them.
+    if end.is_empty() || (limit.spent() && end.len() < repos.len()) {
         return Ok(());
     }
 
     // Past the budget the panel and viewer run git themselves.
-    let files = if limit.spent() {
-        Vec::new()
-    } else {
-        turn_files(ws_dir, &last.start, &end, limit)
-    };
+    let listed = turn_files(ws_dir, &last.start, &end, limit);
+    let files = (!limit.spent()).then_some(listed);
 
     let ended_at = ms_float(crate::now_ms());
 
@@ -323,7 +321,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
             &end,
             &EndExtra {
                 ended_at: Some(ended_at),
-                files: Some(files),
+                files,
             },
         ),
     )?;
