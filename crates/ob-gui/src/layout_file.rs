@@ -2,14 +2,26 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::layout::Split;
+use crate::sides::Sides;
+
+/// What the window keeps. A file with no sides shows Claude and the diff.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Saved {
+    #[serde(flatten)]
+    pub(crate) split: Split,
+    #[serde(flatten)]
+    pub(crate) sides: Sides,
+}
 
 fn file(root: &Path) -> PathBuf {
     root.join(".overbridge").join("gui-layout.json")
 }
 
 /// A missing or unreadable file is the default.
-pub(crate) fn load(root: &Path) -> Split {
+pub(crate) fn load(root: &Path) -> Saved {
     ob_fs::read_json(&file(root))
         .unwrap_or_else(|error| {
             log::warn!("layout not read: {error}");
@@ -18,8 +30,8 @@ pub(crate) fn load(root: &Path) -> Split {
         .unwrap_or_default()
 }
 
-pub(crate) fn save(root: &Path, split: Split) {
-    if let Err(error) = ob_fs::write_json(&file(root), &split) {
+pub(crate) fn save(root: &Path, saved: Saved) {
+    if let Err(error) = ob_fs::write_json(&file(root), &saved) {
         log::warn!("layout not saved: {error}");
     }
 }
@@ -29,22 +41,41 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::sides::{Content, Side};
 
     #[test]
-    fn a_saved_split_loads_again_and_a_bad_file_is_the_default() {
+    fn a_saved_layout_loads_again_and_a_bad_file_is_the_default() {
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
-        let split = Split::dragged(500.0, 1000.0);
+        let layout = Saved {
+            split: Split::dragged(500.0, 1000.0),
+            sides: Sides::default().picked(Side::Left, Content::Shell),
+        };
 
         let missing = load(root.path());
-        save(root.path(), split);
+        save(root.path(), layout);
         let saved = load(root.path());
         std::fs::write(file(root.path()), "{").expect("writes");
         let bad = load(root.path());
 
         assert_eq!(
             (missing, saved, bad),
-            (Split::default(), split, Split::default())
+            (Saved::default(), layout, Saved::default())
+        );
+    }
+
+    #[test]
+    fn a_file_with_only_a_split_shows_claude_and_the_diff() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(file(root.path()), r#"{"diff":0.5}"#).expect("writes");
+
+        assert_eq!(
+            load(root.path()),
+            Saved {
+                split: Split::dragged(500.0, 1000.0),
+                sides: Sides::default(),
+            }
         );
     }
 }

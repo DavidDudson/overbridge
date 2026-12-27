@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
 use crate::layout::Split;
+use crate::layout_file::Saved;
+use crate::sides::Sides;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
@@ -20,6 +22,7 @@ pub(crate) struct DiffColumn {
     narrow: bool,
     pub(crate) px: f32,
     pub(crate) split: Split,
+    pub(crate) sides: Sides,
     /// A drag of the divider is not yet saved.
     pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
@@ -30,12 +33,15 @@ pub(crate) struct DiffColumn {
     full: HashSet<String>,
     hidden: HashSet<String>,
     focused: Option<String>,
+    /// The layout write in flight, which the next one waits for.
+    pub(crate) saving: Option<gpui::Task<()>>,
 }
 
 impl DiffColumn {
-    pub(crate) fn new(split: Split) -> Self {
+    pub(crate) fn new(saved: Saved) -> Self {
         Self {
-            split,
+            split: saved.split,
+            sides: saved.sides,
             ..Self::default()
         }
     }
@@ -159,6 +165,11 @@ impl DiffColumn {
     pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
         self.full.retain(|ws| listed(ws));
         self.hidden.retain(|ws| listed(ws));
+    }
+
+    /// Shows the right-hand column again.
+    pub(crate) fn reveal(&mut self, ws: &str) {
+        self.hidden.remove(ws);
     }
 
     pub(crate) fn focus(&mut self, ws: &str) {
