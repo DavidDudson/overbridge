@@ -52,6 +52,64 @@ fn checked_in_schemas_match_the_rust_types() {
     }
 }
 
+/// Every `required` list under `node`, outside its `$defs`.
+fn required_in(node: &serde_json::Value) -> Vec<String> {
+    match node {
+        serde_json::Value::Object(map) => map
+            .iter()
+            .filter(|(key, _)| *key != "$defs")
+            .flat_map(|(key, value)| match (key.as_str(), value.as_array()) {
+                ("required", Some(names)) => names
+                    .iter()
+                    .filter_map(|name| name.as_str().map(str::to_owned))
+                    .collect(),
+                (_, _) => required_in(value),
+            })
+            .collect(),
+        serde_json::Value::Array(items) => items.iter().flat_map(required_in).collect(),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => Vec::new(),
+    }
+}
+
+/// A GUI reads an older server's replies under the same `SCHEMA_VERSION`, so a field added to a type must be optional to read.
+#[test]
+fn no_gui_type_requires_a_field_it_did_not_before() {
+    let pinned = read_json(&fixture("gui-required.json")).unwrap();
+
+    let added: Vec<String> = schema::all()
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("gui-"))
+        .flat_map(|(_, schema)| {
+            let root = schema["title"].as_str().unwrap_or_default().to_owned();
+            let defs = schema["$defs"].as_object().cloned().unwrap_or_default();
+            std::iter::once((root, schema))
+                .chain(defs)
+                .collect::<Vec<_>>()
+        })
+        .flat_map(|(name, body)| {
+            pinned[&name].as_array().map_or_else(
+                || vec![format!("{name} (not listed)")],
+                |known| {
+                    required_in(&body)
+                        .into_iter()
+                        .filter(|field| !known.iter().any(|pin| pin == field.as_str()))
+                        .map(|field| format!("{name}.{field}"))
+                        .collect()
+                },
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        added,
+        Vec::<String>::new(),
+        "add #[serde(default)] to an added field, or bump SCHEMA_VERSION; list a new type in proto/fixtures/gui-required.json"
+    );
+}
+
 #[test]
 fn guard_fixtures_parse_and_round_trip() {
     let files = json_files(&fixture("guard"));

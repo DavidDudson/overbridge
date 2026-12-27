@@ -66,7 +66,9 @@ pub const fn compat_notice(compat: Compat) -> Option<&'static str> {
     match compat {
         Compat::Match => None,
         Compat::ServerNewer => Some("Server is newer than this GUI: update the GUI"),
-        Compat::ServerOlder => Some("Server is older than this GUI: update overbridge"),
+        Compat::ServerOlder => Some(
+            "Server is older than this GUI: update overbridge, then run overbridge server restart",
+        ),
     }
 }
 

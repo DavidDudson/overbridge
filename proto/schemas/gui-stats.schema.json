@@ -107,6 +107,7 @@
           "type": "integer"
         },
         "duplicates": {
+          "default": 0,
           "description": "Findings the aggregate dropped as duplicates of another reviewer's.",
           "format": "uint64",
           "minimum": 0,
@@ -126,6 +127,7 @@
           "type": "string"
         },
         "left": {
+          "default": 0,
           "description": "Findings left for the user.",
           "format": "uint64",
           "minimum": 0,
@@ -168,8 +170,6 @@
         "actioned",
         "notActioned",
         "pending",
-        "left",
-        "duplicates",
         "byReason",
         "overlapping",
         "unique",
