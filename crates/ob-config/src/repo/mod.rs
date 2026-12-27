@@ -72,7 +72,14 @@ const PM_KEYS: &[&str] = &[
     "worklist-join",
     "sync",
 ];
-const SYNC_KEYS: &[&str] = &["assign"];
+const SYNC_KEYS: &[&str] = &["assign", "status"];
+/// The `sync.status` keys that name a board option, with their resolved names.
+const SYNC_STATUSES: &[(&str, &str)] = &[
+    ("todo", "todo"),
+    ("in-progress", "inProgress"),
+    ("in-review", "inReview"),
+    ("done", "done"),
+];
 const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
