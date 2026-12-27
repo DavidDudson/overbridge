@@ -3979,9 +3979,12 @@ impl Shell {
     }
 
     fn review_diff_key(&mut self, key: &Key, cx: &Context<'_, Self>) -> bool {
-        let (used, copied) = self.review_diff.key(key);
+        let (used, copied) = self.review_diff.route(key, self.tabs.held());
         if let Some(text) = copied {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
         }
         used
     }
@@ -4009,18 +4012,17 @@ impl Shell {
         )
         .sidebar;
         let beside = review_list(width, sidebar);
-        let place = beside.and_then(|_| self.review_diff.place());
+        let full = self.review_diff.full();
+        let diff_shown = beside.is_some() || full;
+        let place = diff_shown.then(|| self.review_diff.place()).flatten();
         self.tabs.held().look_at(place);
         let shown = self.tabs.held().model().cloned();
         let spot = shown
-            .filter(|_| beside.is_some() && !self.review_diff.full())
+            .filter(|_| diff_shown)
             .and_then(|review| self.review_diff.spot(&review));
         self.tabs.held().comment_at(spot);
         let ask = self.ask_box(cx);
         let held = self.tabs.held().view();
-        if self.review_diff.full() {
-            return self.review_diff_area(window, "Close", cx);
-        }
         let findings = (!held.is_empty()).then(|| {
             lines_view::listed_wrapping(&held, &self.theme)
                 .id("review-held")
@@ -4028,6 +4030,18 @@ impl Shell {
                 .overflow_y_scroll()
                 .track_scroll(&self.held_scroll)
         });
+        if full {
+            let keyed = self.tabs.held().holds_keys();
+            let asking = self.tabs.asking();
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.review_diff_area(window, "Close", cx))
+                .children(findings.filter(|_| keyed))
+                .children(ask.filter(|_| asking))
+                .into_any_element();
+        }
         let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
             return div()

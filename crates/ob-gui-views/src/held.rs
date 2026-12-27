@@ -309,6 +309,12 @@ impl HeldPane {
         self.spot = spot;
     }
 
+    /// Whether finishing or the findings have the keys, ahead of anything drawn over them.
+    #[must_use]
+    pub const fn holds_keys(&self) -> bool {
+        self.finish.is_some() || self.focused
+    }
+
     /// Whether the box has the keyboard.
     #[must_use]
     pub const fn asking(&self) -> bool {

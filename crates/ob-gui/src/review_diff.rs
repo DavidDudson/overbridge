@@ -5,7 +5,7 @@ use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
-use ob_gui_views::{Fetch as _, ReviewTarget, Spot};
+use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
@@ -115,6 +115,14 @@ fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
     left.iter().map(id).eq(right.iter().map(id))
 }
 
+fn shares_pr(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
+    left.iter().any(|old| {
+        right
+            .iter()
+            .any(|new| new.repo == old.repo && new.number == old.number)
+    })
+}
+
 fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
     let Some(review) = review else {
         return Findings::default();
@@ -205,7 +213,8 @@ impl ReviewDiff {
             }
             return None;
         }
-        if !same {
+        // A pane holds a typed reply and the folds, so only another review's diff drops it.
+        if !shares_pr(&self.targets, &targets) {
             self.pane = None;
             self.good.clear();
             self.span = Span::default();
@@ -446,8 +455,6 @@ impl ReviewDiff {
     }
 
     pub(crate) fn key(&mut self, key: &Key) -> (bool, Option<String>) {
-        let plain =
-            !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
         if self.writing()
             && let Some(pane) = &mut self.pane
         {
@@ -479,14 +486,32 @@ impl ReviewDiff {
             return (true, None);
         }
         let Some(pane) = &mut self.pane else {
-            return (plain, None);
+            return (false, None);
         };
-        let used = pane.key(key) == KeyOutcome::Consumed;
-        if !used && plain && key.name == "escape" {
+        let mut used = pane.key(key) == KeyOutcome::Consumed;
+        if !used && key.modifiers == Modifiers::NONE && key.name == "escape" {
             self.full = false;
+            used = true;
         }
         let copied = self.take_copy();
-        (used || plain, copied)
+        (used, copied)
+    }
+
+    /// A key for the diff, or for the held pane the full diff covers. The keys the diff leaves
+    /// unused never reach the review list behind it.
+    pub(crate) fn route(&mut self, key: &Key, held: &mut HeldPane) -> (bool, Option<String>) {
+        let chord =
+            key.modifiers.contains(Modifiers::CTRL) || key.modifiers.contains(Modifiers::ALT);
+        let covering = self.full && !self.writing() && !chord;
+        if covering && held.holds_keys() && held.key(key) == KeyOutcome::Consumed {
+            return (true, None);
+        }
+        let (used, copied) = self.key(key);
+        if used || !covering {
+            return (used, copied);
+        }
+        held.key(key);
+        (true, None)
     }
 
     pub(crate) fn writing(&self) -> bool {
@@ -882,6 +907,113 @@ mod tests {
                 Some("acme/api#1 a.rs".to_owned())
             )
         );
+    }
+
+    struct Served;
+
+    impl ob_gui_views::Fetch for Served {
+        fn get(&self, _path: &str) -> Result<String, ob_gui_views::FetchError> {
+            Ok(include_str!("../../../proto/fixtures/gui/gui-held.full.json").to_owned())
+        }
+    }
+
+    fn held_review() -> HeldPane {
+        let mut held = HeldPane::default();
+        held.want(Some("app-review-7"));
+        held.apply("app-review-7", &Served);
+        held
+    }
+
+    fn bare(name: &str) -> Key {
+        Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn shifted(name: &str) -> Key {
+        Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::SHIFT,
+        }
+    }
+
+    #[test]
+    fn the_full_diff_passes_finish_ask_and_findings_keys_to_the_held_pane() {
+        let mut diff = ReviewDiff::default();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        diff.key(&shifted("d"));
+
+        let reached = [shifted("f"), bare("/"), bare("f")].map(|key| {
+            let mut held = held_review();
+            let (used, _) = diff.route(&key, &mut held);
+            (used, held.holds_keys(), held.asking(), diff.full())
+        });
+
+        assert_eq!(
+            reached,
+            [
+                (true, true, false, true),
+                (true, false, true, true),
+                (true, true, false, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn escape_leaves_the_findings_before_it_closes_the_full_diff() {
+        let mut diff = ReviewDiff::default();
+        let mut held = held_review();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        diff.key(&shifted("d"));
+        diff.route(&bare("f"), &mut held);
+
+        diff.route(&bare("escape"), &mut held);
+        let first = (held.holds_keys(), diff.full());
+        diff.route(&bare("escape"), &mut held);
+
+        assert_eq!((first, diff.full()), ((false, true), false));
+    }
+
+    #[test]
+    fn a_typed_reply_survives_a_change_to_the_pr_set() {
+        let mut diff = ReviewDiff::default();
+        let one = target("acme/api", 1, 1);
+        let job = diff.want(vec![one.clone()]).expect("a read is due");
+        let fixture = include_str!("../../../proto/fixtures/gui/gui-pr-threads.full.json");
+        let said: PrThreads = serde_json::from_str(
+            &fixture
+                .replace("src/app.ts", "a.rs")
+                .replace("\"line\": 12", "\"line\": 1"),
+        )
+        .expect("fixture");
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![(one.clone(), open("acme/api"), Ok(said))],
+            },
+            Theme::darcula()
+        ));
+        diff.key(&shifted("d"));
+        for _ in 0..20 {
+            if diff.pane().is_some_and(|pane| pane.state().on_thread()) {
+                break;
+            }
+            diff.key(&bare("j"));
+        }
+        diff.key(&bare("r"));
+        diff.write("o", Some("o"));
+        assert!(diff.writing(), "no reply was opened");
+        let mut narrowed = one;
+        narrowed.since = Some("ab12".to_owned());
+
+        diff.want(vec![narrowed.clone()]);
+        let since = diff.writing();
+        diff.want(vec![narrowed, target("acme/web", 3, 2)]);
+        let grown = diff.writing();
+        diff.want(vec![target("acme/cli", 9, 1)]);
+
+        assert_eq!((since, grown, diff.writing()), (true, true, false));
     }
 
     #[test]
