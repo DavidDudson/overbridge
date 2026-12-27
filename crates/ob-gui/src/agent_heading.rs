@@ -54,7 +54,8 @@ pub(crate) struct AgentHeading {
     settings: Option<(String, AgentSettings)>,
     /// The workspace whose popover a press holds open.
     pinned: Option<String>,
-    over_chips: Option<String>,
+    /// The chips are the shown workspace's, so a resting pointer follows a switch.
+    over_chips: bool,
     over_panel: Option<String>,
     /// A press closed it: hovering opens it again only after the pointer leaves the chips.
     dismissed: bool,
@@ -92,7 +93,7 @@ impl AgentHeading {
     pub(crate) fn forget(&mut self, shown: Option<&str>) -> bool {
         let before = shown.map(|ws| self.running(ws));
         self.procs = None;
-        self.over_chips = None;
+        self.over_chips = false;
         self.over_panel = None;
 
         before != shown.map(|ws| self.running(ws))
@@ -104,7 +105,7 @@ impl AgentHeading {
         let here = |over: bool| over.then(|| ws.to_owned());
         match input {
             UsageInput::OverChips(over) => {
-                self.over_chips = here(over);
+                self.over_chips = over;
                 self.dismissed &= over;
             }
             UsageInput::OverPanel(over) => self.over_panel = here(over),
@@ -117,7 +118,7 @@ impl AgentHeading {
             }
             UsageInput::Away => {
                 self.pinned = None;
-                self.over_chips = None;
+                self.over_chips = false;
                 self.over_panel = None;
                 self.dismissed = false;
             }
@@ -150,7 +151,7 @@ impl AgentHeading {
         let is_here = |held: &Option<String>| held.as_deref() == Some(ws);
         let open = is_here(&self.pinned)
             || is_here(&self.over_panel)
-            || (is_here(&self.over_chips) && !self.dismissed);
+            || (self.over_chips && !self.dismissed);
 
         group.map_or_else(Running::default, |group| Running {
             chips: usage_chips(group),
@@ -337,6 +338,18 @@ mod tests {
             let shown = heading.of("w1", &[], None).running.detail.is_some();
             assert_eq!(shown, open, "step {at}: {input:?}");
         }
+    }
+
+    #[test]
+    fn a_pointer_resting_on_the_chips_opens_the_next_workspace_s_popover() {
+        let mut heading = AgentHeading::default();
+        heading.apply(&procs(r#""at":1,"#, "15", 512), Some("w1"));
+        heading.usage_input("w1", UsageInput::OverChips(true));
+
+        let next = procs(r#""at":2,"#, "15", 512).replace("w1", "w2");
+        heading.apply(&next, Some("w2"));
+
+        assert!(heading.of("w2", &[], None).running.detail.is_some());
     }
 
     #[test]
