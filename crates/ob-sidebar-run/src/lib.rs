@@ -57,7 +57,6 @@ pub use history::{History, Travelled, move_with_history, read_history, travel, v
 pub use judge::{Reads as JudgeReads, RootJudge};
 pub use listing::{Inputs as ListingInputs, Listing};
 pub use ob_finish::{Claim, GitFacts, Probe, base_branch, registered_branch};
-pub use ob_sidebar::read_reap_marks;
 pub use ob_view::Silence;
 pub use polling::Polling;
 pub use presence::{Ping, Presence, in_background};
