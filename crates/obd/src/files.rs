@@ -6,7 +6,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-pub use ob_daemon_proto::files::{meta_dir, pid_alive, read_pid, socket_path};
+pub use ob_daemon_proto::files::{meta_dir, read_pid, socket_path};
 
 /// An empty pid file this young is a daemon that created it and has not written its pid yet.
 const PID_WRITE_GRACE: Duration = Duration::from_secs(2);

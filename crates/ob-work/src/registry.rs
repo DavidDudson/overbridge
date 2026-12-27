@@ -5,7 +5,6 @@
 
 use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::Env;
@@ -190,33 +189,10 @@ fn unreadable_registry(text: &str) -> String {
 pub(crate) fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
     let words = args.join(" ");
     let fail = |why: &str| Failed(format!("`git {words}` failed:\n{why}"));
-    let child = Command::new("git")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|entry| fail(&entry.to_string()))?;
-    let pid = child.id();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let out = ob_git::run_git(None, args, limit).map_err(|entry| fail(&entry.to_string()))?;
+    let (stdout, stderr) = (&out.stdout, &out.stderr);
 
-    std::thread::spawn(move || match tx.send(child.wait_with_output()) {
-        Ok(()) | Err(_) => {}
-    });
-
-    let Ok(done) = rx.recv_timeout(limit) else {
-        match Command::new("kill").arg(pid.to_string()).status() {
-            Ok(_) | Err(_) => {}
-        }
-        return Err(fail("timed out"));
-    };
-    let out = done.map_err(|entry| fail(&entry.to_string()))?;
-    let (stdout, stderr) = (
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-
-    if out.status.success() {
+    if out.ok {
         Ok(stdout.trim().to_owned())
     } else {
         Err(fail(if stderr.trim().is_empty() {

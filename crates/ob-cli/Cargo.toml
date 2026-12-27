@@ -24,7 +24,6 @@ ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
 ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
-ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-state = { path = "../ob-state" }
 ob-units = { path = "../ob-units" }

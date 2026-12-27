@@ -20,17 +20,42 @@ fn pause() {
 
 /// Past `limit`, or if it cannot be polled, the child is killed and reaped and this is None.
 pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
+    let status = poll_for(child, limit);
+
+    if status.is_none() {
+        drop(child.kill());
+        drop(child.wait());
+    }
+
+    status
+}
+
+/// [`wait_within`], but past `limit` `terminate` asks the child (its pid) to stop and it has `grace` to clean up before the
+/// kill. None even when it then exits 0.
+pub fn wait_or_terminate(
+    child: &mut Child,
+    limit: Duration,
+    grace: Duration,
+    terminate: impl FnOnce(u32),
+) -> Option<ExitStatus> {
+    let status = poll_for(child, limit);
+
+    if status.is_none() {
+        terminate(child.id());
+        wait_within(child, grace);
+    }
+
+    status
+}
+
+/// None past `limit` or when the child cannot be polled; it is left running.
+fn poll_for(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Some(status),
             Ok(None) if start.elapsed() < limit => pause(),
-            _ => {
-                drop(child.kill());
-                drop(child.wait());
-
-                return None;
-            }
+            _ => return None,
         }
     }
 }

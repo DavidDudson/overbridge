@@ -109,7 +109,10 @@ impl Host for SystemHost {
     }
 
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
-        pids_alive_in(Path::new("/proc"), pids)
+        pids.iter()
+            .copied()
+            .filter(|pid| u32::try_from(*pid).is_ok_and(ob_fs::liveness::pid_alive))
+            .collect()
     }
 }
 
@@ -183,28 +186,6 @@ pub fn cpu_meter(
 
         busy
     }
-}
-
-fn stat_is_zombie(stat: &str) -> bool {
-    stat.rsplit(')')
-        .next()
-        .is_some_and(|rest| rest.trim_start().starts_with('Z'))
-}
-
-/// The pids whose `<proc_root>/<pid>/stat` shows a live process. Without a procfs every positive pid counts as alive, so a reap never kills a run on a guess.
-#[must_use]
-pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
-    let has_proc = proc_root.join("self").exists();
-
-    pids.iter()
-        .copied()
-        .filter(|pid| *pid > 0)
-        .filter(|pid| {
-            !has_proc
-                || fs::read_to_string(proc_root.join(pid.to_string()).join("stat"))
-                    .is_ok_and(|stat| !stat_is_zombie(&stat))
-        })
-        .collect()
 }
 
 /// Tickets whose owner is alive, in queue order, and the ones left by dead owners, with every owner looked up in one batch.
@@ -1223,25 +1204,6 @@ mod tests {
     #[case(0.125, 2, "0.13")]
     fn to_fixed_rounds_ties_up(#[case] item: f64, #[case] digits: usize, #[case] expected: &str) {
         assert_eq!(js_fixed(item, digits), expected);
-    }
-
-    #[test]
-    fn liveness_reads_procfs_and_skips_zombies() {
-        let root = tempfile::tempdir().expect("tempdir");
-        fs::create_dir_all(root.path().join("self")).expect("self");
-        for (pid, stat) in [(10, "10 (a b) S 1 2"), (11, "11 (x) Z 1 2")] {
-            let dir = root.path().join(pid.to_string());
-            fs::create_dir_all(&dir).expect("pid dir");
-            fs::write(dir.join("stat"), stat).expect("stat");
-        }
-        assert_eq!(
-            pids_alive_in(root.path(), &[10, 11, 12, 0, -3]),
-            HashSet::from([10])
-        );
-        assert_eq!(
-            pids_alive_in(&root.path().join("none"), &[10, 0]),
-            HashSet::from([10])
-        );
     }
 
     #[test]

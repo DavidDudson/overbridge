@@ -4,9 +4,10 @@
 use std::sync::Arc;
 
 use ob_cli::Env;
+use ob_fs::liveness::pid_alive;
 use ob_fs::outcome::{End, EndStep};
 use ob_pty::supervise::now_ms;
-use ob_view::read::{Probe, Settings, Tops, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, Tops, view_with};
 use ob_view::worklist::Facts;
 use serde_json::Value;
 

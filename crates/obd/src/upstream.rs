@@ -12,7 +12,8 @@ use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::UnixStream;
 
-use crate::files::{pid_alive, read_pid};
+use crate::files::read_pid;
+use ob_fs::liveness::pid_alive;
 
 pub use ob_daemon_proto::wire::START_LOCK;
 

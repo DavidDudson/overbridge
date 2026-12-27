@@ -65,7 +65,7 @@ paths:
 - Keep the CPU tiers in order: untouched processes, interface, daemon, orchestrator, workspace agents, workspace subprocesses. Only raise a nice value, and treat a process that starts an agent as the agent.
 - Leave a workspace with no class in its top cache without a target.
 - Treat unreadable state as "leave orphans alone" in `reap`. Move a gone workspace's folder aside only when it holds no workspace, and stop its processes first.
-- Keep `ob-proc` free of `unsafe`; ask `/proc` or `ps` for liveness instead of signalling.
+- Keep `ob-proc` free of `unsafe`; ask `/proc` for liveness, else `ob_fs::liveness::pid_alive`, never `ps`.
 - Compare `ob-proc` output against the frozen `crates/ob-proc/tests/fixtures/golden.json` and edit that file only on purpose.
 
 - Run every periodic child, `gh` and `git` call through `bounded`/`watchdog`/`timeoutMs(kind)`.

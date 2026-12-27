@@ -229,18 +229,15 @@ impl Agent {
         }
     }
 
-    async fn alive(&self) -> HashSet<u32> {
-        Procs::system().pids_alive(&self.signalled).await
+    fn alive(&self) -> HashSet<u32> {
+        Procs::system().pids_alive(&self.signalled)
     }
 
     /// Wait until every signalled process has exited, killing what is left after [`RELAUNCH_KILL`].
     async fn wait_gone(&mut self, signals: &mut Signals) -> Option<i32> {
         let deadline = after(RELAUNCH_KILL);
 
-        while !self.signalled.is_empty()
-            && !self.alive().await.is_empty()
-            && Instant::now() < deadline
-        {
+        while !self.signalled.is_empty() && !self.alive().is_empty() && Instant::now() < deadline {
             tokio::select! {
                 () = sleep(TREE_POLL) => {}
                 event = signals.next() => {
@@ -250,7 +247,7 @@ impl Agent {
                 }
             }
         }
-        let left: Vec<u32> = self.alive().await.into_iter().collect();
+        let left: Vec<u32> = self.alive().into_iter().collect();
 
         signal_all(&left, Signal::KILL);
         self.signalled.clear();

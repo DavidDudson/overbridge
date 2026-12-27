@@ -7,7 +7,6 @@ use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
@@ -43,38 +42,6 @@ const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
-
-/// Whether `pid` is a live process; zombies do not count.
-///
-/// `/proc` where there is one, else `kill -0`; pid 0 is never a process.
-#[must_use]
-pub fn pid_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-
-    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
-
-    if let Ok(text) = fs::read_to_string(&stat) {
-        // The state letter follows the parenthesised command name, which may hold parentheses.
-        return text
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.trim_start().chars().next())
-            .is_some_and(|state| state != 'Z');
-    }
-
-    if Path::new("/proc/self").exists() {
-        return false;
-    }
-
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
 
 #[derive(serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]

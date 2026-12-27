@@ -12,10 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
+use ob_fs::liveness::pid_alive;
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
 use ob_state::Finisher;
-use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
