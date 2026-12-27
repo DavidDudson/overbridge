@@ -260,7 +260,9 @@ pub fn held(input: Input) -> HeldReview {
         |held| moved(&env, held, listed.as_ref()),
     );
 
-    let drafts_rev = drafts.as_ref().map(|file| file.rev);
+    let drafts_rev = held
+        .as_ref()
+        .map(|_| drafts.as_ref().map_or(0, |file| file.rev));
     let summary_asked = drafts.as_ref().is_some_and(|file| file.asked);
     let (summary, drafts) = drafts.map_or_else(Default::default, |file| {
         let rows = file

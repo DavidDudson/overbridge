@@ -19,6 +19,7 @@ struct Args<'a> {
     line: Option<&'a str>,
     finding: Option<&'a str>,
     body: Option<&'a str>,
+    at: Option<&'a str>,
     left: bool,
     discard: bool,
     write: bool,
@@ -35,6 +36,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
             "--line" => found.line = Some(rest.next()?),
             "--finding" => found.finding = Some(rest.next()?),
             "--body" => found.body = Some(rest.next()?),
+            "--at" => found.at = Some(rest.next()?),
             "--left" => found.left = true,
             "--discard" => found.discard = true,
             "--write" => found.write = true,
@@ -46,12 +48,19 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     Some(found)
 }
 
-fn clean(text: &str) -> String {
-    text.trim()
+/// Tabs stay: a suggestion block applies its indentation to the file.
+fn clean(text: &str) -> Option<String> {
+    let kept: String = text
+        .trim()
         .chars()
-        .filter(|ch| *ch == '\n' || !ch.is_control())
-        .take(BODY_LIMIT)
-        .collect()
+        .filter(|ch| matches!(ch, '\n' | '\t') || !ch.is_control())
+        .collect();
+
+    (kept.chars().count() <= BODY_LIMIT).then_some(kept)
+}
+
+fn too_long() -> String {
+    format!("a comment is at most {BODY_LIMIT} characters")
 }
 
 /// The review a command acts on and its drafts, held under the lock while `change` runs.
@@ -93,24 +102,26 @@ fn said(io: &mut Io<'_>, outcome: Result<String, String>) -> Exit {
     }
 }
 
-/// The commit whose lines a new comment counts: the one last told to review, else the one held.
+/// The commit whose lines a new comment counts: the one held, which the user is reading, else the one
+/// being prepared. The watch moves the latter before the diff does.
 fn head_of(env: &Env, ws: &str) -> String {
-    review_value(env, ws)
-        .and_then(|review| Some(review.get("head")?.as_str()?.to_owned()))
-        .filter(|head| !head.is_empty())
-        .or_else(|| match read_held(&env.meta(), ws) {
-            Read::Held(held) => Some(held.head),
-            Read::NotHeld | Read::Declined => None,
-        })
-        .unwrap_or_default()
+    match read_held(&env.meta(), ws) {
+        Read::Held(held) => Some(held.head),
+        Read::NotHeld | Read::Declined => None,
+    }
+    .or_else(|| Some(review_value(env, ws)?.get("head")?.as_str()?.to_owned()))
+    .unwrap_or_default()
 }
 
-/// A draft made from held finding `id`, on its line.
-fn from_finding(env: &Env, ws: &str, id: &str) -> Result<Draft, String> {
+/// A draft made from held finding `id`, on its line. `at` names the hold the id was read from.
+fn from_finding(env: &Env, ws: &str, id: &str, at: Option<&str>) -> Result<Draft, String> {
     let gone = || format!("no finding {id} is held for {ws}");
     let Read::Held(held) = read_held(&env.meta(), ws) else {
         return Err(gone());
     };
+    if at.is_some_and(|at| at != held.at) {
+        return Err(format!("the feedback for {ws} was held again: read it before commenting"));
+    }
     let found = id
         .parse::<i64>()
         .ok()
@@ -130,8 +141,8 @@ fn from_finding(env: &Env, ws: &str, id: &str) -> Result<Draft, String> {
 
 fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, String>> {
     match (found.finding, found.file, found.line) {
-        (Some(id), None, None) if !found.left => Some(from_finding(env, ws, id)),
-        (None, Some(file), Some(line)) => {
+        (Some(id), None, None) if !found.left => Some(from_finding(env, ws, id, found.at)),
+        (None, Some(file), Some(line)) if found.at.is_none() => {
             let line = line.parse::<i64>().ok().filter(|line| *line > 0)?;
 
             Some(Ok(Draft {
@@ -148,6 +159,25 @@ fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, Stri
     }
 }
 
+/// A new comment, or the one already made from the same finding with its text replaced.
+fn with_comment(drafts: Drafts, ws: &str, draft: Draft, body: String) -> Result<(Drafts, String), String> {
+    let earlier = drafts
+        .drafts
+        .iter()
+        .find(|found| draft.replaces.is_some() && found.replaces == draft.replaces)
+        .map(|found| found.id);
+    if let Some(id) = earlier {
+        return drafts
+            .edited(id, &body)
+            .map(|next| (next, format!("edited comment {id}")))
+            .ok_or_else(|| format!("no comment {id} is drafted for {ws}"));
+    }
+    let at = format!("{}:{}", draft.file, draft.line);
+    let (next, id) = drafts.added(Draft { body, ..draft });
+
+    Ok((next, format!("drafted comment {id} on {at}")))
+}
+
 pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(found) = parse(args).filter(|found| !found.write) else {
         return usage(io);
@@ -155,7 +185,10 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(review) = reviewed(env, found.ws) else {
         return fail(io, NAME_ONE);
     };
-    let body = found.body.map(clean).filter(|body| !body.is_empty());
+    let Ok(body) = found.body.map(|body| clean(body).ok_or_else(too_long)).transpose() else {
+        return fail(io, &too_long());
+    };
+    let body = body.filter(|body| !body.is_empty());
     let placed = found.file.is_some() || found.line.is_some() || found.finding.is_some();
     match (found.words.as_slice(), body, found.discard) {
         ([], Some(body), false) => {
@@ -163,12 +196,7 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 return usage(io);
             };
             let outcome = made.and_then(|draft| {
-                update(env, &review, |drafts| {
-                    let at = format!("{}:{}", draft.file, draft.line);
-                    let (next, id) = drafts.added(Draft { body, ..draft });
-
-                    Ok((next, format!("drafted comment {id} on {at}")))
-                })
+                update(env, &review, |drafts| with_comment(drafts, &review.ws, draft, body))
             });
 
             said(io, outcome)
@@ -194,17 +222,22 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     }
 }
 
+/// One line, so no listed text reads as a line of the message.
+fn flat(text: &str) -> String {
+    text.replace(char::is_control, " ")
+}
+
 fn prompt(env: &Env, review: &Review, drafts: &Drafts) -> String {
     let own = drafts
         .drafts
         .iter()
-        .map(|draft| format!("- {}:{} {}", draft.file, draft.line, draft.body.replace('\n', " ")));
+        .map(|draft| format!("- {}:{} {}", draft.file, draft.line, flat(&draft.body)));
     let kept = match read_held(&env.meta(), &review.ws) {
         Read::Held(held) => held
             .findings
             .iter()
             .filter(|found| found.keep && !drafts.replaces(found))
-            .map(|found| format!("- {}:{} {}", found.file, found.line, found.summary))
+            .map(|found| format!("- {}:{} {}", flat(&found.file), found.line, flat(&found.summary)))
             .collect(),
         Read::NotHeld | Read::Declined => Vec::new(),
     };
@@ -258,6 +291,7 @@ pub(super) fn summary(
             && found.finding.is_none()
             && !found.left
             && !found.discard
+            && found.at.is_none()
             && found.write != found.body.is_some()
     }) else {
         return usage(io);
@@ -269,8 +303,8 @@ pub(super) fn summary(
         None if agent => Err(super::USERS.to_owned()),
         None => request(env, &review, asleep),
         Some(body) => {
-            let body = clean(body);
             update(env, &review, |drafts| {
+                let body = clean(body).ok_or_else(too_long)?;
                 if agent && (!drafts.asked || body.is_empty()) {
                     return Err("the overall comment was not asked for, or is empty".to_owned());
                 }
@@ -374,6 +408,58 @@ mod tests {
             (code, root.path().join(".overbridge/review-drafts").exists()),
             (1, false)
         );
+    }
+
+    const HELD: &str = r#"{"slug":"acme/app","pr":7,"head":"abc","at":"t2","summary":"s","findings":[{"id":2,"severity":"nit","persona":"tests","file":"a.rs","line":3,"summary":"x","detail":"","suggestion":"","keep":true}]}"#;
+
+    fn held_root() -> tempfile::TempDir {
+        let root = review_root();
+        let held = root.path().join(".overbridge/review-held");
+        std::fs::create_dir_all(&held).expect("held");
+        std::fs::write(held.join(format!("{WS}.json")), HELD).expect("hold");
+        root
+    }
+
+    fn bodies_of(root: &std::path::Path) -> Vec<String> {
+        read(&root.join(".overbridge"), WS, "acme/app", 7)
+            .expect("drafts")
+            .drafts
+            .into_iter()
+            .map(|draft| draft.body)
+            .collect()
+    }
+
+    #[test]
+    fn a_finding_takes_one_comment_from_the_hold_it_was_read_in() {
+        let root = held_root();
+        let drafted = |body: &str, at: &str| {
+            run_as_caller(
+                root.path(),
+                &["draft", "--ws", WS, "--finding", "2", "--at", at, "--body", body],
+                false,
+            )
+            .0
+        };
+
+        assert_eq!((drafted("a", "t1"), drafted("b", "t2"), drafted("\tc", "t2")), (1, 0, 0));
+        assert_eq!(bodies_of(root.path()), ["c"]);
+    }
+
+    #[test]
+    fn a_comment_keeps_its_indentation_and_is_never_cut() {
+        let root = review_root();
+        let long = "x".repeat(8001);
+        let drafted = |body: &str| {
+            run_as_caller(
+                root.path(),
+                &["draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--body", body],
+                false,
+            )
+            .0
+        };
+
+        assert_eq!((drafted(&long), drafted("if x:\n\ty")), (1, 0));
+        assert_eq!(bodies_of(root.path()), ["if x:\n\ty"]);
     }
 
     #[test]

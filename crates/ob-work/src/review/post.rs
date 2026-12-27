@@ -247,8 +247,10 @@ impl Parts<'_> {
 /// The body with `notes` listed under it.
 fn listed(summary: &str, notes: Vec<Note>) -> String {
     let list = notes.into_iter().map(|note| {
+        let side = if note.left { " (removed line)" } else { "" };
+
         format!(
-            "- `{}:{}` {}",
+            "- `{}:{}`{side} {}",
             note.file,
             note.line,
             note.body.replace("\n\n", "\n  ")
@@ -430,7 +432,7 @@ fn forget(env: &Env, send: &Outgoing<'_>) {
         return;
     };
     if let Some(drafts) = drafts::read(&meta, send.ws, &send.held.slug, send.held.pr)
-        && !(drafts.drafts.is_empty() && drafts.summary.is_none())
+        && (drafts.asked || !drafts.drafts.is_empty() || drafts.summary.is_some())
     {
         let _best_effort = drafts::write(&meta, send.ws, drafts.without_sent(send.drafts));
     }
@@ -561,4 +563,26 @@ fn finish(
             send.held.pr
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_listed_comment_on_a_removed_line_says_so() {
+        let note = |left| Note {
+            file: "a.rs".to_owned(),
+            line: 12,
+            left,
+            body: "why".to_owned(),
+        };
+
+        assert_eq!(
+            listed("s", vec![note(true), note(false)]),
+            "s\n\n- `a.rs:12` (removed line) why\n\n- `a.rs:12` why"
+        );
+    }
 }
