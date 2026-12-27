@@ -12,15 +12,15 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, PatchRefusal, RepoSection,
+    Comment, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark, PatchAction, RepoSection,
     Risks, Side, Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Tone, hidden_view, item_view, named_hunk, risk_view, row_view,
-    thread_view, why_view,
+    Cell, HiddenFile, RowView, Tone, hidden_view, index_tag, item_view, named_hunk, risk_view,
+    row_view, thread_view, why_view,
 };
 use crate::syntax::Syntax;
 
@@ -826,7 +826,14 @@ impl DiffPane {
         if action == PatchAction::Revert && self.state.cursor_hunk_hides_changes() {
             return Some("This hunk has hidden lines: show them before reverting");
         }
-        self.state.cursor_patch().err().map(PatchRefusal::message)
+        if let Err(refusal) = self.state.cursor_patch() {
+            return Some(refusal.message());
+        }
+        match (action, self.state.cursor_hunk_index()?) {
+            (PatchAction::Stage, HunkIndex::Staged) => Some("This hunk is already staged"),
+            (PatchAction::Unstage, HunkIndex::Unstaged) => Some("Nothing in this hunk is staged"),
+            _ => None,
+        }
     }
 
     pub fn goto_file(&mut self, file: usize) {
@@ -1033,6 +1040,20 @@ impl DiffPane {
         }
     }
 
+    fn hunk_header(&self, wide: Div, header: &str, folded: bool, index: Option<HunkIndex>) -> Div {
+        wide.bg(self.colour(Token::Deck))
+            .text_color(self.colour(Token::InkMuted))
+            .child(display(&format!(
+                "{} {header}",
+                if folded { "+" } else { "-" }
+            )))
+            .children(
+                index
+                    .and_then(index_tag)
+                    .map(|(tag, token)| div().pl_2().text_color(self.colour(token)).child(tag)),
+            )
+    }
+
     fn body(&self, view: &RowView, marked: bool, gutter: Gutter<'_>) -> Div {
         let wide = div()
             .flex()
@@ -1091,13 +1112,11 @@ impl DiffPane {
                 },
                 text,
             ),
-            RowView::Hunk { header, folded } => wide
-                .bg(self.colour(Token::Deck))
-                .text_color(self.colour(Token::InkMuted))
-                .child(display(&format!(
-                    "{} {header}",
-                    if *folded { "+" } else { "-" }
-                ))),
+            RowView::Hunk {
+                header,
+                folded,
+                index,
+            } => self.hunk_header(wide, header, *folded, *index),
             RowView::Gap { lines, why } => {
                 wide.text_color(self.colour(Token::InkMuted))
                     .child(display(&format!(
@@ -1635,7 +1654,7 @@ impl Pane<AnyElement> for DiffPane {
 
 #[cfg(test)]
 mod tests {
-    use ob_proto::gui::{BlockNote, FileNote, HideReason, HunkNote};
+    use ob_proto::gui::{BlockNote, FileIndex, FileNote, HideReason, HunkNote, Span};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -1909,6 +1928,51 @@ Binary files a/i.png and b/i.png differ
     }
 
     #[test]
+    fn a_key_the_index_rules_out_says_why_and_a_partly_staged_hunk_takes_both() {
+        let files = ob_diff::parse_diff(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n",
+        )
+        .unwrap_or_default();
+        let span = vec![Span { start: 1, len: 1 }];
+        let held = |staged: &[Span], unstaged: &[Span]| {
+            vec![FileIndex {
+                path: "a.rs".to_owned(),
+                staged: staged.to_vec(),
+                unstaged: unstaged.to_vec(),
+            }]
+        };
+        let tried = |index: Vec<FileIndex>| {
+            let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+            pane.show(Scope::Uncommitted, files.clone(), Vec::new());
+            pane.set_repos(vec![RepoSection {
+                index: Some(index),
+                ..section("r", None, 1)
+            }]);
+            press(&mut pane, "n", ob_gui_api::Modifiers::NONE);
+            ["s", "u"].map(|key| {
+                let posted = !press(&mut pane, key, ob_gui_api::Modifiers::NONE).is_empty();
+                (posted, pane.refused())
+            })
+        };
+
+        assert_eq!(
+            [
+                tried(held(&span, &[])),
+                tried(held(&[], &[])),
+                tried(held(&span, &span))
+            ],
+            [
+                [(false, Some("This hunk is already staged")), (true, None)],
+                [
+                    (true, None),
+                    (false, Some("Nothing in this hunk is staged"))
+                ],
+                [(true, None), (true, None)],
+            ]
+        );
+    }
+
+    #[test]
     fn a_hunk_with_hidden_lines_is_not_reverted() {
         let files = ob_diff::parse_diff(
             "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,3 @@\n-use a;\n+use b;\n one\n-two\n+three\n",
@@ -2136,6 +2200,7 @@ Binary files a/i.png and b/i.png differ
             error: error.map(str::to_owned),
             files,
             head: None,
+            index: None,
         }
     }
 

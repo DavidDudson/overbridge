@@ -369,6 +369,7 @@ mod tests {
             error: None,
             files: 1,
             head: None,
+            index: None,
         });
         let at = HunkId { file: 1, hunk: 0 };
         let mut comments = Comments::default();

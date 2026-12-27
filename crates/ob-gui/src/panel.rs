@@ -187,6 +187,7 @@ impl Panel {
                 error,
                 files: parsed.len(),
                 head: None,
+                index: None,
             });
             files.extend(parsed);
         }
@@ -309,6 +310,7 @@ mod tests {
             diff: "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n-x\n+y\n+z\n".to_owned(),
             base: None,
             notes: None,
+            index: None,
             error: None,
         };
 

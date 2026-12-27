@@ -124,6 +124,7 @@ impl Loader {
                 error,
                 files: parsed.len(),
                 head: None,
+                index: repo.index,
             });
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }

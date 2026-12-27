@@ -41,6 +41,7 @@ fn recorded_part(shown: &str, patch: &str) -> RepoDiff {
         diff,
         base: None,
         notes: None,
+        index: None,
         error: None,
     }
 }

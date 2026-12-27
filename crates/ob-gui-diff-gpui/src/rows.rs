@@ -4,7 +4,9 @@ use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
-use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, item_label, reasons, safe_to_skip};
+use ob_gui_diff::{
+    DiffState, Findings, HeldMark, HunkIndex, Tier, item_label, reasons, safe_to_skip,
+};
 use ob_proto::gui::ItemStatus;
 
 use crate::syntax::Syntax;
@@ -131,15 +133,32 @@ pub(crate) fn item_view(state: &DiffState, file: usize, item: usize) -> Option<R
     })
 }
 
-/// A hunk header ends with the item the server named for it, in place of git's guess.
+/// The word a hunk header adds, and its colour.
+pub(crate) const fn index_tag(index: HunkIndex) -> Option<(&'static str, Token)> {
+    match index {
+        HunkIndex::Unstaged => None,
+        HunkIndex::Staged => Some(("staged", Token::StatusDone)),
+        HunkIndex::Partial => Some(("partly staged", Token::StatusAttention)),
+    }
+}
+
+/// A hunk header says what the index holds of it, and ends with the item the server named, in place of git's guess.
 pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
     let name = state
         .focus()
         .get(id.file)
         .and_then(Option::as_ref)
         .and_then(|focus| focus.note.hunks.get(id.hunk)?.item.as_deref());
-    let (Some(name), RowView::Hunk { header, folded }) = (name, &view) else {
+    let RowView::Hunk { header, folded, .. } = &view else {
         return view;
+    };
+    let index = state.hunk_index(id);
+    let Some(name) = name else {
+        return RowView::Hunk {
+            header: header.clone(),
+            folded: *folded,
+            index,
+        };
     };
     let range = header
         .match_indices("@@")
@@ -152,6 +171,7 @@ pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowVie
     RowView::Hunk {
         header: format!("{range} {name}"),
         folded: *folded,
+        index,
     }
 }
 
@@ -217,6 +237,8 @@ pub enum RowView {
     Hunk {
         header: String,
         folded: bool,
+        /// Absent outside the uncommitted scope.
+        index: Option<HunkIndex>,
     },
     /// Inline mode.
     Line {
@@ -502,6 +524,7 @@ pub fn row_view(
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
             folded,
+            index: None,
         },
         Row::Gap { lines, .. } => RowView::Gap { lines, why: None },
         Row::Context { id, line, old } => {
@@ -833,7 +856,8 @@ mod tests {
                 }),
                 Some(RowView::Hunk {
                     header: "@@ -1,4 +1,4 @@".to_owned(),
-                    folded: false
+                    folded: false,
+                    index: None
                 })
             )
         );
