@@ -379,7 +379,7 @@ fn a_changelog_entry_carries_its_first_release() -> Result<(), String> {
     let page = |name: &str| fs::read_to_string(root.join("out").join(name)).unwrap_or_default();
     assert_eq!(
         page("old.md"),
-        "+++\ndescription = \"Say \\\"hi\\\".\"\n[extra]\nversion = \"1.0.0\"\n+++\n\nSay \"hi\".\n"
+        "+++\ndescription = \"Say \\\"hi\\\".\"\n[extra]\nversion = \"1.0.0\"\n+++\n"
     );
     assert!(page("new.md").contains("version = \"unreleased\""));
     assert_eq!(page("backfilled.md").matches("version = ").count(), 1);

@@ -21,12 +21,9 @@ for f in "$root"/changelog/*.md; do
     version=${version#v}
     version=${version:-unreleased}
   fi
-  # the description doubles as the body, so the entry page and the feed say something
   awk -v version="$version" '
     { print }
     /^\[extra\]$/ && version != "" { printf "version = \"%s\"\n", version }
-    /^description = "/ { said = substr($0, 16, length($0) - 16) }
-    /^\+\+\+$/ && ++fence == 2 { print ""; gsub(/\\"/, "\"", said); print said }
   ' "$f" > "$out/$name"
 done
 
