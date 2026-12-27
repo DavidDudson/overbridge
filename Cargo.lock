@@ -5229,6 +5229,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-table",
+ "ob-task",
  "ob-termtext",
  "ob-turn",
  "ob-ws",

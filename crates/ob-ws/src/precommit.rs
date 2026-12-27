@@ -229,7 +229,7 @@ pub fn pre_commit_replacement(
     let hooks = repo_hooks_dir(worktree, git)?;
 
     if !runnable(&hooks.join("pre-commit")) {
-        return None;
+        return run.filter(|_| skip).map(str::to_owned);
     }
 
     replacement_of(
@@ -246,6 +246,27 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::configured_run_needs_no_hook(true, Some("make lint"), Some("make lint"))]
+    #[case::nothing_configured(true, None, None)]
+    #[case::skip_off(false, Some("make lint"), None)]
+    fn a_repo_without_a_pre_commit_hook_runs_only_what_it_configures(
+        #[case] skip: bool,
+        #[case] run: Option<&str>,
+        #[case] want: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().expect("tmp");
+        let git = |_: &Path, args: &[&str]| {
+            args.contains(&"--git-common-dir")
+                .then(|| dir.path().display().to_string())
+        };
+
+        assert_eq!(
+            pre_commit_replacement(dir.path(), skip, run, &git).as_deref(),
+            want
+        );
+    }
 
     #[rstest]
     #[case("12.5.0", true)]

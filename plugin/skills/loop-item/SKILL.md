@@ -130,7 +130,7 @@ Then, however the plan was approved, add one task per step of its approach: `mcp
 - Approvals (`approvals` in `mcp__overbridge__ship_prepare`, or the workspace `CLAUDE.md`'s section):
   - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
   - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer.
-- Verify with the repo's own commands once the change for this push is done (not after each edit). Run cheap affected typecheck and lint first, slow tests last.
+- Verify with the repo's own commands once the change for this push is done (not after each edit). Run cheap affected typecheck and lint first, slow tests last. While steps are still to start, run targeted tests only; a repo's `check-defer` refuses the rest until then.
   ```text
   mcp__overbridge__config_get {"key": "commands.test"}       # unset: the repo has none, say so
   mcp__overbridge__config_get {"key": "commands.typecheck"}

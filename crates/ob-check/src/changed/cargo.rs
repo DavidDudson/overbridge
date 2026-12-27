@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use ob_glob::Paths;
 use serde_json::Value;
 
 /// What a `check-changed.cargo` command holds in place of its package flags.
@@ -143,8 +144,23 @@ fn with_dependents(all: &[Package], reached: &mut BTreeSet<String>) {
     }
 }
 
+/// The packages `check-changed.reach` names for a file outside every package; none when no glob matches it.
+fn mapped<'all>(
+    globs: &'all [(String, Vec<String>)],
+    file: &'all str,
+) -> Option<impl Iterator<Item = &'all String>> {
+    let mut matching = globs
+        .iter()
+        .filter(|(glob, _)| Paths::new(&[glob.as_str()]).is_match(file))
+        .peekable();
+
+    matching.peek()?;
+
+    Some(matching.flat_map(|(_, names)| names))
+}
+
 /// What the changed files (relative to the root) reach, given what `cargo metadata` printed.
-pub(super) fn reach(metadata: &str, changed: &[String]) -> Reach {
+pub(super) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<String>)]) -> Reach {
     if changed.is_empty() {
         return Reach::Nothing;
     }
@@ -154,13 +170,19 @@ pub(super) fn reach(metadata: &str, changed: &[String]) -> Reach {
     let mut reached = BTreeSet::new();
 
     for file in changed {
-        let Some(found) = owner(&all, file) else {
+        if let Some(found) = owner(&all, file) {
+            reached.insert(found.name.clone());
+        } else if let Some(names) = mapped(globs, file) {
+            reached.extend(names.cloned());
+        } else {
             return Reach::All(format!("{file} is in no package"));
-        };
-
-        reached.insert(found.name.clone());
+        }
     }
     with_dependents(&all, &mut reached);
+
+    if reached.is_empty() {
+        return Reach::Nothing;
+    }
 
     if reached.len() == all.len() {
         return Reach::All("every package is reached".to_owned());
