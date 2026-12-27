@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::armada::ArmadaHead;
 use crate::ci::{ClaimJobs, HeaderJob};
+use crate::fuzzy::Query;
 use crate::history::History;
 use crate::steps::StepList;
 
@@ -162,6 +163,25 @@ pub struct Card {
     pub since: Option<u64>,
     /// Working or waiting on others, so the focused view leaves it out.
     pub background: bool,
+}
+
+impl Card {
+    /// What a search reads: the name, title, ticket, and each claim's repo, branch and PR numbers.
+    fn searched(&self) -> Vec<String> {
+        let claimed = self.claims.iter().flat_map(|claim| {
+            let numbers = claim.pr.iter().chain(&claim.stack);
+
+            std::iter::once(claim.repo.clone())
+                .chain(claim.branch.clone())
+                .chain(numbers.map(|number| format!("#{number}")))
+        });
+
+        std::iter::once(self.ws.clone())
+            .chain(self.face.title.clone())
+            .chain(self.face.item.clone())
+            .chain(claimed)
+            .collect()
+    }
 }
 
 /// Which cards the list shows.
@@ -334,6 +354,8 @@ pub struct Workspaces {
     /// Lists only the focused card and those not `background`.
     focus_only: bool,
     listing: Listing,
+    /// While not empty, only the cards it finds are listed, their sections open.
+    query: Query,
     /// Every focused name, the latest last.
     visited: Vec<String>,
 }
@@ -355,6 +377,7 @@ impl Workspaces {
             server: ServerFacts::default(),
             focus_only: false,
             listing: Listing::All,
+            query: Query::default(),
             visited: Vec::new(),
         };
         list.selected = list.stops().into_iter().next();
@@ -388,8 +411,31 @@ impl Workspaces {
         self.cards.iter().filter(|card| self.shows(card))
     }
 
+    #[must_use]
+    pub const fn query(&self) -> &Query {
+        &self.query
+    }
+
+    /// Selects the first workspace found. Folds are left as they are, so clearing restores them.
+    pub fn search(&mut self, typed: &str) {
+        let query = Query::new(typed);
+
+        if query == self.query {
+            return;
+        }
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.query = query;
+        if !self.query.is_empty() {
+            self.selected = None;
+        }
+        self.settle(if self.query.is_empty() { at } else { 0 });
+    }
+
     fn is_open(&self, block: &str) -> bool {
-        if self.grouped {
+        if !self.query.is_empty() {
+            true
+        } else if self.grouped {
             !self.folded.contains(block)
         } else {
             self.open.contains(block)
@@ -406,6 +452,13 @@ impl Workspaces {
     #[must_use]
     pub fn armadas(&self) -> &[ArmadaHead] {
         self.armadas_listed()
+    }
+
+    /// The armadas with a head to draw: a search leaves out those it finds nothing in.
+    fn armadas_drawn(&self) -> impl Iterator<Item = &ArmadaHead> {
+        self.armadas_listed()
+            .iter()
+            .filter(|head| self.query.is_empty() || self.crew(head).next().is_some())
     }
 
     fn armada_of(&self, card: &Card) -> Option<&ArmadaHead> {
@@ -426,10 +479,12 @@ impl Workspaces {
     }
 
     fn armada_open(&self, head: &ArmadaHead) -> bool {
-        self.armada_folds
-            .get(&head.name)
-            .copied()
-            .unwrap_or_else(|| !head.finished())
+        !self.query.is_empty()
+            || self
+                .armada_folds
+                .get(&head.name)
+                .copied()
+                .unwrap_or_else(|| !head.finished())
     }
 
     fn section_open(&self, section: Section<'_>) -> bool {
@@ -447,7 +502,11 @@ impl Workspaces {
     }
 
     fn shows(&self, card: &Card) -> bool {
-        self.listing.admits(card) && self.in_view(card)
+        self.listing.admits(card) && self.in_view(card) && self.matches(card)
+    }
+
+    fn matches(&self, card: &Card) -> bool {
+        self.query.is_empty() || self.query.finds(&card.searched())
     }
 
     fn in_view(&self, card: &Card) -> bool {
@@ -594,9 +653,9 @@ impl Workspaces {
     }
 
     fn push_armadas<'a>(&'a self, rows: &mut Vec<Row<'a>>) {
-        let heads = self.armadas_listed();
+        let mut heads = self.armadas_drawn().peekable();
 
-        if !heads.is_empty() {
+        if heads.peek().is_some() {
             rows.push(Row::Label("Armadas"));
         }
         for head in heads {
@@ -622,7 +681,7 @@ impl Workspaces {
             .filter(|card| self.shows(card) && !self.in_armada(card))
             .peekable();
 
-        if !self.armadas_listed().is_empty() && rest.peek().is_some() {
+        if self.armadas_drawn().next().is_some() && rest.peek().is_some() {
             rows.push(Row::Label("Not in an armada"));
         }
 
@@ -650,7 +709,9 @@ impl Workspaces {
     #[must_use]
     pub fn selected(&self) -> Option<&Card> {
         match &self.selected {
-            Some(Stop::Card(ws)) => self.card(ws).filter(|card| self.listing.admits(card)),
+            Some(Stop::Card(ws)) => self
+                .card(ws)
+                .filter(|card| self.listing.admits(card) && self.matches(card)),
             Some(Stop::Fold(_) | Stop::Armada(_)) | None => None,
         }
     }
@@ -760,6 +821,10 @@ impl Workspaces {
     }
 
     fn toggle_head(&mut self, head: Option<Stop>) {
+        // A search shows every section open, so there is no fold to change.
+        if !self.query.is_empty() {
+            return;
+        }
         match head {
             Some(Stop::Armada(name)) => self.toggle_armada(&name),
             Some(Stop::Fold(block)) => self.toggle_block(&block),
@@ -769,6 +834,9 @@ impl Workspaces {
 
     /// As `toggle_block`, for an armada's head.
     pub fn toggle_armada(&mut self, name: &str) {
+        if !self.query.is_empty() {
+            return;
+        }
         let at = self.position(&self.stops()).unwrap_or(0);
         let found = self
             .armadas
@@ -812,6 +880,9 @@ impl Workspaces {
     }
 
     pub fn toggle_block(&mut self, block: &str) {
+        if !self.query.is_empty() {
+            return;
+        }
         let at = self.position(&self.stops()).unwrap_or(0);
 
         let opening = !self.is_open(block);
@@ -879,7 +950,7 @@ impl Workspaces {
 
     fn stops(&self) -> Vec<Stop> {
         // An armada with no card to show stops on its head, folded or not.
-        let armadas = self.armadas_listed().iter().flat_map(|head| {
+        let armadas = self.armadas_drawn().flat_map(|head| {
             let crew: Vec<Stop> = self.crew(head).map(|card| self.stop_for(card)).collect();
 
             if crew.is_empty() {
@@ -1087,7 +1158,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, ArmadaHead, Card, Ci, Face, Listing, Row, Step, Workspaces};
+    use super::{Activity, ArmadaHead, Card, Ci, Claim, Face, Listing, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -1673,6 +1744,84 @@ mod tests {
 
     fn listed(list: &Workspaces) -> Vec<&str> {
         list.shown().map(|card| card.ws.as_str()).collect()
+    }
+
+    #[test]
+    fn a_search_lists_matches_in_folded_blocks_and_clearing_restores_the_folds() {
+        let mut list = Workspaces::new(blocks(&[
+            ("alpha", "on"),
+            ("beta", "rest"),
+            ("gamma", "rest"),
+        ]))
+        .with_open("on");
+        let before = drawn(&list);
+
+        list.search("ta");
+        let found = drawn(&list);
+        list.toggle_fold();
+        list.search("");
+
+        assert_eq!(
+            (before.as_str(), found.as_str(), drawn(&list).as_str()),
+            (
+                "[+on 1] *alpha [rest 2]",
+                "[+rest 1] *beta",
+                "[+on 1] alpha *[rest 2]"
+            )
+        );
+    }
+
+    #[test]
+    fn selection_moves_only_over_what_a_search_found() {
+        let mut list = list(&["ab-one", "other", "ab-two"]);
+
+        list.search("ab");
+        let first = selected(&list).map(str::to_owned);
+        list.select(Step::Next);
+        let next = selected(&list).map(str::to_owned);
+        list.search("zzz");
+
+        assert_eq!(
+            (first.as_deref(), next.as_deref(), selected(&list)),
+            (Some("ab-one"), Some("ab-two"), None)
+        );
+    }
+
+    #[test]
+    fn a_search_reads_the_title_ticket_repo_branch_and_pr_numbers() {
+        let claimed = Card {
+            claims: vec![Claim {
+                repo: "gizmo".to_owned(),
+                branch: Some("topic/left-rail".to_owned()),
+                pr: Some(41),
+                stack: vec![40, 41],
+                ci: None,
+                failing: Vec::new(),
+                jobs: None,
+                job_list: Vec::new(),
+            }],
+            face: Face {
+                title: Some("Sidebar search".to_owned()),
+                item: Some("ENG-7".to_owned()),
+                ..Face::default()
+            },
+            ..card("scratch")
+        };
+        let mut list = Workspaces::new(vec![claimed, card("zzz")]);
+
+        for typed in [
+            "scratch",
+            "sdbr",
+            "eng-7",
+            "gizmo",
+            "leftrail",
+            "#40",
+            "41 search",
+        ] {
+            list.search(typed);
+
+            assert_eq!(listed(&list), ["scratch"], "{typed}");
+        }
     }
 
     #[test]

@@ -3,7 +3,9 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Activity, Card, CiMark, Claim, Face, HoldFace, Priority, StepList, Theme, Token};
+use ob_gui_api::{
+    Activity, Card, CiMark, Claim, Face, HoldFace, Priority, Query, StepList, Theme, Token,
+};
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
 use crate::ci_view;
@@ -13,6 +15,7 @@ use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::hold;
 use crate::lucide::Lucide;
+use crate::match_text::marked;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::opens_first;
 use crate::state_plate::{PlateState, StatePlate};
@@ -122,6 +125,10 @@ pub(crate) struct CardLook {
     ci: Option<CiMark>,
     /// Shown on the plate instead of a state.
     attaching: bool,
+    /// What a search looks for, to mark in the lines that hold it.
+    query: Query,
+    /// What it found in text no other line draws.
+    elsewhere: Option<String>,
 }
 
 /// Control characters are dropped, as a server or agent wrote the text.
@@ -224,8 +231,38 @@ impl CardLook {
             ci: CiMark::of_claims(&card.claims),
             attaching: false,
             hold: None,
+            query: Query::default(),
+            elsewhere: None,
         }
         .held(face.hold.as_ref())
+    }
+
+    /// Marks what `query` finds, and names the branch or workspace it found when no line shows it.
+    pub(crate) fn searched(self, card: &Card, query: &Query) -> Self {
+        let drawn = [
+            Some(self.title.clone()),
+            self.repos.clone(),
+            self.tag.as_ref().map(|tag| tag.label.clone()),
+        ];
+        let drawn: Vec<String> = drawn.into_iter().flatten().collect();
+        let missing = query.missing_from(&drawn);
+        let branches = card.claims.iter().filter_map(|claim| {
+            let branch = claim.branch.as_deref()?;
+
+            Some(("branch", branch))
+        });
+        let item = card.face.item.as_deref().map(|item| ("ticket", item));
+        let elsewhere = branches
+            .chain([("workspace", card.ws.as_str())])
+            .chain(item)
+            .find(|(_, text)| !missing.is_empty() && !missing.ranges(text).is_empty())
+            .map(|(what, text)| format!("{what} {}", one_line(text)));
+
+        Self {
+            query: query.clone(),
+            elsewhere,
+            ..self
+        }
     }
 
     /// Why it is held takes the headline's line.
@@ -362,7 +399,10 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
             line(group, look.title_ink, theme)
                 .flex_1()
                 .truncate()
-                .child(look.item.clone().unwrap_or_else(|| look.title.clone())),
+                .child(marked(
+                    look.item.clone().unwrap_or_else(|| look.title.clone()),
+                    &look.query,
+                )),
         )
         .children(look.hold.map(|hold| hold_mark(hold, theme)))
         .when(!look.bar.is_empty(), |row| {
@@ -413,10 +453,22 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .items_start()
         .gap(px(f32::from(space::S6)))
         .children(priority)
-        .child(line(look.title_ink).flex_1().child(look.title));
-    let repos = look
-        .repos
-        .map(|repos| line(Token::InkMuted).typeset(text::CAPTION).child(repos));
+        .child(
+            line(look.title_ink)
+                .flex_1()
+                .child(marked(look.title, &look.query)),
+        );
+    let repos = look.repos.map(|repos| {
+        line(Token::InkMuted)
+            .typeset(text::CAPTION)
+            .child(marked(repos, &look.query))
+    });
+    let elsewhere = look.elsewhere.map(|found| {
+        line(Token::InkMuted)
+            .truncate()
+            .typeset(text::CAPTION)
+            .child(marked(found, &look.query))
+    });
     let second = div()
         .flex()
         .items_center()
@@ -465,12 +517,13 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .gap(px(f32::from(space::S4)))
         .child(first)
         .children(repos)
+        .children(elsewhere)
         .child(second)
         .children(third)
 }
 
 /// A second box behind it says there is more than one PR.
-fn tag_box(ws: &str, tag: Tag, theme: &Theme) -> AnyElement {
+fn tag_box(ws: &str, tag: Tag, query: &Query, theme: &Theme) -> AnyElement {
     let outline = || {
         div()
             .border_1()
@@ -481,7 +534,7 @@ fn tag_box(ws: &str, tag: Tag, theme: &Theme) -> AnyElement {
         .whitespace_nowrap()
         .typeset(text::READOUT)
         .text_color(ink(theme, Token::InkMuted))
-        .child(tag.label);
+        .child(marked(tag.label, query));
     let Some(list) = tag.list else {
         return label.into_any_element();
     };
@@ -515,6 +568,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
     let plate = look.plate;
     let attaching = look.attaching;
     let tag = look.tag.clone().filter(|_| !marks.compact);
+    let query = look.query.clone();
     let body = if marks.compact {
         compact_body(ws, &look, &group, theme)
     } else {
@@ -563,7 +617,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                         .gap(px(f32::from(space::S4)))
                         .min_w(px(f32::from(size::CARD_LEAD)))
                         .child(plate)
-                        .children(tag.map(|tag| tag_box(ws, tag, theme))),
+                        .children(tag.map(|tag| tag_box(ws, tag, &query, theme))),
                 )
             }
         })
@@ -576,8 +630,8 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{
-        Activity, Card, Claim, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, StepList,
-        Token,
+        Activity, Card, Claim, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, Query,
+        StepList, Token,
     };
     use pretty_assertions::assert_eq;
 
@@ -733,6 +787,35 @@ mod tests {
                 .map(|tag| (tag.label.as_str(), tag.list.as_deref()));
 
             assert_eq!((look.repos.as_deref(), boxed), (repos, tag));
+        }
+    }
+
+    #[test]
+    fn a_search_names_the_branch_or_workspace_only_when_no_line_shows_it() {
+        let card = Card {
+            claims: vec![Claim {
+                branch: Some("topic/rail".to_owned()),
+                ..claim("app", None, &[])
+            }],
+            ..workspace(
+                "working",
+                "active",
+                Face {
+                    title: Some("Add search".to_owned()),
+                    ..Face::default()
+                },
+            )
+        };
+        let cases = [
+            ("", None),
+            ("search app", None),
+            ("rail", Some("branch topic/rail")),
+            ("search ws1", Some("workspace ws1")),
+        ];
+        for (typed, expect) in cases {
+            let look = CardLook::of(&card).searched(&card, &Query::new(typed));
+
+            assert_eq!(look.elsewhere.as_deref(), expect, "{typed:?}");
         }
     }
 

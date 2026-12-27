@@ -43,6 +43,8 @@ pub(crate) enum Outcome {
     Header(HeaderAction),
     Diff,
     Shell,
+    /// The keyboard goes to the workspace list's search field.
+    Search,
     /// A key only the workspace's top menu can name.
     TopKey {
         ws: String,
@@ -789,7 +791,28 @@ impl Controller {
         hidden
     }
 
+    /// Filters the workspace list by what its search field holds.
+    pub(crate) fn search(&mut self, typed: &str) {
+        self.workspaces.search(typed);
+    }
+
     fn run(&mut self, action: Action) -> Outcome {
+        if action == Action::Filter {
+            return self.reach_search();
+        }
+        self.run_on_list(action)
+    }
+
+    /// The search field takes the keyboard, so one press both expands the list and reaches it.
+    fn reach_search(&mut self) -> Outcome {
+        self.expand_for(Action::Filter);
+        match self.column_shown() {
+            Column::List => Outcome::Search,
+            Column::Rail | Column::Gone => Outcome::Idle,
+        }
+    }
+
+    fn run_on_list(&mut self, action: Action) -> Outcome {
         if self.expand_for(action) {
             return Outcome::Idle;
         }

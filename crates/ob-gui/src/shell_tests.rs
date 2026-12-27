@@ -934,6 +934,63 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
     assert_eq!(held, ([(true, true), (false, false)], true));
 }
 
+#[gpui::test]
+fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let rows = listed(&[
+        ("alpha", "idle"),
+        ("bravo-one", "idle"),
+        ("bravo-two", "idle"),
+    ]);
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(&rows, cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let found = |shell: &Shell| {
+        let list = shell.controller.workspaces();
+        let shown: Vec<String> = list.shown().map(|card| card.ws.clone()).collect();
+
+        (shown, list.selected().map(|card| card.ws.clone()))
+    };
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("brv");
+    cx.run_until_parked();
+    let typed = shell.update(cx, |shell, _| found(shell));
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let moved = shell.update(cx, |shell, _| found(shell).1);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let (cleared, value) = shell.update(cx, |shell, cx| {
+        (
+            found(shell).0.len(),
+            shell.search.field.read(cx).value().to_string(),
+        )
+    });
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("two");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let opened = shell.update(cx, |shell, _| shown_ws(shell));
+
+    assert_eq!(
+        typed,
+        (
+            vec!["bravo-one".to_owned(), "bravo-two".to_owned()],
+            Some("bravo-one".to_owned())
+        )
+    );
+    assert_eq!(
+        (moved.as_deref(), cleared, value.as_str(), opened.as_deref()),
+        (Some("bravo-two"), 3, "", Some("bravo-two"))
+    );
+}
+
 /// Own workspaces in this order, each with its attention group.
 fn listed(rows: &[(&str, &str)]) -> String {
     let rows: Vec<_> = rows

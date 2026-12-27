@@ -322,6 +322,7 @@ pub(crate) fn list(
                         .stall_of(&card.ws)
                         .map_or_else(|| CardLook::of(card), |why| CardLook::stalled(card, why))
                 };
+                let look = look.searched(card, workspaces.query());
                 let peeked = view.peek == Some(card.ws.as_str());
                 let row = card_row(card, (look, marks), peeked, theme, pointer);
 

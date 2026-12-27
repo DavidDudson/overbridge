@@ -2,6 +2,7 @@
 
 mod armada;
 mod ci;
+mod fuzzy;
 mod geometry;
 mod header;
 mod highlight;
@@ -19,6 +20,7 @@ mod workspaces;
 pub use armada::ArmadaHead;
 
 pub use ci::{CiMark, CiState, ClaimJobs, HeaderJob, JobGroup, JobState, job_groups};
+pub use fuzzy::Query;
 pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use header::{
     Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,
