@@ -2,11 +2,11 @@ use std::process::Command;
 
 use ob_automation::Note;
 use ob_checkq::run::stop_checks_for;
-use ob_gh::parse_utc;
 use ob_ids::GithubRepo;
 use ob_proto::state::State;
 use ob_stacks::{containing, local_stacks};
 use ob_sweep::{superseded_runs, sweep_candidates};
+use ob_time::parse_utc;
 use serde_json::Value;
 
 use crate::add::get_repo;

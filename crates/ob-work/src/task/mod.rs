@@ -4,11 +4,11 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_gh::iso_text;
 use ob_inbox::{change_tasks, tasks_of};
 use ob_proto::gui::TaskStatus;
 use ob_proto::state::{Task, TaskKind, TaskResult};
 use ob_task::New;
+use ob_time::iso_text;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 

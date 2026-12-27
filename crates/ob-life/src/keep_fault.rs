@@ -21,7 +21,7 @@ pub(crate) const fn describe(value: Option<&Value>) -> &'static str {
 fn is_date(value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
-        .is_some_and(|text| ob_gh::parse_utc(text).is_some())
+        .is_some_and(|text| ob_time::parse_utc(text).is_some())
 }
 
 fn is_count(value: &Value) -> bool {
