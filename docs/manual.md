@@ -1958,6 +1958,10 @@ first; retained files up to 5 MiB each and 20 MiB a workspace.
 The GUI's Repos screen (F5, or a click on main CI in the status bar) lists the main CI the status bar holds, for the repos
 workspaces claim: its state, how many checks failed, are running or went unread, the commit and when it was read. A click on a repo opens the run that needs a look.
 
+Agents read the same watch data, for every registered GitHub repo, with `overbridge ci main [repo] [--logs]` (the `main_ci` tool), which adds how long main
+has been red, the head commit's PR and each failed check's job. A first `gh run list --branch main` is answered once with
+that command.
+
 ### Finished screen
 
 The GUI's Finished screen (F8) lists the removed workspaces that left a record, newest first, each with how it ended and

@@ -1,9 +1,10 @@
-//! `overbridge ci rerun|logs`: rerun one failed check within the flake budget, or print failing step output of
-//! a PR's checks or a run.
+//! `overbridge ci rerun|logs|main`: rerun one failed check within the flake budget, print failing step output of
+//! a PR's checks or a run, or print the stored default-branch CI.
 //!
 //! Reads and pauses sit behind [`Host`] for golden tests; [`real::Real`] asks the server, then `gh`.
 
 mod logs;
+mod main;
 mod real;
 mod rerun;
 mod rows;
@@ -22,7 +23,7 @@ use crate::pr_target::{Flags, Refusal, parse_with, resolve};
 use crate::{Exit, Io, Server};
 use ob_gh::{Fetched, LogError};
 
-const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id | --job id] [--failed] [--tail n]";
+const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id | --job id] [--failed] [--tail n]\n       overbridge ci main [repo] [--logs] [--tail n]";
 
 /// Why nothing waits on CI: the watch wakes the workspace when it fails.
 const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's watch brings the workspace back on a CI failure, conflict or review bot comment. To read the checks once, run `overbridge pr checks` (the `pr_checks` tool)";
@@ -137,7 +138,7 @@ pub(crate) fn run(
     }
     let flags = match parse_with(
         rest,
-        &["--failed"],
+        &["--failed", "--logs"],
         &["--check", "--run", "--job", "--tail"],
     ) {
         Ok(found) if found.surplus == 0 => found,
@@ -149,6 +150,19 @@ pub(crate) fn run(
     match sub {
         Some("rerun") => rerun::command(env, git, &host, &flags, io),
         Some("logs") => logs::command(env, git, &host, &flags, io),
+        Some("main") => {
+            let tail = flags.value("--tail").map_or(Some(DEFAULT_TAIL), tail_of);
+            let Some(tail) = tail else {
+                return refuse(io, "--tail takes a number of lines");
+            };
+            let ask = main::Ask {
+                repo: flags.repo.as_deref(),
+                logs: flags.has("--logs"),
+                tail,
+            };
+
+            main::command(&env.meta(), &host, &ask, io)
+        }
         _ => refuse(io, USAGE),
     }
 }
