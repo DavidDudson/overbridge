@@ -20,7 +20,7 @@ paths:
   - "crates/obd/src/watch_run.rs"
 ---
 
-- Spawn `gh` through `ob_gh::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
+- Outside `ob-gh`, spawn `gh` through `ob_gh::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
 - Match `ob_gh::CliError` variants, never `gh`'s message text; add a variant in `ob-gh` for a new kind of failure.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
