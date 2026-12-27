@@ -40,6 +40,8 @@ mod full_diff;
 mod gallery;
 mod gui_log;
 mod hatch;
+mod hold;
+mod hold_banner;
 mod icon;
 mod indicators;
 mod indicators_view;

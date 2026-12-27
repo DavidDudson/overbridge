@@ -1,17 +1,25 @@
 //! What the sidebar view needs of git and the reaper, which `ob-view` does not read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
+use ob_armada::{Armada, Status};
 use ob_finish::{GitFacts, claims_of, default_base};
 use ob_git::CliGit;
 use ob_guard::ship_ask::mark_live;
+use ob_proto::gui::{HoldMeter, HoldReading};
 use ob_sidebar::{read_reap_marks, top_cache_fault};
 use ob_state::{Finish, Finisher};
+use ob_view::hold::Holds;
 use ob_view::read::Tops;
 use ob_view::sidebar::Marks;
+use serde::Deserialize as _;
 use serde_json::Value;
+
+use crate::pressure::MachineConfig;
+use crate::pressure_state::PressureState;
+use crate::usage_record::MachineSample;
 
 fn json_at(file: &Path) -> Value {
     std::fs::read_to_string(file)
@@ -48,6 +56,92 @@ pub(crate) struct Sources<'a> {
     pub meta: &'a Path,
     pub machine: Option<&'a Value>,
     pub tops: &'a Tops,
+}
+
+/// The stopped workspaces and what the machine has to drop, from the machine view.
+pub(crate) fn holds(machine: Option<&Value>, limits: Option<&MachineConfig>) -> Holds {
+    let Some(pressure) = machine
+        .and_then(|view| view.get("pressure"))
+        .and_then(|raw| PressureState::deserialize(raw).ok())
+    else {
+        return Holds::default();
+    };
+
+    Holds {
+        asleep: pressure
+            .asleep
+            .iter()
+            .map(|sleeper| (sleeper.ws.clone(), whole(sleeper.since)))
+            .collect(),
+        machine: limits
+            .zip(pressure.last.as_ref())
+            .map_or_else(Vec::new, |(limits, last)| readings(limits, last)),
+        checks: BTreeMap::new(),
+        stalled: BTreeSet::new(),
+    }
+}
+
+/// The stalled items of the armada files in `dir`.
+pub(crate) fn stalled(dir: &Path) -> BTreeSet<(String, String)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return BTreeSet::new();
+    };
+
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .filter_map(|text| serde_json::from_str::<Armada>(&text).ok())
+        .flat_map(|armada| {
+            let name = armada.name;
+
+            armada
+                .items
+                .into_iter()
+                .filter(|item| item.status == Status::Stalled)
+                .map(move |item| (name.clone(), item.key()))
+        })
+        .collect()
+}
+
+/// A float as a whole number; a cast saturates, so a negative or unreadable one is 0.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "percentages and epoch ms"
+)]
+const fn whole(value: f64) -> u64 {
+    value.round() as u64
+}
+
+/// The readings still over what calm asks (`pressure.rs`); all of them when none is.
+fn readings(limits: &MachineConfig, last: &MachineSample) -> Vec<HoldReading> {
+    let of = |meter, pct: f64, under: f64| {
+        (
+            pct >= under,
+            HoldReading {
+                meter,
+                pct: whole(pct),
+                under: whole(under),
+            },
+        )
+    };
+    let all = [
+        last.cpu_percent
+            .map(|cpu| of(HoldMeter::Cpu, cpu, limits.cpu_limit * 0.8)),
+        Some(of(
+            HoldMeter::Memory,
+            last.mem_used_percent,
+            limits.memory_percent - 5.0,
+        )),
+    ];
+
+    all.into_iter()
+        .flatten()
+        .filter(|(over, _)| *over)
+        .map(|(_, reading)| reading)
+        .collect()
 }
 
 /// The marks of every workspace in `state.json`.
@@ -110,6 +204,51 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn stopped_workspaces_and_the_readings_still_over_calm_are_held() {
+        let machine = json!({ "pressure": {
+            "asleep": [{ "ws": "a", "since": 5.0 }],
+            "last": { "at": 1.0, "cpuPercent": 96.4, "memUsedPercent": 40.0,
+                "memAvailKb": 1.0, "memTotalKb": 2.0, "swapUsedPercent": 0.0 }
+        } });
+        let limits: MachineConfig = serde_json::from_value(json!({
+            "enabled": true, "dryRun": false, "cpuLimit": 90.0, "memoryPercent": 92.0,
+            "memoryCritical": 97.0, "swapRate": 1.0, "psiMemory": 1.0, "psiCpu": 1.0,
+            "samples": 1, "clearSamples": 1, "cooldownSeconds": 1, "sleepMaxSeconds": 1,
+            "pause": true, "pauseDieSeconds": 1, "minShare": 1.0, "protect": []
+        }))
+        .expect("limits");
+
+        let held = holds(Some(&machine), Some(&limits));
+
+        assert_eq!(
+            (held.asleep, held.machine),
+            (
+                BTreeMap::from([("a".to_owned(), 5)]),
+                vec![HoldReading {
+                    meter: HoldMeter::Cpu,
+                    pct: 96,
+                    under: 72,
+                }]
+            )
+        );
+    }
+
+    #[test]
+    fn only_stalled_armada_items_are_named_stalled() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = |id: &str, status: &str| json!({ "repo": "app", "id": id, "status": status });
+        let armada = json!({ "name": "night", "mode": "pr", "paused": false,
+            "items": [item("7", "running"), item("9", "stalled")] });
+
+        std::fs::write(dir.path().join("night.json"), armada.to_string()).expect("write");
+
+        assert_eq!(
+            stalled(dir.path()),
+            BTreeSet::from([("night".to_owned(), "app#9".to_owned())])
+        );
+    }
 
     #[test]
     fn the_reapers_unsaved_and_faulted_workspaces_are_marked_while_its_reading_is_fresh() {

@@ -3,7 +3,9 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Activity, Card, CiMark, CiState, Face, Priority, StepList, Theme, Token};
+use ob_gui_api::{
+    Activity, Card, CiMark, CiState, Face, HoldFace, Priority, StepList, Theme, Token,
+};
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
 use crate::ci_view;
@@ -11,6 +13,7 @@ use crate::context_gauge::hot;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
+use crate::hold;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::opens_first;
@@ -43,6 +46,7 @@ pub(crate) struct CardLook {
     title_ink: Token,
     detail: String,
     detail_ink: Token,
+    hold: Option<(Lucide, Token)>,
     /// Ahead of the headline, so a narrow card cuts the headline first.
     tasks: Option<String>,
     /// On a card that needs the user.
@@ -153,6 +157,23 @@ impl CardLook {
             steps: face.steps.clone(),
             ci: CiMark::of_claims(&card.claims),
             attaching: false,
+            hold: None,
+        }
+        .held(face.hold.as_ref())
+    }
+
+    /// Why it is held takes the headline's line.
+    fn held(self, hold: Option<&HoldFace>) -> Self {
+        let Some(hold) = hold else {
+            return self;
+        };
+        let (mark, ink) = hold::icon(hold.kind);
+
+        Self {
+            detail: one_line(&hold.label),
+            detail_ink: ink,
+            hold: Some((mark, ink)),
+            ..self
         }
     }
 
@@ -173,6 +194,7 @@ impl CardLook {
             title_ink: Token::InkMuted,
             detail: "Attaching to agent\u{2026}".to_owned(),
             detail_ink: Token::InkMuted,
+            hold: None,
             tasks: None,
             ask: None,
             bar: Vec::new(),
@@ -241,6 +263,12 @@ fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
         .group_hover(group.clone(), move |style| style.text_color(bright))
 }
 
+fn hold_mark(hold: (Lucide, Token), theme: &Theme) -> Icon {
+    Icon::new(hold.0)
+        .with_size(px(f32::from(size::PRIORITY_ICON)))
+        .text_color(ink(theme, hold.1))
+}
+
 fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
     div()
         .flex()
@@ -254,6 +282,7 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
                 .truncate()
                 .child(look.item.clone().unwrap_or_else(|| look.title.clone())),
         )
+        .children(look.hold.map(|hold| hold_mark(hold, theme)))
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
         })
@@ -328,6 +357,7 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .items_center()
         .gap(px(f32::from(space::S8)))
         .min_h(px(f32::from(text::CAPTION.line_height)))
+        .children(look.hold.map(|hold| hold_mark(hold, theme)))
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
         })
@@ -421,7 +451,9 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, ContextUse, Face, Priority, Progress, StepList, Token};
+    use ob_gui_api::{
+        Activity, Card, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, StepList, Token,
+    };
     use pretty_assertions::assert_eq;
 
     use super::{CardLook, Lucide, PlateState};
@@ -480,6 +512,31 @@ mod tests {
         assert_eq!(
             (look.detail.as_str(), look.plate, look.tasks, look.attaching),
             ("Removing\u{2026}", PlateState::Removing, None, false)
+        );
+    }
+
+    #[test]
+    fn a_held_card_says_why_in_place_of_the_headline() {
+        let look = working(Face {
+            detail: Some("idle".to_owned()),
+            hold: Some(HoldFace {
+                kind: HoldKind::Gone,
+                label: "blocker gone".to_owned(),
+                why: "",
+                waits: Vec::new(),
+                thaws: "",
+                since: None,
+                thaw: true,
+            }),
+            ..Face::default()
+        });
+
+        assert_eq!(
+            (look.detail.as_str(), look.hold),
+            (
+                "blocker gone",
+                Some((Lucide::TriangleAlert, Token::StatusFailed))
+            )
         );
     }
 

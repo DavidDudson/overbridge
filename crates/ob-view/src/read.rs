@@ -21,6 +21,7 @@ use ob_state::{KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
+use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     caches, components, facts, find, finished, held, inbox, progress, proposals, prs, reading,
@@ -954,6 +955,15 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
     model(&inbox::inbox(&inbox::Input { ws, now_ms, events }))
 }
 
+/// The programs of the checks still queued or running.
+fn waited(checks: &[ob_state::CheckFacts]) -> Vec<String> {
+    checks
+        .iter()
+        .filter(|check| check.status != "failed")
+        .filter_map(|check| check.group.clone())
+        .collect()
+}
+
 fn sidebar_view(
     meta: &Path,
     probe: Probe<'_>,
@@ -993,6 +1003,7 @@ fn sidebar_view(
 
     let waiting = waiting_requests(meta, probe.now_ms);
     let mut marks = settings.marks.clone();
+    let mut holds = settings.holds.clone();
     let cards = names
         .iter()
         .map(|ws| {
@@ -1011,6 +1022,7 @@ fn sidebar_view(
 
             if !seen.checks.is_empty() {
                 marks.entry(ws.clone()).or_default().checks = true;
+                holds.checks.insert(ws.clone(), waited(&seen.checks));
             }
 
             (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
@@ -1037,6 +1049,7 @@ fn sidebar_view(
         stuck,
         tools,
         marks,
+        holds,
         cards,
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
@@ -1087,6 +1100,8 @@ pub struct Settings {
     pub tops: Tops,
     /// What obd read of each workspace for the sidebar.
     pub marks: BTreeMap<String, sidebar::Marks>,
+    /// What obd read of the pressure loop for the sidebar.
+    pub holds: Holds,
     /// The root config's parsed `working-hours`.
     pub working_hours: Option<Value>,
     /// Minutes the local zone is east of UTC; the caller reads it.
@@ -1108,6 +1123,7 @@ impl Settings {
             lists: ob_prlist::Lists::default(),
             tops: Tops::default(),
             marks: BTreeMap::new(),
+            holds: Holds::default(),
             working_hours: working_hours(root),
             offset_min: 0.0,
         }
