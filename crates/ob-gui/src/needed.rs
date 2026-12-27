@@ -140,7 +140,8 @@ fn agents<'a>(sources: &Sources<'a>) -> impl Iterator<Item = Needed> + 'a {
         .iter()
         .filter(|card| !mergeable(card))
         .filter_map(|card| {
-            let group = group_of(card).filter(|group| group.block() == Block::NeedsYou)?;
+            let group = group_of(card)
+                .filter(|group| group.block() == Block::NeedsYou && *group != Group::Stuck)?;
             let since = card.waiting_since.unwrap_or(u64::MAX);
 
             Some((Rank { group, since }, card))
@@ -297,6 +298,7 @@ mod tests {
         let cards = [
             merging("ship", 7),
             card("red", "ci-failing", 1),
+            card("jammed", "stuck", 1),
             card("asks", "waiting-for-input", 5),
             card("busy", "idle", 1),
         ];
