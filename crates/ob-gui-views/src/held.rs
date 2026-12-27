@@ -201,7 +201,10 @@ impl HeldPane {
                 .quote
                 .as_ref()
                 .map_or_else(String::new, |quote| format!("> {quote}\n\n"));
-            let head = self.review.model().and_then(|review| review.current_head.clone());
+            let head = self
+                .review
+                .model()
+                .and_then(|review| review.current_head.clone());
             self.open(Writing::Comment(spot, head), text);
         } else {
             return false;
@@ -356,7 +359,8 @@ impl HeldPane {
             return;
         }
         // A thread's quote alone says nothing of the user's.
-        if matches!(writing, Writing::Comment(..)) && text.lines().all(|line| line.starts_with('>')) {
+        if matches!(writing, Writing::Comment(..)) && text.lines().all(|line| line.starts_with('>'))
+        {
             return;
         }
         // The panel's own summary left as it was must not outlive the hold it belongs to.
