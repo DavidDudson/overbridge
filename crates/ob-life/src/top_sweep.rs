@@ -337,80 +337,74 @@ fn apply_marks(
     }
 }
 
-/// Lift each named `check-wait` icebox, in state and in this pass's copy, so the pass removes the workspace. Returns
-/// the marks it lifted; one changed since it was judged stays.
-fn lift_check_waits(
-    ctx: &mut Ctx<'_>,
+/// Clear each named icebox in this pass's copy only, so the pass can remove the workspace, and return the marks as
+/// judged. The stored mark stays, so a removal that does not start leaves the workspace iceboxed.
+fn set_aside_check_waits(
     state: &mut State,
+    workspaces: &Record,
     merged: &[String],
-) -> Vec<(String, Value)> {
-    if merged.is_empty() {
-        return Vec::new();
-    }
-    let mut lifted = Vec::new();
-    let written = update_state(&ctx.env.meta(), |root| {
-        for ws in merged {
-            let Some(record) = root
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-            else {
-                continue;
-            };
-            let waits = record.get("iceboxed").is_some_and(|mark| {
-                mark.get("reason").and_then(Value::as_str) == Some("check-wait")
-                    && mark
-                        .get("dropped")
-                        .and_then(Value::as_array)
-                        .is_none_or(Vec::is_empty)
-            });
-
-            if waits && let Some(mark) = record.shift_remove("iceboxed") {
-                lifted.push((ws.clone(), mark));
-            }
-        }
-
-        Ok(())
-    });
-
-    if let Err(fault) = written {
-        log(ctx, &format!("sweep: {fault}"));
-        return Vec::new();
-    }
-    for (ws, _) in &lifted {
+) -> BTreeMap<String, Value> {
+    for ws in merged {
         if let Some(workspace) = state.workspaces.get_mut(ws) {
             workspace.iceboxed = None;
         }
+    }
+
+    merged
+        .iter()
+        .filter_map(|ws| Some((ws.clone(), workspaces.get(ws)?.get("iceboxed")?.clone())))
+        .collect()
+}
+
+/// Drop the removal of a set-aside workspace whose stored mark changed since it was judged.
+fn keep_changed_iceboxes(
+    ctx: &mut Ctx<'_>,
+    removals: &mut Vec<ob_sweep::Removal>,
+    set_aside: &BTreeMap<String, Value>,
+) {
+    if set_aside.is_empty() {
+        return;
+    }
+    let root = read_state_value(ctx).unwrap_or_else(|fault| {
+        log(ctx, &format!("sweep: {fault}"));
+        None
+    });
+    let stored = root.as_ref().and_then(|root| workspaces_of(root).ok());
+
+    removals.retain(|removal| {
+        set_aside.get(&removal.ws).is_none_or(|mark| {
+            stored.and_then(|all| all.get(&removal.ws)?.get("iceboxed")) == Some(mark)
+        })
+    });
+}
+
+/// Journal each iceboxed workspace whose removal started, and drop the removal mark of the others.
+fn settle_check_waits(
+    ctx: &mut Ctx<'_>,
+    set_aside: &BTreeMap<String, Value>,
+    started: &BTreeSet<String>,
+) {
+    let (removing, kept): (Vec<&String>, Vec<&String>) =
+        set_aside.keys().partition(|ws| started.contains(*ws));
+
+    for ws in removing {
         let note = Note::done(
             ("sweep", "thaw"),
             "every PR merged while it waited on a check",
         );
         journal(ctx).note(&note.ws(ws));
     }
-
-    lifted
-}
-
-/// Put back each lifted icebox whose removal did not start: nothing else brings that workspace back.
-fn restore_check_waits(ctx: &mut Ctx<'_>, lifted: &[(String, Value)], started: &BTreeSet<String>) {
-    let kept: Vec<&(String, Value)> = lifted
-        .iter()
-        .filter(|(ws, _)| !started.contains(ws))
-        .collect();
-
     if kept.is_empty() {
         return;
     }
     let written = update_state(&ctx.env.meta(), |root| {
-        for (ws, mark) in &kept {
+        for ws in &kept {
             if let Some(record) = root
                 .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
+                .and_then(|all| all.get_mut(ws.as_str()))
                 .and_then(Value::as_object_mut)
-                && !record.contains_key("iceboxed")
             {
                 record.shift_remove("markedForRemoval");
-                record.insert("iceboxed".to_owned(), mark.clone());
             }
         }
 
@@ -419,14 +413,6 @@ fn restore_check_waits(ctx: &mut Ctx<'_>, lifted: &[(String, Value)], started: &
 
     if let Err(fault) = written {
         log(ctx, &format!("sweep: {fault}"));
-        return;
-    }
-    for (ws, _) in kept {
-        let note = Note::idle(
-            ("sweep", "freeze"),
-            "its removal did not start, so it stays iceboxed",
-        );
-        journal(ctx).note(&note.ws(ws));
     }
 }
 
@@ -666,8 +652,8 @@ pub(crate) fn run(
         fresh: &fresh,
     };
     let lifted = merged_check_waits(&state, now_ms, &alive, &world, &mut refresher);
-    let lifted = lift_check_waits(ctx, &mut state, &lifted);
-    let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
+    let set_aside = set_aside_check_waits(&mut state, workspaces, &lifted);
+    let mut outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 
     for fault in &outcome.faults {
         log(ctx, fault);
@@ -676,8 +662,9 @@ pub(crate) fn run(
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
+    keep_changed_iceboxes(ctx, &mut outcome.removals, &set_aside);
     let started = remove_all(ctx, session, &outcome.removals, &world);
-    restore_check_waits(ctx, &lifted, &started);
+    settle_check_waits(ctx, &set_aside, &started);
     record_scan(ctx, &outcome, started.len());
     log(ctx, &summary(&outcome));
 

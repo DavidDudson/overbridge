@@ -187,3 +187,76 @@ pub(crate) fn refuse_unsaved(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::path::Path;
+    use std::process::Command;
+
+    use ob_cli::Env;
+    use ob_git::Git;
+    use serde_json::json;
+
+    use super::{Site, named_leftovers};
+    use crate::rm_types::Claim;
+
+    fn git(wt: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(wt)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()?;
+
+        assert!(out.status.success(), "{args:?}");
+
+        Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    }
+
+    #[test]
+    fn a_refusal_names_the_commit_past_the_merged_head() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().to_path_buf();
+        let wt = root.join("w1/app");
+        std::fs::create_dir_all(&wt)?;
+        git(&wt, &["init", "--quiet"])?;
+        git(&wt, &["commit", "--quiet", "--allow-empty", "-m", "merged"])?;
+        let head = git(&wt, &["rev-parse", "HEAD"])?;
+        std::fs::write(wt.join("late.txt"), "late\n")?;
+        git(&wt, &["add", "late.txt"])?;
+        git(&wt, &["commit", "--quiet", "-m", "left behind"])?;
+        let env = Env {
+            root: root.clone(),
+            cwd: root,
+            name: None,
+        };
+        let claims = [Claim {
+            repo: "app".to_owned(),
+            branch: None,
+            pr: None,
+        }];
+        let site = Site {
+            env: &env,
+            ws: "w1",
+            claims: &claims,
+        };
+        let top = json!({ "merged": { "app": head } });
+
+        let named = named_leftovers(&site, &Git::default(), top.as_object());
+
+        assert!(
+            named.starts_with(": ") && named.ends_with(" left behind"),
+            "{named}"
+        );
+
+        Ok(())
+    }
+}

@@ -374,3 +374,39 @@ fn gix_answers_without_falling_back_to_the_cli() -> io::Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn whitespace_counts_and_a_bare_clone_names_the_default_branch() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["checkout", "--quiet", "-b", "spaced"])?;
+    fixture.write("w.txt", "hello world\n")?;
+    let pr_head = fixture.commit("spaced")?;
+    fixture.git(&["checkout", "--quiet", "-b", "joined", "main"])?;
+    fixture.write("w.txt", "helloworld\n")?;
+    fixture.commit("joined")?;
+    assert!(
+        !CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head),
+        "a patch that differs in whitespace is other work"
+    );
+
+    fixture.git(&["checkout", "--quiet", "main"])?;
+    fixture.write("m.txt", "main\n")?;
+    fixture.commit("only the default branch has it")?;
+    let dir = tempfile::tempdir()?;
+    let (bare, tree) = (dir.path().join("bare.git"), dir.path().join("tree"));
+    let (bare_arg, tree_arg) = (bare.to_string_lossy(), tree.to_string_lossy());
+    fixture.git(&["clone", "--quiet", "--bare", ".", &bare_arg])?;
+    git(&bare, &["update-ref", "refs/remotes/origin/main", "main"])?;
+    git(
+        &bare,
+        &["worktree", "add", "--quiet", "--detach", &tree_arg, "main"],
+    )?;
+
+    assert_eq!(
+        CliGit::default().leftover_commits(&tree, &pr_head),
+        Some(Vec::new()),
+        "without origin/HEAD the bare clone's HEAD names the default branch"
+    );
+
+    Ok(())
+}

@@ -360,8 +360,8 @@ fn lifted_check_waits(state: &State) -> State {
     }
 }
 
-/// `check-wait` workspaces the merge sweep would remove were they not iceboxed. The caller lifts each icebox first, so
-/// no removal path ever takes an iceboxed one.
+/// `check-wait` workspaces the merge sweep would remove were they not iceboxed. The caller sets each icebox aside for
+/// its pass.
 pub fn merged_check_waits(
     state: &State,
     now: u64,

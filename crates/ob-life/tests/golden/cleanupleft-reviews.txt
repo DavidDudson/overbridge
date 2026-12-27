@@ -1,0 +1,33 @@
+exit 0
+cleanup: 1 findings, 1 reads over 2 passes
+--- out
+w1: review (merged): every claimed PR has merged
+  kept: app: commits in neither the merged PR nor the default branch (<short> left behind)
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

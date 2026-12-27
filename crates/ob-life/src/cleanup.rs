@@ -261,7 +261,9 @@ impl RemoteDeps for Reads<'_> {
     }
 
     fn leftover_commits(&self, wt: &Path, pr_head: &str) -> Option<Vec<String>> {
-        ob_git::CliGit::with_timeout(self.limits.git).leftover_commits(wt, pr_head)
+        ob_git::CliGit::with_timeout(self.limits.git)
+            .fetch_within(self.limits.git)
+            .leftover_commits(wt, pr_head)
     }
 
     fn pr_search_limit(&self) -> usize {

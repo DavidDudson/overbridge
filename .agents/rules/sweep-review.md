@@ -13,7 +13,7 @@ paths:
 
 - Keep the sweep rules pure over injected facts. Change a rule and `proto/fixtures/sweep/cases.json` together by hand. `crates/ob-sweep/tests/golden.rs` replays it.
 - Every removal path skips an orchestration tab (`isOrchestrationTab`), an iceboxed workspace, a review workspace and admin. Add the checks to any new path.
-- The merge sweep lifts a `check-wait` icebox (worktrees in place) once it would otherwise remove the workspace, then removes it as any other.
+- The merge sweep removes a `check-wait` iceboxed workspace (worktrees in place) once it would remove it were it not iceboxed. It ignores the icebox in its own pass only and leaves the stored mark, so a removal that does not start keeps the workspace iceboxed.
 - Keep a workspace whose agent is mid-turn with edits this turn. An agent that only watches or tidies up after the merge is reclaimed.
 - Keep a marked workspace whose agent is mid-turn, edits or not: a filing or spike turn edits nothing and is still replying.
 - Mark a workspace `merged` only when its claimed PR and every other layer of its gh-stack merged. A layer with an open or unreadable PR counts as unmerged. Read a layer with no recorded PR by its branch: merged only with a merged PR, no open one, and the local tip, if the branch still exists, inside that PR's head.

@@ -446,13 +446,6 @@ fn unsaved_commits(
 
     match deps.leftover_commits(wt, head) {
         Some(left) if left.is_empty() => (false, left),
-        _ if commits
-            .sha
-            .as_deref()
-            .is_some_and(|sha| in_merged_pr(sha, wt, deps)) =>
-        {
-            (false, Vec::new())
-        }
         left => (true, left.unwrap_or_default()),
     }
 }
