@@ -7,9 +7,9 @@ use crate::journal;
 use ob_automation::Note;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_gh::iso_text;
 use ob_ids::GithubRepo;
 use ob_proto::state::{State, Workspace};
+use ob_time::iso_text;
 use ob_watch::{
     BlockEffect, BlockReads, BlockVerdict, MarkWait, block_actions, marks_waiting, pr_blocked,
     stale_marks,

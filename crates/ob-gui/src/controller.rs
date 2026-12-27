@@ -5,14 +5,15 @@ use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name,
-    resolve,
+    Action, ArmadaHead, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces,
+    key_name, resolve,
 };
 use ob_gui_views::{
     ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows, start_call, thaw_call,
 };
-use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
+use ob_proto::gui::{Armadas, Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
+use crate::armadas;
 use crate::layout::Column;
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
@@ -141,6 +142,10 @@ pub(crate) struct Controller {
     held: Option<Card>,
     peek: Peek,
     held_decor: Option<RowDecor>,
+    /// The armada the held card was listed under.
+    held_armada: Option<String>,
+    /// As the server listed them; `arrange` orders them.
+    armadas: Vec<ArmadaHead>,
     arrangement: Arrangement,
     decorations: Decorations,
     compact: bool,
@@ -207,6 +212,8 @@ impl Controller {
             held: None,
             peek: Peek::Off,
             held_decor: None,
+            held_armada: None,
+            armadas: Vec::new(),
             arrangement: Arrangement::default(),
             decorations: Decorations::default(),
             compact: false,
@@ -425,25 +432,49 @@ impl Controller {
     }
 
     fn arrange(&mut self) {
-        let cards = self.arranged();
+        let (cards, armadas) = self.arranged();
 
-        self.workspaces.replace(cards);
+        self.workspaces.replace_listed(cards, armadas);
         // With the column gone the prompt is not drawn, and would go on taking every key.
         if self.column_shown() == Column::Gone {
             self.prompt = None;
         }
     }
 
-    fn arranged(&self) -> Vec<Card> {
+    fn arranged(&self) -> (Vec<Card>, Vec<ArmadaHead>) {
         let held = self.held.as_ref();
         let decor = held.map(|card| self.decorations.holding(&card.ws, self.held_decor.clone()));
 
-        sidebar::arranged(
+        let kept =
+            held.map(|card| armadas::holding(&self.armadas, &card.ws, self.held_armada.as_deref()));
+
+        armadas::listed(
             self.latest.clone(),
             held,
             &self.arrangement,
             decor.as_ref().unwrap_or(&self.decorations),
+            kept.as_deref().unwrap_or(&self.armadas),
         )
+    }
+
+    /// A body that is not the armadas view leaves the heads as they were. Returns whether any head changed.
+    pub(crate) fn apply_armadas(&mut self, body: &str) -> bool {
+        let Ok(view) = serde_json::from_str::<Armadas>(body) else {
+            return false;
+        };
+        let found = armadas::heads(&view);
+        let changed = found != self.armadas;
+
+        if changed {
+            self.armadas = found;
+            self.arrange();
+        }
+        changed
+    }
+
+    pub(crate) fn toggle_armada(&mut self, name: &str) {
+        self.release();
+        self.workspaces.toggle_armada(name);
     }
 
     /// Falls back to the default sort or the state blocks when the shown decorator gives nothing any more.
@@ -464,8 +495,8 @@ impl Controller {
         // a held card keeps its block, which names a head of the view left
         self.held = None;
         self.arrangement.grouping = grouping;
-        let cards = self.arranged();
-        self.workspaces.regroup(cards, grouped);
+        let (cards, armadas) = self.arranged();
+        self.workspaces.regroup(cards, armadas, grouped);
     }
 
     /// Each decorator that gave a group, then the state blocks again.
@@ -506,6 +537,12 @@ impl Controller {
                 .find(|card| card.ws == ws)
                 .cloned();
             self.held_decor = self.decorations.row(ws).cloned();
+            self.held_armada = self
+                .workspaces
+                .armadas()
+                .iter()
+                .find(|head| head.members.contains(ws))
+                .map(|head| head.name.clone());
         } else {
             self.held = None;
         }

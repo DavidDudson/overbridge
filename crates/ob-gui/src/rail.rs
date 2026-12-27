@@ -6,10 +6,11 @@ use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, Shared
 use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space};
-use ob_gui_api::{Card, Theme, Token, Workspaces};
+use ob_gui_api::{ArmadaHead, Card, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::Group;
 
+use crate::armadas;
 use crate::controls::clickable::Clickable as _;
 use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
@@ -119,6 +120,54 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
     )
 }
 
+/// A click opens the armada's first workspace in list order.
+fn armada_plate(
+    head: &ArmadaHead,
+    cards: &[Card],
+    focused: Option<&str>,
+    theme: &Theme,
+    pick: &Pick,
+) -> impl IntoElement {
+    let pick = Rc::clone(pick);
+    let first = cards
+        .iter()
+        .find(|card| head.members.contains(&card.ws))
+        .map(|card| card.ws.clone());
+    let shown = head.name.clone();
+    let face = div()
+        .id(SharedString::from(format!(
+            "rail-armada-open-{}",
+            head.name
+        )))
+        .debug_selector(move || format!("rail-armada-{shown}"))
+        .flex_none()
+        .p(px(f32::from(space::S4)))
+        .rounded(px(f32::from(radius::CONTROL)))
+        .child(
+            StatePlate::new(theme, armadas::worst(head, cards))
+                .icon(Lucide::Flag)
+                .numbered(
+                    theme,
+                    None,
+                    focused.is_some_and(|ws| head.members.contains(ws)),
+                ),
+        );
+    // With no workspace listed there is nothing to open.
+    let face = match first {
+        Some(first) => face
+            .clickable(theme)
+            .on_click(move |_, window, cx| pick(&first, window, cx)),
+        None => face,
+    };
+
+    Tooltip::new(
+        SharedString::from(format!("rail-armada-{}", head.name)),
+        format!("{}: {}/{} landed", head.name, head.landed, head.total),
+        face,
+        theme,
+    )
+}
+
 /// What this window knows about a card beyond the server's read.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Marks<'a> {
@@ -133,8 +182,18 @@ pub(crate) fn plates(
     pointer: &Pointer,
     marks: Marks<'_>,
 ) -> impl IntoElement {
-    let shown = rail(workspaces.cards(), workspaces.listing());
+    let shown = rail(
+        workspaces.cards(),
+        workspaces.armadas(),
+        workspaces.listing(),
+    );
     let line = ink(theme, Token::Line);
+    let heads: Vec<_> = workspaces
+        .armadas()
+        .iter()
+        .map(|head| armada_plate(head, workspaces.cards(), workspaces.focused(), theme, pick))
+        .collect();
+    let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 
     div()
         .id("rail")
@@ -145,6 +204,8 @@ pub(crate) fn plates(
         .size_full()
         .py(px(f32::from(space::S8)))
         .overflow_y_scroll()
+        .children(heads)
+        .children(rule)
         .children(shown.plates.into_iter().map(|(card, number)| {
             let selected = workspaces.focused() == Some(card.ws.as_str());
 

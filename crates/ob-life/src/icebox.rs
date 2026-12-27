@@ -544,7 +544,7 @@ pub(crate) fn freeze(
     .map_err(|failed| Failure::say(failed.to_string()))?;
     let path = handoff.display().to_string();
     let mut mark = json!({
-        "since": ob_gh::iso_text(ctx.now_ms),
+        "since": ob_time::iso_text(ctx.now_ms),
         "handoff": path,
         "reason": how.reason,
     });

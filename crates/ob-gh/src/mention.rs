@@ -9,7 +9,7 @@ use ob_ids::GithubUrl;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
-use crate::time::parse_utc;
+use ob_time::parse_utc;
 
 /// Items asked about per call.
 pub(crate) const URLS_PER_QUERY: usize = 20;

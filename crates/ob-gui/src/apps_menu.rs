@@ -197,6 +197,7 @@ impl AppsMenu {
                 before != open.as_deref().and_then(|ws| self.uses(ws))
             }),
             ViewKey::Sidebar
+            | ViewKey::Armadas
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
