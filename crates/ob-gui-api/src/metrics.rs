@@ -81,7 +81,7 @@ values! {
     CARD_COMPACT = 36,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 12,
-    /// The column of a workspace card's plate and ticket box.
+    /// The least width of a workspace card's plate and ticket column; a long id widens it.
     CARD_LEAD = 52,
     PRIORITY_ICON = 14,
     HOVER_CARD = 378,

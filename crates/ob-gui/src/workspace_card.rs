@@ -478,8 +478,7 @@ fn tag_box(ws: &str, tag: Tag, theme: &Theme) -> AnyElement {
             .rounded(px(f32::from(radius::CONTROL)))
     };
     let label = div()
-        .max_w_full()
-        .truncate()
+        .whitespace_nowrap()
         .typeset(text::READOUT)
         .text_color(ink(theme, Token::InkMuted))
         .child(tag.label);
@@ -489,7 +488,6 @@ fn tag_box(ws: &str, tag: Tag, theme: &Theme) -> AnyElement {
     let offset = px(f32::from(space::S4));
     let boxed = div()
         .relative()
-        .max_w_full()
         .mr(offset)
         .mb(offset)
         .child(
@@ -563,7 +561,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                         .flex_none()
                         .items_center()
                         .gap(px(f32::from(space::S4)))
-                        .w(px(f32::from(size::CARD_LEAD)))
+                        .min_w(px(f32::from(size::CARD_LEAD)))
                         .child(plate)
                         .children(tag.map(|tag| tag_box(ws, tag, theme))),
                 )
