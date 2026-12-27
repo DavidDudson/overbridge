@@ -350,6 +350,10 @@ fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
         );
         log.note(&Note::done(what, &why).ws(&moved.ws));
     }
+    if plan.restored > 0 {
+        let why = "no class applies to them any more";
+        log.note(&Note::done(("priority", "restore"), why));
+    }
     let reniced: usize = plan.renice.iter().map(|(_, pids)| pids.len()).sum();
     let own: usize = plan.moved.iter().map(|moved| moved.reniced).sum();
 
@@ -358,7 +362,7 @@ fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
             what,
             "overbridge's own processes moved to their tier",
         ));
-    } else if plan.moved.is_empty() {
+    } else if plan.moved.is_empty() && plan.restored == 0 {
         log.note(&Note::idle(
             ("priority", "scan"),
             "every process is at its class",
@@ -400,6 +404,7 @@ mod tests {
         let log = ob_cli::automation_log(tmp.path(), tmp.path());
         let still = priority::Plan {
             moved: Vec::new(),
+            restored: 0,
             renice: Vec::new(),
             to_background: Vec::new(),
             to_foreground: Vec::new(),

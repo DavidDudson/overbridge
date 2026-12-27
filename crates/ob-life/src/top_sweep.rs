@@ -467,8 +467,9 @@ fn remove_all(
     session: &dyn Session,
     removals: &[ob_sweep::Removal],
     world: &World<'_>,
-) {
+) -> usize {
     let spawn = worker_spawner(ctx.env, own_command(ctx));
+    let mut started = 0_usize;
 
     for removal in removals {
         let why = if removal.cause == CleanupCause::Cleanup {
@@ -490,6 +491,7 @@ fn remove_all(
 
         match begin_removal(ctx.env, &removal.ws, &begin, &io) {
             Ok(()) => {
+                started = started.saturating_add(1);
                 let note = Note::done(("sweep", "remove"), why);
                 journal(ctx).note(&note.ws(&removal.ws));
                 log(ctx, &format!("removing {}: {why}", removal.ws));
@@ -501,6 +503,8 @@ fn remove_all(
             }
         }
     }
+
+    started
 }
 
 /// One line per pass: how many workspaces were considered, what became of them, and which checks failed.
@@ -519,13 +523,15 @@ fn summary(outcome: &ob_sweep::SweepOutcome) -> String {
 }
 
 /// The scan's own entry: what it decided to remove, or why it did nothing.
-fn record_scan(ctx: &Ctx<'_>, outcome: &ob_sweep::SweepOutcome) {
+fn record_scan(ctx: &Ctx<'_>, outcome: &ob_sweep::SweepOutcome, started: usize) {
     let what = ("sweep", "scan");
     let line = summary(outcome);
     let note = if !outcome.faulted.is_empty() {
         Note::idle(what, "some workspaces could not be read")
     } else if outcome.removals.is_empty() {
         Note::idle(what, "no merged workspace to remove")
+    } else if started == 0 {
+        Note::idle(what, "every removal was refused")
     } else {
         Note::done(what, &line)
     };
@@ -574,8 +580,8 @@ pub(crate) fn run(
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
-    remove_all(ctx, session, &outcome.removals, &world);
-    record_scan(ctx, &outcome);
+    let started = remove_all(ctx, session, &outcome.removals, &world);
+    record_scan(ctx, &outcome, started);
     log(ctx, &summary(&outcome));
 
     Ok(0)

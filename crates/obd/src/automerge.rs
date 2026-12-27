@@ -216,7 +216,12 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
             Err(_late) => (false, "timed out".to_owned()),
         };
     tracing::info!("automerge {}: {said}", candidate.reference);
-    record(root, candidate, merged, &said);
+    let (root, candidate) = (root.to_owned(), candidate.clone());
+
+    // the log takes a file lock
+    tokio::task::spawn_blocking(move || record(&root, &candidate, merged, &said))
+        .await
+        .unwrap_or_default();
 }
 
 /// One log entry for an attempt. A refusal repeats on every retry, so it collapses like a no-op scan.

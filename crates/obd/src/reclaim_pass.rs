@@ -507,6 +507,7 @@ fn apply(action: &pressure::Action, keep: PressureState, text: &Step<'_>) -> Pre
             rec.command = Some(sleeper.label.clone());
             rec.slept_ms = Some(whole(deps.now - sleeper.since));
             fx.record(&sleeper.ws, &rec);
+            fx.released(&sleeper.ws, why.name());
             fx.log(&format!(
                 "resumed {}: {} ({})",
                 sleeper.ws,

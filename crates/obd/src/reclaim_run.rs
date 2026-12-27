@@ -148,9 +148,12 @@ impl Effects for SystemEffects<'_> {
     }
 
     fn record(&self, ws: &str, record: &ReclaimRecord) {
-        let why = format!("{}: {}", record.reason, record.killed.join(", "));
-        let note = Note::done(("reclaim", action_of(record)), &why);
-        self.journal().note(&note.ws(ws));
+        // a resume is logged by `released`, with why it resumed
+        if action_of(record) != "resume" {
+            let why = format!("{}: {}", record.reason, record.killed.join(", "));
+            let note = Note::done(("reclaim", action_of(record)), &why);
+            self.journal().note(&note.ws(ws));
+        }
         self.acted.set(true);
         let rec = HistoryRecord::Reclaim(Box::new(record.clone()));
         // history is best effort

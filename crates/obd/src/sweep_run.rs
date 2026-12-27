@@ -269,8 +269,11 @@ impl Inner {
         // a history that cannot be written must not stop the sweep
         ob_job::append(&self.meta, record, ob_job::JOB_HISTORY_MAX_BYTES).unwrap_or_default();
         if let Err(why) = &done {
-            let note = Note::idle(("sweep", "scan"), why);
-            ob_cli::automation_log(&self.root, &self.meta).note(&note);
+            let why = why.clone();
+            let log = ob_cli::automation_log(&self.root, &self.meta);
+            tokio::task::spawn_blocking(move || log.note(&Note::idle(("sweep", "child"), &why)))
+                .await
+                .unwrap_or_default();
         }
         self.note(Some(now), ms, done.err());
         self.running.store(false, Ordering::SeqCst);

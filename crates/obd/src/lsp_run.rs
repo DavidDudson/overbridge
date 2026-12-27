@@ -300,7 +300,7 @@ impl LspHandle {
                 continue;
             };
             if plain_segment(&name) && is_gone(&name, state) && !self.serves_workspace(&name) {
-                drop(std::fs::remove_dir_all(entry.path()));
+                self.delete_build(&name, "its workspace is gone");
             }
         }
     }
@@ -343,7 +343,14 @@ impl LspHandle {
         let budget = u64::from(self.section.max_target_size.bytes());
 
         for ws in over_budget(&folders, budget) {
-            drop(std::fs::remove_dir_all(self.meta.join("lsp").join(ws)));
+            self.delete_build(&ws, "build folders grew past lsp.max-target-size");
+        }
+    }
+
+    fn delete_build(&self, ws: &str, why: &str) {
+        if std::fs::remove_dir_all(self.meta.join("lsp").join(ws)).is_ok() {
+            let note = Note::done(("lsp", "delete-build"), why).ws(ws);
+            self.journal().note(&note);
         }
     }
 

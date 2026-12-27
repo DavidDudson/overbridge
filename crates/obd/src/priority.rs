@@ -224,6 +224,8 @@ pub struct Moved {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub moved: Vec<Moved>,
+    /// Processes of no classed workspace taken out of background.
+    pub restored: usize,
     pub renice: Vec<(i32, Vec<u32>)>,
     pub to_background: Vec<u32>,
     pub to_foreground: Vec<u32>,
@@ -481,6 +483,7 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
 
     Plan {
         moved,
+        restored: orphaned.len(),
         renice: renice.into_iter().collect(),
         to_background: per_ws
             .iter()
@@ -540,6 +543,7 @@ impl<Item: Config + Procs + Effects> ApplyDeps for Item {}
 /// pid the OS has reused.
 fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let procs = deps.procs()?;
+    let mut restored = 0_usize;
     if deps.policy() == BackgroundPolicy::Darwin {
         let owners = workspace_of(&procs, &protected_pids(&procs, &deps.extra_protected()));
         let previous = deps.previous();
@@ -550,6 +554,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
                 .filter(|pid| owners.get(pid).is_some_and(|entry| entry == ws))
             {
                 deps.background(*pid, false);
+                restored = restored.saturating_add(1);
             }
         }
     }
@@ -557,6 +562,16 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
         at: deps.now(),
         workspaces: BTreeMap::new(),
     };
+    if restored > 0 {
+        deps.noted(&Plan {
+            moved: Vec::new(),
+            restored,
+            renice: Vec::new(),
+            to_background: Vec::new(),
+            to_foreground: Vec::new(),
+            report: report.clone(),
+        });
+    }
     deps.write(&report);
     Some(report)
 }
