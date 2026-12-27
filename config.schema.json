@@ -132,6 +132,7 @@
       "properties": {
         "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
         "usage-interval-seconds": { "description": "Seconds between per-workspace and machine usage samples for the Stats (@perf) usage and machine views. The server samples every 10 s, so less than 10 behaves as 10. Default: 60.", "type": "integer", "minimum": 1 },
+        "work-types": { "description": "Item labels that name each work type, as type: [labels], for `overbridge history --by type`. A title prefix such as \"feat:\" is read first, then these, then the PR title's prefix. Labels match ignoring case; an item holding labels of two types takes the first by name. No label is built in. Default: none.", "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } },
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to ob stats export. Default: true.", "type": "boolean" }
       }
     },

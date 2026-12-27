@@ -178,6 +178,13 @@ fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
 
     pair.insert("state".to_owned(), Value::from(state));
 
+    if let Some(title) = pr
+        .get("title")
+        .filter(|title| title.as_str().is_some_and(|text| !text.is_empty()))
+    {
+        pair.insert("title".to_owned(), title.clone());
+    }
+
     if let Some(url) = link
         .get("url")
         .and_then(Value::as_str)
@@ -678,6 +685,10 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
             .filter(|text| text.as_str().is_some_and(|str_val| !str_val.is_empty()))
         {
             next.insert("title".to_owned(), title.clone());
+        }
+
+        if let Some(labels) = item.get("labels") {
+            next.insert("labels".to_owned(), labels.clone());
         }
 
         match items

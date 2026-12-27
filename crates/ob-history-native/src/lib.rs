@@ -92,6 +92,7 @@ struct Settings {
     usage_interval_seconds: f64,
     working_hours: Option<Value>,
     idle_days: f64,
+    work_types: ob_history::work_type::Labels,
 }
 
 fn settings(root: &Path) -> Settings {
@@ -104,6 +105,10 @@ fn settings(root: &Path) -> Settings {
 
     Settings {
         prices,
+        work_types: json
+            .and_then(|job| job.get("perf")?.get("workTypes").cloned())
+            .and_then(|types| serde_json::from_value(types).ok())
+            .unwrap_or_default(),
         usage_interval_seconds: json
             .and_then(|job| job.get("perf")?.get("usageIntervalSeconds")?.as_f64())
             .unwrap_or(DEFAULT_USAGE_INTERVAL_SECONDS),
@@ -374,6 +379,7 @@ fn fold_held(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
+        work_types: settings.work_types,
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
@@ -573,14 +579,14 @@ fn hooks_answer(opts: &Options, logs: &dyn store::Logs, now: f64) -> Option<(Str
     Some((format!("{text}\n"), String::new()))
 }
 
-/// Read only for the `prs` view.
+/// Read only for the `prs` and `type` views.
 fn pr_links(
     opts: &Options,
     meta: &Path,
     now: f64,
     probe: &Probe<'_>,
 ) -> Option<Vec<(String, Value)>> {
-    if opts.by.as_deref() == Some("prs") && !opts.idle {
+    if matches!(opts.by.as_deref(), Some("prs" | "type")) && !opts.idle {
         links_of(
             meta,
             opts.ws.clone().map(|ws| vec![ws]).as_deref(),
@@ -638,6 +644,7 @@ fn answer(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims,
+        work_types: settings.work_types.clone(),
     };
     let env = Env {
         meta,
@@ -725,6 +732,86 @@ mod tests {
                 out: String::new(),
                 err: format!("overbridge: {message}\n")
             }
+        );
+    }
+
+    #[test]
+    fn by_type_groups_workspaces_by_their_links_and_the_configured_labels() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        for sub in ["history", "links"] {
+            std::fs::create_dir_all(meta.join(sub)).unwrap();
+        }
+        std::fs::write(
+            dir.path().join("config.yml"),
+            "perf:\n  work-types:\n    debt: [tech-debt]\n",
+        )
+        .unwrap();
+        for (ws, item) in [
+            ("a", r#"{"title": "feat(x): a"}"#),
+            ("b", r#"{"title": "Split it", "labels": ["tech-debt"]}"#),
+            ("c", r#"{"title": "No prefix"}"#),
+            ("d", r#"{"title": "feat: d"}"#),
+        ] {
+            std::fs::write(
+                meta.join(format!("history/{ws}.jsonl")),
+                r#"{"kind":"check","at":1,"repo":"r","command":"t","cls":"test","queuedMs":5,"runMs":100,"exit":1}
+"#,
+            )
+            .unwrap();
+            std::fs::write(
+                meta.join(format!("links/{ws}.json")),
+                format!(r#"{{"v":1,"ws":"{ws}","repos":[],"items":[{item}]}}"#),
+            )
+            .unwrap();
+        }
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+            tops: &|_| None,
+        };
+
+        let served = serve_ran(
+            &words("history --by type --json"),
+            &meta,
+            &store::Files(&meta),
+            1_000.0,
+            &probe,
+        );
+        let types: Value = serde_json::from_str(&served.out).unwrap();
+        let grouped: Vec<_> = types
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|group| {
+                let tally = &group["summary"]["checks"]["test"];
+                (
+                    group["type"].as_str().unwrap(),
+                    group["workspaces"].to_string(),
+                    [&tally["ms"], &tally["queuedMs"], &tally["failed"]].map(ToString::to_string),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            grouped,
+            [
+                (
+                    "debt",
+                    r#"["b"]"#.to_owned(),
+                    ["100", "5", "1"].map(str::to_owned)
+                ),
+                (
+                    "feat",
+                    r#"["a","d"]"#.to_owned(),
+                    ["200", "10", "2"].map(str::to_owned)
+                ),
+                (
+                    "unknown",
+                    r#"["c"]"#.to_owned(),
+                    ["100", "5", "1"].map(str::to_owned)
+                ),
+            ]
         );
     }
 

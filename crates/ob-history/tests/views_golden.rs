@@ -45,6 +45,8 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("perf", "summary-24h.txt", &["--hours", "24"]),
     ("perf", "total.txt", &["--by", "total"]),
     ("perf", "total.json", &["--by", "total", "--json"]),
+    ("perf", "type.txt", &["--by", "type"]),
+    ("perf", "type.json", &["--by", "type", "--json"]),
     ("perf", "commands.txt", &["--by", "commands"]),
     ("perf", "commands.json", &["--by", "commands", "--json"]),
     (
