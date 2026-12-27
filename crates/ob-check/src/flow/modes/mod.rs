@@ -256,7 +256,6 @@ fn graph(
     Exit::Code(graph_build(&build, &steps))
 }
 
-/// The strings of the object at `pointer`, by name.
 /// `check-changed.reach` as glob and packages.
 fn reach_of(config: &Value) -> Vec<(String, Vec<String>)> {
     config
@@ -277,6 +276,7 @@ fn reach_of(config: &Value) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// The strings of the object at `pointer`, by name.
 fn string_map(config: &Value, pointer: &str) -> BTreeMap<String, String> {
     config
         .pointer(pointer)

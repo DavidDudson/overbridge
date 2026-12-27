@@ -160,11 +160,7 @@ fn mapped<'all>(
 }
 
 /// What the changed files (relative to the root) reach, given what `cargo metadata` printed.
-pub(super) fn reach(
-    metadata: &str,
-    changed: &[String],
-    globs: &[(String, Vec<String>)],
-) -> Reach {
+pub(super) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<String>)]) -> Reach {
     if changed.is_empty() {
         return Reach::Nothing;
     }

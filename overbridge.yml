@@ -33,7 +33,7 @@ check-inputs:
 # Before each agent push, format and run the quick static gates. The push stops when one fails or this changes files,
 # so the fix is committed first.
 pre-commit:
-  run: just pre-push
+  run: bash .github/scripts/pre-push.sh
 
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:

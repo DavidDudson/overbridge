@@ -10,11 +10,8 @@ lint:
     bash .github/scripts/docs-allowlist.sh
     bash .github/scripts/prompt-lint.sh
 
-# The lint target of `check --changed`: the static gates CI runs besides clippy and the tests.
+# The lint target of `check --changed`: a subset of CI's static gates.
 static: lint rs-fmt rs-doc rs-machete rs-arch
-
-# Before each agent push (overbridge.yml `pre-commit.run`): format, then the quick static gates.
-pre-push: rs-fmt-fix lint rs-machete rs-arch
 
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
 docs-gen:
@@ -70,7 +67,7 @@ rs-fmt:
 hooks:
     git config core.hooksPath .githooks
 
-# The writing form of rs-fmt: the agent pre-push hook runs it (overbridge.yml `pre-commit.run`).
+# The writing form of rs-fmt.
 rs-fmt-fix:
     cargo fmt --all
     taplo fmt
