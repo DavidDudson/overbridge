@@ -1689,13 +1689,7 @@ impl Shell {
         let Some(sides) = split_view::split_sides(self) else {
             return;
         };
-        let edited = self
-            .top
-            .as_ref()
-            .is_some_and(|top| split_view::editor_runs(self, top.host.ws()));
-        if !edited {
-            split_view::set_sides(self, sides.diff_beside_turns(), cx);
-        }
+        split_view::set_sides(self, sides.diff_beside_turns(), cx);
         self.reveal_content(Content::Diff);
     }
 
