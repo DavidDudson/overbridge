@@ -1,3 +1,4 @@
+use ob_gui_api::Resource;
 use ob_proto::gui::Figure;
 use ob_proto::gui::checks::Trends;
 use ob_table::duration_text;
@@ -8,6 +9,7 @@ use crate::perf_usage::size;
 
 struct Plot<'a> {
     name: &'static str,
+    resource: Option<Resource>,
     series: &'a [Option<Figure>],
     show: fn(f64) -> String,
 }
@@ -32,21 +34,25 @@ pub(crate) fn graphs(found: &Trends, hovered: Hovered) -> [Graph; 4] {
     let plots = [
         Plot {
             name: "CPU",
+            resource: Some(Resource::Cpu),
             series: &found.cpu,
             show: cores,
         },
         Plot {
             name: "Memory",
+            resource: Some(Resource::Memory),
             series: &found.memory,
             show: bytes,
         },
         Plot {
             name: "Queue depth",
+            resource: None,
             series: &found.waiting,
             show: count,
         },
         Plot {
             name: "Run time",
+            resource: None,
             series: &found.run_ms,
             show: millis,
         },
@@ -70,7 +76,12 @@ pub(crate) fn graphs(found: &Trends, hovered: Hovered) -> [Graph; 4] {
     reason = "a screen position needs no more than f32, and epoch milliseconds keep their whole part"
 )]
 fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
-    let Plot { name, series, show } = *plot;
+    let Plot {
+        name,
+        resource,
+        series,
+        show,
+    } = *plot;
     let values = || series.iter().flatten().map(|value| value.get());
     let highest = values().fold(0.0, f64::max);
     let top = if highest > 0.0 { highest } else { 1.0 };
@@ -90,6 +101,7 @@ fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
 
     Graph {
         name,
+        resource,
         latest: shown.map_or_else(|| "-".to_owned(), |value| show(value.get())),
         ago: picked.map(|at| {
             let share = (at as f64 + 0.5) / samples as f64;
@@ -127,6 +139,16 @@ mod tests {
             waiting: series([None, None]),
             run_ms: series([Some(95_000.0), Some(5_000.0)]),
         }
+    }
+
+    #[test]
+    fn only_the_cpu_and_memory_trends_are_tagged_with_a_resource() {
+        let tags = graphs(&trends(), None).map(|graph| graph.resource);
+
+        assert_eq!(
+            tags,
+            [Some(Resource::Cpu), Some(Resource::Memory), None, None]
+        );
     }
 
     #[test]

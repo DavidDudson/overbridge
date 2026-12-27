@@ -121,6 +121,12 @@ pub enum Token {
     /// Ready to merge.
     StageMergeable,
     StageMerged,
+    /// The CPU icon.
+    ResourceCpu,
+    /// The GPU icon.
+    ResourceGpu,
+    /// The memory icon.
+    ResourceMemory,
     /// Behind script lines that reach outside the worktree.
     AttentionGround,
     /// Behind an error message.
@@ -148,9 +154,9 @@ pub enum Token {
 }
 
 const ANSI_COUNT: u8 = 16;
-const TOKEN_COUNT: usize = 51;
+const TOKEN_COUNT: usize = 54;
 
-const NAMED: [(Token, &str); 35] = [
+const NAMED: [(Token, &str); 38] = [
     (Token::Deck, "deck"),
     (Token::Hull, "hull"),
     (Token::Line, "line"),
@@ -169,6 +175,9 @@ const NAMED: [(Token, &str); 35] = [
     (Token::StatusDone, "status_done"),
     (Token::StageMergeable, "stage_mergeable"),
     (Token::StageMerged, "stage_merged"),
+    (Token::ResourceCpu, "resource_cpu"),
+    (Token::ResourceGpu, "resource_gpu"),
+    (Token::ResourceMemory, "resource_memory"),
     (Token::AttentionGround, "attention_ground"),
     (Token::FailedGround, "failed_ground"),
     (Token::DiffAdded, "diff_added"),
@@ -270,6 +279,9 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x0098_bd80, // status_done
     0x0098_bd80, // stage_mergeable
     0x00c3_a6d8, // stage_merged
+    0x004e_c9c0, // resource_cpu
+    0x00e8_8bc4, // resource_gpu
+    0x00a9_a1ff, // resource_memory
     0x0052_503a, // attention_ground
     0x0045_302b, // failed_ground
     0x0029_4436, // diff_added
@@ -325,6 +337,9 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x001d_6b3c, // status_done
     0x001d_6b3c, // stage_mergeable
     0x005a_3a9e, // stage_merged
+    0x0000_6a66, // resource_cpu
+    0x0093_296b, // resource_gpu
+    0x004a_3bb0, // resource_memory
     0x00f0_e2c4, // attention_ground
     0x00f6_ded7, // failed_ground
     0x00d8_e8d2, // diff_added
@@ -380,6 +395,9 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x00ff_ffff, // status_done
     0x00ff_ffff, // stage_mergeable
     0x00ff_ffff, // stage_merged
+    0x004f_f0e0, // resource_cpu
+    0x00ff_8ad8, // resource_gpu
+    0x00b9_b0ff, // resource_memory
     0x0026_2626, // attention_ground
     0x0026_2626, // failed_ground
     0x0026_2626, // diff_added
@@ -510,6 +528,24 @@ impl Theme {
         Ok(())
     }
 
+    fn resource_checks() -> impl Iterator<Item = ContrastCheck> {
+        [Token::Deck, Token::Hull, Token::Selected]
+            .into_iter()
+            .flat_map(|surface| {
+                [
+                    Token::ResourceCpu,
+                    Token::ResourceGpu,
+                    Token::ResourceMemory,
+                ]
+                .map(|icon| ContrastCheck {
+                    what: "resource icon",
+                    text: icon,
+                    surface,
+                    floor: 3.0,
+                })
+            })
+    }
+
     /// ANSI black (0) and bright black (8) are meant to be dark and are left out.
     #[must_use]
     pub fn contrast_checks() -> Vec<ContrastCheck> {
@@ -559,6 +595,7 @@ impl Theme {
             4.5,
         ));
         checks.push(check("badge", Token::Deck, Token::StatusAttention, 4.5));
+        checks.extend(Self::resource_checks());
         for surface in [
             Token::AttentionGround,
             Token::FailedGround,
@@ -700,7 +737,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (68, 9, 18, 6, 4, 8, 14)
+            (77, 9, 18, 6, 4, 8, 14)
         );
     }
 
@@ -725,6 +762,9 @@ mod tests {
             (Token::StatusDone, 0x0098_bd80),
             (Token::StageMergeable, 0x0098_bd80),
             (Token::StageMerged, 0x00c3_a6d8),
+            (Token::ResourceCpu, 0x004e_c9c0),
+            (Token::ResourceGpu, 0x00e8_8bc4),
+            (Token::ResourceMemory, 0x00a9_a1ff),
             (Token::AttentionGround, 0x0052_503a),
             (Token::FailedGround, 0x0045_302b),
             (Token::DiffAdded, 0x0029_4436),
@@ -757,6 +797,9 @@ mod tests {
             (Token::StatusDone, 0x001d_6b3c, 0x00ff_ffff),
             (Token::StageMergeable, 0x001d_6b3c, 0x00ff_ffff),
             (Token::StageMerged, 0x005a_3a9e, 0x00ff_ffff),
+            (Token::ResourceCpu, 0x0000_6a66, 0x004f_f0e0),
+            (Token::ResourceGpu, 0x0093_296b, 0x00ff_8ad8),
+            (Token::ResourceMemory, 0x004a_3bb0, 0x00b9_b0ff),
             (Token::AttentionGround, 0x00f0_e2c4, 0x0026_2626),
             (Token::FailedGround, 0x00f6_ded7, 0x0026_2626),
             (Token::DiffAdded, 0x00d8_e8d2, 0x0026_2626),

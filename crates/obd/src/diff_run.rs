@@ -158,7 +158,7 @@ fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
     (notes, whole)
 }
 
-fn env_of(root: &Path) -> Env {
+pub(crate) fn env_of(root: &Path) -> Env {
     Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
