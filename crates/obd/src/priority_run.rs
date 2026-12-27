@@ -325,38 +325,44 @@ impl priority::Effects for SystemPriority<'_> {
 
     fn noted(&mut self, plan: &priority::Plan) {
         let log = ob_cli::automation_log(self.meta.parent().unwrap_or(&self.meta), &self.meta);
-        let what = ("priority", "renice");
 
-        for moved in &plan.moved {
-            let why = format!(
-                "{} process{} moved to class {} (nice {})",
-                moved.count,
-                if moved.count == 1 { "" } else { "es" },
-                moved.class_name,
-                moved.nice
-            );
-            log.note(&Note::done(what, &why).ws(&moved.ws));
-        }
-        let reniced: usize = plan.renice.iter().map(|(_, pids)| pids.len()).sum();
-        let own: usize = plan.moved.iter().map(|moved| moved.reniced).sum();
-
-        if reniced > own {
-            log.note(&Note::done(
-                what,
-                "overbridge's own processes moved to their tier",
-            ));
-        } else if plan.moved.is_empty() {
-            log.note(&Note::idle(
-                ("priority", "scan"),
-                "every process is at its class",
-            ));
-        }
+        journal(&log, plan);
     }
 
     fn write(&mut self, report: &priority::Report) {
         if let Err(err) = write_background(&self.meta, report) {
             tracing::warn!(error = %err, "could not write reclaim.json");
         }
+    }
+}
+
+/// What one pass moved, as automation log entries.
+fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
+    let what = ("priority", "renice");
+
+    for moved in &plan.moved {
+        let why = format!(
+            "{} process{} moved to class {} (nice {})",
+            moved.count,
+            if moved.count == 1 { "" } else { "es" },
+            moved.class_name,
+            moved.nice
+        );
+        log.note(&Note::done(what, &why).ws(&moved.ws));
+    }
+    let reniced: usize = plan.renice.iter().map(|(_, pids)| pids.len()).sum();
+    let own: usize = plan.moved.iter().map(|moved| moved.reniced).sum();
+
+    if reniced > own {
+        log.note(&Note::done(
+            what,
+            "overbridge's own processes moved to their tier",
+        ));
+    } else if plan.moved.is_empty() {
+        log.note(&Note::idle(
+            ("priority", "scan"),
+            "every process is at its class",
+        ));
     }
 }
 
@@ -387,6 +393,54 @@ pub fn run(
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_renice_is_logged_per_workspace_and_a_still_pass_logs_its_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = ob_cli::automation_log(tmp.path(), tmp.path());
+        let still = priority::Plan {
+            moved: Vec::new(),
+            renice: Vec::new(),
+            to_background: Vec::new(),
+            to_foreground: Vec::new(),
+            report: priority::Report::default(),
+        };
+        journal(
+            &log,
+            &priority::Plan {
+                moved: vec![priority::Moved {
+                    ws: "w1".to_owned(),
+                    count: 1,
+                    reniced: 1,
+                    class_name: "low".to_owned(),
+                    nice: 10,
+                }],
+                renice: vec![(10, vec![7])],
+                ..still.clone()
+            },
+        );
+        journal(&log, &still);
+
+        let mut found: Vec<_> = log
+            .page(&ob_automation::Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.reason, entry.workspace))
+            .collect();
+
+        found.sort();
+
+        assert_eq!(
+            found,
+            [
+                (
+                    "1 process moved to class low (nice 10)".to_owned(),
+                    Some("w1".to_owned())
+                ),
+                ("every process is at its class".to_owned(), None),
+            ]
+        );
+    }
 
     #[test]
     fn background_pids_survive_a_restart_and_the_old_file_is_read_once() {

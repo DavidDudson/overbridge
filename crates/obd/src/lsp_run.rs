@@ -762,6 +762,43 @@ mod tests {
     }
 
     #[test]
+    fn idle_and_oversize_stops_are_logged_and_a_crash_is_not() {
+        let (dir, meta) = world();
+        let handle = LspHandle::new(LspSection::default(), dir.path().to_owned(), meta.clone());
+        let event = |kind| Event {
+            key: Key {
+                root: dir.path().join("live").join("repo"),
+                lang: "rust".to_owned(),
+            },
+            kind,
+        };
+
+        let stopped = handle.record_stops(&[
+            event(EventKind::Idle),
+            event(EventKind::Crashed),
+            event(EventKind::OverMemory),
+        ]);
+
+        let mut found: Vec<_> = ob_cli::automation_log(dir.path(), &meta)
+            .page(&ob_automation::Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.workspace))
+            .collect();
+        found.sort();
+        let live = Some("live".to_owned());
+        assert_eq!(stopped, 2);
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("stop-idle".to_owned(), live.clone()),
+                ("stop-oversize".to_owned(), live),
+            ]
+        );
+    }
+
+    #[test]
     fn the_resident_size_counts_the_whole_subtree_only() {
         let all = [
             info(10, 1, 100),

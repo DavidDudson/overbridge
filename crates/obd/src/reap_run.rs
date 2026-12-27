@@ -437,12 +437,14 @@ mod tests {
             },
         );
 
-        let found: Vec<_> = log
+        let mut found: Vec<_> = log
             .page(&ob_automation::Query::default())
             .entries
             .into_iter()
             .map(|entry| (entry.reason, entry.workspace))
             .collect();
+
+        found.sort();
 
         assert_eq!(
             found,

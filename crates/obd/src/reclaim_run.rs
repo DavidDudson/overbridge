@@ -495,3 +495,36 @@ pub fn resume_sleepers(meta: &Path, rt: &Handle) -> Vec<String> {
 
     resumed
 }
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_resumed_process_is_logged_and_only_an_idle_pass_logs_its_scan() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        let busy = SystemEffects::new(&meta, 0.0);
+
+        busy.released("w1", "pressure eased");
+        busy.note_idle(false);
+        SystemEffects::new(&meta, 0.0).note_idle(true);
+        SystemEffects::new(&meta, 0.0).note_idle(false);
+
+        let mut found: Vec<_> = automation_log(&meta)
+            .page(&ob_automation::Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.workspace))
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("resume".to_owned(), Some("w1".to_owned())),
+                ("scan".to_owned(), None),
+            ]
+        );
+    }
+}
