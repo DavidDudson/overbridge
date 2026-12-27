@@ -814,9 +814,13 @@ impl Shell {
     /// Shows the pane at once and reads its files off the UI thread.
     fn start_open(&mut self, ws: String, from: Opening, cx: &Context<'_, Self>) {
         self.diffs.ensure(&ws);
-        let loader = self.diffs.loader(&ws);
+        // A pick still loading is what the pane opens on.
+        let (loader, file) = self.over.switches.get(&ws).map_or_else(
+            || (self.diffs.loader(&ws), None),
+            |switch| (switch.loader.clone(), switch.then.file.clone()),
+        );
         let then = Then {
-            file: None,
+            file,
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -849,7 +853,7 @@ impl Shell {
                 }
                 self.diff_error = Some((ws, message));
                 if keyboard {
-                    self.focus_tab(window, cx);
+                    self.focus_pane(window, cx);
                 }
             }
         }
@@ -1425,6 +1429,20 @@ impl Shell {
         cx.notify();
     }
 
+    /// Drops a pending scope or turn switch. An opening read stays, since only its replacement may end it.
+    fn drop_step(&mut self, ws: &str) {
+        if !self.opening(ws) {
+            self.drop_switch(ws);
+        }
+    }
+
+    fn opening(&self, ws: &str) -> bool {
+        self.over
+            .switches
+            .get(ws)
+            .is_some_and(|switch| switch.then.opening.is_some())
+    }
+
     fn drop_switch(&mut self, ws: &str) -> Option<Switch> {
         if let Some(pane) = self.diffs.get(ws) {
             pane.expect_scope(None);
@@ -1764,7 +1782,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.drop_switch(ws);
+        self.drop_step(ws);
         if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
@@ -1821,7 +1839,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.drop_switch(ws);
+        self.drop_step(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -5646,6 +5664,10 @@ impl Shell {
         {
             return Some(self.unavailable("Diff unavailable"));
         }
+        let unread = |pane: &mut DiffPane| pane.state().files().is_empty();
+        if self.opening(workspace) && self.diffs.get(workspace).is_none_or(unread) {
+            return Some(self.unavailable("Loading diff"));
+        }
         self.diff_area(workspace, cx)
     }
 
@@ -8842,6 +8864,39 @@ mod tests {
 
     const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
 
+    fn work_shell(
+        cx: &mut TestAppContext,
+        sock: Option<PathBuf>,
+    ) -> (Entity<Shell>, &mut VisualTestContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    visit_rounds: 0,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        cx.run_until_parked();
+        (made.expect("a shell"), cx)
+    }
+
     fn work_card() -> Card {
         Card {
             ws: "work".to_owned(),
@@ -9032,37 +9087,9 @@ mod tests {
     fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(
         cx: &mut TestAppContext,
     ) {
-        let theme = Theme::darcula();
-        cx.update(|cx| kit::init(&theme, cx));
         let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
         let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
-        let mut made = None;
-        let (_, cx) = cx.add_window_view(|window, cx| {
-            let launch = Launch {
-                started: Instant::now(),
-                options: Options {
-                    exit_after_first_frame: false,
-                    report_first_frame: false,
-                    idle_seconds: None,
-                    visit_rounds: 0,
-                    watch_theme: false,
-                },
-                theme,
-                settings: Settings {
-                    sock: Some(dir.join("obd.sock")),
-                },
-                stub: None,
-                theme_changes: None,
-            };
-            let mut controller =
-                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
-            controller.open_workspace("work");
-            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
-            made = Some(shell.clone());
-            gpui_component::Root::new(shell, window, cx)
-        });
-        let shell = made.expect("a shell");
-        cx.run_until_parked();
+        let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
         let files = |shell: &mut Shell| {
             shell
                 .diffs
@@ -9110,33 +9137,7 @@ mod tests {
     fn a_failed_read_after_a_toggle_or_an_editor_leaves_the_error_on_the_diff(
         cx: &mut TestAppContext,
     ) {
-        let theme = Theme::darcula();
-        cx.update(|cx| kit::init(&theme, cx));
-        let mut made = None;
-        let (_, cx) = cx.add_window_view(|window, cx| {
-            let launch = Launch {
-                started: Instant::now(),
-                options: Options {
-                    exit_after_first_frame: false,
-                    report_first_frame: false,
-                    idle_seconds: None,
-                    visit_rounds: 0,
-                    watch_theme: false,
-                },
-                theme,
-                settings: Settings { sock: None },
-                stub: None,
-                theme_changes: None,
-            };
-            let mut controller =
-                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
-            controller.open_workspace("work");
-            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
-            made = Some(shell.clone());
-            gpui_component::Root::new(shell, window, cx)
-        });
-        let shell = made.expect("a shell");
-        cx.run_until_parked();
+        let (shell, cx) = work_shell(cx, None);
         let failed = |cx: &mut VisualTestContext, from: Opening| {
             cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| {
@@ -9160,6 +9161,39 @@ mod tests {
 
         let expected = Some("No server: cannot load the diff".to_owned());
         assert_eq!(said, [expected.clone(), expected]);
+    }
+
+    #[gpui::test]
+    fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("obg-pending-{}", std::process::id()));
+        let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+        let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+
+        cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.diffs.retain(|_| false);
+                shell.start_open("work".to_owned(), Opening::Toggle, cx);
+                shell.follow_turn_diff("work", 1, None, cx);
+            });
+        });
+        cx.run_until_parked();
+        let followed = shell.update(cx, |shell, _| {
+            shell
+                .diffs
+                .get("work")
+                .map(|pane| pane.state().files().len())
+        });
+        cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.switch_scope("work", Scope::Uncommitted, cx);
+                shell.start_open("work".to_owned(), Opening::Toggle, cx);
+            });
+        });
+        cx.run_until_parked();
+        let reopened = shell.update(cx, |shell, _| shell.diffs.scope("work"));
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!((followed, reopened), (Some(1), Scope::Uncommitted));
     }
 
     #[gpui::test]
