@@ -1466,6 +1466,93 @@ pub struct Worklist {
     pub scope: Option<WorklistScope>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
+    /// The user's edited level mapping; left out when the built-in rules hold.
+    #[serde(default, skip_serializing_if = "LevelMapping::is_empty")]
+    pub levels: LevelMapping,
+}
+
+/// Which issue types and priority labels the user maps to the graph's levels, beside the built-in rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LevelMapping {
+    #[serde(skip_serializing_if = "is_default")]
+    pub jira: LevelNames,
+    #[serde(skip_serializing_if = "is_default")]
+    pub github: LevelNames,
+    #[serde(skip_serializing_if = "is_default")]
+    pub priority: PriorityLabels,
+}
+
+/// One tracker's issue type names per level.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LevelNames {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub initiative: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub epic: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subtask: Vec<String>,
+}
+
+/// The labels read as each priority, P0 first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct PriorityLabels {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p0: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p1: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p2: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p3: Vec<String>,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    value == &T::default()
+}
+
+fn names_one(names: &[String], wanted: &str) -> bool {
+    names
+        .iter()
+        .any(|name| name.trim().to_lowercase() == wanted.trim().to_lowercase())
+}
+
+impl LevelMapping {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+
+    /// The most urgent priority, 0 to 3, that one of `labels` is listed under.
+    #[must_use]
+    pub fn priority_of(&self, labels: &[&str]) -> Option<u8> {
+        let ranks = &self.priority;
+
+        (0_u8..)
+            .zip([&ranks.p0, &ranks.p1, &ranks.p2, &ranks.p3])
+            .find(|(_, names)| labels.iter().any(|label| names_one(names, label)))
+            .map(|(rank, _)| rank)
+    }
+}
+
+impl LevelNames {
+    /// The level `kind` is listed under.
+    #[must_use]
+    pub fn level_of(&self, kind: &str) -> Option<&'static str> {
+        [
+            ("initiative", &self.initiative),
+            ("epic", &self.epic),
+            ("task", &self.task),
+            ("subtask", &self.subtask),
+        ]
+        .into_iter()
+        .find(|(_, names)| names_one(names, kind))
+        .map(|(level, _)| level)
+    }
 }
 
 /// One AI reviewer on a listed PR.

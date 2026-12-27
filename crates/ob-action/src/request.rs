@@ -80,10 +80,11 @@ pub enum Action {
     CheckMove,
     CheckKill,
     GuessDecide,
+    LevelMapping,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 51] = [
+const ALL: [Action; 52] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -135,6 +136,7 @@ const ALL: [Action; 51] = [
     Action::CheckMove,
     Action::CheckKill,
     Action::GuessDecide,
+    Action::LevelMapping,
 ];
 
 impl Action {
@@ -198,6 +200,7 @@ impl Action {
             Self::CheckMove => "check-move",
             Self::CheckKill => "check-kill",
             Self::GuessDecide => "guess-decide",
+            Self::LevelMapping => "level-mapping",
         }
     }
 
@@ -582,7 +585,8 @@ fn top_args(
         | Action::DiffPatch
         | Action::CheckMove
         | Action::CheckKill
-        | Action::GuessDecide => {}
+        | Action::GuessDecide
+        | Action::LevelMapping => {}
     }
     Ok(())
 }
@@ -983,6 +987,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
         Action::GuessDecide => vec!["worklist".to_owned(), "guess".to_owned()],
+        Action::LevelMapping => vec!["worklist".to_owned(), "levels".to_owned()],
     }
 }
 
@@ -1035,6 +1040,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Next | Action::FitWidths => only(args, &[])?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::GuessDecide => guess_args(args, &mut line)?,
+        Action::LevelMapping => level_args(args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -1107,6 +1113,13 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Start => start_args(args, &mut line)?,
     }
     Ok(line)
+}
+
+fn level_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["mapping"])?;
+    line.push(free_text(args, "mapping")?.to_owned());
+
+    Ok(())
 }
 
 fn guess_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
@@ -1279,6 +1292,10 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("url", url);
             Action::SilenceToggle
         }
+        ["worklist", "levels", mapping] => {
+            put("mapping", mapping);
+            Action::LevelMapping
+        }
         ["watch", "toggle", reference] => {
             put("ref", reference);
             Action::WatchToggle
@@ -1429,6 +1446,7 @@ mod tests {
     #[case("next", json!({}), &["next"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
+    #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
@@ -1551,6 +1569,7 @@ mod tests {
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]
+    #[case("level-mapping", json!({}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "maybe"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
