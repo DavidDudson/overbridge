@@ -368,6 +368,19 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::no_repo(json!({}), Ok(()))]
+    #[case::repo_added(json!({"app": {}}), Err(Refusal::NotMarked))]
+    fn a_mark_with_no_heads_lasts_while_no_repo_is_held(
+        #[case] repos: Value,
+        #[case] want: Result<(), Refusal>,
+    ) {
+        let extra = json!({"repos": repos, "cleanup": {"reason": "filed", "at": "t", "heads": {}}});
+        let (_d, root, meta, _wt) = world(&extra);
+
+        assert_eq!(verdict(&root, &meta, "ws1"), want);
+    }
+
     #[test]
     fn unsaved_work_is_refused() {
         let (_d, root, meta, wt) = world(&json!({}));

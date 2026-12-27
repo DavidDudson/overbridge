@@ -43,6 +43,7 @@ paths:
 - Record `Claim.reboundFrom` on a re-bind.
 
 - Make `cleanup` report only. It removes nothing.
+- A cleanup mark with empty `heads` is live only while the workspace holds no repo. Keep that in every `mark_live` reader.
 - Turn a blocker into a review and a failed read into `keep`.
 - Keep the `cleanup` skill's verdict table in step with `Reason`.
 - Call `git.fetchOnce` in `start`, `addWorktree` and `checkout`. Only `cleanup` fetches unconditionally.

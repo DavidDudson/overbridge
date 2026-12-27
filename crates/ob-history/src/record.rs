@@ -337,10 +337,15 @@ impl Claude {
         .flatten()
         .for_each(&mut share);
         if let Some(rare) = &mut self.rare {
-            [&mut rare.fail, &mut rare.ntype, &mut rare.source, &mut rare.trigger]
-                .into_iter()
-                .flatten()
-                .for_each(&mut share);
+            [
+                &mut rare.fail,
+                &mut rare.ntype,
+                &mut rare.source,
+                &mut rare.trigger,
+            ]
+            .into_iter()
+            .flatten()
+            .for_each(&mut share);
         }
         self
     }
