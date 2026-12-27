@@ -1,0 +1,10 @@
+{% component demo(name: string) %}
+{%- set d = load_data(path="demos/" ~ name ~ ".toml") -%}
+<figure class="demo">
+<video controls muted playsinline preload="none" width="{{ d.width }}" height="{{ d.height }}" poster="{{ get_url(path='demos/' ~ d.poster) }}" aria-label="{{ d.description }}">
+<source src="{{ get_url(path='demos/' ~ d.video) }}" type="video/mp4">
+<a href="{{ get_url(path='demos/' ~ d.video) }}">Download the video</a>
+</video>
+<figcaption>{{ d.description }}</figcaption>
+</figure>
+{% endcomponent demo %}

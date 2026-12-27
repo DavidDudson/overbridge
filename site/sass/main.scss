@@ -59,12 +59,13 @@ th { font-family: var(--display); color: var(--muted); font-weight: 600; }
   background: var(--surface); border-bottom: 1px solid var(--hair);
 }
 .brand { font: 600 1.25rem var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--text); text-decoration: none; }
-.tabs-nav { display: flex; gap: 0.25rem; margin-right: auto; }
+.tabs-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-right: auto; }
 .tabs-nav a {
   font: 400 0.8125rem var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--muted); text-decoration: none; padding: 0.4rem 0.8rem; border-bottom: 2px solid transparent;
 }
 .tabs-nav a:hover { color: var(--text); }
+@media (max-width: 75rem) { .tabs-nav a { letter-spacing: 0.04em; padding-inline: 0.4rem; } .bar #q { width: 9rem; } }
 .tabs-nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
 .ver { font: 400 0.8125rem var(--mono); color: var(--cyan); }
 .btn {
@@ -90,6 +91,9 @@ th { font-family: var(--display); color: var(--muted); font-weight: 600; }
 .readouts li { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: 1rem; padding: 0.9rem 0; border-bottom: 1px solid var(--hair); }
 .readouts b { font: 600 1rem var(--display); color: var(--cyan); }
 
+.demo { margin: 1.5rem 0; max-width: var(--measure); }
+.demo video { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.demo figcaption { color: var(--muted); font-size: 0.9375rem; margin-top: 0.5rem; }
 .callout { border-left: 3px solid var(--cyan); background: var(--surface); padding: 0.75rem 1rem; margin: 1.5rem 0; max-width: var(--measure); }
 .callout.warn { border-left-color: var(--alert); }
 .callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
@@ -126,6 +130,9 @@ pre .copy { position: absolute; top: 0.4rem; right: 0.4rem; }
 .changelog article { border-bottom: 1px solid var(--hair); padding-bottom: 0.75rem; max-width: var(--measure); }
 .changelog .meta { color: var(--muted); font: 400 0.8125rem var(--mono); }
 .changelog .breaking { color: var(--alert); margin-left: 0.75rem; }
+.entries p, .entries li, .entries article { max-width: var(--measure); }
+.entries .meta { color: var(--muted); font: 400 0.8125rem var(--mono); }
+.entries .entry-hero { display: block; width: 100%; max-width: var(--measure); height: auto; border: 1px solid var(--line); }
 .changelog img, .changelog video { max-width: 100%; }
 .foot { padding: 2rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--hair); color: var(--muted); font-size: 0.9375rem; display: flex; gap: 1.5rem; flex-wrap: wrap; }
 

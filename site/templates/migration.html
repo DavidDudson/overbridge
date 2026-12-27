@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
+{% block desc %}{{ page.description }}{% endblock %}
+{% block nav_upgrading %} aria-current="page"{% endblock %}
+{% block content %}<article class="page entries"><h1>{{ page.title }}</h1>
+<p class="meta">{{ page.extra.release }}</p><p>{{ page.description }}</p>
+{{ page.content | safe }}
+<p><a href="{{ get_url(path='migrations/') }}">All guides</a></p></article>{% endblock %}

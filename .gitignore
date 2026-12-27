@@ -1,2 +1,4 @@
 node_modules/
 /target/
+# Demo media lives on the `demos` release, not in git.
+/site/static/demos/

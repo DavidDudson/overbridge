@@ -16,6 +16,8 @@ while IFS= read -r p || [ -n "$p" ]; do
   case "$p" in
     # A Rust test reads it for the generated pages' sources.
     site/scripts/gen-reference.sh|site/scripts/changelog-pages.sh) rust=true site=true ;;
+    # Read by crates/ob-migrate/tests/guides.rs.
+    site/content/migrations/*) rust=true site=true ;;
     site/*) site=true ;;
     .github/*|justfile) rust=true nix=true gui=true site=true budget=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
