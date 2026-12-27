@@ -1,6 +1,7 @@
 //! A loaded NVIDIA kernel module that differs from the userspace driver leaves the NVIDIA Vulkan driver with no device. GPUI then
 //! renders on another GPU, and an NVIDIA compositor shows those frames black. Say so instead of opening that window.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -19,10 +20,13 @@ pub(crate) fn black_window(root: &Path, driver_forced: bool) -> Option<String> {
         return None;
     }
     let kernel = read(&root.join("sys/module/nvidia/version"))?;
-    let library = LIBRARY_DIRS
+    // Any match will do: another directory or a leftover file may hold a version that nothing loads.
+    let libraries: BTreeSet<String> = LIBRARY_DIRS
         .iter()
-        .find_map(|dir| library_version(&root.join(dir)))?;
-    (kernel != library).then(|| {
+        .flat_map(|dir| library_versions(&root.join(dir)))
+        .collect();
+    (!libraries.is_empty() && !libraries.contains(&kernel)).then(|| {
+        let library = libraries.into_iter().collect::<Vec<_>>().join(", ");
         format!(
             "the NVIDIA driver ({library}) does not match the loaded kernel module ({kernel}), so the window would be black. \
              Reboot, or set VK_DRIVER_FILES to a lavapipe ICD (lvp_icd.*.json) to render on the CPU."
@@ -43,9 +47,9 @@ fn names(dir: &Path) -> impl Iterator<Item = String> + use<> {
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
 }
 
-/// The full version, not the `.0` soname link.
-fn library_version(dir: &Path) -> Option<String> {
-    names(dir).find_map(|name| {
+/// Full versions, not the `.0` soname link.
+fn library_versions(dir: &Path) -> impl Iterator<Item = String> + use<> {
+    names(dir).filter_map(|name| {
         name.strip_prefix(LIBRARY)
             .filter(|version| version.contains('.'))
             .map(str::to_owned)
@@ -90,6 +94,15 @@ mod tests {
             put(format!("sys/class/drm/{card}-DP-1/status"), status);
         }
         root
+    }
+
+    #[test]
+    fn starts_when_any_installed_driver_matches_the_kernel_module() {
+        let root = machine("615.78.08\n", "620.85.02", &["card2"]);
+        let other = root.path().join("usr/lib64");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join(format!("{LIBRARY}615.78.08")), "").unwrap();
+        assert_eq!(black_window(root.path(), false), None);
     }
 
     #[test]
