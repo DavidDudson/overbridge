@@ -16,7 +16,7 @@ use crate::checks_trends::{SplitBy, graphs, legend, target_graphs};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
-use crate::perf_machine::Hovered;
+use crate::perf_machine::{Graph, Hovered};
 use crate::slot::Slot;
 
 const VIEWS: [(ChecksViewName, &str); 6] = [
@@ -534,6 +534,18 @@ impl ChecksPane {
         }
     }
 
+    /// The queue's trends, else the picked target's.
+    fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<[Graph; 4]> {
+        model
+            .and_then(|model| model.trends.as_ref())
+            .map(|found| graphs(found, self.split, self.hovered))
+            .or_else(|| {
+                rows.get(self.cursor)
+                    .and_then(|row| row.series.as_ref())
+                    .map(|found| target_graphs(found, self.hovered))
+            })
+    }
+
     #[must_use]
     pub fn screen(&self) -> ChecksScreen {
         let model = self.slot.model();
@@ -581,14 +593,7 @@ impl ChecksPane {
             tiles: model
                 .filter(|_| self.shows_queue())
                 .map_or_else(Vec::new, |model| tiles(model, &rows)),
-            graphs: model
-                .and_then(|model| model.trends.as_ref())
-                .map(|found| graphs(found, self.split, self.hovered))
-                .or_else(|| {
-                    rows.get(self.cursor)
-                        .and_then(|row| row.series.as_ref())
-                        .map(|found| target_graphs(found, self.hovered))
-                }),
+            graphs: self.graphs_shown(model, &rows),
             split: model
                 .and_then(|model| model.trends.as_ref())
                 .and_then(|_| SplitBy::ALL.iter().position(|by| *by == self.split)),
