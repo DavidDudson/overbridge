@@ -5,11 +5,11 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process};
 
-/// How long output may stay unread once `git` has exited or been killed.
+/// The least time output gets to be read once `git` has exited.
 const READ_GRACE: Duration = Duration::from_secs(1);
 
 /// How long a `git` asked to stop may spend removing its partial work.
@@ -66,6 +66,7 @@ pub(crate) fn capture(mut command: Command, limit: Duration) -> Result<GitOutput
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    let began = Instant::now();
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
     let status = ob_spawn::wait_or_terminate(&mut child, limit, STOP_GRACE, terminate);
@@ -73,7 +74,8 @@ pub(crate) fn capture(mut command: Command, limit: Duration) -> Result<GitOutput
         return Err(GitRunError::TimedOut);
     };
     // a descendant that inherited a pipe can hold it open after git is gone
-    let Ok(stdout) = stdout.recv_timeout(READ_GRACE) else {
+    let left = limit.saturating_sub(began.elapsed()).max(READ_GRACE);
+    let Ok(stdout) = stdout.recv_timeout(left) else {
         return Err(GitRunError::TimedOut);
     };
 
@@ -137,6 +139,16 @@ mod tests {
                 stderr: "err\n".to_owned(),
             }
         );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_descendant_holding_stdout_does_not_fail_an_exited_call() -> Result<(), GitRunError> {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 1.2 & echo out"]);
+
+        assert_eq!(capture(command, Duration::from_secs(30))?.stdout, "out\n");
 
         Ok(())
     }

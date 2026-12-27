@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rustix::io::Errno;
-use rustix::process::{Pid, test_kill_process};
+use rustix::process::{Pid, WaitId, WaitIdOptions, test_kill_process, waitid};
 use serde_json::Value;
 
 /// A running-subagent marker older than this is a leak.
@@ -24,8 +24,8 @@ fn stale_ms(state: &str) -> f64 {
 
 /// Whether `pid` is a live process: the one probe, which spawns nothing.
 ///
-/// Signal 0 answers with or without `/proc`, and a process of another user counts. Where `/proc` shows a zombie it is
-/// dead. Pid 0 is never a process.
+/// Signal 0 answers with or without `/proc`, and a process of another user counts. A zombie is dead where it can be
+/// told: an unreaped child of this process anywhere, any other where `/proc` shows it. Pid 0 is never a process.
 #[must_use]
 pub fn pid_alive(pid: u32) -> bool {
     let Some(target) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
@@ -33,7 +33,15 @@ pub fn pid_alive(pid: u32) -> bool {
     };
 
     matches!(test_kill_process(target), Ok(()) | Err(Errno::PERM))
+        && !exited_child(target)
         && !fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| is_zombie(&stat))
+}
+
+/// Asked without reaping, so the parent can still collect the status.
+fn exited_child(pid: Pid) -> bool {
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+
+    waitid(WaitId::Pid(pid), options).is_ok_and(|status| status.is_some())
 }
 
 /// The state letter follows the parenthesised command name, which may itself hold parentheses.
@@ -188,7 +196,6 @@ mod tests {
         assert_eq!(is_zombie(stat), want);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn an_exited_child_not_yet_reaped_is_dead() -> std::io::Result<()> {
         use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
