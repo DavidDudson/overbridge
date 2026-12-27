@@ -5,5 +5,6 @@ date = 2026-12-25
 
 [extra]
 group = "added"
+docs = "docs/guides/armada.md"
 version = "6.2.0"
 +++
