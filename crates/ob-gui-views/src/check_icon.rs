@@ -231,7 +231,7 @@ impl CheckIcon {
     /// A CI job's name says its kind, and nothing about how much it covers.
     #[must_use]
     pub fn of_job(name: &str) -> Self {
-        let spaced = name.to_ascii_lowercase().replace('/', " ");
+        let spaced = name.to_ascii_lowercase().replace(['/', '(', ')'], " ");
 
         Self {
             scope: CheckScope::Unknown,
@@ -277,6 +277,7 @@ mod tests {
             ("rust / test", CheckKind::Test),
             ("Lint", CheckKind::Lint),
             ("rust/clippy", CheckKind::Lint),
+            ("rust (clippy)", CheckKind::Lint),
             ("tsc", CheckKind::Typecheck),
             ("build (ubuntu-latest)", CheckKind::Build),
             ("ci-ok", CheckKind::Other),
