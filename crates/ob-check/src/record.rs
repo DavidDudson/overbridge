@@ -5,17 +5,16 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
-    CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode, CommandClass, HistoryRecord, NxStats,
-    ReuseOutcome,
+    CLASSIFIER, CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode, CommandClass,
+    HistoryRecord, NxStats, ReuseOutcome,
 };
-use ob_shellview::js::{self, is_match, trim, words};
-use ob_shellview::redact_command;
+use ob_shellview::js::{is_match, trim, words};
+use ob_shellview::{CheckKind, check_kind, redact_command};
 use regress::Regex;
 use serde_json::{Map, Number, Value};
 
@@ -26,23 +25,6 @@ use crate::targets::targets_of;
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-const PROGRAM_PATTERNS: [(&str, &str); 6] = [
-    ("git", r"^\s*(git|gh)\b"),
-    ("typecheck", r"\b(typecheck|tsc|mypy|pyright|type-check)\b"),
-    (
-        "lint",
-        r"\b(lint|eslint|clippy|ruff|biome|shellcheck|statix)\b",
-    ),
-    (
-        "format",
-        r"\b(fmt|format|prettier|rustfmt|nixfmt|treefmt)\b",
-    ),
-    ("test", r"\b(test|tests|vitest|jest|pytest|spec|e2e)\b"),
-    (
-        "build",
-        r"\b(build|compile|bundle|nix build|cargo build|webpack|vite)\b",
-    ),
-];
 const TASK_RUNNERS: &[&str] = &["just", "make", "task", "nx", "turbo", "mise"];
 const PACKAGE_MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
 const VALUE_FLAGS: &[&str] = &[
@@ -65,12 +47,6 @@ const VALUE_FLAGS: &[&str] = &[
 ];
 const EXEC_WORDS: &[&str] = &["run", "x", "exec", "dlx"];
 
-static CLASS_PATTERNS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
-    PROGRAM_PATTERNS
-        .iter()
-        .map(|(name, pattern)| (*name, js::re(pattern, "")))
-        .collect()
-});
 const LABEL_STOP: [char; 5] = ['=', ':', '\'', '"', '$'];
 const TASK_STOP: [char; 4] = ['=', '\'', '"', '$'];
 
@@ -83,21 +59,22 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
-/// The coarse class of a command.
-pub fn classify_command(command: &str) -> CommandClass {
-    let name = CLASS_PATTERNS
-        .iter()
-        .find(|(_, re)| is_match(re, command))
-        .map_or("other", |(name, _)| name);
-
-    match name {
-        "git" => CommandClass::Git,
-        "typecheck" => CommandClass::Typecheck,
-        "lint" => CommandClass::Lint,
-        "format" => CommandClass::Format,
-        "test" => CommandClass::Test,
-        "build" if !ob_shellview::searches(command) => CommandClass::Build,
-        _ => CommandClass::Other,
+/// The class of a command: what it checks, by `recipes` (the repo's `check-kinds`) before the built-in tables.
+#[must_use]
+pub fn classify_command(command: &str, recipes: &[(String, CheckKind)]) -> CommandClass {
+    match check_kind(command, recipes) {
+        CheckKind::Test => CommandClass::Test,
+        CheckKind::Lint => CommandClass::Lint,
+        CheckKind::Typecheck => CommandClass::Typecheck,
+        CheckKind::Format => CommandClass::Format,
+        CheckKind::Build => CommandClass::Build,
+        CheckKind::Budget => CommandClass::Budget,
+        CheckKind::Deps => CommandClass::Deps,
+        CheckKind::Visual => CommandClass::Visual,
+        CheckKind::Docs => CommandClass::Docs,
+        CheckKind::Codegen => CommandClass::Codegen,
+        CheckKind::Git => CommandClass::Git,
+        CheckKind::Other => CommandClass::Other,
     }
 }
 
@@ -283,6 +260,8 @@ pub enum Ended {
 pub struct Run<'a> {
     /// The run's ticket.
     pub ticket: &'a Ticket,
+    /// The repo's `check-kinds`.
+    pub recipes: &'a [(String, CheckKind)],
     /// Epoch ms when the run started, or when the queue gave up.
     pub started_ms: i64,
     /// Epoch ms when it ended; none for a check that never ran.
@@ -350,7 +329,8 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         command: command_label(&me.command),
         full: Some(redact_command(&me.command)),
         group: Some(command_group(&me.command)),
-        cls: classify_command(&me.command),
+        cls: classify_command(&me.command, run.recipes),
+        classifier: Some(CLASSIFIER),
         queued_ms: Number::from(queued_ms),
         waits_ms: keyed(&waits),
         head_ms: keyed(run.head_ms),
@@ -526,14 +506,21 @@ pub fn append(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
 
 /// The `check-reuse` record of a call answered at `at` without running `command`.
 #[must_use]
-pub fn reuse(at: i64, repo: &str, command: &str, outcome: ReuseOutcome) -> CheckReuseRecord {
+pub fn reuse(
+    at: i64,
+    repo: &str,
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    outcome: ReuseOutcome,
+) -> CheckReuseRecord {
     CheckReuseRecord {
         at: u64::try_from(at).unwrap_or(0),
         repo: repo.to_owned(),
         command: command_label(command),
         full: Some(redact_command(command)),
         group: Some(command_group(command)),
-        cls: classify_command(command),
+        cls: classify_command(command, recipes),
+        classifier: Some(CLASSIFIER),
         outcome,
         extra: Map::new(),
     }

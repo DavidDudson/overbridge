@@ -167,6 +167,7 @@ impl Session<'_, '_> {
             self.ctx.meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
                 mode: self.ctx.run_mode(),
                 started_ms: started.unwrap_or(now),
                 ended_ms: started.map(|_| now),
@@ -266,6 +267,7 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
                 mode: self.ctx.run_mode(),
                 started_ms: system_clock_ms(),
                 ended_ms: None,
@@ -479,7 +481,7 @@ impl Session<'_, '_> {
             let seen = output.as_deref().filter(|text| !text.is_empty());
 
             let text = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
-            let failure = reason::classify(&plan.command, code, &text);
+            let failure = reason::classify(&plan.command, code, &text, &plan.target.check_kinds());
 
             match seen {
                 Some(_) => failure,
@@ -528,6 +530,7 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
                 mode: self.ctx.run_mode(),
                 started_ms: started,
                 ended_ms: Some(ended),

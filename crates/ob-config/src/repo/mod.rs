@@ -5,6 +5,7 @@ use crate::approvals::APPROVAL_KINDS;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
 use crate::problems::Problems;
+use ob_shellview::CheckKind;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -39,6 +40,7 @@ const TOP_KEYS: &[&str] = &[
     "shell",
     "check-queue",
     "check-inputs",
+    "check-kinds",
     "check-scope",
     "check-assertions",
     "check-changed",
@@ -359,6 +361,7 @@ pub fn validate_config(
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
+    check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
@@ -749,6 +752,37 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             None => pred.add("agent.local-review", "expected true or false"),
         }
     }
+}
+
+fn check_kinds(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "check-kinds") else {
+        return;
+    };
+    let Value::Object(recipes) = val else {
+        pred.add("check-kinds", "expected a mapping of recipe to check kind");
+
+        return;
+    };
+
+    let mut kinds = serde_json::Map::new();
+
+    for recipe in js_keys(recipes) {
+        match recipes
+            .get(recipe)
+            .and_then(Value::as_str)
+            .and_then(CheckKind::from_name)
+        {
+            Some(kind) => {
+                kinds.insert(recipe.clone(), json!(kind.name()));
+            }
+            None => pred.add(
+                &format!("check-kinds.{recipe}"),
+                "expected one of test, lint, typecheck, format, build, budget, deps, visual, docs, codegen, git or other",
+            ),
+        }
+    }
+
+    put_in(config, &["checkKinds"], Value::Object(kinds));
 }
 
 fn check_inputs(pred: &mut Problems, raw: &Obj, config: &mut Value) {

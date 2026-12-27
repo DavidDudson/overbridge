@@ -148,6 +148,9 @@ pub struct CheckRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     pub cls: CommandClass,
+    /// Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classifier: Option<u8>,
     pub queued_ms: Number,
     /// `queued_ms` split by what held the run back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +214,9 @@ pub struct TurnRecord {
     pub extra: Extra,
 }
 
+/// The version of the check classifier a record's `cls` comes from.
+pub const CLASSIFIER: u8 = 1;
+
 /// How an `overbridge check` was answered without running its command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -233,6 +239,9 @@ pub struct CheckReuseRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     pub cls: CommandClass,
+    /// Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classifier: Option<u8>,
     pub outcome: ReuseOutcome,
     #[serde(flatten)]
     pub extra: Extra,

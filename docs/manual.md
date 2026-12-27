@@ -697,6 +697,14 @@ check-inputs:
   "bun install": [package.json, bun.lock]
 ```
 
+**Kinds.** Each check is recorded as `test`, `lint`, `typecheck`, `format`, `build`, `budget`, `deps`, `visual`, `docs`, `codegen`, `git` or `other`, from the program and subcommand it runs. `check-kinds` in `overbridge.yml` names what your own recipes check: a key is the command's leading words (`just check`) or a task name, and the longest match wins.
+
+```yaml
+check-kinds:
+  "just check": lint
+  gui-shots: visual
+```
+
 **Scope.** `overbridge check` refuses:
 
 - `nx run-many` without `-p`, over `max-projects`, or with a `*` or `tag:` pattern; `nx affected --all`
@@ -788,6 +796,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
 | `check-queue.max-load-percent` | `300` | start another only under this 1-minute load per core |
 | `check-queue.max-cpu-percent` | `75` | start another only under this CPU use; over 100 off |

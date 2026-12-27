@@ -1031,7 +1031,7 @@ fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutco
     drop(record::append_reuse(
         &meta.join("history"),
         &target.ws,
-        record::reuse(at, &target.repo, command, outcome),
+        record::reuse(at, &target.repo, command, &target.check_kinds(), outcome),
     ));
 }
 

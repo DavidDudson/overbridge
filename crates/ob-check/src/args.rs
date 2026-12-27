@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
+use ob_shellview::CheckKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parse {
@@ -470,6 +471,18 @@ impl Target {
     #[must_use]
     pub fn shell_spec(&self) -> Option<shell::Spec> {
         shell::Spec::from_config(&self.config)
+    }
+
+    /// The repo's `check-kinds`: command words or a task name, and the kind they name.
+    #[must_use]
+    pub fn check_kinds(&self) -> Vec<(String, CheckKind)> {
+        self.config
+            .get("checkKinds")
+            .and_then(Json::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, kind)| Some((key.clone(), CheckKind::from_name(kind.as_str()?)?)))
+            .collect()
     }
 }
 
