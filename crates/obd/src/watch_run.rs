@@ -277,6 +277,10 @@ impl Port<'_> {
     }
 
     fn refresh_releases(&self) {
+        // only through the daemon's client: this runs above the gates, where a `gh` spawn would reach tests
+        if self.run.core.as_deref().and_then(Core::gh).is_none() {
+            return;
+        }
         let read =
             crate::releases::refresh(&self.run.meta, epoch_ms(), |query| self.graphql(query));
 
