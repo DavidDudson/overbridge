@@ -1009,6 +1009,10 @@ on the efficiency cores and slows their disk I/O. The built-in `low` class does 
 when it started with `OVERBRIDGE_NAME` set to that workspace: its agent, the shells and checks the agent starts, and
 its apps. Any process one of those starts belongs to the workspace too.
 
+A process inherits the nice value of whatever starts it, and only root can lower one. So a shell in a tmux pane, or a
+browser opened from the GUI, starts at that tier's value instead of 0, and keeps it until restarted, also after
+`cpu-priority: false`.
+
 On Linux, nice only orders processes in the same CPU cgroup. A desktop session and the user service manager usually
 sit in separate ones, which then share the CPU by their cgroup weights.
 

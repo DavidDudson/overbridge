@@ -3285,6 +3285,87 @@
      }
     }
    ]
+  },
+  {
+   "name": "a subprocess that starts an agent is not stuck",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "systemd",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 111,
+      "ppid": 1,
+      "comm": ".claude-wrapped",
+      "state": "S",
+      "nice": 8,
+      "env": "a"
+     },
+     {
+      "pid": 112,
+      "ppid": 111,
+      "comm": "bash",
+      "state": "S",
+      "nice": 10,
+      "env": "a"
+     },
+     {
+      "pid": 113,
+      "ppid": 112,
+      "comm": ".claude-wrapped",
+      "state": "S",
+      "nice": 10,
+      "env": "a"
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "normal"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 8,
+      "background": false,
+      "procs": 3,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 8,
+       "background": false,
+       "procs": 3,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
   }
  ]
 }

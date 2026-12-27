@@ -353,7 +353,7 @@ fn walk<'a>(
     let stuck = procs
         .iter()
         .filter(|item| {
-            item.nice > nice_of(item)
+            item.nice > subprocess_nice(target.nice)
                 && input
                     .class_nices
                     .iter()

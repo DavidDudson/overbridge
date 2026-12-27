@@ -391,7 +391,7 @@
       ]
     },
     "cpu-priority": {
-      "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
+      "description": "Whether overbridge sets nice values: on the GUI, tmux, its panes, the daemon, the orchestrator and each workspace's processes (by priority class, plus Darwin background on macOS). false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"
     },
     "priority-classes": {
