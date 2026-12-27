@@ -41,6 +41,8 @@ The comment rules apply to every language, KDoc/Javadoc and `.properties` includ
 
 ## What you review
 
+Report a naming or typing nit only when the name or type would mislead a reader, not when another one is merely nicer.
+
 ### Comments
 
 **Default is no comment.** A comment earns its place only by explaining *why* something non-obvious is done, never *what* the code does. This lane is mostly removing noise.
