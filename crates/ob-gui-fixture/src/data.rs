@@ -403,16 +403,7 @@ fn serve(views: &Views) -> Table {
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/bindings".to_owned(), &load(BINDINGS));
     put("/view/prs/prs".to_owned(), &views.prs);
-    let mut reviews = views.prs.clone();
-    set(&mut reviews, "kind", json!("reviews"));
-    if let Some(first) = reviews.pointer_mut("/rows/0") {
-        set(
-            first,
-            "review",
-            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
-        );
-    }
-    put("/view/prs/reviews".to_owned(), &reviews);
+    put("/view/prs/reviews".to_owned(), &reviews_of(&views.prs));
     put(format!("/view/held/{REVIEW_WS}"), &held_review());
     put(
         "/view/pr-diff".to_owned(),
@@ -492,6 +483,20 @@ fn serve(views: &Views) -> Table {
         );
     }
     table
+}
+
+/// The PR list as the Reviews screen reads it, its first row held for review.
+fn reviews_of(prs: &Value) -> Value {
+    let mut reviews = prs.clone();
+    set(&mut reviews, "kind", json!("reviews"));
+    if let Some(first) = reviews.pointer_mut("/rows/0") {
+        set(
+            first,
+            "review",
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
+        );
+    }
+    reviews
 }
 
 fn review_threads() -> Value {
