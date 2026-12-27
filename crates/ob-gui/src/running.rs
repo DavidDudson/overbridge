@@ -542,7 +542,8 @@ impl Running {
         }
         if sorts {
             self.pin();
-            running_list::sort_key(&mut self.sort, key);
+            let gpu = self.reads_gpu();
+            running_list::sort_key(&mut self.sort, key, gpu);
 
             return (KeyOutcome::Consumed, None);
         }

@@ -427,7 +427,7 @@ pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
             stat_of(&weigh(&rows_in, |row| row.gpu, to, gap_ms)),
         ) {
             fields.insert("gpu".to_owned(), gpu.to_json());
-            fields.insert("lastGpu".to_owned(), num(last.gpu.unwrap_or(0.0)));
+            fields.extend(last.gpu.map(|gpu| ("lastGpu".to_owned(), num(gpu))));
         }
         rows.push((last.rss_kb, ws, row));
     }

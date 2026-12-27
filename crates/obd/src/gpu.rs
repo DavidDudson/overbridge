@@ -46,10 +46,14 @@ pub(crate) fn processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> 
     let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
         .filter(|device| nvidia(device))
         .partition(|device| suspended(device));
+    if awake.is_empty() {
+        // asleep, so nothing uses it: the same zero the machine reads, unless another GPU goes unread
+        return (!asleep.is_empty() && asleep.len() == cards(drm).count()).then(BTreeMap::new);
+    }
     let id = naming(&awake, !asleep.is_empty());
     let mut args = vec!["pmon", "-c", "1", "-s", "u"];
     args.extend(id.as_deref());
-    let text = (!awake.is_empty()).then(|| run("nvidia-smi", &args))??;
+    let text = run("nvidia-smi", &args)?;
 
     Some(
         text.lines()
@@ -223,6 +227,11 @@ mod tests {
             Some(BTreeMap::from([(7, 11.0), (9, 0.0)]))
         );
         assert_eq!(processes(dir.path(), &missing), None);
+        let asleep = drm(&[(
+            "card0",
+            &[GREEN, ("power/runtime_status", "suspended\n")][..],
+        )]);
+        assert_eq!(processes(asleep.path(), &missing), Some(BTreeMap::new()));
         assert_eq!(
             processes(drm(&[("card0", &[INTEL][..])]).path(), &pmon),
             None

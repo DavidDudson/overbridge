@@ -136,16 +136,22 @@ fn row(found: &PerfUsage, gpu: bool) -> Row {
     let processor = [found.last_cpu, cpu.avg, cpu.p95, cpu.max]
         .map(|share| figure(share.get(), percent(share.get())));
     let graphics = gpu.then(|| {
-        let read = found.gpu.map(|gpu| {
-            [found.last_gpu.unwrap_or(gpu.avg), gpu.avg, gpu.p95, gpu.max]
-                .map(|share| figure(share.get(), percent(share.get())))
-        });
-        read.unwrap_or_else(|| {
-            std::array::from_fn(|_| Cell {
-                value: None,
-                text: String::new(),
-                token: Token::InkMuted,
-            })
+        let stat = found.gpu;
+        [
+            found.last_gpu,
+            stat.map(|gpu| gpu.avg),
+            stat.map(|gpu| gpu.p95),
+            stat.map(|gpu| gpu.max),
+        ]
+        .map(|share| {
+            share.map_or_else(
+                || Cell {
+                    value: None,
+                    text: String::new(),
+                    token: Token::InkMuted,
+                },
+                |share| figure(share.get(), percent(share.get())),
+            )
         })
     });
 

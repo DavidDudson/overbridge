@@ -149,8 +149,11 @@ pub(crate) fn sort_by(sort: &mut TableState, column: usize) {
     sort.sort_by(&columns(), column);
 }
 
-pub(crate) fn sort_key(sort: &mut TableState, key: &ob_gui_api::Key) {
-    let shown = sort.table(&columns(), Vec::new());
+pub(crate) fn sort_key(sort: &mut TableState, key: &ob_gui_api::Key, gpu: bool) {
+    let columns = columns();
+    // GPU is last, so a sort can't step onto it while it is hidden
+    let shown = columns.len().saturating_sub(usize::from(!gpu));
+    let shown = sort.table(columns.get(..shown).unwrap_or(&columns), Vec::new());
     sort.key(key, &shown);
 }
 

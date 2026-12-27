@@ -10,13 +10,11 @@ use crate::perf_narrow::{Narrow, PROBLEM, problem_cell};
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState};
 
-/// Added only when a sample read a GPU.
+/// Added only when a sample read a GPU, and last so a sort keeps its column when the reading comes or goes.
 const GPU: Column = Column {
     title: "GPU",
     kind: Kind::Resource(Resource::Gpu),
 };
-/// Where [`GPU`] goes, after memory.
-const GPU_AT: usize = 4;
 
 const COLUMNS: [Column; 5] = [
     Column {
@@ -77,10 +75,10 @@ impl ProcTree {
         }
         let mut columns: Vec<Column> = COLUMNS.into_iter().chain([PROBLEM]).collect();
         if self.reads_gpu() {
-            columns.insert(GPU_AT, GPU);
+            columns.push(GPU);
         } else {
             for row in &mut rows {
-                row.cells.remove(GPU_AT);
+                row.cells.pop();
             }
         }
 
@@ -277,9 +275,9 @@ fn group_row(group: &PerfProcGroup, open: bool) -> Row {
             cell(count_text(group.procs), Token::InkMuted),
             cell(cpu_text(group.cpu_pct.get()), Token::Ink),
             cell(memory_text(group.rss_kb.get()), Token::Ink),
-            gpu_cell(group.gpu_pct),
             cell(oldest.map_or_default(age_text), Token::InkMuted),
             problem_cell(group.note.as_deref()),
+            gpu_cell(group.gpu_pct),
         ],
     }
 }
@@ -317,9 +315,9 @@ fn push_proc(group: &str, node: &PerfProc, depth: usize, into: &mut Vec<Row>) {
             cell(node.pid.to_string(), Token::InkMuted),
             cell(cpu_text(node.cpu_pct.get()), Token::Ink),
             cell(memory_text(node.rss_kb.get()), Token::Ink),
-            gpu_cell(node.gpu_pct),
             cell(age_text(node.elapsed_seconds.get()), Token::InkMuted),
             problem_cell(None),
+            gpu_cell(node.gpu_pct),
         ],
     });
     for child in &node.children {
@@ -343,8 +341,8 @@ fn subagent_row(group: &str, agent: &PerfSubagent) -> Row {
             blank(),
             blank(),
             blank(),
-            blank(),
             problem_cell(None),
+            blank(),
         ],
     }
 }
