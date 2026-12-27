@@ -37,15 +37,13 @@ use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, cleanup_call, start_call, std_duration, thaw_call,
+    TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
-use crate::agent_picker;
-use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
@@ -78,21 +76,18 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::indicators_view;
 use crate::key_groups::Place;
-use crate::launch;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
-use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
+use crate::more_menu;
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
 use crate::options::Options;
 use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
-use crate::overlays::context_menu::{Dropped, Entry, Item};
-use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
@@ -159,6 +154,8 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "more_host.rs"]
+mod more_host;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "reviews_host.rs"]
@@ -167,6 +164,7 @@ mod reviews_host;
 mod split_view;
 #[path = "work_host.rs"]
 mod work_host;
+use more_host::MoreHost;
 use reviews_host::ReviewsHost;
 use work_host::WorkHost;
 
@@ -488,7 +486,6 @@ pub(crate) struct Shell {
     apps: AppsMenu,
     heading: AgentHeading,
     pub(crate) thread: OrchestratorThread,
-    picker: PickerMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: PathBuf,
@@ -500,9 +497,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     drawers: Drawers,
-    more: MoreMenu,
-    top_menu: Option<(String, Result<TopMenu, String>)>,
-    cleanup_armed: Option<(String, Instant)>,
+    more: MoreHost,
     over: DiffOver,
     /// The key handler opens it.
     edit_request: Option<(usize, Option<usize>)>,
@@ -628,10 +623,7 @@ impl Shell {
             daemon,
             tabs: Tabs::default(),
             tab_actions,
-            more: MoreMenu::default(),
-            picker: PickerMenu::default(),
-            top_menu: None,
-            cleanup_armed: None,
+            more: MoreHost::default(),
             over: DiffOver::default(),
             window: window.window_handle(),
             edit_request: None,
@@ -3250,7 +3242,7 @@ impl Shell {
             && self.controller.workspaces().focused() == Some(ws.as_str())
         {
             self.controller.apply_top(text).unwrap_or_default();
-            self.read_menu(ws, cx);
+            more_host::read_menu(self, ws, cx);
         }
         let top = self.top.as_mut().or(self.parked.as_mut());
         if top.is_some_and(|top| top.host.apply(event)) {
@@ -3646,7 +3638,9 @@ impl Shell {
             commands,
             buttons,
             header: &self.header_entries(),
-            more: &workspaces.focused().map_or_default(|ws| self.more_rows(ws)),
+            more: &workspaces
+                .focused()
+                .map_or_default(|ws| more_host::more_rows(self, ws)),
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
@@ -3702,7 +3696,7 @@ impl Shell {
             Choice::Header(action) => self.header_action(action, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
-                    self.more_action(&ws, &what, window, cx);
+                    more_host::more_action(self, &ws, &what, window, cx);
                 }
             }
             // Numbered by the list as it is now, which may differ from what the entry showed.
@@ -3957,8 +3951,8 @@ impl Shell {
             content
         };
 
-        let button = self.picker_button(ORCHESTRATOR, cx);
-        let panel = self.picker_panel(ORCHESTRATOR, cx);
+        let button = more_host::picker_button(self, ORCHESTRATOR, cx);
+        let panel = more_host::picker_panel(self, ORCHESTRATOR, cx);
 
         let picker = button.map(|button| {
             div()
@@ -5053,7 +5047,7 @@ impl Shell {
             this.update(cx, |shell, cx| {
                 sent.map_err(|message| shell.report(message))
                     .unwrap_or_default();
-                shell.read_menu(&ws, cx);
+                more_host::read_menu(shell, &ws, cx);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -5125,10 +5119,10 @@ impl Shell {
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
-            Outcome::More => self.open_more(window, cx),
+            Outcome::More => more_host::open_more(self, window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
-                    self.more_action(&ws, &what, window, cx);
+                    more_host::more_action(self, &ws, &what, window, cx);
                 }
             }
             Outcome::Header(action) => self.header_action(action, cx),
@@ -5140,27 +5134,6 @@ impl Shell {
 
     fn agent_pane_hidden(&self) -> bool {
         self.overlay.covers() || self.cover != Cover::None
-    }
-
-    fn drop_hidden_picker(&mut self) {
-        let orchestrators = self
-            .picker
-            .open
-            .as_ref()
-            .is_some_and(|(ws, _)| ws == ORCHESTRATOR);
-        let hidden = if orchestrators {
-            self.overlay != Overlay::Tab(Tab::Orchestrator) || self.cover != Cover::None
-        } else {
-            self.agent_pane_hidden()
-                || self
-                    .controller
-                    .workspaces()
-                    .focused()
-                    .is_some_and(|ws| self.diff_alone(ws))
-        };
-        if hidden {
-            self.picker.open = None;
-        }
     }
 
     fn leader_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -5241,108 +5214,6 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.more.open.is_some() {
-            return;
-        }
-        self.picker.open = None;
-        if self.agent_pane_hidden() {
-            self.notice = Some("No agent pane is showing".to_owned());
-            return;
-        }
-        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
-            return;
-        };
-        self.reveal_agent();
-        self.read_menu(&ws, cx);
-        let shell = cx.entity().downgrade();
-        let entries: Vec<Entry> = self
-            .more_rows(&ws)
-            .into_iter()
-            .flat_map(|row| more_entry(&ws, row, &shell))
-            .collect();
-        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
-            shell.more.open = None;
-            cx.notify();
-        });
-        self.more.open = Some((ws, menu));
-    }
-
-    fn click_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !std::mem::take(&mut self.more.was_open) {
-            self.open_more(window, cx);
-        }
-        cx.notify();
-    }
-
-    fn open_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.agent_pane_hidden() {
-            self.notice = Some("No agent pane is showing".to_owned());
-        } else if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
-            let held = self
-                .more_rows(&ws)
-                .into_iter()
-                .find(|row| row.what == More::Model)
-                .and_then(|row| row.reason);
-            if let Some(why) = held {
-                self.notice = Some(why);
-            } else {
-                self.reveal_agent();
-                let focus = cx.focus_handle();
-                window.focus(&focus, cx);
-                self.more.open = None;
-                self.picker.open = Some((ws, focus));
-            }
-        }
-        cx.notify();
-    }
-
-    fn click_picker(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !std::mem::take(&mut self.picker.was_open) {
-            if ws == ORCHESTRATOR {
-                let focus = cx.focus_handle();
-                window.focus(&focus, cx);
-                self.picker.open = Some((ws.to_owned(), focus));
-            } else {
-                self.open_picker(window, cx);
-            }
-        }
-        cx.notify();
-    }
-
-    fn picker_press(
-        &mut self,
-        press: PickerPress,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some((ws, _)) = self.picker.open.as_ref() else {
-            return;
-        };
-        let ws = ws.clone();
-        let call = match press {
-            PickerPress::Choose(field, value) => self
-                .settings_of(&ws)
-                .and_then(|settings| agent_picker::choose(&ws, settings, field, value)),
-            PickerPress::GoBack => Some(agent_picker::go_back(&ws)),
-            PickerPress::Close => {
-                self.picker.open = None;
-                self.focus_pane(window, cx);
-                None
-            }
-        };
-        match call {
-            Some(call) if ws == ORCHESTRATOR => {
-                self.picker.open = None;
-                self.focus_overlay(window, cx);
-                self.ask_orchestrator_restart(call, window, cx);
-            }
-            Some(call) => self.send_model(&call),
-            None => {}
-        }
-        cx.notify();
-    }
-
     fn usage_sender(ws: &str, cx: &Context<'_, Self>) -> OnUsage {
         let shell = cx.weak_entity();
         let ws = ws.to_owned();
@@ -5356,266 +5227,6 @@ impl Shell {
         if self.heading.usage_input(ws, input) {
             cx.notify();
         }
-    }
-
-    fn send_model(&mut self, call: &ActionCall) {
-        if let Err(message) = self.actions.post(call) {
-            self.report(message);
-        }
-    }
-
-    fn ask_orchestrator_restart(
-        &self,
-        call: ActionCall,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(words) = self
-            .thread
-            .facts
-            .settings()
-            .map(|settings| agent_picker::after(settings, &call))
-        else {
-            return;
-        };
-        let shell = cx.entity().downgrade();
-        ConfirmDialog::new(
-            format!("Restart the orchestrator on {words}?"),
-            "It keeps this conversation and restarts once the current turn ends, so a pending question is answered first.",
-            "Restart",
-        )
-        .body(|| {
-            div()
-                .child("Running workspaces are not affected. The new setting re-reads the context without the prompt cache, so a long session costs more.")
-                .into_any_element()
-        })
-        .on_confirm(move |_, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.send_model(&call);
-                cx.notify();
-            });
-        })
-        .open(&self.theme, window, cx);
-    }
-
-    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let shown = agent_picker::picker(self.settings_of(ws)?, None);
-        let shell = cx.entity().downgrade();
-        let owner = ws.to_owned();
-        let button = Button::new("agent-model", shown.words(), &self.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .icon(Lucide::ChevronDown)
-            .on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.click_picker(&owner, window, cx));
-            });
-        let pressed = cx.weak_entity();
-        let own = shown.own.then(|| {
-            div()
-                .size(px(f32::from(space::S6)))
-                .bg(rgb(self.theme.color(Token::Focus).hex()))
-        });
-
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(f32::from(space::S4)))
-                .capture_any_mouse_down(move |_, _, cx| {
-                    let _gone = pressed.update(cx, |shell, _| {
-                        shell.picker.was_open = shell.picker.open.is_some();
-                    });
-                })
-                .child(button)
-                .children(own)
-                .into_any_element(),
-        )
-    }
-
-    fn picker_panel(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (_, focus) = self.picker.open.as_ref().filter(|(open, _)| open == ws)?;
-        let repo = self
-            .controller
-            .workspaces()
-            .cards()
-            .iter()
-            .find(|card| card.ws == ws)
-            .and_then(|card| card.claims.first())
-            .map(|claim| claim.repo.clone());
-        let settings = self.settings_of(ws)?;
-        let shown = if ws == ORCHESTRATOR {
-            agent_picker::orchestrator(settings)
-        } else {
-            agent_picker::picker(settings, repo.as_deref())
-        };
-        let shell = cx.weak_entity();
-        let on_press: agent_picker_view::OnPress = Rc::new(move |press, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.picker_press(press, window, cx));
-        });
-
-        Some(
-            deferred(
-                div()
-                    .absolute()
-                    .top_full()
-                    .right_0()
-                    .child(agent_picker_view::panel(
-                        &shown,
-                        focus,
-                        &self.theme,
-                        &on_press,
-                    )),
-            )
-            .into_any_element(),
-        )
-    }
-
-    fn more_rows(&self, ws: &str) -> Vec<MoreRow> {
-        let cards = self.controller.workspaces().cards();
-        let Some(card) = cards.iter().find(|card| card.ws == ws) else {
-            return Vec::new();
-        };
-        let header = self.header();
-        let menu = self.top_menu.as_ref().filter(|(read, _)| read == ws);
-
-        more_menu::rows(&Facts {
-            card,
-            server: self.link.state(),
-            header: &header,
-            settings: self.heading.settings(ws),
-            menu: menu.map(|(_, menu)| menu),
-            armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
-            under_agent: under_agent(),
-        })
-    }
-
-    fn read_menu(&self, ws: &str, cx: &Context<'_, Self>) {
-        let Some(daemon) = self.daemon.clone() else {
-            return;
-        };
-        let ws = ws.to_owned();
-        cx.spawn(async move |this, cx| {
-            let asked = ws.clone();
-            let read = cx
-                .background_executor()
-                .spawn(async move { more_menu::read(&daemon.within(MENU_READ), &asked) })
-                .await;
-            this.update(cx, |shell, cx| shell.menu_read(ws, read, cx))
-                .unwrap_or_default();
-        })
-        .detach();
-    }
-
-    fn menu_read(&mut self, ws: String, read: Result<TopMenu, String>, cx: &mut Context<'_, Self>) {
-        if self.controller.workspaces().focused() == Some(ws.as_str()) {
-            let shown = self.more_rows(&ws);
-            let open = self.more.open.as_ref().is_some_and(|(open, _)| *open == ws);
-            self.top_menu = Some((ws.clone(), read));
-            let now = self.more_rows(&ws);
-            drop(ws);
-            self.more.stale = open && now != shown;
-            cx.notify();
-        }
-    }
-
-    fn more_from_menu(
-        &mut self,
-        ws: &str,
-        what: &More,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.notice = None;
-        self.more_action(ws, what, window, cx);
-        if !matches!(what, More::CleanUp | More::Model) {
-            self.focus_pane(window, cx);
-        }
-        cx.notify();
-    }
-
-    fn more_action(
-        &mut self,
-        ws: &str,
-        what: &More,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let rows = self.more_rows(ws);
-        let Some(row) = rows.into_iter().find(|row| row.what == *what) else {
-            return;
-        };
-        if let Some(reason) = row.reason {
-            let why = row.note.unwrap_or(reason);
-            self.notice = Some(format!("{}: {why}", row.label));
-            return;
-        }
-        let menu = self
-            .top_menu
-            .as_ref()
-            .filter(|(read, _)| read == ws)
-            .and_then(|(_, menu)| menu.as_ref().ok())
-            .cloned();
-        match what {
-            More::Editor => {
-                if let Some(message) = menu.and_then(|menu| open_editor(menu).err()) {
-                    self.report(message);
-                }
-            }
-            More::Terminal => {
-                if let Some(message) = menu.and_then(|menu| open_terminal(&menu.dir).err()) {
-                    self.report(message);
-                }
-            }
-            More::Item => {
-                let cards = self.controller.workspaces().cards();
-                let url = cards.iter().find(|card| card.ws == ws).and_then(item_url);
-                if let Some(url) = url {
-                    cx.open_url(url);
-                }
-            }
-            More::Button(key) => self.press_button(key, cx),
-            More::Model => cx.defer_in(window, Self::open_picker),
-            More::Restart => {
-                let outcome = self.controller.restart_of(ws);
-                self.carry_out(outcome, window, cx);
-            }
-            More::Ready => match pr_merge::draft_call(&self.header()) {
-                Ok(call) => {
-                    if let Err(message) = self.actions.post(&call) {
-                        self.report(message);
-                    }
-                }
-                Err(reason) => self.notice = Some(reason.to_owned()),
-            },
-            More::Pr(act) => {
-                let call = menu
-                    .ok_or_else(|| "Reading\u{2026}".to_owned())
-                    .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
-                match call {
-                    Ok(call) => self.send_pr(ws, &call, cx),
-                    Err(why) => self.notice = Some(why),
-                }
-            }
-            More::Freeze => {
-                let outcome = self.controller.freeze_of(ws);
-                self.carry_out(outcome, window, cx);
-            }
-            More::CleanUp => self.clean_up_press(ws, window, cx),
-        }
-    }
-
-    fn clean_up_press(&mut self, ws: &str, window: &Window, cx: &mut Context<'_, Self>) {
-        if more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()) {
-            self.cleanup_armed = None;
-            if let Err(message) = self.actions.post(&cleanup_call(ws)) {
-                self.report(message);
-            }
-            return;
-        }
-        self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
-        self.notice = Some(format!("Press Clean up again to remove {ws}"));
-        cx.defer_in(window, Self::open_more);
     }
 
     fn shows_agent(&self, ws: &str) -> bool {
@@ -5663,33 +5274,7 @@ impl Shell {
                 .unwrap_or(Side::Left)
         });
         let claude = side.is_none_or(|side| self.diff_column.sides.of(side) == Content::Claude);
-        if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
-            self.more.open = None;
-        }
-        if self
-            .picker
-            .open
-            .as_ref()
-            .is_some_and(|(open, _)| open != ws)
-        {
-            self.picker.open = None;
-        }
-        let shell = cx.entity().downgrade();
-        let button = IconButton::new("more", Lucide::Ellipsis, "More", &self.theme).on_click(
-            move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| {
-                    shell.click_more(window, cx);
-                });
-            },
-        );
-        let pressed = cx.weak_entity();
-        let button = div()
-            .capture_any_mouse_down(move |_, _, cx| {
-                let _gone = pressed.update(cx, |shell, _| {
-                    shell.more.was_open = shell.more.open.is_some();
-                });
-            })
-            .child(button);
+        more_host::close_elsewhere(self, ws);
         let heading = if claude && self.shows_agent(ws) {
             let cards = self.controller.workspaces().cards();
             let card = cards.iter().find(|card| card.ws == ws);
@@ -5701,7 +5286,7 @@ impl Shell {
                 )
                 .element(
                     &self.theme,
-                    self.picker_button(ws, cx),
+                    more_host::picker_button(self, ws, cx),
                     &Self::usage_sender(ws, cx),
                 )
         } else {
@@ -5711,22 +5296,7 @@ impl Shell {
                 .into_any_element()
         };
         let buttons = side.map_or_else(Vec::new, |side| self.header_buttons(ws, side, cx));
-        let menus = anchor.then(|| {
-            div()
-                .relative()
-                .flex_none()
-                .flex()
-                .flex_col()
-                .items_end()
-                .child(button)
-                .children(
-                    self.more
-                        .open
-                        .as_ref()
-                        .map(|(_, menu)| menu.hanging(&self.theme)),
-                )
-                .children(self.picker_panel(ws, cx))
-        });
+        let menus = anchor.then(|| more_host::menu_column(self, ws, cx));
         let header = div()
             .flex()
             .w_full()
@@ -6759,7 +6329,7 @@ impl Shell {
         } else {
             Dialog::Closed
         };
-        self.drop_hidden_picker();
+        more_host::drop_hidden_picker(self);
         if self.reported && !self.list_has_keyboard(window) {
             self.controller.stop_peeking();
         }
@@ -7672,57 +7242,6 @@ struct DiffReturn {
     full: bool,
 }
 
-#[derive(Default)]
-struct MoreMenu {
-    open: Option<(String, Dropped)>,
-    was_open: bool,
-    stale: bool,
-    /// The split's content picker.
-    sides: split_view::SideMenu,
-}
-
-#[derive(Default)]
-struct PickerMenu {
-    open: Option<(String, FocusHandle)>,
-    was_open: bool,
-}
-
-fn open_editor(menu: TopMenu) -> Result<(), String> {
-    let mut argv = menu.editor.ok_or("no editor set")?.argv;
-    argv.push(menu.dir.clone());
-
-    launch::detached(&argv, &menu.dir)
-}
-
-fn open_terminal(dir: &str) -> Result<(), String> {
-    let named = std::env::var("TERMINAL").ok();
-
-    launch::detached(&launch::terminal(named.as_deref()), dir)
-}
-
-fn more_entry(ws: &str, row: MoreRow, shell: &WeakEntity<Shell>) -> Vec<Entry> {
-    let (ws, shell, what) = (ws.to_owned(), shell.clone(), row.what);
-    let mut item = Item::new(row.label);
-    let separated = matches!(what, More::Restart | More::CleanUp);
-    if what == More::CleanUp {
-        item = item.destructive();
-    }
-    if let Some(reason) = row.reason {
-        item = item.disabled(reason);
-    }
-    let item = item.on_click(move |window, cx| {
-        let _gone = shell.update(cx, |shell, cx| {
-            shell.more_from_menu(&ws, &what, window, cx);
-        });
-    });
-
-    separated
-        .then_some(Entry::Separator)
-        .into_iter()
-        .chain([Entry::Item(item)])
-        .chain(row.note.map(|note| Entry::Header(note.into())))
-        .collect()
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     /// The new-workspace prompt.
@@ -7929,9 +7448,9 @@ fn bell_timer(cx: &Context<'_, Shell>) -> Task<()> {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
-        if std::mem::take(&mut self.more.stale) {
-            self.more.open = None;
-            cx.defer_in(window, Self::open_more);
+        if std::mem::take(&mut self.more.menu.stale) {
+            self.more.menu.open = None;
+            cx.defer_in(window, more_host::open_more);
         }
         if self
             .replaced
@@ -8002,6 +7521,8 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::agent_picker;
+    use crate::agent_picker_view::PickerPress;
     use crate::matches_panel::LevelsPress;
     use crate::review_diff::ReadDiffs;
 
@@ -9130,8 +8651,9 @@ mod tests {
             shell.update_in(cx, |shell, window, cx| {
                 shell.overlay = Overlay::Tab(Tab::Orchestrator);
                 shell.apply_orchestrator(&view.to_string(), cx);
-                shell.click_picker(ORCHESTRATOR, window, cx);
-                shell.picker_press(
+                more_host::click_picker(shell, ORCHESTRATOR, window, cx);
+                more_host::picker_press(
+                    shell,
                     PickerPress::Choose(agent_picker::Field::Model, "haiku"),
                     window,
                     cx,
@@ -9321,11 +8843,13 @@ mod tests {
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.leader_shell(window, cx)));
         let led = shows(cx);
         cx.simulate_keystrokes("alt-a");
-        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_more(window, cx)));
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| more_host::open_more(shell, window, cx));
+        });
         let menu = shows(cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
-                shell.more.open = None;
+                shell.more.menu.open = None;
                 shell.toggle_agent(window, cx);
             });
         });
@@ -9386,7 +8910,7 @@ mod tests {
         let pick = cx.debug_bounds("side-left-picker").expect("a picker");
         cx.simulate_click(pick.center(), gpui::Modifiers::default());
         cx.run_until_parked();
-        let open = shell.read_with(cx, |shell, _| shell.more.sides.open.is_some());
+        let open = shell.read_with(cx, |shell, _| shell.more.menu.sides.open.is_some());
         cx.simulate_keystrokes("down down enter");
         cx.run_until_parked();
         let shown = shell.read_with(cx, |shell, _| shell.diff_column.sides);

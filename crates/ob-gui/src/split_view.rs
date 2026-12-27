@@ -237,7 +237,7 @@ fn pick_content(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.more.sides.open = None;
+    shell.more.menu.sides.open = None;
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
     shell.diff_column.reveal(side);
     shell.diff_column.blur();
@@ -247,7 +247,7 @@ fn pick_content(
 }
 
 fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if std::mem::take(&mut shell.more.sides.was_open) {
+    if std::mem::take(&mut shell.more.menu.sides.was_open) {
         cx.notify();
         return;
     }
@@ -267,10 +267,10 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
         })
         .collect();
     let menu = Dropped::open(&entries, &shell.theme, window, cx, |shell, cx| {
-        shell.more.sides.open = None;
+        shell.more.menu.sides.open = None;
         cx.notify();
     });
-    shell.more.sides.open = Some((side, menu));
+    shell.more.menu.sides.open = Some((side, menu));
     cx.notify();
 }
 
@@ -305,6 +305,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
     let pressed = cx.weak_entity();
     let open = shell
         .more
+        .menu
         .sides
         .open
         .as_ref()
@@ -315,8 +316,9 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         .flex_none()
         .capture_any_mouse_down(move |_, _, cx| {
             let _gone = pressed.update(cx, |shell, _| {
-                shell.more.sides.was_open = shell
+                shell.more.menu.sides.was_open = shell
                     .more
+                    .menu
                     .sides
                     .open
                     .as_ref()
