@@ -23,6 +23,8 @@ paths:
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format compatible with tickets an earlier build wrote.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
+- Count `max-parallel` per lane, and have `holds_heavy` name every cap that holds a heavy ticket but not a light one, or a light check waits behind it.
+- Attribute a queue-order wait in `headMs` by running `decide` on the first unstarted ticket ahead; add no ticket field for it.
 - Gate heavy checks on `MemAvailable` less the recorded peak, never on swap in use or memory PSI alone. Never hold a check with no recorded peak, or the first run of an idle queue.
 - Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
 - Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.

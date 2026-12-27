@@ -16,7 +16,7 @@ use crate::fonts::Typeset as _;
 /// With less room than this under its control, the focused tooltip goes above.
 const ROOM: f32 = 32.0;
 
-fn content(label: SharedString, theme: &Theme) -> Div {
+fn content(label: impl IntoElement, theme: &Theme) -> Div {
     div()
         .flex()
         .items_center()
@@ -41,8 +41,18 @@ pub(crate) fn hovered(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
+    hovered_element(move |_| label.clone(), theme, window, cx)
+}
+
+/// For a tooltip that draws more than text; `body` is built on each draw.
+pub(crate) fn hovered_element<E: IntoElement>(
+    body: impl Fn(&Theme) -> E + 'static,
+    theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyView {
     let dressed = theme.clone();
-    let tooltip = LibraryTooltip::element(move |_, _| content(label.clone(), &theme));
+    let tooltip = LibraryTooltip::element(move |_, _| content(body(&theme), &theme));
     surface(tooltip, &dressed, radius::CONTROL).build(window, cx)
 }
 

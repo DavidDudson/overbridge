@@ -77,7 +77,7 @@ struct Session<'a, 'c> {
     watcher: &'a Watcher,
     me: Ticket,
     file: PathBuf,
-    waits: RefCell<queue::WaitsMs>,
+    waits: RefCell<queue::Waited>,
     open: Cell<Option<Open>>,
 }
 
@@ -143,14 +143,12 @@ impl Session<'_, '_> {
         if let Some(started) = started {
             self.record_slow_run(started, now);
         }
-        let mut writer = self.waits.borrow().clone();
+        let mut waited = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
-            writer = queue::add_waits(
-                &writer,
-                &queue::WaitsMs::from([(opt.cause, now.saturating_sub(opt.at_ms))]),
-            );
+            waited = waited.charged(opt, now);
         }
-        let waits_ms = record_waits(&writer);
+        let waits_ms = record_waits(&waited.waits_ms);
+        let head_ms = record_waits(&waited.head_ms);
         append_history(
             self.ctx.meta,
             &Run {
@@ -159,6 +157,7 @@ impl Session<'_, '_> {
                 ended_ms: started.map(|_| now),
                 exit: i64::from(exit),
                 waits_ms: &waits_ms,
+                head_ms: &head_ms,
                 ended: Ended::Killed,
                 usage,
             },
@@ -244,7 +243,8 @@ impl Session<'_, '_> {
         if outcome.started {
             return Ok(None);
         }
-        let waits_ms = record_waits(&outcome.waits_ms);
+        let waits_ms = record_waits(&outcome.waited.waits_ms);
+        let head_ms = record_waits(&outcome.waited.head_ms);
         append_history(
             meta,
             &Run {
@@ -253,6 +253,7 @@ impl Session<'_, '_> {
                 ended_ms: None,
                 exit: i64::from(GAVE_UP),
                 waits_ms: &waits_ms,
+                head_ms: &head_ms,
                 ended: Ended::Exited {
                     nx: None,
                     limit_seconds: None,
@@ -461,7 +462,8 @@ impl Session<'_, '_> {
         usage: Option<Usage>,
     ) {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
-        let waits_ms = record_waits(&self.waits.borrow());
+        let waits_ms = record_waits(&self.waits.borrow().waits_ms);
+        let head_ms = record_waits(&self.waits.borrow().head_ms);
         append_history(
             meta,
             &Run {
@@ -470,6 +472,7 @@ impl Session<'_, '_> {
                 ended_ms: Some(ended),
                 exit: i64::from(code),
                 waits_ms: &waits_ms,
+                head_ms: &head_ms,
                 ended: Ended::Exited {
                     nx,
                     limit_seconds: Some(plan.timeout_seconds),

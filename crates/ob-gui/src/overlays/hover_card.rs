@@ -476,6 +476,7 @@ mod tests {
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
             jobs: None,
+            stack: Vec::new(),
             job_list: Vec::new(),
         }
     }
@@ -484,6 +485,7 @@ mod tests {
     fn each_listed_pr_has_a_graph_named_by_repo_only_among_several() {
         let listed = |repo: &str| Claim {
             repo: repo.to_owned(),
+            stack: Vec::new(),
             job_list: vec![HeaderJob {
                 name: "test".to_owned(),
                 workflow: String::new(),

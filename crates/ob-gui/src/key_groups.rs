@@ -183,7 +183,7 @@ const RUNNING: &[Row] = &[
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace or repo"),
     row(&["x"], "Stop leftover apps"),
-    row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
+    row(&["1", "2", "3", "4", "5", "6"], "Toggle a filter chip"),
     row(&["<", ">"], "Sort by column"),
     row(&["S"], "Reverse the sort"),
     CLOSE,

@@ -126,7 +126,19 @@ pub fn holds_heavy(item: &Ticket, live: &[Ticket], settings: &Settings, machine:
     let running: Vec<&Ticket> = live.iter().filter(|run| run.is_running()).collect();
 
     heavy_slot_full(live, settings)
+        || is_lane_full(item, &running, settings)
         || (!running.is_empty() && is_memory_short(item, &running, settings, machine))
+}
+
+/// `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back.
+fn is_lane_full(item: &Ticket, running: &[&Ticket], settings: &Settings) -> bool {
+    settings.max_parallel.is_some_and(|max| {
+        running
+            .iter()
+            .filter(|run| run.is_heavy() == item.is_heavy())
+            .count()
+            >= max
+    })
 }
 
 fn is_memory_short(
@@ -211,14 +223,7 @@ pub fn decide(
 }
 
 fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Machine) -> Gate {
-    // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
-    let in_lane = if me.is_heavy() {
-        running.len()
-    } else {
-        running.iter().filter(|item| !item.is_heavy()).count()
-    };
-
-    if settings.max_parallel.is_some_and(|max| in_lane >= max) {
+    if is_lane_full(me, running, settings) {
         return Gate::Parallel;
     }
 
@@ -444,6 +449,49 @@ mod tests {
                 10_000_000
             ),
             Gate::Parallel
+        );
+    }
+
+    #[test]
+    fn light_runs_do_not_hold_a_heavy_head_so_lights_behind_it_wait_their_turn() {
+        let one_each = Settings {
+            max_parallel: Some(1),
+            ..settings()
+        };
+        let running = item(1, 1, Kind::Running);
+        let head = item(2, 2, Kind::WaitingHeavy);
+
+        assert_eq!(
+            gate(
+                &head,
+                &[running, head.clone()],
+                &one_each,
+                &IDLE,
+                10_000_000
+            ),
+            Gate::Start
+        );
+    }
+
+    #[test]
+    fn a_light_ticket_skips_a_heavy_head_whose_lane_is_full() {
+        let one_each = Settings {
+            max_parallel: Some(1),
+            ..settings()
+        };
+        let running = item(1, 1, Kind::RunningHeavy);
+        let head = item(2, 2, Kind::WaitingHeavy);
+        let light = item(3, 3, Kind::Waiting);
+
+        assert_eq!(
+            gate(
+                &light,
+                &[running, head, light.clone()],
+                &one_each,
+                &IDLE,
+                10_000_000
+            ),
+            Gate::Start
         );
     }
 

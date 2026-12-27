@@ -16,6 +16,7 @@ paths:
 - Keep the capacity rule pure in `capacity.rs` and the active count in `ob-fs/src/capacity.rs`. `<meta>/capacity.json` is derived from the history and safe to delete.
 - Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Hold a `Record` under 256 bytes (box a large variant, put a rare hook field in `Rare`) and share the strings held records repeat; `examples/perf_mem_bench.rs` in `obd` measures what a rebuild keeps. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.
+- Read a fold that drops every row before its `since` through `Logs::lines_from`, which skips the boundary query.
 - Read a windowed view through `Logs::lines_since` (`store::records_since`); a fold that looks further back than `LOOKBACK_MS`, a `stage` record or the oldest row asks for that reach itself. The perf parts fold all of history, so they read `Logs::lines`.
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
@@ -36,7 +37,7 @@ paths:
 - Add a Work sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, the perf views or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
-- Keep the `tasks` record and the `tasks` rows of the perf views to counts. Live rows come from `state.json` through the counter the caller passes to `fold_perf`; history serves only removed workspaces.
+- Keep the `tasks` record to counts. Keep tasks out of the perf views.
 - Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in the perf views.
