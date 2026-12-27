@@ -160,6 +160,51 @@
       ],
       "type": "object"
     },
+    "ReviewDraft": {
+      "description": "A line comment the user wrote, sent with the review.",
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "finding": {
+          "description": "The held finding it is sent instead of.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left": {
+          "description": "On the removed side of the diff.",
+          "type": "boolean"
+        },
+        "line": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stale": {
+          "description": "Written for another head than the held one, so it is sent in the review's text.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "file",
+        "line",
+        "body"
+      ],
+      "type": "object"
+    },
     "ReviewProgress": {
       "properties": {
         "done": {
@@ -204,6 +249,22 @@
         "null"
       ]
     },
+    "drafts": {
+      "description": "Oldest first, for this PR only.",
+      "items": {
+        "$ref": "#/$defs/ReviewDraft"
+      },
+      "type": "array"
+    },
+    "draftsRev": {
+      "description": "Changes with every edit of the drafts or the overall comment; a send passes it back.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "held": {
       "anyOf": [
         {
@@ -243,6 +304,17 @@
     },
     "status": {
       "$ref": "#/$defs/EnvStatus"
+    },
+    "summary": {
+      "description": "The overall comment to send instead of the held summary.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summaryAsked": {
+      "description": "The agent was asked for the overall comment and has not answered.",
+      "type": "boolean"
     },
     "ws": {
       "type": "string"

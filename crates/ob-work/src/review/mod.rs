@@ -13,6 +13,7 @@ mod coderabbit_run;
 #[cfg(test)]
 mod coderabbit_tests;
 mod context;
+mod draft;
 pub(crate) mod facts;
 #[cfg(test)]
 mod glob_tests;
@@ -58,6 +59,8 @@ use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held}
 
 const NOTES: &str = "notes.json";
 
+const USERS: &str = "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
+
 const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review coderabbit <dir>
@@ -67,9 +70,13 @@ const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] 
        overbridge review show [--ws <name>]
        overbridge review ask [--ws <name>] [--file <path>] [--line <n>] -- <question>
        overbridge review answer <id> --body <text>
+       overbridge review draft --file <path> --line <n> [--left] --body <text> [--ws <name>]
+       overbridge review draft --finding <id> --body <text> [--ws <name>]
+       overbridge review draft <id> (--body <text> | --discard) [--ws <name>]
+       overbridge review summary (--body <text> | --write) [--ws <name>]
        overbridge review toggle <id>...|all [--keep | --drop] [--at <held at>] [--ws <name>]
-       overbridge review post [--request-changes] [--dry-run] [--force] [--at <held at>] [--ws <name>]
-       overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--ws <name>]";
+       overbridge review post [--request-changes] [--dry-run] [--force] [--at <held at>] [--rev <n>] [--ws <name>]
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--rev <n>] [--ws <name>]";
 
 /// The refusal `overbridge: <message>` and exit 1.
 pub(super) fn fail(io: &mut Io<'_>, message: &str) -> Exit {
@@ -327,10 +334,11 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["answer", rest @ ..] => ask::answer(env, rest, io),
-        ["toggle" | "post" | "approve" | "ask", ..] if under_agent() => fail(
-            io,
-            "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude",
-        ),
+        ["toggle" | "post" | "approve" | "ask" | "draft", ..] if under_agent() => fail(io, USERS),
+        ["draft", rest @ ..] => draft::draft(env, rest, io),
+        ["summary", rest @ ..] => {
+            draft::summary(env, rest, io, under_agent(), &|ws| asleep(env, ws))
+        }
         ["ask", rest @ ..] => ask::ask(env, rest, io, &|ws| asleep(env, ws)),
         ["mark", rest @ ..] => mark::run(env, rest, io, &mark::process()),
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),

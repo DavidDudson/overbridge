@@ -3088,6 +3088,25 @@
       "description": "Answer the user's question about the change under review."
     },
     {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The overall comment, in a few plain sentences",
+          "type": "string",
+          "example": "Two things to fix before merging."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_summary",
+      "cli": [
+        "review",
+        "summary"
+      ],
+      "description": "Store the overall comment of the review under way, when the user asked for it."
+    },
+    {
       "positionals": [
         {
           "name": "numbers",

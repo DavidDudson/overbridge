@@ -2860,6 +2860,24 @@
             }
           },
           {
+            "name": "review_summary",
+            "description": "Store the overall comment of the review under way, when the user asked for it.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "body": {
+                  "type": "string",
+                  "description": "The overall comment, in a few plain sentences [string, e.g. \"Two things to fix before merging.\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "gh_issues",
             "description": "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live.",
             "inputSchema": {

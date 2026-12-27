@@ -1,0 +1,20 @@
+{
+  "name": "bash-overbridge-review-summary-write",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge review summary --write"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "asking for the overall comment is the user's: answer a request with `overbridge review summary --body`"
+  }
+}

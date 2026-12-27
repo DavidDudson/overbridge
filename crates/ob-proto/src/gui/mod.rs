@@ -2132,6 +2132,24 @@ pub struct ReviewAsk {
     pub answer: Option<String>,
 }
 
+/// A line comment the user wrote, sent with the review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewDraft {
+    pub id: u64,
+    pub file: String,
+    pub line: u64,
+    /// On the removed side of the diff.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
+    pub body: String,
+    /// Written for another head than the held one, so it is sent in the review's text.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+    /// The held finding it is sent instead of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finding: Option<u64>,
+}
+
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -2158,6 +2176,18 @@ pub struct HeldReview {
     /// Oldest first, for this PR only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<ReviewAsk>,
+    /// Oldest first, for this PR only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<ReviewDraft>,
+    /// The overall comment to send instead of the held summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// The agent was asked for the overall comment and has not answered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub summary_asked: bool,
+    /// Changes with every edit of the drafts or the overall comment; a send passes it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drafts_rev: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

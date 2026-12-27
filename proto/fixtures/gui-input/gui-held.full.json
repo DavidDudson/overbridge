@@ -71,5 +71,16 @@
     {"id": 1, "slug": "acme/app", "pr": 7, "about": "acme/app#7", "question": "Why a delay?", "answer": "The server names how long to wait.", "at": "2026-01-04T00:00:00Z"},
     {"id": 2, "slug": "acme/app", "pr": 7, "about": "acme/app#7 src/a.ts:3", "question": "Is the last row read?"},
     {"id": 3, "slug": "acme/other", "pr": 7, "about": "acme/other#7", "question": "Asked of another PR"}
-  ]
+  ],
+  "drafts": {
+    "slug": "acme/app",
+    "pr": 7,
+    "rev": 4,
+    "drafts": [
+      {"id": 1, "file": "src/a.ts", "line": 3, "head": "aaa111", "body": "Read the last row too.", "replaces": {"file": "src/a.ts", "line": 3, "summary": "off by one"}},
+      {"id": 2, "file": "src/b.ts", "line": 5, "left": true, "head": "000999", "body": "Why was this removed?"}
+    ],
+    "summary": "Fix the loop before merging.",
+    "asked": true
+  }
 }
