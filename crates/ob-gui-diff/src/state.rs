@@ -820,6 +820,12 @@ impl DiffState {
         self.threads.is_open(index, &self.toggled_threads)
     }
 
+    /// Whether the cursor is on a removed line, whose number is the old side's.
+    #[must_use]
+    pub fn on_removed(&self) -> bool {
+        matches!(self.cursor_line(), Some((_, _, LineKind::Removed)))
+    }
+
     #[must_use]
     pub fn thread_at_cursor(&self) -> Option<&Thread> {
         match self.layout.row(self.cursor) {

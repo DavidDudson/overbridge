@@ -2,7 +2,7 @@ use ob_gui_api::Token;
 use ob_proto::gui::{EnvStatus, HeldFindings, HeldReview};
 
 use crate::call::{ActionCall, review_dismiss_call, review_send_call};
-use crate::held::{clean, finding_line};
+use crate::held::{clean, draft_line, finding_line};
 use crate::lines::ViewLine;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +132,13 @@ impl Finish {
         let call = match (choice.event(), &review.held) {
             (None, _) => review_dismiss_call(&review.ws),
             (Some(event), Some(held)) if !self.needs_force(review) || self.forced(review) => {
-                review_send_call(&review.ws, event, &held.at, self.forced(review))
+                review_send_call(
+                    &review.ws,
+                    event,
+                    &held.at,
+                    self.forced(review),
+                    review.drafts_rev,
+                )
             }
             _ => return None,
         };
@@ -201,7 +207,7 @@ impl Finish {
         if let Some(held) = &review.held
             && chosen != Some(Choice::Dismiss)
         {
-            sent_lines(held, chosen, &mut body);
+            sent_lines(review, held, chosen, &mut body);
         }
 
         body
@@ -253,16 +259,35 @@ impl Finish {
     }
 }
 
-fn sent_lines(held: &HeldFindings, chosen: Option<Choice>, lines: &mut Vec<ViewLine>) {
-    lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
+fn sent_lines(
+    review: &HeldReview,
+    held: &HeldFindings,
+    chosen: Option<Choice>,
+    lines: &mut Vec<ViewLine>,
+) {
+    let summary = review.summary.as_ref().unwrap_or(&held.summary);
+    lines.push(ViewLine::plain(clean(summary), Token::Ink));
+    if !review.drafts.is_empty() {
+        lines.push(ViewLine::plain(
+            format!("{} of your comments will be sent", review.drafts.len()),
+            Token::InkBright,
+        ));
+        lines.extend(review.drafts.iter().map(|draft| draft_line(draft, false)));
+    }
     if chosen == Some(Choice::Approve) {
         lines.push(ViewLine::plain(
-            "Approve sends the summary only",
+            "Approve leaves the findings out",
             Token::InkBright,
         ));
         return;
     }
-    let sent = held.findings.iter().filter(|found| found.send);
+    let sent = held.findings.iter().filter(|found| {
+        found.send
+            && !review
+                .drafts
+                .iter()
+                .any(|draft| draft.finding == Some(found.id))
+    });
     lines.push(ViewLine::plain(
         format!("{} findings will be sent", sent.clone().count()),
         Token::InkBright,
@@ -281,6 +306,7 @@ mod tests {
     const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
     const WS: &str = "app-review-7";
     const AT: &str = "2026-01-04T00:00:00.000Z";
+    const REV: Option<u64> = Some(4);
 
     fn review(status: &str, moved: bool) -> HeldReview {
         let mut body: Value = serde_json::from_str(HELD).expect("fixture");
@@ -299,14 +325,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::comment("ready", false, &["c", "enter"], Some(review_send_call(WS, "comment", AT, false)))]
-    #[case::approve("ready", false, &["a", "enter"], Some(review_send_call(WS, "approve", AT, false)))]
-    #[case::changes("ready", false, &["r", "enter"], Some(review_send_call(WS, "request-changes", AT, false)))]
+    #[case::comment("ready", false, &["c", "enter"], Some(review_send_call(WS, "comment", AT, false, REV)))]
+    #[case::approve("ready", false, &["a", "enter"], Some(review_send_call(WS, "approve", AT, false, REV)))]
+    #[case::changes("ready", false, &["r", "enter"], Some(review_send_call(WS, "request-changes", AT, false, REV)))]
     #[case::dismiss("ready", true, &["d", "enter"], Some(review_dismiss_call(WS)))]
     #[case::unconfirmed("ready", false, &["c"], None)]
     #[case::nothing_chosen("ready", false, &["enter"], None)]
     #[case::moved_head("ready", true, &["c", "enter"], None)]
-    #[case::moved_head_forced("ready", true, &["c", "f", "enter"], Some(review_send_call(WS, "comment", AT, true)))]
+    #[case::moved_head_forced("ready", true, &["c", "f", "enter"], Some(review_send_call(WS, "comment", AT, true, REV)))]
     #[case::already_sent("posted", false, &["c", "enter"], None)]
     fn only_a_confirmed_choice_is_sent(
         #[case] status: &str,
@@ -322,7 +348,7 @@ mod tests {
 
     #[rstest]
     #[case::may_have_been_sent("the review may not have been sent", &["c", "enter"], None)]
-    #[case::refused_before_sending("new commits, or pass --force", &["c", "f", "enter"], Some(review_send_call(WS, "comment", AT, true)))]
+    #[case::refused_before_sending("new commits, or pass --force", &["c", "f", "enter"], Some(review_send_call(WS, "comment", AT, true, REV)))]
     fn a_failure_resends_only_when_nothing_left(
         #[case] why: &str,
         #[case] keys: &[&str],
@@ -380,7 +406,7 @@ mod tests {
         let review = review("ready", false);
         let mut finish = Finish::default();
         press(&mut finish, &review, &["j", "j", "j", "j", "j", "j"]);
-        for _ in 0..3 {
+        for _ in 0..6 {
             press(&mut finish, &review, &["k"]);
         }
 
@@ -392,9 +418,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_finding_with_no_comment_of_its_own_is_sent() {
+        let mut review = review("ready", false);
+        review.drafts.clear();
+        let mut finish = Finish::default();
+        press(&mut finish, &review, &["c"]);
+
+        assert!(
+            finish
+                .lines(&review)
+                .iter()
+                .any(|line| line.text() == "1 findings will be sent")
+        );
+    }
+
     #[rstest]
-    #[case::comment("c", "1 findings will be sent")]
-    #[case::approve("a", "Approve sends the summary only")]
+    #[case::replaced_finding("c", "0 findings will be sent")]
+    #[case::own_comments("c", "2 of your comments will be sent")]
+    #[case::overall("c", "Fix the loop before merging.")]
+    #[case::approve("a", "Approve leaves the findings out")]
     fn the_panel_says_what_goes(#[case] key: &str, #[case] want: &str) {
         let review = review("ready", false);
         let mut finish = Finish::default();

@@ -5,7 +5,7 @@ use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
-use ob_gui_views::{Fetch as _, ReviewTarget};
+use ob_gui_views::{Fetch as _, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
@@ -116,13 +116,14 @@ fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
 }
 
 fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
-    let Some((review, held)) = review.and_then(|review| Some((review, review.held.as_ref()?)))
-    else {
+    let Some(review) = review else {
         return Findings::default();
     };
-    let marks = held
-        .findings
+    let replaced = |id| review.drafts.iter().any(|draft| draft.finding == Some(id));
+    let found = review
+        .held
         .iter()
+        .flat_map(|held| &held.findings)
         .map(|found| HeldMark {
             repo: review.slug.clone(),
             file: found.file.clone(),
@@ -132,11 +133,21 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
                 FindingSeverity::Nit => Tier::Nit,
                 FindingSeverity::Future | FindingSeverity::Unknown => Tier::Future,
             },
-            keep: found.send,
+            keep: found.send && !replaced(found.id),
             stale: review.new_commits == Some(true),
             summary: found.summary.clone(),
-        })
-        .collect();
+        });
+    // A removed line has no number on the new side, so it is listed above the diff.
+    let own = review.drafts.iter().map(|draft| HeldMark {
+        repo: review.slug.clone(),
+        file: draft.file.clone(),
+        line: usize::try_from(draft.line).unwrap_or(0),
+        severity: Tier::Nit,
+        keep: true,
+        stale: draft.stale || draft.left,
+        summary: format!("Your comment: {}", draft.body),
+    });
+    let marks = found.chain(own).collect();
     let files = sections
         .iter()
         .flat_map(|(repo, number, files)| {
@@ -357,18 +368,47 @@ impl ReviewDiff {
         let state = self.pane.as_ref()?.state();
         let (file, line) = state.cursor_target()?;
         let path = &state.files().get(file)?.path;
-        let mut left = file;
-        let section = self.sections.iter().find(|(_, _, files)| {
-            let here = left < *files;
-            left = left.saturating_sub(*files);
-            here
-        });
+        let section = self.section_of(file);
         let named = section.filter(|_| self.targets.len() > 1).map_or_else(
             || path.clone(),
             |(repo, number, _)| format!("{repo}#{number} {path}"),
         );
 
         Some((named, line.and_then(|line| u64::try_from(line).ok())))
+    }
+
+    /// The line a comment on `review`'s PR would go on; none on another PR of the change or a file.
+    pub(crate) fn spot(&self, review: &HeldReview) -> Option<Spot> {
+        let state = self.pane.as_ref()?.state();
+        let (file, line) = state.cursor_target()?;
+        let path = &state.files().get(file)?.path;
+        let (repo, number, _) = self.section_of(file)?;
+        if *number != review.pr || !repo.eq_ignore_ascii_case(&review.slug) {
+            return None;
+        }
+        let thread = state.thread_at_cursor().map(|found| &found.thread);
+        let quote = thread
+            .and_then(|thread| thread.comments.first())
+            .and_then(|comment| comment.body.lines().next())
+            .map(str::to_owned);
+
+        Some(Spot {
+            file: path.clone(),
+            line: u64::try_from(line?).ok()?,
+            left: thread.map_or_else(|| state.on_removed(), |thread| thread.old),
+            quote,
+        })
+    }
+
+    /// The PR's part of the diff that holds file `file`.
+    fn section_of(&self, file: usize) -> Option<&(String, u64, usize)> {
+        let mut left = file;
+
+        self.sections.iter().find(|(_, _, files)| {
+            let here = left < *files;
+            left = left.saturating_sub(*files);
+            here
+        })
     }
 
     pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {

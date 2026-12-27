@@ -3,9 +3,13 @@ use std::collections::BTreeMap;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
 use ob_proto::gui::{
     EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk,
+    ReviewDraft,
 };
+use serde_json::Value;
 
-use crate::call::{ActionCall, review_ask_call, review_toggle_call};
+use crate::call::{
+    ActionCall, review_ask_call, review_draft_call, review_summary_call, review_toggle_call,
+};
 use crate::fetch::Fetch;
 use crate::finish::{Finish, Sending};
 use crate::key::ViewKey;
@@ -18,8 +22,29 @@ enum Sent {
     #[default]
     Nothing,
     Other,
-    /// Its success clears the ask box.
+    /// Its success clears the box.
+    Text,
+}
+
+/// The line of the diff in view that a comment would be on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Spot {
+    pub file: String,
+    pub line: u64,
+    /// On the removed side.
+    pub left: bool,
+    /// The first line of the thread under the cursor, which a new comment starts by quoting.
+    pub quote: Option<String>,
+}
+
+/// What the box is writing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Writing {
     Question,
+    Comment(Spot),
+    FromFinding(u64),
+    Edit(u64),
+    Summary,
 }
 
 #[derive(Debug, Default)]
@@ -33,9 +58,10 @@ pub struct HeldPane {
     sent: Sent,
     refused: Option<String>,
     finish: Option<Finish>,
-    /// The question being typed.
-    draft: Option<String>,
+    /// What is being typed.
+    typing: Option<(Writing, String)>,
     place: Option<(String, Option<u64>)>,
+    spot: Option<Spot>,
     in_flight: BTreeMap<String, Sending>,
 }
 
@@ -71,7 +97,7 @@ impl HeldPane {
             return false;
         }
         let changed = self.review.refresh(fetch, &ViewKey::Held(ws.to_owned()));
-        self.cursor = self.cursor.min(self.findings().len().saturating_sub(1));
+        self.cursor = self.cursor.min(self.rows().saturating_sub(1));
 
         changed
     }
@@ -88,8 +114,8 @@ impl HeldPane {
     pub fn posted(&mut self, result: &Result<String, String>) {
         let sent = std::mem::take(&mut self.sent);
         if sent != Sent::Nothing {
-            if sent == Sent::Question && result.is_ok() {
-                self.draft = None;
+            if sent == Sent::Text && result.is_ok() {
+                self.typing = None;
             }
             self.refused = result.as_ref().err().cloned();
             self.stale = true;
@@ -114,6 +140,127 @@ impl HeldPane {
         self.held().map_or(&[], |held| held.findings.as_slice())
     }
 
+fn drafts(&self) -> &[ReviewDraft] {
+        self.review
+            .model()
+            .map_or(&[], |review| review.drafts.as_slice())
+    }
+
+    /// The findings and then the user's comments, which one cursor walks.
+    fn rows(&self) -> usize {
+        self.findings().len().saturating_add(self.drafts().len())
+    }
+
+    fn picked_finding(&self) -> Option<&HeldFinding> {
+        self.findings()
+            .get(self.cursor)
+            .filter(|_| self.focused)
+    }
+
+    fn picked_draft(&self) -> Option<&ReviewDraft> {
+        self.cursor
+            .checked_sub(self.findings().len())
+            .and_then(|at| self.drafts().get(at))
+            .filter(|_| self.focused)
+    }
+
+    fn send(&mut self, call: ActionCall, sent: Sent) {
+        self.call = Some(call);
+        self.sent = sent;
+        self.refused = None;
+    }
+
+    fn open(&mut self, writing: Writing, text: String) {
+        self.typing = Some((writing, text));
+    }
+
+    /// A comment from the picked finding, else on the diff's line.
+    fn comment(&mut self) -> bool {
+        if let Some(found) = self.picked_finding() {
+            let text = [found.summary.as_str(), found.suggestion.as_str()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(". ");
+            self.open(Writing::FromFinding(found.id), text);
+        } else if let Some(spot) = self.spot.clone() {
+            let text = spot
+                .quote
+                .as_ref()
+                .map_or_else(String::new, |quote| format!("> {quote}\n\n"));
+            self.open(Writing::Comment(spot), text);
+        } else {
+            return false;
+        }
+
+        true
+    }
+
+    fn overall(&mut self) -> bool {
+        let Some(review) = self.review.model() else {
+            return false;
+        };
+        let held = review.held.as_ref().map(|held| held.summary.clone());
+        let Some(text) = review.summary.clone().or(held) else {
+            return false;
+        };
+        self.open(Writing::Summary, text);
+
+        true
+    }
+
+    fn ask_agent_to_write(&mut self) -> bool {
+        let Some(ws) = self.ws.as_ref().filter(|_| self.review.model().is_some()) else {
+            return false;
+        };
+        if self.sent == Sent::Nothing {
+            self.send(review_summary_call(ws, None), Sent::Other);
+        }
+
+        true
+    }
+
+    fn discard(&mut self) -> bool {
+        let (Some(ws), Some(draft)) = (&self.ws, self.picked_draft()) else {
+            return false;
+        };
+        if self.sent == Sent::Nothing {
+            let call =
+                review_draft_call(ws, [("id", draft.id.into()), ("discard", Value::from(true))]);
+            self.send(call, Sent::Other);
+        }
+
+        true
+    }
+
+    fn edit(&mut self) -> bool {
+        let Some((id, body)) = self
+            .picked_draft()
+            .map(|draft| (draft.id, draft.body.clone()))
+        else {
+            return false;
+        };
+        self.open(Writing::Edit(id), body);
+
+        true
+    }
+
+    /// A key that writes or drops the user's own words; false when it has nothing to act on.
+    fn authoring(&mut self, name: &str) -> bool {
+        if self.finish.is_some() {
+            return false;
+        }
+        match name {
+            "c" => self.comment(),
+            // Taken while the list has the keys, so they never fall through to the reviews.
+            "e" => self.edit() || self.focused,
+            "d" => self.discard() || self.focused,
+            "m" => self.overall(),
+            "w" => self.ask_agent_to_write(),
+            _ => false,
+        }
+    }
+
     fn toggle(&mut self, all: bool) {
         if self.sent != Sent::Nothing {
             return;
@@ -129,9 +276,8 @@ impl HeldPane {
         } else {
             return;
         };
-        self.call = Some(review_toggle_call(ws, &id, keep, &held.at));
-        self.sent = Sent::Other;
-        self.refused = None;
+        let call = review_toggle_call(ws, &id, keep, &held.at);
+        self.send(call, Sent::Other);
     }
 
     /// The file and line of the diff in view, which a question is asked about.
@@ -139,49 +285,42 @@ impl HeldPane {
         self.place = place;
     }
 
-    /// Whether the ask box has the keyboard.
+    /// The diff's line in view, which a new comment goes on.
+    pub fn comment_at(&mut self, spot: Option<Spot>) {
+        self.spot = spot;
+    }
+
+    /// Whether the box has the keyboard.
     #[must_use]
     pub const fn asking(&self) -> bool {
-        self.draft.is_some()
+        self.typing.is_some()
     }
 
     /// Opens the ask box. Returns false with no review to ask about.
     pub fn ask(&mut self) -> bool {
         let open = self.finish.is_none() && self.review.model().is_some();
         if open {
-            self.draft.get_or_insert_default();
+            self.typing
+                .get_or_insert_with(|| (Writing::Question, String::new()));
         }
 
         open
     }
 
-    /// A key while the ask box has the keyboard; `typed` is the character it types.
+    /// A key while the box has the keyboard; `typed` is the character it types.
     pub fn write(&mut self, name: &str, typed: Option<&str>) {
-        let Some(draft) = &mut self.draft else {
+        let Some((_, draft)) = &mut self.typing else {
             return;
         };
         if self.sent != Sent::Nothing && name != "escape" {
             return;
         }
         match name {
-            "escape" => self.draft = None,
+            "escape" => self.typing = None,
             "backspace" => {
                 draft.pop();
             }
-            "enter" => {
-                let question = draft.trim();
-                if let Some(ws) = &self.ws
-                    && !question.is_empty()
-                {
-                    let place = self
-                        .place
-                        .as_ref()
-                        .map(|(file, line)| (file.as_str(), *line));
-                    self.call = Some(review_ask_call(ws, question, place));
-                    self.sent = Sent::Question;
-                    self.refused = None;
-                }
-            }
+            "enter" => self.submit(),
             _other => draft.extend(
                 typed
                     .into_iter()
@@ -191,28 +330,72 @@ impl HeldPane {
         }
     }
 
+    fn submit(&mut self) {
+        let (Some(ws), Some((writing, text))) = (&self.ws, &self.typing) else {
+            return;
+        };
+        let text = text.trim();
+        // An empty overall comment restores the panel's summary.
+        if text.is_empty() && *writing != Writing::Summary {
+            return;
+        }
+        let body = ("body", Value::from(text));
+        let call = match writing {
+            Writing::Question => {
+                let place = self
+                    .place
+                    .as_ref()
+                    .map(|(file, line)| (file.as_str(), *line));
+                review_ask_call(ws, text, place)
+            }
+            Writing::Comment(spot) => review_draft_call(
+                ws,
+                [
+                    ("file", spot.file.as_str().into()),
+                    ("line", spot.line.into()),
+                    ("left", spot.left.into()),
+                    body,
+                ],
+            ),
+            Writing::FromFinding(id) => review_draft_call(ws, [("finding", (*id).into()), body]),
+            Writing::Edit(id) => review_draft_call(ws, [("id", (*id).into()), body]),
+            Writing::Summary => review_summary_call(ws, Some(text)),
+        };
+        self.send(call, Sent::Text);
+    }
+
     /// The ask box; none with no review to ask about.
     #[must_use]
     pub fn ask_line(&self) -> Option<ViewLine> {
         self.review.model()?;
-        let Some(draft) = &self.draft else {
+        let Some((_, draft)) = &self.typing else {
             return Some(ViewLine::plain("Ask about this change", Token::InkMuted));
         };
 
         Some(ViewLine::plain(
-            format!("> {draft}\u{2588}"),
+            format!("> {}\u{2588}", clean(draft)),
             Token::InkBright,
         ))
     }
 
-    /// What the question will be about, while it is typed.
+    /// What is being written and about which line, while it is typed.
     #[must_use]
     pub fn ask_place(&self) -> Option<String> {
-        self.draft.as_ref()?;
-        let (file, line) = self.place.as_ref()?;
-        let at = line.map_or_else(String::new, |line| format!(":{line}"));
+        let (writing, _) = self.typing.as_ref()?;
+        let said = match writing {
+            Writing::Question => {
+                let (file, line) = self.place.as_ref()?;
+                let at = line.map_or_else(String::new, |line| format!(":{line}"));
 
-        Some(clean(&format!("About {file}{at}")))
+                format!("About {file}{at}")
+            }
+            Writing::Comment(spot) => format!("Comment on {}:{}", spot.file, spot.line),
+            Writing::FromFinding(_) => "Your comment, sent instead of the finding".to_owned(),
+            Writing::Edit(_) => "Editing your comment".to_owned(),
+            Writing::Summary => "Overall comment".to_owned(),
+        };
+
+        Some(clean(&said))
     }
 
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -233,6 +416,9 @@ impl HeldPane {
         if key.modifiers != Modifiers::NONE {
             return KeyOutcome::Ignored;
         }
+        if self.authoring(&key.name) {
+            return KeyOutcome::Consumed;
+        }
         if let (Some(finish), Some(review)) = (&mut self.finish, self.review.model()) {
             if !finish.key(&key.name, review, &mut self.call) {
                 self.finish = None;
@@ -245,7 +431,7 @@ impl HeldPane {
             }
             return KeyOutcome::Consumed;
         }
-        let count = self.findings().len();
+        let count = self.rows();
         if count == 0 {
             return KeyOutcome::Ignored;
         }
@@ -313,16 +499,40 @@ impl HeldPane {
         }
         ask_lines(&review.asks, lines);
         match &review.held {
-            Some(held) => self.held_lines(held, review.new_commits == Some(true), lines),
+            Some(held) => self.held_lines(review, held, lines),
             None if !reading => {
                 lines.push(ViewLine::plain("Nothing is held yet", Token::InkMuted));
             }
             None => {}
         }
+        self.draft_lines(review, lines);
     }
 
-    fn held_lines(&self, held: &HeldFindings, moved: bool, lines: &mut Vec<ViewLine>) {
-        if moved {
+    fn draft_lines(&self, review: &HeldReview, lines: &mut Vec<ViewLine>) {
+        if review.summary_asked {
+            lines.push(ViewLine::plain(
+                "The agent is writing the overall comment\u{2026}",
+                Token::InkMuted,
+            ));
+        }
+        if let Some(summary) = &review.summary {
+            lines.push(ViewLine::plain("Your overall comment", Token::InkBright));
+            lines.push(ViewLine::plain(clean(summary), Token::Ink));
+        }
+        if review.drafts.is_empty() {
+            return;
+        }
+        lines.push(ViewLine::plain("Your comments", Token::InkBright));
+        let first = self.findings().len();
+        lines.extend(review.drafts.iter().enumerate().map(|(at, draft)| {
+            let current = self.focused && first.saturating_add(at) == self.cursor;
+
+            draft_line(draft, current)
+        }));
+    }
+
+    fn held_lines(&self, review: &HeldReview, held: &HeldFindings, lines: &mut Vec<ViewLine>) {
+        if review.new_commits == Some(true) {
             lines.push(ViewLine::plain(
                 "New commits since the agent read it",
                 Token::StatusAttention,
@@ -418,6 +628,20 @@ fn check_line(found: &HeldCheck) -> ViewLine {
     ViewLine::plain(format!("{mark} {}{result}", clean(&found.check)), token)
 }
 
+pub(crate) fn draft_line(draft: &ReviewDraft, current: bool) -> ViewLine {
+    let stale = if draft.stale { " (older head)" } else { "" };
+    let mut line = ViewLine::plain(
+        clean(&format!(
+            "{}:{}{stale} {}",
+            draft.file, draft.line, draft.body
+        )),
+        Token::Ink,
+    );
+    line.selected = current;
+
+    line
+}
+
 pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
@@ -464,6 +688,8 @@ mod tests {
 
     const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
 
+    const WS: &str = "app-review-7";
+
     struct Served(String);
 
     impl Fetch for Served {
@@ -494,6 +720,57 @@ mod tests {
 
     fn text(pane: &HeldPane) -> Vec<String> {
         pane.view().iter().map(ViewLine::text).collect()
+    }
+
+    #[rstest]
+    #[case::from_finding(&["f", "c", "enter"], review_draft_call(WS, [("finding", 0.into()), ("body", "off by one. use <=".into())]))]
+    #[case::edit(&["f", "j", "j", "e", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
+    #[case::discard(&["f", "j", "j", "j", "d"], review_draft_call(WS, [("id", 2.into()), ("discard", true.into())]))]
+    #[case::overall(&["m", "!", "enter"], review_summary_call(WS, Some("Fix the loop before merging.!")))]
+    #[case::ask_agent(&["w"], review_summary_call(WS, None))]
+    fn a_key_writes_or_drops_the_users_own_words(
+        #[case] keys: &[&str],
+        #[case] want: ActionCall,
+    ) {
+        let mut pane = shown(HELD);
+
+        for name in keys {
+            if pane.asking() {
+                pane.write(name, Some(name).filter(|name| name.len() == 1).copied());
+            } else {
+                press(&mut pane, name);
+            }
+        }
+
+        assert_eq!(pane.take_call(), Some(want));
+    }
+
+    #[test]
+    fn a_comment_on_a_thread_starts_by_quoting_it() {
+        let mut pane = shown(HELD);
+        pane.comment_at(Some(Spot {
+            file: "src/a.ts".to_owned(),
+            line: 3,
+            left: true,
+            quote: Some("why?".to_owned()),
+        }));
+
+        press(&mut pane, "c");
+        pane.write("x", Some("x"));
+        pane.write("enter", None);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(review_draft_call(
+                WS,
+                [
+                    ("file", "src/a.ts".into()),
+                    ("line", 3.into()),
+                    ("left", true.into()),
+                    ("body", "> why?\n\nx".into()),
+                ],
+            ))
+        );
     }
 
     #[test]

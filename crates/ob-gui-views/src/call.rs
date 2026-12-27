@@ -15,6 +15,8 @@ const REVIEW_TOGGLE: &str = "review-toggle";
 const REVIEW_ASK: &str = "review-ask";
 const REVIEW_SEND: &str = "review-send";
 const REVIEW_DISMISS: &str = "review-dismiss";
+const REVIEW_DRAFT: &str = "review-draft";
+const REVIEW_SUMMARY: &str = "review-summary";
 
 const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
@@ -183,8 +185,14 @@ pub fn review_toggle_call(workspace: &str, id: &str, keep: bool, at: &str) -> Ac
 }
 
 #[must_use]
-pub fn review_send_call(workspace: &str, event: &str, at: &str, force: bool) -> ActionCall {
-    ActionCall::new(
+pub fn review_send_call(
+    workspace: &str,
+    event: &str,
+    at: &str,
+    force: bool,
+    rev: Option<u64>,
+) -> ActionCall {
+    let mut call = ActionCall::new(
         REVIEW_SEND,
         [
             ("workspace", workspace.into()),
@@ -192,7 +200,35 @@ pub fn review_send_call(workspace: &str, event: &str, at: &str, force: bool) -> 
             ("at", at.into()),
             ("force", force.into()),
         ],
-    )
+    );
+    call.args
+        .extend(rev.map(|rev| ("rev".to_owned(), rev.into())));
+
+    call
+}
+
+/// A new, edited or discarded comment of the user's own; `args` beyond `workspace` name which.
+#[must_use]
+pub fn review_draft_call<const N: usize>(
+    workspace: &str,
+    args: [(&str, Value); N],
+) -> ActionCall {
+    let mut call = ActionCall::new(REVIEW_DRAFT, [("workspace", workspace.into())]);
+    call.args
+        .extend(args.map(|(name, value)| (name.to_owned(), value)));
+
+    call
+}
+
+/// Sets the overall comment, or with no `body` asks the agent to write it.
+#[must_use]
+pub fn review_summary_call(workspace: &str, body: Option<&str>) -> ActionCall {
+    let said = body.map_or_else(
+        || ("write", Value::from(true)),
+        |body| ("body", Value::from(body)),
+    );
+
+    ActionCall::new(REVIEW_SUMMARY, [("workspace", workspace.into()), said])
 }
 
 /// A question to the agent of review workspace `workspace`, with the file and line in view.
