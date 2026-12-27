@@ -159,7 +159,7 @@ pub(crate) fn graph(
         .iter()
         .map(|bar| (*bar, paint(bar.token)))
         .collect();
-    let split = !bars.is_empty();
+    let split = found.split;
 
     div()
         .flex_1()
@@ -209,11 +209,11 @@ pub(crate) fn graph(
                             for up in &levels {
                                 rule(bounds, [(0.0, *up), (1.0, *up)], muted, true, window);
                             }
-                            if let Some(across) = cursor {
-                                rule(bounds, [(across, 0.0), (across, 1.0)], line, false, window);
-                            }
                             for (found, colour) in &bars {
                                 bar(bounds, found, samples, *colour, window);
+                            }
+                            if let Some(across) = cursor {
+                                rule(bounds, [(across, 0.0), (across, 1.0)], line, false, window);
                             }
                             for run in &runs {
                                 trace(bounds, run, ink, window);

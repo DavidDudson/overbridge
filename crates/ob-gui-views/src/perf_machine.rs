@@ -35,7 +35,8 @@ pub struct Graph {
     pub top: String,
     pub levels: Vec<Level>,
     pub runs: Vec<Vec<(f32, f32)>>,
-    /// Stacked bars, drawn in place of lines.
+    /// Draws stacked bars in place of lines, even when every bar is zero.
+    pub split: bool,
     pub bars: Vec<Bar>,
 }
 
@@ -178,6 +179,7 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
                 .collect(),
         ),
         runs: runs(series, top),
+        split: false,
         bars: Vec::new(),
     }
 }

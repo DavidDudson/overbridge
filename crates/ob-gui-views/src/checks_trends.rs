@@ -147,6 +147,7 @@ pub(crate) fn legend(found: &Trends, by: SplitBy, hovered: Hovered) -> Vec<Legen
             label: plain(&group.label),
             token: colour(at),
             value: read.as_ref().and_then(|(plot, sample)| {
+                plot.series.get(*sample).copied().flatten()?;
                 let part = plot.parts.get(at)?.get(*sample)?;
 
                 Some((plot.show)(part.get()))
@@ -203,7 +204,7 @@ fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
         show,
         ..
     } = *plot;
-    let bars = !plot.parts.is_empty();
+    let split = !plot.parts.is_empty();
     let values = || series.iter().flatten().map(|value| value.get());
     let highest = values().fold(0.0, f64::max);
     let top = if highest > 0.0 { highest } else { 1.0 };
@@ -235,7 +236,7 @@ fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
             )
         }),
         cursor: picked.map(|at| {
-            if bars {
+            if split {
                 (at as f32 + 0.5) / samples as f32
             } else {
                 at as f32 / samples.saturating_sub(1).max(1) as f32
@@ -245,7 +246,8 @@ fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
         summary,
         top: show(top),
         levels: Vec::new(),
-        runs: if bars { Vec::new() } else { runs(series, top) },
+        runs: if split { Vec::new() } else { runs(series, top) },
+        split,
         bars: stacked(plot, top),
     }
 }
@@ -341,6 +343,27 @@ mod tests {
                 ("ws-a".to_owned(), Some("0.8 cores".to_owned())),
                 ("ws-b".to_owned(), Some("0.2 cores".to_owned())),
             ]
+        );
+    }
+
+    #[test]
+    fn an_unmeasured_bucket_reads_no_value_and_an_idle_graph_stays_split() {
+        let found = Trends {
+            cpu: vec![None, None],
+            waiting: vec![Some(Figure::from(0.0)); 2],
+            by_workspace: vec![split("ws-a", [0.0, 0.0])],
+            ..trends()
+        };
+
+        let [_, _, queue, _] = graphs(&found, SplitBy::Workspace, None);
+        let read = legend(&found, SplitBy::Workspace, Some((0, 0)));
+
+        assert_eq!((queue.split, queue.bars.len()), (true, 0));
+        assert_eq!(
+            read.into_iter()
+                .map(|entry| entry.value)
+                .collect::<Vec<_>>(),
+            [None]
         );
     }
 
