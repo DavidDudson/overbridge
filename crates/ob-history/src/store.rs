@@ -139,6 +139,12 @@ pub trait Logs: Sync + std::fmt::Debug {
         self.lines(dir, ws)
     }
 
+    /// At least every line stamped at or after `since_ms`, in file order, for a read that drops
+    /// everything older, so it needs none of what [`Logs::lines_since`] keeps before the window.
+    fn lines_from(&self, dir: &str, ws: &str, since_ms: i64) -> Vec<u8> {
+        self.lines_since(dir, ws, since_ms)
+    }
+
     /// The lines that start a skill or a session, however old. It may hold other lines too.
     fn skill_starts(&self, dir: &str, ws: &str) -> Vec<u8> {
         self.lines(dir, ws)
@@ -187,7 +193,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Vec<Record> {
 
 #[must_use]
 pub fn read_records_in(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
-    let mut records = parse(&logs.lines_since(dir, ws, num::to_i64(since)));
+    let mut records = parse(&logs.lines_from(dir, ws, num::to_i64(since)));
     records.retain(|record| record.at() >= since);
     records
 }
@@ -200,7 +206,7 @@ pub fn for_each_in(
     func: impl FnMut(&Line<'_>),
 ) {
     scan(
-        logs.lines_since(dir, ws, num::to_i64(since)).as_slice(),
+        logs.lines_from(dir, ws, num::to_i64(since)).as_slice(),
         since,
         needle,
         func,

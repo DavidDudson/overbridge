@@ -76,11 +76,13 @@ values! {
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,
+    /// The least a full workspace card stands; its title wraps past it.
     CARD = 64,
     CARD_COMPACT = 36,
-    CARD_TALL = 88,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 12,
+    /// The least width of a workspace card's plate and ticket column; a long id widens it.
+    CARD_LEAD = 52,
     PRIORITY_ICON = 14,
     HOVER_CARD = 378,
     INDICATOR_POPOVER = 432,

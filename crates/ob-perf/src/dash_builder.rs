@@ -2,9 +2,7 @@ use ob_table::{Column, SortState, sort_rows, sort_title};
 use ob_termtext::bold;
 
 use crate::commands::CommandRow;
-use crate::dash_rows::{
-    CheckPressure, CycleRow, IdleWorkspace, PrRow, ReclaimRow, StageTally, TaskRow,
-};
+use crate::dash_rows::{CheckPressure, CycleRow, IdleWorkspace, PrRow, ReclaimRow, StageTally};
 use crate::denials::DenialRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +27,6 @@ pub struct DashboardExtra<'a> {
     /// Days without a turn before a claim counts as idle; 7 when none.
     pub idle_days: Option<f64>,
     pub stages: &'a [StageTally],
-    pub tasks: &'a [TaskRow],
     pub reclaims: &'a [ReclaimRow],
     pub denials: &'a [DenialRow],
     pub commands: &'a [CommandRow],
@@ -44,7 +41,6 @@ pub(crate) fn default_sort(id: &str) -> Option<SortState> {
         "skills" => "runs",
         "skill tokens" => "tokens",
         "stages" => "wall",
-        "tasks" => "left",
         "reclaims" => "asleep",
         "denials" => "count",
         "prs" => "open→merge",

@@ -624,6 +624,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
         repo: claim.repo.clone(),
         branch: claim.branch.clone(),
         pr: claim.pr,
+        stack: claim.stack.clone(),
         ci,
         failing: claim.failing.clone(),
         jobs: claim.jobs.map(|jobs| ClaimJobs {

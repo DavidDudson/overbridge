@@ -178,6 +178,8 @@ pub struct LinkPrIn {
     pub repo: String,
     pub number: u64,
     #[serde(default)]
+    pub stack: Vec<u64>,
+    #[serde(default)]
     pub checks: Option<LinkChecksIn>,
 }
 
@@ -460,12 +462,20 @@ fn usage(input: &Input) -> Option<UsageLimits> {
 
 /// The checks of PR `pr` in `repo`, as the workspace's top cache holds them.
 fn job_list(top: Option<&TopIn>, repo: &str, pr: Option<u64>) -> Vec<TopJob> {
+    linked_pr(top, repo, pr)
+        .and_then(|found| found.checks.as_ref())
+        .map_or_default(|checks| checks.jobs.clone())
+}
+
+fn linked_pr<'top>(
+    top: Option<&'top TopIn>,
+    repo: &str,
+    pr: Option<u64>,
+) -> Option<&'top LinkPrIn> {
     top.into_iter()
         .flat_map(|top| &top.links)
         .filter_map(|link| link.pr.as_ref())
         .find(|found| found.repo == repo && Some(found.number) == pr)
-        .and_then(|found| found.checks.as_ref())
-        .map_or_default(|checks| checks.jobs.clone())
 }
 
 /// A claim with what the PR list says of its checks, and the top cache of each one.
@@ -478,6 +488,7 @@ fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn], top: Option<&TopIn>)
 
     RepoClaim {
         job_list: job_list(top, repo, claim.pr),
+        stack: linked_pr(top, repo, claim.pr).map_or_default(|found| found.stack.clone()),
         repo: repo.to_owned(),
         branch: claim.branch.clone(),
         pr: claim.pr,

@@ -20,6 +20,10 @@
           "repo": "app",
           "branch": "feat/1-x",
           "pr": 7,
+          "stack": [
+            6,
+            7
+          ],
           "ci": "failure",
           "failing": [
             "lint"

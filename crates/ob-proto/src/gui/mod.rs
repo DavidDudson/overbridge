@@ -454,6 +454,9 @@ pub struct RepoClaim {
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// Every PR of the claim's stack, bottom first; empty when unstacked or the top cache does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<u64>,
     /// The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
