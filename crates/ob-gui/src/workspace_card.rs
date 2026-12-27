@@ -252,6 +252,22 @@ impl CardLook {
         }
     }
 
+    /// The card of a workspace whose armada item is stalled: the failed plate and why.
+    pub(crate) fn stalled(card: &Card, why: &str) -> Self {
+        let detail = if why.is_empty() {
+            "Stalled".to_owned()
+        } else {
+            format!("Stalled: {why}")
+        };
+
+        Self {
+            plate: PlateState::Stuck,
+            detail,
+            detail_ink: Token::StatusFailed,
+            ..Self::of(card)
+        }
+    }
+
     /// What names the card and nothing of its state.
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {

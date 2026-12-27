@@ -5,6 +5,7 @@ use ob_state::{Block, Group};
 
 use crate::sidebar::{Arrangement, Decorations, arranged};
 use crate::state_plate::PlateState;
+use crate::workspace_card::one_line;
 
 /// A workspace is a member of the first armada that names it in an item that has not landed.
 pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
@@ -26,7 +27,19 @@ pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
                 .filter(|ws| !heads.iter().any(|head| head.members.contains(ws)))
                 .collect();
 
+            let stalls = armada
+                .items
+                .iter()
+                .filter(|item| item.status == ArmadaStatus::Stalled)
+                .filter_map(|item| {
+                    let ws = item.workspace.clone()?;
+
+                    Some((ws, one_line(item.reason.as_deref().unwrap_or_default())))
+                })
+                .collect();
+
             heads.push(ArmadaHead {
+                stalls,
                 name: armada.name.replace(char::is_control, " "),
                 members,
                 total: armada.items.len(),
@@ -38,6 +51,22 @@ pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
             });
             heads
         })
+}
+
+/// The heads with a hovered workspace left where it was, listed under `kept` or under none.
+pub(crate) fn holding(heads: &[ArmadaHead], ws: &str, kept: Option<&str>) -> Vec<ArmadaHead> {
+    heads
+        .iter()
+        .map(|head| {
+            let mut head = head.clone();
+
+            head.members.remove(ws);
+            if kept == Some(head.name.as_str()) {
+                head.members.insert(ws.to_owned());
+            }
+            head
+        })
+        .collect()
 }
 
 fn group(card: &Card) -> Option<Group> {
@@ -133,7 +162,7 @@ mod tests {
     use ob_gui_api::{ArmadaHead, Card};
     use ob_proto::gui::Armadas;
 
-    use super::{heads, listed, needs_you, worst};
+    use super::{heads, holding, listed, needs_you, worst};
     use crate::sidebar::{Arrangement, Decorations, ListSort, cards};
     use crate::state_plate::PlateState;
 
@@ -203,11 +232,30 @@ mod tests {
             ),
             (5, 2, 1, 1, 1)
         );
+        assert_eq!(first.stalls.keys().collect::<Vec<_>>(), ["two"]);
         assert_eq!(
             first.members.iter().collect::<Vec<_>>(),
             ["one", "three", "two"]
         );
         assert_eq!(found[1].members.len(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_hovered_workspace_stays_under_the_head_it_was_under() -> Result<(), serde_json::Error> {
+        let after = heads(&view(&serde_json::json!([
+            armada("a", &[item(1, "merged", "one")]),
+            armada("b", &[item(2, "running", "two")]),
+        ]))?);
+        let members = |kept| -> Vec<Vec<String>> {
+            holding(&after, "two", kept)
+                .into_iter()
+                .map(|head| head.members.into_iter().collect())
+                .collect()
+        };
+
+        assert_eq!(members(Some("a")), [vec!["two".to_owned()], Vec::new()]);
+        assert_eq!(members(None), [Vec::<String>::new(), Vec::new()]);
         Ok(())
     }
 

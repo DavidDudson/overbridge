@@ -142,6 +142,8 @@ pub(crate) struct Controller {
     held: Option<Card>,
     peek: Peek,
     held_decor: Option<RowDecor>,
+    /// The armada the held card was listed under.
+    held_armada: Option<String>,
     /// As the server listed them; `arrange` orders them.
     armadas: Vec<ArmadaHead>,
     arrangement: Arrangement,
@@ -209,6 +211,7 @@ impl Controller {
             held: None,
             peek: Peek::Off,
             held_decor: None,
+            held_armada: None,
             armadas: Vec::new(),
             arrangement: Arrangement::default(),
             decorations: Decorations::default(),
@@ -439,12 +442,15 @@ impl Controller {
         let held = self.held.as_ref();
         let decor = held.map(|card| self.decorations.holding(&card.ws, self.held_decor.clone()));
 
+        let kept =
+            held.map(|card| armadas::holding(&self.armadas, &card.ws, self.held_armada.as_deref()));
+
         armadas::listed(
             self.latest.clone(),
             held,
             &self.arrangement,
             decor.as_ref().unwrap_or(&self.decorations),
-            &self.armadas,
+            kept.as_deref().unwrap_or(&self.armadas),
         )
     }
 
@@ -486,8 +492,8 @@ impl Controller {
         // a held card keeps its block, which names a head of the view left
         self.held = None;
         self.arrangement.grouping = grouping;
-        let (cards, _) = self.arranged();
-        self.workspaces.regroup(cards, grouped);
+        let (cards, armadas) = self.arranged();
+        self.workspaces.regroup(cards, armadas, grouped);
     }
 
     /// Each decorator that gave a group, then the state blocks again.
@@ -528,6 +534,12 @@ impl Controller {
                 .find(|card| card.ws == ws)
                 .cloned();
             self.held_decor = self.decorations.row(ws).cloned();
+            self.held_armada = self
+                .workspaces
+                .armadas()
+                .iter()
+                .find(|head| head.members.contains(ws))
+                .map(|head| head.name.clone());
         } else {
             self.held = None;
         }

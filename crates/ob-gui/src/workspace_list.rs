@@ -318,7 +318,9 @@ pub(crate) fn list(
                 } else if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
                     CardLook::attaching(card)
                 } else {
-                    CardLook::of(card)
+                    workspaces
+                        .stall_of(&card.ws)
+                        .map_or_else(|| CardLook::of(card), |why| CardLook::stalled(card, why))
                 };
                 let peeked = view.peek == Some(card.ws.as_str());
                 let row = card_row(card, (look, marks), peeked, theme, pointer);

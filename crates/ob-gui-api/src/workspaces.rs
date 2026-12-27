@@ -728,12 +728,22 @@ impl Workspaces {
     }
 
     /// Decorator groups start open; state blocks keep their folds. The selection is placed as in `replace`, counted over the heads the list had.
-    pub fn regroup(&mut self, cards: Vec<Card>, grouped: bool) {
+    pub fn regroup(&mut self, cards: Vec<Card>, armadas: Vec<ArmadaHead>, grouped: bool) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
+        self.armadas = armadas;
         self.grouped = grouped;
         self.folded.clear();
         self.swap(at, cards);
+    }
+
+    /// Why the armada item of this workspace is stalled.
+    #[must_use]
+    pub fn stall_of(&self, ws: &str) -> Option<&str> {
+        self.armadas
+            .iter()
+            .find_map(|head| head.stalls.get(ws))
+            .map(String::as_str)
     }
 
     /// A selection inside moves to the head, and from the head to the first card.
@@ -1326,7 +1336,7 @@ mod tests {
         let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
 
         list.select(Step::Last);
-        list.regroup(blocks(&[("a", "core"), ("b", "web")]), true);
+        list.regroup(blocks(&[("a", "core"), ("b", "web")]), Vec::new(), true);
         assert_eq!(drawn(&list), "[+core 1] a [+web 1] *b");
 
         list.select(Step::First);
@@ -1335,7 +1345,7 @@ mod tests {
         list.toggle_fold();
         assert_eq!(drawn(&list), "*[core 1] [+web 1] b");
 
-        list.regroup(blocks(&MIXED), false);
+        list.regroup(blocks(&MIXED), Vec::new(), false);
         assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
     }
 

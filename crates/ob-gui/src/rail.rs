@@ -121,7 +121,13 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
 }
 
 /// A click opens the armada's first workspace in list order.
-fn armada_plate(head: &ArmadaHead, cards: &[Card], theme: &Theme, pick: &Pick) -> impl IntoElement {
+fn armada_plate(
+    head: &ArmadaHead,
+    cards: &[Card],
+    focused: Option<&str>,
+    theme: &Theme,
+    pick: &Pick,
+) -> impl IntoElement {
     let pick = Rc::clone(pick);
     let first = cards
         .iter()
@@ -137,13 +143,22 @@ fn armada_plate(head: &ArmadaHead, cards: &[Card], theme: &Theme, pick: &Pick) -
         .flex_none()
         .p(px(f32::from(space::S4)))
         .rounded(px(f32::from(radius::CONTROL)))
-        .clickable(theme)
-        .on_click(move |_, window, cx| {
-            if let Some(first) = &first {
-                pick(first, window, cx);
-            }
-        })
-        .child(StatePlate::new(theme, armadas::worst(head, cards)).icon(Lucide::Flag));
+        .child(
+            StatePlate::new(theme, armadas::worst(head, cards))
+                .icon(Lucide::Flag)
+                .numbered(
+                    theme,
+                    None,
+                    focused.is_some_and(|ws| head.members.contains(ws)),
+                ),
+        );
+    // With no workspace listed there is nothing to open.
+    let face = match first {
+        Some(first) => face
+            .clickable(theme)
+            .on_click(move |_, window, cx| pick(&first, window, cx)),
+        None => face,
+    };
 
     Tooltip::new(
         SharedString::from(format!("rail-armada-{}", head.name)),
@@ -176,7 +191,7 @@ pub(crate) fn plates(
     let heads: Vec<_> = workspaces
         .armadas()
         .iter()
-        .map(|head| armada_plate(head, workspaces.cards(), theme, pick))
+        .map(|head| armada_plate(head, workspaces.cards(), workspaces.focused(), theme, pick))
         .collect();
     let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 

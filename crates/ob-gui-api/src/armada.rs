@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One armada's head in the workspace list, its items counted by where they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -13,6 +13,8 @@ pub struct ArmadaHead {
     pub running: usize,
     pub stalled: usize,
     pub paused: bool,
+    /// Why each stalled member is, by workspace; empty text when the server gives no reason.
+    pub stalls: BTreeMap<String, String>,
 }
 
 impl ArmadaHead {
