@@ -47,6 +47,25 @@ fn allowed(vars: &dyn Fn(&str) -> Option<String>) -> bool {
     !own_wrapper && !incremental
 }
 
+/// Whether a cargo config the run reads names a wrapper, which `RUSTC_WRAPPER` would override.
+fn configured_wrapper(cwd: Option<&Path>, vars: &dyn Fn(&str) -> Option<String>) -> bool {
+    let home = vars("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| vars("HOME").map(|home| Path::new(&home).join(".cargo")));
+
+    cwd.into_iter()
+        .flat_map(Path::ancestors)
+        .map(|dir| dir.join(".cargo"))
+        .chain(home)
+        .flat_map(|dir| [dir.join("config.toml"), dir.join("config")])
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .any(|text| {
+            text.lines().map(str::trim_start).any(|line| {
+                line.starts_with("rustc-wrapper") || line.starts_with("build.rustc-wrapper")
+            })
+        })
+}
+
 /// What a run that uses the server gets. A server that stops answering mid-run leaves the client on plain rustc.
 fn run_env(program: &str) -> Vec<(String, String)> {
     vec![
@@ -139,8 +158,8 @@ impl Server for System<'_> {
 /// The variables that put a run on sccache, starting its server when none answers.
 ///
 /// `env` is the run's added environment and `vars` reads what it and the caller set. `lock` keeps two checks from
-/// starting a server at once. `None` (no sccache on `PATH`, no reachable server, the caller's own wrapper, not
-/// Linux) leaves the run as it is.
+/// starting a server at once. `None` (no sccache on `PATH`, no reachable server, a wrapper the caller or a cargo
+/// config sets, a forced `CARGO_INCREMENTAL`, no lock, not Linux) leaves the run as it is.
 #[must_use]
 pub fn prepare(
     cwd: Option<&Path>,
@@ -148,7 +167,7 @@ pub fn prepare(
     vars: &dyn Fn(&str) -> Option<String>,
     lock: &Path,
 ) -> Option<Vec<(String, String)>> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(target_os = "linux") || configured_wrapper(cwd, vars) {
         return None;
     }
     let found = cgroup::resolved(&["sccache".to_owned()], cwd, env)?;
@@ -284,6 +303,26 @@ mod tests {
             super::prepare(Some(dir.path()), &[path], &vars(&[]), &lock),
             None
         );
+    }
+
+    #[rstest]
+    #[case::repo("repo/.cargo/config.toml", "[build]\nrustc-wrapper = \"w\"", true)]
+    #[case::home("home/config", "build.rustc-wrapper = \"w\"", true)]
+    #[case::commented("repo/.cargo/config.toml", "# rustc-wrapper = \"w\"", false)]
+    fn a_wrapper_set_in_cargo_config_is_kept(
+        #[case] file: &str,
+        #[case] text: &str,
+        #[case] expected: bool,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+        std::fs::write(&path, text).expect("config");
+        let home = dir.path().join("home").to_string_lossy().into_owned();
+        let set = [("CARGO_HOME", home.as_str())];
+        let cwd = dir.path().join("repo/crate");
+
+        assert_eq!(super::configured_wrapper(Some(&cwd), &vars(&set)), expected);
     }
 
     #[test]

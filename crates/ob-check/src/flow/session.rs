@@ -441,6 +441,8 @@ impl Session<'_, '_> {
         if let Some(message) = stop_message {
             log(&format!("overbridge check: {message}: {}", plan.command));
         }
+        // rustc ran in the server, so the scope's figures would understate the next run's peak
+        let usage = usage.filter(|_| spec.compiles == Compiles::InGroup);
         self.record((started, ended), code, nx, usage);
 
         Ok(Outcome {
