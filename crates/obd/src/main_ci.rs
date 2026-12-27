@@ -12,15 +12,43 @@ fn file(meta: &Path) -> PathBuf {
     meta.join("main-ci.json")
 }
 
-fn claimed(state: &State, slugs: &BTreeMap<String, Option<String>>) -> Vec<(String, String)> {
+fn github(slugs: &BTreeMap<String, Option<String>>) -> Vec<(String, String)> {
+    slugs
+        .iter()
+        .filter_map(|(repo, slug)| Some((repo.clone(), slug.clone()?)))
+        .collect()
+}
+
+fn claimed(state: &State) -> BTreeSet<&str> {
     state
         .workspaces
         .values()
         .flat_map(|work| work.repos.keys())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter_map(|repo| Some((repo.clone(), slugs.get(repo)?.clone()?)))
+        .map(String::as_str)
         .collect()
+}
+
+/// `repos` is what the GUI draws, `others` the repos no workspace claims.
+fn stored_rows(stored: Option<&Value>) -> impl Iterator<Item = &Value> {
+    ["repos", "others"]
+        .into_iter()
+        .filter_map(move |key| stored?.get(key)?.as_array())
+        .flatten()
+}
+
+fn row_of<'stored>(stored: Option<&'stored Value>, repo: &str) -> Option<&'stored Value> {
+    stored_rows(stored).find(|row| row.get("repo").and_then(Value::as_str) == Some(repo))
+}
+
+/// When `repo`'s main went red: kept while it stays red or reruns, dropped once it passes.
+fn red_since(kept: Option<&Value>, state: &str, now: u64) -> Option<u64> {
+    let kept = kept.and_then(|row| row.get("since")?.as_u64());
+
+    match state {
+        "failing" => kept.or(Some(now)),
+        "running" => kept,
+        _ => None,
+    }
 }
 
 pub(crate) fn refresh(
@@ -39,24 +67,40 @@ pub(crate) fn refresh(
         return None;
     }
 
-    let repos = claimed(state, slugs);
+    let repos = github(slugs);
     let wanted: Vec<String> = repos.iter().map(|(_, slug)| slug.clone()).collect();
+    let held = claimed(state);
     let found = read_main_status(&wanted, run);
     let read = found.is_some();
     let (at, rows) = found.map_or_else(
         || {
-            let kept = stored
-                .as_ref()
-                .and_then(|value| value.get("repos")?.as_array().cloned());
+            let kept = stored_rows(stored.as_ref())
+                .cloned()
+                .collect::<Vec<Value>>();
 
-            (number("at").unwrap_or(0), kept.unwrap_or_default())
+            (number("at").unwrap_or(0), kept)
         },
         |found| {
             let rows = repos
                 .iter()
                 .filter_map(|(repo, slug)| {
-                    let mut row = serde_json::to_value(found.get(slug)?).ok()?;
-                    row.as_object_mut()?.insert("repo".to_owned(), json!(repo));
+                    let kept = row_of(stored.as_ref(), repo);
+                    // a head with no checks yet says nothing, so a red main stays as it was
+                    let Some(read) = found.get(slug) else {
+                        return kept.filter(|row| row.get("since").is_some()).cloned();
+                    };
+                    let mut row = serde_json::to_value(read).ok()?;
+                    let state = row.get("state").and_then(Value::as_str).unwrap_or_default();
+                    let since = red_since(kept, state, now);
+                    let object = row.as_object_mut()?;
+
+                    object.insert("repo".to_owned(), json!(repo));
+                    object.insert("slug".to_owned(), json!(slug));
+
+                    if let Some(since) = since {
+                        object.insert("since".to_owned(), json!(since));
+                    }
+
                     Some(row)
                 })
                 .collect::<Vec<Value>>();
@@ -64,7 +108,12 @@ pub(crate) fn refresh(
             (now, rows)
         },
     );
-    let body = json!({ "at": at, "tried": now, "repos": rows }).to_string();
+    let (shown, others): (Vec<Value>, Vec<Value>) = rows.into_iter().partition(|row| {
+        row.get("repo")
+            .and_then(Value::as_str)
+            .is_some_and(|repo| held.contains(repo))
+    });
+    let body = json!({ "at": at, "tried": now, "repos": shown, "others": others }).to_string();
 
     if let Err(err) = write_atomic(&path, body.as_bytes()) {
         tracing::warn!("watch: could not write {}: {err}", path.display());
