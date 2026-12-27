@@ -331,12 +331,14 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 
 | Command | Does |
 | --- | --- |
-| `overbridge armada create <name> --file <json> [--mode merge\|pr]` | create |
+| `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>]` | create |
+| `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
+- A focus item holds the others: until it lands, only it and what it waits on, directly or not, start or thaw, even with free slots. Running workspaces carry on. If nothing in that chain can move (stalled, blocked, waiting on you or iceboxed; an open PR awaiting review does not count), other items fill the slots and `armada status` says why. Landing clears the focus.
 - The watch runs it (`watch.enabled`). Defaults: [`armada.mode` and `armada.max-parallel`](config-sections-reference.md#armada).
 
 ## How many workspaces
@@ -770,6 +772,7 @@ defaults:
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that `@work` lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
+| `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
@@ -879,7 +882,7 @@ repos:
 | `sandbox`, `reclaim`, `reap` | [sandbox](#sandbox-observe-mode), [server](#the-server) |
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
-| `prices`, `perf`, `pty`, `logs`, `automation` | [history](#history), [PTY](#pty-host), logs |
+| `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `sidebar-run` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
@@ -1129,8 +1132,9 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
+- `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees, `s` sorts.
+The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 

@@ -938,6 +938,137 @@
     }
   },
   {
+    "name": "pm sync assign",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  sync:\n    assign: true\n",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": [],
+        "projectManagement": {
+          "name": "github",
+          "project": "a/b",
+          "sync": {
+            "assign": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "pm sync bad",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: jira\n  project: ENG\n  sync:\n    assign: yes please\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.sync.assign: expected true or false"
+    }
+  },
+  {
     "name": "pm not mapping",
     "kind": "repo",
     "yaml": "project-management: x\n",
@@ -12844,11 +12975,231 @@
     }
   },
   {
+    "name": "perf work types",
+    "kind": "root",
+    "yaml": "perf:\n  work-types:\n    debt: [tech-debt]\n",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ]
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60,
+          "workTypes": {
+            "debt": [
+              "tech-debt"
+            ]
+          }
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 47821,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        }
+      }
+    }
+  },
+  {
     "name": "perf bad",
     "kind": "root",
     "yaml": "perf:\n  idle-days: 0\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  perf.wat: unknown key (allowed: idle-days, live-export, usage-interval-seconds)\n  perf.idle-days: expected a whole number from 1 up (got 0)"
+      "err": "config.yml:\n  perf.wat: unknown key (allowed: idle-days, live-export, usage-interval-seconds, work-types)\n  perf.idle-days: expected a whole number from 1 up (got 0)"
     }
   },
   {
@@ -12856,7 +13207,7 @@
     "kind": "root",
     "yaml": "perf: x\n",
     "expect": {
-      "err": "config.yml:\n  perf: expected a mapping with idle-days, live-export, usage-interval-seconds"
+      "err": "config.yml:\n  perf: expected a mapping with idle-days, live-export, usage-interval-seconds, work-types"
     }
   },
   {

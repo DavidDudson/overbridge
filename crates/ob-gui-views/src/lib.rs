@@ -69,6 +69,7 @@ pub use call::{
 pub use check_icon::{CheckIcon, CheckKind, CheckScope};
 pub use checks_pane::ChecksPane;
 pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
+pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use finished::{FinishedPane, LinkTarget, link_target, step_state};
@@ -81,7 +82,7 @@ pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, Matches};
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
-pub use perf_machine::{Graph, Level, MachineFigure, MachinePanel};
+pub use perf_machine::{Bar, Graph, Level, MachineFigure, MachinePanel};
 pub use perf_narrow::{Toolbar, chip_label};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};

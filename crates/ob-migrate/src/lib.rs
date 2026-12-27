@@ -4,6 +4,7 @@
 mod apply;
 mod error;
 mod registry;
+mod unread_keys;
 
 use std::path::PathBuf;
 

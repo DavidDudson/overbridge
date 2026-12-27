@@ -69,6 +69,21 @@ pub struct Trends {
     pub waiting: Vec<Option<Figure>>,
     /// Mean run time of the checks that ended.
     pub run_ms: Vec<Option<Figure>>,
+    /// `cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.
+    #[serde(default)]
+    pub by_kind: Vec<Split>,
+    /// The same split by workspace.
+    #[serde(default)]
+    pub by_workspace: Vec<Split>,
+}
+
+/// One group's part of each bucket, 0 where it has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Split {
+    pub label: String,
+    pub cpu: Vec<Figure>,
+    pub waiting: Vec<Figure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

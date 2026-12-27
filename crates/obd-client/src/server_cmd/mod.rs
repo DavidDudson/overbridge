@@ -520,7 +520,7 @@ fn replace(host: &dyn Host, verdict: &Handshake, out: &mut dyn Write) {
 pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
     let mut cmd = vec![bin.to_owned(), "--stem".to_owned(), "server".to_owned()];
 
-    for pass in ["usage", "reap", "reclaim", "priority"] {
+    for pass in ["usage", "reap", "reclaim", "priority", "tracker"] {
         cmd.extend(["--own-pass".to_owned(), pass.to_owned()]);
     }
     for word in self_cmd {
@@ -882,7 +882,7 @@ mod tests {
     fn obd_runs_the_passes_the_watch_command_and_the_actions() {
         assert_eq!(
             obd_command("/bin/obd", &["/bin/ob".to_owned()]).join(" "),
-            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --watch-arg /bin/ob --action-arg /bin/ob serve"
+            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --own-pass tracker --watch-arg /bin/ob --action-arg /bin/ob serve"
         );
     }
 }

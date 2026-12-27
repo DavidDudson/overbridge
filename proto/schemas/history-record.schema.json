@@ -164,6 +164,60 @@
       ],
       "type": "string"
     },
+    "CheckCounts": {
+      "additionalProperties": true,
+      "description": "Test and lint counts a check's tool printed.",
+      "properties": {
+        "errors": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "passed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skipped": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "toolMs": {
+          "description": "The duration the tool says it took.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "warnings": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "CheckRecord": {
       "additionalProperties": true,
       "description": "One `overbridge check` run.",
@@ -180,6 +234,16 @@
         "command": {
           "type": "string"
         },
+        "counts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cpuMs": {
           "type": [
             "number",
@@ -190,6 +254,13 @@
           "description": "Run by a holder after the asking call gave up waiting.",
           "type": [
             "boolean",
+            "null"
+          ]
+        },
+        "dir": {
+          "description": "The folder of the worktree it ran in; none at the root.",
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -290,6 +361,30 @@
         },
         "runMs": {
           "type": "number"
+        },
+        "targets": {
+          "description": "Cargo packages, Nx projects or spec files it named.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tool": {
+          "description": "The program and subcommand the check ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tree": {
+          "description": "The git tree of the worktree the command ran on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "waitsMs": {
           "additionalProperties": {

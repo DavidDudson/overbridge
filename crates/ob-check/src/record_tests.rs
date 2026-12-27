@@ -122,11 +122,22 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 nx: None,
                 limit_seconds: Some(120),
                 failure: None,
+                counts: Some(Box::new(CheckCounts {
+                    passed: Some(3),
+                    failed: Some(0),
+                    skipped: None,
+                    errors: None,
+                    warnings: None,
+                    tool_ms: None,
+                    extra: Map::new(),
+                })),
             },
             usage: Some(Usage {
                 peak_bytes: 2048,
                 cpu_ms: 15,
             }),
+            tree: Some("9f2c"),
+            dir: "web",
             mode: CheckRunMode::Changed,
         },
         Run {
@@ -138,6 +149,8 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             head_ms: &none,
             ended: Ended::Killed,
             usage: None,
+            tree: None,
+            dir: "",
             mode: CheckRunMode::Single,
         },
         Run {
@@ -154,8 +167,11 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                     reason: FailReason::Test,
                     failed_tests: Some(2),
                 }),
+                counts: None,
             },
             usage: None,
+            tree: None,
+            dir: "",
             mode: CheckRunMode::PreCommit,
         },
     ];
@@ -165,11 +181,11 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"mode":"changed"}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"tree":"9f2c","dir":"web","tool":"cargo test","targets":["ob-check"],"counts":{"passed":3,"failed":0},"mode":"changed"}"#,
         "\n",
-        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"mode":"single","detached":true}"#,
+        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"tool":"cargo test","targets":["ob-check"],"mode":"single","detached":true}"#,
         "\n",
-        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"reason":"test","failedTests":2,"mode":"pre-commit"}"#,
+        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"reason":"test","failedTests":2,"tool":"cargo test","targets":["ob-check"],"mode":"pre-commit"}"#,
         "\n",
     );
 

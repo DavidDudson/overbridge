@@ -31,6 +31,7 @@ use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::light_read;
+use crate::order::pid_alive;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
@@ -183,16 +184,32 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
 
         match record(ws) {
             None => found.push((item.key(), Fact::WorkspaceGone)),
-            Some(record) if item.held => {
+            Some(record) => {
                 let iceboxed = record.get("iceboxed").is_some_and(|mark| !mark.is_null());
+                let fact = if item.held {
+                    Some(Fact::Iceboxed(iceboxed))
+                } else if iceboxed {
+                    Some(Fact::Waiting(true))
+                } else {
+                    asks(ctx, ws).map(Fact::Waiting)
+                };
 
-                found.push((item.key(), Fact::Iceboxed(iceboxed)));
+                found.extend(fact.map(|fact| (item.key(), fact)));
             }
-            Some(_) => {}
         }
     }
 
     Ok((found, unread))
+}
+
+/// Whether `ws`'s agent waits on the user. `None` once its state is stale, so an old question stands.
+fn asks(ctx: &Ctx<'_>, ws: &str) -> Option<bool> {
+    let now = serde_json::Number::from(ctx.now_ms)
+        .as_f64()
+        .unwrap_or_default();
+    let alive = |pid: u32| pid_alive(u64::from(pid));
+
+    ob_ws::agent_state(&ctx.env.meta(), ws, now, &alive).map(|state| state == "waiting")
 }
 
 /// How many workspaces may run now: the configured limit, less while the machine is loaded.
@@ -466,6 +483,7 @@ fn thaw_item(
         item.status = Status::Running;
         item.held = false;
         item.frozen = false;
+        item.waiting = false;
         item.base = base;
     })?;
 

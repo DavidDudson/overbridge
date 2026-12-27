@@ -91,6 +91,32 @@
         }
       ]
     },
+    "Split": {
+      "description": "One group's part of each bucket, 0 where it has none.",
+      "properties": {
+        "cpu": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        },
+        "waiting": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "cpu",
+        "waiting"
+      ],
+      "type": "object"
+    },
     "Tone": {
       "examples": [
         "plain",
@@ -106,6 +132,22 @@
     "Trends": {
       "description": "Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.",
       "properties": {
+        "byKind": {
+          "default": [],
+          "description": "`cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.",
+          "items": {
+            "$ref": "#/$defs/Split"
+          },
+          "type": "array"
+        },
+        "byWorkspace": {
+          "default": [],
+          "description": "The same split by workspace.",
+          "items": {
+            "$ref": "#/$defs/Split"
+          },
+          "type": "array"
+        },
         "cpu": {
           "description": "Cores busy on average.",
           "items": {
