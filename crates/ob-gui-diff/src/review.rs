@@ -253,7 +253,7 @@ fn deliver(row: &ReviewRow, text: String) -> Outbound {
 pub struct ReviewList {
     rows: Vec<ReviewRow>,
     selected: usize,
-    kept: HashMap<String, BTreeMap<String, String>>,
+    kept: HashMap<String, BTreeMap<String, ChunkNote>>,
 }
 
 impl ReviewList {
@@ -316,11 +316,11 @@ impl ReviewList {
     }
 
     #[must_use]
-    pub fn notes_of(&self, ws: &str) -> BTreeMap<String, String> {
+    pub fn notes_of(&self, ws: &str) -> BTreeMap<String, ChunkNote> {
         self.kept.get(ws).cloned().unwrap_or_default()
     }
 
-    pub fn keep_notes(&mut self, ws: &str, notes: BTreeMap<String, String>) {
+    pub fn keep_notes(&mut self, ws: &str, notes: BTreeMap<String, ChunkNote>) {
         self.kept.insert(ws.to_owned(), notes);
     }
 
@@ -336,11 +336,11 @@ impl ReviewList {
 
 /// In chunk order, only chunks with one.
 #[must_use]
-pub fn notes_in(chunks: &[Chunk], notes: &BTreeMap<String, String>) -> Vec<ChunkNote> {
+pub fn notes_in(chunks: &[Chunk], notes: &BTreeMap<String, ChunkNote>) -> Vec<ChunkNote> {
     chunks
         .iter()
         .filter_map(|chunk| {
-            let note = notes.get(&chunk.key())?;
+            let note = &notes.get(&chunk.key())?.note;
             (!note.trim().is_empty()).then(|| ChunkNote {
                 chunk: chunk.clone(),
                 note: note.clone(),
@@ -591,8 +591,8 @@ deleted file mode 100644
         );
         list.replace(Vec::new());
         assert_eq!((list.current(), list.send(&notes)), (None, None));
-        list.keep_notes("a", BTreeMap::from([("k".to_owned(), "v".to_owned())]));
-        assert_eq!(list.notes_of("a").get("k").map(String::as_str), Some("v"));
+        list.keep_notes("a", BTreeMap::from([("k".to_owned(), notes[0].clone())]));
+        assert_eq!(list.notes_of("a").get("k"), Some(&notes[0]));
         assert!(list.notes_of("b").is_empty());
     }
 
@@ -641,10 +641,14 @@ deleted file mode 100644
     #[test]
     fn notes_come_back_in_chunk_order_and_blank_ones_are_dropped() {
         let all = chunks();
-        let mut notes = BTreeMap::new();
-        notes.insert(all[2].key(), "late".to_owned());
-        notes.insert(all[0].key(), "early".to_owned());
-        notes.insert(all[1].key(), "  ".to_owned());
+        let notes: BTreeMap<String, ChunkNote> = [(2, "late"), (0, "early"), (1, "  ")]
+            .into_iter()
+            .map(|(at, note)| {
+                let chunk = all[at].clone();
+                let note = note.to_owned();
+                (chunk.key(), ChunkNote { chunk, note })
+            })
+            .collect();
         let found: Vec<String> = notes_in(&all, &notes)
             .into_iter()
             .map(|ask| ask.note)

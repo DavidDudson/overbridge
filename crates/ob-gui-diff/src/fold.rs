@@ -79,6 +79,7 @@ fn changed_item_start(hunk: &Hunk, start: usize, items: &[ItemSpan]) -> Option<u
 fn context(source: &[String], lines: Range<usize>) -> impl Iterator<Item = DiffLine> {
     lines.filter_map(|no| {
         Some(DiffLine {
+            no_newline: false,
             kind: LineKind::Context,
             text: source.get(no.checked_sub(1)?)?.clone(),
             no,

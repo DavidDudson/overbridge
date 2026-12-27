@@ -123,6 +123,7 @@ const CHECK_QUEUE_KEYS: &[&str] = &[
     "heavy-skip-queue-seconds",
     "priority",
     "priority-rules",
+    "sccache",
 ];
 const TIMEOUT_RULE_KEYS: &[&str] = &["match", "seconds"];
 const PRIORITY_RULE_KEYS: &[&str] = &["priority", "branch", "item", "type", "label"];
@@ -1279,6 +1280,10 @@ fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         set_queue(config, "timeoutHeadroom", val);
         let val = pred.positive_int(queue, "max-timeout-seconds", path, Some(3600.0));
         set_queue(config, "maxTimeoutSeconds", val);
+
+        if let Some(sccache) = pred.bool(queue, "sccache", path) {
+            put_in(config, &["checkQueue", "sccache"], sccache.into());
+        }
 
         if let Some(rules) = parse_timeout_rules(pred, queue) {
             put_in(config, &["checkQueue", "timeoutRules"], Value::Array(rules));

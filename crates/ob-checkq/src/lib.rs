@@ -15,6 +15,7 @@ mod pass_lock_tests;
 #[cfg(test)]
 mod pass_tests;
 pub mod run;
+pub mod sccache;
 pub mod scope;
 pub mod ticket;
 pub mod timeout;

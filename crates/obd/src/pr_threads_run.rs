@@ -80,6 +80,24 @@ fn view_of(reply: &Value) -> PrThreads {
     }
 }
 
+/// An old-side line numbers the PR's base, which a diff since a commit does not show, so such a thread is left on its file only.
+fn narrowed(found: PrThreads, since: Option<&str>) -> PrThreads {
+    if since.is_none() {
+        return found;
+    }
+    PrThreads {
+        threads: found
+            .threads
+            .into_iter()
+            .map(|thread| PrThread {
+                line: thread.line.filter(|_| !thread.old),
+                ..thread
+            })
+            .collect(),
+        ..found
+    }
+}
+
 async fn read(gh: &GhClient, repo: &str, number: u64) -> PrThreads {
     let Some((owner, name)) = repo.split_once('/') else {
         return failed(format!("not a repository: {repo}"));
@@ -125,10 +143,10 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
 }
 
 pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply {
-    let Some((repo, number, _)) = named(query) else {
+    let Some((repo, number, since)) = named(query) else {
         return Reply::json(400, &json!({ "error": "repo and number are needed" }));
     };
-    let found = read(handle.gh(), repo, number).await;
+    let found = narrowed(read(handle.gh(), repo, number).await, since);
     Reply::json(200, &serde_json::to_value(found).unwrap_or_default())
 }
 
@@ -183,6 +201,21 @@ mod tests {
                 error: None,
             }
         );
+    }
+
+    #[test]
+    fn a_diff_since_a_commit_takes_no_old_side_line() {
+        let thread = |id: &str, side: &str| json!({ "id": id, "path": "a.rs", "line": 4, "diffSide": side, "comments": { "nodes": [{ "body": "b" }] } });
+        let all = view_of(&reply(
+            &json!([thread("l", "LEFT"), thread("r", "RIGHT")]),
+            false,
+        ));
+        let lines = |found: PrThreads| -> Vec<Option<u64>> {
+            found.threads.iter().map(|thread| thread.line).collect()
+        };
+
+        assert_eq!(lines(narrowed(all.clone(), Some("a1"))), [None, Some(4)]);
+        assert_eq!(lines(narrowed(all, None)), [Some(4), Some(4)]);
     }
 
     #[test]

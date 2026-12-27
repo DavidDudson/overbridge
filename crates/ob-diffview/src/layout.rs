@@ -651,6 +651,7 @@ diff --git a/b.rs b/b.rs
             kind: LineKind::Context,
             text: "above".to_owned(),
             no: 7,
+            no_newline: false,
         };
         if let Some(hunk) = files.first_mut().and_then(|file| file.hunks.first_mut()) {
             hunk.lines.insert(0, above);
