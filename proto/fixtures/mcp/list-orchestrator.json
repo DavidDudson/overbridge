@@ -347,6 +347,10 @@
                 "mode": {
                   "type": "string",
                   "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch [string, e.g. \"pr\"]"
+                },
+                "focus": {
+                  "type": "string",
+                  "description": "Item to finish first: repo#id, or the id when only one repo has it [string]"
                 }
               },
               "required": [
@@ -448,6 +452,30 @@
               "required": [
                 "name",
                 "item"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_focus",
+            "description": "Set or clear an armada's focus: until it lands, only it and what it waits on start or thaw, unless none of them can move.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Item to finish first: repo#id, or the id when only one repo has it; none clears it [string]"
+                }
+              },
+              "required": [
+                "name"
               ],
               "additionalProperties": false
             },
