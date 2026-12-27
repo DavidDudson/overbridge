@@ -37,10 +37,21 @@ pub struct DashItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DashSection {
     pub title: String,
-    pub opens: Option<PerfView>,
+    pub opens: Option<Opens>,
     pub wide: bool,
     pub items: Vec<DashItem>,
     pub notes: Vec<String>,
+}
+
+/// The table a card opens, sorted by the card's measure, largest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opens {
+    pub view: PerfView,
+    pub column: &'static str,
+}
+
+const fn opens(view: PerfView, column: &'static str) -> Opens {
+    Opens { view, column }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -52,7 +63,7 @@ pub struct Dashboard {
 fn tool_time(summary: &PerfSummary) -> DashSection {
     let mut found = section(
         "Time per tool",
-        Some(PerfView::Calls),
+        Some(opens(PerfView::Calls, "Took")),
         tallies(&summary.tools, TOOLS),
     );
     if found.items.is_empty() {
@@ -62,7 +73,7 @@ fn tool_time(summary: &PerfSummary) -> DashSection {
     found
 }
 
-fn section(title: impl Into<String>, opens: Option<PerfView>, items: Vec<DashItem>) -> DashSection {
+fn section(title: impl Into<String>, opens: Option<Opens>, items: Vec<DashItem>) -> DashSection {
     DashSection {
         title: title.into(),
         opens,
@@ -185,7 +196,11 @@ fn time(summary: &PerfSummary) -> DashSection {
         ..item(name, duration(ms.get()), percent(ms.get(), active))
     })
     .collect();
-    let mut found = section("Claude's time", Some(PerfView::Sessions), items);
+    let mut found = section(
+        "Claude's time",
+        Some(opens(PerfView::Sessions, "In turns")),
+        items,
+    );
 
     if let Some(human) = &summary.human
         && (human.prompts > 0 || human.questions_asked > 0 || human.permissions_asked > 0)
@@ -268,7 +283,11 @@ fn token_section(summary: &PerfSummary) -> Option<DashSection> {
     .into_iter()
     .map(|(name, count)| item(name, tokens(count.get()), ""))
     .collect();
-    let mut out = section("Tokens", None, items);
+    let mut out = section(
+        "Tokens",
+        Some(opens(PerfView::Tokens, "Real tokens")),
+        items,
+    );
     let hit = found
         .hit_pct
         .map_or_else(|| "n/a".to_owned(), |hit| format!("{:.1}%", hit.get()));
@@ -361,10 +380,16 @@ fn costs(summary: &PerfSummary) -> Option<DashSection> {
         ));
     }
 
-    (!items.is_empty()).then(|| section("Cost, compaction, subagents", None, items))
+    (!items.is_empty()).then(|| {
+        section(
+            "Cost, compaction, subagents",
+            Some(opens(PerfView::Tokens, "Cost")),
+            items,
+        )
+    })
 }
 
-fn stage_label(stage: &str) -> &str {
+pub(crate) fn stage_label(stage: &str) -> &str {
     match stage {
         "check" => "local check",
         "check-fix" => "check fixes",
@@ -429,7 +454,11 @@ fn stages(rows: &[PerfStage]) -> DashSection {
         })
         .collect();
 
-    wide(section("Time per lifecycle stage", None, items))
+    wide(section(
+        "Time per lifecycle stage",
+        Some(opens(PerfView::Stages, "Wall")),
+        items,
+    ))
 }
 
 fn pressure(found: &PerfPressure) -> Option<DashSection> {
@@ -518,7 +547,7 @@ fn pressure(found: &PerfPressure) -> Option<DashSection> {
         .collect();
     let mut out = wide(section(
         "Check queue pressure",
-        Some(PerfView::Checks),
+        Some(opens(PerfView::QueueHours, "Queued")),
         hours,
     ));
     out.notes.push(format!(
@@ -554,42 +583,13 @@ fn slowest(rows: &[PerfCommand]) -> DashSection {
 
     section(
         "Slowest commands (by worst run)",
-        Some(PerfView::Commands),
+        Some(opens(PerfView::Commands, "Worst")),
         items,
     )
 }
 
 fn span(value: Option<Figure>) -> String {
     value.map_or_else(|| "n/a".to_owned(), |value| duration(value.get()))
-}
-
-fn tasks(found: &PerfDashboard) -> Vec<DashItem> {
-    found
-        .tasks
-        .iter()
-        .map(|row| {
-            let skipped = if row.acs_skipped.get() > 0.0 {
-                format!(" · {} skipped", number(row.acs_skipped.get()))
-            } else {
-                String::new()
-            };
-            let removed = if row.removed { " (removed)" } else { "" };
-
-            DashItem {
-                muted: row.removed,
-                ..item(
-                    &row.ws,
-                    format!("{} left", number(row.left.get())),
-                    format!(
-                        "blocked {} · AC {}/{}{skipped}{removed}",
-                        number(row.blocked.get()),
-                        number(row.acs_met.get()),
-                        number(row.acs_met.get() + row.acs_open.get()),
-                    ),
-                )
-            }
-        })
-        .collect()
 }
 
 fn reclaims(found: &PerfDashboard) -> Vec<DashItem> {
@@ -734,26 +734,33 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
 
     [
         Some(stages(&found.stages)),
-        Some(section("Tasks and acceptance criteria", None, tasks(found))),
         Some(wide(section(
             "Reclaimed (a workspace held most of the machine, so its builds were stopped)",
-            None,
+            Some(opens(PerfView::Reclaimed, "Reclaims")),
             reclaims(found),
         ))),
         Some(wide(section(
             "Tool denials",
-            Some(PerfView::Denials),
+            Some(opens(PerfView::Denials, "Count")),
             denials(perf),
         ))),
-        Some(wide(section("PRs", None, prs(found)))),
-        Some(wide(section("Cycle time per item", None, cycles(found)))),
+        Some(wide(section(
+            "PRs",
+            Some(opens(PerfView::Prs, "Open\u{2192}merge")),
+            prs(found),
+        ))),
+        Some(wide(section(
+            "Cycle time per item",
+            Some(opens(PerfView::Cycles, "Total")),
+            cycles(found),
+        ))),
         pressure(&found.pressure),
         Some(section(
             format!(
                 "Idle claims (no turn in {}+ days): icebox candidates",
                 number(found.idle_days.get())
             ),
-            None,
+            Some(opens(PerfView::Idle, "Idle days")),
             idle(found),
         )),
         Some(slowest(&found.slowest)),
@@ -774,7 +781,6 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         && summary.check_runs.get() <= 0.0
         && found.slowest.is_empty()
         && found.stages.is_empty()
-        && found.tasks.is_empty()
         && found.reclaims.is_empty()
         && perf.denials.is_empty()
     {
@@ -832,15 +838,27 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         Some(time(summary)),
         token_section(summary),
         costs(summary),
-        Some(section("Top skills by real tokens", None, skill_tokens)),
+        Some(section(
+            "Top skills by real tokens",
+            Some(opens(PerfView::Skills, "Real tokens")),
+            skill_tokens,
+        )),
         Some(tool_time(summary)),
         Some(section(
             "Bash by kind",
-            Some(PerfView::Commands),
+            Some(opens(PerfView::Commands, "Total")),
             tallies(&summary.bash, usize::MAX),
         )),
-        Some(section("Checks", Some(PerfView::CheckRuns), checks)),
-        Some(section("Skills used", None, skills)),
+        Some(section(
+            "Checks",
+            Some(opens(PerfView::CheckRuns, "Took")),
+            checks,
+        )),
+        Some(section(
+            "Skills used",
+            Some(opens(PerfView::Skills, "Uses")),
+            skills,
+        )),
     ]
     .into_iter()
     .flatten()
@@ -898,35 +916,52 @@ mod tests {
     #[test]
     fn every_section_of_the_pane_is_drawn_and_headed_to_its_full_view() {
         let found = built(FULL);
-        let heads: Vec<(&str, Option<PerfView>)> = found
+        let heads: Vec<(&str, Option<(PerfView, &str)>)> = found
             .sections
             .iter()
-            .map(|section| (section.title.as_str(), section.opens))
+            .map(|section| {
+                let opens = section.opens.map(|opens| (opens.view, opens.column));
+                (section.title.as_str(), opens)
+            })
             .collect();
 
         assert_eq!(
             heads,
             [
-                ("Claude's time", Some(PerfView::Sessions)),
-                ("Tokens", None),
-                ("Cost, compaction, subagents", None),
-                ("Top skills by real tokens", None),
-                ("Time per tool", Some(PerfView::Calls)),
-                ("Bash by kind", Some(PerfView::Commands)),
-                ("Checks", Some(PerfView::CheckRuns)),
-                ("Skills used", None),
-                ("Time per lifecycle stage", None),
-                ("Tasks and acceptance criteria", None),
+                ("Claude's time", Some((PerfView::Sessions, "In turns"))),
+                ("Tokens", Some((PerfView::Tokens, "Real tokens"))),
+                (
+                    "Cost, compaction, subagents",
+                    Some((PerfView::Tokens, "Cost"))
+                ),
+                (
+                    "Top skills by real tokens",
+                    Some((PerfView::Skills, "Real tokens"))
+                ),
+                ("Time per tool", Some((PerfView::Calls, "Took"))),
+                ("Bash by kind", Some((PerfView::Commands, "Total"))),
+                ("Checks", Some((PerfView::CheckRuns, "Took"))),
+                ("Skills used", Some((PerfView::Skills, "Uses"))),
+                ("Time per lifecycle stage", Some((PerfView::Stages, "Wall"))),
                 (
                     "Reclaimed (a workspace held most of the machine, so its builds were stopped)",
-                    None
+                    Some((PerfView::Reclaimed, "Reclaims"))
                 ),
-                ("Tool denials", Some(PerfView::Denials)),
-                ("PRs", None),
-                ("Cycle time per item", None),
-                ("Check queue pressure", Some(PerfView::Checks)),
-                ("Idle claims (no turn in 3+ days): icebox candidates", None),
-                ("Slowest commands (by worst run)", Some(PerfView::Commands)),
+                ("Tool denials", Some((PerfView::Denials, "Count"))),
+                ("PRs", Some((PerfView::Prs, "Open\u{2192}merge"))),
+                ("Cycle time per item", Some((PerfView::Cycles, "Total"))),
+                (
+                    "Check queue pressure",
+                    Some((PerfView::QueueHours, "Queued"))
+                ),
+                (
+                    "Idle claims (no turn in 3+ days): icebox candidates",
+                    Some((PerfView::Idle, "Idle days"))
+                ),
+                (
+                    "Slowest commands (by worst run)",
+                    Some((PerfView::Commands, "Worst"))
+                ),
             ]
         );
     }

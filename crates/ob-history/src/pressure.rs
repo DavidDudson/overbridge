@@ -29,6 +29,8 @@ pub(crate) struct Span<'a> {
     pub run_start: f64,
     pub end: f64,
     pub waits: Option<&'a Ordered<f64>>,
+    /// The queue-order wait by what held the head ticket.
+    pub head: Option<&'a Ordered<f64>>,
 }
 
 /// Every known cause, summed in order.
@@ -123,6 +125,7 @@ struct Tally {
     cap_ms: f64,
     gate_ms: f64,
     waits: Waits,
+    head_waits: Waits,
     unattributed_ms: f64,
     untracked_ms: f64,
 }
@@ -153,6 +156,7 @@ pub(crate) fn compute(
                 run_start,
                 end: ch.at,
                 waits: ch.waits_ms.as_ref(),
+                head: ch.head_ms.as_deref(),
             })
         })
         .collect();
@@ -199,6 +203,7 @@ pub(crate) fn of_spans(
                 item.cap_ms += cap_ms;
                 item.gate_ms += gate_ms;
                 add_waits(&mut item.waits, run.waits);
+                add_waits(&mut item.head_waits, run.head);
                 item.unattributed_ms += unattributed;
                 item.untracked_ms += untracked;
             }
@@ -219,6 +224,9 @@ pub(crate) fn of_spans(
     put("capMs", num(total.cap_ms));
     put("gateMs", num(total.gate_ms));
     put("waitsMs", waits_json(&total.waits));
+    if total.head_waits.iter().any(|ms| *ms > 0.0) {
+        put("headMs", waits_json(&total.head_waits));
+    }
     put("unattributedMs", num(total.unattributed_ms));
     put("untrackedMs", num(total.untracked_ms));
     put(
@@ -302,6 +310,15 @@ mod tests {
         assert_eq!(got["unattributedMs"], json!(10));
         assert_eq!(got["untrackedMs"], json!(0));
         assert_eq!(got["maxParallel"], json!(1));
+    }
+
+    #[test]
+    fn head_causes_are_summed_apart_from_the_waits() {
+        let mut held = run(160.0, 50.0, 100.0, Some(json!({"queue": 50.0})));
+        held["headMs"] = json!({"load": 30.0});
+        let got = pressure(&[held.clone(), held], None, 0.0);
+        assert_eq!(got["waitsMs"], json!({"queue": 100}));
+        assert_eq!(got["headMs"], json!({"load": 60}));
     }
 
     #[test]

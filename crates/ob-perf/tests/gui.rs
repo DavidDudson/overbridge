@@ -90,20 +90,19 @@ fn a_workspace_in_its_first_turn_is_listed() {
 
 #[test]
 fn a_dashboard_list_that_grows_with_workspaces_is_cut_to_500_rows() {
-    let tasks: Vec<String> = (0..501)
-        .map(|at| {
-            format!(
-                r#"{{"ws":"w{at}","left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":0,"removed":false}}"#
-            )
-        })
+    let reclaims: Vec<String> = (0..501)
+        .map(|at| format!(r#"{{"ws":"w{at}","count":1}}"#))
         .collect();
     let views = Views::parse(&format!(
-        r#"{{"windows":{{"7d":{{"tasks":[{}]}}}}}}"#,
-        tasks.join(",")
+        r#"{{"windows":{{"7d":{{"reclaims":[{}]}}}}}}"#,
+        reclaims.join(",")
     ))
     .unwrap();
 
-    assert_eq!(perf_of("7d", &views, None, &[]).dashboard.tasks.len(), 500);
+    assert_eq!(
+        perf_of("7d", &views, None, &[]).dashboard.reclaims.len(),
+        500
+    );
 }
 
 #[test]

@@ -45,7 +45,18 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         PerfView::Denials => &[Chip::Guard, Chip::PermissionCheck],
         PerfView::Errors => &[Chip::New, Chip::LastHour],
         PerfView::CheckRuns => &[Chip::Slow, Chip::Failed, Chip::Retried],
-        PerfView::Dashboard | PerfView::Machine | PerfView::Procs | PerfView::Findings => &[],
+        PerfView::Dashboard
+        | PerfView::Machine
+        | PerfView::Procs
+        | PerfView::Stages
+        | PerfView::Cycles
+        | PerfView::Prs
+        | PerfView::Tokens
+        | PerfView::Skills
+        | PerfView::Reclaimed
+        | PerfView::Idle
+        | PerfView::QueueHours
+        | PerfView::Findings => &[],
     }
 }
 
@@ -61,7 +72,17 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Calls
         | PerfView::Denials
         | PerfView::Errors => true,
-        PerfView::Dashboard | PerfView::Machine | PerfView::Findings => false,
+        PerfView::Dashboard
+        | PerfView::Machine
+        | PerfView::Stages
+        | PerfView::Cycles
+        | PerfView::Prs
+        | PerfView::Tokens
+        | PerfView::Skills
+        | PerfView::Reclaimed
+        | PerfView::Idle
+        | PerfView::QueueHours
+        | PerfView::Findings => false,
     }
 }
 

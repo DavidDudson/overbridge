@@ -172,7 +172,6 @@ impl<'a> PerfPane<'a> {
                 idle: &self.views.idle,
                 idle_days: self.views.idle_days,
                 stages: &data.stages,
-                tasks: &data.tasks,
                 reclaims: &data.reclaims,
                 denials: &data.denials,
                 commands: &data.commands,

@@ -917,8 +917,10 @@ fn sidebar_view(
     draw: &Draw<'_>,
     settings: &Settings,
 ) -> Result<Value, ViewError> {
-    let read: StateIn =
-        serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
+    let raw = state(meta)?;
+    let read = StateIn::deserialize(&raw).map_err(|err| ViewError::State(err.to_string()))?;
+    // the step lists read it too: hand them this parse, not a second one
+    drop(draw.state.set(raw));
     let names: Vec<String> = read
         .workspaces
         .iter()
