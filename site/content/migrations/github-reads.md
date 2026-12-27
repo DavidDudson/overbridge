@@ -9,7 +9,7 @@ release = "next major"
 
 ## Who is affected
 
-Your skills, extensions or agent instructions run `gh issue ...`, read run or job logs with `gh`, or loop over one `gh` read per item.
+Your skills, extensions or agent instructions run `gh issue ...`, read run or job logs with `gh`, or request a Copilot review with `gh api`.
 
 ## Steps
 
@@ -22,6 +22,7 @@ Replace the calls:
 | `gh issue status` | `overbridge gh list --assignee @me` |
 | `gh issue create`, `edit`, `comment`, `close`, `reopen` | `overbridge item create`, `edit`, `comment`, `close`, `reopen` |
 | `gh run view --log` | `overbridge ci logs` |
+| `gh api -X POST .../requested_reviewers` for Copilot | `overbridge pr request-reviews` |
 
 For anything these do not cover, use `overbridge request`.
 

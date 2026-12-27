@@ -1,7 +1,7 @@
 +++
 title = "Claude Code is the only agent"
 description = "The agy agent and --agent agy are rejected."
-weight = 6
+weight = 8
 
 [extra]
 release = "2.13.0"

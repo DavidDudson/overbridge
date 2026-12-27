@@ -45,8 +45,8 @@ fn every_migration_links_a_published_guide() {
 }
 
 #[test]
-fn every_guide_says_who_how_to_check_and_how_to_go_back() -> std::io::Result<()> {
-    let mut short = Vec::new();
+fn every_guide_has_all_required_sections() -> std::io::Result<()> {
+    let mut incomplete = Vec::new();
 
     for file in std::fs::read_dir(content().join("migrations"))? {
         let path = file?.path();
@@ -57,11 +57,11 @@ fn every_guide_says_who_how_to_check_and_how_to_go_back() -> std::io::Result<()>
         let lines: Vec<_> = text.lines().collect();
 
         if !SECTIONS.iter().all(|heading| lines.contains(heading)) {
-            short.push(path);
+            incomplete.push(path);
         }
     }
 
-    assert_eq!(short, Vec::<PathBuf>::new());
+    assert_eq!(incomplete, Vec::<PathBuf>::new());
 
     Ok(())
 }

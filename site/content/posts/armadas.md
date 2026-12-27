@@ -12,7 +12,7 @@ docs = "docs/guides/armada.md"
 ## What you get
 
 - A whole epic or list of tickets runs in dependency order without you starting each one.
-- Only items whose blockers have landed take a workspace, so agents do not build on work that is not there.
+- An item takes a workspace only once what it waits on allows: its blockers merged, or in `pr` mode their pull requests open.
 - A focus item finishes first while the rest wait.
 
 ## How to start

@@ -9,11 +9,11 @@ release = "next major"
 
 ## Who is affected
 
-You have a skill, extension or prompt that calls the `history` MCP tool with no arguments and expects every workspace. The `overbridge history` command does not change.
+You have a skill, extension or prompt that calls the `history` MCP tool without `all`, `by`, `ws` or `idle` and expects every workspace. The `overbridge history` command does not change.
 
 ## Steps
 
-Pass `all` to the tool where you need every workspace. A call that sets `by`, `ws`, `idle` or `all` keeps its current rows.
+Pass `all` to the tool where you need every workspace. A call that sets `by`, `ws`, `idle` or `all` keeps its current rows. Outside a workspace, a call that sets none of them is refused.
 
 ## Check
 
