@@ -158,7 +158,7 @@ fn row(tool: &str, target: &str, samples: &[Sample], from: f64, to: f64) -> Opti
 }
 
 /// A row for each tool and target the runs named, the most run first. A run naming several targets
-/// counts for each, with its whole time. `since_ms` 0 means all of history.
+/// counts for each, with its whole time and no tests. `since_ms` 0 means all of history.
 #[must_use]
 pub(crate) fn target_rows(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Vec<TargetRow> {
     let mut groups: BTreeMap<(&str, &str), Vec<Sample>> = BTreeMap::new();
@@ -174,6 +174,11 @@ pub(crate) fn target_rows(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> 
         };
         let Some(sample) = sample(run) else {
             continue;
+        };
+        // one test total cannot be split between targets
+        let sample = Sample {
+            tests: sample.tests.filter(|_| targets.len() == 1),
+            ..sample
         };
         for target in targets {
             groups.entry((tool, target)).or_default().push(sample);
@@ -286,6 +291,16 @@ mod tests {
                 ("a".to_owned(), 2, 50.0, 2_000.0, Some(200.0), true),
                 ("b".to_owned(), 1, 0.0, 1_000.0, None, false),
             ]
+        );
+    }
+
+    #[test]
+    fn a_run_of_several_targets_gives_none_of_them_its_tests() {
+        let rows = target_rows(&[run(100, 1_000, 0, &["a", "b"])], 1, 101);
+
+        assert!(
+            rows.iter()
+                .all(|row| row.series.tests.iter().all(Option::is_none))
         );
     }
 
