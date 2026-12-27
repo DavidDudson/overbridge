@@ -7538,6 +7538,7 @@ impl Shell {
 
         f32::from(pr_header::height(&self.header()))
             + summary
+            + self.banner_height()
             + self.bottom_fit(sizes, height).beside()
     }
 
@@ -8008,7 +8009,8 @@ impl Shell {
         let height = f32::from(moved.bounds.bottom()) - f32::from(moved.event.position.y);
         let area = f32::from(moved.bounds.size.height)
             - f32::from(pr_header::height(&self.header()))
-            - summary_height();
+            - summary_height()
+            - self.banner_height();
         self.drawers.bottom = self.drawers.bottom.dragged(
             height,
             size::BOTTOM_DRAWER_MIN,
