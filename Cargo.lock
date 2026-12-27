@@ -5673,6 +5673,7 @@ dependencies = [
  "indexmap",
  "num-traits",
  "ob-fs",
+ "ob-table",
  "predicates",
  "pretty_assertions",
  "rstest",
@@ -6378,6 +6379,9 @@ dependencies = [
 [[package]]
 name = "ob-table"
 version = "0.1.0-dev"
+dependencies = [
+ "rstest",
+]
 
 [[package]]
 name = "ob-task"
