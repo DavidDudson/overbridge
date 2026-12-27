@@ -1,6 +1,6 @@
 //! Why a workspace is frozen, paused or stopped, and what it waits on.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::{Hold, HoldPr, HoldReading, HoldReason};
 use ob_proto::state::Blocked;
@@ -20,6 +20,8 @@ pub struct Holds {
     pub machine: Vec<HoldReading>,
     /// The programs of each workspace's queued or running checks.
     pub checks: BTreeMap<String, Vec<String>>,
+    /// The armada and key of each stalled item, which will not land by itself.
+    pub stalled: BTreeSet<(String, String)>,
 }
 
 const fn blank(reason: HoldReason, since: Option<u64>) -> Hold {
@@ -69,7 +71,10 @@ fn iced(ws: &str, iceboxed: &IceboxIn, holds: &Holds) -> Hold {
                 ..hold
             };
 
-            waiting_on(hold, raw.and_then(|raw| Blocked::deserialize(raw).ok()))
+            unless_stalled(
+                waiting_on(hold, raw.and_then(|raw| Blocked::deserialize(raw).ok())),
+                holds,
+            )
         }
         HoldReason::Paused => Hold {
             machine: holds.machine.clone(),
@@ -104,6 +109,19 @@ fn waiting_on(hold: Hold, blocked: Option<Blocked>) -> Hold {
     }
 }
 
+fn unless_stalled(hold: Hold, holds: &Holds) -> Hold {
+    let stalled = hold
+        .armada
+        .clone()
+        .zip(hold.item.clone())
+        .is_some_and(|item| holds.stalled.contains(&item));
+
+    Hold {
+        gone: hold.gone || stalled,
+        ..hold
+    }
+}
+
 /// None for a workspace that is neither iceboxed nor stopped.
 pub(crate) fn hold_of(ws: &str, iceboxed: Option<&IceboxIn>, holds: &Holds) -> Option<Hold> {
     let asleep = || {
@@ -133,6 +151,7 @@ mod tests {
                 under: 72,
             }],
             checks: BTreeMap::from([("w".to_owned(), vec!["cargo".to_owned()])]),
+            stalled: BTreeSet::from([("night".to_owned(), "app#9".to_owned())]),
         };
 
         hold_of("w", Some(&iceboxed), &holds)
@@ -171,6 +190,15 @@ mod tests {
                 json!({"reason": "blocked", "blocked": {"on": {"ws": "b"}, "gone": {"at": "x", "why": "removed"}}}),
                 Hold {
                     workspace: Some("b".to_owned()),
+                    gone: true,
+                    ..blank(HoldReason::Blocked, None)
+                },
+            ),
+            (
+                json!({"reason": "blocked", "blocked": {"armada": "night", "onItem": "app#9"}}),
+                Hold {
+                    armada: Some("night".to_owned()),
+                    item: Some("app#9".to_owned()),
                     gone: true,
                     ..blank(HoldReason::Blocked, None)
                 },

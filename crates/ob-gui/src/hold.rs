@@ -50,12 +50,20 @@ fn blockers(hold: &Hold) -> Vec<HoldWait> {
             }
         }
     });
-    let armada = hold.armada.as_ref().map(|name| HoldWait {
-        url: hold.item_url.clone(),
-        ..wait(hold.item.as_ref().map_or_else(
+    let armada = hold.armada.as_ref().map(|name| {
+        let named = hold.item.as_ref().map_or_else(
             || format!("an item of armada {name}"),
             |item| format!("{item} in armada {name}"),
-        ))
+        );
+
+        HoldWait {
+            url: hold.item_url.clone(),
+            ..wait(if hold.gone {
+                format!("{named} stalled")
+            } else {
+                named
+            })
+        }
     });
 
     pr.into_iter().chain(workspace).chain(armada).collect()
@@ -87,7 +95,13 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
         since: hold.since,
         thaw: true,
     };
-    let readings = || hold.machine.iter().map(reading).collect();
+    let readings = || {
+        if hold.machine.is_empty() {
+            vec![wait("the machine to calm down".to_owned())]
+        } else {
+            hold.machine.iter().map(reading).collect()
+        }
+    };
 
     match hold.reason {
         HoldReason::Blocked if hold.gone => face(
