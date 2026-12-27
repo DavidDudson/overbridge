@@ -112,11 +112,12 @@ gui-shot scenario="full" size="1280x720":
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished bench; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
-gui-bench scenario="many" idle_seconds="10" rounds="3":
+gui-bench scenario="bench" idle_seconds="10" rounds="3":
     cargo build --release -p ob-gui
+    cargo build --release -p ob-pty --example session_host
     .github/scripts/gui-bench.sh target/release/ob-gui {{scenario}} {{idle_seconds}} {{rounds}}
 
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one

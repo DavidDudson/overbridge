@@ -14,6 +14,33 @@ pub const DIFF_PATCH: &str = "diff --git a/src/planner/retry.rs b/src/planner/re
  Err(Error::RateLimited)
 ";
 
+/// Where `DIFF_PATCH`'s hunk starts in the new file.
+const PATCHED_AT: usize = 18;
+/// Under the size the diff pane still parses whole.
+const SOURCE_BYTES: usize = 60_000;
+
+/// The new side of the file `DIFF_PATCH` changes, with the patch's lines where its hunk header says.
+pub(crate) fn patched_source() -> Vec<String> {
+    let filler = |no: usize| {
+        format!("fn step_{no}(wait: u64) -> u64 {{ wait.saturating_mul({no}) }} // pad")
+    };
+    let patched = DIFF_PATCH
+        .lines()
+        .skip_while(|line| !line.starts_with("@@"))
+        .skip(1)
+        .filter_map(|line| line.strip_prefix([' ', '+']))
+        .map(str::to_owned);
+    let head = (1..PATCHED_AT).map(filler).chain(patched);
+    let mut size = 0_usize;
+
+    head.chain((PATCHED_AT..SOURCE_BYTES).map(filler))
+        .take_while(|line| {
+            size = size.saturating_add(line.len()).saturating_add(1);
+            size <= SOURCE_BYTES
+        })
+        .collect()
+}
+
 pub const TERMINAL_OUTPUT: &[u8] = b"\x1b[1;32m>\x1b[0m cargo test -p planner\r\n\
    \x1b[1;32mCompiling\x1b[0m planner v0.4.1\r\n\
     \x1b[1;32mFinished\x1b[0m test profile in 3.82s\r\n\
