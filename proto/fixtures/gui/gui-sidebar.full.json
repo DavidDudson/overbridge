@@ -69,6 +69,17 @@
         "group": {
           "area": "core"
         }
+      },
+      "hold": {
+        "reason": "asleep",
+        "since": 1759999990000,
+        "machine": [
+          {
+            "meter": "cpu",
+            "pct": 96,
+            "under": 72
+          }
+        ]
       }
     },
     {
@@ -82,7 +93,12 @@
       "iceboxed": true,
       "blocked": true,
       "group": "iceboxed",
-      "waitingSince": 1759999991000
+      "waitingSince": 1759999991000,
+      "hold": {
+        "reason": "blocked",
+        "since": 1767398400000,
+        "workspace": "ws1"
+      }
     }
   ],
   "limits": {

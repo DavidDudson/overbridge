@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
+use crate::hold_banner;
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
     DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
@@ -27,14 +28,14 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Card, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
-    key_name,
+    Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
+    Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -62,7 +63,7 @@ use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
-use crate::diff_column::{DiffColumn, Placement, Width};
+use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
@@ -5990,7 +5991,8 @@ impl Shell {
         } else {
             div().flex_1().child(ws.to_owned()).into_any_element()
         };
-        let splittable = self.overlay == Overlay::None
+        let splittable = self.diff_column.header == HeaderRoom::Roomy
+            && self.overlay == Overlay::None
             && self.splittable().as_deref() == Some(ws)
             && self.placement(ws) != Placement::Full;
         let sides = if splittable {
@@ -6915,8 +6917,10 @@ impl Shell {
         if self.overlay != Overlay::None && split.shows == Shows::Diff {
             split.shows = Shows::Both;
         }
+        let fitted = sizes.with_split(split, f32::from(viewport.width));
+        self.diff_column.fit(fitted.diff);
         self.diff_column
-            .fit(sizes.with_split(split, f32::from(viewport.width)).diff);
+            .room(fitted.agent_roomy(split.shows, f32::from(viewport.width)));
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
@@ -7302,6 +7306,46 @@ impl Shell {
         Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
     }
 
+    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let ws = self.controller.panel_workspace()?;
+        let card = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)?;
+        let hold = card.face.hold.as_ref()?;
+        let link = |wait: &HoldWait| {
+            (wait.url.is_some() || wait.ws.is_some() || wait.checks)
+                .then(|| Self::wait_click(wait.clone(), cx))
+        };
+        let thaw = hold.thaw.then(|| {
+            let call = thaw_call(ws);
+            let click: hold_banner::Click = Box::new(cx.listener(move |this, _, window, cx| {
+                this.carry_out(Outcome::Act(call.clone()), window, cx);
+            }));
+
+            click
+        });
+
+        Some(
+            hold_banner::banner(hold, status_bar::epoch_ms(), &link, thaw, &self.theme)
+                .into_any_element(),
+        )
+    }
+
+    fn wait_click(wait: HoldWait, cx: &Context<'_, Self>) -> hold_banner::Click {
+        Box::new(cx.listener(move |this, _, window, cx| {
+            if let Some(url) = &wait.url {
+                cx.open_url(url);
+            } else if let Some(ws) = &wait.ws {
+                this.go_to(ws, window, cx);
+            } else if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Checks) {
+                this.show_screen(row, window, cx);
+            }
+        }))
+    }
+
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
         let header = self.header_bar(cx);
@@ -7392,6 +7436,7 @@ impl Shell {
                     )
                     .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
+                    .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
                     .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
                     .children(orchestrating.then(|| self.prompt_line()).flatten())
                     .children(orchestrating.then(|| self.list_note()).flatten()),

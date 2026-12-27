@@ -15,12 +15,21 @@ pub(crate) enum Placement {
     Full,
 }
 
+/// Whether the agent's header has room for its own buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HeaderRoom {
+    Roomy,
+    #[default]
+    Tight,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct DiffColumn {
     narrow: bool,
     pub(crate) px: f32,
     pub(crate) split: Split,
     saved: Split,
+    pub(crate) header: HeaderRoom,
     /// The divider is being dragged.
     pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
@@ -44,6 +53,14 @@ impl DiffColumn {
     pub(crate) fn fit(&mut self, column: Option<f32>) {
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+    }
+
+    pub(crate) const fn room(&mut self, roomy: bool) {
+        self.header = if roomy {
+            HeaderRoom::Roomy
+        } else {
+            HeaderRoom::Tight
+        };
     }
 
     pub(crate) const fn width(&self) -> Width {

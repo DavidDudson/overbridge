@@ -16,6 +16,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
+use crate::hold::{Holds, hold_of};
 
 const MAINS_FRESH_MS: u64 = 1_800_000;
 
@@ -55,6 +56,11 @@ pub struct IceboxIn {
     /// Set when waiting on something.
     #[serde(default)]
     pub blocked: Option<Value>,
+    /// Untyped, so one odd record never fails the whole view.
+    #[serde(default)]
+    pub since: Option<Value>,
+    #[serde(default)]
+    pub reason: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -262,6 +268,8 @@ pub struct Input {
     /// By id.
     #[serde(default)]
     pub records: BTreeMap<String, DecorRecordIn>,
+    #[serde(default)]
+    pub holds: Holds,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -575,6 +583,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     decor: decor_of(input, ws),
+                    hold: hold_of(ws, work.iceboxed.as_ref(), &input.holds),
                 }
             })
             .collect(),

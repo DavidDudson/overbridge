@@ -32,6 +32,16 @@ impl Layout {
             ..self
         }
     }
+
+    /// Room in the agent's header for its own buttons; the diff's header holds the same two choices.
+    pub(crate) fn agent_roomy(self, shows: Shows, width: f32) -> bool {
+        let diff = match shows {
+            Shows::Agent => 0.0,
+            Shows::Both | Shows::Diff => self.diff.unwrap_or_default(),
+        };
+
+        width - self.sidebar - diff >= f32::from(size::SPLIT_AGENT_ROOMY)
+    }
 }
 
 /// The sides of the main split on screen. Hiding one is maximizing the other.
@@ -257,6 +267,28 @@ mod tests {
             assert_eq!(
                 (shows, width, sizes.with_split(split, width).diff),
                 (shows, width, diff)
+            );
+        }
+    }
+
+    #[test]
+    fn a_tight_agent_column_leaves_its_buttons_to_the_diff() {
+        let cases = [
+            (1280.0, Shows::Both, false),
+            (1280.0, Shows::Agent, true),
+            (1600.0, Shows::Both, true),
+        ];
+
+        for (width, shows, roomy) in cases {
+            let split = Split {
+                shows,
+                ..Split::default()
+            };
+            let sizes = layout(width, 900.0, 360, 300, false).with_split(split, width);
+
+            assert_eq!(
+                (width, shows, sizes.agent_roomy(shows, width)),
+                (width, shows, roomy)
             );
         }
     }

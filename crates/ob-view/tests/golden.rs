@@ -167,7 +167,7 @@ fn a_state_a_newer_hook_writes_shows_as_unknown_in_the_sidebar() -> Result<(), S
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
-            { "ws": "w", "agent": { "state": "unknown" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed" }
+            { "ws": "w", "agent": { "state": "unknown" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed", "hold": { "reason": "blocked", "workspace": "x" } }
         ] })
     );
     Ok(())

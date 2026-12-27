@@ -109,6 +109,10 @@
       { "repo": "docs", "state": "running" }
     ]
   },
+  "holds": {
+    "asleep": { "ws1": 1759999990000 },
+    "machine": [{ "meter": "cpu", "pct": 96, "under": 72 }]
+  },
   "now": 1760000000000,
   "version": "1.2.3",
   "decorators": [
