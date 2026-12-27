@@ -172,7 +172,7 @@ pub(super) fn run(
         slug: slug.clone(),
         pr,
         head: head.clone(),
-        at: ob_gh::iso_text(io.now_ms),
+        at: ob_time::iso_text(io.now_ms),
         summary: summary.to_owned(),
         does,
         checked,

@@ -116,6 +116,8 @@ values! {
     PANE_HEADER = 40,
     BLOCK_HEAD = 32,
     BADGE = 20,
+    /// The height of a progress bar.
+    BAR = 4,
     /// The least width of a count badge, wide enough for `99+`.
     COUNT = 24,
     VACANT = 560,

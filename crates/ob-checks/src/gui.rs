@@ -17,6 +17,7 @@ use ob_table::{Cell, Column, Kind, Outcome};
 use crate::calls::{call_cells, took_ms};
 use crate::queue::queue_cells;
 use crate::recent::{millis, recent_cells};
+use crate::targets::{TargetRow, target_columns, target_rows};
 use crate::trends::trends;
 use crate::{
     CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, SHOWN_RUNS, Source, Tool,
@@ -82,6 +83,7 @@ fn queue_row(row: &CheckRow, columns: &[Column<CheckRow>], now: i64) -> ChecksRo
         ms: None,
         chars: None,
         outcome: None,
+        series: None,
     }
 }
 
@@ -127,6 +129,7 @@ fn run_row(
         retried: retried.contains(&key),
         ms: Some(millis(&row.record.run_ms)),
         chars: None,
+        series: None,
         key,
     }
 }
@@ -161,6 +164,7 @@ fn call_row(
         chars: (call.out.is_some() || call.err.is_some())
             .then(|| Figure::from(call.out.unwrap_or(0.0) + call.err.unwrap_or(0.0))),
         outcome: None,
+        series: None,
         key,
     }
 }
@@ -216,6 +220,59 @@ fn runs(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
     }
 }
 
+fn target_row(row: &TargetRow, columns: &[Column<TargetRow>], now: i64) -> ChecksRow {
+    let ago = u64::try_from(now.saturating_sub(row.last_ms)).unwrap_or(0);
+    let change = row
+        .change_percent
+        .map_or_else(|| "-".to_owned(), |change| format!("{change:+.0}%"));
+
+    ChecksRow {
+        key: format!("{}@{}", row.tool, row.target),
+        cells: vec![
+            row.target.clone(),
+            row.tool.clone(),
+            row.runs.to_string(),
+            format!("{:.0}%", row.failed_percent),
+            format_duration(row.mean_ms.to_u64().unwrap_or(0)),
+            change,
+            format_duration(ago),
+        ],
+        sort: sorts(columns, row),
+        tone: if row.last_failed {
+            ChecksTone::Failed
+        } else {
+            ChecksTone::Plain
+        },
+        running: false,
+        failed: row.failed_percent > 0.0,
+        retried: false,
+        ms: row.mean_ms.to_u64(),
+        chars: None,
+        series: Some(row.series.clone()),
+        outcome: None,
+    }
+}
+
+fn targets(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
+    let window = window.unwrap_or("7d");
+    let from = since(window, now);
+    let found = source.checks(from, now);
+    let shown = target_columns();
+
+    Checks {
+        view: ChecksViewName::Targets,
+        window: Some(window.to_owned()),
+        columns: columns(&shown),
+        rows: target_rows(&found, from, now)
+            .iter()
+            .map(|row| target_row(row, &shown, now))
+            .collect(),
+        clear: None,
+        fault: None,
+        trends: None,
+    }
+}
+
 fn calls(
     source: &mut dyn Source,
     view: ChecksViewName,
@@ -253,6 +310,7 @@ pub fn model_of(
     Some(match view {
         ChecksViewName::Queue => queue(source, window, now),
         ChecksViewName::Runs => runs(source, window, now),
+        ChecksViewName::Targets => targets(source, window, now),
         ChecksViewName::Bash => calls(source, view, Tool::Bash, window, now),
         ChecksViewName::Repl => calls(source, view, Tool::Repl, window, now),
         ChecksViewName::Tools => calls(source, view, Tool::All, window, now),

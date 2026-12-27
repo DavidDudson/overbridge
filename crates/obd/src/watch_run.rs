@@ -17,9 +17,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_automation::{Log, Note};
 use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json};
-use ob_gh::{MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_stored};
+use ob_gh::{MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, read_stored};
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
+use ob_time::parse_utc;
 use ob_watch::{
     Cause, MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch,
     read_main_red, release_watch, take_single_flight,
