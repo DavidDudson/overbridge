@@ -1739,7 +1739,7 @@ impl Shell {
         } else {
             Overlay::Tab(tab)
         };
-        if self.overlay == target {
+        if self.overlay == target && !self.panel_idle() {
             self.overlay = Overlay::None;
             self.focus_tab(window, cx);
             return;
@@ -2485,7 +2485,7 @@ impl Shell {
     }
 
     fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.overlay = if self.overlay == Overlay::Proposals {
+        self.overlay = if self.overlay == Overlay::Proposals && !self.panel_idle() {
             Overlay::None
         } else {
             Overlay::Proposals
@@ -7425,17 +7425,18 @@ impl Shell {
             self.drawers.right.width(default, area, whole),
             f32::from(size::RIGHT_DRAWER_MIN),
             area - f32::from(size::SPLIT_AGENT_MIN),
-            true,
+            !self.panel_left(),
         )
     }
 
     /// The turns, in what the right drawer leaves.
     fn left_fit(&self, sizes: Layout, width: f32) -> Fit {
         let drawer = self.top.as_ref().map_or(Drawer::Shut, |top| top.drawer);
-        if drawer == Drawer::Shut {
+        if drawer == Drawer::Shut || self.right_fit(sizes, width) == Fit::Over {
             return Fit::Hidden;
         }
-        let area = width - sizes.sidebar - self.right_fit(sizes, width).beside();
+        let (taken, keep) = self.left_room(sizes, width);
+        let area = width - sizes.sidebar - taken;
 
         fit(
             self.drawers
@@ -7443,9 +7444,21 @@ impl Shell {
                 .size
                 .unwrap_or_else(|| f32::from(size::LEFT_DRAWER)),
             f32::from(size::LEFT_DRAWER_MIN),
-            area - f32::from(size::SPLIT_AGENT_MIN),
+            area - f32::from(keep),
             drawer == Drawer::Focused,
         )
+    }
+
+    /// What the turns share the main area with: the right drawer's width, and what stays for
+    /// the pane and, while it is shown, the diff column.
+    fn left_room(&self, sizes: Layout, width: f32) -> (f32, u16) {
+        let taken = self.right_fit(sizes, width).beside();
+        let column = sizes.with_split(self.diff_column.split, width - taken).diff;
+        let keep = column.map_or(size::SPLIT_AGENT_MIN, |_| {
+            size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN
+        });
+
+        (taken, keep)
     }
 
     /// The top pane, under the pane, leaving the terminal its rows.
@@ -7864,6 +7877,7 @@ impl Shell {
         let sizes = self.fit_top(sizes);
         let width = f32::from(viewport.width);
         let left = self.left_fit(sizes, width);
+        let room = self.left_room(sizes, width);
         let bottom = self.bottom_fit(sizes, f32::from(viewport.height));
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
@@ -7914,7 +7928,11 @@ impl Shell {
             .min_w_0()
             .h_full()
             .flex()
-            .on_drag_move(cx.listener(Self::drag_left))
+            .on_drag_move(
+                cx.listener(move |shell, moved: &DragMoveEvent<LeftDrag>, _, cx| {
+                    shell.drag_left(moved, room, cx);
+                }),
+            )
             .children(column)
             .child(main)
             .children(match left {
@@ -7959,15 +7977,15 @@ impl Shell {
     fn drag_left(
         &mut self,
         moved: &DragMoveEvent<LeftDrag>,
-        _: &mut Window,
+        (taken, keep): (f32, u16),
         cx: &mut Context<'_, Self>,
     ) {
         let width = f32::from(moved.event.position.x) - f32::from(moved.bounds.left());
         self.drawers.left = self.drawers.left.dragged(
             width,
             size::LEFT_DRAWER_MIN,
-            f32::from(moved.bounds.size.width),
-            size::SPLIT_AGENT_MIN,
+            f32::from(moved.bounds.size.width) - taken,
+            keep,
         );
         self.drawers.drag = Drag::Held;
         cx.notify();
@@ -10216,6 +10234,7 @@ mod tests {
             })
         };
         let wide = fits(cx, 1600.0);
+        let beside_column = fits(cx, 1280.0);
         let focused = fits(cx, 850.0);
         shell.update(cx, |shell, _| shell.focus_turns(false));
         let blurred = fits(cx, 850.0);
@@ -10229,8 +10248,14 @@ mod tests {
             (Some(350.0), true)
         );
         assert_eq!(
-            (wide, focused, blurred, shut.open),
-            (Fit::Beside(350.0), Fit::Over, Fit::Hidden, false)
+            (wide, beside_column, focused, blurred, shut.open),
+            (
+                Fit::Beside(350.0),
+                Fit::Beside(240.0),
+                Fit::Over,
+                Fit::Hidden,
+                false
+            )
         );
     }
 
