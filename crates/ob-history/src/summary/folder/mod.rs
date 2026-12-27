@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Check, Claude, Record, Subagent, Usage, measured_agents};
+use crate::record::{Check, Claude, Record, Subagent, Text, Usage, measured_agents};
 
 mod usage_fold;
 
@@ -43,8 +43,8 @@ struct Turn<'a> {
 }
 
 /// A non-empty string, as a JavaScript truthiness test sees it.
-fn truthy(text: Option<&String>) -> Option<&str> {
-    text.map(String::as_str).filter(|text| !text.is_empty())
+fn truthy(text: Option<&Text>) -> Option<&str> {
+    text.map(Text::as_str).filter(|text| !text.is_empty())
 }
 
 /// Total length covered by `spans`, counting overlapping time once.
@@ -254,7 +254,7 @@ impl<'a> Folder<'a> {
             }
         });
         if rec.session.is_some() {
-            self.session.clone_from(&rec.session);
+            self.session = rec.session.as_deref().map(str::to_owned);
         }
         self.totals
             .human
@@ -292,7 +292,7 @@ impl<'a> Folder<'a> {
             out_chars: rec.out.filter(|_| !failed),
             err_chars: rec.err.filter(|_| !failed),
             out_lines: rec.lines.filter(|_| !failed),
-            fail: rec.fail.clone(),
+            fail: rec.fail.as_deref().map(str::to_owned),
         });
         if QUESTION_TOOLS.contains(&started.tool) {
             let ms = (rec.at - started.at).max(0.0);
@@ -384,7 +384,11 @@ impl<'a> Folder<'a> {
             let skills = distinct(&self.cur.skills);
             let tool_ms = union_ms(&self.cur.spans);
             let cur = std::mem::take(&mut self.cur);
-            let session = rec.session.clone().or_else(|| self.session.clone());
+            let session = rec
+                .session
+                .as_deref()
+                .map(str::to_owned)
+                .or_else(|| self.session.clone());
             self.rows.push(TurnRow {
                 index: f64::from(
                     u32::try_from(self.rows.len().saturating_add(1)).unwrap_or(u32::MAX),
@@ -428,7 +432,7 @@ impl<'a> Folder<'a> {
         self.notified_at = None;
         self.before = None;
         if rec.session.is_some() {
-            self.session.clone_from(&rec.session);
+            self.session = rec.session.as_deref().map(str::to_owned);
         }
         self.open.clear();
     }

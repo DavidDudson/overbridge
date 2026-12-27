@@ -134,11 +134,11 @@ fn opened(ws: &str, name: &str, id: &str, turn: u32, row: &Claude) -> Call {
         start: row.at,
         end: None,
         failed: false,
-        cls: row.cls.clone().filter(|value| !value.is_empty()),
-        label: row.label.clone().filter(|value| !value.is_empty()),
+        cls: row.cls.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
+        label: row.label.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
         id: id.to_owned(),
         turn,
-        pattern: row.pattern.clone().filter(|value| !value.is_empty()),
+        pattern: row.pattern.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
         out: None,
         err: None,
         fail: None,
@@ -171,7 +171,11 @@ fn closed(
     done.failed = row.event == "PostToolUseFailure";
     done.out = row.out;
     done.err = row.err;
-    done.fail = row.fail.clone().filter(|value| !value.is_empty());
+    done.fail = row
+        .fail
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
     done.ctx = ctx.get(id).map(|ch| (*ch).clone());
     Some(done)
 }

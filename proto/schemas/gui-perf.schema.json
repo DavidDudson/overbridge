@@ -353,6 +353,11 @@
             "$ref": "#/$defs/PerfTask"
           },
           "type": "array"
+        },
+        "workspaceCount": {
+          "default": 0,
+          "description": "Workspaces with activity in the window, counted before the row cap.",
+          "type": "number"
         }
       },
       "required": [

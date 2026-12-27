@@ -155,6 +155,7 @@
         "permissionsDeclined": 1
       }
     },
+    "workspaceCount": 2,
     "stages": [
       {
         "stage": "implement",

@@ -94,6 +94,123 @@ impl Split {
     }
 }
 
+/// What the right drawer shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RightPanel {
+    Requests,
+    Proposals,
+}
+
+/// The right drawer. No `size` is the default width.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Right {
+    size: Option<f32>,
+    pub(crate) shows: Option<RightPanel>,
+}
+
+impl Right {
+    /// The drawer after its divider is dragged to `width` in an `area` it shares with the pane.
+    pub(crate) fn dragged(self, width: f32, area: f32) -> Self {
+        Self {
+            size: right_within(width, area).or(self.size),
+            ..self
+        }
+    }
+
+    pub(crate) const fn showing(self, shows: Option<RightPanel>) -> Self {
+        Self { shows, ..self }
+    }
+
+    pub(crate) const fn reset(self) -> Self {
+        Self { size: None, ..self }
+    }
+
+    /// A whole file is never drawn narrower than its own default.
+    pub(crate) fn width(self, default: f32, area: f32, whole: bool) -> f32 {
+        self.size
+            .and_then(|size| right_within(size, area))
+            .map_or(
+                default,
+                |width| {
+                    if whole { width.max(default) } else { width }
+                },
+            )
+    }
+}
+
+fn right_within(width: f32, area: f32) -> Option<f32> {
+    let least = f32::from(size::RIGHT_DRAWER_MIN);
+    let most = area - f32::from(size::SPLIT_AGENT_MIN);
+
+    (most >= least).then(|| width.clamp(least, most))
+}
+
+/// The left or bottom drawer. No `size` is the default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Edge {
+    pub(crate) size: Option<f32>,
+    pub(crate) open: bool,
+}
+
+impl Edge {
+    pub(crate) const fn bottom() -> Self {
+        Self {
+            size: None,
+            open: true,
+        }
+    }
+
+    /// The drawer after its divider is dragged to `size`, leaving `keep` of `area` to the pane.
+    pub(crate) fn dragged(self, size: f32, least: u16, area: f32, keep: u16) -> Self {
+        match fit(size, f32::from(least), area - f32::from(keep), false) {
+            Fit::Beside(size) => Self {
+                size: Some(size),
+                ..self
+            },
+            Fit::Over | Fit::Hidden => self,
+        }
+    }
+
+    pub(crate) const fn reset(self) -> Self {
+        Self { size: None, ..self }
+    }
+
+    pub(crate) const fn opened(self, open: bool) -> Self {
+        Self { open, ..self }
+    }
+}
+
+/// Where an open drawer goes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Fit {
+    /// Beside the pane, at this size.
+    Beside(f32),
+    /// No room beside it: the drawer takes the pane's place while it has the keyboard.
+    Over,
+    Hidden,
+}
+
+/// `most` is what the drawer can take with the pane still at its minimum.
+pub(crate) fn fit(want: f32, least: f32, most: f32, focused: bool) -> Fit {
+    match (most >= least, focused) {
+        (true, _) => Fit::Beside(want.clamp(least, most)),
+        (false, true) => Fit::Over,
+        (false, false) => Fit::Hidden,
+    }
+}
+
+impl Fit {
+    pub(crate) const fn beside(self) -> f32 {
+        match self {
+            Self::Beside(size) => size,
+            Self::Over | Self::Hidden => 0.0,
+        }
+    }
+}
+
 fn within(diff: f32, main: f32) -> Option<f32> {
     let least = f32::from(size::SPLIT_DIFF_MIN);
     let most = main - f32::from(size::SPLIT_AGENT_MIN);
@@ -110,33 +227,9 @@ pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
         .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
 }
 
-pub(crate) fn drawer_budget(height: f32, top: f32, cap: f32, header: u16) -> f32 {
-    (room_below(height, header) - top).clamp(0.0, cap)
-}
-
-pub(crate) fn top_beside_drawer(height: f32, top: f32, header: u16) -> f32 {
-    let row = drawer_height(Some(1), f32::MAX) - drawer_height(None, 0.0);
-
-    top.min((room_below(height, header) - row).max(0.0))
-}
-
-fn room_below(height: f32, header: u16) -> f32 {
-    let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER;
-    let terminal = f32::from(size::MIN_TERMINAL);
-
-    height - f32::from(chrome) - f32::from(header) - drawer_height(None, 0.0) - terminal
-}
-
-pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
-    let row = f32::from(size::TOOL_ROW);
-    let pad = f32::from(size::DRAWER_PAD);
-    let body = rows.map_or(0.0, |count| {
-        let count = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
-
-        count.mul_add(row, pad * 2.0).min(budget)
-    });
-
-    pad.mul_add(2.0, row) + body + 1.0
+/// The turns' one-line summary with the drawer shut.
+pub(crate) fn summary_height() -> f32 {
+    f32::from(size::DRAWER_PAD).mul_add(2.0, f32::from(size::TOOL_ROW)) + 1.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,31 +440,36 @@ mod tests {
     }
 
     #[test]
-    fn the_drawer_leaves_the_terminal_room() {
+    fn a_dragged_drawer_keeps_its_minimum_and_the_panes() {
         let cases = [
-            (800.0, 300.0, 190.0),
-            (720.0, 300.0, 110.0),
-            (500.0, 225.0, 0.0),
-            (300.0, 135.0, 0.0),
+            (500.0, 1000.0, false, 500.0),
+            (100.0, 1000.0, false, 320.0),
+            (900.0, 1000.0, false, 640.0),
+            (500.0, 679.0, false, 432.0),
+            (400.0, 1000.0, true, 432.0),
         ];
-        for (height, top, want) in cases {
-            let budget = drawer_budget(height, top, top, 28);
-            assert!((budget - want).abs() < f32::EPSILON, "{height}: {budget}");
+        for (dragged, area, whole, want) in cases {
+            let width = Right::default()
+                .dragged(dragged, area)
+                .width(432.0, area, whole);
+            assert_eq!((dragged, area, width), (dragged, area, want));
         }
+        let reset = Right::default().dragged(500.0, 1000.0).reset();
+        assert!((reset.width(432.0, 1000.0, false) - 432.0).abs() < f32::EPSILON);
     }
 
     #[test]
-    fn a_short_window_shrinks_the_top_pane_to_fit_one_turn() {
-        let cases = [(500.0, 225.0, 170.0), (800.0, 300.0, 300.0)];
-        for (height, top, want) in cases {
-            let fitted = top_beside_drawer(height, top, 0);
-            assert!((fitted - want).abs() < f32::EPSILON, "{height}: {fitted}");
+    fn a_drawer_that_cannot_fit_takes_the_pane_only_with_the_keyboard() {
+        let cases = [
+            (300.0, 600.0, false, Fit::Beside(300.0)),
+            (700.0, 600.0, false, Fit::Beside(600.0)),
+            (100.0, 600.0, false, Fit::Beside(240.0)),
+            (300.0, 239.0, true, Fit::Over),
+            (300.0, 239.0, false, Fit::Hidden),
+        ];
+        for (want, most, focused, fitted) in cases {
+            assert_eq!((most, fit(want, 240.0, most, focused)), (most, fitted));
         }
-        let body = drawer_budget(500.0, 170.0, 170.0, 0);
-        assert!((body - 48.0).abs() < f32::EPSILON, "{body}");
-
-        let folded = drawer_budget(720.0, 0.0, 170.0, 0);
-        assert!((folded - 170.0).abs() < f32::EPSILON, "{folded}");
     }
 
     #[test]

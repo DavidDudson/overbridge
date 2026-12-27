@@ -15,6 +15,20 @@ pub trait Git: Send + Sync {
     /// Git failed (the error carries its stderr), could not start, or ran past the time limit.
     fn run(&self, dir: &Path, args: &[&str], input: &str) -> Result<String, Failure>;
 
+    /// [`Self::run`] with `index` in place of the repo's own.
+    ///
+    /// # Errors
+    /// As [`Self::run`], and when this runner cannot swap the index.
+    fn run_indexed(
+        &self,
+        _dir: &Path,
+        _index: &Path,
+        _args: &[&str],
+        _input: &str,
+    ) -> Result<String, Failure> {
+        Err(Failure::new("this git runner cannot swap the index"))
+    }
+
     /// The text of each object in `ids`' order, `None` where there is no blob of that name.
     ///
     /// # Errors
@@ -38,10 +52,17 @@ impl SystemGit {
         Self { timeout }
     }
 
-    fn bytes(&self, dir: &Path, args: &[&str], input: &str) -> Result<Vec<u8>, Failure> {
+    fn bytes(
+        &self,
+        dir: &Path,
+        index: Option<&Path>,
+        args: &[&str],
+        input: &str,
+    ) -> Result<Vec<u8>, Failure> {
         let mut child = Command::new("git")
             .args(args)
             .current_dir(dir)
+            .envs(index.map(|path| ("GIT_INDEX_FILE", path)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -129,7 +150,18 @@ fn batch_answers(mut out: &[u8], count: usize) -> Vec<Option<String>> {
 
 impl Git for SystemGit {
     fn run(&self, dir: &Path, args: &[&str], input: &str) -> Result<String, Failure> {
-        self.bytes(dir, args, input).map(|out| lossy(&out))
+        self.bytes(dir, None, args, input).map(|out| lossy(&out))
+    }
+
+    fn run_indexed(
+        &self,
+        dir: &Path,
+        index: &Path,
+        args: &[&str],
+        input: &str,
+    ) -> Result<String, Failure> {
+        self.bytes(dir, Some(index), args, input)
+            .map(|out| lossy(&out))
     }
 
     fn blobs(&self, dir: &Path, ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {
@@ -137,7 +169,7 @@ impl Git for SystemGit {
             return Ok(Vec::new());
         }
         let names: String = ids.iter().flat_map(|id| [*id, "\n"]).collect();
-        let out = self.bytes(dir, &["cat-file", "--batch"], &names)?;
+        let out = self.bytes(dir, None, &["cat-file", "--batch"], &names)?;
         Ok(batch_answers(&out, ids.len()))
     }
 }

@@ -372,11 +372,6 @@ impl Workspaces {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
     }
 
-    #[must_use]
-    pub const fn listing(&self) -> Listing {
-        self.listing
-    }
-
     pub fn set_listing(&mut self, listing: Listing) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
@@ -619,6 +614,19 @@ impl Workspaces {
     }
 
     /// A selection inside moves to the head, and from the head to the first card.
+    /// Selects the card itself, opening its section when folded.
+    pub fn reveal(&mut self, name: &str) {
+        let folded = self
+            .card(name)
+            .and_then(|card| card.block.clone())
+            .filter(|block| !self.is_open(block));
+
+        if let Some(block) = folded {
+            self.toggle_block(&block);
+        }
+        self.point_at(name);
+    }
+
     pub fn toggle_block(&mut self, block: &str) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
