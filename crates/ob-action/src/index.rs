@@ -2,19 +2,6 @@
 
 use ob_proto::gui::{FileIndex, Span};
 
-const fn last(span: Span) -> u32 {
-    let more = if span.len == 0 {
-        1
-    } else {
-        span.len.saturating_sub(1)
-    };
-    span.start.saturating_add(more)
-}
-
-const fn touches(one: Span, other: Span) -> bool {
-    one.start <= last(other) && other.start <= last(one)
-}
-
 /// The old and new side of a `@@ -a,b +c,d @@` header.
 fn spans(header: &str) -> Option<(Span, Span)> {
     let mut words = header.strip_prefix("@@ -")?.split(' ');
@@ -59,17 +46,28 @@ fn unquoted(text: &str) -> String {
     else {
         return text.to_owned();
     };
-    let mut chars = body.chars();
-    std::iter::from_fn(|| match chars.next()? {
-        '\\' => chars.next().map(|escape| match escape {
-            'n' => '\n',
-            't' => '\t',
-            'r' => '\r',
+    let mut bytes = body.bytes();
+    let decoded: Vec<u8> = std::iter::from_fn(|| match bytes.next()? {
+        b'\\' => bytes.next().map(|escape| match escape {
+            b'a' => 7,
+            b'b' => 8,
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'v' => 11,
+            b'f' => 12,
+            b'r' => b'\r',
+            b'0'..=b'7' => bytes
+                .by_ref()
+                .take(2)
+                .fold(escape.wrapping_sub(b'0'), |sum, digit| {
+                    sum.wrapping_mul(8).wrapping_add(digit.wrapping_sub(b'0'))
+                }),
             other => other,
         }),
         plain => Some(plain),
     })
-    .collect()
+    .collect();
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 /// Cuts `text` before each line that starts with `mark`; what comes before the first is dropped.
@@ -122,8 +120,41 @@ impl Side {
     }
 }
 
-/// The changed line runs of a hunk on one side, as half-open line boundaries; an empty run is an insert point.
-fn runs(hunk: &str, side: Side) -> Vec<(u32, u32)> {
+/// Changed lines next to each other, as half-open line boundaries on one side; an empty run is an insert point.
+#[derive(Debug)]
+struct Run<'a> {
+    lo: u32,
+    hi: u32,
+    /// The run's lines from the other side.
+    other: Vec<&'a str>,
+}
+
+impl Run<'_> {
+    const fn at(line: u32) -> Self {
+        Self {
+            lo: line,
+            hi: line,
+            other: Vec::new(),
+        }
+    }
+
+    const fn bounds(&self) -> (u32, u32) {
+        (self.lo, self.hi)
+    }
+}
+
+/// The boundaries a header's span covers.
+const fn bounds(span: Span) -> (u32, u32) {
+    let first = if span.len == 0 {
+        span.start
+    } else {
+        span.start.saturating_sub(1)
+    };
+    (first, first.saturating_add(span.len))
+}
+
+/// The changed line runs of a hunk on one side.
+fn runs(hunk: &str, side: Side) -> Vec<Run<'_>> {
     let Some(span) = side.of(hunk) else {
         return Vec::new();
     };
@@ -131,28 +162,26 @@ fn runs(hunk: &str, side: Side) -> Vec<(u32, u32)> {
         Side::Old => ('-', '+'),
         Side::New => ('+', '-'),
     };
-    let first = if span.len == 0 {
-        span.start
-    } else {
-        span.start.saturating_sub(1)
-    };
-    let (_, open, mut done) =
-        hunk.lines()
-            .skip(1)
-            .fold((first, None, Vec::new()), |(at, open, mut done), line| {
-                let mark = line.chars().next();
-                if mark == Some(held) {
-                    let next = at.saturating_add(1);
-                    (next, Some((open.map_or(at, |(lo, _)| lo), next)), done)
-                } else if mark == Some(other) {
-                    (at, open.or(Some((at, at))), done)
-                } else if matches!(mark, Some(' ') | None) {
-                    done.extend(open);
-                    (at.saturating_add(1), None, done)
-                } else {
-                    (at, open, done)
-                }
-            });
+    let (_, open, mut done) = hunk.lines().skip(1).fold(
+        (bounds(span).0, None::<Run<'_>>, Vec::new()),
+        |(at, open, mut done), line| {
+            let mark = line.chars().next();
+            if mark == Some(held) {
+                let mut run = open.unwrap_or_else(|| Run::at(at));
+                run.hi = at.saturating_add(1);
+                (run.hi, Some(run), done)
+            } else if mark == Some(other) {
+                let mut run = open.unwrap_or_else(|| Run::at(at));
+                run.other.push(line);
+                (at, Some(run), done)
+            } else if matches!(mark, Some(' ') | None) {
+                done.extend(open);
+                (at.saturating_add(1), None, done)
+            } else {
+                (at, open, done)
+            }
+        },
+    );
     done.extend(open);
     done
 }
@@ -172,23 +201,35 @@ pub(crate) struct Inseparable;
 /// The hunks of `part` (the index against `HEAD` or against the worktree, one file) that change lines `patch` changes,
 /// as a patch without the file's mode change; `None` when there are none.
 pub(crate) fn within(part: &str, patch: &str, side: Side) -> Result<Option<String>, Inseparable> {
-    let wanted: Vec<(u32, u32)> = sections(patch)
+    let wanted: Vec<Run<'_>> = sections(patch)
         .flat_map(|file| file.hunks)
         .flat_map(|hunk| runs(hunk, side))
         .collect();
     let Some(file) = sections(part).next() else {
         return Ok(None);
     };
-    let picked: Vec<(&str, Vec<(u32, u32)>)> = file
+    let picked: Vec<(&str, Vec<Run<'_>>)> = file
         .hunks
         .iter()
         .map(|hunk| (*hunk, runs(hunk, side)))
         .filter(|(_, held)| {
-            held.iter()
-                .any(|run| wanted.iter().any(|want| overlaps(*want, *run)))
+            held.iter().any(|run| {
+                wanted
+                    .iter()
+                    .any(|want| overlaps(want.bounds(), run.bounds()))
+            })
         })
         .collect();
-    let covered = |run: &(u32, u32)| wanted.iter().any(|want| want.0 <= run.0 && run.1 <= want.1);
+    // An insert point at the edge of a changed run is another change unless the patch shows its lines.
+    let covered = |run: &Run<'_>| {
+        wanted.iter().any(|want| {
+            want.lo <= run.lo
+                && run.hi <= want.hi
+                && (run.lo < run.hi
+                    || want.lo == want.hi
+                    || run.other.iter().all(|line| want.other.contains(line)))
+        })
+    };
     if !picked.iter().all(|(_, held)| held.iter().all(covered)) {
         return Err(Inseparable);
     }
@@ -210,18 +251,20 @@ pub enum HunkIndex {
 }
 
 impl HunkIndex {
-    /// Of the hunk under `header` in `path`'s diff; a file that `files` does not list has nothing staged.
+    /// Of `hunk` (its header and lines) in `path`'s diff; a file that `files` does not list has nothing staged.
     #[must_use]
-    pub fn of(files: &[FileIndex], path: &str, header: &str) -> Self {
-        let Some((file, (old, new))) = files
-            .iter()
-            .find(|file| file.path == path)
-            .zip(spans(header))
-        else {
+    pub fn of(files: &[FileIndex], path: &str, hunk: &str) -> Self {
+        let Some(file) = files.iter().find(|file| file.path == path) else {
             return Self::Unstaged;
         };
-        let any = |spans: &[Span], hunk: Span| spans.iter().any(|span| touches(*span, hunk));
-        match (any(&file.staged, old), any(&file.unstaged, new)) {
+        let any = |spans: &[Span], side| {
+            runs(hunk, side).iter().any(|run| {
+                spans
+                    .iter()
+                    .any(|span| overlaps(run.bounds(), bounds(*span)))
+            })
+        };
+        match (any(&file.staged, Side::Old), any(&file.unstaged, Side::New)) {
             (false, _) => Self::Unstaged,
             (true, false) => Self::Staged,
             (true, true) => Self::Partial,
@@ -261,13 +304,17 @@ mod tests {
     const LOOSE: &str = "diff --git a/a b b/a b\n--- a/a b\t\n+++ b/a b\t\n@@ -40 +41 @@\n-x\n+X\n@@ -22 +22 @@\n-y\n+Y\n";
 
     #[rstest]
-    #[case::staged("@@ -1,6 +1,6 @@", HunkIndex::Staged)]
-    #[case::partial("@@ -18,6 +18,7 @@", HunkIndex::Partial)]
-    #[case::untouched("@@ -38,6 +39,6 @@", HunkIndex::Unstaged)]
-    fn a_hunk_says_what_the_index_holds_of_it(#[case] header: &str, #[case] state: HunkIndex) {
+    #[case::staged("@@ -1,6 +1,6 @@\n a\n b\n-c\n+C\n", HunkIndex::Staged)]
+    #[case::partial("@@ -18,6 +18,7 @@\n a\n b\n c\n+new\n-y\n+Z\n", HunkIndex::Partial)]
+    #[case::staged_only_in_context(
+        "@@ -1,6 +1,6 @@\n a\n b\n c\n d\n-e\n+E\n",
+        HunkIndex::Unstaged
+    )]
+    #[case::untouched("@@ -38,6 +39,6 @@\n a\n-b\n+B\n", HunkIndex::Unstaged)]
+    fn a_hunk_says_what_the_index_holds_of_it(#[case] hunk: &str, #[case] state: HunkIndex) {
         let files = files_of(STAGED, LOOSE);
 
-        assert_eq!(HunkIndex::of(&files, "a b", header), state);
+        assert_eq!(HunkIndex::of(&files, "a b", hunk), state);
     }
 
     /// A hunk of `HEAD` lines 10-16 that changes line 13.
@@ -283,6 +330,11 @@ mod tests {
     #[case::after_a_blank_line_git_left_bare(
         "@@ -12,2 +12,2 @@\n\n-d\n+D\n",
         Ok(Some("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -12,2 +12,2 @@\n\n-d\n+D\n"))
+    )]
+    #[case::inserted_beside_it_and_hidden("@@ -13,0 +14 @@\n+hidden\n", Err(Inseparable))]
+    #[case::inserted_beside_it_and_shown(
+        "@@ -13,0 +14 @@\n+D\n",
+        Ok(Some("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -13,0 +14 @@\n+D\n"))
     )]
     #[case::context_only("@@ -15 +15 @@\n-f\n+F\n", Ok(None))]
     #[case::reaching_past_it("@@ -13,3 +13,3 @@\n-d\n-e\n-f\n+D\n+E\n+F\n", Err(Inseparable))]
@@ -307,6 +359,10 @@ mod tests {
         assert_eq!(
             patch_path("diff --git x y\n--- \"a/q\\\"t\"\n+++ \"b/q\\\"t\"\n").as_deref(),
             Some("q\"t")
+        );
+        assert_eq!(
+            patch_path("diff --git x y\n+++ \"b/\\a\\001\\303\\251\"\n").as_deref(),
+            Some("\x07\x01é")
         );
     }
 }

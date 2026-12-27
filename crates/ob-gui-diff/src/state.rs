@@ -719,8 +719,17 @@ impl DiffState {
         let files = repo_of(&self.repos, id.file)?.index.as_deref()?;
         // As the diff reads: padding widens a header.
         let file = self.source.get(id.file)?;
-        let header = &file.hunks.get(id.hunk)?.header;
-        Some(HunkIndex::of(files, &file.path, header))
+        let hunk = file.hunks.get(id.hunk)?;
+        let lines = hunk.lines.iter().map(|line| {
+            let mark = match line.kind {
+                LineKind::Added => '+',
+                LineKind::Removed => '-',
+                LineKind::Context => ' ',
+            };
+            format!("\n{mark}{}", line.text)
+        });
+        let text: String = std::iter::once(hunk.header.clone()).chain(lines).collect();
+        Some(HunkIndex::of(files, &file.path, &text))
     }
 
     #[must_use]

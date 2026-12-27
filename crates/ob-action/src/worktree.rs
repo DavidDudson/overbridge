@@ -732,6 +732,12 @@ impl<G: Git> DiffHost<G> {
             let line: Vec<&str> = base.iter().chain(flags).chain(&["-"]).copied().collect();
             self.git.run(&dir, &line, patch).map(drop)
         };
+        let restore = |part: &str, failure: Failure| match apply(&["--cached"], part) {
+            Ok(()) => Err(failure),
+            Err(again) => Err(Failure::new(format!(
+                "{failure}; the index was not restored: {again}"
+            ))),
+        };
         apply(&["--reverse", "--check"], &args.patch)?;
         if self.deletes_untracked(&dir, &args.patch)? {
             return match args.action {
@@ -759,10 +765,14 @@ impl<G: Git> DiffHost<G> {
                 apply(&["--cached", "--reverse"], &part)
             }
             PatchKind::Revert => {
-                if let Some(part) = self.staged_part(&dir, &literal, &args.patch)? {
-                    apply(&["--cached", "--reverse"], &part)?;
+                let part = self.staged_part(&dir, &literal, &args.patch)?;
+                if let Some(part) = &part {
+                    apply(&["--cached", "--reverse"], part)?;
                 }
-                apply(&["--reverse"], &args.patch)
+                apply(&["--reverse"], &args.patch).or_else(|failure| match &part {
+                    Some(part) => restore(part, failure),
+                    None => Err(failure),
+                })
             }
         }
     }
@@ -775,7 +785,9 @@ impl<G: Git> DiffHost<G> {
 
     /// The files of `dir` with staged changes; `None` when git could not say.
     fn index_of(&self, dir: &Path) -> Option<Vec<FileIndex>> {
-        let staged = self.raw_diff(dir, None, &["--cached", "--unified=0"]).ok()?;
+        let staged = self
+            .raw_diff(dir, None, &["--cached", "--unified=0"])
+            .ok()?;
         if staged.is_empty() {
             return Some(Vec::new());
         }
@@ -1062,7 +1074,11 @@ mod tests {
         let view = host.view("w", Scope::Uncommitted, start).expect("view");
         let files = view.repos.first().and_then(|repo| repo.index.as_deref());
         assert_eq!(
-            files.map(|files| HunkIndex::of(files, "a.txt", "@@ -1,2 +1,2 @@")),
+            files.map(|files| HunkIndex::of(
+                files,
+                "a.txt",
+                "@@ -1,2 +1,2 @@\n one\n-two\n+three\n"
+            )),
             Some(HunkIndex::Staged)
         );
     }
@@ -1185,6 +1201,35 @@ mod tests {
             .expect("view");
 
         assert!(first_diff(&view).contains("deleted file mode"));
+    }
+
+    #[test]
+    fn a_revert_the_worktree_refuses_leaves_the_index_as_it_was() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_root, host, repo) = fixture();
+        let folder = repo.join("d");
+        let file = folder.join("f");
+        let mode = |bits| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits));
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(&file, "one\n").expect("file");
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-qm", "d"]);
+        std::fs::write(&file, "two\n").expect("file");
+        git(&repo, &["add", "."]);
+        std::fs::write(&file, "three\n").expect("file");
+        let revert = PatchArgs {
+            action: PatchKind::Revert,
+            patch: git(&repo, &["diff", "HEAD", "--", "d/f"]),
+            ..stage("w", "r")
+        };
+
+        mode(0o555).expect("read only");
+        let reverted = host.patch(&revert);
+        mode(0o755).expect("writable");
+
+        assert!(reverted.is_err());
+        assert_eq!(git(&repo, &["show", ":d/f"]), "two\n");
     }
 
     #[test]
