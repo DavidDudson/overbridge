@@ -53,10 +53,11 @@ pub(super) fn feed(this: &mut Shell, input: Input, cx: &Context<'_, Shell>) -> b
 
 fn elapsed(this: &mut Shell, timer: Timer, cx: &mut Context<'_, Shell>) {
     // a menu that a press opened outranks a pointer resting where it hangs
-    let beneath = matches!(
-        this.popover.popovers.over(),
-        Some(Target::Checks | Target::Indicator(_))
-    );
+    let beneath = this.popover.popovers.awaits(timer)
+        && matches!(
+            this.popover.popovers.over(),
+            Some(Target::Checks | Target::Indicator(_))
+        );
     let input = if timer.delay == Delay::Open && beneath && header_host::menu_shown(this) {
         Input::Dismiss
     } else {

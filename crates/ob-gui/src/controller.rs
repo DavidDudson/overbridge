@@ -862,8 +862,17 @@ impl Controller {
 
     /// Web addresses only.
     fn open_item(&self) -> Outcome {
-        // the hovered card outranks the cursor's
-        let card = self.held.as_ref().or_else(|| self.workspaces.selected());
+        // the hovered card outranks the cursor's, read as it is now rather than as held
+        let card = self
+            .held
+            .as_ref()
+            .and_then(|held| {
+                self.workspaces
+                    .cards()
+                    .iter()
+                    .find(|card| card.ws == held.ws)
+            })
+            .or_else(|| self.workspaces.selected());
         let Some(card) = card else {
             return Outcome::Idle;
         };
@@ -1160,13 +1169,14 @@ mod tests {
     }
 
     #[test]
-    fn i_opens_the_item_of_the_hovered_card_over_the_cursors() {
-        let mut cards = controller().workspaces().cards().to_vec();
+    fn i_opens_the_hovered_cards_current_item_over_the_cursors() {
+        let mut controller = controller();
+        controller.hover("b", true);
+        let mut cards = self::controller().workspaces().cards().to_vec();
         for card in &mut cards {
             card.face.item_url = Some(format!("https://example.test/{}", card.ws));
         }
-        let mut controller = Controller::new(Workspaces::new(cards), Vec::new(), true);
-        controller.hover("b", true);
+        controller.workspaces = Workspaces::new(cards);
 
         assert_eq!(
             press(&mut controller, "i", Modifiers::NONE, None),

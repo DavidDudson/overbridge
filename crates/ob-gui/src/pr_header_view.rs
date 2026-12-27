@@ -11,6 +11,7 @@ use crate::apps_menu::{Menu, Row};
 use crate::apps_menu_view::{self, Panel};
 use crate::ci_view;
 use crate::controls::button::Button;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -30,6 +31,8 @@ pub(crate) enum Press {
     Close,
     OverDetails(bool),
     OverChecks(bool),
+    /// A click on the CI mark, which pins its job graph.
+    PinChecks,
     OverChecksPanel(bool),
     CloseChecks,
     Merge,
@@ -191,10 +194,15 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
         return Some(Tooltip::new("pr-checks-tip", words, mark, theme).into_any_element());
     }
     let over = Rc::clone(on_press);
+    let pin = Rc::clone(on_press);
 
     Some(
         div()
             .id("pr-checks-hover")
+            .clickable(theme)
+            .on_click(move |_, window, cx| {
+                pin(Press::PinChecks, window, cx);
+            })
             .flex()
             .flex_none()
             .h_full()

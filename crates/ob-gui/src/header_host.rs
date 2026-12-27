@@ -292,6 +292,9 @@ pub(super) fn header_press(
         Press::OverChecks(over) => {
             popover_host::feed(this, Input::Over(Target::Checks, over), cx);
         }
+        Press::PinChecks => {
+            popover_host::feed(this, Input::Press(Target::Checks), cx);
+        }
         Press::OverChecksPanel(over) => {
             popover_host::feed(this, Input::OverPanel(over), cx);
         }

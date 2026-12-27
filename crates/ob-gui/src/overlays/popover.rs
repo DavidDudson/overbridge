@@ -69,6 +69,11 @@ impl Popovers {
         self.over.as_ref()
     }
 
+    /// False once a later input has left the wait without effect.
+    pub(crate) const fn awaits(&self, timer: Timer) -> bool {
+        timer.ticket == self.ticket
+    }
+
     /// The next state, and the wait to start.
     #[must_use]
     pub(crate) fn input(self, input: Input) -> (Self, Option<Timer>) {
@@ -169,7 +174,7 @@ impl Popovers {
     }
 
     fn elapsed(self, timer: Timer) -> Self {
-        if timer.ticket != self.ticket {
+        if !self.awaits(timer) {
             return self;
         }
         match timer.delay {
@@ -356,6 +361,18 @@ mod tests {
                 Step::Wait,
             ]),
             [None, Some(Checks), None, None]
+        );
+    }
+
+    #[test]
+    fn a_later_input_leaves_an_earlier_wait_unawaited() {
+        let (state, first) = Popovers::default().input(Input::Over(TASKS, true));
+        let (state, _) = state.input(Input::Over(TASKS, false));
+        let (state, second) = state.input(Input::Over(TASKS, true));
+
+        assert_eq!(
+            [first, second].map(|timer| timer.map(|timer| state.awaits(timer))),
+            [Some(false), Some(true)]
         );
     }
 
