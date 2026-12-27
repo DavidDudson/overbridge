@@ -29,7 +29,7 @@ overbridge start app 12    # workspace gh-app-12 on issue 12, in a new tab
 You need Claude Code, `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
 
 ```sh
-nix profile install github:DavidDudson/overbridge
+nix profile install github:DavidDudson/overbridge   # home-manager: homeManagerModules.default, see docs/manual.md
 ```
 
 Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and link its `ob` as `overbridge` from a folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).

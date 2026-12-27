@@ -9,6 +9,7 @@ paths:
 - A `plan` only reads. It returns `Change`s (`Write`, `Remove`, `Manual`) and never writes, so `--dry-run` and rollback hold.
 - Plan nothing for data already migrated: an interrupted run applies the migration again.
 - A migration for a breaking change behind `ob_proc::next_major` sets `gated: true`, so it neither runs nor is recorded while the gate is off. The change that removes the gate sets it to `false`.
+- Any `ob` command not under an agent applies pending migrations first (`ob_migrate::auto`; `ob::migrates_first` names the exceptions). Keep it to one file read when nothing is pending, and never run it from a hook.
 - `upgrade` runs `migrate` as the newly installed binary, never in process.
 - Do not add `ob-migrate` to anything `ob hook` or `guard --record` loads.
 - Keep agents to `--dry-run`: add no `migrate` row to `proto/native-tools.json` or `proto/mcp-tools.json`.

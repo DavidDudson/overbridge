@@ -1,11 +1,12 @@
 #![expect(clippy::unnecessary_wraps, reason = "the signature of a plan")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
+use std::sync::Barrier;
 
-use ob_migrate::{Change, Gates, Io, MigrateError, Migration, Paths, run};
+use ob_migrate::{Change, Gates, Io, MigrateError, Migration, Paths, auto, run};
 use pretty_assertions::assert_eq;
 
 fn row(id: &'static str, plan: fn(&Paths) -> Result<Vec<Change>, MigrateError>) -> Migration {
@@ -272,4 +273,92 @@ fn the_unread_keys_are_listed_only_where_set() {
     );
     fs::write(root.path().join("config.yml"), "logs: [\n").unwrap();
     assert!(matches!((row.plan)(&paths), Err(MigrateError::Plan(_))));
+}
+
+/// The automatic run's answer: what it said, and whether it asked who runs it.
+fn automatic(root: &Path, list: &[Migration], under_agent: bool) -> (String, bool) {
+    let said = RefCell::new(String::new());
+    let asked = Cell::new(false);
+    let line = |text: &str| said.borrow_mut().extend([text, "\n"]);
+    let paths = Paths {
+        root: root.to_path_buf(),
+        home: root.to_path_buf(),
+    };
+    let who = || {
+        asked.set(true);
+        under_agent
+    };
+
+    auto(
+        &paths,
+        list,
+        false,
+        who,
+        &Io {
+            out: &line,
+            err: &line,
+        },
+    );
+
+    (said.take(), asked.get())
+}
+
+#[test]
+fn the_automatic_run_applies_once_then_says_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = [row("a", first)];
+
+    let one = automatic(dir.path(), &list, false);
+    let two = automatic(dir.path(), &list, false);
+
+    assert_eq!(one, ("applied a: rewrite settings\n".to_owned(), true));
+    assert_eq!(two, (String::new(), false));
+    assert_eq!(read(dir.path(), "log").as_deref(), Some("1"));
+}
+
+#[test]
+fn the_automatic_run_leaves_an_agent_nothing_to_apply() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let seen = automatic(dir.path(), &[row("a", first)], true);
+
+    assert_eq!(seen, (String::new(), true));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn an_automatic_failure_is_reported_and_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("kept"), "old").unwrap();
+    symlink("kept", dir.path().join("link")).unwrap();
+    let list = [row("a", broken)];
+
+    let (one, _) = automatic(dir.path(), &list, false);
+    let (two, _) = automatic(dir.path(), &list, false);
+
+    assert!(
+        one.starts_with(
+            "overbridge: automatic migration: migration a failed and changed nothing: "
+        ),
+        "{one}"
+    );
+    assert_eq!(two, one);
+    assert_eq!(read(dir.path(), "kept").as_deref(), Some("old"));
+}
+
+#[test]
+fn concurrent_starts_apply_a_migration_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = Barrier::new(4);
+
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                start.wait();
+                automatic(dir.path(), &[row("a", first)], false)
+            });
+        }
+    });
+
+    assert_eq!(read(dir.path(), "log").as_deref(), Some("1"));
 }
