@@ -24,7 +24,7 @@ paths:
 - Draw a file's item rows and a hunk's item name from `DiffNotes` only (`FileNote.items`, `HunkNote.item`), which `obd::diff_items` fills; a frontend never parses source. A file with no list draws no item row.
 - Fold by function only over `FileNote.source`, the text and item spans obd sends. `ob-gui-diff` pads the hunks with it for drawing and keeps the unpadded ones: build every patch from those, and offer none for a row outside them.
 - Take syntax grammars from `ob_diff::Grammar`: a new language is a variant there and its arm in `ob-gui-diff-gpui/src/syntax.rs`. Only unchanged lines take syntax colours, so obd sends the new side alone (`FileNote.source`, else `FileNote.text`). Parse a hunk on its own where the text is absent or no longer holds the line.
-- Wrap a long diff row, never clip it: break text only with `ob_gui_diff::line_breaks` and count a row's visual lines in `DiffState::lines`, so scrolling and drawing agree. A new text row kind gets an arm there.
+- Wrap a long code, note or thread row, never clip it: break text only with `ob_gui_diff::line_breaks` and count a row's visual lines in `DiffState::lines`, so scrolling and drawing agree. A new text row kind gets an arm there.
 - Keep the cursor line, its offset and the folds across a reload, matching files by repo and path. A failed re-read keeps the diff shown and says why.
 - Draw a narrow host's diff unified and the full diff side by side until the user picks a layout. Every host takes the mouse wheel.
 - Build no patch for a hunk whose text the parser altered, and say why a patch key did nothing.

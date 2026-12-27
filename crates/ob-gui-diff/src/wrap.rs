@@ -2,6 +2,7 @@
 
 use ob_action::{HeldMark, Tier};
 use ob_proto::gui::{FileNote, Risk};
+use unicode_width::UnicodeWidthChar as _;
 
 use crate::focus::{reasons, safe_to_skip};
 
@@ -22,9 +23,17 @@ pub struct Columns {
 pub fn line_breaks(text: &str, columns: usize) -> impl Iterator<Item = usize> {
     text.char_indices()
         .scan(0_usize, move |used, (at, found)| {
-            let wide = if found == '\t' { TAB_COLUMNS } else { 1 };
+            let wide = if found == '\t' {
+                TAB_COLUMNS
+            } else {
+                found.width().unwrap_or(0)
+            };
             let breaks = *used > 0 && used.saturating_add(wide) > columns;
-            *used = if breaks { wide } else { used.saturating_add(wide) };
+            *used = if breaks {
+                wide
+            } else {
+                used.saturating_add(wide)
+            };
             Some(breaks.then_some(at))
         })
         .flatten()
@@ -80,9 +89,10 @@ mod tests {
 
     #[test]
     fn a_line_breaks_at_the_column_without_splitting_a_tab() {
-        let cases: [(&str, usize, &[usize]); 5] = [
+        let cases: [(&str, usize, &[usize]); 6] = [
             ("", 4, &[]),
             ("abcd", 4, &[]),
+            ("\u{6f22}\u{5b57}\u{6f22}", 4, &[6]),
             ("abcdefghi", 4, &[4, 8]),
             ("ab\tc", 4, &[2, 3]),
             ("\u{e9}\u{e9}\u{e9}", 2, &[4]),

@@ -901,13 +901,16 @@ impl DiffState {
 
     /// One row of overlap.
     pub fn page(&mut self, step: Move, height: usize) {
-        let rows = self
-            .last_fitting(self.top, height)
-            .saturating_sub(self.top)
-            .max(1);
         let paged = match step {
-            Move::Down(pages) => Move::Down(rows.saturating_mul(pages)),
-            Move::Up(pages) => Move::Up(rows.saturating_mul(pages)),
+            Move::Down(pages) => {
+                let rows = self.last_fitting(self.top, height).saturating_sub(self.top);
+                Move::Down(rows.max(1).saturating_mul(pages))
+            }
+            Move::Up(pages) => {
+                let first = self.first_fitting(self.cursor, height);
+                let rows = self.cursor.saturating_sub(first);
+                Move::Up(rows.max(1).saturating_mul(pages))
+            }
         };
         self.move_cursor(paged, height);
     }

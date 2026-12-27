@@ -5608,6 +5608,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "tempfile",
+ "unicode-width",
 ]
 
 [[package]]

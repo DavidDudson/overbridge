@@ -140,6 +140,8 @@ pub(crate) struct ReviewHost {
     note: Option<String>,
     /// Wheel pixels short of a whole line.
     wheel: f32,
+    /// The chunk's clip and its lines, as last painted.
+    pub(crate) drawn: (gpui::ScrollHandle, gpui::ScrollHandle),
 }
 
 /// A chunk in the parts the window lays out: the head and foot stay put, the body scrolls.
@@ -160,6 +162,7 @@ impl ReviewHost {
             daemon,
             note: None,
             wheel: 0.0,
+            drawn: Default::default(),
         }
     }
 
@@ -169,6 +172,10 @@ impl ReviewHost {
             height: rows,
             ..SIZE
         });
+    }
+
+    pub(crate) const fn shown(&mut self, lines: usize) {
+        self.pane.set_shown(lines);
     }
 
     /// Positive `pixels` go toward the top.
@@ -352,8 +359,8 @@ fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> ChunkLines {
         .editing
         .as_ref()
         .map(|typing| ViewLine::plain(format!("note> {typing}"), Token::InkBright));
-    let notice = (!chunk.notice.is_empty())
-        .then(|| ViewLine::plain(chunk.notice.clone(), Token::InkBright));
+    let notice =
+        (!chunk.notice.is_empty()).then(|| ViewLine::plain(chunk.notice.clone(), Token::InkBright));
 
     ChunkLines {
         head: top.into_iter().flatten().collect(),

@@ -21,8 +21,8 @@ use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Segment, Tone, hidden_view, item_view, named_hunk, risk_view, row_view,
-    thread_view, why_view, wrap_segments,
+    Cell, HiddenFile, RowView, Segment, Tone, hidden_view, item_view, named_hunk, risk_view,
+    row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::Syntax;
 
@@ -1023,7 +1023,11 @@ impl DiffPane {
             .flex()
             .flex_row()
             .h(px(f32::from(self.config.row_height)))
-            .child(div().text_color(self.colour(gutter_token(tone))).child(lead))
+            .child(
+                div()
+                    .text_color(self.colour(gutter_token(tone)))
+                    .child(lead),
+            )
             .children(segments.iter().map(|segment| self.piece(tone, segment)))
     }
 
@@ -1071,9 +1075,11 @@ impl DiffPane {
     fn columns_for(&self, (width, advance): (f32, f32)) -> Columns {
         let inner = width - self.config.bar_width;
         let fit = |pixels: f32| whole_columns(pixels, advance);
-        let code = |pixels: f32| fit(pixels - self.config.number_width)
-            .saturating_sub(SIGN_COLUMNS)
-            .max(1);
+        let code = |pixels: f32| {
+            fit(pixels - self.config.number_width)
+                .saturating_sub(SIGN_COLUMNS)
+                .max(1)
+        };
         Columns {
             line: code(inner),
             half: code(inner / 2.0),
@@ -1238,7 +1244,9 @@ impl DiffPane {
             .flex_row()
             .flex_none()
             .w_full()
-            .h(px(f32::from(self.config.row_height) * lines_f32(self.state.lines(index))))
+            .h(px(
+                f32::from(self.config.row_height) * lines_f32(self.state.lines(index))
+            ))
             .child(
                 div()
                     .w(px(self.config.bar_width))
