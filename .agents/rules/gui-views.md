@@ -10,7 +10,7 @@ paths:
 - `GET /view/held/<ws>` is a review workspace's held findings; re-read it on `held:<ws>`, `review` and `prlist:reviews`. Leave `newCommits` absent unless the reviews list or the environment says so.
 - While `/v1/hello` names a build the window would replace, the window says the server is older (`lines_view::older_notice`), on the error icon and in place of "Unavailable".
 - A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
-- Keep `LEVELS` in `matches.rs` in step with what `ob-cli`'s work list reads take from Jira and GitHub.
+- Keep `LEVELS` in `matches.rs` in step with what `ob-cli`'s work list reads take from Jira and GitHub. They are the built-in rules an empty `LEVEL_FIELDS` field (`level_fields.rs`) keeps; a listed name adds to them.
 - `confirm` of a request decision refuses under an agent and when nothing was picked. It also refuses when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
