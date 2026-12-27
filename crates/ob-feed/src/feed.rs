@@ -103,8 +103,8 @@ mod tests {
 
         assert_eq!(feed.resume_id(), None);
         assert_eq!(
-            feed.apply(&frame("hello", "{\"schemaVersion\":1}")),
-            Some(Update::Hello(1))
+            feed.apply(&frame("hello", "{\"schemaVersion\":2}")),
+            Some(Update::Hello(2))
         );
         assert_eq!(
             feed.apply(&frame("snapshot", "{\"seq\":10,\"keys\":{\"perf\":9}}")),

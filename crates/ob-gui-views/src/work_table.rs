@@ -58,6 +58,23 @@ fn number(value: usize) -> Cell {
     Cell::Number(i64::try_from(value).unwrap_or(i64::MAX))
 }
 
+/// In progress before the rest, each by the server's rank, which alone puts ready tickets first.
+fn started_then_rank(row: &Row<'_>) -> Option<Cell> {
+    const AFTER_STARTED: i64 = 1 << 32;
+
+    let rank = row
+        .work
+        .ranking
+        .as_ref()
+        .and_then(|ranking| i64::try_from(ranking.rank).ok());
+
+    match row.ready {
+        Ready::Wip => Some(rank.unwrap_or(0)),
+        Ready::Yes | Ready::No => rank.map(|rank| AFTER_STARTED.saturating_add(rank)),
+    }
+    .map(Cell::Number)
+}
+
 fn text(value: &str) -> Option<Cell> {
     (!value.is_empty()).then(|| Cell::Text(value.to_owned()))
 }
@@ -112,12 +129,7 @@ fn ticket_columns<'model>() -> [TicketColumn<'model>; 6] {
                 label: "Status",
                 kind: Kind::Number,
                 starts_asc: true,
-                value: |row| {
-                    row.work
-                        .ranking
-                        .as_ref()
-                        .map(|ranking| number(ranking.rank))
-                },
+                value: started_then_rank,
             },
             cell: |row, _| status_span(row),
         },
