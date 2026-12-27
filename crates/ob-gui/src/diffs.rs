@@ -292,11 +292,6 @@ impl Diffs {
         }
     }
 
-    fn read(&mut self, workspace: &str) -> Result<Shown, String> {
-        let loaded = self.loader(workspace).load()?;
-        Ok(self.keep_folders(workspace, loaded))
-    }
-
     pub(crate) fn ensure(&mut self, workspace: &str) {
         self.panes
             .entry(workspace.to_owned())
@@ -304,19 +299,15 @@ impl Diffs {
         self.keep(workspace);
     }
 
-    /// Reloads its files each time it is asked to open.
-    pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
-        let shown = self.read(workspace)?;
+    /// Reads and shows on the calling thread.
+    #[cfg(test)]
+    fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
+        let loaded = self.loader(workspace).load()?;
         self.ensure(workspace);
-        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.expect_repos(&shown.repos);
-        pane.set_files(shown.files, shown.focus);
-        pane.set_repos(shown.repos);
-        pane.set_findings(shown.findings);
-        pane.set_risks(shown.risks);
-        pane.describe(shown.turn, shown.note);
-        pane.set_trail(shown.trail);
-        Ok(pane)
+        self.show_read(workspace, loaded, None, true)?;
+        self.panes
+            .get_mut(workspace)
+            .ok_or_else(|| "no diff pane".to_owned())
     }
 
     /// Reads `scope` in place of the one shown.
@@ -336,19 +327,24 @@ impl Diffs {
         (!shown).then(|| self.switch_loader(workspace, Scope::Turn, Some(at)))
     }
 
-    /// Shows a read from [`switch_loader`](Self::switch_loader), at `file`.
+    /// Shows a read from [`switch_loader`](Self::switch_loader), at `file`. An `opening` read jumps to a new edit.
     pub(crate) fn show_read(
         &mut self,
         workspace: &str,
         loaded: Loaded,
         file: Option<(&str, &str)>,
+        opening: bool,
     ) -> Result<(), String> {
         let scope = loaded.scope;
         let shown = self.keep_folders(workspace, loaded);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.expect_repos(&shown.repos);
         pane.show(scope, shown.files, shown.focus);
-        pane.keep_trail(shown.trail);
+        if opening {
+            pane.set_trail(shown.trail);
+        } else {
+            pane.keep_trail(shown.trail);
+        }
         pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
@@ -623,7 +619,7 @@ mod tests {
 
     fn switch(diffs: &mut Diffs, scope: Scope, at: Option<u64>) -> Result<(), String> {
         let loaded = diffs.switch_loader("work", scope, at).load()?;
-        diffs.show_read("work", loaded, None)
+        diffs.show_read("work", loaded, None, false)
     }
 
     fn apply(diffs: &mut Diffs, action: PatchAction, patch: &str) -> Result<(), String> {
@@ -765,7 +761,7 @@ mod tests {
         let shown = diffs
             .switch_loader("work", Scope::Turn, Some(1000))
             .load()
-            .and_then(|loaded| diffs.show_read("work", loaded, file));
+            .and_then(|loaded| diffs.show_read("work", loaded, file, false));
         let asked = sent.lock().expect("lock").last().cloned();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
@@ -799,7 +795,7 @@ mod tests {
         let first = diffs.turn_loader("shown", 1000).map(|loader| {
             loader
                 .load()
-                .and_then(|loaded| diffs.show_read("shown", loaded, None))
+                .and_then(|loaded| diffs.show_read("shown", loaded, None, false))
         });
         let again = diffs.turn_loader("shown", 1000).is_some();
         let other = diffs.turn_loader("shown", 2000).is_some();
