@@ -252,7 +252,15 @@ impl Provider<'_> {
         let what = format!("github: reading #{number} failed");
         let said = self.cli.run(
             "gh",
-            &["issue", "view", &number, "-R", &repo, "--json", "assignees,state"],
+            &[
+                "issue",
+                "view",
+                &number,
+                "-R",
+                &repo,
+                "--json",
+                "assignees,state",
+            ],
         );
         let issue: serde_json::Value = serde_json::from_str(&said.stdout)
             .ok()

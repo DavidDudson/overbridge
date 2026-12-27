@@ -66,7 +66,12 @@ fn claims(state: &Value) -> impl Iterator<Item = Claim> {
         .filter(|(_, record)| {
             ["admin", "review", "iceboxed", "removing"]
                 .iter()
-                .all(|flag| matches!(record.get(*flag), None | Some(Value::Null | Value::Bool(false))))
+                .all(|flag| {
+                    matches!(
+                        record.get(*flag),
+                        None | Some(Value::Null | Value::Bool(false))
+                    )
+                })
         })
         .flat_map(|(ws, record)| {
             record
@@ -165,8 +170,9 @@ pub fn sync_tracker(root: &Path, now_ms: u64) -> Vec<Written> {
     let ledger: Ledger = read("tracker.json")
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    let (wanted, blocks): (Vec<_>, Vec<_>) =
-        claims(&state).filter_map(|claim| wanted(&env, claim)).unzip();
+    let (wanted, blocks): (Vec<_>, Vec<_>) = claims(&state)
+        .filter_map(|claim| wanted(&env, claim))
+        .unzip();
     let log = ob_cli::automation_log(root, &meta);
     let mut written = Vec::new();
     let next = advance(&wanted, &ledger, now_ms, |item| {
@@ -189,7 +195,12 @@ pub fn sync_tracker(root: &Path, now_ms: u64) -> Vec<Written> {
         };
         let target = format!("#{}", item.id);
         let note = |note: Note<'_>| {
-            log.note(&note.ws(&item.claim.ws).repo(&item.claim.repo).target(&target));
+            log.note(
+                &note
+                    .ws(&item.claim.ws)
+                    .repo(&item.claim.repo)
+                    .target(&target),
+            );
         };
 
         match assign(&proc, block, item, login) {
@@ -249,7 +260,12 @@ mod tests {
     #[case::already_held(None, Some(false), 1, entry(false, None))]
     #[case::failure_waits_an_hour(None, None, 1, entry(false, Some(3_601_000)))]
     #[case::done_is_left_alone(Some(entry(false, None)), Some(true), 0, entry(false, None))]
-    #[case::waiting(Some(entry(false, Some(2_000))), Some(true), 0, entry(false, Some(2_000)))]
+    #[case::waiting(
+        Some(entry(false, Some(2_000))),
+        Some(true),
+        0,
+        entry(false, Some(2_000))
+    )]
     #[case::wait_over(Some(entry(false, Some(1_000))), Some(true), 1, entry(true, None))]
     fn a_claim_is_assigned_once(
         #[case] before: Option<Entry>,
@@ -287,7 +303,9 @@ mod tests {
             "d": {"iceboxed": "2026-01-01", "repos": {"app": {"branch": "10-x"}}},
         }});
 
-        let held: Vec<_> = claims(&state).map(|claim| (claim.ws, claim.branch)).collect();
+        let held: Vec<_> = claims(&state)
+            .map(|claim| (claim.ws, claim.branch))
+            .collect();
 
         assert_eq!(held, [("a".to_owned(), "7-fix".to_owned())]);
     }

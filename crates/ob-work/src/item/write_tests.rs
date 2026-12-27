@@ -600,7 +600,8 @@ fn assigning_adds_only_a_missing_user_to_an_open_issue(
         replies: vec![("gh issue view", said(issue))],
         calls: RefCell::default(),
     };
-    let settings = super::Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
+    let settings =
+        super::Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
     let provider = super::Provider::new(settings.unwrap(), &cli).unwrap();
 
     let added = provider.assign_issue("12", "kim").unwrap();

@@ -1,8 +1,8 @@
 //! The tracker pass: it runs off the tick, so a slow `gh` never delays the other passes.
 
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::runtime::Handle;
@@ -24,7 +24,9 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
     rt.spawn_blocking(move || {
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
 
         for written in ob_work::sync_tracker(&root, now_ms) {
             if let Some(gh) = core.gh() {
