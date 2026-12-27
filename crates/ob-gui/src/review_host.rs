@@ -449,6 +449,36 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_note_stays_in_the_foot_while_the_wheel_scrolls_the_body() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-rev-scroll-{}", std::process::id()));
+        let (mut host, _posted) = host_in(&dir);
+        drop(press(&mut host, &[("enter", None)]));
+        let files = parse_diff(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -0,0 +1,3 @@\n+one\n+two\n+three\n",
+        )
+        .expect("parses");
+        host.finish(Done::Diff {
+            ws: "ws1".to_owned(),
+            chunks: Ok(chunks_of("app", &files)),
+        });
+        host.resize(10);
+        drop(press(&mut host, &[("c", Some("c")), ("h", Some("h"))]));
+
+        host.wheel(-25.0, 20.0);
+        let parts = host.chunk().expect("a chunk is open");
+
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        let text = |lines: &[ViewLine]| lines.iter().map(ViewLine::text).collect::<Vec<_>>();
+        assert_eq!(
+            (text(&parts.body), text(&parts.foot)),
+            (
+                vec!["+two".to_owned(), "+three".to_owned()],
+                vec!["note> h".to_owned()]
+            )
+        );
+    }
+
+    #[test]
     fn a_repo_that_could_not_be_read_fails_the_whole_diff() {
         const DIFF: &str =
             r#"{"repos":[{"repo":"app","diff":""},{"repo":"web","diff":"","error":"boom"}]}"#;

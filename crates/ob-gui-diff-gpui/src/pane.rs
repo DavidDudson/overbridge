@@ -2349,6 +2349,20 @@ Binary files a/i.png and b/i.png differ
     }
 
     #[test]
+    fn the_text_columns_leave_room_for_the_bar_number_and_sign() {
+        let pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+
+        assert_eq!(
+            pane.columns_for((800.0, 8.0)),
+            Columns {
+                line: 92,
+                half: 42,
+                note: 98,
+            }
+        );
+    }
+
+    #[test]
     fn only_whole_rows_count_and_there_is_always_one() {
         assert_eq!(
             [
