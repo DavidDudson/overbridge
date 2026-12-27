@@ -51,7 +51,8 @@ pub struct MachineFigure {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MachinePanel {
-    pub graphs: [Graph; 4],
+    /// GPU has a graph only where one could be read.
+    pub graphs: Vec<Graph>,
     pub figures: [MachineFigure; 4],
 }
 
@@ -75,8 +76,17 @@ struct Plot<'a> {
     show: fn(f64) -> String,
 }
 
-fn graphs(found: &PerfMachine, now: i64, hovered: Hovered) -> [Graph; 4] {
-    let plots = [
+fn graphs(found: &PerfMachine, now: i64, hovered: Hovered) -> Vec<Graph> {
+    let gpu = found.gpu_stat.map(|stat| Plot {
+        graph: PerfGraph::Gpu,
+        name: "GPU",
+        last: found.last_gpu,
+        summary: summary(Some(stat), whole),
+        series: &found.gpu,
+        top: 100.0,
+        show: whole,
+    });
+    let [cpu, memory, load, pressure] = [
         Plot {
             graph: PerfGraph::Cpu,
             name: "CPU",
@@ -114,16 +124,18 @@ fn graphs(found: &PerfMachine, now: i64, hovered: Hovered) -> [Graph; 4] {
             show: whole,
         },
     ];
-    let mut places = 0_usize..;
+    [Some(cpu), Some(memory), gpu, Some(load), Some(pressure)]
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(at, plot)| {
+            let picked = hovered
+                .filter(|(graph, sample)| *graph == at && *sample < plot.series.len())
+                .map(|(_, sample)| sample);
 
-    plots.map(|plot| {
-        let at = places.next();
-        let picked = hovered
-            .filter(|(graph, sample)| Some(*graph) == at && *sample < plot.series.len())
-            .map(|(_, sample)| sample);
-
-        drawn(found, now, picked, plot)
-    })
+            drawn(found, now, picked, plot)
+        })
+        .collect()
 }
 
 #[expect(
@@ -150,6 +162,7 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
         resource: match graph {
             PerfGraph::Cpu => Some(Resource::Cpu),
             PerfGraph::Memory | PerfGraph::Pressure => Some(Resource::Memory),
+            PerfGraph::Gpu => Some(Resource::Gpu),
             PerfGraph::Load | PerfGraph::Unknown => None,
         },
         latest: latest(shown, show),
@@ -538,6 +551,24 @@ mod tests {
             ),
             (value, Some(ago), Some(across), None)
         );
+    }
+
+    #[test]
+    fn a_readable_gpu_gets_its_own_graph_and_none_gets_no_graph() {
+        let names = |perf: &Perf| -> Vec<(&str, Option<Resource>)> {
+            let graphs = panel(perf, None).unwrap().graphs;
+            graphs
+                .iter()
+                .map(|graph| (graph.name, graph.resource))
+                .collect()
+        };
+        let mut read = perf();
+        let machine = read.machine.as_mut().unwrap();
+        machine.gpu_stat = Some(machine.mem_used_pct);
+
+        assert_eq!(names(&read)[2], ("GPU", Some(Resource::Gpu)));
+        assert_eq!(names(&read).len(), 5);
+        assert!(!names(&perf()).iter().any(|(name, _)| *name == "GPU"));
     }
 
     #[test]

@@ -212,6 +212,7 @@ fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() -> Res<()> {
 
 fn raw(avail_kb: f64, busy: f64) -> MachineRaw {
     MachineRaw {
+        gpu_percent: None,
         at: 1_000_000.0,
         cpu: CpuTimes {
             busy,

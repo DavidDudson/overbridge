@@ -53,6 +53,7 @@ fn first_action(groups: &[Group], state: &PressureState) -> Result<Vec<Action>, 
         swap_used_percent: 0.0,
         swap_rate: None,
         psi: None,
+        gpu_percent: None,
     };
     let rank = |_: &str| 0;
     let candidates = Candidates {

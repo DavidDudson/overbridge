@@ -1266,6 +1266,12 @@
             "null"
           ]
         },
+        "gpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "load1": {
           "type": [
             "number",
