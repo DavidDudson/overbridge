@@ -3,8 +3,8 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -432,7 +432,10 @@ impl<G: Git> DiffHost<G> {
             };
             // One rev compares with the worktree, where a new file may not be added yet.
             let read = match revs.as_slice() {
-                [rev] => self.worktree_diff(&dir, rev),
+                // A file that vanishes or cannot be read must not take the tracked changes with it.
+                [rev] => self
+                    .worktree_diff(&dir, rev)
+                    .or_else(|_| self.diff_of(&dir, None, &[rev])),
                 _ => self.diff_of(&dir, None, &revs),
             };
             let (diff, error) = match read {
@@ -492,10 +495,27 @@ impl<G: Git> DiffHost<G> {
             &["ls-files", "-z", "--others", "--exclude-standard"],
             "",
         )?;
-        // A trailing `/` is a repo inside this one, which has no lines to show.
+        if listed.is_empty() {
+            return self.diff_of(dir, None, &[rev]);
+        }
+        let removed = self.git.run(
+            dir,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "--diff-filter=D",
+                "-z",
+            ],
+            "",
+        )?;
+        let removed: HashSet<&str> = removed.split_terminator('\0').collect();
+        // A trailing `/` is a repo inside this one, which has no lines to show. A file removed from the index only
+        // would compare as unchanged once marked, hiding the removal.
         let untracked: String = listed
             .split_terminator('\0')
-            .filter(|path| !path.ends_with('/'))
+            .filter(|path| !path.ends_with('/') && !removed.contains(path))
             .flat_map(|path| [path, "\0"])
             .collect();
         if untracked.is_empty() {
@@ -528,15 +548,23 @@ impl<G: Git> DiffHost<G> {
 
     /// Whether `hunk` adds a file the index does not hold, so reversing it would delete the only copy.
     fn deletes_untracked(&self, dir: &Path, hunk: &str) -> Result<bool, Failure> {
-        let mut header = hunk.lines().take_while(|line| !line.starts_with("@@"));
-        if !header.clone().any(|line| line == "--- /dev/null") {
+        let adds = hunk
+            .lines()
+            .take_while(|line| !line.starts_with("@@"))
+            .any(|line| line.starts_with("new file mode "));
+        if !adds {
             return Ok(false);
         }
-        let Some(path) = header.find_map(|line| line.strip_prefix("+++ b/")) else {
+        // git names the path itself, since a header may quote it.
+        let counted = self
+            .git
+            .run(dir, &["apply", "--numstat", "-z", "-"], hunk)?;
+        let Some(path) = counted
+            .split_terminator('\0')
+            .find_map(|entry| entry.splitn(3, '\t').nth(2))
+        else {
             return Ok(true);
         };
-        // A name with a space ends in a tab in this header.
-        let path = path.trim_end_matches('\t');
         self.git
             .run(dir, &["--literal-pathspecs", "ls-files", "--", path], "")
             .map(|listed| listed.is_empty())
@@ -961,6 +989,51 @@ mod tests {
 
     fn first_diff(view: &DiffView) -> &str {
         view.repos.first().map_or("", |part| part.diff.as_str())
+    }
+
+    #[test]
+    fn an_unreadable_untracked_file_leaves_the_tracked_changes() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("secret"), "x\n").expect("file");
+        std::fs::set_permissions(repo.join("secret"), std::fs::Permissions::from_mode(0o000))
+            .expect("chmod");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert!(first_diff(&view).contains("+three\n"));
+    }
+
+    #[test]
+    fn a_file_removed_from_the_index_only_still_shows_as_removed() {
+        let (_root, host, repo) = fixture();
+        git(&repo, &["rm", "-q", "--cached", "-f", "a.txt"]);
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert!(first_diff(&view).contains("deleted file mode"));
+    }
+
+    #[test]
+    fn a_staged_new_file_with_a_quoted_name_is_reverted() {
+        let (_root, host, repo) = fixture();
+        std::fs::write(repo.join("say \"hi\".txt"), "fresh\n").expect("file");
+        git(&repo, &["add", "."]);
+        let patch = git(&repo, &["diff", "--cached", "--", "say \"hi\".txt"]);
+
+        let revert = PatchArgs {
+            action: PatchKind::Revert,
+            patch,
+            ..stage("w", "r")
+        };
+
+        assert_eq!(host.patch(&revert), Ok(()));
+        assert!(!repo.join("say \"hi\".txt").exists());
     }
 
     /// (committed line shown, loose line shown) for each scope.
