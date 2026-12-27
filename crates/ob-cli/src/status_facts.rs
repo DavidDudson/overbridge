@@ -112,11 +112,11 @@ fn pid_alive(pid: u64) -> bool {
 /// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and holds no PR.
 fn cleanup(root: &Path, ws: &str, work: &Map<String, Value>) -> Option<String> {
     let mark = work.get("cleanup")?.as_object()?;
+    let repos = work.get("repos").and_then(Value::as_object);
     let heads = mark
         .get("heads")?
         .as_object()
-        .filter(|named| !named.is_empty())?;
-    let repos = work.get("repos").and_then(Value::as_object);
+        .filter(|named| !named.is_empty() || repos.is_some_and(Map::is_empty))?;
     let live = heads.iter().all(|(repo, sha)| {
         repos
             .and_then(|claims| claims.get(repo))
@@ -351,6 +351,14 @@ mod tests {
         assert_eq!(
             [&live, &moved, &with_pr, &unnamed].map(|work| cleanup(dir.path(), "w", record(work))),
             [Some("split (filed #1, #2)".to_owned()), None, None, None]
+        );
+        let filed = json!({"reason": "filed", "at": "t", "heads": {}});
+        let bare = json!({"repos": {}, "cleanup": filed});
+        let added = json!({"repos": {"app": {}}, "cleanup": filed});
+
+        assert_eq!(
+            [&bare, &added].map(|work| cleanup(dir.path(), "w", record(work))),
+            [Some("filed".to_owned()), None]
         );
     }
 
