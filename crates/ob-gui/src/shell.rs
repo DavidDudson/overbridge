@@ -2252,7 +2252,6 @@ impl Shell {
             ArmadaInput::Retry(item) => pane.retry(&item),
             ArmadaInput::Item(index) => pane.open_item(index),
             ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
-            ArmadaInput::Workspace(ws) => pane.open(Goto::Workspace(ws)),
             ArmadaInput::ToggleLanded => pane.toggle_landed(),
             ArmadaInput::Orchestrator => self.show(Screen::Orchestrator, window, cx),
         }
@@ -3747,6 +3746,14 @@ impl Shell {
                 self.go_to(&ws, window, cx);
             }
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
+            Goto::WorkspaceOr(ws, url) => {
+                let goto = if self.controller.open_workspace(&ws) {
+                    Goto::Workspace(ws)
+                } else {
+                    Goto::Url(url)
+                };
+                self.follow(goto, window, cx);
+            }
         }
     }
 

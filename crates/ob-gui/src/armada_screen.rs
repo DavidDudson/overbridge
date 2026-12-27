@@ -26,7 +26,6 @@ pub(crate) enum ArmadaInput {
     /// By its place among the armada's items.
     Item(usize),
     Url(String),
-    Workspace(String),
     ToggleLanded,
     Orchestrator,
 }
@@ -163,12 +162,12 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         },
         |ws| {
             let on = Rc::clone(on);
-            cell(Token::InkBright, ws.clone(), size::ITEM_WORKSPACE, theme)
+            cell(Token::InkBright, ws, size::ITEM_WORKSPACE, theme)
                 .id(("armada-ws", index))
                 .clickable(theme)
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
-                    on(ArmadaInput::Workspace(ws.clone()), window, cx);
+                    on(ArmadaInput::Item(index), window, cx);
                 })
                 .into_any_element()
         },
@@ -367,6 +366,8 @@ pub(crate) fn screen(
         return empty(theme, on).into_any_element();
     }
     let list = div()
+        .id("armada-list")
+        .overflow_y_scroll()
         .flex()
         .flex_col()
         .flex_none()

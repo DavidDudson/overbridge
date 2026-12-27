@@ -998,6 +998,8 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
 pub enum Goto {
     Url(String),
     Workspace(String),
+    /// The workspace, else the URL once the workspace is no longer listed.
+    WorkspaceOr(String, String),
 }
 
 /// Grouped by what to do about each.

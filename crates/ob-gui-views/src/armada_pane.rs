@@ -121,6 +121,9 @@ fn why(item: &ArmadaItem, waits: &[String]) -> String {
     if matches!(item.status, ArmadaStatus::PrOpen) {
         return "Awaiting review".to_owned();
     }
+    if matches!(item.status, ArmadaStatus::Running) && item.waiting && !item.held {
+        return "Its agent is asking".to_owned();
+    }
     if landed(item) || waits.is_empty() {
         return String::new();
     }
@@ -440,12 +443,11 @@ impl ArmadaPane {
             return;
         };
 
-        self.open = item
-            .workspace
-            .clone()
-            .filter(|_| !landed(item))
-            .map(Goto::Workspace)
-            .or_else(|| item.pr_url.clone().map(Goto::Url));
+        let workspace = item.workspace.clone().filter(|_| !landed(item));
+        self.open = match (workspace, item.pr_url.clone()) {
+            (Some(ws), Some(url)) => Some(Goto::WorkspaceOr(ws, url)),
+            (ws, url) => ws.map(Goto::Workspace).or_else(|| url.map(Goto::Url)),
+        };
     }
 
     pub fn open(&mut self, goto: Goto) {
@@ -595,7 +597,7 @@ mod tests {
             rows,
             [
                 ("#2", "Stalled", "", true),
-                ("#3", "Needs you", "", false),
+                ("#3", "Needs you", "Its agent is asking", false),
                 ("#4", "Waiting", "Waits on #2, #3", false),
             ]
         );
@@ -645,7 +647,11 @@ mod tests {
         let mut pane = pane();
 
         pane.open_item(1);
-        assert_eq!(pane.take_open(), Some(Goto::Workspace("ws2".to_owned())));
+        let pr = "https://github.com/acme/app/pull/102".to_owned();
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::WorkspaceOr("ws2".to_owned(), pr))
+        );
         pane.open_item(0);
         assert_eq!(
             pane.take_open(),
