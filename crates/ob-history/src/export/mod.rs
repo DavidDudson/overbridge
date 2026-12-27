@@ -368,9 +368,21 @@ fn ctrf_status(row: &Check) -> &'static str {
     }
 }
 
-fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Value {
-    let status = ctrf_status(row);
-    let start = row.at - row.run_ms;
+fn insert_nx(extra: &mut Map<String, Value>, row: &Check) {
+    if let Some(nx) = &row.nx {
+        extra.insert("nx_hit".to_owned(), num(nx.hit));
+        extra.insert("nx_miss".to_owned(), num(nx.miss));
+        extra.insert("nx_replay".to_owned(), num(nx.replay));
+        if let Some(string) = nx.startup_ms {
+            extra.insert("nx_startup_ms".to_owned(), num(string));
+        }
+        if let Some(data) = nx.daemon {
+            extra.insert("nx_daemon".to_owned(), Value::Bool(data));
+        }
+    }
+}
+
+fn ctrf_extra(row: &Check, full: bool, facts: &Facts) -> Map<String, Value> {
     let mut extra = Map::new();
     extra.insert("cls".to_owned(), text(&row.cls));
     let command = if full {
@@ -391,26 +403,28 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Val
             extra.insert("gate_wait_ms".to_owned(), num(grp));
         }
     }
-    if let Some(nx) = &row.nx {
-        extra.insert("nx_hit".to_owned(), num(nx.hit));
-        extra.insert("nx_miss".to_owned(), num(nx.miss));
-        extra.insert("nx_replay".to_owned(), num(nx.replay));
-        if let Some(string) = nx.startup_ms {
-            extra.insert("nx_startup_ms".to_owned(), num(string));
-        }
-        if let Some(data) = nx.daemon {
-            extra.insert("nx_daemon".to_owned(), Value::Bool(data));
-        }
+    if let Some(reason) = &row.reason {
+        extra.insert("reason".to_owned(), text(reason));
     }
+    if let Some(count) = row.failed_tests {
+        extra.insert("failed_tests".to_owned(), num(f64::from(count)));
+    }
+    insert_nx(&mut extra, row);
     if facts.rerun {
         extra.insert("rerun".to_owned(), Value::Bool(true));
     }
+    extra
+}
+
+fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Value {
+    let status = ctrf_status(row);
+    let start = row.at - row.run_ms;
     let mut test = json!({
         "name": row.group.as_deref().unwrap_or(&row.command),
         "status": status,
         "duration": num(row.run_ms),
         "suite": row.repo,
-        "extra": Value::Object(extra),
+        "extra": Value::Object(ctrf_extra(row, full, &facts)),
     });
     if facts.flaky
         && let Some(test) = test.as_object_mut()

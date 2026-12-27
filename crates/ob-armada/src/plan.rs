@@ -1,5 +1,6 @@
 //! What to do next: start and thaw what is unblocked, and keep dependent PRs on their blockers.
 
+use crate::focus::{chain as focus_chain, stuck};
 use crate::{Armada, Base, Item, Linked, Mode, Stacking, Status};
 
 /// The limits one pass works under.
@@ -75,10 +76,20 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
         .iter()
         .filter(|item| item.status == Status::Running)
         .count();
+    // a stuck focus holds nothing back, so the slots are not wasted
+    let held_to = stuck(armada, limits)
+        .is_none()
+        .then(|| focus_chain(armada))
+        .filter(|chain| !chain.is_empty());
     let ready = armada
         .items
         .iter()
         .filter(|item| item.status == Status::Pending)
+        .filter(|item| {
+            held_to
+                .as_ref()
+                .is_none_or(|chain| chain.contains(&item.key()))
+        })
         .filter(|item| item.retry_at.is_none_or(|at| at <= limits.now_ms))
         .filter_map(|item| {
             let ground = ground(armada, item, limits);
@@ -317,6 +328,28 @@ mod tests {
         }
 
         assert_eq!(run(&fleet, Stacking::Branch, 0, 4), want);
+    }
+
+    #[rstest]
+    #[case::only_the_chain("3", &[], &["start app#1"])]
+    #[case::an_open_pr_in_it_still_holds("3", &[("1", PrOpen)], &[])]
+    #[case::a_stuck_chain_lets_the_rest_run("3", &[("1", Status::Stalled)], &["start app#4"])]
+    #[case::a_landed_focus_holds_nothing("1", &[("1", Merged)], &["start app#2", "start app#4"])]
+    fn a_focus_holds_the_other_items(
+        #[case] focus: &str,
+        #[case] states: &[(&str, Status)],
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(
+            Mode::Merge,
+            &[("1", &[]), ("2", &["1"]), ("3", &["2"]), ("4", &[])],
+        );
+        fleet.focus = Some(format!("app#{focus}"));
+        for (id, status) in states {
+            put(&mut fleet, id, *status);
+        }
+
+        assert_eq!(run(&fleet, Stacking::Off, 0, 4), want);
     }
 
     #[rstest]
