@@ -222,5 +222,4 @@ mod tests {
         release(&sock, &pid, inode_of(&sock), 8);
         assert_eq!((sock.exists(), pid.exists()), (false, false));
     }
-
 }

@@ -77,5 +77,4 @@ mod tests {
     ) {
         assert_eq!(relation(&client, &server), want, "{client:?} vs {server:?}");
     }
-
 }

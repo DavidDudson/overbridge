@@ -3,7 +3,9 @@
 #[cfg(test)]
 use ob_proto::identity::is_newer_release;
 
-pub use ob_daemon_proto::handshake::{BuildId, PROTOCOL, Relation, relation, resolve_id, should_replace};
+pub use ob_daemon_proto::handshake::{
+    BuildId, PROTOCOL, Relation, relation, resolve_id, should_replace,
+};
 
 /// The line every start leaves in the log: which build is serving.
 pub(crate) fn log_start(id: &BuildId, pid: u32) {

@@ -24,10 +24,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_daemon_proto::files::{meta_dir, socket_path};
 use ob_daemon_proto::handshake::BuildId;
 
-pub use ob_daemon_proto::wire::{BUILD_HEADER, Reply, VERSION_HEADER};
+pub use ob_daemon_proto::handshake::Relation;
 pub use ob_daemon_proto::wire::HISTORY_ROUTE;
 pub use ob_daemon_proto::wire::START_LOCK;
-pub use ob_daemon_proto::handshake::Relation;
+pub use ob_daemon_proto::wire::{BUILD_HEADER, Reply, VERSION_HEADER};
 
 mod hello;
 pub use hello::{Handshake, Hello};
