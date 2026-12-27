@@ -1,8 +1,10 @@
 //! The check runs view.
 
+use std::collections::BTreeMap;
+
 use ob_checkq::estimate::{format_duration, format_elapsed};
 use ob_checkq::watch::{Outcome, outcome_of};
-use ob_proto::history::CheckRecord;
+use ob_proto::history::{CheckRecord, FailReason};
 use ob_table::{Cell, Column, Kind, mark_cell, sort_title};
 use ob_termtext::{
     Color, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
@@ -63,12 +65,62 @@ pub(crate) fn passed(record: &CheckRecord) -> bool {
 fn outcome_text(record: &CheckRecord) -> String {
     match outcome(record) {
         Outcome::Passed => "✓ ok".to_owned(),
-        Outcome::Failed => format!("✗ exit {}", record.exit),
+        Outcome::Failed => failed_text(record),
         Outcome::TimedOut => "⏱ timeout".to_owned(),
         Outcome::Stalled => "⏸ stalled".to_owned(),
         Outcome::GaveUp => "⧗ gave up".to_owned(),
         Outcome::Killed => "■ killed".to_owned(),
     }
+}
+
+/// The reason's word; none for a record with no known reason.
+const fn reason_word(reason: Option<&FailReason>) -> Option<&'static str> {
+    match reason {
+        Some(FailReason::Compile) => Some("compile"),
+        Some(FailReason::Test) => Some("test"),
+        Some(FailReason::Lint) => Some("lint"),
+        Some(FailReason::Budget) => Some("budget"),
+        Some(FailReason::Environment) => Some("env"),
+        Some(FailReason::Unknown | FailReason::Unrecognized(_)) | None => None,
+    }
+}
+
+/// The reason leads, so sorting on the column groups failures by it.
+fn failed_text(record: &CheckRecord) -> String {
+    let count = record.failed_tests.as_ref().map(millis);
+
+    match (reason_word(record.reason.as_ref()), count) {
+        (Some(word), Some(count)) => format!("✗ {word} {count}"),
+        (Some(word), None) => format!("✗ {word}"),
+        (None, _) => format!("✗ exit {}", record.exit),
+    }
+}
+
+/// ` (2 test, 1 unknown)` over the failed runs, or nothing when none has a known reason.
+fn reason_counts(rows: &[RecentCheck]) -> String {
+    let words: Vec<Option<&str>> = rows
+        .iter()
+        .filter(|row| outcome(&row.record) == Outcome::Failed)
+        .map(|row| reason_word(row.record.reason.as_ref()))
+        .collect();
+
+    if words.iter().all(Option::is_none) {
+        return String::new();
+    }
+    let mut counts: BTreeMap<(bool, &str), usize> = BTreeMap::new();
+
+    for word in words {
+        // unknown sorts last
+        let key = word.map_or((true, "unknown"), |word| (false, word));
+        let count = counts.entry(key).or_default();
+        *count = count.saturating_add(1);
+    }
+    let parts: Vec<String> = counts
+        .into_iter()
+        .map(|((_, word), count)| format!("{count} {word}"))
+        .collect();
+
+    format!(" ({})", parts.join(", "))
 }
 
 fn outcome_color(record: &CheckRecord) -> Color {
@@ -217,8 +269,9 @@ pub fn recent_totals(rows: &[RecentCheck]) -> String {
     let queued: u64 = rows.iter().map(|row| millis(&row.record.queued_ms)).sum();
 
     format!(
-        "{} runs · {failed} not ok · ran {} · waited {}",
+        "{} runs · {failed} not ok{} · ran {} · waited {}",
         rows.len(),
+        reason_counts(rows),
         format_duration(run),
         format_duration(queued)
     )
@@ -302,4 +355,45 @@ pub fn render_recent(rows: &[RecentCheck], view: &ChecksView<'_>) -> Vec<String>
     out.push(box_bottom(view.width, &recent_totals(rows), Color::Blue));
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::{RecentCheck, recent_totals};
+
+    fn run(at: u64, exit: i64, failure: &Value) -> RecentCheck {
+        let mut record = json!({"at": at, "repo": "r", "command": "c", "cls": "test",
+            "queuedMs": 0, "runMs": 1000, "exit": exit});
+        if let (Some(record), Some(failure)) = (record.as_object_mut(), failure.as_object()) {
+            record.extend(failure.clone());
+        }
+        serde_json::from_value(json!({"ws": "w", "record": record})).unwrap()
+    }
+
+    #[test]
+    fn failures_are_named_and_counted_by_reason() {
+        let rows = [
+            run(1, 101, &json!({"reason": "test", "failedTests": 3})),
+            run(2, 101, &json!({"reason": "compile"})),
+            run(3, 101, &json!({})),
+            run(4, 101, &json!({"reason": "from-a-newer-build"})),
+            run(5, 0, &json!({})),
+        ];
+        let results: Vec<String> = rows
+            .iter()
+            .map(|row| super::outcome_text(&row.record))
+            .collect();
+
+        assert_eq!(
+            results,
+            ["✗ test 3", "✗ compile", "✗ exit 101", "✗ exit 101", "✓ ok"]
+        );
+        assert_eq!(
+            recent_totals(&rows),
+            "5 runs · 4 not ok (1 compile, 1 test, 2 unknown) · ran 5s · waited 0s"
+        );
+    }
 }
