@@ -2143,9 +2143,9 @@ impl Shell {
     }
 
     fn comment_workspace(&self) -> Option<String> {
-        let uncovered = self.overlay == Overlay::None
+        let uncovered = (self.panel_idle()
+            || self.overlay == Overlay::None && self.open_tab().is_none())
             && self.cover == Cover::None
-            && self.open_tab().is_none()
             && !self.top_focused
             && !self.turns_focused();
         let open = self.controller.prompt().is_none() && (self.full_diff().is_some() || uncovered);
@@ -7109,7 +7109,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.notice = None;
-        if self.overlay == Overlay::None
+        if (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
             && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
         {
