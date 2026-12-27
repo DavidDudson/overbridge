@@ -6,7 +6,8 @@
 //!
 //! A supervised session records `<meta>/agent/<ws>.launcher.json` with the agent's pid as both fields. `overbridge stop`
 //! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and
-//! signals it, which the supervisor reads first. Nothing ever signals obd.
+//! signals it, which the supervisor reads first. A signal sent through `/session/<id>/signal` is a stop too, such as
+//! a closed pane's. Nothing ever signals obd.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -57,6 +58,8 @@ const LOOPING_STREAK: u32 = 5;
 pub struct SessionHandle {
     host: Arc<Host>,
     supervised: Arc<Mutex<BTreeSet<String>>>,
+    /// Supervised sessions a client asked to stop: they stay down however the agent exits.
+    stopping: Arc<Mutex<BTreeSet<String>>>,
     /// Where the holders and the supervision records live; none when the terminals are obd's own children.
     holders: Option<PathBuf>,
     /// Reads the workspace's launch settings again before a relaunch.
@@ -80,6 +83,7 @@ impl SessionHandle {
         Self {
             host: Arc::new(host),
             supervised: Arc::default(),
+            stopping: Arc::default(),
             holders: None,
             rebuild: None,
             restore: Arc::default(),
@@ -89,6 +93,25 @@ impl SessionHandle {
     /// A supervisor holds this session, also between two starts of its agent.
     pub(crate) fn watched(&self, id: &str) -> bool {
         self.supervised.lock().is_ok_and(|held| held.contains(id))
+    }
+
+    /// An agent that handles the signal exits with a code, so the exit alone does not show the stop was asked for.
+    fn ask_to_stop(&self, id: &str) {
+        if self.watched(id)
+            && let Ok(mut text) = self.stopping.lock()
+        {
+            text.insert(id.to_owned());
+        }
+    }
+
+    fn asked_to_stop(&self, id: &str) -> bool {
+        self.stopping.lock().is_ok_and(|held| held.contains(id))
+    }
+
+    fn forget_stop(&self, id: &str) {
+        if let Ok(mut text) = self.stopping.lock() {
+            text.remove(id);
+        }
     }
 
     /// Build a relaunched agent's argv and launch env again with `rebuild`.
@@ -423,9 +446,10 @@ async fn respawn(
     loop {
         tokio::time::sleep(restart.delay).await;
         if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
+            || handle.asked_to_stop(id)
             || being_removed(&sup.meta, &sup.ws)
         {
-            // the workspace was removed while the agent waited to start again
+            // stopped or removed while the agent waited to start again
             return None;
         }
         let started = Instant::now();
@@ -655,7 +679,7 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         let facts = ExitFacts {
             elapsed: started.elapsed(),
             streak,
-            ended_for_good: ended_for_good(&sup.meta, &sup.ws),
+            ended_for_good: handle.asked_to_stop(&id) || ended_for_good(&sup.meta, &sup.ws),
             signal: session.exit().and_then(|err| err.signal),
         };
         let (stopped, request) = taken(&sup, &facts, ended_to_relaunch);
@@ -669,6 +693,8 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             break;
         };
         relaunched = request.is_some();
+        // only a relaunch request restarts an agent asked to stop, and it lifts the stop
+        handle.forget_stop(&id);
         log_restart(&id, &restart);
 
         if let Some(found) = &request {
@@ -685,6 +711,7 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
 }
 
 fn finish(handle: &SessionHandle, id: &str) {
+    handle.forget_stop(id);
     if let Ok(mut text) = handle.supervised.lock() {
         text.remove(id);
     }
@@ -733,6 +760,8 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
         },
         Call::Signal(id) => match json_body::<SignalBody>(bytes) {
             Ok(right) => with_session(handle, id, |text| {
+                // marked first: the supervisor may see the exit before this returns
+                handle.ask_to_stop(id);
                 text.signal(match right.signal {
                     SignalName::Term => Signal::Term,
                     SignalName::Kill => Signal::Kill,
@@ -1369,6 +1398,30 @@ mod tests {
             !meta.join("agent").join("w.launcher.json").exists(),
             "the launcher file is withdrawn"
         );
+    }
+
+    /// An agent that handles SIGTERM exits with a code, not by the signal.
+    #[tokio::test]
+    async fn an_agent_a_client_asked_to_stop_stays_down_though_it_exits_with_a_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let handle = SessionHandle::native();
+        let script = format!(
+            "trap 'exit 143' TERM; echo run >> {}; while :; do sleep 0.05; done",
+            out.display()
+        );
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+
+        let signal = answer(&handle, &Call::Signal("w".into()), br#"{"signal":"term"}"#);
+        assert_eq!(signal.status, 200);
+        let stayed_down = tokio::time::timeout(Duration::from_secs(10), wait_idle(&handle)).await;
+        handle.stop_all();
+
+        assert!(stayed_down.is_ok(), "the agent was started again");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
     }
 
     #[tokio::test]
