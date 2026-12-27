@@ -6545,6 +6545,7 @@ dependencies = [
  "ob-action",
  "ob-apps",
  "ob-argv",
+ "ob-automation",
  "ob-browser",
  "ob-cli",
  "ob-config",

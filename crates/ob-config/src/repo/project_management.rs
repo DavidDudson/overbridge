@@ -1,5 +1,5 @@
 use super::{
-    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, Value, WORKLIST_SCOPES,
+    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, SYNC_KEYS, Value, WORKLIST_SCOPES,
     WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
     template_problems,
 };
@@ -59,6 +59,29 @@ fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
     }
 }
 
+/// The `sync` block in its resolved form; none when it turns nothing on.
+fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
+    let path = "project-management.sync";
+    let Value::Object(block) = def(pm, "sync")? else {
+        pred.add(path, "expected a mapping such as { assign: true }");
+
+        return None;
+    };
+    pred.unknown_keys(block, SYNC_KEYS, path);
+
+    let assign = match def(block, "assign") {
+        None => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => {
+            pred.add(&format!("{path}.assign"), "expected true or false");
+            false
+        }
+    };
+
+    // ignored, not refused: a jira repo inherits this block from root defaults
+    (assign && name != Some("jira")).then(|| json!({"assign": true}))
+}
+
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(pm) = def(raw, "project-management") else {
         return;
@@ -97,6 +120,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
     let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
     let joins = super::bool_or_true(pred, pm, "worklist-join", path);
     let branch_types = branch_types(pred, pm);
+    let sync = sync(pred, pm, name);
 
     let (Some(name), Some(project)) = (name, project.filter(|sval| !sval.is_empty())) else {
         return;
@@ -121,6 +145,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
             worklist_statuses.map(|statuses| json!(statuses)),
         ),
         ("worklistJoin", (!joins).then(|| Value::from(false))),
+        ("sync", sync),
     ];
 
     out.extend(

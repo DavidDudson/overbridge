@@ -53,6 +53,14 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "With worklist-project: the board Status values to list, e.g. [Backlog, Ready]. Default: every status except Done."
         },
+        "sync": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "GitHub only: what overbridge writes to the tracker for the items workspaces claim. Off unless set.",
+          "properties": {
+            "assign": { "type": "boolean", "description": "Assign a claimed open issue to you." }
+          }
+        },
         "worklist-join": {
           "type": "boolean",
           "description": "false keeps this repo's GitHub issues as their own rows of the work list, and its PRs unlinked, even when they name a Jira ticket. Default: true."
