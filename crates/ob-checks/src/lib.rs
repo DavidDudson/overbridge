@@ -15,8 +15,8 @@ mod trends;
 pub use calls::{call_columns, call_key, call_totals, render_calls};
 pub use controller::{CALLS_WINDOW_MS, ChecksMode, Controller};
 pub use data::{
-    Disk, MoveError, PerWorkspace, QueueData, SHOWN_RUNS, Source, merged_calls, merged_runs,
-    move_refusal,
+    Disk, MoveError, PerWorkspace, QueueData, SHOWN_RUNS, Source, WsHistory, merged_calls,
+    merged_runs, move_refusal,
 };
 pub use filter::{criteria, filter_checks};
 pub use moves::{Move, moved_index, spread_keys};

@@ -167,13 +167,117 @@ fn open_call(open: &mut Vec<Call>, call: Call) {
     }
 }
 
+/// The calls of one workspace folded record by record, so a reader can feed it appended records only.
+#[derive(Debug, Clone, Default)]
+pub struct CallFold {
+    open: Vec<Call>,
+    done: Vec<Call>,
+    /// Where each closed id sits in `done`, for a context recorded after its call ended.
+    done_at: HashMap<String, usize>,
+    /// The context of a call that is still open.
+    early: HashMap<String, ContextCall>,
+    turn: u32,
+}
+
+impl CallFold {
+    /// Fold one record of `ws`, keeping the calls of `tool`.
+    pub fn push(&mut self, ws: &str, tool: Tool, row: &Record) {
+        match row {
+            Record::Context(context) => context.calls.iter().for_each(|call| self.context(call)),
+            Record::Claude(row) => self.event(ws, tool, row),
+            Record::Stage(_)
+            | Record::Tasks(_)
+            | Record::Reclaim(_)
+            | Record::Denial(_)
+            | Record::Subagent(_)
+            | Record::Review(_)
+            | Record::ReviewOutcome(_)
+            | Record::Audit(_)
+            | Record::Hook(_)
+            | Record::Job(_)
+            | Record::Request(_)
+            | Record::EngineError(_)
+            | Record::UsageSample(_)
+            | Record::MachineSample(_)
+            | Record::LimitSample(_)
+            | Record::Check(_)
+            | Record::CheckReuse(_)
+            | Record::Usage(_) => {}
+        }
+    }
+
+    fn context(&mut self, call: &ContextCall) {
+        if let Some(done) = self
+            .done_at
+            .get(&call.id)
+            .and_then(|at| self.done.get_mut(*at))
+        {
+            done.ctx = Some(call.clone());
+        } else if self.open.iter().any(|open| open.id == call.id) {
+            self.early.insert(call.id.clone(), call.clone());
+        }
+    }
+
+    fn event(&mut self, ws: &str, tool: Tool, row: &Claude) {
+        if row.event == "Stop" || row.event == "UserPromptSubmit" {
+            self.turn = self
+                .turn
+                .saturating_add(u32::from(row.event == "UserPromptSubmit"));
+            self.open.clear();
+            self.early.clear();
+            return;
+        }
+        let (Some(name), Some(id)) = (row.tool.as_deref(), row.id.as_deref()) else {
+            return;
+        };
+        if name.is_empty() || id.is_empty() || !keep_tool(tool, name) {
+            return;
+        }
+        if row.event == "PreToolUse" {
+            open_call(&mut self.open, opened(ws, name, id, self.turn, row));
+        } else if let Some(done) = closed(&mut self.open, row, id, self.early.remove(id)) {
+            self.done_at.insert(done.id.clone(), self.done.len());
+            self.done.push(done);
+        }
+    }
+
+    /// Keep only the closed calls `keep` accepts, and of those the `newest` by start.
+    pub fn retain(&mut self, newest: usize, mut keep: impl FnMut(&Call) -> bool) {
+        self.done.retain(|call| keep(call));
+        if self.done.len() > newest {
+            self.done
+                .sort_by(|first, second| second.start.total_cmp(&first.start));
+            self.done.truncate(newest);
+        }
+        self.done_at = self
+            .done
+            .iter()
+            .enumerate()
+            .map(|(at, call)| (call.id.clone(), at))
+            .collect();
+    }
+
+    /// The closed calls, then those still open and young at `now`.
+    pub fn calls(&self, now: f64) -> impl Iterator<Item = &Call> {
+        self.done.iter().chain(
+            self.open
+                .iter()
+                .filter(move |call| now - call.start < OPEN_MAX_MS),
+        )
+    }
+
+    fn into_calls(self, now: f64) -> impl Iterator<Item = Call> {
+        let young = self
+            .open
+            .into_iter()
+            .filter(move |call| now - call.start < OPEN_MAX_MS);
+
+        self.done.into_iter().chain(young)
+    }
+}
+
 /// The open call a `PostToolUse` or `PostToolUseFailure` row finishes, if there is one.
-fn closed(
-    open: &mut Vec<Call>,
-    row: &Claude,
-    id: &str,
-    ctx: &HashMap<&str, &ContextCall>,
-) -> Option<Call> {
+fn closed(open: &mut Vec<Call>, row: &Claude, id: &str, ctx: Option<ContextCall>) -> Option<Call> {
     if row.event != "PostToolUse" && row.event != "PostToolUseFailure" {
         return None;
     }
@@ -188,7 +292,7 @@ fn closed(
         .as_deref()
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    done.ctx = ctx.get(id).map(|ch| (*ch).clone());
+    done.ctx = ctx;
     Some(done)
 }
 
@@ -202,34 +306,16 @@ pub fn still_listed(call: &Call, since: f64, now: f64) -> bool {
 #[must_use]
 pub fn recent<'a, R>(all: impl IntoIterator<Item = (&'a str, R)>, tool: Tool, now: f64) -> Vec<Call>
 where
-    R: IntoIterator<Item = &'a Record> + Clone,
+    R: IntoIterator<Item = &'a Record>,
 {
-    let mut calls: Vec<Call> = Vec::new();
-    for (ws, records) in all {
-        let ctx = contexts(records.clone());
-        let mut open: Vec<Call> = Vec::new();
-        let mut turn = 0_u32;
-        for row in records {
-            let Record::Claude(row) = row else { continue };
-            if row.event == "Stop" || row.event == "UserPromptSubmit" {
-                turn = turn.saturating_add(u32::from(row.event == "UserPromptSubmit"));
-                open.clear();
-                continue;
-            }
-            let (Some(name), Some(id)) = (row.tool.as_deref(), row.id.as_deref()) else {
-                continue;
-            };
-            if name.is_empty() || id.is_empty() || !keep_tool(tool, name) {
-                continue;
-            }
-            if row.event == "PreToolUse" {
-                open_call(&mut open, opened(ws, name, id, turn, row));
-            } else if let Some(done) = closed(&mut open, row, id, &ctx) {
-                calls.push(done);
-            }
-        }
-        calls.extend(open.into_iter().filter(|ch| now - ch.start < OPEN_MAX_MS));
-    }
+    let mut calls: Vec<Call> = all
+        .into_iter()
+        .flat_map(|(ws, records)| {
+            let mut fold = CallFold::default();
+            records.into_iter().for_each(|row| fold.push(ws, tool, row));
+            fold.into_calls(now)
+        })
+        .collect();
     calls.sort_by(|first, second| second.start.total_cmp(&first.start));
     calls
 }
