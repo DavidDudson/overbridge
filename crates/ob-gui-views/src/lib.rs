@@ -114,7 +114,7 @@ pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
     tone_of,
 };
-pub use top_pane::{ButtonView, Extent, Intent, LineView, TicketView, TopPane, TopView};
+pub use top_pane::{ButtonView, Intent, LineView, TopPane, TopView};
 pub use turns::{OpenDiff, Row as TurnRow, Shut, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use usage_chips::{
