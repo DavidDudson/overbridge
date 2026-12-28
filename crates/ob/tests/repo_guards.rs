@@ -626,7 +626,7 @@ fn a_release_dispatches_the_mac_build() -> Result<(), String> {
 /// Releases live in `$FAKE/releases.json`. An upload lands on the newest draft and skips names matching `$LOSE`.
 const FAKE_RELEASE_GH: &str = r#"
 gh() {
-  local db=$FAKE/releases.json arg filter= method=GET path= files=()
+  local db=$FAKE/releases.json arg filter= method=GET path= files=() fields=
   case "$1 $2" in
     "release create")
       jq '. + [{id: 9, tag_name: "v1", draft: true, html_url: "url-9", assets: []}]' "$db" >"$db.new"
@@ -646,6 +646,7 @@ gh() {
       while [ $# -gt 0 ]; do
         case $1 in
           -X) method=$2; shift ;;
+          -f|-F) fields+=" $2"; shift ;;
           --jq) filter=$2; shift ;;
           repos/*) path=${1%%\?*} ;;
         esac
@@ -654,7 +655,7 @@ gh() {
       case "$method ${path##*/}" in
         "GET releases") jq -r "$filter" "$db" ;;
         GET\ *) jq ".[] | select(.id == ${path##*/})" "$db" | jq -r "$filter" ;;
-        *) echo "$method ${path##*/}" >>"$FAKE/calls" ;;
+        *) echo "$method ${path##*/}$fields" >>"$FAKE/calls" ;;
       esac
       ;;
   esac
@@ -662,7 +663,7 @@ gh() {
 "#;
 
 #[rstest]
-#[case::drops_every_stale_draft("", true, "DELETE 1\nDELETE 2\nPATCH 9\n")]
+#[case::drops_every_stale_draft("", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
 #[case::missing_tarball("x86_64-linux.tar.gz$", false, "DELETE 1\nDELETE 2\n")]
 #[case::missing_checksum("aarch64-linux.tar.gz.sha256", false, "DELETE 1\nDELETE 2\n")]
 fn a_release_publishes_only_its_own_complete_draft(

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # publish-release.sh <tag> <assets dir> [gh release create flag]...
-# Publishes the Linux assets as the release for <tag>. Acts on release ids past the create: a tag can name several drafts.
+# Publishes the Linux assets as the release for <tag>. A tag can name several drafts: the others go first
+# (gh uploads by tag), and this one is checked and published by id.
 set -euo pipefail
 tag=$1 assets=$2
 shift 2
@@ -50,4 +51,4 @@ for target in x86_64-linux aarch64-linux; do
   done
 done
 
-gh api --silent -X PATCH "repos/$repo/releases/$id" -F draft=false
+gh api --silent -X PATCH "repos/$repo/releases/$id" -f tag_name="$tag" -F draft=false
