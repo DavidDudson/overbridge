@@ -7,7 +7,7 @@ use ob_gui_diff_gpui::{Command, Mode, Pick};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::lucide::Lucide;
 
-const LAYOUTS: [(Mode, Lucide, &str); 3] = [
+pub(super) const LAYOUTS: [(Mode, Lucide, &str); 3] = [
     (Mode::Inline, Lucide::Rows2, "Unified"),
     (Mode::Split, Lucide::Columns2, "Side by side"),
     (Mode::Words, Lucide::WholeWord, "Word diff"),

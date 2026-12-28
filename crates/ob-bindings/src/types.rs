@@ -6,6 +6,8 @@ pub enum BindingPane {
     Sidebar,
     Tickets,
     Prs,
+    /// The desktop window's chords.
+    Window,
 }
 
 impl BindingPane {
@@ -14,6 +16,7 @@ impl BindingPane {
             Self::Sidebar => "sidebar",
             Self::Tickets => "tickets",
             Self::Prs => "prs",
+            Self::Window => "gui",
         }
     }
 }
@@ -25,6 +28,8 @@ pub struct KeyBinding {
     pub label: String,
     pub run: Option<String>,
     pub send: Option<String>,
+    /// Window only: one of its own chords to press.
+    pub press: Option<String>,
     /// Ask for one line of text first.
     pub prompt: Option<String>,
     /// `send` only: the tab to send to, instead of the row's own workspace.
@@ -60,6 +65,7 @@ pub fn pane_bindings(bindings: Option<&Value>, pane: BindingPane) -> Vec<KeyBind
                 label: text(entry, "label")?,
                 run: text(entry, "run"),
                 send: text(entry, "send"),
+                press: text(entry, "press"),
                 prompt: text(entry, "prompt"),
                 to: text(entry, "to"),
             })

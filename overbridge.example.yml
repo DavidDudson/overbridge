@@ -227,6 +227,9 @@ icebox:
 #     T: { label: ticket sync, send: /ticket-sync, to: "@root" }
 #   prs:
 #     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
+#   gui:                       # desktop window chords: run, send or press one of the window's own
+#     alt-u: { label: ticket sync, send: /ticket-sync, to: "@root" }
+#     alt-j: { label: next waiting, press: alt-w }
 
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):

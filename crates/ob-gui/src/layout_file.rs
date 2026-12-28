@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_gui_diff_gpui::Mode;
+use ob_gui_diff_gpui::DiffPrefs;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{Edge, Right, Split};
@@ -52,6 +53,23 @@ pub(crate) struct Saved {
     /// None while the width of each diff picks it.
     #[serde(default, rename = "diff-layout")]
     pub(crate) diff: Option<DiffLayout>,
+    /// What every diff pane shows.
+    #[serde(default, rename = "diff-view", with = "SavedPrefs")]
+    pub(crate) view: DiffPrefs,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "DiffPrefs", rename_all = "kebab-case")]
+#[expect(clippy::struct_excessive_bools, reason = "mirrors DiffPrefs")]
+struct SavedPrefs {
+    #[serde(default)]
+    everything: bool,
+    #[serde(default)]
+    relaxed: bool,
+    #[serde(default)]
+    threads_hidden: bool,
+    #[serde(default)]
+    follow: bool,
 }
 
 impl Default for Saved {
@@ -62,6 +80,7 @@ impl Default for Saved {
             right: Right::default(),
             bottom: Edge::bottom(),
             diff: None,
+            view: DiffPrefs::default(),
         }
     }
 }
@@ -106,6 +125,12 @@ mod tests {
                 .showing(Some(RightPanel::Proposals)),
             bottom: Edge::default().dragged(200.0, 96, 800.0, 120),
             diff: Some(DiffLayout::Unified),
+            view: DiffPrefs {
+                everything: true,
+                relaxed: false,
+                threads_hidden: true,
+                follow: true,
+            },
         };
 
         let missing = load(root.path());
@@ -134,6 +159,7 @@ mod tests {
                 right: Right::default(),
                 bottom: Edge::bottom(),
                 diff: None,
+                view: DiffPrefs::default(),
             }
         );
     }

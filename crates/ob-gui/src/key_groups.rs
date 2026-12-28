@@ -511,18 +511,35 @@ fn list() -> Group {
     }
 }
 
-/// The Work screen's keys from the config, listed after Work's own.
-pub(crate) fn configured(bound: &[(String, String)]) -> Option<Group> {
-    let rows: Vec<Binding> = bound
-        .iter()
-        .map(|(key, label)| binding(key, shown(key), label))
+/// The config's keys: the Work screen's, listed after Work's own, and the window's chords, after the built-in ones.
+pub(crate) fn configured(
+    work: &[(String, String)],
+    prs: &[(String, String)],
+    chords: &[(String, String)],
+    fault: Option<&str>,
+) -> Vec<Group> {
+    let fault: Vec<_> = fault
+        .map(|why| ("!".to_owned(), why.to_owned()))
+        .into_iter()
         .collect();
 
-    (!rows.is_empty()).then_some(Group {
-        place: Place::Work,
-        title: "Work · from config",
-        rows,
+    [
+        (Place::Work, "Work · from config", work),
+        (Place::Reviews, "PRs · from config", prs),
+        (Place::Chords, "Bindings · not read", fault.as_slice()),
+        (Place::Chords, "Chords · from config", chords),
+    ]
+    .into_iter()
+    .filter(|(_, _, bound)| !bound.is_empty())
+    .map(|(place, title, bound)| Group {
+        place,
+        title,
+        rows: bound
+            .iter()
+            .map(|(key, label)| binding(key, shown(key), label))
+            .collect(),
     })
+    .collect()
 }
 
 /// The group for `here` is first, the rest in fixed order. `leader` is the button chord, when one is set.
@@ -785,14 +802,26 @@ mod tests {
     #[test]
     fn configured_keys_make_a_group_only_when_there_are_some() {
         let bound = [("T".to_owned(), "Triage".to_owned())];
-        let rows = configured(&bound)
+        let rows = configured(&bound, &[], &[], None)
             .into_iter()
             .flat_map(|group| group.rows)
             .map(|row| (row.keys, row.does))
             .collect::<Vec<_>>();
 
         assert_eq!(rows, [("T".to_owned(), "Triage".to_owned())]);
-        assert!(configured(&[]).is_none());
+        assert!(configured(&[], &[], &[], None).is_empty());
+        assert_eq!(
+            configured(&[], &[], &bound, None)
+                .first()
+                .map(|group| group.place),
+            Some(Place::Chords)
+        );
+        assert_eq!(
+            configured(&[], &[], &[], Some("bad yaml"))
+                .first()
+                .map(|group| group.title),
+            Some("Bindings · not read")
+        );
     }
 
     #[test]

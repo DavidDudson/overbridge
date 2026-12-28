@@ -13,9 +13,9 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Columns, Comment, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark, PatchAction,
-    RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts, line_breaks,
-    list_rows, repo_of, type_into,
+    Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
+    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts,
+    line_breaks, list_rows, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -273,6 +273,8 @@ pub struct DiffPane {
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
+    /// The choices last taken from or given to the host.
+    synced: DiffPrefs,
     trail: Trail,
     scope: Scope,
     asked: Option<Scope>,
@@ -310,6 +312,7 @@ impl DiffPane {
             listing: None,
             effects: Vec::new(),
             follow: false,
+            synced: DiffPrefs::default(),
             trail: Trail::default(),
             scope: Scope::Branch,
             asked: None,
@@ -368,6 +371,42 @@ impl DiffPane {
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
         self.state.hidden()
+    }
+
+    #[must_use]
+    pub const fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    #[must_use]
+    pub const fn prefs(&self) -> DiffPrefs {
+        DiffPrefs {
+            everything: self.state.everything(),
+            relaxed: self.state.relaxed(),
+            threads_hidden: self.state.threads_hidden(),
+            // A read only pane cannot follow, so it leaves the choice as it was.
+            follow: if self.read_only {
+                self.synced.follow
+            } else {
+                self.follow
+            },
+        }
+    }
+
+    /// Takes the shared choices, unless the user changed this pane's since the last call: then those
+    /// are returned, to be shared instead.
+    pub fn sync_prefs(&mut self, shared: DiffPrefs) -> Option<DiffPrefs> {
+        let mine = self.prefs();
+        if mine != self.synced {
+            self.synced = mine;
+            return Some(mine);
+        }
+        if shared != mine {
+            self.state.set_view(shared, self.rows);
+            self.follow = shared.follow && !self.read_only;
+            self.synced = shared;
+        }
+        None
     }
 
     pub fn toggle_everything(&mut self) {
@@ -1501,35 +1540,10 @@ impl DiffPane {
             self.state.current_file(),
             self.state.files().len(),
         );
-        let toggle = |text, command| {
-            self.clickable(
-                self.part(Token::InkMuted, text).underline(),
-                Pick::Command(command),
-                on_pick,
-            )
-        };
-        let follow = if self.follow {
-            "stop following"
-        } else {
-            "follow edits"
-        };
         let row = self
             .line()
             .child(self.part(Token::InkBright, &place))
-            .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
-            .children((!self.state.threads().is_empty()).then(|| {
-                let text = if self.state.threads_hidden() {
-                    "show threads"
-                } else {
-                    "hide threads"
-                };
-                self.clickable(
-                    self.part(Token::InkMuted, text).underline(),
-                    Pick::Threads,
-                    on_pick,
-                )
-            }))
-            .children((!self.read_only).then(|| toggle(follow, Command::Follow)));
+            .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)));
         Some(self.clickable(row, Pick::List, on_pick))
     }
 
@@ -2878,6 +2892,45 @@ Binary files a/i.png and b/i.png differ
         pane.pick(Pick::ColumnWheel(-60.0));
 
         assert_eq!((pane.column_first(), pane.state().cursor()), (3, 0));
+    }
+
+    #[test]
+    fn a_choice_made_in_one_pane_is_shared_and_taken_up_by_another() {
+        let pane = || {
+            DiffPane::new(
+                vec![file("a.rs", "x")],
+                Theme::darcula(),
+                DiffConfig::default(),
+            )
+        };
+        let (mut first, mut second, mut read_only) = (pane(), pane(), pane().read_only());
+        let start = first.sync_prefs(DiffPrefs::default());
+        for name in ["a", "h", "f"] {
+            key(&mut first, name);
+        }
+        let chosen = first.sync_prefs(DiffPrefs::default()).expect("a choice");
+        let taken = (second.sync_prefs(chosen), second.prefs());
+        read_only.sync_prefs(chosen);
+        key(&mut read_only, "h");
+        let from_read_only = read_only.sync_prefs(chosen);
+
+        let all = DiffPrefs {
+            everything: true,
+            relaxed: false,
+            threads_hidden: true,
+            follow: true,
+        };
+        assert_eq!((start, chosen, taken), (None, all, (None, all)));
+        assert_eq!(
+            (from_read_only, read_only.following()),
+            (
+                Some(DiffPrefs {
+                    threads_hidden: false,
+                    ..all
+                }),
+                false
+            )
+        );
     }
 
     #[test]
