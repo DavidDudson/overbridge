@@ -1612,8 +1612,15 @@ impl Shell {
         }
     }
 
+    fn release_hidden_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top_focused && self.top_line_height() == 0.0 {
+            self.focus_top(false);
+            self.focus_pane(window, cx);
+        }
+    }
+
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top.is_none() {
+        if self.top_line_height() == 0.0 && !self.top_focused {
             return;
         }
         if self.top_focused {
@@ -6037,6 +6044,7 @@ impl Shell {
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
+        self.release_hidden_top(window, cx);
         let drawer = match self.right_fit(sizes, f32::from(viewport.width)) {
             Fit::Beside(width) => width,
             Fit::Over | Fit::Hidden => 0.0,
@@ -6456,7 +6464,7 @@ impl Shell {
 
     fn top_line_height(&self) -> f32 {
         if self.top.as_ref().is_some_and(|top| top.host.has_row()) {
-            f32::from(size::PANE_HEADER) + 1.0
+            f32::from(size::PANE_HEADER) + TOP_BORDER
         } else {
             0.0
         }
@@ -6832,7 +6840,6 @@ enum Field {
     /// Asked of a proposal.
     Change,
     Denial,
-    /// With the top pane focused.
     Comment,
 }
 
@@ -6846,6 +6853,8 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
             Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
+
+const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 

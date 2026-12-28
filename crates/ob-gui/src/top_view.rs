@@ -178,6 +178,19 @@ fn button(
     }
 }
 
+const NOTE_CHARS: usize = 48;
+
+/// The row reserves the note's width, so a long one would push every button into the menu.
+fn short(note: &str) -> String {
+    let mut chars = note.chars();
+    let head: String = chars.by_ref().take(NOTE_CHARS).collect();
+
+    match chars.next() {
+        Some(_) => format!("{head}…"),
+        None => head,
+    }
+}
+
 /// None with nothing to say. `note` answers the last press, and `down` means no button can be pressed.
 pub(crate) fn row(
     view: &TopView,
@@ -200,7 +213,7 @@ pub(crate) fn row(
 
     (!controls.is_empty() || note.is_some()).then(|| ViewHeader {
         controls,
-        hint: note.map(str::to_owned),
+        hint: note.map(short),
         keep_hint: true,
         ..ViewHeader::default()
     })
@@ -213,6 +226,14 @@ mod tests {
     use ob_gui_views::Subject;
 
     use super::*;
+
+    #[test]
+    fn a_long_note_is_cut_and_a_short_one_is_whole() {
+        let long = "é".repeat(60);
+
+        assert_eq!(short(&long), format!("{}…", "é".repeat(48)));
+        assert_eq!(short("Opened it"), "Opened it");
+    }
 
     #[test]
     fn the_row_holds_each_line_and_button_and_is_absent_with_nothing_to_say() {

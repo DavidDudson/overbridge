@@ -52,7 +52,7 @@ pub struct TopView {
     pub headline: Option<String>,
     pub lines: Vec<LineView>,
     pub buttons: Vec<ButtonView>,
-    /// What the server could not read.
+    /// What the server could not read, then the pane's read error.
     pub notes: Vec<String>,
 }
 
