@@ -30,11 +30,10 @@ fn main_branches(ctx: &Ctx<'_>) -> (Option<BTreeMap<String, MainBranch>>, u64) {
         .chain(listed("others"))
         .filter_map(|row| Some((row.get("repo")?.as_str()?, row.get("state")?.as_str()?)))
         .collect();
-    let bare: BTreeSet<&str> = listed("bare").filter_map(Value::as_str).collect();
-    let branch = |name: &str| match states.get(name) {
-        Some(state) => MainBranch::State((*state).to_owned()),
-        None if bare.contains(name) => MainBranch::Bare,
-        None => MainBranch::Unread,
+    let branch = |name: &str| {
+        states.get(name).map_or(MainBranch::Unread, |state| {
+            MainBranch::State((*state).to_owned())
+        })
     };
     let branches = read_repos(&ctx.env.root).ok().map(|specs| {
         specs

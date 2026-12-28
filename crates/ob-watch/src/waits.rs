@@ -17,8 +17,6 @@ pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (ow
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MainBranch {
     Unread,
-    /// Its head has no check, so it can never pass.
-    Bare,
     State(String),
 }
 
@@ -299,7 +297,6 @@ fn main_verdict(wait: &Wait, reads: &WaitReads) -> WaitVerdict {
 
     match main.get(repo) {
         None => WaitVerdict::Gone(format!("{repo} is not a registered GitHub repo")),
-        Some(MainBranch::Bare) => WaitVerdict::Gone(format!("{repo} has no CI to pass")),
         Some(MainBranch::State(state)) if state == "passing" && fresh => {
             WaitVerdict::Met(format!("the default branch of {repo} is passing"))
         }
@@ -512,7 +509,6 @@ mod tests {
     #[case::read_before_the_wait("app", MainBranch::State("passing".into()), 0, "pending")]
     #[case::failing("app", MainBranch::State("failing".into()), 1, "pending")]
     #[case::unread("app", MainBranch::Unread, 1, "pending")]
-    #[case::no_ci("app", MainBranch::Bare, 1, "gone")]
     #[case::unregistered("other", MainBranch::Unread, 1, "gone")]
     fn a_default_branch_wait_follows_the_stored_state(
         #[case] repo: &str,
