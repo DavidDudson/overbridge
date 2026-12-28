@@ -3,7 +3,7 @@
 pub use ob_proto::identity::{BuildId, resolve_id, should_replace};
 
 /// The wire protocol of the handshake and of the routes it gates. Bump it when a route's shape changes.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// How a client's build stands to the server it reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

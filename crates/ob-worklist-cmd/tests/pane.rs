@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_decor::{Badge, ListDecor, RowDecor};
 use ob_pane::{Flow, Input, Pane as _, Size};
-use ob_proto::gui::WorkRow;
+use ob_proto::gui::{WorkRow, WorkStatus};
 use ob_worklist::{Class, FrozenRow, Ranked};
 use ob_worklist_cmd::{
     Actions, Bound, Cache, Decorate, Decorated, Failure, REFRESH_MS, Refresher, Source, Worklist,
@@ -49,7 +49,7 @@ impl Source for Fake {
     fn class_of(&self, _row: &WorkRow) -> Option<Class> {
         None
     }
-    fn now_ms(&mut self) -> i64 {
+    fn now_ms(&self) -> i64 {
         self.now
     }
     fn frozen(&mut self) -> Result<Vec<FrozenRow>, Failure> {
@@ -315,4 +315,38 @@ fn decorator_columns_and_badges_show_and_a_failed_one_says_so() {
     assert!(shown.contains("PR #4"));
     assert!(shown.contains("error: decorator lint: could not run: nope"));
     assert_eq!(pane.host().decorated_over, vec![2]);
+}
+
+fn in_progress(now: i64) -> Fake {
+    let mut host = fake(now, 5);
+
+    for row in &mut host.cache.rows {
+        row.status = WorkStatus::InProgress;
+    }
+
+    host
+}
+
+#[test]
+fn a_ticket_in_progress_spins_with_the_clock_not_the_cache() {
+    let mut pane = Worklist::new(in_progress(1_000));
+    let first = screen(&pane);
+
+    pane.host_mut().now = 1_100;
+
+    assert!(first.contains('⠋'));
+    assert!(screen(&pane).contains('⠙'));
+}
+
+#[test]
+fn only_a_list_that_shows_a_ticket_in_progress_is_animated() {
+    assert!(!Worklist::new(fake(10, 5)).animated());
+
+    for hides in ["enter", "v"] {
+        let mut pane = Worklist::new(in_progress(10));
+
+        assert!(pane.animated());
+        key(&mut pane, hides);
+        assert!(!pane.animated(), "{hides}");
+    }
 }

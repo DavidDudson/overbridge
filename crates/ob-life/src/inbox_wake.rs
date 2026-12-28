@@ -21,7 +21,7 @@ use crate::order::is_removing;
 use crate::relaunch::{agent_running, restart_stranded};
 use crate::state::read_workspace;
 use crate::thaw::thaw_in;
-use crate::watch_deliver::reopen;
+use crate::watch_deliver::{can_open, reopen};
 
 type Record = Map<String, Value>;
 
@@ -89,7 +89,7 @@ fn woke(ctx: &Ctx<'_>, ws: &str, action: &'static str, why: &str) {
 
 /// Wake `ws` if an unread event calls for it; whether it was woken. `restart` is off while the watch is.
 pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, Failure> {
-    if !ctx.mux.in_session() || ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+    if !can_open(ctx) || ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Ok(false);
     }
     let record = read_workspace(ctx, ws)?;

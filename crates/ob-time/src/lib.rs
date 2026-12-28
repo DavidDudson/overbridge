@@ -1,5 +1,10 @@
 //! RFC 3339 reading, the UTC text forms the cache files use and the local UTC offset, all through `jiff`.
 
+pub mod age;
+pub mod local;
+pub mod span;
+
+pub use jiff::SignedDuration;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 

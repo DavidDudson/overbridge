@@ -182,15 +182,8 @@ pub fn age_since(then_ms: i64, now_ms: i64) -> String {
     if ms < 0 {
         return String::new();
     }
-    let minutes = ms.div_euclid(60_000);
 
-    if minutes < 60 {
-        format!("{minutes}m")
-    } else if minutes < 60 * 24 {
-        format!("{}h", minutes.div_euclid(60))
-    } else {
-        format!("{}d", minutes.div_euclid(60 * 24))
-    }
+    ob_time::age::MINUTES.ms(ms)
 }
 
 const EMPTY: &str = "Nothing iceboxed. Press z in a workspace's sidebar to icebox it";

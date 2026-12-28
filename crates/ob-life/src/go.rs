@@ -1,6 +1,6 @@
 //! `go <n>|<name>|next|prev`: switches to a tab and focuses its Claude pane.
 //!
-//! Numbers and order follow the sidebar's (`order.rs`); outside tmux the session is reached by name.
+//! Numbers and order follow the sidebar's (`order.rs`); outside tmux an open window moves instead, else the session is reached by name.
 
 use serde_json::Value;
 
@@ -9,6 +9,7 @@ use crate::args::parse;
 use crate::failure::Failure;
 use crate::order::{is_removing, pinned, sidebar_tabs};
 use crate::state::read_state_value;
+use crate::window::{self, Window};
 
 const USAGE: &str = "usage: overbridge go <n>|<name>|next|prev";
 
@@ -110,14 +111,27 @@ fn go(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let [arg] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
-    let list = sidebar_tabs(ctx, &ctx.mux.tabs())?;
-    let tab = pick(&list, ctx.mux.current_tab().as_deref(), arg, pinned()).map_err(|failure| {
-        match failure {
-            Failure::Message(text) => Failure::say(format!("{text}{}", tabless_hint(ctx, arg))),
-            Failure::Fallback => Failure::Fallback,
-            Failure::Reported => Failure::Reported,
+    let window = window::of(ctx)?;
+    let mut list = sidebar_tabs(ctx, &ctx.mux.tabs())?;
+    let (current, skipped) = match &window {
+        Window::Tabs => (ctx.mux.current_tab(), pinned()),
+        Window::Gui(shown) => {
+            list.retain(|tab| window::is_workspace(tab));
+            (shown.clone(), 0)
         }
+    };
+    let tab = pick(&list, current.as_deref(), arg, skipped).map_err(|failure| match failure {
+        Failure::Message(text) => Failure::say(format!("{text}{}", tabless_hint(ctx, arg))),
+        Failure::Fallback => Failure::Fallback,
+        Failure::Reported => Failure::Reported,
     })?;
+
+    if let Window::Gui(_) = window {
+        window::ask(ctx, &tab)?;
+        drop(writeln!(ctx.out, "→ {tab}"));
+
+        return Ok(());
+    }
     let moved = ctx.mux.go_to_tab(&tab, None);
 
     if !moved.ok {

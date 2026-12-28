@@ -20,7 +20,7 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
 use ob_launch::Supervised;
 use ob_proto::gui::Restore;
-use ob_proto::state::State;
+use ob_proto::state::{State, Workspace};
 use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
@@ -336,16 +336,24 @@ pub(crate) fn next_step(
 }
 
 fn kept_down(meta: &Path, ws: &str) -> bool {
+    stored(meta, ws).is_some_and(|workspace| {
+        workspace.iceboxed.is_some()
+            || ob_sweep::is_removing(&workspace, now_ms(), |pid| {
+                u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
+            })
+    })
+}
+
+/// Whether `ws` is paused: only a thaw starts its agent again.
+pub(crate) fn iceboxed(meta: &Path, ws: &str) -> bool {
+    stored(meta, ws).is_some_and(|workspace| workspace.iceboxed.is_some())
+}
+
+fn stored(meta: &Path, ws: &str) -> Option<Workspace> {
     std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<State>(&text).ok())
         .and_then(|state| state.workspaces.get(ws).cloned())
-        .is_some_and(|workspace| {
-            workspace.iceboxed.is_some()
-                || ob_sweep::is_removing(&workspace, now_ms(), |pid| {
-                    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
-                })
-        })
 }
 
 /// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
@@ -1563,6 +1571,19 @@ mod tests {
             .unwrap();
 
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+    }
+
+    #[rstest]
+    #[case::paused(
+        r#"{"version":1,"workspaces":{"w1":{"repos":{},"iceboxed":{"since":"x","reason":"frozen"}}}}"#,
+        true
+    )]
+    #[case::open(r#"{"version":1,"workspaces":{"w1":{"repos":{}}}}"#, false)]
+    fn only_a_paused_workspace_is_iceboxed(#[case] state: &str, #[case] want: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), state).unwrap();
+
+        assert_eq!(iceboxed(dir.path(), "w1"), want);
     }
 
     #[rstest]

@@ -5,12 +5,11 @@
 
 use ob_request::shown;
 pub(crate) use ob_request::shown::escape_arg;
-use ob_units::{Millis, ShortAge};
 
 use crate::store::{Record, Status};
 
 pub(crate) fn age_text(ms: i64) -> String {
-    ShortAge::from(Millis::from(u64::try_from(ms).unwrap_or_default())).to_string()
+    ob_time::age::SHORT.ms(ms)
 }
 
 pub(crate) fn short_id(id: &str) -> &str {

@@ -2,8 +2,6 @@
 
 use serde_json::Value;
 
-const DAY_MS: f64 = 86_400_000.0;
-
 /// What the icebox suggestion reads of a workspace.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IdleFacts {
@@ -31,7 +29,7 @@ pub fn idle_days_for(facts: &IdleFacts) -> Option<f64> {
         return None;
     }
 
-    let days = ((facts.now - latest) / DAY_MS).floor();
+    let days = ob_time::span::days_between(latest, facts.now).floor();
 
     (days >= threshold).then_some(days)
 }

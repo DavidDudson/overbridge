@@ -71,17 +71,14 @@ pub(crate) fn held(shown: &[Project], mut latest: Vec<Project>) -> Vec<Project> 
 }
 
 const MINUTE: u64 = 60;
-const HOUR: u64 = 60 * MINUTE;
-const DAY: u64 = 24 * HOUR;
 
 /// In its largest whole unit.
 pub(crate) fn age(secs: u64) -> String {
-    match secs {
-        0..MINUTE => "now".to_owned(),
-        MINUTE..HOUR => format!("{}m", secs / MINUTE),
-        HOUR..DAY => format!("{}h", secs / HOUR),
-        _ => format!("{}d", secs / DAY),
+    if secs < MINUTE {
+        return "now".to_owned();
     }
+
+    ob_time::age::SECONDS.unsigned_ms(secs.saturating_mul(1_000))
 }
 
 #[cfg(test)]

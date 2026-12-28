@@ -1,7 +1,6 @@
 exit 0
 adding app to gh-app-5-stack
 gh-app-5-stack/app → 5-fix-the-thing
-gh-app-5-stack has no tab outside tmux. Run `overbridge up` to open it
 --- out
 gh-app-5-stack
 --- state

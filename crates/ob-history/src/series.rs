@@ -25,7 +25,6 @@ const LIMITS_KEY: &str = "@limits";
 const SERIES_BUCKETS: usize = 60;
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
 const WEEK_SECS: f64 = 7.0 * 86400.0;
-const DAY_MS: f64 = 86_400_000.0;
 const PRESSURE_PSI_MEMORY: f64 = 10.0;
 const PRESSURE_PSI_CPU: f64 = 50.0;
 const PRESSURE_PSI_IO: f64 = 50.0;
@@ -588,24 +587,24 @@ fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> 
     if to_ms <= from_ms {
         return 0.0;
     }
-    let offset_ms = offset_min * 60_000.0;
-    let first_day = ((from_ms + offset_ms) / DAY_MS).floor();
-    let day_count = to_usize(((to_ms - from_ms) / DAY_MS).ceil() + 2.0);
+    let offset = to_i64(offset_min);
     let spans = day_spans(hours);
-    let mut total_ms = 0.0;
-    for index in 0..day_count {
-        let day = first_day + to_f64(index);
-        let weekday = WEEKDAYS.get(to_usize((day + 4.0).rem_euclid(7.0)));
-        if weekday.is_some_and(|window| hours.days.iter().any(|data| data == window)) {
-            for string in &spans {
-                let midnight = day * DAY_MS;
-                let (open, close) = (string.start_min * 60_000.0, string.end_min * 60_000.0);
-                let start = midnight + open - offset_ms;
-                let end = midnight + close - offset_ms;
-                total_ms += (end.min(to_ms) - start.max(from_ms)).max(0.0);
-            }
-        }
-    }
+    let total_ms: f64 =
+        ob_time::local::days(offset, to_i64(from_ms.floor()), to_i64(to_ms.floor()))
+            .filter(|day| {
+                WEEKDAYS
+                    .get(day.weekday)
+                    .is_some_and(|name| hours.days.iter().any(|data| data == name))
+            })
+            .flat_map(|day| {
+                let midnight = to_f64(day.midnight_ms);
+                spans.iter().map(move |span| {
+                    let start = span.start_min.mul_add(60_000.0, midnight);
+                    let end = span.end_min.mul_add(60_000.0, midnight);
+                    (end.min(to_ms) - start.max(from_ms)).max(0.0)
+                })
+            })
+            .fold(0.0, |total, ms| total + ms);
     total_ms / 1000.0
 }
 
@@ -856,6 +855,8 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::json;
+
+    const DAY_MS: f64 = 86_400_000.0;
 
     fn pt(val: f64, window: f64) -> Weighted {
         Weighted {

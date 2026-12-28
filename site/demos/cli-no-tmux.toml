@@ -1,0 +1,7 @@
+description = "In a terminal on a machine with no tmux, overbridge new starts the workspace's agent on the server, icebox stops it and thaw starts it again."
+width = 1280
+height = 720
+video = "cli-no-tmux-4b874de5.mp4"
+video_sha256 = "4b874de5273d5a2e2edf39530516ba5b8d8bed9f1bb42e9d9efaf4d81c15f554"
+poster = "cli-no-tmux-47104ee6.png"
+poster_sha256 = "47104ee68d743d008ec19571d14fec3878bcf96157e083a9fbede9175ce46e9d"

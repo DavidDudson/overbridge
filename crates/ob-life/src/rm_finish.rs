@@ -26,6 +26,7 @@ use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, reco
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work, refresh};
 use crate::state::update_state;
+use crate::up::headless;
 
 /// The cause a removal is credited to when its mark names none.
 const DEFAULT_CAUSE: &str = "cleanup";
@@ -202,19 +203,23 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     })
     .unwrap_or(false);
 
-    if !(kept && ctx.mux.in_session()) {
+    if !(kept && (ctx.mux.in_session() || headless(ctx).is_some())) {
         return;
     }
     let Ok(record) = read_record(ctx.env, ws) else {
         return;
     };
+    // a paused workspace has no agent to start again
+    if !ctx.mux.in_session() && record.contains_key("iceboxed") {
+        return;
+    }
     let opened = open_tab(
         ctx,
         &Opening {
             ws,
             record: &record,
             prompt: None,
-            resume: false,
+            resume: !ctx.mux.in_session(),
             focus: TabFocus::Background,
             role: LaunchRole::Implementer,
         },

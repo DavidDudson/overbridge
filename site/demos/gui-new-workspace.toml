@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. An agent pane with no session offers Start agent, and New workspace in the command palette asks for a repository and a name."
+width = 1280
+height = 720
+video = "gui-new-workspace-8bdd80af.mp4"
+video_sha256 = "8bdd80af63e3edbea5fe3561d5315847f25551e68f91fd47fdfb9576e07d6384"
+poster = "gui-new-workspace-c3444153.png"
+poster_sha256 = "c3444153fb72f2bf2eefcd05e4d16f0f6970e221c82cd81d79e822fff6063ad3"
