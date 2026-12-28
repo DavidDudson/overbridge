@@ -339,6 +339,8 @@ mod native {
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::time::Instant;
 
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+
     use notify::event::{CreateKind, ModifyKind, RemoveKind};
     use notify::{
         Config, Event, EventKind, EventKindMask, PathOp, RecommendedWatcher, Watcher as _,
@@ -348,6 +350,9 @@ mod native {
 
     /// How often a rescan looks again for folders that appeared while it added watches.
     const SETTLE: usize = 4;
+
+    /// The most open files macOS gives a process by asking (`OPEN_MAX`).
+    const OPEN_FILES: u64 = 10_240;
 
     /// The watcher and what each watched folder is for. Paths are canonical, as `FSEvents` reports them.
     pub(super) struct Watching {
@@ -359,6 +364,28 @@ mod native {
         notes: artifact_watch::Folders,
         /// The artifact folders with a watch of their own (those not in `dirs`).
         live: BTreeSet<PathBuf>,
+        /// Folders that went, to unwatch with the next batch.
+        gone: Vec<PathBuf>,
+    }
+
+    /// `notify` watches at most a twelfth of the open-file limit in `FSEvents` paths: 21 at the macOS
+    /// default of 256, which the meta dir's folders alone use up.
+    fn make_room_for_watches() {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let limit = getrlimit(Resource::Nofile);
+        let room = limit.maximum.map_or(OPEN_FILES, |max| max.min(OPEN_FILES));
+        if limit.current.is_none_or(|current| current >= room) {
+            return;
+        }
+        let raised = Rlimit {
+            current: Some(room),
+            ..limit
+        };
+        if let Err(err) = setrlimit(Resource::Nofile, raised) {
+            tracing::warn!("gui watch: cannot raise the open-file limit: {err}");
+        }
     }
 
     fn canonical(path: &Path) -> PathBuf {
@@ -389,6 +416,7 @@ mod native {
             let Err(err) = watcher.update_paths(ops) else {
                 break;
             };
+            // unwatching a folder that is gone fails, and means nothing
             tracing::debug!("gui watch: cannot update a watch: {}", err.source);
             let Some(origin) = err.origin else {
                 break;
@@ -405,6 +433,7 @@ mod native {
         meta: &Path,
         events: mpsc::Sender<notify::Result<Event>>,
     ) -> Option<Watching> {
+        make_room_for_watches();
         // reads must send nothing, or a view's own read would publish it again
         let config = Config::default().with_event_kinds(EventKindMask::CORE);
         let watcher = RecommendedWatcher::new(events, config)
@@ -436,6 +465,7 @@ mod native {
             folders: artifact_watch::Folders::new(),
             notes: artifact_watch::Folders::new(),
             live: BTreeSet::new(),
+            gone: Vec::new(),
         };
         let ops = watching
             .dirs
@@ -452,12 +482,17 @@ mod native {
     impl Watching {
         /// Watch the artifact folders as they are now.
         pub(super) fn follow(&mut self) {
-            let _settled = (0..SETTLE).try_for_each(|_| self.step().then_some(()));
+            self.plan(self.planned());
+            let _settled = (1..SETTLE).try_for_each(|_| self.step().then_some(()));
         }
 
-        /// One look at the folders; false when the watches already match them.
+        fn planned(&self) -> artifact_watch::Folders {
+            self.meta.parent().map_or_default(artifact_watch::folders)
+        }
+
+        /// One more look at the folders; false when the watches already match them.
         fn step(&mut self) -> bool {
-            let folders = self.meta.parent().map_or_default(artifact_watch::folders);
+            let folders = self.planned();
             let changed = folders != self.folders;
             if changed {
                 self.plan(folders);
@@ -474,17 +509,21 @@ mod native {
                 .filter(|path| !self.dirs.contains_key(*path))
                 .cloned()
                 .collect();
-            let ops = self
-                .live
-                .difference(&wanted)
+            // an inotify watch stays with a moved folder, so each is added again, which `notify`
+            // turns into a watch on whatever the path names now; `FSEvents` watches paths
+            let added = wanted
+                .iter()
+                .filter(|path| cfg!(target_os = "linux") || !self.live.contains(*path));
+            let ops = std::mem::take(&mut self.gone)
+                .into_iter()
                 .map(PathOp::unwatch)
-                .chain(
-                    wanted
-                        .difference(&self.live)
-                        .map(PathOp::watch_non_recursive),
-                )
+                .chain(self.live.difference(&wanted).map(PathOp::unwatch))
+                .chain(added.map(PathOp::watch_non_recursive))
                 .collect();
             let failed = update(&mut self.watcher, ops);
+            for path in failed.iter().filter(|path| wanted.contains(*path)) {
+                tracing::warn!("gui watch: cannot watch {}", path.display());
+            }
             self.live = wanted
                 .into_iter()
                 .filter(|path| !failed.contains(path))
@@ -499,18 +538,59 @@ mod native {
             if !self.live.remove(path) {
                 return false;
             }
-            // the backend may have dropped the watch itself
-            let _unwatched = self.watcher.unwatch(path);
-            let keys = self.notes.get(path).into_iter().flatten();
-            let keys = keys.filter_map(|watch| match watch {
-                artifact_watch::Watch::Files(ws) => Some(artifact_watch::keys_of(ws)),
-                artifact_watch::Watch::Child(_) => None,
-            });
-            batch.add(keys.flatten().collect(), Instant::now());
-            // forget the plan, so `follow` looks at this folder again
-            self.folders.clear();
+            self.gone.push(path.to_path_buf());
+            batch.add(self.artifact_keys(path), Instant::now());
 
             true
+        }
+
+        /// The keys of the artifact lists that read `path`.
+        fn artifact_keys(&self, path: &Path) -> Vec<String> {
+            self.notes
+                .get(path)
+                .into_iter()
+                .flatten()
+                .filter_map(|watch| match watch {
+                    artifact_watch::Watch::Files(ws) => Some(artifact_watch::keys_of(ws)),
+                    artifact_watch::Watch::Child(_) => None,
+                })
+                .flatten()
+                .collect()
+        }
+
+        /// Hold the keys of every file there is: the backend dropped events and cannot say which.
+        fn everything(&self, batch: &mut KeyBatch) {
+            let files = self.dirs.iter().flat_map(|(path, dir)| {
+                std::fs::read_dir(path)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|entry| entry.file_name().into_string().ok())
+                    .flat_map(|name| keys_in(&self.meta, dir, &name))
+            });
+            let artifacts = self.notes.keys().flat_map(|path| self.artifact_keys(path));
+            batch.add(files.chain(artifacts).collect(), Instant::now());
+        }
+
+        /// Hold the keys of `events`, and follow the artifact folders again when they ask for it.
+        pub(super) fn handle(
+            &mut self,
+            events: impl Iterator<Item = notify::Result<Event>>,
+            batch: &mut KeyBatch,
+        ) {
+            let rescan = events
+                .filter_map(|event| {
+                    event
+                        .map_err(|err| tracing::debug!("gui watch: {err}"))
+                        .ok()
+                })
+                .fold(false, |rescan, event| self.take(&event, batch) | rescan);
+            if rescan {
+                let before = self.folders.clone();
+                self.follow();
+                let moved = artifact_watch::moved(&before, &self.folders);
+                batch.add(moved, Instant::now());
+            }
         }
 
         /// Hold the keys of a change to the entry `path`; true when the artifact folders to watch
@@ -538,7 +618,7 @@ mod native {
         }
 
         /// Hold the keys of one change; true when the artifact folders to watch may have changed.
-        pub(super) fn take(&mut self, event: &Event, batch: &mut KeyBatch) -> bool {
+        fn take(&mut self, event: &Event, batch: &mut KeyBatch) -> bool {
             if event.kind.is_access() {
                 return false;
             }
@@ -550,6 +630,10 @@ mod native {
                 event.kind,
                 EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder)
             );
+
+            if event.need_rescan() {
+                self.everything(batch);
+            }
 
             event
                 .paths
@@ -564,6 +648,8 @@ mod native {
     }
 
     pub(super) fn run(meta: &Path, publish: &(dyn Fn(&str) + Send + Sync), stop: &AtomicBool) {
+        // unbounded: a bounded send that blocked would deadlock `unwatch`, which waits on the sending
+        // thread, and one that dropped would leave views stale; this thread drains all of it each wake
         let (tx, rx) = mpsc::channel();
         let Some(mut watching) = open(meta, tx) else {
             return;
@@ -576,25 +662,12 @@ mod native {
                 .wait(Instant::now())
                 .map_or(STOP_CHECK, |left| left.min(STOP_CHECK));
 
-            let rescan = match rx.recv_timeout(wait) {
-                Ok(first) => std::iter::once(first)
-                    .chain(rx.try_iter())
-                    .filter_map(|event| {
-                        event
-                            .map_err(|err| tracing::debug!("gui watch: {err}"))
-                            .ok()
-                    })
-                    .fold(false, |rescan, event| {
-                        watching.take(&event, &mut batch) | rescan
-                    }),
-                Err(RecvTimeoutError::Timeout) => false,
+            match rx.recv_timeout(wait) {
+                Ok(first) => {
+                    watching.handle(std::iter::once(first).chain(rx.try_iter()), &mut batch);
+                }
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
-            };
-            if rescan {
-                let before = watching.folders.clone();
-                watching.follow();
-                let moved = artifact_watch::moved(&before, &watching.folders);
-                batch.add(moved, Instant::now());
             }
             for key in batch.take_due(Instant::now()) {
                 publish(&key);
@@ -831,19 +904,45 @@ mod tests {
         assert!(published);
     }
 
+    type Events = std::sync::mpsc::Receiver<notify::Result<notify::Event>>;
+
+    /// The keys published up to and with `last`; panics when it does not come.
+    fn keys_until(watching: &mut native::Watching, rx: &Events, last: &str) -> Vec<String> {
+        let mut seen = Vec::new();
+
+        for _ in 0..500 {
+            if seen.iter().any(|key| key == last) {
+                return seen;
+            }
+            let event = rx.recv_timeout(Duration::from_secs(5)).expect("an event");
+            let mut batch = KeyBatch::default();
+            watching.handle(std::iter::once(event), &mut batch);
+            let later = Instant::now()
+                .checked_add(Duration::from_secs(10))
+                .expect("later");
+            seen.extend(batch.take_due(later));
+        }
+
+        panic!("no {last} in 500 events: {seen:?}")
+    }
+
     #[test]
     fn reading_a_watched_file_publishes_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
         let file = dir.path().join("limits.json");
+        let sentinel = dir.path().join("unreleased.json");
         let (tx, rx) = std::sync::mpsc::channel();
         let mut watching = native::open(dir.path(), tx).expect("watcher");
         std::fs::write(&file, "{}").expect("write");
-        assert!(publishes(&mut watching, &rx, "sidebar"));
-        while publishes(&mut watching, &rx, "sidebar") {}
+        // another key than the second sentinel's: a write sends several events
+        std::fs::write(dir.path().join("releases.json"), "{}").expect("write");
+        keys_until(&mut watching, &rx, "releases");
 
         std::fs::read_to_string(&file).expect("read");
+        std::fs::write(&sentinel, "{}").expect("write");
 
-        assert!(!publishes(&mut watching, &rx, "sidebar"));
+        let seen = keys_until(&mut watching, &rx, "repos");
+        assert!(!seen.contains(&"sidebar".to_owned()), "{seen:?}");
     }
 
     #[test]
@@ -857,33 +956,13 @@ mod tests {
         let mut watching = native::open(&meta, tx).expect("watcher");
         watching.follow();
 
+        // back before the watch hears it went
         std::fs::remove_dir(&folder).expect("remove");
-        assert!(publishes(&mut watching, &rx, "artifacts:w1"));
         std::fs::create_dir_all(&folder).expect("recreate");
-        while publishes(&mut watching, &rx, "artifacts:w1") {}
+        std::fs::write(meta.join("unreleased.json"), "{}").expect("write");
+        keys_until(&mut watching, &rx, "repos");
         std::fs::write(folder.join("1~plan-a.md"), "# A").expect("write");
 
-        assert!(publishes(&mut watching, &rx, "artifacts:w1"));
-    }
-
-    /// Whether the events arriving until 300 ms of quiet make `key` stale.
-    fn publishes(
-        watching: &mut native::Watching,
-        rx: &std::sync::mpsc::Receiver<notify::Result<notify::Event>>,
-        key: &str,
-    ) -> bool {
-        std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(300)).ok())
-            .filter_map(Result::ok)
-            .any(|event| {
-                let mut batch = KeyBatch::default();
-                if watching.take(&event, &mut batch) {
-                    watching.follow();
-                }
-                let later = Instant::now()
-                    .checked_add(Duration::from_secs(10))
-                    .expect("later");
-
-                batch.take_due(later).iter().any(|found| found == key)
-            })
+        keys_until(&mut watching, &rx, "artifacts:w1");
     }
 }
