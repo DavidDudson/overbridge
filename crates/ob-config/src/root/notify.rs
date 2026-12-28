@@ -20,9 +20,13 @@ const WATCH_KEYS: &[&str] = &[
     "automerge",
     "reconcile-minutes",
     "webhooks",
+    "auto-sync",
+    "fresh-conflict-session",
 ];
 
-const WATCH_BOOLS: [&str; 6] = [
+const WATCH_BOOLS: [&str; 8] = [
+    "auto-sync",
+    "fresh-conflict-session",
     "automerge",
     "nudge",
     "nudge-thaw",
@@ -121,6 +125,19 @@ fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
     }
 
     out
+}
+
+/// The switches the parsed block carries only when set away from their default.
+fn put_changed_switches(out: &mut Value, raw: &serde_json::Map<String, Value>) {
+    for (key, field, default) in [
+        ("automerge", "automerge", true),
+        ("auto-sync", "autoSync", false),
+        ("fresh-conflict-session", "freshConflictSession", true),
+    ] {
+        if raw.get(key).and_then(Value::as_bool) == Some(!default) {
+            put(out, field, (!default).into());
+        }
+    }
 }
 
 pub(super) fn parse_watch(
@@ -222,9 +239,7 @@ pub(super) fn parse_watch(
         "landedRefresh",
         not_false(raw, "landed-refresh").into(),
     );
-    if !not_false(raw, "automerge") {
-        put(&mut out, "automerge", false.into());
-    }
+    put_changed_switches(&mut out, raw);
     put(
         &mut out,
         "reconcileMinutes",
