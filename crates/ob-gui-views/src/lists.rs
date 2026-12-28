@@ -1033,7 +1033,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         if let PickKey::Used(call) = self.starts.pick_key(&name) {
             self.call = call;
         } else if let Some(by) = delta(&name).or_else(|| {
-            jump(&name).filter(|_| !(self.graph_on() && name == "g") && !self.bound.takes(&name))
+            jump(&name).filter(|_| !(self.bound.takes(&name) || self.graph_on() && name == "g"))
         }) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
