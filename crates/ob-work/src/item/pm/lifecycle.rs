@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::facts::issue_api_target;
 use super::write::said;
 use super::{Kind, Provider, Ran, Refusal, WorkItem, is_digits};
 
@@ -31,13 +32,10 @@ fn has_comment_line(listing: &str, text: &str) -> bool {
 
 /// The number at the end of an issue API URL of `repo`, none for another repo's or a malformed URL.
 fn own_issue_number(url: &str, repo: &str) -> Option<String> {
-    let (head, number) = url.rsplit_once("/issues/")?;
-    let (_, owner_repo) = head.rsplit_once("/repos/")?;
+    let (owner_repo, number) = issue_api_target(url)?;
 
-    (is_digits(number)
-        && ob_ws::is_owner_repo(owner_repo)
-        && owner_repo.to_lowercase() == repo.to_lowercase())
-    .then(|| number.to_owned())
+    (ob_ws::is_owner_repo(&owner_repo) && owner_repo.to_lowercase() == repo.to_lowercase())
+        .then_some(number)
 }
 
 fn failure(what: &str, ran: &Ran) -> Refusal {

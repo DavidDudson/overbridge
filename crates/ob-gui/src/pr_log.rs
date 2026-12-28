@@ -5,6 +5,7 @@ use gpui::ScrollHandle;
 use ob_gui_api::{Header, HeaderPr, PrState};
 use ob_gui_views::FetchError;
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::daemon::Reply;
 use crate::pr_header;
@@ -84,8 +85,8 @@ pub(crate) fn failing(header: &Header) -> Option<&HeaderPr> {
 }
 
 fn slug_of(url: &str) -> Option<String> {
-    let (_, path) = url.split_once("://")?;
-    let mut parts = path.split('/').skip(1);
+    let page = Url::parse(url).ok()?;
+    let mut parts = page.path_segments()?;
     let (owner, name, kind) = (parts.next()?, parts.next()?, parts.next()?);
 
     (!owner.is_empty() && !name.is_empty() && kind == "pull").then(|| format!("{owner}/{name}"))
