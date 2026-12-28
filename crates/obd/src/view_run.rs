@@ -256,8 +256,6 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
     facts
 }
 
-/// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
-/// leaves it out.
 /// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
 fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
     let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"))
@@ -281,6 +279,8 @@ fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
     }
 }
 
+/// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
+/// leaves it out.
 fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     if rest == "requests" {
         return with_rules(root, meta, model);

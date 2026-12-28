@@ -49,6 +49,7 @@ pub struct RequestSections {
     pub card: Vec<ViewLine>,
     pub buttons: Vec<PaneButton>,
     pub prompt: Vec<ViewLine>,
+    pub reason: Vec<ViewLine>,
     pub script: Vec<ViewLine>,
     pub queue: Vec<ViewLine>,
     pub decided: Vec<ViewLine>,
@@ -218,18 +219,7 @@ fn diff_token(line: &str) -> Token {
 }
 
 fn rule_card(rule: &RuleRow) -> Vec<ViewLine> {
-    let mut out = vec![
-        ViewLine::plain("config.yml change", Token::InkMuted),
-        ViewLine::plain(
-            "reason (written by the agent, not verified):",
-            Token::InkMuted,
-        ),
-    ];
-    out.extend(
-        rule.why
-            .lines()
-            .map(|line| ViewLine::plain(line, Token::Ink)),
-    );
+    let mut out = vec![ViewLine::plain("config.yml change", Token::InkMuted)];
     if !rule.diff.is_empty() {
         out.push(ViewLine::plain(
             "diff of the root config.yml this makes:",
@@ -250,6 +240,19 @@ fn rule_card(rule: &RuleRow) -> Vec<ViewLine> {
     );
 
     out
+}
+
+fn rule_reason(rule: &RuleRow) -> Vec<ViewLine> {
+    let heading = ViewLine::plain(
+        "reason (written by the agent, not verified):",
+        Token::InkMuted,
+    );
+    let body = rule
+        .why
+        .lines()
+        .map(|line| ViewLine::plain(format!("  {line}"), Token::InkMuted));
+
+    std::iter::once(heading).chain(body).collect()
 }
 
 fn rule_offered(rule: &RuleRow, pending: Option<Choice>) -> Vec<PaneButton> {
@@ -647,6 +650,7 @@ impl RequestsPane {
             Entry::Request(row) => self.request_sections(row, &mut out),
             Entry::Rule(rule) => {
                 out.card.extend(rule_card(rule));
+                out.reason = rule_reason(rule);
                 out.buttons = rule_offered(rule, self.inbox.pending());
                 out.prompt.extend(
                     self.inbox
@@ -678,13 +682,14 @@ impl RequestsPane {
         let RequestSections {
             card,
             prompt,
+            reason,
             script,
             queue,
             decided,
             ..
         } = self.sections();
 
-        [card, prompt, script, queue, decided].concat()
+        [card, prompt, reason, script, queue, decided].concat()
     }
 }
 
@@ -827,7 +832,7 @@ mod tests {
         press(&mut pane, keys);
 
         assert!(
-            shown.iter().any(|line| line == "allow docs reads"),
+            shown.iter().any(|line| line == "  allow docs reads"),
             "{shown:?}"
         );
         assert!(
@@ -837,6 +842,21 @@ mod tests {
         assert_eq!(
             pane.take_call(),
             Some(proposal_call(action, "0123456789abcdef", "r1"))
+        );
+    }
+
+    #[test]
+    fn the_agents_reason_is_indented_outside_the_card_that_is_approved() {
+        let pane = with_rule(Vec::new(), None);
+
+        let sections = pane.sections();
+
+        let card: Vec<String> = sections.card.iter().map(ViewLine::text).collect();
+        let reason: Vec<String> = sections.reason.iter().map(ViewLine::text).collect();
+        assert!(!card.iter().any(|line| line.contains("allow docs reads")));
+        assert_eq!(
+            reason.last().map(String::as_str),
+            Some("  allow docs reads")
         );
     }
 
