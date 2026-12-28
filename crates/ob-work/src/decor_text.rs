@@ -1,5 +1,6 @@
 //! Cleaning, column widths and `JSON.stringify` number and key order for decorator rows; they fix a record's bytes.
 
+use ob_termtext::{char_width, text_width};
 use serde_json::{Map, Value};
 
 /// The longest error kept in a record.
@@ -39,30 +40,6 @@ pub(crate) fn js_trim(text: &str) -> &str {
 /// A C0 or C1 control character or DEL.
 fn is_control(ch: char) -> bool {
     matches!(u32::from(ch), 0..=0x1f | 0x7f..=0x9f)
-}
-
-/// Columns one code point takes: 2 for emoji, 0 for variation selectors and joiners, 1 for private use and the rest.
-fn char_width(ch: char) -> usize {
-    let cp = u32::from(ch);
-
-    if cp == 0xfe0f || cp == 0x200d {
-        0
-    } else if (0xe000..=0xf8ff).contains(&cp) || cp >= 0xf0000 {
-        1
-    } else if cp >= 0x1f000
-        || matches!(
-            cp,
-            0x231b | 0x23f3 | 0x2705 | 0x2753 | 0x274c | 0x26aa | 0x26ab
-        )
-    {
-        2
-    } else {
-        1
-    }
-}
-
-fn text_width(text: &str) -> usize {
-    text.chars().map(char_width).sum()
 }
 
 /// `text` cut to `cols` columns ending in an ellipsis, padded to exactly `cols`.

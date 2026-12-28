@@ -1,6 +1,7 @@
 //! An agent sees only its own requests (`status`, `wait`); the user side here only reads or revokes.
 
 use ob_argv::{Opt, parse};
+use ob_termtext::{cell, clip, pad_start};
 
 use crate::error::CommandError;
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
@@ -26,46 +27,21 @@ fn follow_up(wait: bool, id: &str, seconds: i64, facts: &Facts<'_>) -> Reply {
     outcome_reply(&current, (facts.now)())
 }
 
-fn units(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-fn pad_end(text: &str, width: usize) -> String {
-    format!("{text}{}", " ".repeat(width.saturating_sub(units(text))))
-}
-
-fn pad_start(text: &str, width: usize) -> String {
-    format!("{}{text}", " ".repeat(width.saturating_sub(units(text))))
-}
-
-/// Cuts at a character, counting UTF-16 units.
-fn slice_units(text: &str, max: usize) -> String {
-    let mut used = 0_usize;
-
-    text.chars()
-        .take_while(|letter| {
-            used = used.saturating_add(letter.len_utf16());
-
-            used <= max
-        })
-        .collect()
-}
-
 fn row(record: &Record, now: i64) -> String {
     let words: Vec<&str> = record.argv.iter().take(4).map(String::as_str).collect();
 
     format!(
         "{}  {}  {}  {}  {}{}",
         short_id(&record.id),
-        pad_end(record.status_at(now).name(), 8),
-        pad_end(&record.ws, 24),
+        cell(record.status_at(now).name(), 8),
+        cell(&record.ws, 24),
         pad_start(&age_text(now.saturating_sub(record.created_at)), 4),
         if record.tainted {
             "TAINTED "
         } else {
             "        "
         },
-        slice_units(&words.join(" "), 60)
+        clip(&words.join(" "), 60)
     )
 }
 

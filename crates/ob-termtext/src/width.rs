@@ -1,26 +1,17 @@
-/// Emoji below U+1F000 that terminals draw two columns wide.
-const WIDE_BMP: [u32; 7] = [0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab];
+use unicode_width::UnicodeWidthChar;
 
 const ELLIPSIS: char = '…';
 
-const fn is_private_use(code: u32) -> bool {
-    (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000
-}
-
-/// 2 for emoji, 0 for variation selectors and joiners, else 1 (Nerd Font glyphs too).
+/// Columns by `unicode-width`: 2 for CJK and emoji, 0 for combining marks and joiners, else 1 (controls and Nerd Font
+/// glyphs too).
 #[must_use]
 pub fn char_width(letter: char) -> usize {
-    let code = u32::from(letter);
-
-    if code == 0xfe0f || code == 0x200d {
-        0
-    } else if is_private_use(code) {
-        1
-    } else if code >= 0x1f000 || WIDE_BMP.contains(&code) {
-        2
-    } else {
-        1
+    // Bidi and separator characters keep their column, so a cut never slips one in for free.
+    if is_unsafe_code(letter) {
+        return 1;
     }
+
+    UnicodeWidthChar::width(letter).unwrap_or(1)
 }
 
 /// Expects no escape sequences.
@@ -29,6 +20,24 @@ pub fn text_width(text: &str) -> usize {
     text.chars().fold(0_usize, |sum, letter| {
         sum.saturating_add(char_width(letter))
     })
+}
+
+/// The longest start of `text` that fits in `width` columns; combining marks stay with their letter.
+#[must_use]
+pub fn clip(text: &str, width: usize) -> &str {
+    let mut used = 0_usize;
+    let end = text.char_indices().find_map(|(at, letter)| {
+        used = used.saturating_add(char_width(letter));
+        (used > width).then_some(at)
+    });
+
+    end.and_then(|at| text.get(..at)).unwrap_or(text)
+}
+
+/// Pads in front by display width.
+#[must_use]
+pub fn pad_start(text: &str, width: usize) -> String {
+    format!("{}{text}", spaces(width.saturating_sub(text_width(text))))
 }
 
 fn spaces(count: usize) -> String {
@@ -55,19 +64,8 @@ pub fn fit(text: &str, width: usize) -> String {
     }
 
     let room = width.saturating_sub(1);
-    let mut kept = String::new();
-    let mut used = 0_usize;
-
-    for letter in text.chars() {
-        let columns = char_width(letter);
-
-        if used.saturating_add(columns) > room {
-            break;
-        }
-
-        kept.push(letter);
-        used = used.saturating_add(columns);
-    }
+    let kept = clip(text, room);
+    let used = text_width(kept);
 
     format!("{kept}{ELLIPSIS}{}", spaces(room.saturating_sub(used)))
 }
@@ -87,14 +85,25 @@ pub fn fit_tail(text: &str, width: usize) -> String {
     let mut kept: Vec<char> = Vec::new();
     let mut used = 0_usize;
 
-    // A wide character that does not fit is skipped; a narrower one before it may still fit.
+    // A wide character that does not fit is skipped; a narrower one before it may still fit. Combining marks are kept
+    // or skipped with the letter they sit on.
+    let mut marks: Vec<char> = Vec::new();
+
     for letter in text.chars().rev() {
         let columns = char_width(letter);
 
+        if columns == 0 {
+            marks.push(letter);
+            continue;
+        }
+
         if used.saturating_add(columns) <= room {
+            kept.append(&mut marks);
             kept.push(letter);
             used = used.saturating_add(columns);
         }
+
+        marks.clear();
     }
 
     let tail: String = kept.into_iter().rev().collect();
@@ -163,4 +172,45 @@ fn is_js_space(letter: char) -> bool {
 #[must_use]
 pub fn plural(count: usize, noun: &str) -> String {
     format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn cjk_is_two_columns_and_combining_marks_none() {
+        let cases = [
+            ("界", 2),
+            ("A界", 3),
+            ("\u{2b50}", 2),
+            ("e\u{301}x", 2),
+            ("\u{e9}x", 2),
+            ("\u{e0b0}", 1),
+        ];
+
+        for (text, want) in cases {
+            assert_eq!(text_width(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn fitting_two_columns_never_leaves_half_a_character() {
+        let cases = [
+            ("界", "界", "界"),
+            ("A界", "A…", "…A"),
+            ("界界", "… ", "… "),
+            ("e\u{301}x", "e\u{301}x", "e\u{301}x"),
+            ("e\u{301}xy", "e\u{301}…", "…y"),
+            ("abe\u{301}", "a…", "…e\u{301}"),
+            ("ae\u{301}界", "a…", "…e\u{301}"),
+        ];
+
+        for (text, fitted, tail) in cases {
+            assert_eq!(fit(text, 2), fitted, "fit {text}");
+            assert_eq!(fit_tail(text, 2), tail, "tail {text}");
+        }
+    }
 }

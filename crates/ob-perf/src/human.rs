@@ -1,6 +1,6 @@
 use ob_history::num::{js_str, round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
-use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, plural};
+use ob_termtext::{Color, bold, box_bottom, box_row, box_top, clip, dim, fit, plural};
 use serde::Deserialize;
 
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, selectable_rows};
@@ -160,34 +160,27 @@ fn one_line(text: &str) -> String {
         .to_owned()
 }
 
-fn units(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
-}
-
-/// UTF-16 units, as JavaScript `slice` counts.
-fn slice_units(text: &str, from: usize, to: usize) -> String {
-    let all: Vec<u16> = text.encode_utf16().collect();
-
-    String::from_utf16_lossy(all.get(from..to.min(all.len())).unwrap_or_default())
-}
-
 /// At most `max` lines; the last ends in an ellipsis when cut.
 fn wrap(text: &str, width: usize, max: usize) -> Vec<String> {
     let flat = one_line(text);
-    let total = units(&flat);
+    let mut rest = flat.as_str();
     let mut out: Vec<String> = Vec::new();
-    let mut at = 0_usize;
 
-    while at < total && out.len() < max {
-        out.push(slice_units(&flat, at, at.saturating_add(width)));
-        at = at.saturating_add(width);
+    while !rest.is_empty() && out.len() < max {
+        let piece = clip(rest, width);
+
+        if piece.is_empty() {
+            break;
+        }
+        out.push(piece.to_owned());
+        rest = rest.get(piece.len()..).unwrap_or_default();
     }
 
     if out.len() == max
-        && total > width.saturating_mul(max)
+        && !rest.is_empty()
         && let Some(last) = out.last_mut()
     {
-        *last = format!("{}…", slice_units(last, 0, width.saturating_sub(1)));
+        *last = format!("{}…", clip(last, width.saturating_sub(1)));
     }
 
     out

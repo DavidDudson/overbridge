@@ -50,42 +50,8 @@ pub(crate) fn colorize(text: &str, color: Color) -> String {
     format!("{ESC}[{}m{text}{RESET}", color.code())
 }
 
-/// Emoji below U+1F000 that terminals draw two columns wide.
-const WIDE_BMP: [u32; 7] = [0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab];
-
-const fn is_private_use(code: u32) -> bool {
-    (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000
-}
-
-/// Columns one code point takes: 2 for emoji, 0 for variation selectors and joiners, else 1.
-fn char_width(letter: char) -> usize {
-    let code = u32::from(letter);
-
-    if code == 0xfe0f || code == 0x200d {
-        0
-    } else if is_private_use(code) {
-        1
-    } else if code >= 0x1f000 || WIDE_BMP.contains(&code) {
-        2
-    } else {
-        1
-    }
-}
-
-/// Terminal columns `text` takes (no escape sequences).
-pub(crate) fn text_width(text: &str) -> usize {
-    text.chars().fold(0_usize, |sum, letter| {
-        sum.saturating_add(char_width(letter))
-    })
-}
-
-/// `text` padded with spaces to `width` columns by display width.
-pub(crate) fn cell(text: &str, width: usize) -> String {
-    format!(
-        "{text}{}",
-        " ".repeat(width.saturating_sub(text_width(text)))
-    )
-}
+use ob_termtext::char_width;
+pub(crate) use ob_termtext::{cell, text_width};
 
 /// Whether a code point is a control character other than tab and newline, or a bidi or line-separator character.
 fn is_unsafe(letter: char) -> bool {
