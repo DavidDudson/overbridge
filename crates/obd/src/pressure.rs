@@ -6,6 +6,7 @@
 //! at a time, so nothing flaps, and nothing sleeps past `sleepMaxSeconds`. The agent, overbridge, the multiplexer, the
 //! server, orchestration tabs and the top priority class are never victims.
 
+use ob_fs::armada_priority::class_of;
 use std::collections::HashSet;
 
 use ob_proc::collate::locale_cmp;
@@ -387,7 +388,7 @@ pub fn victims_of(group: &usage::Group, machine: Machine, min_share: f64) -> Vec
 pub struct Candidates<'a> {
     pub groups: &'a [usage::Group],
     pub machine: Machine,
-    /// A workspace's priority class rank: 0 is the highest. Unknown classes are the default's.
+    /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): 0 is the highest. Unknown classes are the default's.
     pub class_rank: &'a dyn Fn(&str) -> usize,
     pub class_count: usize,
     pub config: &'a MachineConfig,
@@ -406,7 +407,7 @@ impl std::fmt::Debug for Candidates<'_> {
 #[must_use]
 pub fn is_protected_ws(ws: &str, item: &Candidates<'_>) -> bool {
     item.config.protect.iter().any(|entry| entry == ws)
-        || (item.class_count > 1 && (item.class_rank)(ws) == 0)
+        || (item.class_count > 1 && class_of((item.class_rank)(ws)) == 0)
 }
 
 /// Victims worst first: lowest priority class, then a check before a build tool before anything else, then the biggest

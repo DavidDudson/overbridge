@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
+use ob_fs::armada_priority::{DEFAULT, Priorities, sorted};
 use ob_ids::is_jira_key;
 use serde_json::Value;
 
@@ -488,8 +489,11 @@ pub fn show(env: &Env, git: &dyn Git, cache: &Value) -> String {
     let classes = queues.and_then(|found| best_classes(&rows, &found));
     let degraded = classes.is_none() && !rows.is_empty();
     let classes = classes.unwrap_or_default();
+    let armadas = ob_fs::armada_priority::read(&env.meta());
     let ranked = rank(&rows, &|result| {
-        classes.get(&std::ptr::from_ref(result)).cloned().flatten()
+        let class = classes.get(&std::ptr::from_ref(result)).cloned().flatten();
+
+        class.map(|class| with_armada(&armadas, result, class))
     });
     let mut text = render_ranked(&ranked, &notes);
 
@@ -517,9 +521,33 @@ pub fn classes(env: &Env, git: &dyn Git, rows: &[Row]) -> Vec<Option<Class>> {
         return none();
     };
 
+    let armadas = ob_fs::armada_priority::read(&env.meta());
+
     rows.iter()
-        .map(|row| best.get(&std::ptr::from_ref(row)).cloned().flatten())
+        .map(|row| {
+            let class = best.get(&std::ptr::from_ref(row)).cloned().flatten();
+
+            class.map(|class| with_armada(&armadas, row, class))
+        })
         .collect()
+}
+
+/// The class with the row's armada priority ahead of its own rank.
+fn with_armada(armadas: &Priorities, row: &Row, class: Class) -> Class {
+    if armadas.is_empty() {
+        return class;
+    }
+    let armada = row
+        .repos()
+        .into_iter()
+        .map(|repo| armadas.of_item(&format!("{repo}#{}", row.id)))
+        .min()
+        .unwrap_or(DEFAULT);
+
+    Class {
+        rank: sorted(armada, class.rank),
+        ..class
+    }
 }
 
 /// The best class of each row over its repos' queues, by row address.
@@ -649,6 +677,23 @@ mod tests {
         assert_eq!(
             shown(&env, &Fake(config)),
             "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n".to_owned()
+        );
+    }
+
+    #[test]
+    fn an_armada_priority_outranks_the_ticket_class() {
+        let (_d, env) = root(ROWS);
+        std::fs::create_dir_all(env.meta().join("armada")).expect("armada dir");
+        std::fs::write(
+            env.meta().join("armada/night.json"),
+            r#"{"name":"night","priority":1,"items":[{"repo":"app","id":"1","title":"slow one"}]}"#,
+        )
+        .expect("armada file");
+        let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
+
+        assert_eq!(
+            shown(&env, &Fake(config)),
+            "1\tready\tapp#1\tslow one\tready, class low\n2\tready\tapp#2\tplain\tready, class normal\n".to_owned()
         );
     }
 

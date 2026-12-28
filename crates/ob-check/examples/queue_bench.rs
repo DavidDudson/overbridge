@@ -69,6 +69,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             hold: None,
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         };
         let cfg = WaitConfig {
             dir: &queue,

@@ -489,6 +489,7 @@ mod tests {
             hold: None,
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         }
     }
 
@@ -548,6 +549,7 @@ mod tests {
                 hold: None,
                 lane: None,
                 requeued_at_ms: None,
+                armada: None,
             },
             key: 0,
             running,
