@@ -721,7 +721,7 @@ wire_enum! {
     }
 }
 
-/// Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.
+/// Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrends {

@@ -1689,7 +1689,7 @@
       "type": "string"
     },
     "PerfTrends": {
-      "description": "Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.",
+      "description": "Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.",
       "properties": {
         "bucket": {
           "description": "The bucket size: `5m`, `1h`, `1d` or `1w`.",

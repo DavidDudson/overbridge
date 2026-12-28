@@ -875,12 +875,7 @@ impl PerfPane {
     fn graph_empty_note(&self, errors: &[ViewLine]) -> Option<&'static str> {
         let perf = self.perf.model()?;
         let (empty, note) = if self.view == PerfView::Trends {
-            (
-                perf.trends
-                    .as_ref()
-                    .is_none_or(|trends| trends.series.is_empty() && trends.turns.is_empty()),
-                "Nothing ran a check, merged or finished in this window",
-            )
+            (self.trends().is_none(), "Nothing to graph in this window")
         } else {
             (
                 perf.machine.is_none(),
@@ -1255,6 +1250,16 @@ mod tests {
         let drawn = (notes(&pane), pane.trends().map(|rows| rows.len()));
         press(&mut pane, "b");
         let split = pane.trends().and_then(|rows| rows[0].repo.clone());
+        let mut filtered: Perf = serde_json::from_str(PERF).unwrap();
+        if let Some(trends) = filtered.trends.as_mut() {
+            trends.series.clear();
+            trends
+                .turns
+                .retain(|series| series.per == ob_proto::gui::perf::PerfTurnsPer::Pr);
+        }
+        pane.refresh(&Canned(serde_json::to_string(&filtered).unwrap()), &key);
+        press(&mut pane, "p");
+        assert!(notes(&pane).contains(&"Nothing to graph in this window".to_owned()));
         let mut bare: Perf = serde_json::from_str(PERF).unwrap();
         bare.trends = None;
         pane.refresh(&Canned(serde_json::to_string(&bare).unwrap()), &key);
@@ -1267,7 +1272,7 @@ mod tests {
                     Some(1)
                 ),
                 Some("alpha"),
-                vec!["Nothing ran a check, merged or finished in this window".to_owned()]
+                vec!["Nothing to graph in this window".to_owned()]
             )
         );
     }

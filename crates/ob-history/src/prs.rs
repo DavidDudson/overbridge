@@ -3,6 +3,8 @@
 //! The links snapshot is read as JSON. Its times are ISO strings in the form `toISOString` writes; any other form counts
 //! as unknown.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::attempts;
@@ -306,7 +308,21 @@ pub(crate) struct MergedPr<'a> {
     pub(crate) at: f64,
     /// The overbridge repo name, as checks record it.
     pub(crate) repo: &'a str,
+    pub(crate) number: Option<u64>,
     pub(crate) turns: f64,
+}
+
+/// One entry per PR, summing the turns of every workspace that links it.
+pub(crate) fn per_pr<'a>(merged: impl Iterator<Item = MergedPr<'a>>) -> Vec<MergedPr<'a>> {
+    merged
+        .fold(BTreeMap::new(), |mut prs, pr| {
+            prs.entry((pr.repo, pr.number))
+                .and_modify(|seen: &mut MergedPr<'a>| seen.turns += pr.turns)
+                .or_insert(pr);
+            prs
+        })
+        .into_values()
+        .collect()
 }
 
 /// The PRs of one workspace merged from `since` on that have a turn.
@@ -323,6 +339,7 @@ pub(crate) fn merged_since<'a>(facts: &Facts, links: &'a Value, since: f64) -> V
             Some(MergedPr {
                 at: ms(str_of(ch.pr, "mergedAt")).filter(|at| *at >= since)?,
                 repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                number: ch.pr.get("number").and_then(Value::as_u64),
                 turns: acc.turns,
             })
         })

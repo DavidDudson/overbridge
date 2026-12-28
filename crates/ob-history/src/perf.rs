@@ -334,10 +334,11 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         trends::view(
             all,
             deps,
-            &sources
-                .iter()
-                .flat_map(|from| prs::merged_since(&from.facts, from.links, since))
-                .collect::<Vec<_>>(),
+            &prs::per_pr(
+                sources
+                    .iter()
+                    .flat_map(|from| prs::merged_since(&from.facts, from.links, since)),
+            ),
             ((!all_time).then_some(since), now),
             &|at| deps.offset_at(at),
         ),

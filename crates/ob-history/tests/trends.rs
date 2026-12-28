@@ -212,6 +212,27 @@ fn a_merged_pr_counts_the_turns_its_pr_row_does() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[test]
+fn a_pr_two_workspaces_link_is_one_pr() -> anyhow::Result<()> {
+    let pr = json!({"repo": "app", "prs": [
+        {"number": 1, "state": "merged", "createdAt": "2025-10-09T06:00:00.000Z", "mergedAt": "2025-10-09T07:00:00.000Z"},
+    ]});
+    let links = json!({"a": {"ws": "a", "repos": [pr]}, "b": {"ws": "b", "repos": [pr]}});
+
+    let got = linked(
+        "24h",
+        &[("a", four_turns()), ("b", four_turns())],
+        &["a", "b"],
+        &links,
+    )?;
+
+    assert_eq!(
+        turn_totals(&got),
+        [turned("pr", "", 8.0, 1), turned("pr", "app", 8.0, 1)]
+    );
+    Ok(())
+}
+
 #[rstest]
 #[case::ended_with_no_pr(&[], &[turned("workspace", "", 4.0, 1)])]
 #[case::still_live(&["a"], &[])]
