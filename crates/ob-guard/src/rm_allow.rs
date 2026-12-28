@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use ob_shellview::split_command;
 use regress::Regex;
@@ -59,17 +60,14 @@ fn present(workspace: &Map<String, Value>, key: &str) -> bool {
         .is_some_and(|value| !value.is_null() && *value != Value::Bool(false))
 }
 
-fn git(wt: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(wt)
-        .args(args)
-        .output()
-        .ok()?;
+const GIT_LIMIT: Duration = Duration::from_secs(10);
 
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+fn git(wt: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(wt).args(args);
+    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
+
+    out.success.then_some(out.stdout)
 }
 
 /// Any git error counts as unpushed.

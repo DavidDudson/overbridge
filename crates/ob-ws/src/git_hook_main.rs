@@ -1,31 +1,56 @@
+use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Component, Path};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
 use ob_config::{load_config_file, load_root_layers};
 
 use crate::git_env::Env;
 use crate::git_hook::{GitHookHost, GitHookSite, run_git_hook};
 
+/// `status --porcelain` of a big tree on a cold cache is the slowest read.
+const GIT_LIMIT: Duration = Duration::from_secs(60);
+
 struct Process {
     root: std::path::PathBuf,
+    git_limit: Duration,
+    /// A read that timed out answers like a failed one, which would pass the hook, so the exit code must not.
+    timed_out: Cell<bool>,
+}
+
+impl Process {
+    const fn new(root: std::path::PathBuf, git_limit: Duration) -> Self {
+        Self {
+            root,
+            git_limit,
+            timed_out: Cell::new(false),
+        }
+    }
+
+    fn exit_code(&self, code: i32) -> i32 {
+        if !self.timed_out.get() {
+            return code;
+        }
+        self.say("overbridge: git timed out in the git hook, so the hook failed. Try again");
+
+        1
+    }
 }
 
 impl GitHookHost for Process {
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String> {
-        let out = Command::new("git")
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(env)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
+        let mut command = Command::new("git");
+        command.args(args).current_dir(cwd).env_clear().envs(env);
+        let out = ob_spawn::capture(&mut command, self.git_limit)
+            .inspect_err(|err| {
+                if err.kind() == std::io::ErrorKind::TimedOut {
+                    self.timed_out.set(true);
+                }
+            })
             .ok()?;
 
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        out.success.then_some(out.stdout)
     }
 
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)> {
@@ -93,5 +118,24 @@ pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>
         own,
     };
 
-    run_git_hook(args, &site, &Process { root })
+    let process = Process::new(root, GIT_LIMIT);
+    let code = run_git_hook(args, &site, &process);
+
+    process.exit_code(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_git_read_past_its_limit_fails_the_hook() {
+        let process = Process::new(std::path::PathBuf::new(), Duration::ZERO);
+
+        let read = process.git(&std::env::vars().collect(), Path::new("."), &["--version"]);
+
+        assert_eq!((read, process.exit_code(0)), (None, 1));
+    }
 }
