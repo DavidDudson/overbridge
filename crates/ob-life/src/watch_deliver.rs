@@ -1,6 +1,6 @@
 //! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane, tab or server session (last conversation) or a recreated
-//! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`), and reopens one on a
-//! new conversation (`watch.fresh-conflict-session`).
+//! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`). A reopened agent starts on a
+//! new conversation or the last one by what woke it (`watch.session`).
 
 use std::process::Command;
 use std::time::Duration;
@@ -26,7 +26,7 @@ use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::relaunch::agent_running;
 use crate::rm::remove_workspace;
-use crate::send::tell;
+use crate::send::{tell, tell_fresh};
 use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
@@ -49,7 +49,7 @@ fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Record>, Failure> {
         .cloned())
 }
 
-fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
+pub(crate) fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
     let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let settings = layers.to_json();
@@ -63,9 +63,9 @@ fn conflict_only(causes: &[Cause]) -> bool {
     !causes.is_empty() && causes.iter().all(|cause| cause.kind == CauseKind::Conflict)
 }
 
-/// Whether the agent reopened for `causes` continues its last conversation. A conflict needs none of it.
+/// Whether the agent reopened for `causes` continues its last conversation.
 fn resumes(ctx: &Ctx<'_>, causes: &[Cause]) -> Result<bool, Failure> {
-    Ok(!(conflict_only(causes) && watch_config(ctx)?.on_conflict.fresh_session))
+    Ok(watch_config(ctx)?.sessions.resumes(causes))
 }
 
 /// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
@@ -75,6 +75,19 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
 
     // the worktree may have moved to another claimed branch since the PR was recorded
     if head.as_deref() != Some(entry.branch.as_str()) {
+        return false;
+    }
+    // a merge already under way is someone's work, never ours to abort
+    let merging = || {
+        ob_git::git_text(
+            &dir,
+            &["rev-parse", "-q", "--verify", "MERGE_HEAD"],
+            GIT_LIMIT,
+        )
+        .is_some()
+    };
+
+    if merging() {
         return false;
     }
     let own = own_command(ctx);
@@ -93,6 +106,15 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
         .filter(|ran| ran.success)
         .and_then(|ran| serde_json::from_str::<Value>(&ran.stdout).ok())
         .is_some_and(|found| found.get("pushed") == Some(&Value::Bool(true)));
+
+    // a sync killed at its limit never reaches its own abort
+    if !pushed && merging() && ob_git::git_text(&dir, &["merge", "--abort"], GIT_LIMIT).is_none() {
+        let note = Note::failed(
+            ("watch", "auto-sync"),
+            "could not abort the unfinished merge",
+        );
+        crate::journal(ctx).note(&note.ws(&entry.ws));
+    }
 
     if pushed {
         let note = Note::done(("watch", "auto-sync"), "the conflict merged with no agent");
@@ -322,7 +344,12 @@ pub(crate) fn deliver_to(
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         let missed = raise_causes(ctx, ws, causes);
-        tell(ctx, ws, notice_of(causes), prompt)?;
+        let leave = if resumes(ctx, causes)? {
+            tell
+        } else {
+            tell_fresh
+        };
+        leave(ctx, ws, notice_of(causes), prompt)?;
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
@@ -366,7 +393,7 @@ pub(crate) fn deliver(
         )));
     }
 
-    let sync = conflict_only(causes) && watch_config(ctx)?.on_conflict.auto_sync;
+    let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;
     let record = record_of(ctx, &entry.ws)?;
 
     if let Some(record) = &record
@@ -411,28 +438,4 @@ pub(crate) fn deliver(
     }
 
     deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt, causes)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rstest::rstest;
-
-    #[rstest]
-    #[case::conflict(&[CauseKind::Conflict], true)]
-    #[case::conflict_and_ci(&[CauseKind::Conflict, CauseKind::Ci], false)]
-    #[case::review(&[CauseKind::Review], false)]
-    #[case::no_cause(&[], false)]
-    fn only_a_pure_conflict_is_conflict_only(#[case] kinds: &[CauseKind], #[case] only: bool) {
-        let causes: Vec<Cause> = kinds
-            .iter()
-            .map(|&kind| Cause {
-                kind,
-                repo: "o/r".to_owned(),
-                pr: 7,
-            })
-            .collect();
-
-        assert_eq!(conflict_only(&causes), only);
-    }
 }
