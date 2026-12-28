@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Map, Value};
+use url::Url;
 
 const ITEM_WORDS: &str = "close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?";
 const AFTER_WORDS: &str = "depends on|blocked by";
@@ -23,13 +24,19 @@ static ONE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(&format!("(?i)
 static HIDDEN: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->|```.*?```").ok());
 
+/// `owner/name#number` of a written issue or pull URL; only the lowercase prefix counts.
+fn url_ref(found: &str) -> Option<String> {
+    let page = found
+        .starts_with("https://github.com/")
+        .then(|| Url::parse(found).ok())??;
+    let mut parts = page.path_segments()?;
+    let (owner, name, number) = (parts.next()?, parts.next()?, parts.nth(1)?);
+    Some(format!("{owner}/{name}#{number}").to_lowercase())
+}
+
 fn full_ref(found: &str, repo: &str) -> String {
-    if let Some(path) = found.strip_prefix("https://github.com/") {
-        let mut parts = path.split('/');
-        if let (Some(owner), Some(name), Some(number)) = (parts.next(), parts.next(), parts.nth(1))
-        {
-            return format!("{owner}/{name}#{number}").to_lowercase();
-        }
+    if let Some(full) = url_ref(found) {
+        return full;
     }
     match found.split_once('#') {
         Some(("", number)) => format!("{repo}#{number}").to_lowercase(),

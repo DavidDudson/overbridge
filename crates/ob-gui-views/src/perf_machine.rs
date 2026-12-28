@@ -37,6 +37,8 @@ pub struct Graph {
     pub top: String,
     pub levels: Vec<Level>,
     pub runs: Vec<Vec<(f32, f32)>>,
+    /// A second, muted line: the median under a mean.
+    pub median: Vec<Vec<(f32, f32)>>,
     /// Draws stacked bars in place of lines, even when every bar is zero.
     pub split: bool,
     pub bars: Vec<Bar>,
@@ -194,6 +196,7 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
                 .collect(),
         ),
         runs: runs(series, top),
+        median: Vec::new(),
         split: false,
         bars: Vec::new(),
     }

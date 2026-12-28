@@ -13,6 +13,7 @@ mod recent;
 mod targets;
 mod text;
 mod trends;
+mod ws;
 
 pub use calls::{call_columns, call_key, call_totals, render_calls};
 pub use controller::{CALLS_WINDOW_MS, ChecksMode, Controller};
@@ -37,6 +38,7 @@ pub use recent::{
     render_recent,
 };
 pub use text::token_text;
+pub use ws::{latest_runs, ws_model};
 
 /// Rows the frame takes beyond the list: top border, header, footer, bottom border.
 pub const CHECKS_CHROME: usize = 4;

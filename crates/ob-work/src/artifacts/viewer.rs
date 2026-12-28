@@ -1,8 +1,12 @@
 //! `artifacts viewer`: the tty loop of the artifacts overlay. The artifacts on the left third, the chosen one rendered on the right.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use ob_proto::gui::{ArtifactCategory, ArtifactLine, artifact_lines};
+
+use super::gui::kind;
 use super::markdown::render_markdown;
 use super::scan::{Artifact, Dirs, Kind, artifact_text, scan_artifacts};
 use super::text::len16;
@@ -10,7 +14,8 @@ use crate::tty::Terminal;
 use crate::tty::input::{Input, decode};
 use crate::tty::style::{Color, ESC, bold, cell, clip_ansi, colorize, dim, inverse};
 
-const LEGEND: &str = "j/k scroll  space/b page  n/p artifact  w this ws/all  r refresh  q close";
+const LEGEND: &str =
+    "j/k scroll  space/b page  n/p artifact  enter open/fold  w this ws/all  r refresh  q close";
 const EMPTY: &str = "nothing yet: plans, handoffs, reviews and registered content show here";
 
 /// How long the loop waits for a key before it looks at the terminal's size again.
@@ -37,6 +42,8 @@ pub(super) enum Action {
     Quit,
     Reload,
     Scope,
+    /// Opens or folds the category under the selection.
+    Fold,
     None,
 }
 
@@ -48,9 +55,9 @@ const fn kind_color(kind: Kind) -> Color {
     match kind {
         Kind::Plan => Color::Blue,
         Kind::TestPlan => Color::Cyan,
-        Kind::Handoff => Color::Purple,
+        Kind::Handoff | Kind::Design => Color::Purple,
         Kind::Review => Color::Yellow,
-        Kind::PrBody => Color::Green,
+        Kind::PrBody | Kind::Evidence => Color::Green,
         Kind::Check | Kind::Scratch => Color::Grey,
     }
 }
@@ -81,6 +88,38 @@ pub(super) fn list_row(artifact: &Artifact, width: usize, now: f64, style: RowSt
         inverse(&row.replace("\u{1b}[0m", "\u{1b}[0m\u{1b}[7m"))
     } else {
         row
+    }
+}
+
+fn head_row(line: ArtifactLine, width: usize, selected: bool) -> String {
+    let ArtifactLine::Head {
+        category,
+        count,
+        open,
+    } = line
+    else {
+        return String::new();
+    };
+    let mark = if open { '▾' } else { '▸' };
+    let row = clip_ansi(
+        &bold(&format!("{mark} {} ({count})", category.label())),
+        width,
+    );
+
+    if selected { inverse(&row) } else { row }
+}
+
+fn lines_of(list: &[Artifact], flipped: &BTreeSet<ArtifactCategory>) -> Vec<ArtifactLine> {
+    let kinds: Vec<_> = list.iter().map(|artifact| kind(artifact.kind)).collect();
+
+    artifact_lines(&kinds.iter().collect::<Vec<_>>(), flipped)
+}
+
+/// The artifact on line `at`, none on a head.
+fn artifact_at<'a>(list: &'a [Artifact], lines: &[ArtifactLine], at: i64) -> Option<&'a Artifact> {
+    match usize::try_from(at).ok().and_then(|at| lines.get(at))? {
+        ArtifactLine::Row(row) => list.get(*row),
+        ArtifactLine::Head { .. } => None,
     }
 }
 
@@ -138,6 +177,7 @@ pub(super) fn view_step(state: ViewState, input: &Input, ctx: ViewCtx) -> (ViewS
             Action::Scope,
         ),
         "r" => bare(Action::Reload),
+        "enter" => bare(Action::Fold),
         _ => bare(Action::None),
     }
 }
@@ -159,14 +199,13 @@ struct Screen<'a> {
     ws: Option<&'a str>,
     state: ViewState,
     list: &'a [Artifact],
+    lines: &'a [ArtifactLine],
     doc: &'a [String],
 }
 
 impl Screen<'_> {
     fn chosen(&self) -> Option<&Artifact> {
-        usize::try_from(self.state.sel)
-            .ok()
-            .and_then(|at| self.list.get(at))
+        artifact_at(self.list, self.lines, self.state.sel)
     }
 
     /// The whole frame for a terminal of `cols` by `rows`.
@@ -176,7 +215,7 @@ impl Screen<'_> {
         let body = rows.saturating_sub(2).max(1);
         let body_i = count_of(body);
         let list_top = (self.state.sel.saturating_sub(body_i.div_euclid(2)))
-            .min(count_of(self.list.len()).saturating_sub(body_i))
+            .min(count_of(self.lines.len()).saturating_sub(body_i))
             .max(0);
         let mut out = String::new();
         let mut row = |line: usize, text: &str, other: &str| {
@@ -217,18 +256,17 @@ impl Screen<'_> {
         for at in 0..body {
             let listed = usize::try_from(list_top)
                 .ok()
-                .and_then(|top| self.list.get(top.saturating_add(at)));
+                .and_then(|top| self.lines.get(top.saturating_add(at)));
             let selected = count_of(at).saturating_add(list_top) == self.state.sel;
-            let left_text = listed.map_or_else(String::new, |artifact| {
-                list_row(
-                    artifact,
-                    left,
-                    now,
-                    RowStyle {
+            let left_text = listed.map_or_else(String::new, |listed| match *listed {
+                ArtifactLine::Row(row) => self.list.get(row).map_or_else(String::new, |artifact| {
+                    let style = RowStyle {
                         with_ws: self.state.all,
                         selected,
-                    },
-                )
+                    };
+                    list_row(artifact, left, now, style)
+                }),
+                head @ ArtifactLine::Head { .. } => head_row(head, left, selected),
             });
             let line = usize::try_from(self.state.top)
                 .ok()
@@ -255,14 +293,14 @@ struct Viewer<'a> {
     start_id: Option<&'a str>,
     state: ViewState,
     list: Vec<Artifact>,
+    flipped: BTreeSet<ArtifactCategory>,
+    lines: Vec<ArtifactLine>,
     doc: Vec<String>,
 }
 
 impl Viewer<'_> {
     fn render(&mut self, cols: usize) {
-        let chosen = usize::try_from(self.state.sel)
-            .ok()
-            .and_then(|at| self.list.get(at));
+        let chosen = artifact_at(&self.list, &self.lines, self.state.sel);
 
         self.doc = chosen.map_or_else(Vec::new, |artifact| {
             render_markdown(
@@ -273,28 +311,71 @@ impl Viewer<'_> {
     }
 
     fn reload(&mut self, cols: usize) {
-        let keep = usize::try_from(self.state.sel)
-            .ok()
-            .and_then(|at| self.list.get(at))
+        let keep = artifact_at(&self.list, &self.lines, self.state.sel)
             .map(|artifact| artifact.id.clone());
 
         self.list = scan_artifacts(self.dirs, if self.state.all { None } else { self.ws });
 
-        let found = keep
-            .as_ref()
-            .and_then(|id| self.list.iter().position(|artifact| artifact.id == *id));
-        let wanted = match (self.start_id, &keep) {
-            (Some(wanted), None) => self.list.iter().position(|artifact| {
+        // `--id` holds for the first load only
+        let wanted = self.start_id.take().and_then(|wanted| {
+            self.list.iter().find(|artifact| {
                 artifact.id == wanted || format!("{}:{}", artifact.ws, artifact.id) == wanted
-            }),
-            _ => None,
+            })
+        });
+        // an artifact asked for by id shows even from a folded category
+        if let Some(wanted) = wanted {
+            let category = ArtifactCategory::of(&kind(wanted.kind));
+            if !category.open_at_first() {
+                self.flipped.insert(category);
+            }
+        }
+        let first = self.lines.is_empty();
+        self.lines = lines_of(&self.list, &self.flipped);
+
+        let target = keep
+            .clone()
+            .or_else(|| wanted.map(|wanted| wanted.id.clone()));
+        let at = |id: Option<&String>| {
+            (0..count_of(self.lines.len())).find(|&line| {
+                artifact_at(&self.list, &self.lines, line)
+                    .is_some_and(|artifact| id.is_none_or(|id| artifact.id == *id))
+            })
+        };
+        let found = target.as_ref().and_then(|id| at(Some(id)));
+        // on a head, or a list that lost the artifact: the line stays; a fresh list starts on
+        // its first artifact
+        let fallback = if first {
+            at(None).unwrap_or(0)
+        } else {
+            self.state
+                .sel
+                .min(count_of(self.lines.len()).saturating_sub(1))
+                .max(0)
         };
 
         self.state = ViewState {
-            sel: count_of(found.or(wanted).unwrap_or(0)),
-            top: if found.is_some() { self.state.top } else { 0 },
+            sel: found.unwrap_or(fallback),
+            top: if keep.is_some() && found.is_some() {
+                self.state.top
+            } else {
+                0
+            },
             ..self.state
         };
+        self.render(cols);
+    }
+
+    fn fold(&mut self, cols: usize) {
+        let head = usize::try_from(self.state.sel)
+            .ok()
+            .and_then(|at| self.lines.get(at));
+        let Some(ArtifactLine::Head { category, .. }) = head.copied() else {
+            return;
+        };
+        if !self.flipped.remove(&category) {
+            self.flipped.insert(category);
+        }
+        self.lines = lines_of(&self.list, &self.flipped);
         self.render(cols);
     }
 }
@@ -317,6 +398,8 @@ pub(super) fn run_viewer(
             all: ws.is_none(),
         },
         list: Vec::new(),
+        flipped: BTreeSet::new(),
+        lines: Vec::new(),
         doc: Vec::new(),
     };
     let mut last = String::new();
@@ -329,6 +412,7 @@ pub(super) fn run_viewer(
             ws,
             state: viewer.state,
             list: &viewer.list,
+            lines: &viewer.lines,
             doc: &viewer.doc,
         }
         .frame(size.0, size.1, clock());
@@ -350,7 +434,7 @@ pub(super) fn run_viewer(
 
         for input in decode(&String::from_utf8_lossy(&bytes)) {
             let ctx = ViewCtx {
-                count: count_of(viewer.list.len()),
+                count: count_of(viewer.lines.len()),
                 doc_lines: count_of(viewer.doc.len()),
                 height: count_of(size.1.saturating_sub(2).max(1)),
             };
@@ -361,7 +445,12 @@ pub(super) fn run_viewer(
 
             match action {
                 Action::Quit => return,
-                Action::Reload | Action::Scope => viewer.reload(size.0),
+                Action::Reload => viewer.reload(size.0),
+                Action::Scope => {
+                    viewer.lines.clear();
+                    viewer.reload(size.0);
+                }
+                Action::Fold => viewer.fold(size.0),
                 Action::None if picked => viewer.render(size.0),
                 Action::None => {}
             }

@@ -3,7 +3,7 @@ class Overbridge < Formula
   homepage "https://github.com/DavidDudson/overbridge"
   license "GPL-3.0-or-later"
 
-  # The release archives hold ob, obd and ob-hook beside share/overbridge. Intel Macs have no archive: use --HEAD.
+  # The release archives hold ob, obd, ob-hook and ob-gui beside share/overbridge. Intel Macs have no archive: use --HEAD.
   stable do
     on_macos do
       depends_on arch: :arm64
@@ -26,6 +26,9 @@ class Overbridge < Formula
   head do
     url "https://github.com/DavidDudson/overbridge.git", branch: "main"
     depends_on "rust" => :build
+    on_macos do
+      depends_on "cmake" => :build
+    end
   end
 
   depends_on "gh"
@@ -36,6 +39,11 @@ class Overbridge < Formula
       ENV["OVERBRIDGE_VERSION"] = "HEAD"
       %w[ob obd ob-hook].each do |name|
         system "cargo", "install", *std_cargo_args(root: libexec, path: "crates/#{name}")
+      end
+      # Linux needs the window's development libraries, so a HEAD install builds it on macOS only.
+      if OS.mac?
+        system "cargo", "install", "--features", "gpui_platform/runtime_shaders",
+               *std_cargo_args(root: libexec, path: "crates/ob-gui")
       end
       (libexec/"share/overbridge").install ".claude-plugin", "plugin", "plugin-review", "mods",
                                            "config.schema.json", "overbridge.schema.json"
@@ -48,6 +56,7 @@ class Overbridge < Formula
     # The binaries find share/overbridge from the real path of the overbridge command, so keep the folder whole.
     %w[ob obd ob-hook].each { |name| bin.install_symlink dir/name }
     bin.install_symlink dir/"ob" => "overbridge"
+    bin.install_symlink dir/"ob-gui" if (dir/"ob-gui").exist?
   end
 
   def caveats
@@ -56,7 +65,10 @@ class Overbridge < Formula
         export OVERBRIDGE_SELF=overbridge
 
       Upgrade with `overbridge upgrade`, then restart running Claude sessions.
+      `overbridge gui` opens the window. On Linux it loads the system's Wayland or X11, xkbcommon,
+      fontconfig, freetype and Vulkan libraries.
       Intel Macs have no release archive: `brew install --HEAD overbridge` builds from source.
+      A --HEAD install on Linux has no window.
     EOS
   end
 

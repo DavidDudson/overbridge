@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::Token;
-use ob_gui_api::metrics::graph::{GAP_X, GAP_Y, MARGIN, NODE_H, NODE_W};
-use ob_proto::gui::{FinishedBlocker, WorkStatus, Worklist};
-use ob_worklist::{key_of, row_priority};
+use ob_gui_api::metrics::graph::{GAP_X, GAP_Y, MARGIN, NODE_W, node_height};
+use ob_proto::gui::{FinishedBlocker, WorkRow, WorkStatus, Worklist};
+use ob_worklist::{key_of, row_priority, row_repos};
 
+use crate::armada_card::Facts;
 use crate::lines::Span;
 use crate::work_people::{owner_span, pr_span, reviewer_span};
+use crate::work_picks::Members;
 use crate::work_table::{LOWEST_PRIORITY, status_span};
 use crate::worklist::Row;
 
@@ -279,28 +281,51 @@ fn or_else(span: Span, empty: &str) -> Span {
     }
 }
 
-fn node(list: &Worklist, row: &Row<'_>, place: (f32, f32), selected: bool) -> GraphNode {
-    let work = row.work;
-    let priority = Some(row_priority(work))
+pub(crate) fn priority_span(work: &WorkRow) -> Option<Span> {
+    Some(row_priority(work))
         .filter(|level| *level <= LOWEST_PRIORITY)
-        .map(|level| Span::new(format!("P{level}"), Token::InkMuted));
+        .map(|level| Span::new(format!("P{level}"), Token::InkMuted))
+}
+
+fn subtasks(work: &WorkRow) -> Option<String> {
+    work.subtask_progress
+        .map(|progress| format!("{}/{}", progress.done, progress.total))
+}
+
+fn facts(list: &Worklist, work: &WorkRow, members: &Members) -> Facts {
+    let armada = row_repos(work)
+        .into_iter()
+        .find_map(|repo| members.get(&format!("{repo}#{}", work.id)));
+    let owned = [
+        ("Owner", owner_span(work)),
+        ("PR", or_else(pr_span(work), "No PR")),
+        (
+            "Reviewer",
+            or_else(reviewer_span(work, &list.viewers), "No reviewer"),
+        ),
+    ];
+
+    owned
+        .into_iter()
+        .chain(armada.into_iter().flat_map(|(name, state)| {
+            [
+                ("Armada", Span::new(name.as_str(), Token::Ink)),
+                ("Item", state.clone()),
+            ]
+        }))
+        .collect()
+}
+
+fn node(row: &Row<'_>, facts: Facts, place: (f32, f32), selected: bool) -> GraphNode {
+    let work = row.work;
 
     GraphNode {
         id: work.id.clone(),
         title: work.title.clone(),
         state: status_span(row),
-        priority,
-        facts: vec![
-            ("Owner", owner_span(work)),
-            ("PR", or_else(pr_span(work), "No PR")),
-            (
-                "Reviewer",
-                or_else(reviewer_span(work, &list.viewers), "No reviewer"),
-            ),
-        ],
-        progress: work
-            .subtask_progress
-            .map(|progress| format!("{}/{}", progress.done, progress.total)),
+        priority: priority_span(work),
+        facts,
+        progress: subtasks(work),
         bar: Vec::new(),
         faded: matches!(work.status, WorkStatus::Done),
         selected,
@@ -332,17 +357,38 @@ fn finished_node(blocker: &FinishedBlocker, place: (f32, f32)) -> GraphNode {
     }
 }
 
-pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkGraph {
+pub(crate) fn graph(
+    list: &Worklist,
+    rows: &[Row<'_>],
+    selected: usize,
+    members: &Members,
+) -> WorkGraph {
+    let cards: Vec<Facts> = rows
+        .iter()
+        .map(|row| facts(list, row.work, members))
+        .collect();
+    let tallest = rows
+        .iter()
+        .zip(&cards)
+        .map(|(row, facts)| {
+            facts
+                .len()
+                .saturating_add(usize::from(row.work.subtask_progress.is_some()))
+        })
+        .max()
+        .unwrap_or_default();
+    let size = (NODE_W, node_height(tallest));
     let finished = unlisted_finished(rows);
     let count = rows.len().saturating_add(finished.len());
     let mut edges = links(rows, &finished);
-    let places = places(&edges, count, (NODE_W, NODE_H));
+    let places = places(&edges, count, size);
     mark_chain(&mut edges, count, selected);
     let listed = rows
         .iter()
         .zip(&places)
+        .zip(cards)
         .enumerate()
-        .map(|(index, (row, &place))| node(list, row, place, index == selected));
+        .map(|(index, ((row, &place), facts))| node(row, facts, place, index == selected));
     let done = finished
         .iter()
         .zip(places.iter().skip(rows.len()))
@@ -353,13 +399,13 @@ pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkG
         .fold(0.0_f32, |most, node| most.max(node.left + NODE_W + MARGIN));
     let height = nodes
         .iter()
-        .fold(0.0_f32, |most, node| most.max(node.top + NODE_H + MARGIN));
+        .fold(0.0_f32, |most, node| most.max(node.top + size.1 + MARGIN));
 
     WorkGraph {
         nodes,
         edges,
         frames: Vec::new(),
-        node: (NODE_W, NODE_H),
+        node: size,
         width,
         height,
     }
@@ -367,7 +413,6 @@ pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkG
 
 #[cfg(test)]
 mod tests {
-    use ob_proto::gui::WorkRow;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::{Value, json};
@@ -395,7 +440,7 @@ mod tests {
             })
             .collect();
 
-        graph(&list, &shown, selected)
+        graph(&list, &shown, selected, &Members::new())
     }
 
     fn at(graph: &WorkGraph) -> Vec<(f32, f32)> {
@@ -425,6 +470,50 @@ mod tests {
     )]
     fn columns_follow_the_blockers(#[case] rows: Vec<Value>, #[case] want: Vec<(f32, f32)>) {
         assert_eq!(at(&drawn(&rows, 0)), want);
+    }
+
+    #[test]
+    fn a_ticket_in_an_armada_names_it_and_its_item_state() {
+        let list: Worklist = serde_json::from_value(
+            json!({"at": 0, "rows": [row("1", "todo", &[]), row("2", "todo", &[])], "notes": []}),
+        )
+        .unwrap();
+        let shown: Vec<Row<'_>> = list
+            .rows
+            .iter()
+            .map(|work| Row {
+                work,
+                ready: ready_of(work),
+                viewers: &list.viewers,
+            })
+            .collect();
+        let member = (
+            "night".to_owned(),
+            Span::new("Running", Token::StatusRunning),
+        );
+
+        let got = graph(
+            &list,
+            &shown,
+            0,
+            &Members::from([("app#1".to_owned(), member)]),
+        );
+
+        let facts: Vec<Vec<(&str, &str)>> = got
+            .nodes
+            .iter()
+            .map(|node| {
+                node.facts
+                    .iter()
+                    .filter(|(label, _)| matches!(*label, "Armada" | "Item"))
+                    .map(|(label, value)| (*label, value.text.as_str()))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            facts,
+            [vec![("Armada", "night"), ("Item", "Running")], vec![]]
+        );
     }
 
     #[test]

@@ -119,6 +119,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Apps,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
+                ViewKey::WsChecks(ws.to_owned()),
             ]
         },
     )
@@ -253,8 +254,12 @@ impl Worker {
         self.ws.is_some() || self.tell(Event::Stale(key))
     }
 
+    /// A workspace's thread reads its header's checks; the list's thread tells the shell.
     fn checks_stale(&self, queue: bool) -> bool {
-        self.ws.is_some() || self.tell(Event::ChecksStale { queue })
+        self.ws.as_ref().map_or_else(
+            || self.tell(Event::ChecksStale { queue }),
+            |ws| self.read(ViewKey::WsChecks(ws.clone())),
+        )
     }
 
     fn reread(&self, update: Update) -> bool {

@@ -9,6 +9,8 @@
         "pr-body",
         "check",
         "scratch",
+        "evidence",
+        "design",
         "unknown"
       ],
       "type": "string"
@@ -35,7 +37,7 @@
           ]
         },
         "source": {
-          "description": "Where it was found: plan mode, handoff, registered, tmp, mob-review or check.",
+          "description": "Where it was found: plan mode, handoff, registered, tmp, mob-review, check,\nreceipts or plan page.",
           "type": "string"
         },
         "text": {

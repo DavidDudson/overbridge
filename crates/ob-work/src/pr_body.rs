@@ -23,6 +23,8 @@ const TYPES: &[&str] = &[
     "revert",
 ];
 const HTML: &[&str] = &["<details>", "<summary>", "<br>"];
+const MAX_BULLETS: usize = 3;
+const MAX_WORDS: usize = 25;
 const CLOSERS: &[&str] = &[
     "close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved",
 ];
@@ -151,23 +153,110 @@ fn shape(all: &[Line<'_>]) -> Vec<String> {
 }
 
 fn core(all: &[Line<'_>]) -> Vec<String> {
-    let mut found = Vec::new();
     let first = all.iter().find(|line| !line.text.is_empty());
 
-    if first.is_none_or(|line| {
-        line.text.starts_with(['-', '*', '#', '<']) || line.text.starts_with("```")
-    }) {
-        found.push("the body opens with the why, unlabelled".to_owned());
-    }
+    first
+        .is_none_or(|line| {
+            line.text.starts_with(['-', '*', '#', '<']) || line.text.starts_with("```")
+        })
+        .then(|| "the body opens with the why, unlabelled".to_owned())
+        .into_iter()
+        .collect()
+}
 
-    if !all
+fn is_bullet(line: &Line<'_>) -> bool {
+    line.open()
+        && ["- ", "* ", "+ "]
+            .iter()
+            .any(|mark| line.text.starts_with(mark))
+        && !is_checkbox(line.text)
+}
+
+// A dependency upgrade lists every mandatory migration as a bullet.
+fn too_many(all: &[Line<'_>], kind: &str) -> Option<String> {
+    all.iter()
+        .filter(|line| is_bullet(line) && !line.text.starts_with("- **Flag "))
+        .nth(MAX_BULLETS)
+        .filter(|_| !matches!(kind, "dependencies" | "deps") && dependencies_at(all).is_none())
+        .map(|line| at(line, &format!("at most {MAX_BULLETS} bullets")))
+}
+
+fn ends_sentence(word: &str) -> bool {
+    word.trim_end_matches([')', '"', '\'', '*'])
+        .ends_with(['.', '?', '!'])
+}
+
+fn longest_sentence(text: &str) -> usize {
+    let one_word_code: Vec<&str> = text
+        .split('`')
+        .enumerate()
+        .map(|(index, part)| if index % 2 == 0 { part } else { "code" })
+        .collect();
+
+    one_word_code
+        .concat()
+        .split_whitespace()
+        .filter(|word| !matches!(*word, "-" | "*" | "+"))
+        .fold((0_usize, 0_usize), |(longest, run), word| {
+            let run = run.saturating_add(1);
+
+            (longest.max(run), if ends_sentence(word) { 0 } else { run })
+        })
+        .0
+}
+
+fn is_prose(line: &Line<'_>) -> bool {
+    line.open()
+        && !line.text.is_empty()
+        && !line.text.starts_with(['|', '!', '#', '<'])
+        && !is_closing_line(line.text)
+}
+
+fn starts_block(line: &Line<'_>) -> bool {
+    is_bullet(line) || line.text.starts_with("**")
+}
+
+fn joined(lines: &[&Line<'_>]) -> String {
+    let text: Vec<&str> = lines.iter().map(|line| line.text).collect();
+
+    text.join(" ")
+}
+
+fn long_sentences(all: &[Line<'_>]) -> Vec<String> {
+    let why: Vec<&Line<'_>> = all
         .iter()
-        .any(|line| line.open() && line.text.starts_with("- ") && !is_checkbox(line.text))
-    {
-        found.push("no change bullet".to_owned());
-    }
+        .take_while(|line| !starts_block(line) && !line.text.starts_with("<details"))
+        .collect();
+    let paragraphs = why
+        .split(|line| !is_prose(line))
+        .filter_map(|paragraph| paragraph.first().map(|line| (*line, joined(paragraph))));
+    let bullets = all
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| is_bullet(line))
+        .map(|(index, line)| {
+            let wrapped = all
+                .iter()
+                .skip(index.saturating_add(1))
+                .take_while(|next| is_prose(next) && !starts_block(next));
+            let whole: Vec<&Line<'_>> = std::iter::once(line).chain(wrapped).collect();
 
-    found
+            (line, joined(&whole))
+        });
+
+    paragraphs
+        .chain(bullets)
+        .filter_map(|(line, text)| {
+            let words = longest_sentence(&text);
+
+            (words > MAX_WORDS).then(|| {
+                at(
+                    line,
+                    &format!("a sentence has {words} words; keep each to {MAX_WORDS}"),
+                )
+            })
+        })
+        .collect()
 }
 
 fn labelled(all: &[Line<'_>], label: &str) -> bool {
@@ -203,16 +292,7 @@ fn spacing(all: &[Line<'_>], start: usize) -> Vec<String> {
 }
 
 fn block(all: &[Line<'_>], kind: &str) -> Vec<String> {
-    let needed: &[&str] = match kind {
-        "fix" => &["**Cause:**"],
-        "refactor" => &["**Unchanged:**"],
-        _ => &[],
-    };
-    let mut found: Vec<String> = needed
-        .iter()
-        .filter(|label| !labelled(all, label))
-        .map(|label| format!("a {kind} PR needs a {label} line"))
-        .collect();
+    let mut found = Vec::new();
     let dependencies = dependencies_at(all);
 
     if matches!(kind, "dependencies" | "deps") && dependencies.is_none() {
@@ -305,6 +385,8 @@ fn problems(body: &str, kind: &str) -> Vec<String> {
         unfilled(&all),
         shape(&all),
         core(&all),
+        too_many(&all, kind).into_iter().collect(),
+        long_sentences(&all),
         block(&all, kind),
         closing(&all),
     ]
@@ -407,7 +489,7 @@ mod tests {
     #[case::checklist("feat", "- [ ] tested", "line 4: no checklists")]
     #[case::empty_label("feat", "**Risk:** None", "line 4: drop the empty label")]
     #[case::flag("chore", "**Flag `k`:** off", "only a feat PR has a Flag line")]
-    #[case::refactor("refactor", "", "a refactor PR needs a **Unchanged:** line")]
+    #[case::fourth_bullet("fix", "- b\n- c\n- d", "line 6: at most 3 bullets")]
     #[case::deps("deps", "", "a dependency PR needs the <details> Dependencies block")]
     #[case::spacing(
         "chore",
@@ -437,22 +519,60 @@ mod tests {
     }
 
     #[test]
-    fn a_body_without_a_why_or_bullets_fails_both() {
+    fn a_body_without_a_why_fails() {
         assert_eq!(
             problems("**Why:** x", "docs"),
-            [
-                "the body opens with the why, unlabelled",
-                "no change bullet"
-            ]
+            ["the body opens with the why, unlabelled"]
         );
+    }
+
+    #[rstest]
+    #[case::prose_only("fix", "The list jumps to the top.\n\nCloses #1\n")]
+    #[case::flag_is_not_counted("feat", "why\n\n- a\n- b\n- c\n- **Flag `k`:** off\n")]
+    #[case::table_is_not_prose(
+        "docs",
+        "why\n\n| a | b c d e f g h i j k l m n o p q r s t u v w x y z |\n"
+    )]
+    #[case::upgrade_typed_chore(
+        "chore",
+        "why\n\n- a\n- b\n- c\n- d\n\n<details>\n<summary>Dependencies: upgraded</summary>\n\nx\n\n</details>\n"
+    )]
+    #[case::migrations(
+        "dependencies",
+        "why\n\n- a\n- b\n- c\n- d\n\n<details>\n<summary>Dependencies: upgraded</summary>\n\nx\n\n</details>\n"
+    )]
+    fn a_short_or_exempt_body_passes(#[case] kind: &str, #[case] body: &str) {
+        assert_eq!(problems(body, kind), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case::wrapped_bullet("why\n\n- LONG\n  LONG")]
+    #[case::star_bullet("why\n\n* LONG LONG")]
+    #[case::link_opens_the_why("[#1](url) LONG LONG")]
+    #[case::after_a_fence("why\n\n```\nerr\n```\n\nLONG LONG")]
+    fn a_long_sentence_is_found(#[case] shape: &str) {
+        let body = shape.replace("LONG", &"w ".repeat(14));
+
+        assert_eq!(problems(&body, "docs").len(), 1);
+    }
+
+    #[rstest]
+    #[case::at_the_limit(24, 0)]
+    #[case::over_it(25, 1)]
+    fn a_wrapped_why_and_a_bullet_keep_sentences_short(#[case] filler: usize, #[case] each: usize) {
+        let why = format!("{}\nend. Short.", "w ".repeat(filler));
+        let bullet = format!("- `a long code span` {}", "w ".repeat(filler));
+
+        assert_eq!(problems(&why, "docs").len(), each);
+        assert_eq!(problems(&format!("why\n\n{bullet}"), "docs").len(), each);
     }
 
     #[rstest]
     #[case::clean(&["--check", "--type", "docs", "--body-file", "-"], 0, "{\"ok\":true,\"problems\":[]}\n")]
     #[case::found(
-        &["--check", "--type", "refactor", "--body", "why\n\n- x"],
+        &["--check", "--type", "deps", "--body", "why"],
         1,
-        "{\"ok\":false,\"problems\":[\"a refactor PR needs a **Unchanged:** line\"]}\n"
+        "{\"ok\":false,\"problems\":[\"a dependency PR needs the <details> Dependencies block\"]}\n"
     )]
     #[case::unknown_type(&["--check", "--type", "nope", "--body", "x"], 1, "")]
     #[case::no_check(&["--type", "docs", "--body", "x"], 1, "")]

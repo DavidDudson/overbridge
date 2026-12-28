@@ -17,6 +17,24 @@
       "title": "cargo test · passed",
       "source": "check",
       "at": 1789999000000
+    },
+    {
+      "id": "7c2e9a10",
+      "ws": "gh-app-12",
+      "kind": "design",
+      "title": "Filter menu",
+      "source": "plan page",
+      "at": 1789998000000,
+      "text": "# Filter menu\n\n[Open the design](https://example.test/design)"
+    },
+    {
+      "id": "b41d07e3",
+      "ws": "gh-app-12",
+      "kind": "evidence",
+      "title": "A · Filter panel · after",
+      "source": "receipts",
+      "at": 1789997000000,
+      "text": "# A · Filter panel · after\n\nThe panel with the saved filter applied."
     }
   ]
 }

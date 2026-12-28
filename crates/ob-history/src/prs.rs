@@ -3,7 +3,7 @@
 //! The links snapshot is read as JSON. Its times are ISO strings in the form `toISOString` writes; any other form counts
 //! as unknown.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value};
 
@@ -11,8 +11,9 @@ use crate::attempts;
 use crate::loops::{self, FIX_STAGES, Loops};
 use crate::num::num;
 use crate::prices::Prices;
-use crate::record::{Linked, Record};
+use crate::record::{Check, Linked, Record};
 use crate::stages;
+use crate::summary::{check_failed, check_gave_up};
 use crate::time::parse_iso;
 
 /// The string at `key` of a JSON object.
@@ -84,22 +85,41 @@ fn owner(cands: &[Cand<'_>], idx: &[usize], at: f64) -> Option<usize> {
         .map(|data| data.0)
 }
 
-/// Runs of a check command that came after a failed run of the same command in the same repo: when, and the repo.
-fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
-    attempts::reruns(&attempts::runs(records.iter().copied()), |run| {
-        (run.repo.as_str(), run.command.as_str())
-    })
-    .into_iter()
-    .map(|run| (run.at, run.repo.as_str()))
-    .collect()
+/// One check run as a PR counts it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Run {
+    at: f64,
+    failed: bool,
+    /// It came after a failed run of the same command in the same repo.
+    rerun: bool,
 }
 
-/// What a workspace's turns and check reruns add to its PR rows, apart from the links.
+/// The check runs by repo. A run the queue gave up on never ran, and a reused result is no check record.
+fn check_runs(records: &[&Record]) -> BTreeMap<String, Vec<Run>> {
+    let runs = attempts::runs(records.iter().copied());
+    let reruns: HashSet<*const Check> =
+        attempts::reruns(&runs, |run| (run.repo.as_str(), run.command.as_str()))
+            .into_iter()
+            .map(std::ptr::from_ref)
+            .collect();
+
+    runs.into_iter()
+        .filter(|run| !check_gave_up(run))
+        .fold(BTreeMap::new(), |mut repos, run| {
+            repos.entry(run.repo.clone()).or_default().push(Run {
+                at: run.at,
+                failed: check_failed(run),
+                rerun: reruns.contains(&std::ptr::from_ref(run)),
+            });
+            repos
+        })
+}
+
+/// What a workspace's turns and check runs add to its PR rows, apart from the links.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Facts {
     turns: Vec<TurnCost>,
-    /// When each rerun ran, and its repo.
-    reruns: Vec<(f64, String)>,
+    runs: BTreeMap<String, Vec<Run>>,
     /// From every record, a window's turns aside.
     pub(crate) loops: Loops,
 }
@@ -123,10 +143,7 @@ pub(crate) fn facts(records: &[&Record], prices: Option<&Prices>) -> Facts {
                 has_usage: turn.usage.is_some(),
             })
             .collect(),
-        reruns: check_reruns(records)
-            .into_iter()
-            .map(|(at, repo)| (at, repo.to_owned()))
-            .collect(),
+        runs: check_runs(records),
         loops: loops::of(records),
     }
 }
@@ -148,6 +165,8 @@ impl Facts {
 struct Acc {
     turns: f64,
     unpriced: f64,
+    runs: f64,
+    failed: f64,
     reruns: f64,
     /// None when no stage was recorded.
     loops: Option<f64>,
@@ -188,19 +207,30 @@ fn tally_turns(cands: &[Cand<'_>], turns: &[TurnCost], accs: &mut [Acc]) {
     }
 }
 
-/// Count each check rerun against the PR of its repo that it belongs to.
-fn tally_reruns(cands: &[Cand<'_>], reruns: &[(f64, String)], accs: &mut [Acc]) {
-    for (at, repo) in reruns {
+/// Count each check run against the one PR of its repo that it belongs to.
+fn tally_runs(cands: &[Cand<'_>], runs: &BTreeMap<String, Vec<Run>>, accs: &mut [Acc]) {
+    for (repo, runs) in runs {
         let mine: Vec<usize> = cands
             .iter()
             .enumerate()
             .filter(|(_, ch)| ch.name == repo || str_of(ch.repo, "repo") == Some(repo))
             .map(|(index, _)| index)
             .collect();
-        if let Some(acc) = owner(cands, &mine, *at).and_then(|index| accs.get_mut(index)) {
-            acc.reruns += 1.0;
+        for run in runs {
+            if let Some(acc) = owner(cands, &mine, run.at).and_then(|index| accs.get_mut(index)) {
+                acc.runs += 1.0;
+                acc.failed += f64::from(u8::from(run.failed));
+                acc.reruns += f64::from(u8::from(run.rerun));
+            }
         }
     }
+}
+
+/// Every PR's share of the workspace's check runs.
+fn attribute_runs(cands: &[Cand<'_>], facts: &Facts) -> Vec<Acc> {
+    let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
+    tally_runs(cands, &facts.runs, &mut accs);
+    accs
 }
 
 /// Count each loop since `since` against the PR the workspace was on.
@@ -243,11 +273,44 @@ pub(crate) fn merged<'a>(links: &'a Value, loops: &Loops) -> Vec<Merged<'a>> {
         .collect()
 }
 
+/// A merged PR's check runs: one workspace's share, or the sum over all of them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PrRuns<'a> {
+    /// The overbridge repo name, else the PR's `owner/name`.
+    pub(crate) repo: &'a str,
+    /// `owner/name` and number: the same PR in two workspaces has the same pair.
+    pub(crate) key: (&'a str, u64),
+    pub(crate) at: f64,
+    pub(crate) runs: f64,
+    pub(crate) failed: f64,
+    pub(crate) reruns: f64,
+}
+
+/// The merged PRs of one workspace's links.
+pub(crate) fn merged_runs<'a>(facts: &Facts, links: &'a Value) -> Vec<PrRuns<'a>> {
+    let cands = candidates(links);
+    cands
+        .iter()
+        .zip(attribute_runs(&cands, facts))
+        .filter(|(ch, _)| str_of(ch.pr, "state") == Some("merged"))
+        .filter_map(|(ch, acc)| {
+            Some(PrRuns {
+                repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                key: (ch.name, ch.pr.get("number").and_then(Value::as_u64)?),
+                at: ms(str_of(ch.pr, "mergedAt"))?,
+                runs: acc.runs,
+                failed: acc.failed,
+                reruns: acc.reruns,
+            })
+        })
+        .collect()
+}
+
 /// Whether the PR is in the window: the agent worked on it, or it opened or merged then.
 fn in_window(since: Option<f64>, ch: &Cand<'_>, acc: &Acc) -> bool {
     since.is_none_or(|since| {
         acc.turns > 0.0
-            || acc.reruns > 0.0
+            || acc.runs > 0.0
             || ["createdAt", "mergedAt"]
                 .iter()
                 .any(|kind| ms(str_of(ch.pr, kind)).is_some_and(|tally| tally >= since))
@@ -268,7 +331,7 @@ fn ws_rows(ws: &str, facts: &Facts, links: &Value, since: Option<f64>) -> Vec<Va
         })
         .collect();
     tally_turns(&cands, &facts.turns, &mut accs);
-    tally_reruns(&cands, &facts.reruns, &mut accs);
+    tally_runs(&cands, &facts.runs, &mut accs);
     tally_loops(&cands, &facts.loops, since.unwrap_or(0.0), &mut accs);
 
     let item = items(links, "items")
@@ -302,6 +365,7 @@ fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Va
     );
     meta.insert("turns".to_owned(), num(acc.turns));
     meta.insert("unpricedTurns".to_owned(), num(acc.unpriced));
+    meta.insert("checkRuns".to_owned(), num(acc.runs));
     meta.insert("checkReruns".to_owned(), num(acc.reruns));
     if let Some(loops) = acc.loops {
         meta.insert("loops".to_owned(), num(loops));
@@ -590,6 +654,42 @@ mod tests {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
         let refs: Vec<&Record> = rec.iter().collect();
-        assert_eq!(check_reruns(&refs), [(3.0, "r")]);
+        let flags: Vec<(f64, bool, bool)> = check_runs(&refs)["r"]
+            .iter()
+            .map(|run| (run.at, run.failed, run.rerun))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                (1.0, true, false),
+                (2.0, false, false),
+                (3.0, false, true),
+                (4.0, false, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stack_splits_the_runs_and_a_reused_or_gave_up_result_is_none() {
+        let rec: Vec<Record> = [
+            r#"{"kind":"check","at":1759406400000,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":1}"#,
+            r#"{"kind":"check","at":1759579200000,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":0}"#,
+            r#"{"kind":"check-reuse","at":1759579300000,"repo":"r","command":"t","cls":"x","outcome":"reused"}"#,
+            r#"{"kind":"check","at":1759579400000,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":75}"#,
+        ]
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+        let refs: Vec<&Record> = rec.iter().collect();
+        let links = json!({"repos":[{"repo":"r","slug":"o/r","prs":[
+            {"number":1,"state":"merged","createdAt":"2025-10-02T00:00:00.000Z","mergedAt":"2025-10-06T00:00:00.000Z"},
+            {"number":2,"state":"merged","createdAt":"2025-10-04T00:00:00.000Z","mergedAt":"2025-10-06T00:00:00.000Z"}]}]});
+
+        let shares: Vec<(u64, f64, f64, f64)> = merged_runs(&facts(&refs, None), &links)
+            .iter()
+            .map(|one| (one.key.1, one.runs, one.failed, one.reruns))
+            .collect();
+
+        assert_eq!(shares, [(1, 1.0, 1.0, 0.0), (2, 1.0, 0.0, 1.0)]);
     }
 }

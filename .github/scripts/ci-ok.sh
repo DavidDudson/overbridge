@@ -13,6 +13,7 @@ fail() { echo "ci-ok: $1" >&2; bad=1; }
 
 gate_for() {
   case "$1" in
+    nix-gui-mac) [ "$NIX ${GUI:-false}" = "true true" ] && echo true || echo false ;;
     nix-*) echo "$NIX" ;;
     gui-mac) echo "${GUI:-false}" ;;
     docs-site) echo "${SITE:-false}" ;;

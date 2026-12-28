@@ -5,6 +5,7 @@ use ob_action::Action;
 use ob_gui_api::{Header, PrState};
 use ob_gui_views::ActionCall;
 use serde_json::Value;
+use url::Url;
 
 use crate::pr_header::lead;
 use crate::status_bar::Server;
@@ -30,8 +31,8 @@ impl Target {
 }
 
 fn reference(url: &str) -> Option<String> {
-    let (_, path) = url.split_once("://")?;
-    let mut parts = path.split('/').skip(1);
+    let page = Url::parse(url).ok()?;
+    let mut parts = page.path_segments()?;
     let (owner, repo) = (parts.next()?, parts.next()?);
     let number = (parts.next()? == "pull").then(|| parts.next()).flatten()?;
 

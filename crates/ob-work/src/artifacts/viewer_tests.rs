@@ -108,6 +108,7 @@ fn steps_match_typescript() {
             "quit" => Action::Quit,
             "reload" => Action::Reload,
             "scope" => Action::Scope,
+            "fold" => Action::Fold,
             _ => Action::None,
         };
 

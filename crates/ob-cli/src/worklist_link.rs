@@ -3,6 +3,7 @@
 
 use crate::worklist_board::Runner;
 use ob_ids::is_jira_key;
+use url::{Position, Url};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
@@ -19,20 +20,23 @@ pub struct End<'a> {
     pub url: Option<&'a str>,
 }
 
-struct Issue<'a> {
-    host: &'a str,
+struct Issue {
+    host: String,
     path: String,
 }
 
 /// The API path of the issue page `url`; a pull request has no dependencies.
-fn issue_of(url: &str) -> Option<Issue<'_>> {
-    let parts: Vec<&str> = url.strip_prefix("https://")?.split('/').collect();
-    let &[host, owner, repo, "issues", number] = parts.as_slice() else {
+fn issue_of(url: &str) -> Option<Issue> {
+    let page = Url::parse(url).ok().filter(|page| {
+        page.scheme() == "https" && page.query().is_none() && page.fragment().is_none()
+    })?;
+    let parts: Vec<&str> = page.path_segments()?.collect();
+    let &[owner, repo, "issues", number] = parts.as_slice() else {
         return None;
     };
 
     number.parse::<u64>().ok().map(|number| Issue {
-        host,
+        host: page[Position::BeforeUsername..Position::AfterPort].to_owned(),
         path: format!("repos/{owner}/{repo}/issues/{number}"),
     })
 }
@@ -74,7 +78,7 @@ pub fn link(runner: &dyn Runner, waits: End<'_>, on: End<'_>) -> Result<(), Link
             "gh",
             "api",
             "--hostname",
-            holding.host,
+            &holding.host,
             &holding.path,
             "--jq",
             ".id",
@@ -87,7 +91,7 @@ pub fn link(runner: &dyn Runner, waits: End<'_>, on: End<'_>) -> Result<(), Link
             "gh",
             "api",
             "--hostname",
-            waiting.host,
+            &waiting.host,
             "--method",
             "POST",
             &format!("{}/dependencies/blocked_by", waiting.path),

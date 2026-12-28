@@ -15,6 +15,11 @@ publish = false
 # Every dependency is declared here once, with default features off and the
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
+# Fuzzy matching for the GUI's search fields; we split text into chars ourselves, so no segmentation.
+nucleo-matcher = { version = "0.3", default-features = false, features = [
+  "unicode-casefold",
+  "unicode-normalization",
+] }
 # Display width of diff text, so wide characters wrap where they draw.
 unicode-width = { version = "0.2", default-features = false }
 # Async runtime: spawns tmux/gh/git with time limits, timers, signals.
@@ -65,6 +70,8 @@ sha2 = { version = "0.11", default-features = false }
 getrandom = { version = "0.4", default-features = false }
 # `encodeURIComponent` for server paths in obd-client; already in the graph through url and reqwest.
 percent-encoding = { version = "2.3", default-features = false, features = ["std"] }
+# Splits GitHub and app URLs; already in the graph through reqwest. Keep it out of crates ob-hook links (idna, ICU).
+url = { version = "2.5", default-features = false, features = ["std"] }
 # Dates, times and time zones (ob-time holds the shared forms); already in the graph through gix-date.
 jiff = { version = "1.1", default-features = false, features = [
   "std",

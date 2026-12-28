@@ -88,7 +88,7 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
     }
 }
 
-const fn kind(kind: Kind) -> ArtifactKind {
+pub(super) const fn kind(kind: Kind) -> ArtifactKind {
     match kind {
         Kind::Plan => ArtifactKind::Plan,
         Kind::TestPlan => ArtifactKind::TestPlan,
@@ -97,6 +97,8 @@ const fn kind(kind: Kind) -> ArtifactKind {
         Kind::PrBody => ArtifactKind::PrBody,
         Kind::Check => ArtifactKind::Check,
         Kind::Scratch => ArtifactKind::Scratch,
+        Kind::Evidence => ArtifactKind::Evidence,
+        Kind::Design => ArtifactKind::Design,
     }
 }
 

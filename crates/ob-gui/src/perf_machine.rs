@@ -151,6 +151,7 @@ pub(crate) fn graph(
     let muted = paint(Token::InkMuted);
     let line = paint(Token::Line);
     let runs = found.runs.clone();
+    let median = found.median.clone();
     let levels: Vec<f32> = found.levels.iter().map(|level| level.up).collect();
     let cursor = found.cursor;
     let samples = found.samples;
@@ -214,6 +215,9 @@ pub(crate) fn graph(
                             }
                             if let Some(across) = cursor {
                                 rule(bounds, [(across, 0.0), (across, 1.0)], line, false, window);
+                            }
+                            for run in &median {
+                                trace(bounds, run, muted, window);
                             }
                             for run in &runs {
                                 trace(bounds, run, ink, window);

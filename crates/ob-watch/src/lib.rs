@@ -27,7 +27,7 @@ pub use blocker::{
 };
 pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
-pub use config::{NudgeConfig, WatchConfig};
+pub use config::{LastSession, NudgeConfig, Session, Sessions, WatchConfig};
 pub use digest::{DigestSource, age_text, digest_of};
 pub use entries::{
     EnrollFacts, Fresh, LayersOf, WATCH_RETRY_MS, WatchMark, WatchedClaim, enroll_entry,

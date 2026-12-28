@@ -95,6 +95,7 @@ When the owning agent is at rest, the watch also sends one inbox message listing
 ### Saving CI
 
 - A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, `W` in `@prs` or your own request ends the hold.
+- `watch.session` sets what a reopened agent starts on, `fresh`, `resume` or `auto`, for each of `conflict` (default fresh), `ci`, `review` and `wait` (default resume). `auto` starts fresh only when the last conversation has been idle for `watch.auto-idle-minutes` (default 60) and holds `watch.auto-context-tokens` (default 100000), where resuming would re-read it all uncached; it reads Claude transcripts, and resumes where it finds none. With several causes, any that resumes wins. With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
 - With `watch.skip-main-red` (default on), a PR whose failing checks are all red on the default branch gets no CI trigger or nudge about them. One workspace per repo is routed to fix the default branch (`pr status` shows it as `mainFix`), and the others are told to leave it alone. Checks match by name.
 - With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. `r` in `@prs` reads in full.
 
@@ -262,7 +263,7 @@ A role takes effect when an agent starts. `overbridge model`, `relaunch -- --eff
 | `overbridge rm <name>` | remove a workspace, or an orphan (refuses unsaved work or extra files without `--force`) |
 | `overbridge rm <name> --local` | print what exists only on this machine, with a digest |
 | `overbridge rm <name> --backup <digest>` | push that to `backup/<name>/<sha>` branches, then remove. Refused for orchestration, admin, review and iceboxed workspaces |
-| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Tool `cleanup_mark` |
+| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Removal saves the scratch folder's reports (`.md`, `.html`, `.pdf`, `.csv`, `.txt`, `.json`) to `.overbridge/outputs/<ws>`. Tool `cleanup_mark` |
 | `overbridge branches prune [--repo <name>] [--dry-run]` | delete local branches that are merged, closed or fully on a remote; keeps claimed, stacked, checked-out, default, open-PR and unpushed ones |
 | `branches prune --remote [--delete] [--keep <glob>]... [--grace-days <n>]` | report remote branches of merged PRs (grace 7 days), delete only with `--delete` |
 
@@ -413,7 +414,7 @@ persona-dirs:
 | Command | Does |
 | --- | --- |
 | `overbridge ship prepare` | `ship-pr`'s state as JSON: branch, claim, stack, item, ahead, PR, `dirty`, `own`, `approvals`, `preCommit`, `watch` |
-| `overbridge sync-main [--merge\|--rebase]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes. `--check` only reports |
+| `overbridge sync-main [--merge\|--rebase] [--check\|--auto]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes unless `--auto`. `--check` only reports. Recorded resolutions (`rerere`) are replayed and committed; what is left comes with its conflict hunks and each side's commit subjects. `--auto` merges and pushes only a sync that needs nobody |
 | `overbridge stack verify [--fix] [--below a,b]` | check that pushing a stack's lower branches drops no origin commit |
 | `overbridge stack policy [--layers <branch>:<lines>:<files>[:independent],... --trunk <branch>]` | the repo's `stack:` rules, and a PR plan (exit 1 when `max-depth` refuses) |
 | `overbridge pr request-reviews [repo] [--pr n]` | ask Copilot, and CodeRabbit on an unanswered draft |
@@ -528,8 +529,8 @@ Needs Claude Code, `git`, `gh` and `tmux` on PATH, and a [Nerd Font](https://www
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) has `overbridge-vX.Y.Z-<target>.tar.gz` with a `.sha256`, for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`.
 
-1. Unpack it and keep the folder whole: `ob`, `obd` and `ob-hook` sit beside `share/overbridge` (plugins and bundled mods).
-2. Link `ob` as `overbridge` from a `PATH` folder.
+1. Unpack it and keep the folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge` (plugins and bundled mods).
+2. Link `ob` as `overbridge`, and `ob-gui`, from a `PATH` folder.
 3. Set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
 Verify with `gh attestation verify <archive> --repo DavidDudson/overbridge`.
@@ -553,7 +554,7 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 
 ### Nix
 
-`packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+`packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 
@@ -886,7 +887,7 @@ repos:
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
 | `tmux-conf` | your tmux file, [sourced last](#tmux) |
 | `skill-extensions`, `persona-dirs` | skills and personas |
-| `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
+| `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
 | `request` | [requests](#requests) |
 | `guard` | [guard additions](#guard-additions) |
@@ -913,6 +914,7 @@ Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owner
 | `post-checkout` | after `checkout` claims and switches, or `thaw` |
 | `post-pr` | after `overbridge pr` records an open PR |
 | `pre-remove` | before `rm`, once per repo |
+| `sync-conflict` | when a `sync-main` merge stops on conflicts that no recorded resolution settles. Resolve and `git add` what a command can, such as taking the default branch's copy of a generated file and regenerating it. Also runs unattended under `watch.auto-sync` |
 
 ```yaml
 defaults:
@@ -1188,10 +1190,10 @@ The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessio
 
 | Command | Does |
 | --- | --- |
-| `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | plans, handoffs, reviews, checks, test plans, PR bodies, scratch |
+| `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | evidence, plans, designs, handoffs, reviews, checks, test plans, PR bodies, scratch |
 | `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's) |
 | `overbridge artifacts add --kind pr-body\|test-plan\|plan\|scratch [--title t] [file\|-]` | register content |
-| `overbridge artifacts viewer [--ws name\|--all]` | overlay (sidebar `A`): `j`/`k`, space/`b`, `n`/`p`, `w` all, `r`, `q` |
+| `overbridge artifacts viewer [--ws name\|--all]` | overlay (sidebar `A`): `j`/`k`, space/`b`, `n`/`p`, Enter opens or folds a category, `w` all, `r`, `q` |
 
 ### Workspace steps
 

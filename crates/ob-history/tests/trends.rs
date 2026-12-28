@@ -348,3 +348,30 @@ fn averages_each_merged_pr_once_and_totals_its_row() -> anyhow::Result<()> {
     assert!(rows.contains(&json!(["a", 2])), "{rows:?}");
     Ok(())
 }
+
+#[test]
+fn the_runs_of_a_pr_in_two_workspaces_are_summed() -> anyhow::Result<()> {
+    let links = json!({"repos": [{"repo": "app", "slug": "o/app", "prs": [
+        {"number": 1, "state": "merged", "mergedAt": "2025-10-08T12:00:00.000Z"}]}]});
+    let runs = vec![check(2.0 * DAY, "app", 1, 0), check(2.0 * DAY, "app", 1, 0)];
+    let got = linked(
+        "7d",
+        &[
+            ("a", runs),
+            ("b", vec![check(DAY, "app", 1, 0)]),
+            ("review-app-1", vec![check(DAY, "app", 1, 0)]),
+        ],
+        &[],
+        &json!({"a": links, "b": links, "review-app-1": links}),
+    )?;
+
+    assert_eq!(
+        (
+            &got["prs"][0]["metric"],
+            &got["prs"][0]["mean"],
+            &got["prs"][0]["count"]
+        ),
+        (&json!("runs"), &json!(3), &json!(1))
+    );
+    Ok(())
+}

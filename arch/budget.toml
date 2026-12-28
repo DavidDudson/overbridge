@@ -12,9 +12,10 @@ time-mode = "report"
 # Measured: 263 (255 before ob-pty, ob-turn and guard) on 2026-12-15; 273 on 2026-12-22 (sha2 0.11, syn 3, toml 1).
 # 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
 # 291: +2 for ob-items (#2689): the Rust grammar (so far only in the GUI graph) and the TypeScript one.
-# 296: +5 for obd's file watch on notify (notify, notify-types, inotify, inotify-sys, xxhash-rust), one native
+# 292: nucleo-matcher, the one fuzzy matcher behind the GUI's search fields.
+# 297: +5 for obd's file watch on notify (notify, notify-types, inotify, inotify-sys, xxhash-rust), one native
 # backend for Linux and macOS.
-max-unique-crates = 296
+max-unique-crates = 297
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).
@@ -63,7 +64,8 @@ crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # one proc-macro, proptest-macro).
 # 564: +7 for the diff grammars (#2692): tree-sitter bash, javascript, md, nix, toml-ng, typescript and yaml.
 # 565: the changelog screen (#2911) links ob-migrate, which adds serde-saphyr 3 and granit-parser.
-max-unique-crates = 565
+# 566: +1 for nucleo-matcher.
+max-unique-crates = 566
 proc-macro-allow = [
   "async-recursion",
   "async-trait",
