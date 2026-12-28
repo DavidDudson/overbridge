@@ -310,7 +310,10 @@ impl Attachment {
     /// [`SessionError::Closed`] when the daemon ended the stream, [`SessionError::Frame`] for a refused frame,
     /// [`SessionError::Io`] for a broken socket.
     pub fn read(&mut self, wait: Duration) -> Result<Vec<Frame>, SessionError> {
-        limit_reads(self.reader.get_ref(), Some(wait.max(Duration::from_millis(1))))?;
+        limit_reads(
+            self.reader.get_ref(),
+            Some(wait.max(Duration::from_millis(1))),
+        )?;
         match self.reader.read(&mut self.chunk) {
             Ok(0) => Err(SessionError::Closed),
             Ok(count) => Ok(self
