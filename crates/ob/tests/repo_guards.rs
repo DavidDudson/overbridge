@@ -752,6 +752,25 @@ fn ci_ok_gates_on_the_changed_areas(
 }
 
 #[rstest]
+#[case::no_gui_change_skips("false", 0)]
+#[case::a_gui_change_runs("true", 1)]
+fn ci_ok_gates_the_macos_window_on_the_gui_area(
+    #[case] gui: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let jobs = needs(&[("changes", "success"), ("gui-mac", "skipped")]);
+    let env = [
+        ("CHANGES_RESULT", "success"),
+        ("RUST", "true"),
+        ("NIX", "false"),
+        ("GUI", gui),
+    ];
+
+    assert_eq!(run_script("ci-ok.sh", &[], &jobs, &env)?.0, code);
+    Ok(())
+}
+
+#[rstest]
 #[case::unchanged_manifests_skip("false", 0)]
 #[case::changed_manifests_run("true", 1)]
 fn ci_ok_gates_the_budget_on_manifests(

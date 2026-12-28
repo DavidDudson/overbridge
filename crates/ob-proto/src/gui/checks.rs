@@ -8,9 +8,19 @@ wire_enum! {
         Queue => "queue",
         Runs => "runs",
         Targets => "targets",
+        Commands => "commands",
         Bash => "bash",
         Repl => "repl",
         Tools => "tools",
+    }
+}
+
+wire_enum! {
+    #[derive(PartialOrd, Ord)]
+    Grouping {
+        Exact => "exact",
+        Close => "close",
+        Target => "target",
     }
 }
 
@@ -74,6 +84,34 @@ pub struct Row {
     /// A target's own history, on the targets view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<TargetSeries>,
+    /// How the row's runs were grouped, on the commands view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Grouping>,
+    /// How the row's run times are spread, on the commands view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spread: Option<Spread>,
+}
+
+/// One group's checks over `from`..`to` (epoch ms), oldest first: run times of the passed ones,
+/// load of all of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Spread {
+    pub from: i64,
+    pub to: i64,
+    pub mean_ms: Vec<Option<Figure>>,
+    pub p90_ms: Vec<Option<Figure>>,
+    /// Mean 1-minute load the runs started under, in percent of the cores.
+    pub load: Vec<Option<Figure>>,
+    /// How many runs took each span of time, shortest first.
+    pub bins: Vec<Bin>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Bin {
+    pub label: String,
+    pub runs: u32,
 }
 
 /// One target's finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.

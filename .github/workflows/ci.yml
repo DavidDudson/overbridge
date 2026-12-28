@@ -6,7 +6,8 @@ name: ci
 # changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
 #
 # Targets: every job under 10 min, the PR critical path under 7. Each timeout-minutes is about 2x the
-# job's p95 so a hung job fails fast. macOS is linted from Linux here; its nix build runs nightly (nightly.yml).
+# job's p95 so a hung job fails fast. macOS is linted from Linux here, except the GUI crates, which need a macOS runner;
+# the macOS nix build runs nightly (nightly.yml).
 on:
   pull_request:
   push:
@@ -176,6 +177,25 @@ jobs:
       - run: just gui-test
       - run: just gui-deny
 
+  # GPUI needs Apple's SDK and Metal, so zig on Linux cannot stand in: these gates and the window smoke run on macOS.
+  gui-mac:
+    name: rust / gui (macos)
+    needs: changes
+    if: needs.changes.outputs.gui == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: just gui-clippy
+      - run: just gui-test
+      - run: just gui-smoke
+        timeout-minutes: 10
+
   rs-clippy:
     name: rust / clippy
     needs: changes
@@ -304,7 +324,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, docs-site, lint-docs, lint-skills, lint-config, test-mods, rs-static, rs-clippy, rs-clippy-mac, rs-doc, gui, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, docs-site, lint-docs, lint-skills, lint-config, test-mods, rs-static, rs-clippy, rs-clippy-mac, rs-doc, gui, gui-mac, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -314,6 +334,7 @@ jobs:
           RUST: ${{ needs.changes.outputs.rust }}
           NIX: ${{ needs.changes.outputs.nix }}
           SITE: ${{ needs.changes.outputs.site }}
+          GUI: ${{ needs.changes.outputs.gui }}
           BUDGET: ${{ needs.changes.outputs.budget }}
           NEEDS: ${{ toJSON(needs) }}
         run: .github/scripts/ci-ok.sh <<<"$NEEDS"

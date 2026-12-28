@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The required-check gate. Reads `toJSON(needs)` on stdin; the gates come from the environment:
-# CHANGES_RESULT plus RUST, NIX, SITE (the `changes` job's outputs).
+# CHANGES_RESULT plus RUST, NIX, SITE, BUDGET, GUI (the `changes` job's outputs).
 #
 # Fails on a failed or cancelled job, and on a skipped job whose gate is on (`changes` broke, or a stray `if`).
 set -euo pipefail
@@ -14,6 +14,7 @@ fail() { echo "ci-ok: $1" >&2; bad=1; }
 gate_for() {
   case "$1" in
     nix-*) echo "$NIX" ;;
+    gui-mac) echo "${GUI:-false}" ;;
     docs-site) echo "${SITE:-false}" ;;
     rust-budget) echo "${BUDGET:-true}" ;;
     lint-config|test-mods|rust-*|rs-*|gui) echo "$RUST" ;;

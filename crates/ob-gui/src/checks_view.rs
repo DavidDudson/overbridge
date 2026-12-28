@@ -4,9 +4,9 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollStrategy,
-    SharedString, StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window,
-    div, px, rgb, uniform_list,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    UniformListScrollHandle, Window, div, px, rgb, uniform_list,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -17,15 +17,16 @@ use ob_gui_views::{CheckAct, CheckHead, CheckLine, ChecksPane, ChecksScreen, Row
 use crate::check_icon::check_icon;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
-use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::view_header::{
+    Control, OnChoice, OnPress, ViewHeader, button_width, press_entry,
+};
 use crate::fonts::Typeset as _;
 use crate::lines_view;
-use crate::perf_machine;
+use crate::perf_machine::{self, legend_entry};
 use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
 
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
-const SPLITS: [&str; 2] = ["Kind", "Workspace"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ChecksPick {
@@ -62,7 +63,7 @@ impl ChecksPick {
     }
 }
 
-type OnPick = Rc<dyn Fn(ChecksPick, &mut Window, &mut App)>;
+pub(crate) type OnPick = Rc<dyn Fn(ChecksPick, &mut Window, &mut App)>;
 
 pub(crate) fn reveal(scroll: &UniformListScrollHandle, row: usize) {
     scroll.scroll_to_item(row, ScrollStrategy::Nearest);
@@ -72,28 +73,16 @@ pub(crate) fn screen(
     shown: &ChecksScreen,
     theme: &Theme,
     scroll: &UniformListScrollHandle,
-    pick: impl Fn(ChecksPick, &mut Window, &mut App) + 'static,
+    header: Div,
+    pick: &OnPick,
 ) -> AnyElement {
-    let pick: OnPick = Rc::new(pick);
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let tab = Rc::clone(&pick);
 
     if let Some(fault) = &shown.fault {
         lines_view::fault(fault);
     }
-    let tabs = TabStrip::new(
-        "checks-tabs",
-        shown
-            .tabs
-            .iter()
-            .map(|title| TabItem::new(*title))
-            .collect(),
-        shown.tab,
-        theme,
-    )
-    .on_select(move |at, window, cx| tab(ChecksPick::Tab(at), window, cx));
     let graphs = shown.graphs.as_ref().map(|graphs| {
-        let sample = Rc::clone(&pick);
+        let sample = Rc::clone(pick);
         let on_hover: perf_machine::OnHover = Rc::new(move |graph, at, entered, window, cx| {
             sample(ChecksPick::Sample(graph, at, entered), window, cx);
         });
@@ -113,10 +102,9 @@ pub(crate) fn screen(
         .size_full()
         .flex()
         .flex_col()
-        .child(tabs)
-        .child(controls(shown, theme, &pick))
+        .child(header)
         .children((!shown.tiles.is_empty()).then(|| tiles(shown, theme)))
-        .children(graphs.is_some().then(|| graph_bar(shown, theme, &pick)))
+        .children((graphs.is_some() && !shown.legend.is_empty()).then(|| legend(shown, theme)))
         .children(graphs)
         .children(
             (!shown.message.is_empty() && shown.confirming.is_none()).then(|| {
@@ -127,32 +115,19 @@ pub(crate) fn screen(
                     .child(shown.message.clone())
             }),
         )
-        .child(table(shown, theme, scroll, &pick))
+        .child(table(shown, theme, scroll, pick))
         .children(
             shown
                 .confirming
                 .as_ref()
-                .map(|question| confirm(question, theme, &pick)),
+                .map(|question| confirm(question, theme, pick)),
         )
         .into_any_element()
 }
 
-/// What the graphs cover, the split's toggle and its legend.
-fn graph_bar(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> AnyElement {
+/// The split's colours.
+fn legend(shown: &ChecksScreen, theme: &Theme) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let split = shown.split.map(|selected| {
-        let pick = Rc::clone(pick);
-
-        div()
-            .flex()
-            .items_center()
-            .gap(px(f32::from(space::S8)))
-            .child("By")
-            .child(
-                SegmentedControl::new("checks-split", SPLITS, selected, theme)
-                    .on_select(move |at, window, cx| pick(ChecksPick::Split(at), window, cx)),
-            )
-    });
 
     div()
         .flex()
@@ -161,73 +136,90 @@ fn graph_bar(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> AnyElement {
         .items_center()
         .gap(px(f32::from(space::S12)))
         .px(px(f32::from(space::S12)))
-        .pb(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S8)))
         .text_color(paint(Token::InkMuted))
-        .child("Graphs cover finished checks")
-        .children(split)
-        .children(shown.legend.iter().map(|entry| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(f32::from(space::S4)))
-                .child(div().size(px(f32::from(space::S8))).bg(paint(entry.token)))
-                .child(entry.label.clone())
-                .children(
-                    entry
-                        .value
-                        .clone()
-                        .map(|value| div().text_color(paint(Token::InkBright)).child(value)),
-                )
-        }))
+        .children(shown.legend.iter().map(|entry| legend_entry(entry, theme)))
         .into_any_element()
 }
 
-fn controls(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> AnyElement {
-    let paint = |token: Token| rgb(theme.color(token).hex());
+fn pressing(pick: &OnPick, picked: fn(usize) -> ChecksPick, at: usize) -> OnPress {
+    let pick = Rc::clone(pick);
+    Rc::new(move |window, cx| pick(picked(at), window, cx))
+}
+
+fn choosing(pick: &OnPick, picked: fn(usize) -> ChecksPick) -> OnChoice {
+    let pick = Rc::clone(pick);
+    Rc::new(move |at, window, cx| pick(picked(at), window, cx))
+}
+
+fn tabs(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> Control {
+    let entries = shown
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(at, title)| {
+            let on_press = pressing(pick, ChecksPick::Tab, at);
+            press_entry(title, Some(at == shown.tab), &on_press)
+        })
+        .collect();
+    let items = shown
+        .tabs
+        .iter()
+        .map(|title| TabItem::new(*title))
+        .collect();
+    let select = choosing(pick, ChecksPick::Tab);
+    let strip = TabStrip::new("checks-tabs", items, shown.tab, theme)
+        .on_select(move |at, window, cx| select(at, window, cx));
+    Control {
+        width: shown.tabs.iter().map(|title| button_width(title)).sum(),
+        inline: strip.into_any_element(),
+        entries,
+    }
+}
+
+/// The header: the views, then what narrows the one shown.
+pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> ViewHeader {
     let window = shown.window.map(|selected| {
-        let pick = Rc::clone(pick);
-        SegmentedControl::new("checks-window", WINDOWS, selected, theme)
-            .on_select(move |at, window, cx| pick(ChecksPick::Window(at), window, cx))
+        let on_select = choosing(pick, ChecksPick::Window);
+        Control::choice("checks-window", &WINDOWS, selected, theme, &on_select)
     });
     let filters = shown.filters.iter().enumerate().map(|(at, (label, on))| {
-        let pick = Rc::clone(pick);
-        let variant = if *on {
-            Variant::Secondary
-        } else {
-            Variant::Ghost
-        };
-
-        Button::new(("checks-filter", at), *label, theme)
-            .variant(variant)
-            .in_bar()
-            .on_click(move |_, window, cx| pick(ChecksPick::Filter(at), window, cx))
+        let on_press = pressing(pick, ChecksPick::Filter, at);
+        Control::button(
+            ("checks-filter", at),
+            (*label).to_owned(),
+            Some(*on),
+            theme,
+            &on_press,
+        )
     });
     let threshold = shown.threshold.as_ref().map(|label| {
-        let pick = Rc::clone(pick);
-
-        Button::new("checks-threshold", label.clone(), theme)
-            .in_bar()
-            .on_click(move |_, window, cx| pick(ChecksPick::Threshold, window, cx))
+        let on_press = pressing(pick, |_| ChecksPick::Threshold, 0);
+        Control::button("checks-threshold", label.clone(), None, theme, &on_press)
+    });
+    let split = shown.split.map(|selected| {
+        let on_select = choosing(pick, ChecksPick::Split);
+        Control::choice("checks-split", shown.splits, selected, theme, &on_select)
     });
 
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .items_center()
-        .gap(px(f32::from(space::S8)))
-        .px(px(f32::from(space::S12)))
-        .py(px(f32::from(space::S8)))
-        .children(window)
-        .children(filters)
-        .children(threshold)
-        .child(div().flex_1())
-        .child(
-            div()
-                .text_color(paint(Token::InkMuted))
-                .child(shown.status.clone()),
-        )
-        .into_any_element()
+    let (lead, trail) = if shown.split_leads {
+        (split, None)
+    } else {
+        (None, split)
+    };
+
+    ViewHeader {
+        controls: std::iter::once(tabs(shown, theme, pick))
+            .chain(window)
+            .chain(lead)
+            .chain(filters)
+            .chain(threshold)
+            .chain(trail)
+            .collect(),
+        hint: Some(shown.status.clone()),
+        keep_hint: !shown.split_leads,
+        ..ViewHeader::default()
+    }
 }
 
 fn tiles(shown: &ChecksScreen, theme: &Theme) -> AnyElement {
@@ -238,7 +230,7 @@ fn tiles(shown: &ChecksScreen, theme: &Theme) -> AnyElement {
         .flex_none()
         .gap(px(f32::from(space::S12)))
         .px(px(f32::from(space::S12)))
-        .pb(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S8)))
         .children(shown.tiles.iter().map(|tile| {
             div()
                 .flex_1()
@@ -259,7 +251,7 @@ fn tiles(shown: &ChecksScreen, theme: &Theme) -> AnyElement {
 }
 
 /// Every column but the last keeps its width; the last takes the rest.
-fn column(at: usize, columns: &[CheckHead]) -> gpui::Div {
+fn column(at: usize, columns: &[CheckHead]) -> Div {
     let base = div()
         .px(px(f32::from(space::S8)))
         .overflow_hidden()

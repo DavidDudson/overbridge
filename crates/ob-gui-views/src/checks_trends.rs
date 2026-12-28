@@ -1,6 +1,6 @@
 use ob_gui_api::{Resource, SERIES_COUNT, Token};
 use ob_proto::gui::Figure;
-use ob_proto::gui::checks::{Split, TargetSeries, Trends};
+use ob_proto::gui::checks::{Split, Spread, TargetSeries, Trends};
 use ob_table::duration_text;
 
 use crate::key::plain;
@@ -146,6 +146,81 @@ pub(crate) fn target_graphs(found: &TargetSeries, hovered: Hovered) -> [Graph; 4
     drawn((found.from, found.to), plots, hovered)
 }
 
+/// The picked command's run times over the window, their spread and the load they ran under.
+pub(crate) fn spread_graphs(found: &Spread, hovered: Hovered) -> [Graph; 4] {
+    let plot = |name, series, show: fn(f64) -> String| Plot {
+        name,
+        resource: None,
+        series,
+        parts: Vec::new(),
+        show,
+    };
+    let mut places = 0_usize..;
+    let span = (found.from, found.to);
+    let [mean, p90, load] = [
+        plot("Mean run", found.mean_ms.as_slice(), millis),
+        plot("p90 run", &found.p90_ms, millis),
+        plot("Load", &found.load, percent),
+    ]
+    .map(|plot| {
+        let picked = picked(&plot, places.next(), hovered);
+
+        graph(span, &plot, picked)
+    });
+
+    [mean, p90, load, histogram(found, hovered)]
+}
+
+/// Runs by how long they took, one bar a bin; hovering one names its span.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "a screen position needs no more than f32"
+)]
+fn histogram(found: &Spread, hovered: Hovered) -> Graph {
+    const PLACE: usize = 3;
+    let samples = found.bins.len();
+    let highest = found.bins.iter().map(|bin| bin.runs).max().unwrap_or(0);
+    let total: u64 = found.bins.iter().map(|bin| u64::from(bin.runs)).sum();
+    let picked = hovered
+        .filter(|(graph, sample)| *graph == PLACE && *sample < samples)
+        .map(|(_, sample)| sample);
+    let shown = picked.and_then(|at| found.bins.get(at));
+
+    Graph {
+        name: "Spread",
+        resource: None,
+        latest: format!("{} runs", shown.map_or(total, |bin| u64::from(bin.runs))),
+        ago: shown.map(|bin| bin.label.clone()),
+        cursor: picked.map(|at| (at as f32 + 0.5) / samples as f32),
+        samples,
+        summary: found
+            .bins
+            .iter()
+            .filter(|bin| bin.runs > 0)
+            .map(|bin| bin.label.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        top: highest.to_string(),
+        levels: Vec::new(),
+        runs: Vec::new(),
+        split: true,
+        bars: found
+            .bins
+            .iter()
+            .enumerate()
+            .filter(|(_, bin)| bin.runs > 0)
+            .map(|(at, bin)| Bar {
+                at,
+                from: 0.0,
+                to: (f64::from(bin.runs) / f64::from(highest.max(1))) as f32,
+                token: Token::Series(0),
+            })
+            .collect(),
+    }
+}
+
 fn drawn(span: (i64, i64), plots: [Plot<'_>; 4], hovered: Hovered) -> [Graph; 4] {
     let mut places = 0_usize..;
 
@@ -250,7 +325,7 @@ fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Grap
     };
 
     Graph {
-        name,
+        name: name.into(),
         resource,
         latest: shown.map_or_else(|| "-".to_owned(), |value| show(value.get())),
         ago: picked.map(|at| {

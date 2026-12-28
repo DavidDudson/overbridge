@@ -145,8 +145,8 @@ use ob_gui_api::metrics;
 use ob_gui_api::{Command, Target, Workspaces};
 
 use gpui::{
-    App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowDecorations, WindowOptions, px,
-    size,
+    App, AppContext as _, Bounds, QuitMode, TaskExt as _, WindowBounds, WindowDecorations,
+    WindowOptions, px, size,
 };
 use gpui_component::TitleBar;
 
@@ -307,6 +307,8 @@ fn main() {
     }
     gpui_platform::application()
         .with_assets(icon::Assets)
+        // macOS would otherwise keep the app running with no window to show.
+        .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             if let Err(error) = fonts::install(cx.text_system()) {
                 log::error!("{error}");

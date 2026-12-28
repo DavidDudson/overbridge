@@ -2135,7 +2135,15 @@ impl Shell {
         );
         let place = running_panel(f32::from(viewport.width), sizes.sidebar);
 
-        running_view::screen(&self.running, down, place, &self.theme, &on_intent).into_any_element()
+        let header = running_view::header(&self.running, down, &self.theme, &on_intent);
+        let screen = running_view::screen(&self.running, down, place, &self.theme, &on_intent);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header_row::draw(self, "running", header, 0.0, cx))
+            .child(screen)
+            .into_any_element()
     }
 
     fn run_running(
@@ -2287,7 +2295,7 @@ impl Shell {
             pane,
             &self.pane_scrolls.audit,
             &self.theme,
-            header_row::draw(self, "audit", header, cx),
+            header_row::draw(self, "audit", header, 0.0, cx),
             &on_act,
         )
         .into_any_element()
@@ -4022,30 +4030,38 @@ impl Shell {
 
     fn perf_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
+        let pick: perf_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let pane = self.tabs.perf_shown();
+        let header = perf_view::header(pane, &self.theme, &self.perf_widgets, &pick);
+        let inset = f32::from(size::PERF_NAV);
         perf_view::screen(
-            self.tabs.perf_shown(),
+            pane,
             &self.theme,
             &self.perf_widgets,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "perf", header, inset, cx),
+            &pick,
         )
     }
 
     fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
-
+        let pick: checks_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let shown = self.tabs.checks_shown().screen();
+        let header = checks_view::header(&shown, &self.theme, &pick);
         checks_view::screen(
-            &self.tabs.checks_shown().screen(),
+            &shown,
             &self.theme,
             &self.pane_scrolls.checks,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "checks", header, 0.0, cx),
+            &pick,
         )
     }
 
@@ -4122,11 +4138,8 @@ impl Shell {
                 }
             }
         };
-        let content = if self.chat.enabled && self.thread.has_thread() {
-            self.with_switch(shown, content, cx)
-        } else {
-            content
-        };
+        let switch =
+            (self.chat.enabled && self.thread.has_thread()).then(|| self.thread_switch(shown, cx));
 
         let button = more_host::picker_button(self, ORCHESTRATOR, cx);
         let panel = more_host::picker_panel(self, ORCHESTRATOR, cx);
@@ -4142,7 +4155,20 @@ impl Shell {
                 .into_any_element()
         });
 
-        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts, picker)
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .children(switch)
+            .children(picker)
+            .into_any_element();
+        orchestrator::screen(
+            &self.theme,
+            content,
+            keyboard,
+            &self.thread.facts,
+            Some(tools),
+        )
     }
 
     fn settings_of(&self, ws: &str) -> Option<&AgentSettings> {
@@ -4153,20 +4179,15 @@ impl Shell {
         }
     }
 
-    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+    /// Between the thread and the terminal, in the pane's header.
+    fn thread_switch(&self, shown: bool, cx: &Context<'_, Self>) -> Button {
         let label = if shown { "Terminal" } else { "Thread" };
-        let switch = Button::new("orchestrator-switch", label, &self.theme)
+        Button::new("orchestrator-switch", label, &self.theme)
             .variant(Variant::Ghost)
+            .in_bar()
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.switch_thread(shown, window, cx);
-            }));
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(div().flex().justify_end().child(switch))
-            .child(div().flex_1().min_h_0().child(content))
-            .into_any_element()
+            }))
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -4319,10 +4340,15 @@ impl Shell {
 
     /// The width of the side that draws the diff.
     fn diff_width(&self, workspace: &str) -> f32 {
+        self.side_width(workspace, Content::Diff)
+    }
+
+    /// The width of the side that draws `content`.
+    fn side_width(&self, workspace: &str, content: Content) -> f32 {
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
-        match self.diff_column.sides.side_of(Content::Diff) {
+        match self.diff_column.sides.side_of(content) {
             Some(Side::Left) if beside => whole - self.diff_column.px,
             _ if beside => self.diff_column.px,
             _ => whole,
@@ -6458,7 +6484,7 @@ impl Shell {
                 .flex_none()
                 .border_t_1()
                 .border_color(edge)
-                .child(header_row::draw(self, "top", row, cx)),
+                .child(header_row::draw(self, "top", row, 0.0, cx)),
         )
     }
 
@@ -6858,20 +6884,24 @@ const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 
+/// A Super (Cmd) chord takes its own name, so no key action reads it as the bare key.
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
         (keystroke.modifiers.shift, Modifiers::SHIFT),
         (keystroke.modifiers.alt, Modifiers::ALT),
+        (keystroke.modifiers.platform, Modifiers::SUPER),
     ]
     .into_iter()
     .filter(|(held, _)| *held)
     .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
+    let name = if keystroke.modifiers.platform {
+        format!("super-{}", keystroke.key)
+    } else {
+        keystroke.key.clone()
+    };
 
-    Key {
-        name: keystroke.key.clone(),
-        modifiers,
-    }
+    Key { name, modifiers }
 }
 
 /// I the chat composer, L work waiting for local review, P proposals, R requests waiting on the user.

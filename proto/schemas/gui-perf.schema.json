@@ -743,6 +743,83 @@
       },
       "type": "object"
     },
+    "PerfLoopBucket": {
+      "description": "What merged or finished in one bucket of local time; no mean when nothing did.",
+      "properties": {
+        "byKind": {
+          "description": "The mean of each fix stage: check, review, CI, AI and human fixes.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "mean": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "startMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "startMs",
+        "label",
+        "count",
+        "byKind"
+      ],
+      "type": "object"
+    },
+    "PerfLoopPer": {
+      "examples": [
+        "pr",
+        "workspace",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "PerfLoopTrend": {
+      "description": "The average feedback loops of one kind of thing, over every repo or one.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfLoopBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "per": {
+          "$ref": "#/$defs/PerfLoopPer"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "per",
+        "mean",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
     "PerfMachine": {
       "description": "The whole machine. A series holds one value per bucket, `null` where no sample falls.",
       "properties": {
@@ -950,6 +1027,13 @@
           ]
         },
         "greenToMergeMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "loops": {
+          "description": "Feedback loops: entries into a fix stage; none when no stage was recorded.",
           "type": [
             "number",
             "null"
@@ -1688,6 +1772,37 @@
       ],
       "type": "string"
     },
+    "PerfTrendReach": {
+      "description": "One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanMs": {
+          "description": "The mean over every workspace of the window that entered the stage.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
     "PerfTrends": {
       "description": "Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.",
       "properties": {
@@ -1701,6 +1816,21 @@
             "string",
             "null"
           ]
+        },
+        "loops": {
+          "description": "Feedback loops: per merged PR, per finished workspace, then per merged PR of each repo.",
+          "items": {
+            "$ref": "#/$defs/PerfLoopTrend"
+          },
+          "type": "array"
+        },
+        "reach": {
+          "default": [],
+          "description": "The time to first reach each lifecycle stage, in lifecycle order.",
+          "items": {
+            "$ref": "#/$defs/PerfTrendReach"
+          },
+          "type": "array"
         },
         "series": {
           "description": "Each metric over every repo, then per repo.",

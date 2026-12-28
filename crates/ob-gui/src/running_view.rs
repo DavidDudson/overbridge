@@ -1,16 +1,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, Div, InteractiveElement as _, IntoElement, ParentElement as _,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
-use crate::controls::button::{Button, Variant};
+use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
+use crate::controls::view_header::{Control, OnPress, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
 use crate::lines_view;
@@ -108,19 +109,49 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
     )
 }
 
-fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> impl Iterator<Item = Button> {
-    running.chips().into_iter().map(|(chip, count, on)| {
-        let variant = if on {
-            Variant::Primary
-        } else {
-            Variant::Secondary
-        };
-        let on_intent = Rc::clone(on_intent);
+fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Vec<Control> {
+    running
+        .chips()
+        .into_iter()
+        .map(|(chip, count, on)| {
+            let on_intent = Rc::clone(on_intent);
+            let press: OnPress =
+                Rc::new(move |window, cx| on_intent(Intent::Filter(chip), window, cx));
 
-        Button::new(chip.label(), format!("{} {count}", chip.label()), theme)
-            .variant(variant)
-            .on_click(move |_, window, cx| on_intent(Intent::Filter(chip), window, cx))
-    })
+            Control::button(
+                chip.label(),
+                format!("{} {count}", chip.label()),
+                Some(on),
+                theme,
+                &press,
+            )
+        })
+        .collect()
+}
+
+/// The chips, then what runs and the button that stops the left-over apps.
+pub(crate) fn header(
+    shown: &RunningScreen,
+    down: bool,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> ViewHeader {
+    let running = &shown.model;
+    let Some(count) = count_line(running) else {
+        return ViewHeader::default();
+    };
+    let width = button_width(&count);
+    let said = ink(Token::InkBright, count, theme)
+        .typeset(text::LABEL_STRONG)
+        .into_any_element();
+
+    ViewHeader {
+        controls: chips(running, theme, on_intent),
+        end: std::iter::once((width, said))
+            .chain(stop_left(running, down, theme, on_intent))
+            .collect(),
+        ..ViewHeader::default()
+    }
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -341,20 +372,26 @@ fn count_line(running: &Running) -> Option<String> {
     })
 }
 
-fn stop_left(running: &Running, down: bool, theme: &Theme, on_intent: &OnIntent) -> Option<Button> {
+fn stop_left(
+    running: &Running,
+    down: bool,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> Option<(f32, AnyElement)> {
     let left = running.left_over().len();
 
     (left > 0 && running.asking().is_empty()).then(|| {
-        Button::new(
-            ("running-stop-left", 0_usize),
-            format!("Stop {left} leftover"),
-            theme,
-        )
-        .on_click({
-            let on_intent = Rc::clone(on_intent);
-            move |_, window, cx| on_intent(Intent::AskStop, window, cx)
-        })
-        .disabled(down)
+        let label = format!("Stop {left} leftover");
+        let width = button_width(&label);
+        let button = Button::new(("running-stop-left", 0_usize), label, theme)
+            .in_bar()
+            .on_click({
+                let on_intent = Rc::clone(on_intent);
+                move |_, window, cx| on_intent(Intent::AskStop, window, cx)
+            })
+            .disabled(down);
+
+        (width, button.into_any_element())
     })
 }
 
@@ -380,7 +417,6 @@ pub(crate) fn screen(
         })
     });
     let cursor = running.cursor();
-    let count = count_line(running);
     let entries = running.entries();
     let look = Look {
         now_ms: status_bar::epoch_ms(),
@@ -399,8 +435,6 @@ pub(crate) fn screen(
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
     let asking = running.asking();
-    let stop_left = stop_left(running, down, theme, on_intent);
-
     let table = div()
         .flex_1()
         .min_w_0()
@@ -408,14 +442,6 @@ pub(crate) fn screen(
         .flex()
         .flex_col()
         .p(px(f32::from(space::S8)))
-        .children(count.map(|count| {
-            line()
-                .flex_wrap()
-                .children(chips(running, theme, on_intent))
-                .child(div().flex_1())
-                .child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
-                .children(stop_left)
-        }))
         .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
         .child(headings(running, theme, on_intent))
         .child(
@@ -435,7 +461,7 @@ pub(crate) fn screen(
     for problem in running.problems() {
         lines_view::fault(&problem);
     }
-    let frame = div().size_full().flex();
+    let frame = div().flex_1().min_h_0().flex();
     let frame = match place {
         PanelPlace::Beside => frame,
         PanelPlace::Below => frame.flex_col(),

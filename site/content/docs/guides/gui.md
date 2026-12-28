@@ -13,7 +13,7 @@ enabled = true
 
 Add `default = true` to the same table to have `overbridge up` open the window. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
-The default Nix package, Homebrew and the release archives do not include `ob-gui`. Build it with `nix build github:DavidDudson/overbridge#gui` (Linux), which wraps it with the display, font and GPU libraries it loads, or with `cargo build --release -p ob-gui`.
+The default Nix package, Homebrew and the release archives do not include `ob-gui`. Build it with `nix build github:DavidDudson/overbridge#gui` (Linux), which wraps it with the display, font and GPU libraries it loads, or with `cargo build --release -p ob-gui`. On macOS (Apple silicon) use cargo, with Xcode installed for the Metal shader compiler; Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal.
 
 ## Screens
 
@@ -53,11 +53,17 @@ The diff header switches what is compared and the layout. **Churn** shows how ma
 
 {{<demo name="gui-diff-header" />}}
 
+## Refused checks
+
+A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
+
+{{<demo name="gui-refused-checks" />}}
+
 ## Checks, Perf and Running
 
-- **Checks** has Queue, Check runs, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
+- **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
-- **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo.
+- **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo. Below the graphs, one graph per lifecycle stage shows how long workspaces took to first reach it; a button per stage hides or shows its graph, and a workspace that skipped a stage is left out of it. The time runs from the workspace's oldest record still kept, so a history trimmed for size reads shorter. These graphs cover all repos and are hidden while split by repo. Stacked bars show feedback loops (entries into a check, review, CI, AI or human fix stage) per merged PR and per finished workspace, coloured by stage; by repo, only per merged PR. Re-entering a stage within 30 seconds of leaving it is the same loop. Each PR row shows its total.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 
 ## Pick up next

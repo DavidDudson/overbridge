@@ -108,8 +108,10 @@ fn parsed(raw: &Value) -> Option<Map<String, Value>> {
     if let Some(number) = raw.get("markedAt").filter(|value| value.is_number()) {
         facts.insert("markedAt".to_owned(), whole(number)?);
     }
-    if let Some(steps) = raw.get("steps") {
-        facts.insert("steps".to_owned(), steps.clone());
+    for key in ["steps", "refused"] {
+        if let Some(value) = raw.get(key) {
+            facts.insert(key.to_owned(), value.clone());
+        }
     }
 
     Some(facts)
@@ -296,6 +298,16 @@ pub(super) fn record_review(meta: &Path, ws: &str, findings: u64, at_ms: u64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rewrite_keeps_the_refused_checks() {
+        let raw = json!({ "v": VERSION, "refused": { "app\tnx run-many -t lint": 5 } });
+
+        assert_eq!(
+            parsed(&raw).and_then(|facts| facts.get("refused").cloned()),
+            Some(json!({ "app\tnx run-many -t lint": 5 }))
+        );
+    }
 
     #[test]
     fn a_re_recorded_finding_counts_once_under_its_newest_outcome() {

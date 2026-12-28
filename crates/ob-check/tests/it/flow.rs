@@ -202,6 +202,19 @@ fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &st
 }
 
 #[test]
+fn a_command_refused_as_too_broad_is_recorded_with_its_command() {
+    let file = Fixture::new("");
+
+    file.check(&["--", "nx", "run-many", "-t", "lint"]);
+
+    let text = std::fs::read_to_string(file.meta().join("progress/cq.json")).unwrap();
+    let facts: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let refused: Vec<_> = facts["refused"].as_object().unwrap().keys().collect();
+
+    assert_eq!(refused, ["app\tnx run-many -t lint"]);
+}
+
+#[test]
 fn a_run_and_a_reused_pass_are_counted_in_the_outcome_record() {
     let file = Fixture::new("");
     let script = counted(&file, "outcome.sh", "exit 0");

@@ -37,6 +37,7 @@ paths:
 - Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
 - Append to a history file with `ob_history::store::append_record`, which cuts the file to its newest half past 4 MiB.
 - Key check outcomes by repo and redacted command. A failure is covered only by a later pass in the same repo of the same check family (`check_family` in `ob-state`: the tool and its verb or target, the whole command for an unknown tool). A reused pass records like a run.
+- Record a `check-scope` refusal under `refused`, never as a check outcome, so it moves no progress stage. Drop it from the list once a later pass of the same repo and family follows it.
 - Clear the review fix cell on `review mark`, or once the fixed and skipped finding ids reach the findings count.
 - Publish `sidebar-digits.json` (`ob-sidebar-run`'s `Digits`) from the poll of the focused sidebar only, numbering workspaces from 1 in list order and skipping orchestration tabs. Write it only when the text changed, through `write_atomic`; keep the `@prs` panel's reader working.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.

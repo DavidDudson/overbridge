@@ -1,6 +1,6 @@
 //! The wire's step list, cut to the steps the work owes and stripped of control characters.
 
-use ob_gui_api::{StepCheck, StepList, StepMark, StepRow};
+use ob_gui_api::{StepCheck, StepList, StepMark, StepResult, StepRow};
 use ob_proto::gui::{StateSteps, StepStatus};
 
 use crate::key::plain;
@@ -35,7 +35,11 @@ pub fn step_list(steps: &StateSteps) -> StepList {
                         .iter()
                         .map(|check| StepCheck {
                             command: plain(&check.command),
-                            passed: check.passed,
+                            result: match (check.refused, check.passed) {
+                                (true, _) => StepResult::Refused,
+                                (false, true) => StepResult::Passed,
+                                (false, false) => StepResult::Failed,
+                            },
                         })
                         .collect(),
                 })
@@ -58,7 +62,8 @@ mod tests {
                 {"key": "plan", "label": "plan", "state": "done"},
                 {"key": "baseline", "label": "baseline benchmark", "state": "not-needed", "reason": "none owed"},
                 {"key": "checks", "label": "checks", "state": "failed", "reason": "failing\nlint",
-                 "checks": [{"command": "cargo\nclippy", "passed": false}]},
+                 "checks": [{"command": "cargo\nclippy", "passed": false},
+                            {"command": "cargo test --workspace", "passed": false, "refused": true}]},
                 {"key": "ci", "label": "CI", "state": "pending"}
             ]
         }))
@@ -73,10 +78,16 @@ mod tests {
 
         assert_eq!(
             list.rows[1].checks,
-            [StepCheck {
-                command: "cargoclippy".to_owned(),
-                passed: false
-            }]
+            [
+                StepCheck {
+                    command: "cargoclippy".to_owned(),
+                    result: StepResult::Failed
+                },
+                StepCheck {
+                    command: "cargo test --workspace".to_owned(),
+                    result: StepResult::Refused
+                }
+            ]
         );
         assert_eq!(
             (list.count().as_str(), rows),

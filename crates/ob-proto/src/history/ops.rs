@@ -197,6 +197,9 @@ pub struct CheckRecord {
     /// Run by a holder after the asking call gave up waiting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detached: Option<bool>,
+    /// The 1-minute load when the command started, in percent of the cores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load_percent: Option<Number>,
     #[serde(flatten)]
     pub extra: Extra,
 }

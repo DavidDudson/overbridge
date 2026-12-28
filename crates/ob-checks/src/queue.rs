@@ -6,6 +6,7 @@ use ob_checkq::estimate::{
     Eta, Store, eta_slots, format_duration, format_elapsed, last_done_ms, queue_etas_with,
     recorded_for, store_key,
 };
+use ob_checkq::predict::{Prediction, Predictor};
 use ob_checkq::ticket::{QueueOverrides, Ticket, file_name, sort_key};
 use ob_shellview::redact_command;
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_title};
@@ -60,23 +61,35 @@ fn typical_run_ms(store: &Store, repo: &str) -> Option<u64> {
     usual.get(usual.len() / 2).copied()
 }
 
-/// `max_parallel` caps the lanes when known. A row's ETA uses only its own command's past runs;
-/// `clear_ms` also guesses the commands with none.
+/// `max_parallel` caps the lanes when known. A row's ETA uses its own or a similar command's past
+/// runs; `clear_ms` also guesses the commands with neither.
 #[must_use]
 pub fn queue_estimates(
     running: &[Ticket],
     waiting: &[Ticket],
-    store: &Store,
+    predictor: &Predictor,
     now_ms: i64,
     max_parallel: Option<usize>,
 ) -> QueueEstimates {
     let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
     let slots = eta_slots(running.len(), max_parallel);
     let own_run = |ticket: &Ticket| {
-        recorded_for(store, &ticket.repo, &redact_command(&ticket.command)).map(|past| past.run_ms)
+        let command = redact_command(&ticket.command);
+
+        if ticket.is_running() {
+            predictor.predict_running(&ticket.repo, &command)
+        } else {
+            predictor.predict(&ticket.repo, &command)
+        }
     };
-    let guessed_run =
-        |ticket: &Ticket| own_run(ticket).or_else(|| typical_run_ms(store, &ticket.repo));
+    let guessed_run = |ticket: &Ticket| {
+        own_run(ticket).or_else(|| {
+            typical_run_ms(predictor.runs(), &ticket.repo).map(|run_ms| Prediction {
+                run_ms,
+                similar: true,
+            })
+        })
+    };
     let etas = queue_etas_with(&live, slots, now_ms, &own_run);
     let done: Vec<Option<u64>> = queue_etas_with(&live, slots, now_ms, &guessed_run)
         .values()
@@ -256,10 +269,18 @@ pub struct ChecksView<'a> {
     pub sort: Option<SortState>,
 }
 
-/// `~3m05s`, or `?` when the exact command has never finished in its repo.
+/// `~3m05s`, `?3m05s` when it is taken from similar commands, or `?` alone when nothing like the
+/// command has finished in its repo.
 fn est_text(eta: Option<Eta>) -> String {
-    eta.and_then(|eta| eta.run_ms)
-        .map_or_else(|| "?".to_owned(), |ms| format!("~{}", format_duration(ms)))
+    eta.and_then(|eta| Some((eta.run_ms?, eta.similar)))
+        .map_or_else(
+            || "?".to_owned(),
+            |(ms, similar)| {
+                // one mark either way, so the column keeps its width
+                let mark = if similar { "?" } else { "~" };
+                format!("{mark}{}", format_duration(ms))
+            },
+        )
 }
 
 /// A running check's time left, or a waiting one's start; blank when it cannot be known.
@@ -443,9 +464,11 @@ pub fn render_checks(
 
 #[cfg(test)]
 mod tests {
+    use ob_checkq::predict::Predictor;
     use ob_checkq::ticket::Ticket;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use std::collections::BTreeMap;
 
     use super::{CheckRow, class_icon, paint_row, queue_estimates};
 
@@ -485,7 +508,13 @@ mod tests {
         .map(|(key, ms)| (key.to_owned(), vec![ms]))
         .into();
 
-        let estimates = queue_estimates(&[], &[waiting(repo, command)], &store, 0, None);
+        let estimates = queue_estimates(
+            &[],
+            &[waiting(repo, command)],
+            &Predictor::new(store, BTreeMap::new(), None),
+            0,
+            None,
+        );
 
         assert_eq!(estimates.clear_ms, expected);
     }

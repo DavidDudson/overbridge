@@ -7,11 +7,12 @@ use std::io;
 use std::path::Path;
 use std::thread;
 
-use ob_checkq::estimate::{Estimate, eta_slots, eta_summary, queue_etas, read_estimates};
+use ob_checkq::estimate::{Estimate, eta_slots, eta_summary, queue_etas};
 use ob_checkq::gate::{
     self, Gate, Machine, decide, effective_cpu_percent, heavy_skips_queue, heavy_slot_full,
     holds_heavy, memory_left, unsettled_load,
 };
+use ob_checkq::predict::Predictor;
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
     QueueOverrides, Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets,
@@ -417,12 +418,12 @@ fn label(task: &Ticket) -> String {
     format!("{}/{}: {}", task.ws, task.repo, task.command)
 }
 
-/// `. Estimate: start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
+/// `. Estimate: start in ~2m, run ~3m10s` from past runs under the load now, so the agent knows how long it waits.
 fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> String {
-    let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
+    let predictor = Predictor::read(cfg.dir.parent().unwrap_or(cfg.dir));
     let running_count = live.iter().filter(|task| task.is_running()).count();
     let slots = eta_slots(running_count, cfg.settings.max_parallel);
-    let etas = queue_etas(live, &store, slots, now_ms, &cfg.redact);
+    let etas = queue_etas(live, &predictor, slots, now_ms, &cfg.redact);
 
     eta_summary(etas.get(&file_name(me)))
 }
