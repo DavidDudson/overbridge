@@ -6,7 +6,7 @@ use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
     DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
-    line_breaks, reasons, risk_text, why_text,
+    line_breaks, risk_text, why_hidden, why_text,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -87,11 +87,7 @@ pub(crate) fn hidden_view(state: &DiffState, file: Option<usize>) -> Option<RowV
     };
     let diff = state.files().get(at)?;
     let note = &state.focus().get(at)?.as_ref()?.note;
-    let why: Vec<&str> = reasons(note).iter().map(|reason| reason.as_str()).collect();
-    let mut why = why.join(", ");
-    if let Some(same) = &note.same_as {
-        why = format!("{why} (same as {same})");
-    }
+    let why = why_hidden(note);
     let count = |kind| {
         diff.hunks
             .iter()
@@ -143,7 +139,7 @@ pub(crate) const fn index_tag(index: HunkIndex) -> Option<(&'static str, Token)>
 }
 
 /// A hunk header says what the index holds of it, and ends with the item the server named, in place of git's guess.
-pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
+fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
     let name = state
         .focus()
         .get(id.file)
@@ -153,26 +149,74 @@ pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowVie
         return view;
     };
     let index = state.hunk_index(id);
-    let Some(name) = name else {
-        return RowView::Hunk {
-            header: header.clone(),
-            folded: *folded,
-            index,
-        };
+    let range = |name| {
+        let end = header
+            .match_indices("@@")
+            .nth(1)
+            .map_or(header.as_str(), |(at, mark)| {
+                header
+                    .get(..at.saturating_add(mark.len()))
+                    .unwrap_or(header)
+            });
+        format!("{end} {name}")
     };
-    let range = header
-        .match_indices("@@")
-        .nth(1)
-        .map_or(header.as_str(), |(at, mark)| {
-            header
-                .get(..at.saturating_add(mark.len()))
-                .unwrap_or(header)
-        });
+    let header = name.map_or_else(|| header.clone(), range);
+    let header = match state.hunk_churn(id) {
+        Some(why) => format!("{header} \u{b7} {}", hidden_tag(&why)),
+        None => header,
+    };
     RowView::Hunk {
-        header: format!("{range} {name}"),
+        header,
         folded: *folded,
         index,
     }
+}
+
+/// Adds to a header row what only the state knows: a hunk's item, and why either is churn.
+pub(crate) fn annotated(state: &DiffState, row: &Row, view: RowView) -> RowView {
+    if let Row::Hunk { id, .. } = *row {
+        return named_hunk(state, id, view);
+    }
+    if let Row::File { file } = *row {
+        return churned_file(state, file, view);
+    }
+    view
+}
+
+/// Says on a file header why the file is churn.
+fn churned_file(state: &DiffState, file: usize, view: RowView) -> RowView {
+    let Some(why) = state.file_churn(file) else {
+        return view;
+    };
+    let RowView::File {
+        folder,
+        name,
+        tag,
+        added,
+        removed,
+        kept,
+        off,
+    } = view
+    else {
+        return view;
+    };
+    let why = hidden_tag(&why);
+    RowView::File {
+        folder,
+        name,
+        tag: Some(tag.map_or_else(|| why.clone(), |tag| format!("{tag}, {why}"))),
+        added,
+        removed,
+        kept,
+        off,
+    }
+}
+
+fn hidden_tag(why: &str) -> String {
+    if why.is_empty() {
+        return "hidden".to_owned();
+    }
+    format!("hidden: {why}")
 }
 
 pub(crate) fn risk_view(state: &DiffState, index: usize) -> Option<RowView> {
