@@ -291,6 +291,35 @@ fn only_a_commit_the_pr_head_and_main_lack_is_left_over() -> io::Result<()> {
     Ok(())
 }
 
+/// A lower stack layer lands as one squash commit, and the next layer's PR head is rebased onto it.
+#[test]
+fn commits_the_pr_head_holds_squashed_together_are_not_left_over() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["checkout", "--quiet", "-b", "feat"])?;
+    fixture.write("b.txt", "one\n")?;
+    fixture.commit("lower, first")?;
+    fixture.write("b.txt", "two\n")?;
+    let old = fixture.commit("lower, second")?;
+    fixture.git(&["checkout", "--quiet", "-b", "rebased", "main"])?;
+    fixture.write("b.txt", "two\n")?;
+    fixture.commit("lower, squashed")?;
+    fixture.write("c.txt", "three\n")?;
+    let pr_head = fixture.commit("upper")?;
+    fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+
+    assert_eq!(
+        CliGit::default().leftover_commits(fixture.wt(), &pr_head),
+        Some(Vec::new())
+    );
+
+    fixture.write("d.txt", "four\n")?;
+    fixture.commit("never pushed")?;
+
+    assert!(!CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head));
+
+    Ok(())
+}
+
 #[test]
 fn a_missing_worktree_gets_neutral_answers() {
     let gone = Path::new("/nonexistent/ob-git-test");

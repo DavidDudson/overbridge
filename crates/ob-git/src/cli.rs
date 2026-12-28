@@ -71,7 +71,8 @@ impl CliGit {
     }
 
     /// The commits of HEAD that add something to neither `pr_head` nor `origin/HEAD`, as `<short sha> <subject>`, oldest
-    /// first. A patch `pr_head` already holds (a rebased copy) and a merge with no hand-made change add nothing.
+    /// first. A patch `pr_head` already holds (a rebased copy) and a merge with no hand-made change add nothing, nor
+    /// does a HEAD that merges into `pr_head` without changing its tree (commits squashed together).
     ///
     /// Fetches `pr_head` from origin when missing. `None` when git cannot tell; a missing worktree holds nothing.
     #[must_use]
@@ -103,6 +104,10 @@ impl CliGit {
         let listed = self.output(wt, &range)?;
 
         if listed.trim().is_empty() {
+            return Some(Vec::new());
+        }
+        // several commits squashed into one, as a lower stack layer lands, match no patch id
+        if self.merges_to_nothing(wt, pr_head) {
             return Some(Vec::new());
         }
         // only against the PR head: a patch the default branch took may since have been reverted there
@@ -169,6 +174,14 @@ impl CliGit {
         Some("refs/remotes/origin/HEAD".to_owned())
             .filter(|name| exists(name))
             .or_else(|| of_bare().filter(|name| exists(name)))
+    }
+
+    /// Merging HEAD into `onto` is clean and leaves its tree as it was. A conflict or a git error is false.
+    fn merges_to_nothing(&self, wt: &Path, onto: &str) -> bool {
+        let merged = self.output(wt, &["merge-tree", "--write-tree", onto, "HEAD"]);
+        let held = self.output(wt, &["rev-parse", &format!("{onto}^{{tree}}")]);
+
+        merged.is_some() && merged == held
     }
 
     /// Each non-merge commit of `range` with what it changes, whitespace included.
