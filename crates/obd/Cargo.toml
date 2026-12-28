@@ -72,6 +72,7 @@ ob-perf = { path = "../ob-perf" }
 ob-proto = { path = "../ob-proto" }
 ob-turn = { path = "../ob-turn" }
 jiff.workspace = true
+notify.workspace = true
 ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }
