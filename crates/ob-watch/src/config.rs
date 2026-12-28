@@ -21,6 +21,15 @@ pub enum Session {
     Fresh,
     /// The workspace's last conversation.
     Resume,
+    /// Fresh only when the last conversation is both cold and large.
+    Auto,
+}
+
+/// How long a workspace's last conversation has been idle and how much it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastSession {
+    pub idle_minutes: u64,
+    pub context_tokens: u64,
 }
 
 /// One [`Session`] per wake type.
@@ -31,13 +40,19 @@ pub struct Sessions {
     pub review: Session,
     /// A wait or a block that ended.
     pub wait: Session,
+    /// [`Session::Auto`] starts fresh from this idle time and context size, both reached.
+    pub cold: LastSession,
 }
 
 impl Sessions {
-    fn from_json(set: &Value) -> Self {
+    fn from_json(watch: &Value) -> Self {
+        let set = watch.get("session").unwrap_or(&Value::Null);
+        let count =
+            |key: &str, default: u64| watch.get(key).and_then(Value::as_u64).unwrap_or(default);
         let of = |key: &str, default: Session| match set.get(key).and_then(Value::as_str) {
             Some("fresh") => Session::Fresh,
             Some("resume") => Session::Resume,
+            Some("auto") => Session::Auto,
             _ => default,
         };
 
@@ -46,12 +61,35 @@ impl Sessions {
             ci: of("ci", Session::Resume),
             review: of("review", Session::Resume),
             wait: of("wait", Session::Resume),
+            cold: LastSession {
+                idle_minutes: count("autoIdleMinutes", 60),
+                context_tokens: count("autoContextTokens", 100_000),
+            },
+        }
+    }
+
+    /// Whether any wake type depends on the last conversation.
+    #[must_use]
+    pub fn uses_auto(&self) -> bool {
+        [self.conflict, self.ci, self.review, self.wait].contains(&Session::Auto)
+    }
+
+    /// Whether `session` continues `last`; `auto` does when `last` could not be read.
+    #[must_use]
+    pub fn keeps(&self, session: Session, last: Option<LastSession>) -> bool {
+        match session {
+            Session::Fresh => false,
+            Session::Resume => true,
+            Session::Auto => last.is_none_or(|last| {
+                last.idle_minutes < self.cold.idle_minutes
+                    || last.context_tokens < self.cold.context_tokens
+            }),
         }
     }
 
     /// Whether an agent reopened for `causes` continues its last conversation: any cause that resumes wins.
     #[must_use]
-    pub fn resumes(&self, causes: &[Cause]) -> bool {
+    pub fn resumes(&self, causes: &[Cause], last: Option<LastSession>) -> bool {
         causes.is_empty()
             || causes.iter().any(|cause| {
                 let session = match cause.kind {
@@ -61,7 +99,7 @@ impl Sessions {
                     CauseKind::Review => self.review,
                 };
 
-                session == Session::Resume
+                self.keeps(session, last)
             })
     }
 }
@@ -119,7 +157,7 @@ impl WatchConfig {
                 .unwrap_or(24),
             skip_main_red: flag("skipMainRed", true),
             auto_sync: flag("autoSync", false),
-            sessions: Sessions::from_json(json.get("session").unwrap_or(&Value::Null)),
+            sessions: Sessions::from_json(json),
         }
     }
 }
@@ -179,7 +217,25 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(config.sessions.resumes(&causes), resumes);
+        assert_eq!(config.sessions.resumes(&causes, None), resumes);
+    }
+
+    #[test]
+    fn auto_starts_fresh_only_when_cold_and_large() {
+        let config = WatchConfig::from_json(&json!({
+            "session": { "ci": "auto" }, "autoIdleMinutes": 30, "autoContextTokens": 1000
+        }));
+        let kept = [(29, 5000), (30, 999), (30, 1000)].map(|(idle_minutes, context_tokens)| {
+            config.sessions.keeps(
+                Session::Auto,
+                Some(LastSession {
+                    idle_minutes,
+                    context_tokens,
+                }),
+            )
+        });
+
+        assert_eq!(kept, [true, true, false]);
     }
 
     #[test]
@@ -204,6 +260,10 @@ mod tests {
                 ci: Session::Resume,
                 review: Session::Resume,
                 wait: Session::Resume,
+                cold: LastSession {
+                    idle_minutes: 60,
+                    context_tokens: 100_000,
+                },
             }
         );
     }

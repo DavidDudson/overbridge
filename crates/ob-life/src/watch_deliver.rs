@@ -12,7 +12,7 @@ use ob_inbox::{Raise, raise};
 use ob_mux::TabFocus;
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
-use ob_watch::{Cause, CauseKind, WatchConfig};
+use ob_watch::{Cause, CauseKind, LastSession, Sessions, WatchConfig};
 use ob_ws::LaunchRole;
 use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::Value;
@@ -30,6 +30,7 @@ use crate::send::{tell, tell_fresh};
 use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
+use crate::watch_session::last_session;
 use crate::{RemoveError, RemoveIo, SessionApi};
 
 /// Under the five minutes obd gives a delivery, so a slow sync dies before the retry starts.
@@ -63,9 +64,28 @@ fn conflict_only(causes: &[Cause]) -> bool {
     !causes.is_empty() && causes.iter().all(|cause| cause.kind == CauseKind::Conflict)
 }
 
-/// Whether the agent reopened for `causes` continues its last conversation.
-fn resumes(ctx: &Ctx<'_>, causes: &[Cause]) -> Result<bool, Failure> {
-    Ok(watch_config(ctx)?.sessions.resumes(causes))
+/// The last conversation of `ws`, read only when a wake type is set to `auto`.
+pub(crate) fn last_if_auto(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    sessions: &Sessions,
+) -> Result<Option<LastSession>, Failure> {
+    if !sessions.uses_auto() {
+        return Ok(None);
+    }
+    let Some(record) = record_of(ctx, ws)? else {
+        return Ok(None);
+    };
+
+    Ok(last_session(ctx, ws, &repo_names(&record)?))
+}
+
+/// Whether the agent of `ws` reopened for `causes` continues its last conversation.
+fn resumes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> Result<bool, Failure> {
+    let sessions = watch_config(ctx)?.sessions;
+    let last = last_if_auto(ctx, ws, &sessions)?;
+
+    Ok(sessions.resumes(causes, last))
 }
 
 /// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
@@ -312,7 +332,7 @@ fn hand_to_server(
     causes: &[Cause],
 ) -> Result<String, Failure> {
     let pause = |delay| SystemPace.pause(delay);
-    let resume = resumes(ctx, causes)?;
+    let resume = resumes(ctx, ws, causes)?;
     let ensured = session_agent::ensure(api, &pause, ws, (Some(prompt), resume, role))
         .map_err(|why| Failure::say(format!("could not start {ws}'s agent: {why}")))?;
     let missed = raise_causes(ctx, ws, causes);
@@ -344,7 +364,7 @@ pub(crate) fn deliver_to(
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         let missed = raise_causes(ctx, ws, causes);
-        let leave = if resumes(ctx, causes)? {
+        let leave = if resumes(ctx, ws, causes)? {
             tell
         } else {
             tell_fresh
@@ -372,7 +392,7 @@ pub(crate) fn deliver_to(
     if let Some(api) = server {
         return hand_to_server(ctx, api, (ws, role), prompt, causes);
     }
-    let resume = resumes(ctx, causes)?;
+    let resume = resumes(ctx, ws, causes)?;
     let done = reopen(ctx, ws, &record, (role, Some(prompt), resume))?;
 
     Ok(done + &raise_causes(ctx, ws, causes))
@@ -422,7 +442,7 @@ pub(crate) fn deliver(
 
             return Ok(format!("merged {} with no agent{kept}", entry.ws));
         }
-        let resume = resumes(ctx, causes)?;
+        let resume = resumes(ctx, &entry.ws, causes)?;
         open_or_fail(
             ctx,
             &entry.ws,
