@@ -379,6 +379,38 @@ fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<(
 }
 
 #[test]
+fn a_thaw_from_an_inbox_pause_keeps_the_waits() -> Res<()> {
+    let server = Server::start("wait-pause");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_bin, path) = fake_gh("OPEN", "PENDING")?;
+    let run = |words: &[&str]| run_as(&server, &world, words, &[("PATH", &path)]);
+
+    for words in [
+        &["wait", "w2", "--until", "after:1d"][..],
+        &["icebox", "w2", "--wait-inbox"],
+        &["thaw", "w2"],
+    ] {
+        let done = run(words)?;
+
+        assert_eq!(done.code, 0, "{}", done.err);
+    }
+
+    let record = state(&world)?["workspaces"]["w2"].clone();
+
+    assert_eq!(record["iceboxed"], Value::Null);
+    assert_eq!(record["waits"].as_array().map(Vec::len), Some(1));
+
+    Ok(())
+}
+
+#[test]
 fn a_wait_already_met_or_impossible_is_refused_with_nothing_changed() -> Res<()> {
     let server = Server::start("wait-refused");
     session(&server)?;
@@ -428,7 +460,8 @@ fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
     let stored = |state: &str| {
         std::fs::write(
             world.root.join(".overbridge/main-ci.json"),
-            json!({"repos": [{"repo": "tool", "state": state}]}).to_string(),
+            json!({"at": 9_999_999_999_999_u64, "repos": [{"repo": "tool", "state": state}]})
+                .to_string(),
         )
     };
     std::fs::write(

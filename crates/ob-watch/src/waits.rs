@@ -13,12 +13,23 @@ use crate::blocker::{BlockReads, parse_pr_blocker, seen_of};
 /// What the shell shows when a condition cannot be read.
 pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
 
+/// What the watch's last read says of a default branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MainBranch {
+    Unread,
+    /// Its head has no check, so it can never pass.
+    Bare,
+    State(String),
+}
+
 /// Everything a condition can be judged on.
 #[derive(Debug, Clone, Default)]
 pub struct WaitReads {
     pub items: BlockReads,
-    /// Each registered GitHub repo, with its default branch's state once read.
-    pub main: BTreeMap<String, Option<String>>,
+    /// Each registered GitHub repo's default branch; none when the registry could not be read.
+    pub main: Option<BTreeMap<String, MainBranch>>,
+    /// When the default branches were read, epoch ms.
+    pub main_at: u64,
     /// Machine CPU samples, oldest first: epoch ms and percent.
     pub cpu: Vec<(u64, f64)>,
     /// The longest time between two samples before the window starts over.
@@ -278,6 +289,24 @@ fn cpu_average(wait: &Wait, reads: &WaitReads, now_ms: u64) -> Option<f64> {
     (gapless && !inside.is_empty()).then(|| sum / count)
 }
 
+/// Only a read taken after the wait began counts: an older one may be of the head before a merge.
+fn main_verdict(wait: &Wait, reads: &WaitReads) -> WaitVerdict {
+    let repo = wait.repo.as_deref().unwrap_or_default();
+    let fresh = parse_utc(&wait.since).is_some_and(|since| reads.main_at > since);
+    let Some(main) = reads.main.as_ref() else {
+        return WaitVerdict::Pending;
+    };
+
+    match main.get(repo) {
+        None => WaitVerdict::Gone(format!("{repo} is not a registered GitHub repo")),
+        Some(MainBranch::Bare) => WaitVerdict::Gone(format!("{repo} has no CI to pass")),
+        Some(MainBranch::State(state)) if state == "passing" && fresh => {
+            WaitVerdict::Met(format!("the default branch of {repo} is passing"))
+        }
+        Some(MainBranch::State(_) | MainBranch::Unread) => WaitVerdict::Pending,
+    }
+}
+
 #[must_use]
 pub fn wait_verdict(wait: &Wait, reads: &WaitReads, now_ms: u64) -> WaitVerdict {
     let with_item =
@@ -291,17 +320,7 @@ pub fn wait_verdict(wait: &Wait, reads: &WaitReads, now_ms: u64) -> WaitVerdict 
         WaitKind::IssuePr | WaitKind::IssueMerged | WaitKind::IssueClosed => {
             with_item(issue_verdict)
         }
-        WaitKind::MainPasses => {
-            let repo = wait.repo.as_deref().unwrap_or_default();
-
-            match reads.main.get(repo) {
-                None => WaitVerdict::Gone(format!("{repo} is not a registered GitHub repo")),
-                Some(Some(state)) if state == "passing" => {
-                    WaitVerdict::Met(format!("the default branch of {repo} is passing"))
-                }
-                Some(_) => WaitVerdict::Pending,
-            }
-        }
+        WaitKind::MainPasses => main_verdict(wait, reads),
         WaitKind::After => match wait.at {
             Some(at) if now_ms >= at => {
                 WaitVerdict::Met(format!("the time {} passed", ob_time::iso_text(at)))
@@ -408,7 +427,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{WaitReads, WaitVerdict, end_of, parse_wait, wait_verdict};
+    use super::{MainBranch, WaitReads, WaitVerdict, end_of, parse_wait, wait_verdict};
 
     fn reads(item: Option<serde_json::Value>) -> WaitReads {
         let item: Option<GhItem> = item.map(|item| serde_json::from_value(item).expect("an item"));
@@ -489,20 +508,22 @@ mod tests {
     }
 
     #[rstest]
-    #[case::passing("app", Some("passing"), "met")]
-    #[case::failing("app", Some("failing"), "pending")]
-    #[case::unread("app", None, "pending")]
-    #[case::unregistered("other", Some("passing"), "gone")]
+    #[case::passing("app", MainBranch::State("passing".into()), 1, "met")]
+    #[case::read_before_the_wait("app", MainBranch::State("passing".into()), 0, "pending")]
+    #[case::failing("app", MainBranch::State("failing".into()), 1, "pending")]
+    #[case::unread("app", MainBranch::Unread, 1, "pending")]
+    #[case::no_ci("app", MainBranch::Bare, 1, "gone")]
+    #[case::unregistered("other", MainBranch::Unread, 1, "gone")]
     fn a_default_branch_wait_follows_the_stored_state(
         #[case] repo: &str,
-        #[case] state: Option<&str>,
+        #[case] branch: MainBranch,
+        #[case] read_at: u64,
         #[case] expected: &str,
     ) {
         let wait = parse_wait("main-passes:app", 0).expect("a wait");
         let reads = WaitReads {
-            main: BTreeMap::from([(repo.to_owned(), state.map(str::to_owned))])
-                .into_iter()
-                .collect(),
+            main: Some(BTreeMap::from([(repo.to_owned(), branch)])),
+            main_at: read_at,
             ..WaitReads::default()
         };
 

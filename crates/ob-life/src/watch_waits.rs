@@ -16,8 +16,11 @@ use crate::state::{with_state, workspace};
 use crate::wait_reads::wait_reads;
 use crate::watch_fault::said;
 
-/// One event, delivered once per `id`, and the task to act on it.
-fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<(), Failure> {
+/// One event, delivered once per `id`, and the task to act on it. Whether it was new.
+fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<bool, Failure> {
+    if ob_fs::inbox::holds(&ctx.env.meta(), ws, once.id) {
+        return Ok(false);
+    }
     if !push_once(&ctx.env.meta(), ws, once, &SystemPace) {
         return Err(Failure::say(format!("could not write {ws}'s inbox")));
     }
@@ -31,7 +34,7 @@ fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<(
         drop(writeln!(ctx.err, "{ws}: task not written: {why}"));
     }
 
-    Ok(())
+    Ok(true)
 }
 
 /// Write the event and task, then drop the waits unless newer ones replaced them.
@@ -130,9 +133,11 @@ pub(crate) fn tell_gone(
             &once,
             format!("continue without the blocker: {}", gone.why),
         ) {
-            Ok(()) => {
-                log.note(&Note::done(("watch", "wait"), &gone.why).ws(ws));
-                true
+            Ok(new) => {
+                if new {
+                    log.note(&Note::done(("watch", "wait"), &gone.why).ws(ws));
+                }
+                acted || new
             }
             Err(fault) => {
                 let why = format!("failed: {}", said(fault));
