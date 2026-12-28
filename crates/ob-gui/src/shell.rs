@@ -2620,6 +2620,8 @@ impl Shell {
         let trailing = div()
             .flex()
             .flex_none()
+            .self_stretch()
+            .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
             .children(artifacts_host::button(self, cx))

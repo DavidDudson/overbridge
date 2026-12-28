@@ -28,6 +28,7 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    Artifacts => "artifacts",
     Columns2 => "columns-2",
     Rows2 => "rows-2",
     ArrowUp => "arrow-up",

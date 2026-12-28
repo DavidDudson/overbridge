@@ -150,9 +150,17 @@ impl Model {
     }
 
     /// The artifacts of the workspace shown, whatever the scope lists.
-    pub(crate) fn count(&self) -> usize {
+    pub(crate) fn own(&self) -> impl Iterator<Item = &ArtifactRow> {
         let own = |row: &&ArtifactRow| Some(&row.ws) == self.ws.as_ref();
-        self.rows().iter().filter(own).count()
+        self.rows().iter().filter(own)
+    }
+
+    /// Picks an artifact of the workspace shown.
+    pub(crate) fn pick_own(&mut self, id: &str) {
+        let found = self.own().find(|row| row.id == id).map(id_of);
+        if found.is_some() {
+            self.picked = found;
+        }
     }
 
     pub(crate) fn index(&self) -> usize {
@@ -260,7 +268,7 @@ mod tests {
         assert!(!model.apply(&of("w2"), Ok(&list(&[]))));
         let other = ViewKey::Artifact("w1".to_owned(), "z".to_owned());
         assert!(!model.apply(&other, Ok(&list(&[("w1", "z", 1)]))));
-        assert_eq!((model.count(), model.text()), (1, None));
+        assert_eq!((model.own().count(), model.text()), (1, None));
     }
 
     #[test]
@@ -304,7 +312,7 @@ mod tests {
         let rows = list(&[("w2", "a", 2), ("w1", "b", 1), ("@root", "c", 1)]);
         model.apply(&ViewKey::Artifacts(None), Ok(&rows));
 
-        assert_eq!((model.rows().len(), model.count()), (3, 1));
+        assert_eq!((model.rows().len(), model.own().count()), (3, 1));
     }
 
     #[test]

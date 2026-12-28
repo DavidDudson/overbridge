@@ -813,6 +813,52 @@ fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut Test
 }
 
 #[gpui::test]
+fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let none = cx.debug_bounds("title-artifacts").is_none();
+
+    shell.update(cx, |shell, cx| {
+        let rows = r#"{"artifacts":[
+            {"ws":"work","id":"a","kind":"plan","title":"Plan","source":"tmp","at":2},
+            {"ws":"work","id":"b","kind":"review","title":"Review","source":"tmp","at":1}]}"#;
+        let key = ViewKey::Artifacts(Some("work".to_owned()));
+        artifacts_host::read(shell, &key, &Ok(rows.to_owned()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let picked = ["artifact-row-b", "artifact-row-a"].map(|row| {
+        let icon = cx.debug_bounds("title-artifacts").expect("an icon");
+        cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let at = cx.debug_bounds(row).expect(row).center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                shell.diff_column.sides.of(Side::Right),
+                artifacts_host::picked(shell),
+            )
+        })
+    });
+
+    assert!(none);
+    assert_eq!(
+        picked,
+        ["b", "a"].map(|id| (Content::Artifacts, Some(id.to_owned())))
+    );
+}
+
+#[gpui::test]
 fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
