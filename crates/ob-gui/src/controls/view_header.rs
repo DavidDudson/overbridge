@@ -4,12 +4,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Styled as _, Window, div, px, rgb,
 };
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
+use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::overlays::context_menu::{Entry, Item};
 
@@ -55,8 +56,46 @@ pub(crate) struct Control {
 }
 
 pub(crate) type OnChoice = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub(crate) type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A menu entry that presses, ticked when it toggles something that is on.
+pub(crate) fn press_entry(label: &str, on: Option<bool>, on_press: &OnPress) -> Entry {
+    let press = Rc::clone(on_press);
+    let item = Item::new(label.to_owned()).on_click(move |window, cx| press(window, cx));
+    Entry::Item(match on {
+        Some(on) => item.checked(on),
+        None => item,
+    })
+}
 
 impl Control {
+    /// A button in the row, filled while what it toggles is on.
+    pub(crate) fn button(
+        id: impl Into<ElementId>,
+        label: String,
+        on: Option<bool>,
+        theme: &Theme,
+        on_press: &OnPress,
+    ) -> Self {
+        let press = Rc::clone(on_press);
+        let variant = if on == Some(true) {
+            Variant::Secondary
+        } else {
+            Variant::Ghost
+        };
+        let entries = vec![press_entry(&label, on, on_press)];
+        let width = button_width(&label);
+        let button = Button::new(id, label, theme)
+            .variant(variant)
+            .in_bar()
+            .on_click(move |_, window, cx| press(window, cx));
+        Self {
+            width,
+            inline: button.into_any_element(),
+            entries,
+        }
+    }
+
     /// A segmented control in the row, and its choices as entries in the menu.
     pub(crate) fn choice(
         id: &'static str,

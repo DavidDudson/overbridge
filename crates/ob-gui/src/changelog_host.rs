@@ -62,7 +62,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             ChangelogSide::Technical => &shell.pane_scrolls.changelog_technical,
         },
         &shell.theme,
-        header_row::draw(shell, "changelog", header, cx),
+        header_row::draw(shell, "changelog", header, 0.0, cx),
     )
 }
 

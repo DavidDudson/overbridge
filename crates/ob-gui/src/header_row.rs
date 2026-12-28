@@ -21,9 +21,15 @@ pub(super) struct HeaderRow {
     was_open: bool,
 }
 
-/// The header named `key` of a view that takes the whole pane.
-pub(super) fn draw(this: &Shell, key: &str, header: ViewHeader, cx: &Context<'_, Shell>) -> Div {
-    header.draw(&this.theme, this.header_row.width, |entries| {
+/// The header named `key` of a view that takes the whole pane, but for the `inset` it draws beside it.
+pub(super) fn draw(
+    this: &Shell,
+    key: &str,
+    header: ViewHeader,
+    inset: f32,
+    cx: &Context<'_, Shell>,
+) -> Div {
+    header.draw(&this.theme, this.header_row.width - inset, |entries| {
         more(this, key, entries, cx)
     })
 }

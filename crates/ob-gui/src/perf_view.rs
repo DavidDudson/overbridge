@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use gpui_component::input::InputState;
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
-    metrics::{size, space, text},
+    metrics::{size, space},
 };
 use ob_gui_views::{
     FINDINGS, GROUPS, LimitRow, Opens, PerfPane, PerfView, PerfWindow, SessionsBy, Toolbar,
@@ -16,12 +16,10 @@ use ob_gui_views::{
 use ob_proto::gui::perf::PerfChip;
 
 use crate::context_gauge::ContextGauge;
-use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
-use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::text_field::TextField;
+use crate::controls::view_header::{Control, OnChoice, OnPress, ViewHeader, press_entry};
 use crate::count_badge::count_badge;
-use crate::fonts::Typeset as _;
 use crate::perf_machine;
 use crate::table_view::Scrolls;
 use crate::{lines_view, perf_checks_view, perf_dashboard_view, table_view};
@@ -136,200 +134,161 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         .into_any_element()
 }
 
-fn toggle(
-    id: (&'static str, usize),
-    label: String,
-    (picked, on): (Pick, bool),
-    theme: &Theme,
-    pick: &OnPick,
-) -> Button {
+fn pressing(pick: &OnPick, picked: Pick) -> OnPress {
     let pick = Rc::clone(pick);
-    let variant = if on {
-        Variant::Secondary
-    } else {
-        Variant::Ghost
-    };
-
-    Button::new(id, label, theme)
-        .variant(variant)
-        .on_click(move |_, window, cx| pick(picked.clone(), window, cx))
+    Rc::new(move |window, cx| pick(picked.clone(), window, cx))
 }
 
-fn filters(bar: &Toolbar, field: &Entity<InputState>, theme: &Theme, pick: &OnPick) -> AnyElement {
-    let paint = |token: Token| rgb(theme.color(token).hex());
+fn field_control(field: &Entity<InputState>, theme: &Theme) -> Control {
+    Control {
+        width: f32::from(size::PERF_NAV),
+        inline: div()
+            .w(px(f32::from(size::PERF_NAV)))
+            .child(TextField::new(field, "Filter rows", theme).bare())
+            .into_any_element(),
+        entries: Vec::new(),
+    }
+}
+
+fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
     let problems = bar.problems.map(|(count, on)| {
         let label = format!("Problems only {count}");
-        toggle(
-            ("perf-problems", 0),
+        let on_press = pressing(pick, Pick::Problems);
+        Control::button(
+            ("perf-problems", 0_usize),
             label,
-            (Pick::Problems, on),
+            Some(on),
             theme,
-            pick,
+            &on_press,
         )
     });
     let chips = bar.chips.iter().enumerate().map(|(at, (chip, count, on))| {
         let label = format!("{} {count}", chip_label(*chip));
-        toggle(
-            ("perf-chip", at),
-            label,
-            (Pick::Chip(*chip), *on),
-            theme,
-            pick,
-        )
+        let on_press = pressing(pick, Pick::Chip(*chip));
+        Control::button(("perf-chip", at), label, Some(*on), theme, &on_press)
     });
     let clear = bar.shown.map(|_| {
         let label = "Clear filters".to_owned();
-        toggle(
-            ("perf-clear", 0),
-            label,
-            (Pick::ClearFilters, false),
-            theme,
-            pick,
-        )
-    });
-    let shown = bar.shown.map(|(shown, held)| {
-        div()
-            .text_color(paint(Token::InkMuted))
-            .child(format!("{shown} of {held}"))
+        let on_press = pressing(pick, Pick::ClearFilters);
+        Control::button(("perf-clear", 0_usize), label, None, theme, &on_press)
     });
 
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .items_center()
-        .gap(px(f32::from(space::S8)))
-        .p(px(f32::from(space::S8)))
-        .border_b_1()
-        .border_color(paint(Token::Line))
-        .child(div().w(px(f32::from(size::PERF_NAV))).child(TextField::new(
-            field,
-            "Filter rows",
-            theme,
-        )))
-        .children(problems)
-        .children(chips)
-        .children(clear)
-        .child(div().flex_1())
-        .children(shown)
-        .into_any_element()
+    problems.into_iter().chain(chips).chain(clear).collect()
 }
 
 /// What the turns graph counts, and whether the graphs split by repo.
-fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [SegmentedControl; 2] {
-    let turns = Rc::clone(pick);
-    let split = Rc::clone(pick);
+fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2] {
+    let choice = |id, labels, on: bool, picked: fn(bool) -> Pick| {
+        let pick = Rc::clone(pick);
+        let on_select: OnChoice = Rc::new(move |at, window, cx| pick(picked(at == 1), window, cx));
+        Control::choice(id, labels, usize::from(on), theme, &on_select)
+    };
 
     [
-        SegmentedControl::new(
+        choice(
             "perf-trends-turns",
-            ["Per PR", "Per workspace"],
-            usize::from(pane.turns_per_workspace()),
-            theme,
-        )
-        .on_select(move |index, window, cx| turns(Pick::TurnsPer(index == 1), window, cx)),
-        SegmentedControl::new(
+            &["Per PR", "Per workspace"],
+            pane.turns_per_workspace(),
+            Pick::TurnsPer,
+        ),
+        choice(
             "perf-trends-split",
-            ["All", "By repo"],
-            usize::from(pane.trends_by_repo()),
-            theme,
-        )
-        .on_select(move |index, window, cx| split(Pick::SplitTrends(index == 1), window, cx)),
+            &["All", "By repo"],
+            pane.trends_by_repo(),
+            Pick::SplitTrends,
+        ),
     ]
 }
 
-fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
-    let paint = |token: Token| rgb(theme.color(token).hex());
+/// The header: the row filter, the view's own switches, then what narrows it. The list beside it names
+/// the view.
+pub(crate) fn header(
+    pane: &PerfPane,
+    theme: &Theme,
+    widgets: &Widgets,
+    pick: &OnPick,
+) -> ViewHeader {
     let view = pane.view_shown();
-    let windows = view.windowed().then(|| {
-        let selected = PerfWindow::ALL
-            .iter()
-            .position(|window| *window == pane.window())
-            .unwrap_or_default();
-        let pick = Rc::clone(pick);
-        SegmentedControl::new(
-            "perf-window",
-            PerfWindow::ALL.map(PerfWindow::name),
-            selected,
-            theme,
-        )
-        .on_select(move |index, window, cx| {
-            if let Some(picked) = PerfWindow::ALL.get(index) {
-                pick(Pick::Window(*picked), window, cx);
-            }
-        })
-    });
-    let tabs = (view == PerfView::Findings).then(|| {
-        let pick = Rc::clone(pick);
-        SegmentedControl::new(
+    let bar = pane.toolbar();
+    let field = bar.as_ref().map(|_| field_control(&widgets.filter, theme));
+    let findings = (view == PerfView::Findings).then(|| {
+        let picked = Rc::clone(pick);
+        let on_select: OnChoice =
+            Rc::new(move |at, window, cx| picked(Pick::Findings(at), window, cx));
+        Control::choice(
             "perf-findings",
-            FINDINGS.map(|(_, name)| name),
+            &FINDINGS.map(|(_, name)| name),
             pane.findings_tab(),
             theme,
+            &on_select,
         )
-        .on_select(move |index, window, cx| pick(Pick::Findings(index), window, cx))
-    });
-    let toggle = pane.all_open().map(|open| {
-        let pick = Rc::clone(pick);
-        let label = if open { "Close all" } else { "Open all" };
-        Button::new("perf-toggle-all", label, theme)
-            .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| pick(Pick::ToggleAll, window, cx))
     });
     let grouping = (view == PerfView::Sessions).then(|| {
         let selected = SessionsBy::ALL
             .iter()
             .position(|by| *by == pane.sessions_by())
             .unwrap_or_default();
-        let pick = Rc::clone(pick);
-        SegmentedControl::new(
+        let picked = Rc::clone(pick);
+        let on_select: OnChoice = Rc::new(move |at, window, cx| {
+            if let Some(by) = SessionsBy::ALL.get(at) {
+                picked(Pick::Sessions(*by), window, cx);
+            }
+        });
+        Control::choice(
             "perf-sessions",
-            SessionsBy::ALL.map(SessionsBy::label),
+            &SessionsBy::ALL.map(SessionsBy::label),
             selected,
             theme,
+            &on_select,
         )
-        .on_select(move |index, window, cx| {
-            if let Some(by) = SessionsBy::ALL.get(index) {
-                pick(Pick::Sessions(*by), window, cx);
-            }
-        })
     });
     let [turns_per, split] = if view == PerfView::Trends {
         trend_controls(pane, theme, pick).map(Some)
     } else {
         [None, None]
     };
-    let reload = {
-        let pick = Rc::clone(pick);
-        Button::new("perf-reload", "Refresh", theme)
-            .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| pick(Pick::Reload, window, cx))
-    };
-
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .items_center()
-        .gap(px(f32::from(space::S8)))
-        .p(px(f32::from(space::S8)))
-        .border_b_1()
-        .border_color(paint(Token::Line))
-        .child(
-            div()
-                .flex_1()
-                .typeset(text::HEADING)
-                .text_color(paint(Token::InkBright))
-                .child(view.label()),
+    let windows = view.windowed().then(|| {
+        let selected = PerfWindow::ALL
+            .iter()
+            .position(|window| *window == pane.window())
+            .unwrap_or_default();
+        let picked = Rc::clone(pick);
+        let on_select: OnChoice = Rc::new(move |at, window, cx| {
+            if let Some(chosen) = PerfWindow::ALL.get(at) {
+                picked(Pick::Window(*chosen), window, cx);
+            }
+        });
+        Control::choice(
+            "perf-window",
+            &PerfWindow::ALL.map(PerfWindow::name),
+            selected,
+            theme,
+            &on_select,
         )
-        .children(tabs)
-        .children(grouping)
-        .children(turns_per)
-        .children(split)
-        .children(windows)
-        .children(toggle)
-        .child(reload)
-        .into_any_element()
+    });
+    let toggle_all = pane.all_open().map(|open| {
+        let label = if open { "Close all" } else { "Open all" };
+        press_entry(label, None, &pressing(pick, Pick::ToggleAll))
+    });
+    let reload = press_entry("Refresh", None, &pressing(pick, Pick::Reload));
+    let narrowed = bar.as_ref().map(|bar| narrowing(bar, theme, pick));
+
+    ViewHeader {
+        controls: field
+            .into_iter()
+            .chain(findings)
+            .chain(grouping)
+            .chain(turns_per)
+            .chain(split)
+            .chain(windows)
+            .chain(narrowed.into_iter().flatten())
+            .collect(),
+        menu: toggle_all.into_iter().chain([reload]).collect(),
+        hint: bar
+            .and_then(|bar| bar.shown)
+            .map(|(shown, held)| format!("{shown} of {held}")),
+        ..ViewHeader::default()
+    }
 }
 
 fn limits(rows: &[LimitRow], theme: &Theme) -> AnyElement {
@@ -391,30 +350,30 @@ pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
     widgets: &Widgets,
-    pick: impl Fn(Pick, &mut Window, &mut App) + 'static,
+    header: Div,
+    pick: &OnPick,
 ) -> AnyElement {
-    let pick: OnPick = Rc::new(pick);
-    let Widgets { scrolls, filter } = widgets;
+    let Widgets { scrolls, .. } = widgets;
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
     let machine = pane.machine().map(|panel| {
-        let pick = Rc::clone(&pick);
+        let pick = Rc::clone(pick);
         let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
             pick(Pick::Sample(graph, sample, entered), window, cx);
         });
         perf_machine::machine(&panel, theme, &on_hover)
     });
     let trends = pane.trends().map(|rows| {
-        let pick = Rc::clone(&pick);
+        let pick = Rc::clone(pick);
         let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
             pick(Pick::Sample(graph, sample, entered), window, cx);
         });
         perf_machine::trends(&rows, theme, &on_hover)
     });
     let table = pane.table().map(|table| {
-        let column = Rc::clone(&pick);
-        let row = Rc::clone(&pick);
+        let column = Rc::clone(pick);
+        let row = Rc::clone(pick);
         table_view::table(
             &table,
             theme,
@@ -428,7 +387,7 @@ pub(crate) fn screen(
         .dashboard()
         .filter(|found| !found.tiles.is_empty())
         .map(|found| {
-            let open = Rc::clone(&pick);
+            let open = Rc::clone(pick);
             perf_dashboard_view::dashboard(
                 &found,
                 pane.section(),
@@ -441,7 +400,7 @@ pub(crate) fn screen(
     div()
         .size_full()
         .flex()
-        .child(nav(pane, theme, &pick))
+        .child(nav(pane, theme, pick))
         .child(
             div()
                 .flex_1()
@@ -449,11 +408,7 @@ pub(crate) fn screen(
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(header(pane, theme, &pick))
-                .children(
-                    pane.toolbar()
-                        .map(|bar| filters(&bar, filter, theme, &pick)),
-                )
+                .child(header)
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
                 .children(machine)
@@ -462,7 +417,7 @@ pub(crate) fn screen(
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
                 .children(
                     (pane.view_shown() == PerfView::Checks)
-                        .then(|| perf_checks_view::bar(pane.checks(), theme, &pick))
+                        .then(|| perf_checks_view::bar(pane.checks(), theme, pick))
                         .flatten(),
                 )
                 .children((!footer.is_empty()).then(|| {
