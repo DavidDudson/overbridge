@@ -13,6 +13,35 @@
       ],
       "type": "string"
     },
+    "BreakingMerge": {
+      "description": "The merge a red default branch broke on.",
+      "properties": {
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "onTop": {
+          "description": "Merges since, not counting the one that broke it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "onTop"
+      ],
+      "type": "object"
+    },
     "ClaimJobs": {
       "properties": {
         "cut": {
@@ -326,6 +355,16 @@
             "null"
           ]
         },
+        "broke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BreakingMerge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "checks": {
           "items": {
             "$ref": "#/$defs/MainCheck"
@@ -345,6 +384,13 @@
             "string",
             "null"
           ]
+        },
+        "history": {
+          "description": "How the newest commits ended, the head first; empty when the history was not read.",
+          "items": {
+            "$ref": "#/$defs/MainCheckResult"
+          },
+          "type": "array"
         },
         "repo": {
           "type": "string"

@@ -994,6 +994,23 @@ pub struct MainCi {
     /// Checks past the first page, which were not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread: Option<u64>,
+    /// How the newest commits ended, the head first; empty when the history was not read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<MainCheckResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broke: Option<BreakingMerge>,
+}
+
+/// The merge a red default branch broke on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BreakingMerge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// Merges since, not counting the one that broke it.
+    pub on_top: u64,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
