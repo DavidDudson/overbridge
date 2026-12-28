@@ -515,6 +515,12 @@ pub(crate) fn freeze(
 
     let for_checks = how.for_checks();
 
+    // a paused workspace is woken through its tmux tab, so with none it keeps running
+    if for_checks && headless(ctx).is_some() {
+        return Err(Failure::say(format!(
+            "{ws} stays running: with no tmux nothing would wake it"
+        )));
+    }
     refuse(ctx, ws, record, &repos, how)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
@@ -582,10 +588,7 @@ pub(crate) fn freeze(
     })?;
     let reclaimed = reclaim(ctx, ws, &repos, how.reclaim, &paths);
 
-    // nothing wakes a reaped agent with no tmux, so one that waits keeps its session
-    if !(how.for_checks() && headless(ctx).is_some()) {
-        stop_showing(ctx, ws)?;
-    }
+    stop_showing(ctx, ws)?;
 
     reclaimed
         .map_err(|why| Failure::say(format!("{ws} is iceboxed but not fully reclaimed: {why}")))?;

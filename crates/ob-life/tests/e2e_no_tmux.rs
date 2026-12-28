@@ -114,7 +114,7 @@ fn a_removal_that_fails_on_the_server_starts_the_agent_again() -> Res<()> {
 }
 
 #[test]
-fn an_icebox_waiting_on_checks_keeps_its_session() -> Res<()> {
+fn an_icebox_waiting_on_checks_is_refused_and_keeps_its_agent() -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
     run(&world, &obd, &["new", "fresh"])?;
@@ -125,7 +125,8 @@ fn an_icebox_waiting_on_checks_keeps_its_session() -> Res<()> {
         .typed()
         .iter()
         .any(|(path, _body)| path.ends_with("/reap"));
-    assert_eq!((ran.code, reaped), (0, false), "{}", ran.err);
+    assert_eq!((ran.code, reaped), (1, false), "{}", ran.err);
+    assert!(ran.err.ends_with("nothing would wake it"), "{}", ran.err);
 
     Ok(())
 }

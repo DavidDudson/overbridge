@@ -209,6 +209,10 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     let Ok(record) = read_record(ctx.env, ws) else {
         return;
     };
+    // a paused workspace has no agent to start again
+    if !ctx.mux.in_session() && record.contains_key("iceboxed") {
+        return;
+    }
     let opened = open_tab(
         ctx,
         &Opening {
