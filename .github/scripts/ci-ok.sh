@@ -18,8 +18,8 @@ gate_for() {
     gui-mac) echo "${GUI:-false}" ;;
     docs-site) echo "${SITE:-false}" ;;
     rust-budget) echo "${BUDGET:-true}" ;;
-    lint-config|test-mods|rust-*|rs-*|gui) echo "$RUST" ;;
-    lint-docs|lint-skills|changes) echo true ;;
+    rust-*|rs-*|gui) echo "$RUST" ;;
+    lint-docs|changes) echo true ;;
     *) echo true ;;
   esac
 }
