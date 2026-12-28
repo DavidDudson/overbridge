@@ -29,7 +29,7 @@ use crate::status_bar::Server;
 use crate::workspace_card::{self, CardLook, Marks};
 
 type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
-type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+pub(crate) type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;

@@ -87,6 +87,7 @@ use crate::options::Options;
 use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
+use crate::overlays::popover::{Input, Target as Hung};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
@@ -182,6 +183,8 @@ mod list_search;
 mod more_host;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popover_host.rs"]
+mod popover_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "split_view.rs"]
@@ -190,6 +193,7 @@ mod split_view;
 mod work_host;
 use header_host::HeaderHost;
 use more_host::MoreHost;
+use popover_host::PopoverHost;
 use reviews_host::ReviewsHost;
 use work_host::WorkHost;
 
@@ -506,6 +510,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     heading: AgentHeading,
+    popover: PopoverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -639,6 +644,7 @@ impl Shell {
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             heading: AgentHeading::default(),
+            popover: PopoverHost::default(),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -1590,6 +1596,7 @@ impl Shell {
     /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
+        popover_host::sync(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
                 self.top = None;
@@ -1597,7 +1604,7 @@ impl Shell {
             } else if self.top.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
-                header_host::close_peek(self);
+                popover_host::feed(self, Input::Dismiss, cx);
                 self.parked = self.top.take();
             }
             self.top_focused = false;
@@ -1627,7 +1634,6 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
-            checks_open: false,
             log: None,
             link,
             _listen: listen,
@@ -2125,10 +2131,11 @@ impl Shell {
         let used = *key == ViewKey::AppsUsage && self.running.model.apply_usage(body);
         let changed = self.header.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
+        let usage = self.popover.open() == Some(&Hung::Usage);
         let headed = *key == ViewKey::Procs
             && match body {
-                Ok(text) => self.heading.apply(text, focused),
-                Err(_) => self.heading.forget(focused),
+                Ok(text) => self.heading.apply(text, focused, usage),
+                Err(_) => self.heading.forget(focused, usage),
             };
         let open = self
             .controller
@@ -5395,17 +5402,22 @@ impl Shell {
         cx.notify();
     }
 
-    fn usage_sender(ws: &str, cx: &Context<'_, Self>) -> OnUsage {
+    fn usage_sender(cx: &Context<'_, Self>) -> OnUsage {
         let shell = cx.weak_entity();
-        let ws = ws.to_owned();
 
         Rc::new(move |input, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.usage_input(&ws, input, cx));
+            let _gone = shell.update(cx, |shell, cx| shell.usage_input(input, cx));
         })
     }
 
-    fn usage_input(&mut self, ws: &str, input: UsageInput, cx: &mut Context<'_, Self>) {
-        if self.heading.usage_input(ws, input) {
+    fn usage_input(&mut self, input: UsageInput, cx: &mut Context<'_, Self>) {
+        let input = match input {
+            UsageInput::OverChips(over) => Input::Over(Hung::Usage, over),
+            UsageInput::OverPanel(over) => Input::OverPanel(over),
+            UsageInput::Press => Input::Press(Hung::Usage),
+            UsageInput::Away => Input::PressedOutside,
+        };
+        if popover_host::feed(self, input, cx) {
             cx.notify();
         }
     }
@@ -5464,11 +5476,12 @@ impl Shell {
                     ws,
                     card.map_or(&[], |card| &card.claims),
                     card.map(|card| &card.face),
+                    self.popover.open() == Some(&Hung::Usage),
                 )
                 .element(
                     &self.theme,
                     more_host::picker_button(self, ws, cx),
-                    &Self::usage_sender(ws, cx),
+                    &Self::usage_sender(cx),
                 )
         } else {
             div()
@@ -6342,7 +6355,12 @@ impl Shell {
             compact: self.controller.compact(),
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
-            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            peek: match self.popover.open() {
+                Some(Hung::Card(ws)) => Some(ws.as_str()),
+                Some(_) => None,
+                None => self.controller.peek(keyboard),
+            }
+            .filter(|_| !covered),
             scroll: &self.list_scroll,
             leaving: &self.removals.leaving,
         };
@@ -6470,7 +6488,11 @@ impl Shell {
     /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
     /// list to expand.
     fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
-        let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        // The rail draws no hover card, so its plates open no popover.
+        let pointer = workspace_list::Pointer {
+            hover: rail_hover(cx),
+            ..list_pointer(cx, self.listed_pull_requests(), self.link.state())
+        };
         let shell = cx.entity().downgrade();
         // The rail goes with the screen, so nothing would tell it the pointer left.
         let pick: rail::Pick = Rc::new(move |ws, window, cx| {
@@ -6837,7 +6859,7 @@ impl Shell {
                 }
                 this.leave_full_diff(event);
                 if this.close_needed_on_escape(event)
-                    || header_host::on_log_escape(this, event)
+                    || header_host::on_log_escape(this, event, window, cx)
                     || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
@@ -7035,6 +7057,18 @@ fn top_row(theme: &Theme, height: f32, top: AnyElement, focused: bool) -> Div {
         .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
+fn rail_hover(cx: &Context<'_, Shell>) -> workspace_list::Hover {
+    let held = cx.entity().downgrade();
+
+    Rc::new(move |ws, over, _, cx| {
+        let _gone = held.update(cx, |shell, cx| {
+            if shell.controller.hover(ws, over) {
+                cx.notify();
+            }
+        });
+    })
+}
+
 fn list_pointer(
     cx: &Context<'_, Shell>,
     listed: BTreeSet<(String, u64)>,
@@ -7069,7 +7103,9 @@ fn list_pointer(
         }),
         hover: Rc::new(move |ws, over, _, cx| {
             let _gone = hovered.update(cx, |shell, cx| {
-                if shell.controller.hover(ws, over) {
+                let held = shell.controller.hover(ws, over);
+                let input = Input::Over(Hung::Card(ws.to_owned()), over);
+                if popover_host::feed(shell, input, cx) || held {
                     cx.notify();
                 }
             });
@@ -7152,6 +7188,7 @@ impl Render for Shell {
         }
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
+        popover_host::prune(self, cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

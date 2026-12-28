@@ -955,6 +955,60 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
 }
 
 #[gpui::test]
+fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mut TestAppContext) {
+    const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
+    let (shell, cx) = work_shell(cx, None);
+    let feed = |cx: &mut VisualTestContext, input: Input| {
+        shell.update(cx, |shell, cx| popover_host::feed(shell, input, cx));
+        cx.run_until_parked();
+    };
+    let wait = |cx: &mut VisualTestContext, millis| {
+        cx.executor().advance_clock(Duration::from_millis(millis));
+        cx.run_until_parked();
+    };
+    let open =
+        |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.popover.open().is_some());
+    let rest = |cx: &mut VisualTestContext| {
+        feed(cx, Input::Over(TASKS, false));
+        feed(cx, Input::Over(TASKS, true));
+        wait(cx, 500);
+    };
+
+    feed(cx, Input::Over(TASKS, true));
+    wait(cx, 499);
+    let early = open(cx);
+    wait(cx, 1);
+    let rested = open(cx);
+    feed(cx, Input::Over(TASKS, false));
+    wait(cx, 150);
+    let left = open(cx);
+    assert_eq!((early, rested, left), (false, true, false));
+
+    rest(cx);
+    cx.simulate_keystrokes("escape");
+    assert!(!open(cx), "escape");
+
+    rest(cx);
+    cx.simulate_keystrokes("f1");
+    assert!(!open(cx), "screen change");
+}
+
+#[gpui::test]
+fn pinning_the_ci_graph_closes_the_header_details(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+
+    let open = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.top.as_mut().expect("a header").details_open = true;
+            header_host::header_press(shell, Press::PinChecks, window, cx);
+            shell.top.as_ref().expect("a header").details_open
+        })
+    });
+
+    assert!(!open);
+}
+
+#[gpui::test]
 fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
     use crate::controls::button::Bell::{Flash, Lit, Quiet};
     let (shell, cx) = bare_shell(cx);

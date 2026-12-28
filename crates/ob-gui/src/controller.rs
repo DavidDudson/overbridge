@@ -567,15 +567,11 @@ impl Controller {
         self.peek = Peek::Off;
     }
 
-    /// The hovered card, else the one the cursor just moved to while the list has the `keyboard`.
+    /// The card the cursor just moved to, while the list has the `keyboard`.
     pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
-        self.held
-            .as_ref()
-            .or_else(|| {
-                self.workspaces
-                    .selected()
-                    .filter(|_| keyboard && self.peek == Peek::OnCursor)
-            })
+        self.workspaces
+            .selected()
+            .filter(|_| keyboard && self.peek == Peek::OnCursor)
             .map(|card| card.ws.as_str())
     }
 
@@ -862,9 +858,16 @@ impl Controller {
 
     /// Web addresses only.
     fn open_item(&self) -> Outcome {
+        // the hovered card outranks the cursor's, read as it is now rather than as held
         let card = self
-            .peek(true)
-            .and_then(|ws| self.workspaces.cards().iter().find(|card| card.ws == ws))
+            .held
+            .as_ref()
+            .and_then(|held| {
+                self.workspaces
+                    .cards()
+                    .iter()
+                    .find(|card| card.ws == held.ws)
+            })
             .or_else(|| self.workspaces.selected());
         let Some(card) = card else {
             return Outcome::Idle;
@@ -1158,6 +1161,22 @@ mod tests {
         assert_eq!(
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
+        );
+    }
+
+    #[test]
+    fn i_opens_the_hovered_cards_current_item_over_the_cursors() {
+        let mut controller = controller();
+        controller.hover("b", true);
+        let mut cards = self::controller().workspaces().cards().to_vec();
+        for card in &mut cards {
+            card.face.item_url = Some(format!("https://example.test/{}", card.ws));
+        }
+        controller.workspaces = Workspaces::new(cards);
+
+        assert_eq!(
+            press(&mut controller, "i", Modifiers::NONE, None),
+            Outcome::Link("https://example.test/b".to_owned())
         );
     }
 
@@ -1614,7 +1633,6 @@ mod tests {
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), true);
-        assert_eq!(controller.peek(false), Some("b"));
         controller.apply_sidebar(&read(&after))?;
         assert_eq!(placed(&controller), before);
 

@@ -221,6 +221,10 @@ values! {
     COPIED_MS = 1500,
     /// Half a period of the bell's flash.
     BELL_BLINK_MS = 200,
+    /// The pointer rests this long before a popover opens, as long as GPUI's tooltip delay.
+    POPOVER_OPEN_MS = 500,
+    /// How long a left popover waits for the pointer to reach it.
+    POPOVER_CLOSE_MS = 150,
 }
 
 pub mod graph {
