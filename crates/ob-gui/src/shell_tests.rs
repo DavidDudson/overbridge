@@ -2918,3 +2918,17 @@ fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut T
         "the new window was read: {notes}"
     );
 }
+
+#[test]
+fn a_command_chord_is_never_the_bare_key() {
+    let cases = [
+        ("d", "d"),
+        ("cmd-d", "super-d"),
+        ("cmd-enter", "super-enter"),
+    ];
+    for (typed, want) in cases {
+        let keystroke = gpui::Keystroke::parse(typed).expect("a keystroke");
+
+        assert_eq!(key_of(&keystroke).name, want, "{typed}");
+    }
+}

@@ -6884,20 +6884,24 @@ const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 
+/// A Super (Cmd) chord takes its own name, so no key action reads it as the bare key.
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
         (keystroke.modifiers.shift, Modifiers::SHIFT),
         (keystroke.modifiers.alt, Modifiers::ALT),
+        (keystroke.modifiers.platform, Modifiers::SUPER),
     ]
     .into_iter()
     .filter(|(held, _)| *held)
     .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
+    let name = if keystroke.modifiers.platform {
+        format!("super-{}", keystroke.key)
+    } else {
+        keystroke.key.clone()
+    };
 
-    Key {
-        name: keystroke.key.clone(),
-        modifiers,
-    }
+    Key { name, modifiers }
 }
 
 /// I the chat composer, L work waiting for local review, P proposals, R requests waiting on the user.

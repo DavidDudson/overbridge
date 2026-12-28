@@ -419,7 +419,7 @@ impl TerminalView {
             return true;
         }
         if kind != KeyKind::Release
-            && let Some(chord) = shortcut(keystroke)
+            && let Some(chord) = shortcut(keystroke, cfg!(target_os = "macos"))
         {
             self.chord_key = Some(keystroke.key.clone());
             self.chord(chord, cx);
