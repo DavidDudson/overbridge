@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -15,6 +16,7 @@ use gpui::{
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
     UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    uniform_list,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -71,7 +73,7 @@ use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
-use crate::fonts::Typeset as _;
+use crate::fonts::{self, Typeset as _};
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::indicators;
@@ -148,6 +150,8 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
+#[path = "agent_start.rs"]
+mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
@@ -158,6 +162,8 @@ mod changelog_host;
 mod chords_host;
 #[path = "diff_header.rs"]
 mod diff_header;
+#[path = "focus_host.rs"]
+mod focus_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -166,6 +172,8 @@ mod layout_switch;
 mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
+#[path = "new_workspace.rs"]
+mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "popover_host.rs"]
@@ -507,6 +515,8 @@ pub(crate) struct Shell {
     changelog: changelog_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
+    agent_starts: agent_start::AgentStarts,
+    focus_channel: focus_host::FocusChannel,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -583,6 +593,7 @@ impl Shell {
         let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
+        let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
@@ -650,6 +661,8 @@ impl Shell {
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
+            agent_starts: agent_start::AgentStarts::default(),
+            focus_channel,
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -1616,7 +1629,7 @@ impl Shell {
             turns: TurnsHost::new(&ws),
             turns_keys: TurnsKeys::Free,
             scroll: ScrollHandle::new(),
-            turns_scroll: ScrollHandle::new(),
+            turns_scroll: UniformListScrollHandle::new(),
             turns_shown: None,
             shown: None,
             details_open: false,
@@ -3302,6 +3315,7 @@ impl Shell {
                 false
             }
             Event::ServerOlder(older) => lines_view::set_server_older(older),
+            Event::Focus => self.focus_channel.read(),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -3887,6 +3901,7 @@ impl Shell {
                 self.carry_out(outcome, window, cx);
             }
             Choice::Header(action) => header_host::header_action(self, action, cx),
+            Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5094,8 +5109,17 @@ impl Shell {
             Ok(view) => view,
             Err(message) => {
                 lines_view::fault(&format!("{workspace}: {message}"));
-                self.unavailable("Terminal unavailable")
+                self.no_terminal(workspace, &id, cx)
             }
+        }
+    }
+
+    /// An agent pane with a server to ask offers to start its agent.
+    fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        if self.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
+            agent_start::empty_pane(self, ws, cx)
+        } else {
+            self.unavailable("Terminal unavailable")
         }
     }
 
@@ -6593,7 +6617,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("New workspace <repo> <id>: {line}_"))
+                .child(format!("Start work item <repo> <id>: {line}_"))
         })
     }
 
@@ -6800,28 +6824,56 @@ impl Shell {
             return self.unavailable("No turns here");
         };
         let summary = top.turns.summary(true);
-        let rows = top.turns.lines();
-        let cursor = rows.iter().position(|row| row.selected);
-        top.follow_turn(cursor);
-        let shell = cx.entity().downgrade();
+        let count = top.turns.line_count();
+        top.follow_turn(top.turns.selected_line());
+        // The list draws its rows after this frame's failures are taken.
+        if let Some(row) = top.turns.lines_in(0..1).first() {
+            lines_view::kept_off(row);
+        }
         let theme = &self.theme;
-        let row = move |index: usize, line: Div| {
-            let line = line.clickable_unless(cursor == Some(index), theme);
-            turn_row(shell.clone(), index, line)
+        let body = if top.turns.has_turns() {
+            let rows = cx.processor(|this, range, _, cx| this.turn_rows(range, cx));
+            uniform_list("turns-rows", count, rows)
+                .size_full()
+                .p(px(f32::from(size::DRAWER_PAD)))
+                .font_family(fonts::MONO)
+                .track_scroll(&top.turns_scroll)
+                .into_any_element()
+        } else {
+            lines_view::grid(&top.turns.lines(), theme, &|_, line| {
+                line.into_any_element()
+            })
+            .into_any_element()
         };
 
         turns_summary(theme, &summary)
             .size_full()
-            .child(
-                div().flex_1().min_h_0().flex().flex_col().child(
-                    lines_view::grid(&rows, theme, &row)
-                        .h_full()
-                        .id("turns-rows")
-                        .overflow_y_scroll()
-                        .track_scroll(&top.turns_scroll),
-                ),
-            )
+            .child(div().flex_1().min_h_0().flex().flex_col().child(body))
             .into_any_element()
+    }
+
+    /// The turn lines on screen: a long session has far more than it draws.
+    fn turn_rows(&self, range: Range<usize>, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        let Some(top) = self.top.as_ref() else {
+            return Vec::new();
+        };
+        let shell = cx.entity().downgrade();
+        let start = range.start;
+
+        top.turns
+            .lines_in(range)
+            .iter()
+            .zip(start..)
+            .map(|(row, index)| {
+                if lines_view::kept_off(row) {
+                    // The list sizes every row from its first one.
+                    return div().h(px(f32::from(size::TOOL_ROW))).into_any_element();
+                }
+                let line = lines_view::grid_line(row, &self.theme)
+                    .clickable_unless(row.selected, &self.theme);
+                turn_row(shell.clone(), index, line)
+            })
+            .collect()
     }
 
     /// Drawn panes hand over their failures as they are built, so this comes after them.
@@ -7203,6 +7255,14 @@ impl Render for Shell {
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
         popover_host::prune(self, cx);
+        if let Some(ws) = self.focus_channel.take() {
+            cx.defer_in(window, move |shell, window, cx| {
+                shell.go_to(&ws, window, cx);
+                window.activate_window();
+            });
+        }
+        self.focus_channel
+            .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

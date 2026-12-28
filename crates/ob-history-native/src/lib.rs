@@ -538,7 +538,7 @@ fn lsp_answer(
 ) -> Option<(String, String)> {
     let since = opts
         .hours
-        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+        .map_or(0.0, |hunk| ob_time::span::hours_before(now, hunk));
     let text = lsp::report(meta, logs, opts.ws.as_deref(), (since, now), opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))
@@ -547,7 +547,7 @@ fn lsp_answer(
 fn hooks_answer(opts: &Options, logs: &dyn store::Logs, now: f64) -> Option<(String, String)> {
     let since = opts
         .hours
-        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+        .map_or(0.0, |hunk| ob_time::span::hours_before(now, hunk));
     let text = hooks::report(logs, opts.ws.as_deref(), since, opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))

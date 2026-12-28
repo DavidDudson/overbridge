@@ -18,13 +18,5 @@ pub fn age(iso: &str, now_ms: i64) -> String {
         return String::new();
     }
 
-    let minutes = elapsed / 60_000;
-
-    if minutes < 60 {
-        format!("{minutes}m")
-    } else if minutes < 60 * 24 {
-        format!("{}h", minutes / 60)
-    } else {
-        format!("{}d", minutes / 60 / 24)
-    }
+    ob_time::age::MINUTES.ms(elapsed)
 }

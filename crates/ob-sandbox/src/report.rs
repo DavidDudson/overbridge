@@ -76,7 +76,7 @@ pub(crate) fn read(meta: &Path, filter: &Filter, now_ms: u64) -> Vec<Value> {
 }
 
 fn hours_ms(hours: f64) -> u64 {
-    let ms = (hours * 3_600_000.0).round();
+    let ms = ob_time::span::hours_ms(hours).round();
 
     if ms.is_finite() && ms >= 0.0 {
         format!("{ms:.0}").parse().unwrap_or(0)
@@ -141,14 +141,10 @@ pub(crate) fn fold(events: &[Value]) -> Vec<Row> {
 }
 
 fn age(now: u64, then: u64) -> String {
-    let secs = now.saturating_sub(then) / 1000;
-
-    match secs {
-        0..=59 => format!("{secs}s ago"),
-        60..=3599 => format!("{}m ago", secs / 60),
-        3600..=86_399 => format!("{}h ago", secs / 3600),
-        _ => format!("{}d ago", secs / 86_400),
-    }
+    format!(
+        "{} ago",
+        ob_time::age::SECONDS.unsigned_ms(now.saturating_sub(then))
+    )
 }
 
 #[must_use]

@@ -24,7 +24,9 @@ use crate::layout::ORCHESTRATION;
 use crate::next::{attention_tabs, landing_tab};
 use crate::opening::{log, sidebar_pane};
 use crate::order::is_removing;
+use crate::session_agent;
 use crate::state::{read_workspace, repo_names, require_ws, with_state, workspace};
+use crate::up::headless;
 
 const USAGE: &str = "usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]";
 const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
@@ -464,6 +466,18 @@ fn leave_tab(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Close the tab of `ws`, which hangs its agent's session up; with no tmux, end the session itself.
+fn stop_showing(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
+    if ctx.mux.in_session() {
+        return leave_tab(ctx, ws);
+    }
+    if headless(ctx).is_some_and(|api| !session_agent::end(api, ws)) {
+        log(ctx, &format!("{ws}: the server did not stop its agent"));
+    }
+
+    Ok(())
+}
+
 /// How a workspace is frozen: why, what it waits on, the handoff's Next line and what is reclaimed.
 pub(crate) struct Freezing<'how> {
     pub(crate) reason: &'how str,
@@ -498,6 +512,12 @@ pub(crate) fn freeze(
 
     let for_checks = how.for_checks();
 
+    // a paused workspace is woken through its tmux tab, so with none it keeps running
+    if (for_checks || how.blocked.is_some()) && headless(ctx).is_some() {
+        return Err(Failure::say(format!(
+            "{ws} stays running: with no tmux nothing would wake it"
+        )));
+    }
     refuse(ctx, ws, record, &repos, how)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
@@ -565,9 +585,7 @@ pub(crate) fn freeze(
     })?;
     let reclaimed = reclaim(ctx, ws, &repos, how.reclaim, &paths);
 
-    if ctx.mux.in_session() {
-        leave_tab(ctx, ws)?;
-    }
+    stop_showing(ctx, ws)?;
 
     reclaimed
         .map_err(|why| Failure::say(format!("{ws} is iceboxed but not fully reclaimed: {why}")))?;
