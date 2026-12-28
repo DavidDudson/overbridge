@@ -12,8 +12,7 @@ use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 use super::{Shell, layout_switch};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
-use crate::controls::segmented_control::SegmentedControl;
-use crate::controls::view_header::{Control, button_width, segments_width};
+use crate::controls::view_header::{Control, button_width};
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 
@@ -65,7 +64,41 @@ fn layout_control(id: &'static str, pane: &DiffPane, theme: &Theme, on_pick: &On
     }
 }
 
-/// Focused or everything, the layout, then the context width while there is one to change.
+/// Shows or hides what the diff hid; off with nothing to show.
+fn churn_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
+    let everything = pane.state().everything();
+    let churn = pane.state().churn();
+    let empty = churn == 0 && !everything;
+    let label = format!("Churn {churn}");
+    let click = Rc::clone(on_pick);
+    let button = Button::new("diff-churn", label.clone(), theme)
+        .in_bar()
+        .variant(if everything {
+            Variant::Secondary
+        } else {
+            Variant::Ghost
+        })
+        .disabled(empty)
+        .on_click(move |_, window, cx| {
+            click(Pick::Command(Command::ToggleEverything), window, cx);
+        });
+    let item = Item::new(label.clone()).checked(everything);
+    let entry = if empty {
+        Entry::Item(item.disabled("Nothing is hidden"))
+    } else {
+        picks(item, on_pick, Command::ToggleEverything)
+    };
+    Control {
+        width: button_width(&label),
+        inline: div()
+            .debug_selector(|| "diff-churn".to_owned())
+            .child(button)
+            .into_any_element(),
+        entries: vec![entry],
+    }
+}
+
+/// Churn, the layout, then the context width while there is one to change.
 pub(super) fn view_controls(
     layout_id: &'static str,
     pane: &DiffPane,
@@ -73,40 +106,7 @@ pub(super) fn view_controls(
     on_pick: &OnPick,
 ) -> Vec<Control> {
     let everything = pane.state().everything();
-    let total = pane.state().files().len();
-    let views = [
-        format!("Focused {}", total.saturating_sub(pane.hidden().0)),
-        format!("Everything {total}"),
-    ];
-    let entries = views
-        .iter()
-        .zip([false, true])
-        .map(|(label, all)| {
-            let item = Item::new(label.clone()).checked(all == everything);
-            if all == everything {
-                Entry::Item(item)
-            } else {
-                picks(item, on_pick, Command::ToggleEverything)
-            }
-        })
-        .collect();
-    let width = segments_width(&views);
-    let select = Rc::clone(on_pick);
-    let switch = SegmentedControl::new("diff-view", views, usize::from(everything), theme)
-        .in_bar()
-        .on_select(move |index, window, cx| {
-            if (index == 1) != everything {
-                select(Pick::Command(Command::ToggleEverything), window, cx);
-            }
-        });
-    let view = Control {
-        width,
-        inline: div()
-            .debug_selector(|| "diff-view".to_owned())
-            .child(switch)
-            .into_any_element(),
-        entries,
-    };
+    let view = churn_control(pane, theme, on_pick);
     let context = pane.context_lines().filter(|_| !everything).map(|lines| {
         let label = format!("Context {lines}");
         let click = Rc::clone(on_pick);

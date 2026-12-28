@@ -21,7 +21,7 @@ use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Segment, Tone, hidden_view, index_tag, item_view, named_hunk,
+    Cell, HiddenFile, RowView, Segment, Tone, annotated, hidden_view, index_tag, item_view,
     risk_view, row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::{Job, Mail, Syntax};
@@ -1661,15 +1661,8 @@ impl DiffPane {
                     Row::Risk { risk, .. } => risk_view(&self.state, risk),
                     Row::Item { file, item } => item_view(&self.state, file, item),
                     Row::Thread { thread, part, .. } => thread_view(&self.state, thread, part),
-                    Row::Hunk { id, .. } => row_view(
-                        self.state.files(),
-                        self.state.findings(),
-                        row,
-                        mode,
-                        (&mut self.cache, &mut self.syntax),
-                    )
-                    .map(|view| named_hunk(&self.state, id, view)),
-                    Row::File { .. }
+                    Row::Hunk { .. }
+                    | Row::File { .. }
                     | Row::Note { .. }
                     | Row::Loose { .. }
                     | Row::Context { .. }
@@ -1681,7 +1674,8 @@ impl DiffPane {
                         row,
                         mode,
                         (&mut self.cache, &mut self.syntax),
-                    ),
+                    )
+                    .map(|view| annotated(&self.state, row, view)),
                     Row::Gap { id, from, lines } => Some(RowView::Gap {
                         lines,
                         why: self.state.gap_reason(id, from, lines),

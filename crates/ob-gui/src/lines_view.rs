@@ -13,8 +13,8 @@ use ob_gui_api::{Theme, Token, metrics::size};
 use ob_gui_views::{Mark, ViewLine, compat_notice};
 use ob_proto::gui::Compat;
 
-use crate::fonts;
 use crate::lucide::Lucide;
+use crate::{check_icon, fonts};
 
 const GAP: f32 = 6.0;
 
@@ -254,7 +254,7 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
         .flex_col()
         .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_hidden()
-        .children(rows.iter().map(|row| {
+        .children(rows.iter().enumerate().map(|(index, row)| {
             if kept_off(row) {
                 return div();
             }
@@ -276,6 +276,14 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
                         .flex()
                         .items_center()
                         .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
+                    Some(Mark::Check(icon)) => run.flex().flex_none().items_center().child(
+                        div().id(("line-check", index)).child(check_icon::hovered(
+                            icon,
+                            size::CHECK_ICON,
+                            span.token,
+                            theme,
+                        )),
+                    ),
                     Some(
                         Mark::Added
                         | Mark::Removed

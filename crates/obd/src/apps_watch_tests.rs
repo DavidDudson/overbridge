@@ -112,3 +112,23 @@ fn a_log_that_grows_publishes_the_logs_and_not_the_apps() {
         [(false, false), (false, true)]
     );
 }
+
+#[test]
+fn a_declared_app_publishes_once_without_a_restart() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+    let config = root.join("w1/web/overbridge.yml");
+    let live = Fake::default();
+    let mut watch = Watch::default();
+    let mut tick = || watch.tick(root, true, &live).apps;
+
+    put(
+        &root.join(".overbridge/state.json"),
+        r#"{"workspaces":{"w1":{"repos":{"web":{}}}}}"#,
+    );
+    put(&config, "apps: []\n");
+    assert_eq!([tick(), tick()], [true, false], "a new stream");
+
+    put(&config, "apps:\n  - { id: site, dir: ., start: serve }\n");
+    assert_eq!([tick(), tick()], [true, false], "the app is declared");
+}

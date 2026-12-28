@@ -213,3 +213,102 @@ fn go_moves_the_open_window_and_says_when_none_is() -> Res<()> {
 
     Ok(())
 }
+
+/// `run` for a command obd feeds on stdin.
+fn effect(world: &World, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
+    let words = ["watch", "effect", kind].map(str::to_owned);
+    let no_tmux = world.root.join("no-tmux").to_string_lossy().into_owned();
+
+    drive_with(
+        world,
+        None,
+        &words,
+        &Client::new(NoTmux, Options::default()),
+        Opts {
+            extra: &[("PATH", no_tmux.as_str())],
+            stdin: input,
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )
+}
+
+/// The bodies sent to start `fresh` after its creation.
+fn restarts(obd: &FakeObd) -> Vec<String> {
+    obd.typed()
+        .into_iter()
+        .filter(|(path, _body)| path == "/agent/ensure/fresh")
+        .skip(1)
+        .map(|(_path, body)| body)
+        .collect()
+}
+
+#[test]
+fn a_watch_delivery_starts_an_ended_agent_on_the_task() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+    run(&world, &obd, &["new", "fresh"])?;
+    let input = r#"{"entry":{"repo":"app","slug":"o/app","branch":"feat/five","pr":5,"ws":"fresh","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"fix CI"}"#;
+
+    let ran = effect(&world, &obd, "deliver", input)?;
+
+    assert_eq!(
+        (ran.out.as_str(), restarts(&obd)),
+        (
+            r#"{"ok":true,"value":"reopened fresh's agent"}"#,
+            vec![r#"{"prompt":"fix CI","resume":true}"#.to_owned()]
+        ),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_inbox_event_starts_an_ended_agent() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+    run(&world, &obd, &["new", "fresh"])?;
+    let inbox = world.root.join(".overbridge/inbox");
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis()
+        .saturating_sub(120_000);
+    std::fs::create_dir_all(&inbox)?;
+    std::fs::write(
+        inbox.join("fresh.json"),
+        format!(
+            r#"{{"events":[{{"id":"e1","category":"review-feedback","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
+        ),
+    )?;
+
+    let ran = effect(&world, &obd, "inbox-wake", r#"{"ws":"fresh"}"#)?;
+
+    assert_eq!(
+        (ran.out.as_str(), restarts(&obd).len()),
+        (r#"{"ok":true,"value":true}"#, 1),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn up_starts_the_orchestration_agents_on_the_server() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/@root", "/agent/ensure/@explore"])?;
+
+    let ran = run(&world, &obd, &["up"])?;
+
+    let asked: Vec<String> = obd.typed().into_iter().map(|(path, _body)| path).collect();
+    assert_eq!(
+        asked[..2],
+        ["/agent/ensure/@root", "/agent/ensure/@explore"],
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}

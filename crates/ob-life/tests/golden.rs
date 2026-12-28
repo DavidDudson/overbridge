@@ -198,7 +198,7 @@ fn stub_tmux(name: &str, root: &Path) -> (Client<StubTmux>, Heard) {
         },
         Options {
             session: "ob-golden-none".to_owned(),
-            in_session: name.starts_with("upinside"),
+            in_session: name.starts_with("upinside") || name.starts_with("start"),
             conf: Some(format!("{}/.overbridge/tmux.conf", root.display())),
             ..Options::default()
         },
@@ -449,7 +449,8 @@ fn check_case(name: &str) -> Res<()> {
     let root = world.root.to_str().ok_or("root is not UTF-8")?;
     let is_up = name.starts_with("up") || name.starts_with("gui");
     let (stub, heard) = stub_tmux(name, &world.root);
-    let mux = session_of([is_up, is_tab], &stub, &gone, &none);
+    let is_start = name.starts_with("start");
+    let mux = session_of([is_up || is_start, is_tab], &stub, &gone, &none);
     let package = package_dir().canonicalize()?;
     let package = package.to_str().ok_or("package is not UTF-8")?;
     let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
@@ -482,6 +483,10 @@ fn check_case(name: &str) -> Res<()> {
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("OVERBRIDGE_PACKAGE", package),
         ]);
+    }
+
+    if is_start {
+        extra.push(("OVERBRIDGE_NO_AGENT_CHECK", "1"));
     }
 
     if name.ends_with("-for-the-user") {

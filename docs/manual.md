@@ -589,27 +589,7 @@ Linux (x86_64, aarch64) and macOS (Apple silicon). On macOS the filesystem ignor
 
 ## Environment
 
-| var          | default        | purpose                                    |
-| ------------ | -------------- | ------------------------------------------ |
-| `OVERBRIDGE_ROOT`    | `~/workspaces` | workspaces root |
-| `OVERBRIDGE_NAME`    | –              | binds the process to a workspace |
-| `OVERBRIDGE_SESSION` | `workspaces`   | tmux session name |
-| `OVERBRIDGE_SELF`    | the running binary | how generated hooks and layouts invoke `overbridge` |
-| `OVERBRIDGE_PACKAGE` | the build's own package | another package folder (holding `.claude-plugin/marketplace.json`); a value ending `share/overbridge` is ignored when the build has its own |
-| `OVERBRIDGE_GUI_BIN` | `ob-gui` beside `OVERBRIDGE_SELF`, else `PATH` | what `overbridge gui` opens |
-| `OVERBRIDGE_OBD_BIN`, `OVERBRIDGE_OB`, `OVERBRIDGE_HOOK_BIN` | on `PATH` | the `obd`, `ob` and `ob-hook` binaries |
-| `OVERBRIDGE_BROWSER_BIN` | `chromium` | the browser panel's binary |
-| `OVERBRIDGE_CHROME_DEVTOOLS_MCP` | `chrome-devtools-mcp` | the DevTools MCP program |
-| `OVERBRIDGE_IDE` | – | editor when `ide` is unset |
-| `OVERBRIDGE_NEXT` | – | `1` turns on unreleased breaking changes |
-| `OVERBRIDGE_NO_SERVER` | – | `1`: start and use no server |
-| `OVERBRIDGE_NO_SUPERVISOR` | – | run agents unsupervised |
-| `OVERBRIDGE_NO_HUMAN_TEXT` | – | ask history keeps only counts and times |
-| `OVERBRIDGE_NO_HOOK_TIMING` | – | no hook timing records |
-| `OVERBRIDGE_NO_READ_NUDGE`, `OVERBRIDGE_NO_CD_NUDGE`, `OVERBRIDGE_NO_REPL_CHAIN_NUDGE`, `OVERBRIDGE_NO_POLL_NUDGE`, `OVERBRIDGE_NO_MISSING_HINT` | – | turn off hook advice on partial reads, redundant `cd`, many Bash calls in one REPL script, repeated or large `Poll`, missing files |
-| `OVERBRIDGE_LSP_NUDGE` | – | advise using the language server; `OVERBRIDGE_NO_LSP_NUDGE` overrides, `OVERBRIDGE_NO_LSP_REFUSE` stops refusing a first whole read of a long Rust or TypeScript file |
-| `OVERBRIDGE_NO_TASK_HOLD` | – | don't hold a turn end while tasks are open |
-| `OVERBRIDGE_RENDER_STATS` | – | file that `overbridge widths` appends tmux call timings to |
+Every variable, its default and its effect: [Environment](https://daviddudson.github.io/overbridge/docs/reference/environment/).
 
 Hooks and custom commands also get variables: see [Hooks](#hooks), [Top panel buttons](#top-panel-buttons), [Key bindings](#key-bindings) and [Extending](#extending).
 

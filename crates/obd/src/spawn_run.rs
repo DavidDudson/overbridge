@@ -9,6 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
+use ob_ws::LaunchRole;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -197,13 +198,14 @@ pub(crate) async fn answer(root: &Path, encoded: &str) -> Reply {
 pub(crate) async fn supervised_start(
     root: &Path,
     encoded: &str,
+    role: LaunchRole,
 ) -> Result<ob_launch::SupervisedStart, Reply> {
     let ws = asked(root, encoded)?;
     let (dir, name) = (root.to_path_buf(), ws.clone());
 
     limited(&ws, move || {
         on_site(&dir, |site, process| {
-            ob_launch::supervised_start(site, &name, process)
+            ob_launch::supervised_start(site, (&name, role), process)
         })
         .map_err(SpecError::Launch)
     })

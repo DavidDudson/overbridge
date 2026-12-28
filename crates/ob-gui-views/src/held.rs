@@ -10,10 +10,11 @@ use serde_json::Value;
 use crate::call::{
     ActionCall, review_ask_call, review_draft_call, review_summary_call, review_toggle_call,
 };
+use crate::check_icon::CheckIcon;
 use crate::fetch::Fetch;
 use crate::finish::{Finish, Sending};
 use crate::key::ViewKey;
-use crate::lines::ViewLine;
+use crate::lines::{Mark, Span, ViewLine};
 use crate::slot::Slot;
 
 /// The call in flight, if any.
@@ -671,7 +672,21 @@ fn check_line(found: &HeldCheck) -> ViewLine {
         format!(": {}", clean(&found.result))
     };
 
-    ViewLine::plain(format!("{mark} {}{result}", clean(&found.check)), token)
+    let line = ViewLine::plain(format!("{mark} {}{result}", clean(&found.check)), token);
+    let Some(command) = &found.command else {
+        return line;
+    };
+    let icon_token = if found.ok {
+        Token::StatusDone
+    } else {
+        Token::StatusAttention
+    };
+    let icon = Span::mark(Mark::Check(CheckIcon::of(command)), icon_token);
+
+    ViewLine {
+        spans: std::iter::once(icon).chain(line.spans).collect(),
+        ..line
+    }
 }
 
 pub(crate) fn draft_line(draft: &ReviewDraft, current: bool) -> ViewLine {
@@ -730,6 +745,7 @@ mod tests {
 
     use super::*;
     use crate::call::review_dismiss_call;
+    use crate::check_icon::{CheckKind, CheckScope};
     use crate::fetch::FetchError;
 
     const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
@@ -916,6 +932,30 @@ mod tests {
         let lines = text(&shown(&edited(edit)));
 
         assert!(lines.iter().any(|line| line == want), "{lines:?}");
+    }
+
+    #[rstest]
+    #[case::passed(true, Token::StatusDone)]
+    #[case::gap(false, Token::StatusAttention)]
+    fn a_check_that_ran_a_command_leads_with_its_icon(#[case] ok: bool, #[case] token: Token) {
+        let check = |command: Option<&str>| HeldCheck {
+            check: "Ran the tests".to_owned(),
+            result: String::new(),
+            ok,
+            command: command.map(str::to_owned),
+        };
+        let icon = CheckIcon {
+            kind: CheckKind::Test,
+            scope: CheckScope::Single,
+        };
+
+        assert_eq!(
+            (
+                check_line(&check(Some("cargo test -p app"))).spans[0].clone(),
+                check_line(&check(None)).spans.len(),
+            ),
+            (Span::mark(Mark::Check(icon), token), 1)
+        );
     }
 
     #[rstest]

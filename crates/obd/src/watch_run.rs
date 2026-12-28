@@ -37,7 +37,7 @@ use crate::usage_pass::live_session;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
+use crate::watch_host::{MuxFacts, claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -167,10 +167,17 @@ pub(crate) struct Facts {
     github_orgs: Vec<String>,
     reviews_on: bool,
     in_session: bool,
+    #[serde(default)]
+    headless: bool,
     focused: Option<String>,
     workspaces: BTreeMap<String, WsFacts>,
     repos: BTreeMap<String, Option<String>>,
     stacks: BTreeMap<String, StackFacts>,
+}
+
+/// Review environments open in a tmux tab, so with no tmux the pass stays off.
+fn reviews_on(cfg: &Value, mux: &MuxFacts) -> bool {
+    cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)) && !mux.headless
 }
 
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
@@ -199,7 +206,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
             json!({
                 "agent": agent_facts(meta, ws, now, &alive),
                 "cache": cache,
-                "hasAgentPane": mux.has_agent_pane(ws),
+                "hasAgentPane": mux.agent_up(meta, ws, &alive),
                 "waitsOnChecks": wakes_on && pending_wakes(meta, ws) > 0,
                 "proposals": open_proposals(meta, ws),
             }),
@@ -213,9 +220,10 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     Ok(json!({
         "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
         "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
-        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)),
+        "reviewsOn": reviews_on(cfg, &mux),
         "wakesOn": wakes_on,
         "inSession": mux.in_session,
+        "headless": mux.headless,
         "focused": mux.focused,
         "workspaces": workspaces,
         "repos": repo_slugs(root)?,
@@ -775,6 +783,11 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     }
 }
 
+/// Whether a tick has somewhere to start agents: a tmux session, or with no tmux the server.
+const fn can_act(facts: &Facts) -> bool {
+    facts.in_session || facts.headless
+}
+
 fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let mut port = Port {
         run,
@@ -814,7 +827,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
-    if !port.facts.in_session {
+    if !can_act(&port.facts) {
         port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(
             "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
@@ -835,7 +848,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     });
     port.soft("blockers", "the PR blocker pass");
     port.soft("armada", "the armada pass");
-    port.soft("reviews", "the review tick");
+    if !port.facts.headless {
+        port.soft("reviews", "the review tick");
+    }
     // last, so an event written this beat wakes this beat
     wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
@@ -992,6 +1007,63 @@ mod tests {
     }
 
     #[test]
+    fn review_opens_stay_off_with_no_tmux() {
+        let cfg = json!({ "reviewEnv": { "enabled": true } });
+        let on = |headless| {
+            reviews_on(
+                &cfg,
+                &MuxFacts {
+                    headless,
+                    ..MuxFacts::default()
+                },
+            )
+        };
+
+        assert_eq!([on(false), on(true)], [true, false]);
+    }
+
+    #[test]
+    fn a_tick_acts_in_a_session_or_with_no_tmux() {
+        let acts = |in_session, headless| {
+            can_act(&Facts {
+                in_session,
+                headless,
+                ..Facts::default()
+            })
+        };
+
+        assert_eq!(
+            [acts(true, false), acts(false, true), acts(false, false)],
+            [true, true, false]
+        );
+    }
+
+    #[test]
+    fn with_no_tmux_only_a_live_supervisor_counts_as_an_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent").join("ws1.launcher.json"),
+            r#"{"pid":7,"child":7}"#,
+        )
+        .unwrap();
+        let mux = MuxFacts {
+            headless: true,
+            ..MuxFacts::default()
+        };
+
+        assert_eq!(
+            [
+                mux.agent_up(meta, "ws1", &|pid| pid == 7),
+                mux.agent_up(meta, "ws1", &|_pid| false),
+                mux.agent_up(meta, "ws2", &|_pid| true),
+            ],
+            [true, false, false]
+        );
+    }
+
+    #[test]
     fn the_facts_document_the_typescript_side_prints_reads_into_the_port() {
         let doc = json!({
             "watch": { "enabled": true, "bots": [] },
@@ -1049,6 +1121,13 @@ mod tests {
         std::fs::write(
             meta.join("agent").join("ws1.turn.json"),
             r#"{"startedAt":3}"#,
+        )
+        .unwrap();
+
+        // a live supervisor is this machine's agent when it has no tmux
+        std::fs::write(
+            meta.join("agent").join("ws1.launcher.json"),
+            json!({ "pid": std::process::id(), "child": std::process::id() }).to_string(),
         )
         .unwrap();
 

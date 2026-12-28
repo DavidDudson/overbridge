@@ -43,8 +43,11 @@ pub(super) fn header_entries(this: &Shell) -> Vec<HeaderEntry> {
     let header = header(this);
     let focused = this.controller.panel_workspace().is_some();
 
+    let no_apps = apps_refusal(this).is_some();
+
     HeaderAction::ALL
         .into_iter()
+        .filter(|action| !(no_apps && *action == HeaderAction::Apps))
         .map(|action| HeaderEntry {
             action,
             reason: if focused {
@@ -95,10 +98,24 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
 }
 
 fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option<&'static str> {
+    if action == HeaderAction::Apps
+        && let Some(reason) = apps_refusal(this)
+    {
+        return Some(reason);
+    }
     action.blocked(header, merge_refusal(this)).or_else(|| {
         let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
         (action == HeaderAction::FailedLog && down).then_some(DOWN)
     })
+}
+
+/// None with no workspace open, which every header action already refuses.
+pub(super) fn apps_refusal(this: &Shell) -> Option<&'static str> {
+    let workspace = this.controller.panel_workspace()?;
+
+    this.header
+        .apps
+        .refusal(workspace, this.daemon.as_ref().is_none_or(Daemon::is_down))
 }
 
 fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
@@ -438,6 +455,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         failed_log,
         log: top.log.as_ref(),
         apps: AppsBar {
+            offered: apps_refusal(this).is_none(),
             menu: &menu,
             uses: uses.as_deref(),
             open: this.header.apps.is_open(workspace),
