@@ -112,6 +112,9 @@ pub struct ReboundFrom {
     pub extra: Extra,
 }
 
+/// A branch for work that has no item: a spike, an audit, a chore.
+pub const TASK_BRANCH_PREFIX: &str = "task/";
+
 /// A repo's branch and PR claimed by a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
