@@ -4,9 +4,8 @@ use gpui::prelude::FluentBuilder as _;
 use std::cmp::Reverse;
 
 use gpui::{
-    AppContext as _, Context, Div, Entity, EventEmitter, IntoElement,
-    ParentElement as _, Render, SharedString, Styled as _, WeakEntity,
-    Window, div, px,
+    AppContext as _, Context, Div, Entity, EventEmitter, IntoElement, ParentElement as _, Render,
+    SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_component::{Disableable as _, IndexPath, Sizable as _, WindowExt as _};
@@ -410,7 +409,10 @@ mod tests {
         };
         let groups = [
             group("Go to", &[("page", "Mark every page")]),
-            group("Actions", &[("mark", "Mark every page"), ("merge", "Merge main")]),
+            group(
+                "Actions",
+                &[("mark", "Mark every page"), ("merge", "Merge main")],
+            ),
         ];
 
         let ids: Vec<String> = sections(&groups, &[], "merge")
