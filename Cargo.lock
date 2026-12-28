@@ -5119,6 +5119,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]
@@ -5313,6 +5314,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
+ "url",
 ]
 
 [[package]]
@@ -5607,6 +5609,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "url",
 ]
 
 [[package]]
@@ -6069,6 +6072,7 @@ dependencies = [
  "rstest",
  "serde_json",
  "tempfile",
+ "url",
 ]
 
 [[package]]
@@ -6687,6 +6691,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
+ "url",
 ]
 
 [[package]]

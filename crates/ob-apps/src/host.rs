@@ -1,10 +1,12 @@
 //! The machine an app runs on: [`Procs`], [`Probe`], [`Shell`], [`Pace`] and the real [`System`].
 
 use std::io::{Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs as _};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
+
+use url::{Position, Url};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ready {
@@ -195,21 +197,13 @@ fn http_answers(url: &str) -> bool {
     if url.starts_with("https://") {
         return https_answers(url);
     }
-    let Some(rest) = url.strip_prefix("http://") else {
+    let Some(page) = Url::parse(url).ok().filter(|page| page.scheme() == "http") else {
         return false;
     };
-    let (authority, path) = rest
-        .split_once('/')
-        .map_or((rest, ""), |(first, part)| (first, part));
-    let target = if authority.contains(':') {
-        authority.to_owned()
-    } else {
-        format!("{authority}:80")
-    };
-    let Some(addr) = target
-        .to_socket_addrs()
+    let Some(addr) = page
+        .socket_addrs(|| None)
         .ok()
-        .and_then(|mut first| first.next())
+        .and_then(|found| found.first().copied())
     else {
         return false;
     };
@@ -220,7 +214,9 @@ fn http_answers(url: &str) -> bool {
 
     stream.set_read_timeout(second).unwrap_or_default();
     stream.set_write_timeout(second).unwrap_or_default();
-    let request = format!("GET /{path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+    let authority = &page[Position::BeforeHost..Position::AfterPort];
+    let path = &page[Position::BeforePath..Position::AfterQuery];
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
 
     stream.write_all(request.as_bytes()).is_ok() && {
         let mut first = [0_u8; 1];

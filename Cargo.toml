@@ -63,6 +63,8 @@ sha2 = { version = "0.11", default-features = false }
 getrandom = { version = "0.4", default-features = false }
 # `encodeURIComponent` for server paths in obd-client; already in the graph through url and reqwest.
 percent-encoding = { version = "2.3", default-features = false, features = ["std"] }
+# Splits GitHub and app URLs; already in the graph through reqwest. Keep it out of crates ob-hook links (idna, ICU).
+url = { version = "2.5", default-features = false, features = ["std"] }
 # Dates, times and time zones (ob-time holds the shared forms); already in the graph through gix-date.
 jiff = { version = "1.1", default-features = false, features = [
   "std",
