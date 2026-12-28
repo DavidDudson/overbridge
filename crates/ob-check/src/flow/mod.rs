@@ -25,6 +25,7 @@ use ob_checkq::pass::{
     read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
     replay_line, replayable_failure, should_record, worktree_inputs_stamp,
 };
+use ob_checkq::predict::{record_sample, system_load_percent};
 use ob_checkq::run::{
     Finished, Launch, Limits, kill_group, supervise, system_clock_ms, usage_report_path,
 };

@@ -14,6 +14,7 @@ pub mod pass;
 mod pass_lock_tests;
 #[cfg(test)]
 mod pass_tests;
+pub mod predict;
 pub mod run;
 pub mod sccache;
 pub mod scope;

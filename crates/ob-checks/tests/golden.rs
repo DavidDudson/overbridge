@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_checkq::estimate::{Eta, Store};
+use ob_checkq::predict::Predictor;
 use ob_checkq::ticket::{QueueOverrides, Ticket, file_name};
 use ob_checks::{
     CheckRow, ChecksView, Move, QueueEstimates, RecentCheck, check_rows, is_queue_order,
@@ -191,7 +192,13 @@ fn the_queue_view_matches_the_golden() {
         let waiting = tickets(&case["waiting"]);
         let overrides: QueueOverrides =
             serde_json::from_value(case["overrides"].clone()).unwrap_or_default();
-        let estimates = queue_estimates(&running, &waiting, &store, now, Some(4));
+        let estimates = queue_estimates(
+            &running,
+            &waiting,
+            &Predictor::new(store.clone(), BTreeMap::new(), None),
+            now,
+            Some(4),
+        );
         let etas: BTreeMap<String, Value> = estimates
             .etas
             .iter()

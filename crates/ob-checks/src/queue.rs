@@ -6,6 +6,7 @@ use ob_checkq::estimate::{
     Eta, Store, eta_slots, format_duration, format_elapsed, last_done_ms, queue_etas_with,
     recorded_for, store_key,
 };
+use ob_checkq::predict::{Prediction, Predictor};
 use ob_checkq::ticket::{QueueOverrides, Ticket, file_name, sort_key};
 use ob_shellview::redact_command;
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_title};
@@ -60,23 +61,28 @@ fn typical_run_ms(store: &Store, repo: &str) -> Option<u64> {
     usual.get(usual.len() / 2).copied()
 }
 
-/// `max_parallel` caps the lanes when known. A row's ETA uses only its own command's past runs;
-/// `clear_ms` also guesses the commands with none.
+/// `max_parallel` caps the lanes when known. A row's ETA uses its own or a similar command's past
+/// runs; `clear_ms` also guesses the commands with neither.
 #[must_use]
 pub fn queue_estimates(
     running: &[Ticket],
     waiting: &[Ticket],
-    store: &Store,
+    predictor: &Predictor,
     now_ms: i64,
     max_parallel: Option<usize>,
 ) -> QueueEstimates {
     let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
     let slots = eta_slots(running.len(), max_parallel);
-    let own_run = |ticket: &Ticket| {
-        recorded_for(store, &ticket.repo, &redact_command(&ticket.command)).map(|past| past.run_ms)
+    let own_run =
+        |ticket: &Ticket| predictor.predict(&ticket.repo, &redact_command(&ticket.command));
+    let guessed_run = |ticket: &Ticket| {
+        own_run(ticket).or_else(|| {
+            typical_run_ms(predictor.runs(), &ticket.repo).map(|run_ms| Prediction {
+                run_ms,
+                similar: true,
+            })
+        })
     };
-    let guessed_run =
-        |ticket: &Ticket| own_run(ticket).or_else(|| typical_run_ms(store, &ticket.repo));
     let etas = queue_etas_with(&live, slots, now_ms, &own_run);
     let done: Vec<Option<u64>> = queue_etas_with(&live, slots, now_ms, &guessed_run)
         .values()
@@ -443,9 +449,11 @@ pub fn render_checks(
 
 #[cfg(test)]
 mod tests {
+    use ob_checkq::predict::Predictor;
     use ob_checkq::ticket::Ticket;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use std::collections::BTreeMap;
 
     use super::{CheckRow, class_icon, paint_row, queue_estimates};
 
@@ -485,7 +493,13 @@ mod tests {
         .map(|(key, ms)| (key.to_owned(), vec![ms]))
         .into();
 
-        let estimates = queue_estimates(&[], &[waiting(repo, command)], &store, 0, None);
+        let estimates = queue_estimates(
+            &[],
+            &[waiting(repo, command)],
+            &Predictor::new(store, BTreeMap::new(), None),
+            0,
+            None,
+        );
 
         assert_eq!(estimates.clear_ms, expected);
     }

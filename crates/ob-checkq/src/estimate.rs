@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::predict::{Prediction, Predictor};
 use crate::ticket::{Ticket, file_name};
 
 /// Recent run times (ms, oldest first) per key from [`store_key`].
@@ -34,7 +35,7 @@ pub fn store_key(repo: &str, redacted_command: &str) -> String {
     format!("cmd {repo} {redacted_command}")
 }
 
-fn median(values: &[u64]) -> u64 {
+pub(crate) fn median(values: &[u64]) -> u64 {
     let mut sorted = values.to_vec();
     sorted.sort_unstable();
     let mid = sorted.len() / 2;
@@ -178,6 +179,8 @@ pub struct Eta {
     pub start_ms: Option<u64>,
     pub done_ms: Option<u64>,
     pub run_ms: Option<u64>,
+    /// `run_ms` comes from similar commands, not from this one's runs.
+    pub similar: bool,
 }
 
 type Lane = Option<u64>;
@@ -198,13 +201,13 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
 /// `run_ms` has no `done_ms`, and while it holds a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` redacts commands.
 pub fn queue_etas(
     live: &[Ticket],
-    store: &Store,
+    predictor: &Predictor,
     slots: usize,
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
     queue_etas_with(live, slots, now_ms, &|item| {
-        recorded_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
+        predictor.predict(&item.repo, &redact(&item.command))
     })
 }
 
@@ -214,7 +217,7 @@ pub fn queue_etas_with(
     live: &[Ticket],
     slots: usize,
     now_ms: i64,
-    run_of: &dyn Fn(&Ticket) -> Option<u64>,
+    run_of: &dyn Fn(&Ticket) -> Option<Prediction>,
 ) -> BTreeMap<String, Eta> {
     let (running, waiting): (Vec<&Ticket>, Vec<&Ticket>) =
         live.iter().partition(|item| item.is_running());
@@ -223,7 +226,8 @@ pub fn queue_etas_with(
         .iter()
         .copied()
         .map(|item| {
-            let run_ms = run_of(item);
+            let found = run_of(item);
+            let run_ms = found.map(|found| found.run_ms);
             let elapsed =
                 u64::try_from(now_ms.saturating_sub(item.running_since_ms.unwrap_or(now_ms)))
                     .unwrap_or(0);
@@ -233,6 +237,7 @@ pub fn queue_etas_with(
                     start_ms: Some(0),
                     done_ms: run_ms.map(|res| res.saturating_sub(elapsed)),
                     run_ms,
+                    similar: found.is_some_and(|found| found.similar),
                 },
             )
         })
@@ -259,7 +264,8 @@ pub fn queue_etas_with(
         } else {
             Some(first.flatten().unwrap_or(0))
         };
-        let run_ms = run_of(item);
+        let found = run_of(item);
+        let run_ms = found.map(|found| found.run_ms);
         let done_ms = plus(start_ms, run_ms);
 
         etas.push((
@@ -268,6 +274,7 @@ pub fn queue_etas_with(
                 start_ms,
                 done_ms,
                 run_ms,
+                similar: found.is_some_and(|found| found.similar),
             },
         ));
         lanes.push(done_ms);
@@ -302,7 +309,15 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
             [
                 err.start_ms
                     .map(|ms| format!("start in ~{}", format_duration(ms))),
-                err.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
+                err.run_ms.map(|ms| {
+                    let from = if err.similar {
+                        " (from similar commands)"
+                    } else {
+                        ""
+                    };
+
+                    format!("run ~{}{from}", format_duration(ms))
+                }),
             ]
         })
         .flatten()
@@ -375,7 +390,8 @@ mod tests {
         now: i64,
     ) -> Vec<(i64, Eta)> {
         let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
-        let by_name = queue_etas(&live, store, slots, now, &|ch| ch.to_owned());
+        let predictor = Predictor::new(store.clone(), BTreeMap::new(), None);
+        let by_name = queue_etas(&live, &predictor, slots, now, &|ch| ch.to_owned());
         running
             .iter()
             .chain(waiting)
@@ -484,7 +500,8 @@ mod tests {
             Some(Eta {
                 start_ms: Some(0),
                 done_ms: Some(6_000),
-                run_ms: Some(10_000)
+                run_ms: Some(10_000),
+                similar: false
             })
         );
         assert_eq!(
@@ -492,7 +509,8 @@ mod tests {
             Some(Eta {
                 start_ms: Some(6_000),
                 done_ms: Some(16_000),
-                run_ms: Some(10_000)
+                run_ms: Some(10_000),
+                similar: false
             })
         );
         assert_eq!(
@@ -500,7 +518,8 @@ mod tests {
             Some(Eta {
                 start_ms: Some(16_000),
                 done_ms: Some(26_000),
-                run_ms: Some(10_000)
+                run_ms: Some(10_000),
+                similar: false
             })
         );
 
@@ -521,7 +540,8 @@ mod tests {
             Some(Eta {
                 start_ms: Some(0),
                 done_ms: None,
-                run_ms: None
+                run_ms: None,
+                similar: false
             })
         );
         assert_eq!(
@@ -529,7 +549,8 @@ mod tests {
             Some(Eta {
                 start_ms: None,
                 done_ms: None,
-                run_ms: Some(10_000)
+                run_ms: Some(10_000),
+                similar: false
             })
         );
     }
@@ -549,6 +570,7 @@ mod tests {
             start_ms: Some(120_000),
             done_ms: None,
             run_ms: Some(190_000),
+            similar: false,
         };
         assert_eq!(
             eta_summary(Some(&both)),
