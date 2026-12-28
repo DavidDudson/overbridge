@@ -33,6 +33,7 @@ use tracing::Level;
 use crate::handler::Core;
 use crate::reclaim_run::iso;
 use crate::top_store::TopStore;
+use crate::usage_pass::live_session;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
@@ -65,11 +66,18 @@ fn epoch_ms() -> u64 {
 }
 
 /// Run `argv` for at most `ms`, with `input` on stdin; what it printed when it exited 0.
-fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, String> {
+fn exec(
+    rt: &Handle,
+    (argv, session): (&[String], Option<&str>),
+    input: &str,
+    ms: u64,
+) -> Result<String, String> {
     let (program, rest) = argv.split_first().ok_or("no command")?;
     rt.block_on(async {
         let started = std::time::Instant::now();
         let mut cmd = tokio::process::Command::new(program);
+        // a daemon started from the desktop does not have the session's name in its environment
+        cmd.envs(session.map(|name| ("OVERBRIDGE_SESSION", name)));
         let mut child = crate::meter::ask(&mut cmd)
             .args(rest)
             .env("OVERBRIDGE_CALLER", "daemon")
@@ -306,7 +314,9 @@ impl Port<'_> {
     fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, pass::Failure> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
-        let out = exec(self.rt, &argv, &input.to_string(), ms)?;
+        let session = live_session(&self.run.meta);
+        let child = (argv.as_slice(), session.as_deref());
+        let out = exec(self.rt, child, &input.to_string(), ms)?;
         let reply: Value = serde_json::from_str(out.trim())
             .map_err(|err| format!("watch effect {kind}: {err}"))?;
         if reply.get("ok").and_then(Value::as_bool) == Some(true) {

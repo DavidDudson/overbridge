@@ -20,6 +20,7 @@ mod armadas;
 mod audit_view;
 mod bench;
 mod card_menu;
+mod changelog_view;
 mod check_icon;
 mod checks_view;
 mod chords;

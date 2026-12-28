@@ -1,5 +1,6 @@
 //! The multiplexer a command drives: the tmux session `$OVERBRIDGE_SESSION` names, else `workspaces`.
 
+use ob_mux::Mux as _;
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 
@@ -7,6 +8,13 @@ use ob_mux::tmux::{Client, Options};
 #[must_use]
 pub(crate) fn session_name(var: &dyn Fn(&str) -> Option<String>) -> String {
     var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned())
+}
+
+/// Whether a process can add tabs to the session: it runs in one, or the daemon started it (it has no pane of
+/// its own) and the session `exists`.
+fn reaches_session(var: &dyn Fn(&str) -> Option<String>, exists: &dyn Fn() -> bool) -> bool {
+    var("TMUX").is_some_and(|value| !value.is_empty())
+        || (var("OVERBRIDGE_CALLER").is_some_and(|caller| caller == "daemon") && exists())
 }
 
 /// The tmux client for the process whose variables `var` reads; `conf` is the server config a new session starts with.
@@ -17,13 +25,42 @@ pub fn tmux(
 ) -> Client<System> {
     let session = session_name(var);
 
-    Client::new(
-        System::default(),
-        Options {
-            session,
-            in_session: var("TMUX").is_some_and(|value| !value.is_empty()),
-            own_pane: var("TMUX_PANE"),
-            conf: conf.map(|path| path.to_string_lossy().into_owned()),
-        },
-    )
+    let mut options = Options {
+        session,
+        in_session: false,
+        own_pane: var("TMUX_PANE"),
+        conf: conf.map(|path| path.to_string_lossy().into_owned()),
+    };
+    options.in_session = reaches_session(var, &|| {
+        Client::new(System::default(), options.clone()).session_exists(&options.session)
+    });
+
+    Client::new(System::default(), options)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::in_a_pane(&[("TMUX", "/s,1,0")], false, true)]
+    #[case::daemon_with_a_session(&[("OVERBRIDGE_CALLER", "daemon")], true, true)]
+    #[case::daemon_without_one(&[("OVERBRIDGE_CALLER", "daemon")], false, false)]
+    #[case::plain_terminal(&[], true, false)]
+    fn a_session_is_reached_from_a_pane_or_by_the_daemon(
+        #[case] env: &[(&str, &str)],
+        #[case] exists: bool,
+        #[case] reaches: bool,
+    ) {
+        let var = |name: &str| {
+            env.iter()
+                .find(|(set, _)| *set == name)
+                .map(|(_, value)| (*value).to_owned())
+        };
+
+        assert_eq!(reaches_session(&var, &|| exists), reaches);
+    }
 }

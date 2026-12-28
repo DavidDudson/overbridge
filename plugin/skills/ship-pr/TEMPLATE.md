@@ -7,7 +7,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 ````markdown
 <why: the problem or need, one or two sentences>
 
-- <change in behaviour, one bullet per change>
+- <change in behaviour that matters to the review, one to three bullets>
 - **Flag `<flag-key>`:** <state in production and staging>
 
 <type block>
@@ -19,7 +19,9 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 
 ## Filling rules
 
-- **Write for the reviewer.** Say why and what changed. No first person, no account of how the work went, nothing addressed to the author.
+- **Write for the reviewer.** Say why and what changed. No account of how the work went, nothing addressed to the author.
+- **Sound like a person.** Write it as you would tell a teammate. Two plain sentences beat one packed one. Prefer the literal phrase to the neat one ("compare the lines by eye", not "takes a side-by-side hunt"). Cut balanced contrasts ("A, not B", "which hold a slot, and waits, which do not").
+- Use "I" for a judgement call, such as where to look first or why one option was picked.
 - **The diff covers how.** No file list or code walkthrough.
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
 - Aim for under 15 visible lines, not counting tables and images.
@@ -30,8 +32,8 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 
 ### Core
 
-- **Why:** first, unlabelled. State what is wrong or missing today, not what the PR does.
-- **Bullets:** plain words a product manager would follow. Where someone sees a difference, say it in the bullet itself ("selecting a row now…"), with no audience label. A refactor, test, tooling or docs PR says which it is in the first bullet.
+- **Why:** first, unlabelled. Say who hits the problem and what they see today; where nobody sees a difference, what is wrong or missing. Leave what the PR does to the bullets.
+- **Bullets:** plain words a product manager would follow. At least one, at most three, not counting Flag or an upgrade's mandatory migrations: pick the changes a reviewer needs to know and leave the rest to the diff. Where someone sees a difference, say it in the bullet itself ("selecting a row now…"), with no audience label. A refactor, test, tooling or docs PR says which it is in the first bullet.
 - **Flag:** `feat` PRs only, and only when the diff adds or reads a flag. Read the state from wherever the repo keeps it. A new flag is "new, off everywhere".
 - **Opt-outs:** only where the repo's CI asks for docs, a changelog entry, a demo or a migration guide and the PR owes none. Use the repo's own wording, such as `Not user-facing: <reason>` or `Migration: no action needed`, on a line of its own. The reason says what a reviewer can check.
 - **Risk:** a `**Risk:**` line for a migration, a breaking change, a rollback that is more than a revert, or a rejected alternative the reviewer needs.

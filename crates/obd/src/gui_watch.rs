@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::artifact_watch;
+
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
 const WATCHED_DIRS: [&str; 21] = [
     "",
@@ -147,7 +149,12 @@ fn held_keys(ws: &str) -> Vec<String> {
 
 fn log_keys(dir: &str, name: &str) -> Vec<String> {
     if dir == "history" {
-        return vec![HISTORY_KEY.to_owned()];
+        // a workspace's check results are among its artifacts
+        let results = name.strip_suffix(".jsonl").map(artifact_watch::keys_of);
+
+        return std::iter::once(HISTORY_KEY.to_owned())
+            .chain(results.into_iter().flatten())
+            .collect();
     }
     // the lock is taken by every write, which also changes a log file
     has_extension(name, &["json", "jsonl"])
@@ -340,7 +347,7 @@ mod scan {
     use std::path::Path;
     use std::time::SystemTime;
 
-    use super::{WATCHED_DIRS, keys_in};
+    use super::{WATCHED_DIRS, artifact_watch, keys_in};
 
     /// What the scan keeps of a file: a write moves its modified time or its size.
     type Stamp = (Option<SystemTime>, u64);
@@ -363,6 +370,43 @@ mod scan {
     }
 
     type Files = HashMap<(&'static str, String), Stamp>;
+
+    type Notes = HashMap<(std::path::PathBuf, String), Stamp>;
+
+    /// The files and folders of every artifact folder under `root`, with their stamps.
+    fn notes(folders: &artifact_watch::Folders) -> Notes {
+        folders
+            .keys()
+            .flat_map(|dir| {
+                std::fs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(move |entry| {
+                        let meta = entry.metadata().ok()?;
+                        let name = entry.file_name().into_string().ok()?;
+
+                        Some(((dir.clone(), name), (meta.modified().ok(), meta.len())))
+                    })
+            })
+            .collect()
+    }
+
+    /// The view keys of the artifact entries that moved between `seen` and `now`.
+    fn keys_of_notes(folders: &artifact_watch::Folders, seen: &Notes, now: &Notes) -> Vec<String> {
+        let changed = now
+            .iter()
+            .filter(|(file, stamp)| seen.get(*file) != Some(*stamp));
+        let gone = seen.iter().filter(|(file, _)| !now.contains_key(*file));
+
+        changed
+            .chain(gone)
+            .filter_map(|((dir, name), _)| Some((folders.get(dir)?, name, dir.join(name))))
+            .flat_map(|(watches, name, path)| {
+                artifact_watch::outcome(watches, name, path.is_dir()).keys
+            })
+            .collect()
+    }
 
     /// The files in `now` that are new or differ from `seen`, and those of `seen` that are not in `now`.
     fn moved<'a>(
@@ -388,6 +432,8 @@ mod scan {
     #[derive(Debug, Default)]
     pub(super) struct Scanner {
         seen: Files,
+        notes: Notes,
+        folders: artifact_watch::Folders,
         primed: bool,
     }
 
@@ -400,12 +446,20 @@ mod scan {
                 now.extend(stamps(meta, dir));
             }
 
+            let folders = meta.parent().map_or_default(artifact_watch::folders);
+            let noted = notes(&folders);
+
             let mut keys = if self.primed {
-                keys_of_moved(meta, &self.seen, &now)
+                let mut keys = keys_of_moved(meta, &self.seen, &now);
+                keys.extend(keys_of_notes(&folders, &self.notes, &noted));
+                keys.extend(artifact_watch::moved(&self.folders, &folders));
+                keys
             } else {
                 Vec::new()
             };
             self.seen = now;
+            self.notes = noted;
+            self.folders = folders;
             self.primed = true;
             keys.sort();
             keys.dedup();
@@ -453,10 +507,55 @@ mod linux {
     use std::time::{Duration, Instant};
 
     use rustix::event::{PollFd, PollFlags, poll};
-    use rustix::fs::inotify::{CreateFlags, Reader, WatchFlags, add_watch, init};
+    use rustix::fs::inotify::{CreateFlags, ReadFlags, Reader, WatchFlags, add_watch, init};
     use rustix::time::Timespec;
 
-    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, keys_in};
+    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
+
+    /// The artifact folders each watch is for.
+    type Notes = HashMap<i32, Vec<artifact_watch::Watch>>;
+
+    /// How often a rescan looks again for folders that appeared while it added watches.
+    const SETTLE: usize = 4;
+
+    /// The artifact folders followed now, and what each of their watches is for.
+    struct Followed {
+        folders: artifact_watch::Folders,
+        notes: Notes,
+    }
+
+    fn add_all(fd: &OwnedFd, folders: &artifact_watch::Folders) -> Notes {
+        folders
+            .iter()
+            .fold(Notes::new(), |mut notes, (dir, watches)| {
+                match add_watch(fd, dir, CHANGES) {
+                    // two paths may name one folder
+                    Ok(watch) => notes.entry(watch).or_default().extend(watches.clone()),
+                    Err(err) => tracing::debug!("gui watch: cannot watch {}: {err}", dir.display()),
+                }
+
+                notes
+            })
+    }
+
+    /// Watch the artifact folders under `meta`'s root as they are now. Adding a folder that is
+    /// already watched gives back its watch.
+    fn follow(meta: &Path, fd: &OwnedFd) -> Followed {
+        let plan = || meta.parent().map_or_default(artifact_watch::folders);
+        let mut folders: artifact_watch::Folders = plan();
+        let mut notes = add_all(fd, &folders);
+
+        for _ in 1..SETTLE {
+            let again = plan();
+            if again == folders {
+                break;
+            }
+            folders = again;
+            notes = add_all(fd, &folders);
+        }
+
+        Followed { folders, notes }
+    }
 
     /// Every kind of change to a folder's entries.
     const CHANGES: WatchFlags = WatchFlags::CREATE
@@ -506,23 +605,47 @@ mod linux {
         poll(&mut fds, Some(&limit)).is_ok_and(|count| count > 0)
     }
 
-    /// Hold the keys of every change waiting to be read.
+    /// Hold the keys of every change waiting to be read; true when the artifact folders to watch
+    /// may have changed.
     fn drain(
         meta: &Path,
         fd: &OwnedFd,
         buf: &mut [MaybeUninit<u8>],
-        dirs: &HashMap<i32, &'static str>,
+        (dirs, notes): (&HashMap<i32, &'static str>, &Notes),
         batch: &mut KeyBatch,
-    ) {
+    ) -> bool {
         let mut reader = Reader::new(fd, buf);
+        let mut rescan = false;
 
         while let Ok(event) = reader.next() {
-            let name = event.file_name().and_then(|name| name.to_str().ok());
+            // the folder of this watch is gone, and may be back under the same name
+            if event.events().contains(ReadFlags::IGNORED)
+                && let Some(watches) = notes.get(&event.wd())
+            {
+                let gone = watches.iter().filter_map(|watch| match watch {
+                    artifact_watch::Watch::Files(ws) => Some(artifact_watch::keys_of(ws)),
+                    artifact_watch::Watch::Child(_) => None,
+                });
+                batch.add(gone.flatten().collect(), Instant::now());
+                rescan = true;
+            }
+            let Some(name) = event.file_name().and_then(|name| name.to_str().ok()) else {
+                continue;
+            };
 
-            if let (Some(dir), Some(name)) = (dirs.get(&event.wd()), name) {
+            if let Some(dir) = dirs.get(&event.wd()) {
                 batch.add(keys_in(meta, dir, name), Instant::now());
+                rescan |= dir.is_empty() && name == "state.json";
+            }
+            if let Some(watches) = notes.get(&event.wd()) {
+                let is_dir = event.events().contains(ReadFlags::ISDIR);
+                let found = artifact_watch::outcome(watches, name, is_dir);
+                batch.add(found.keys, Instant::now());
+                rescan |= found.rescan;
             }
         }
+
+        rescan
     }
 
     pub(super) fn run(meta: &Path, publish: &(dyn Fn(&str) + Send + Sync), stop: &AtomicBool) {
@@ -531,14 +654,19 @@ mod linux {
         };
         let mut batch = KeyBatch::default();
         let mut buf = [MaybeUninit::<u8>::uninit(); 4096];
+        let mut followed = follow(meta, &fd);
 
         while !stop.load(Ordering::Relaxed) {
             let wait = batch
                 .wait(Instant::now())
                 .map_or(STOP_CHECK, |left| left.min(STOP_CHECK));
 
-            if ready(&fd, wait) {
-                drain(meta, &fd, &mut buf, &dirs, &mut batch);
+            if ready(&fd, wait) && drain(meta, &fd, &mut buf, (&dirs, &followed.notes), &mut batch)
+            {
+                let now = follow(meta, &fd);
+                let moved = artifact_watch::moved(&followed.folders, &now.folders);
+                batch.add(moved, Instant::now());
+                followed = now;
             }
             for key in batch.take_due(Instant::now()) {
                 publish(&key);
@@ -616,7 +744,7 @@ mod tests {
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("check-queue", "000000000001000-7.json.tmp", &[])]
-    #[case("history", "ws1.jsonl", &["checks:history"])]
+    #[case("history", "ws1.jsonl", &["checks:history", "artifacts:ws1", "artifacts"])]
     #[case("elsewhere", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
@@ -791,5 +919,38 @@ mod tests {
         drop(watch);
 
         assert_eq!(seen, ["agent:ws1"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_artifact_in_a_folder_made_after_the_watch_started_is_published() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("state.json"), r#"{"workspaces":{"w1":{}}}"#).expect("state");
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let tx = std::sync::Mutex::new(tx);
+        let watch = start(
+            &meta,
+            Arc::new(move |key: &str| {
+                let _sent = tx.lock().map(|tx| tx.send(key.to_owned()));
+            }),
+        );
+
+        // the watch runs once a write in the meta dir reports
+        for attempt in 0..100 {
+            std::fs::write(meta.join("limits.json"), attempt.to_string()).expect("write");
+            if rx.recv_timeout(Duration::from_millis(100)).is_ok() {
+                break;
+            }
+        }
+        let folder = meta.join("artifacts").join("w1");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(folder.join("1~plan-a.md"), "# A").expect("write");
+        let published = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(5)).ok())
+            .any(|key| key == "artifacts:w1");
+        drop(watch);
+
+        assert!(published);
     }
 }

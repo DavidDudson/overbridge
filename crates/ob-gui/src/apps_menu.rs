@@ -204,6 +204,7 @@ impl AppsMenu {
             | ViewKey::Worklist
             | ViewKey::WorklistScope(_)
             | ViewKey::Automation(_)
+            | ViewKey::Releases
             | ViewKey::Bindings
             | ViewKey::Prs(_)
             | ViewKey::Stats

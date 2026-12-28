@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "ArtifactKind": {
+      "examples": [
+        "plan",
+        "test-plan",
+        "handoff",
+        "review",
+        "pr-body",
+        "check",
+        "scratch",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ArtifactRow": {
+      "description": "One artifact.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms of the last write.",
+          "type": "number"
+        },
+        "id": {
+          "description": "Unique within its workspace.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtifactKind"
+        },
+        "path": {
+          "description": "Absent for a check result, which has no file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where it was found: plan mode, handoff, registered, tmp, mob-review or check.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Markdown; only the view of one artifact carries it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ws",
+        "kind",
+        "title",
+        "source",
+        "at"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`artifacts[/<ws>[/<id>]]`: newest first.",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "artifacts"
+  ],
+  "title": "Artifacts",
+  "type": "object"
+}

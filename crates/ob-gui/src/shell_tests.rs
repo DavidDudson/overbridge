@@ -786,7 +786,7 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
 }
 
 #[gpui::test]
-fn the_turns_drawer_stays_open_across_a_screen_without_panels(cx: &mut TestAppContext) {
+fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
@@ -808,10 +808,8 @@ fn the_turns_drawer_stays_open_across_a_screen_without_panels(cx: &mut TestAppCo
         cx.run_until_parked();
     }
 
-    let open = shell.read_with(cx, |shell, _| {
-        shell.top.as_ref().map(|top| top.drawer != Drawer::Shut)
-    });
-    assert_eq!(open, Some(true));
+    let left = shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Left));
+    assert_eq!(left, Content::Turns);
 }
 
 #[gpui::test]
@@ -2189,7 +2187,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
 }
 
 #[gpui::test]
-fn the_turns_and_top_drawers_drag_persist_and_give_way_in_a_narrow_window(cx: &mut TestAppContext) {
+fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("a root");
     std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
     let (shell, cx) = bare_shell(cx);
@@ -2206,61 +2204,66 @@ fn the_turns_and_top_drawers_drag_persist_and_give_way_in_a_narrow_window(cx: &m
         cx.notify();
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("alt-n");
-    cx.run_until_parked();
-    let drag = |cx: &mut VisualTestContext, handle: &'static str, by: (f32, f32)| {
-        let from = cx.debug_bounds(handle).expect("a handle").center();
-        let to = gpui::point(px(f32::from(from.x) + by.0), px(f32::from(from.y) + by.1));
-        let held = Some(MouseButton::Left);
-        cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
-        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
-        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
         cx.run_until_parked();
     };
-
-    drag(cx, "left-handle", (50.0, 0.0));
-    drag(cx, "bottom-handle", (0.0, -40.0));
-    let kept = layout_file::load(root.path());
-    let fits = |cx: &mut VisualTestContext, width: f32| {
+    let seen = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
-            let sizes = layout(width, 900.0, 360, 300, Column::List);
-            shell.left_fit(sizes, width)
+            let sides = shell.diff_column.sides;
+            (
+                sides.of(Side::Left),
+                sides.of(Side::Right),
+                shell.turns_focused(),
+            )
         })
     };
-    let wide = fits(cx, 1600.0);
-    let beside_column = fits(cx, 1280.0);
-    let focused = fits(cx, 850.0);
-    shell.update(cx, |shell, _| shell.focus_turns(false));
-    let blurred = fits(cx, 850.0);
-    cx.simulate_keystrokes("alt-n alt-n");
-    cx.run_until_parked();
-    let shut = layout_file::load(root.path()).left;
-    cx.simulate_resize(gpui::size(px(850.0), px(900.0)));
-    cx.simulate_keystrokes("alt-r");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("alt-n");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("alt-r");
-    cx.run_until_parked();
-    let asked_again = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
 
-    assert!(asked_again == (Overlay::Requests, false));
-    assert!(kept.left.open && kept.bottom.open);
+    shell.update(cx, |shell, _| {
+        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Turns);
+    });
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let intent = TurnsIntent::Turn {
+                ws: "ws1".to_owned(),
+                turn_at: 1000,
+            };
+            shell.run_turns_intent(intent, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let asked_for_diff = seen(cx);
+    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    press(cx, "alt-n");
+    let opened = seen(cx);
+    let kept = layout_file::load(root.path()).sides;
+    press(cx, "alt-z");
+    let zoomed = shell.read_with(cx, |shell, _| shell.diff_column.split.shows);
+    press(cx, "alt-z");
+    press(cx, "alt-n");
+    press(cx, "alt-n");
+    let shut = seen(cx);
+    cx.simulate_resize(gpui::size(px(700.0), px(900.0)));
+    press(cx, "alt-n");
+    let narrow = seen(cx);
+    press(cx, "alt-r");
+    let asked = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
+
     assert_eq!(
-        (kept.left.size, kept.bottom.size.is_some()),
-        (Some(350.0), true)
-    );
-    assert_eq!(
-        (wide, beside_column, focused, blurred, shut.open),
+        (opened, shut, narrow),
         (
-            Fit::Beside(350.0),
-            Fit::Beside(240.0),
-            Fit::Over,
-            Fit::Hidden,
-            false
+            (Content::Turns, Content::Diff, true),
+            (Content::Claude, Content::Diff, false),
+            (Content::Claude, Content::Diff, true),
         )
     );
+    assert_eq!(
+        (kept.of(Side::Left), kept.of(Side::Right)),
+        (Content::Turns, Content::Diff)
+    );
+    assert!(asked == (Overlay::Requests, false));
+    assert_eq!(zoomed, Shows::only(Side::Left));
+    assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
 #[gpui::test]
