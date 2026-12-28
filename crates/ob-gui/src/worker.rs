@@ -125,6 +125,8 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
 /// What is read before anything changes: the views, plus those the title bar counts.
 fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
+    // The window's chords work before the @work tab is ever opened.
+    keys.push(ViewKey::Bindings);
     if ws.is_none() {
         keys.extend([ViewKey::Checks, ViewKey::Worklist]);
     }
@@ -628,6 +630,7 @@ mod tests {
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/bindings"
             || path == "/view/components"
             || path == "/view/thread"
             || path == "/v1/hello"
@@ -682,6 +685,7 @@ mod tests {
                 Event::Read(
                     ViewKey::Apps
                     | ViewKey::Armadas
+                    | ViewKey::Bindings
                     | ViewKey::Components
                     | ViewKey::Procs
                     | ViewKey::Thread

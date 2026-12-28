@@ -330,6 +330,7 @@ mod tests {
                 label: "sync".to_owned(),
                 run: None,
                 send: Some("/ticket-sync".to_owned()),
+                press: None,
                 prompt: None,
                 to: Some(to.to_owned()),
             };

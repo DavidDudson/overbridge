@@ -1,0 +1,7 @@
+description = "The full diff on sample data. Its header holds the scope and the focused or everything view, and follows each change."
+width = 1280
+height = 720
+video = "gui-diff-header-7e02da74.mp4"
+video_sha256 = "7e02da7470cf2177baaeb19cbb76376d9868220918f8de2dc4004f77c863c873"
+poster = "gui-diff-header-c03deefc.png"
+poster_sha256 = "c03deefc48ffc5958d19ebf0e66067c7eb0be3106bfd400a7c30f2a0033e2a65"

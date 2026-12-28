@@ -11,6 +11,7 @@ mod items;
 mod list;
 mod marks;
 mod patch;
+mod prefs;
 mod review;
 mod review_pane;
 mod risks;
@@ -30,6 +31,7 @@ pub use ob_diffview::{
     Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, risk_of,
 };
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
+pub use prefs::DiffPrefs;
 pub use review::{Outbound, ReviewList, ThawError, notes_in};
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;

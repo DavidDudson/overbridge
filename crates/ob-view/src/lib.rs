@@ -9,6 +9,7 @@ pub mod artifacts;
 pub mod automation;
 pub mod cache_shape;
 mod caches;
+pub mod cards;
 mod change;
 pub mod components;
 mod facts;

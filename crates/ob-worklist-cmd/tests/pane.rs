@@ -237,6 +237,7 @@ fn binding(key: &str, label: &str, prompt: Option<&str>) -> KeyBinding {
         label: label.to_owned(),
         run: Some("true".to_owned()),
         send: None,
+        press: None,
         prompt: prompt.map(str::to_owned),
         to: None,
     }

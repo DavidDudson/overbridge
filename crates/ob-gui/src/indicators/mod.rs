@@ -106,64 +106,6 @@ pub(crate) fn indicators(face: &Face) -> [Indicator; 3] {
     })
 }
 
-/// Which popover shows: a pinned one, else the one under the pointer.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Peek {
-    pinned: Option<Kind>,
-    hovered: Option<Kind>,
-    over_button: Option<Kind>,
-    over_panel: bool,
-}
-
-impl Peek {
-    pub(crate) fn open(self) -> Option<Kind> {
-        let under = self.over_button.is_some() || self.over_panel;
-
-        self.pinned.or_else(|| self.hovered.filter(|_| under))
-    }
-
-    pub(crate) fn pressed(self, kind: Kind) -> Self {
-        match self.pinned {
-            Some(pinned) if pinned == kind => Self::default(),
-            _ => Self {
-                pinned: Some(kind),
-                ..self
-            },
-        }
-    }
-
-    /// Leaving a button forgets it only while it is still the one under the pointer.
-    pub(crate) fn over_button(self, kind: Kind, over: bool) -> Self {
-        if over {
-            Self {
-                over_button: Some(kind),
-                hovered: Some(kind),
-                ..self
-            }
-        } else {
-            Self {
-                over_button: self.over_button.filter(|held| *held != kind),
-                ..self
-            }
-        }
-    }
-
-    pub(crate) const fn over_panel(self, over: bool) -> Self {
-        Self {
-            over_panel: over,
-            ..self
-        }
-    }
-
-    /// A press outside the panel; one on a button is that button's to handle.
-    pub(crate) fn pressed_outside(self) -> Self {
-        match self.over_button {
-            Some(_) => self,
-            None => Self::default(),
-        }
-    }
-}
-
 /// What the open popover last read for one workspace.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Held {
@@ -171,45 +113,36 @@ pub(crate) struct Held {
     pub(crate) inbox: Option<Result<Inbox, String>>,
 }
 
-/// The popover of one workspace: which shows, and what it has read.
+/// What the popovers of one workspace have read.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Watch {
     ws: String,
-    peek: Peek,
     held: Held,
 }
 
 impl Watch {
-    /// Another workspace starts with nothing open or read.
-    pub(crate) fn changed(self, ws: &str, change: impl FnOnce(Peek) -> Peek) -> Self {
-        let kept = if self.ws == ws {
+    /// Another workspace starts with nothing read.
+    pub(crate) fn retarget(self, ws: &str) -> Self {
+        if self.ws == ws {
             self
         } else {
             Self {
                 ws: ws.to_owned(),
                 ..Self::default()
             }
-        };
-
-        Self {
-            peek: change(kept.peek),
-            ..kept
         }
     }
 
-    pub(crate) fn shown(&self, ws: &str) -> Option<(Kind, Body)> {
-        self.peek
-            .open()
-            .filter(|_| self.ws == ws)
-            .map(|kind| (kind, body(kind, &self.held)))
+    pub(crate) fn shown(&self, ws: &str, kind: Kind) -> Option<(Kind, Body)> {
+        (self.ws == ws).then(|| (kind, body(kind, &self.held)))
     }
 
-    /// The view the open popover lists.
-    pub(crate) fn wanted(&self) -> Option<ViewKey> {
-        self.peek.open().map(|kind| match kind {
+    /// The view the popover of `kind` lists.
+    pub(crate) fn wanted(&self, kind: Kind) -> ViewKey {
+        match kind {
             Kind::Inbox => ViewKey::Inbox(self.ws.clone()),
             Kind::Tasks | Kind::Criteria => ViewKey::Tasks(self.ws.clone()),
-        })
+        }
     }
 
     /// Keeps a reply for this workspace; false for any other view.

@@ -45,7 +45,13 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Artifacts
 
-On Fleet, `Alt-O` or the **Artifacts** title bar button shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Each artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Each artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+
+## Diff header
+
+The diff header switches what is compared, Focused or Everything, context lines, turn and edit, follow, threads and folds. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread and follow choices stay after a restart.
+
+{{<demo name="gui-diff-header" />}}
 
 ## Checks, Perf and Running
 

@@ -491,37 +491,6 @@ mod tests {
         serde_json::from_value(base).expect("a workspace")
     }
 
-    fn iso(at_ms: u64) -> String {
-        let secs = at_ms / 1000;
-        let (days, rem) = (secs / 86_400, secs % 86_400);
-        let (hour, minute, second, millis) = (rem / 3600, rem % 3600 / 60, rem % 60, at_ms % 1000);
-        let shifted = i64::try_from(days).expect("days").saturating_add(719_468);
-        let era = shifted.div_euclid(146_097);
-        let day_of_era = shifted.rem_euclid(146_097);
-        let year_of_era = day_of_era
-            .saturating_sub(day_of_era / 1460)
-            .saturating_add(day_of_era / 36_524)
-            .saturating_sub(day_of_era / 146_096)
-            / 365;
-        let year_days = year_of_era
-            .saturating_mul(365)
-            .saturating_add(year_of_era / 4)
-            .saturating_sub(year_of_era / 100);
-        let day_of_year = day_of_era.saturating_sub(year_days);
-        let month_index = day_of_year.saturating_mul(5).saturating_add(2) / 153;
-        let month_days = month_index.saturating_mul(153).saturating_add(2) / 5;
-        let day = day_of_year.saturating_sub(month_days).saturating_add(1);
-        let month = if month_index < 10 {
-            month_index.saturating_add(3)
-        } else {
-            month_index.saturating_sub(9)
-        };
-        let year = year_of_era
-            .saturating_add(era.saturating_mul(400))
-            .saturating_add(i64::from(month <= 2));
-        format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
-    }
-
     fn run_verdict(input: &VerdictInput<'_>, clean: bool) -> Verdict {
         verdict_for(input, |_| false, || Ok(clean)).expect("a verdict")
     }
@@ -603,7 +572,7 @@ mod tests {
     #[case::huge_count_does_not_overflow(REMOVE_RETRY_MAX_MS - 1, Some(u64::MAX), Verdict::Keep)]
     fn removal_backoff(#[case] ago: u64, #[case] failures: Option<u64>, #[case] want: Verdict) {
         let workspace = ws(
-            json!({ "removeError": "boom", "removeErrorAt": iso(NOW.saturating_sub(ago)), "removeFailures": failures }),
+            json!({ "removeError": "boom", "removeErrorAt": ob_time::iso_text(NOW.saturating_sub(ago)), "removeFailures": failures }),
         );
         assert_eq!(verdict(&workspace, "w1", true), want);
     }

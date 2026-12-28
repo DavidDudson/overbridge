@@ -1,6 +1,6 @@
 [package]
 name = "ob-time"
-description = "UTC time text: RFC 3339 reading and the forms the cache files use."
+description = "Time text and offsets through jiff: RFC 3339 reading, the forms the cache files use and the local UTC offset."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,12 +1,17 @@
 //! The server's state cards, refreshed in the background.
 
 use std::collections::BTreeMap;
-use std::io::{Error, ErrorKind, Result};
-use std::process::{Command, Stdio};
+use std::io::{Error, ErrorKind, Read, Result};
+use std::os::unix::process::CommandExt as _;
+use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use ob_proto::gui::StateCard;
 use serde_json::Value;
+
+use crate::group::wait_group;
 
 /// Reads the `sidebar` view body.
 type Reader<'a> = dyn Fn() -> Result<Value> + Send + Sync + 'a;
@@ -101,7 +106,7 @@ impl CardFeed {
             return;
         }
 
-        std::thread::spawn(move || done(Self::read_with(&read, &inner)));
+        thread::spawn(move || done(Self::read_with(&read, &inner)));
     }
 
     fn read_with(read: &Arc<Reader<'static>>, inner: &Mutex<Inner>) -> Change {
@@ -158,6 +163,39 @@ impl CardFeed {
     }
 }
 
+/// Both outputs of `command`, run with no stdin in its own group and ended at `limit`.
+fn output_within(command: &mut Command, limit: Duration) -> Result<Output> {
+    let mut child = command
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // on their own threads, so a full pipe never stalls the child
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let status = wait_group(&mut child, limit)
+        .ok_or_else(|| Error::new(ErrorKind::TimedOut, "ob view sidebar: timed out"))?;
+
+    Ok(Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
+fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+
+        if let Some(mut open) = pipe {
+            drop(open.read_to_end(&mut bytes));
+        }
+
+        bytes
+    })
+}
+
 /// Runs `<program> view sidebar`, bounded to `limit_secs`. An unknown view or workspace gives no cards.
 ///
 /// # Errors
@@ -169,13 +207,12 @@ pub fn view_reader(program: &[String], limit_secs: u64) -> Box<Reader<'static>> 
         let (first, rest) = program
             .split_first()
             .ok_or_else(|| Error::other("no overbridge command"))?;
-        let ran = Command::new("timeout")
-            .args(["-k", "1", &limit_secs.to_string(), first])
+        let mut command = Command::new(first);
+        command
             .args(rest)
             .args(["view", "sidebar"])
-            .env("OVERBRIDGE_CALLER", "tui")
-            .stdin(Stdio::null())
-            .output()?;
+            .env("OVERBRIDGE_CALLER", "tui");
+        let ran = output_within(&mut command, Duration::from_secs(limit_secs))?;
         let stderr = String::from_utf8_lossy(&ran.stderr);
 
         if ran.status.success() {

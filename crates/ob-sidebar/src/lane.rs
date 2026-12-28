@@ -22,14 +22,6 @@ impl Lane {
             Self::Reviews => ob_state::REVIEWS,
         }
     }
-
-    pub(crate) const fn decorator_value(self) -> &'static str {
-        match self {
-            Self::Group(Group::BurningTokens) => "Burning Tokens",
-            Self::Group(Group::WaitingForInput) => "Waiting for input",
-            Self::Group(_) | Self::Reviews => self.label(),
-        }
-    }
 }
 
 /// Whether the agent is at rest.

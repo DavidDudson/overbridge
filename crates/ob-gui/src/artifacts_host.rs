@@ -2,17 +2,22 @@
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
 use ob_gui_api::Token;
-use ob_gui_api::metrics::{space, text};
+use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_views::{FetchError, ViewKey};
+use ob_proto::gui::ArtifactRow;
 
 use super::{PAD, Shell, split_view};
 use crate::artifacts::Model;
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::fonts::{self, Typeset as _};
+use crate::lucide::Lucide;
+use crate::overlays::surface;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
 use crate::tab_strip::{TabItem, TabStrip};
@@ -23,6 +28,20 @@ pub(super) struct ArtifactsHost {
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,
+    hover: Hover,
+}
+
+/// Where the pointer is; the list shows while it is over either.
+#[derive(Clone, Copy, Default)]
+struct Hover {
+    icon: bool,
+    list: bool,
+}
+
+/// The id of the artifact shown.
+#[cfg(test)]
+pub(super) fn picked(shell: &Shell) -> Option<String> {
+    shell.artifacts.model.row().map(|row| row.id.clone())
 }
 
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
@@ -34,8 +53,16 @@ fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
 /// Reads what the focused workspace and scope ask for. Cheap when nothing changed.
 pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let focused = shell.controller.workspaces().focused().map(str::to_owned);
-    if let Some(key) = shell.artifacts.model.focus(focused.as_deref()) {
+    let moved = shell.artifacts.model.focus(focused.as_deref());
+    // a list removed under the pointer never hears that it left
+    let gone = moved.is_some()
+        || shell.controller.screen() != Screen::Fleet
+        || shell.artifacts.model.own().next().is_none();
+    if let Some(key) = moved {
         shell.read_view(key, cx);
+    }
+    if gone {
+        shell.artifacts.hover = Hover::default();
     }
     if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
@@ -100,25 +127,109 @@ pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
     }
 }
 
-/// The title bar button, while the shown workspace has artifacts or the side is open.
+/// The title bar icon, while the shown workspace has artifacts. Hovering it lists them.
 pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = shell.controller.workspaces().focused()?;
-    let count = shell.artifacts.model.count();
-    let shown = drawn(shell, ws).is_some();
-    if shell.controller.screen() != Screen::Fleet || (count == 0 && !shown) {
+    if shell.controller.screen() != Screen::Fleet {
         return None;
     }
+    shell.artifacts.model.own().next()?;
     let weak = cx.weak_entity();
-    let button = Button::new(
+    let button = IconButton::new(
         "title-artifacts",
-        format!("Artifacts {count}"),
+        Lucide::Artifacts,
+        "Artifacts",
         &shell.theme,
     )
+    .on(drawn(shell, ws).is_some())
+    .untipped()
     .on_click(move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
     });
+    let Hover { icon, list: over } = shell.artifacts.hover;
+    let open = (icon || over).then(|| {
+        div()
+            .absolute()
+            .top_full()
+            .right_0()
+            .child(deferred(list(shell, cx)))
+    });
+    let weak = cx.weak_entity();
 
-    Some(button.into_any_element())
+    Some(
+        div()
+            .id("title-artifacts-hover")
+            .debug_selector(|| "title-artifacts".to_owned())
+            .relative()
+            .self_stretch()
+            .flex()
+            .items_center()
+            .on_hover(move |&over, _, cx| {
+                let _gone = weak.update(cx, |shell, cx| {
+                    shell.artifacts.hover.icon = over;
+                    cx.notify();
+                });
+            })
+            .child(button)
+            .children(open)
+            .into_any_element(),
+    )
+}
+
+fn list(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let weak = cx.weak_entity();
+    let rows = shell.artifacts.model.own().map(|row| entry(shell, row, cx));
+
+    surface(div(), &shell.theme, radius::POPUP)
+        .id("artifacts-menu")
+        .occlude()
+        .w(px(f32::from(size::USAGE_PANEL)))
+        .max_h(px(f32::from(size::USAGE_PANEL)))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .p(px(f32::from(space::S4)))
+        .typeset(text::LABEL)
+        .on_hover(move |&over, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| {
+                shell.artifacts.hover.list = over;
+                cx.notify();
+            });
+        })
+        .children(rows)
+        .into_any_element()
+}
+
+fn entry(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> AnyElement {
+    let weak = cx.weak_entity();
+    let id = row.id.clone();
+    let selector = format!("artifact-row-{id}");
+
+    div()
+        .id(gpui::SharedString::from(selector.clone()))
+        .debug_selector(move || selector)
+        .flex_none()
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .truncate()
+        .text_color(rgb(shell.theme.color(Token::Ink).hex()))
+        .clickable(&shell.theme)
+        .on_click(move |_, window, cx| {
+            let _gone = weak.update(cx, |shell, cx| open(shell, &id, window, cx));
+        })
+        .child(row.title.replace(char::is_control, " "))
+        .into_any_element()
+}
+
+fn open(shell: &mut Shell, id: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell.artifacts.hover = Hover::default();
+    shell.artifacts.model.pick_own(id);
+    shell.artifacts.scroll.set_offset(gpui::Point::default());
+    let ws = shell.controller.workspaces().focused();
+    if ws.is_some_and(|ws| drawn(shell, ws).is_none()) {
+        toggle(shell, window, cx);
+    }
+    cx.notify();
 }
 
 fn act(

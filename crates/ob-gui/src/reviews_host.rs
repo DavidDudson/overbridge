@@ -3,18 +3,20 @@
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
+use crate::controls::view_header::{Control, ViewHeader, button_width};
 use crate::daemon::Daemon;
 use crate::empty_state;
 use crate::full_diff::{self, read_label};
 use crate::layout::{diff_files, layout, review_list};
 use crate::lines_view;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
 use crate::review_host::{self, ReviewHost};
 use crate::tabs::Tab;
 use gpui::{
-    AnyElement, ClickEvent, ClipboardItem, Context, IntoElement as _, ScrollHandle, SharedString,
-    Window, div, px, relative,
+    AnyElement, ClickEvent, ClipboardItem, Context, Div, IntoElement as _, ScrollHandle,
+    SharedString, Window, div, px, relative,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -26,7 +28,9 @@ use ob_gui_views::{ActionCall, ViewLine};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, layout_switch};
+use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header};
+
+const REVIEW_HEADER: &str = "review";
 
 /// What the reviews keep in the window.
 pub(super) struct ReviewsHost {
@@ -336,6 +340,16 @@ fn review_diff_area(
             .update(cx, |shell, cx| pick_in_review_diff(shell, pick, window, cx))
             .unwrap_or_default();
     });
+    let shared = this.diff_header.prefs;
+    let chosen = this
+        .reviews
+        .diff
+        .pane()
+        .and_then(|pane| pane.sync_prefs(shared));
+    if let Some(chosen) = chosen {
+        this.diff_header.prefs = chosen;
+        this.save_layout(cx);
+    }
     let status = this.reviews.diff.status();
     let scope = this.reviews.diff.scope();
     let beside = !this.reviews.diff.full();
@@ -368,7 +382,6 @@ fn review_diff_area(
         height: height.saturating_sub(under.saturating_add(ask)),
     });
     pane.fit_mode(beside, chosen);
-    let mode = pane.state().mode();
     let count = read_label(
         pane.state().files().len(),
         pane.hidden().0,
@@ -376,28 +389,31 @@ fn review_diff_area(
     );
     let files = pane.file_column(&on_pick);
     let body = pane.view_picking(&on_pick);
-    let scope = scope.map(|scope| {
-        Button::new("review-diff-scope", scope, &this.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_click(cx.listener(|shell, _, _, cx| {
-                shell.reviews.diff.toggle_span();
-                cx.notify();
-            }))
-    });
-    let picker = cx.weak_entity();
-    let layout_switch = layout_switch::control(
-        "review-diff-layout",
-        mode,
+    let header = review_header(this, window, (hint, scope), &on_pick, cx);
+    full_diff::frame(
         &this.theme,
-        move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| {
-                    pick_in_review_diff(shell, pick, window, cx);
-                })
-                .unwrap_or_default();
+        header,
+        full_diff::Column {
+            width: diff_files(width),
+            count,
+            files,
         },
-    );
+        body,
+    )
+}
+
+/// The review diff's header: its pane is read only, and its scope button switches the review span.
+fn review_header(
+    this: &mut Shell,
+    window: &Window,
+    (hint, scope): (&'static str, Option<String>),
+    on_pick: &OnPick,
+    cx: &Context<'_, Shell>,
+) -> Div {
+    let viewport = window.viewport_size();
+    let width = f32::from(viewport.width);
+    let beside = !this.reviews.diff.full();
+    let mut end = Vec::new();
     let full = Button::new("review-diff-full", hint, &this.theme)
         .in_bar()
         .variant(Variant::Ghost)
@@ -406,22 +422,58 @@ fn review_diff_area(
             window.focus(&shell.focus, cx);
             cx.notify();
         }));
-    full_diff::frame(
-        &this.theme,
-        div()
-            .px(px(f32::from(space::S8)))
-            .flex()
-            .gap(px(f32::from(space::S8)))
-            .children(scope)
-            .child(layout_switch)
-            .child(full),
-        full_diff::Column {
-            width: diff_files(width),
-            count,
-            files,
-        },
-        body,
+    end.push((button_width(hint), full.into_any_element()));
+    let span = scope.map(|scope| {
+        let width = button_width(&scope);
+        let button = Button::new("review-diff-scope", scope.clone(), &this.theme)
+            .in_bar()
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(|shell, _, _, cx| {
+                shell.reviews.diff.toggle_span();
+                cx.notify();
+            }));
+        let shell = cx.weak_entity();
+        let item = Item::new(scope).on_click(move |_, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.reviews.diff.toggle_span();
+                    cx.notify();
+                })
+                .unwrap_or_default();
+        });
+        Control {
+            width,
+            inline: button.into_any_element(),
+            entries: vec![Entry::Item(item)],
+        }
+    });
+    let sidebar = layout(
+        width,
+        f32::from(viewport.height),
+        this.section.list_width,
+        this.section.top_height,
+        this.controller.column_shown(),
     )
+    .sidebar;
+    let list = review_list(width, sidebar)
+        .filter(|_| beside)
+        .unwrap_or(0.0);
+    let header = this.reviews.diff.pane().map(|pane| {
+        let mut controls = diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
+        controls.extend(span);
+        ViewHeader {
+            controls,
+            menu: diff_header::menu_entries(pane, on_pick),
+            end,
+            hint: None,
+            keep_hint: false,
+        }
+    });
+    header.map_or_else(div, |header| {
+        header.draw(&this.theme, width - sidebar - list, |entries| {
+            diff_header::more(this, REVIEW_HEADER, entries, cx)
+        })
+    })
 }
 
 pub(super) fn pick_in_review_diff(

@@ -23,6 +23,7 @@ use crate::items::item_label;
 use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::{self, PatchRefusal};
+use crate::prefs::DiffPrefs;
 use crate::risks::Risks;
 use crate::threads::Thread;
 use crate::threads::{Placed, Threads, toggle_key};
@@ -531,6 +532,16 @@ impl DiffState {
     #[must_use]
     pub const fn relaxed(&self) -> bool {
         self.relaxed
+    }
+
+    /// The cursor stays on its line or file.
+    pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
+        let now = (self.everything, self.relaxed, self.threads_hidden);
+        let next = (prefs.everything, prefs.relaxed, prefs.threads_hidden);
+        if next != now {
+            (self.everything, self.relaxed, self.threads_hidden) = next;
+            self.relayout(height);
+        }
     }
 
     /// The cursor stays on its line or file.

@@ -31,12 +31,27 @@ fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
     columns.map(|(_, column)| column)
 }
 
+/// The config's chords follow the leading group, so they show without scrolling; its other
+/// keys follow their own pane's group.
+fn with_configured(mut all: Vec<Group>, configured: Vec<Group>) -> Vec<Group> {
+    for extra in configured {
+        let after = if extra.place == Place::Chords {
+            Some(0)
+        } else {
+            all.iter().position(|group| group.place == extra.place)
+        };
+        let at = after.map_or(all.len(), |at| at.saturating_add(1).min(all.len()));
+        all.insert(at, extra);
+    }
+    all
+}
+
 #[derive(IntoElement)]
 pub(crate) struct Shortcuts {
     theme: Theme,
     here: Place,
     leader: Option<String>,
-    configured: Option<Group>,
+    configured: Vec<Group>,
     scroll: ScrollHandle,
     on_close: Option<OnClose>,
 }
@@ -53,14 +68,14 @@ impl Shortcuts {
             theme: theme.clone(),
             here,
             leader,
-            configured: None,
+            configured: Vec::new(),
             scroll: scroll.clone(),
             on_close: None,
         }
     }
 
-    pub(crate) fn configured(mut self, group: Option<Group>) -> Self {
-        self.configured = group;
+    pub(crate) fn configured(mut self, groups: Vec<Group>) -> Self {
+        self.configured = groups;
         self
     }
 
@@ -77,7 +92,7 @@ impl Shortcuts {
         theme: &Theme,
         here: Place,
         leader: Option<&str>,
-        configured: Option<Group>,
+        configured: Vec<Group>,
     ) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
         let group = |group: Group| {
@@ -101,12 +116,7 @@ impl Shortcuts {
                         .child(KeyHint::new(&key, theme))
                 }))
         };
-        let mut all = groups(here, leader);
-        if let Some(extra) = configured {
-            let after = all.iter().position(|group| group.place == extra.place);
-            all.insert(after.map_or(all.len(), |at| at.saturating_add(1)), extra);
-        }
-        let columns = columns(all).map(|column| {
+        let columns = columns(with_configured(groups(here, leader), configured)).map(|column| {
             div()
                 .w(px(f32::from(size::SHEET_COLUMN)))
                 .flex_none()
@@ -175,5 +185,22 @@ mod tests {
 
         assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 22);
         assert_eq!(columns[0].first().map(|group| group.title), Some("Diff"));
+    }
+
+    #[test]
+    fn chords_from_config_show_beside_the_leading_group() {
+        let chords = crate::key_groups::configured(
+            &[],
+            &[],
+            &[("alt-g".to_owned(), "lazy note".to_owned())],
+            None,
+        );
+
+        let columns = columns(with_configured(groups(Place::Diff, None), chords));
+
+        assert_eq!(
+            columns[1].first().map(|group| group.title),
+            Some("Chords · from config")
+        );
     }
 }

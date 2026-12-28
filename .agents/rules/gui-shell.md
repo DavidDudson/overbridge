@@ -53,3 +53,5 @@ paths:
 
 - Open a workspace from a left click (card, rail plate, needs-you panel row) through `Shell::go_to`. A button inside a clickable surface stops propagation.
 - Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.
+- Keep `crates/ob-config/src/window_keys.rs` in step with `crates/ob-gui/src/chords.rs`, so `config check` refuses a `bindings.gui` chord the window takes.
+- A view read at startup needs an arm in `Shell::on_event` that reaches `tab_read`, or it is dropped until its tab opens.

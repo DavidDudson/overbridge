@@ -25,6 +25,7 @@ ob-proc = { path = "../ob-proc" }
 ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
 ob-stacks = { path = "../ob-stacks" }
+ob-time = { path = "../ob-time" }
 ob-state = { path = "../ob-state" }
 ob-units = { path = "../ob-units" }
 regress.workspace = true

@@ -15,7 +15,7 @@ use gpui::{
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, canvas, deferred, div, list, px, relative, rgb,
+    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
     uniform_list,
 };
 use gpui::{
@@ -65,6 +65,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
@@ -89,6 +90,8 @@ use crate::options::Options;
 use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
+use crate::overlays::context_menu::{Entry, Item};
+use crate::overlays::popover::{Input, Target as Hung};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
@@ -147,33 +150,16 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
-const fn header_height(placement: Placement) -> u16 {
-    match placement {
-        Placement::Column => 2 * DIFF_HEADER,
-        Placement::Full | Placement::Hidden => DIFF_HEADER,
-    }
-}
-/// Records the parent's drawn height and draws again when it changed.
-fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
-    let height = Rc::clone(height);
-    canvas(
-        move |bounds, window, _| {
-            let now = f32::from(bounds.size.height);
-            if height.replace(now).to_bits() != now.to_bits() {
-                window.request_animation_frame();
-            }
-        },
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .size_full()
-}
+#[path = "diff_header.rs"]
+mod diff_header;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
 mod artifacts_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "chords_host.rs"]
+mod chords_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -184,14 +170,18 @@ mod list_search;
 mod more_host;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popover_host.rs"]
+mod popover_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "work_host.rs"]
 mod work_host;
+use diff_header::DiffHeader;
 use header_host::HeaderHost;
 use more_host::MoreHost;
+use popover_host::PopoverHost;
 use reviews_host::ReviewsHost;
 use work_host::WorkHost;
 
@@ -507,7 +497,9 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    diff_header: DiffHeader,
     heading: AgentHeading,
+    popover: PopoverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -640,7 +632,9 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            diff_header: DiffHeader::new(saved.view),
             heading: AgentHeading::default(),
+            popover: PopoverHost::default(),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -1592,6 +1586,7 @@ impl Shell {
     /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
+        popover_host::sync(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
                 self.top = None;
@@ -1599,7 +1594,7 @@ impl Shell {
             } else if self.top.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
-                header_host::close_peek(self);
+                popover_host::feed(self, Input::Dismiss, cx);
                 self.parked = self.top.take();
             }
             self.top_focused = false;
@@ -1629,7 +1624,6 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
-            checks_open: false,
             log: None,
             link,
             _listen: listen,
@@ -2127,10 +2121,11 @@ impl Shell {
         let used = *key == ViewKey::AppsUsage && self.running.model.apply_usage(body);
         let changed = self.header.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
+        let usage = self.popover.open() == Some(&Hung::Usage);
         let headed = *key == ViewKey::Procs
             && match body {
-                Ok(text) => self.heading.apply(text, focused),
-                Err(_) => self.heading.forget(focused),
+                Ok(text) => self.heading.apply(text, focused, usage),
+                Err(_) => self.heading.forget(focused, usage),
             };
         let open = self
             .controller
@@ -2494,7 +2489,7 @@ impl Shell {
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some()
-            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
+            || matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
@@ -2556,6 +2551,7 @@ impl Shell {
         }
         if screens::of_key(&event.keystroke).is_some()
             || CHORDS.iter().any(|chord| (chord.matches)(event))
+            || chords_host::binds(self, &event.keystroke)
         {
             self.cover = Cover::None;
             return false;
@@ -2622,6 +2618,8 @@ impl Shell {
         let trailing = div()
             .flex()
             .flex_none()
+            .self_stretch()
+            .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
             .children(artifacts_host::button(self, cx))
@@ -2688,7 +2686,12 @@ impl Shell {
                 self.controller.leader_name(),
                 &self.shortcuts_scroll,
             )
-            .configured(crate::key_groups::configured(&self.tabs.bound_keys()))
+            .configured(crate::key_groups::configured(
+                &self.tabs.bound_keys(),
+                &self.tabs.pr_bound_keys(),
+                &self.tabs.window_keys(),
+                self.tabs.bindings_fault().as_deref(),
+            ))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
@@ -2925,7 +2928,7 @@ impl Shell {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             Reply::Looped => self.tabs.work().looped(result),
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
-            Reply::Bound => self.tabs.work().ran(result),
+            Reply::Bound(tab) => self.tabs.binding_ran(tab, result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
     }
@@ -3014,12 +3017,11 @@ impl Shell {
         keystroke: &gpui::Keystroke,
         cx: &Context<'_, Self>,
     ) -> bool {
-        if tab != Tab::Work || !self.tabs.prompting() {
+        if !self.tabs.prompting(tab) {
             return false;
         }
         self.tabs
-            .work()
-            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+            .prompt_key(tab, &key_of(keystroke), keystroke.key_char.as_deref());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -3262,7 +3264,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks), body) => {
+            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks | ViewKey::Bindings), body) => {
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -4320,24 +4322,9 @@ impl Shell {
         });
     }
 
-    /// Widens the context, and narrows it again.
-    fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        Button::new("diff-context", label, &self.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.change_diff(&name, window, cx, DiffPane::toggle_relaxed);
-                    })
-                    .unwrap_or_default();
-            })
-    }
-
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (header, body) = self.diff_parts(workspace, true, cx)?;
+        let width = self.diff_width(workspace);
+        let (header, body) = self.diff_parts(workspace, true, (width, Vec::new()), cx)?;
         Some(
             div()
                 .size_full()
@@ -4349,25 +4336,20 @@ impl Shell {
         )
     }
 
+    /// The width of the side that draws the diff.
+    fn diff_width(&self, workspace: &str) -> f32 {
+        let whole = self.diff_header.pane_width;
+        let beside = self.placement(workspace) == Placement::Column
+            && split_view::drawn_sides(self, workspace).len() > 1;
+        match self.diff_column.sides.side_of(Content::Diff) {
+            Some(Side::Left) if beside => whole - self.diff_column.px,
+            _ if beside => self.diff_column.px,
+            _ => whole,
+        }
+    }
+
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let workspace = self.full_diff()?.to_owned();
-        let (header, body) = self.diff_parts(&workspace, false, cx)?;
-        let picker = cx.weak_entity();
-        let diff_of = workspace.clone();
-        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| {
-                    shell.pick_in_diff(&diff_of, pick, window, cx);
-                })
-                .unwrap_or_default();
-        });
-        let pane = self.diffs.get(&workspace)?;
-        let count = read_label(
-            pane.state().files().len(),
-            pane.hidden().0,
-            pane.state().everything(),
-        );
-        let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close", &self.theme)
             .in_bar()
@@ -4380,15 +4362,28 @@ impl Shell {
                     })
                     .unwrap_or_default();
             });
-        let header = header
-            .child(div().flex_1())
-            .child(div().child(workspace))
-            .child(close);
+        let end = vec![
+            (
+                button_width(&workspace),
+                div().child(workspace.clone()).into_any_element(),
+            ),
+            (button_width("Close"), close.into_any_element()),
+        ];
+        let width = f32::from(window.viewport_size().width);
+        let (header, body) = self.diff_parts(&workspace, false, (width, end), cx)?;
+        let on_pick = Self::diff_picker(&workspace, cx);
+        let pane = self.diffs.get(&workspace)?;
+        let count = read_label(
+            pane.state().files().len(),
+            pane.hidden().0,
+            pane.state().everything(),
+        );
+        let column = pane.file_column(&on_pick);
         Some(full_diff::frame(
             &self.theme,
             header,
             full_diff::Column {
-                width: diff_files(f32::from(window.viewport_size().width)),
+                width: diff_files(width),
                 count,
                 files: column,
             },
@@ -4396,34 +4391,58 @@ impl Shell {
         ))
     }
 
+    fn diff_picker(workspace: &str, cx: &Context<'_, Self>) -> OnPick {
+        let picker = cx.weak_entity();
+        let diff_of = workspace.to_owned();
+        Rc::new(move |pick, window, cx| {
+            picker
+                .update(cx, |shell, cx| {
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
+                })
+                .unwrap_or_default();
+        })
+    }
+
+    /// Shares a choice made in this pane, or gives it the shared ones.
+    fn sync_diff_prefs(&mut self, workspace: &str, cx: &Context<'_, Self>) {
+        let shared = self.diff_header.prefs;
+        let Some(pane) = self.diffs.get(workspace) else {
+            return;
+        };
+        let followed = pane.following();
+        let chosen = pane.sync_prefs(shared);
+        // A restored or shared follow choice has no key press to start the reload loop.
+        let follow_changed = pane.following() != followed;
+        if let Some(chosen) = chosen {
+            self.diff_header.prefs = chosen;
+            self.save_layout(cx);
+        }
+        if follow_changed {
+            self.set_follow(workspace, cx);
+        }
+    }
+
     fn diff_parts(
         &mut self,
         workspace: &str,
         narrow: bool,
+        (width, end): (f32, Vec<(f32, AnyElement)>),
         cx: &Context<'_, Self>,
     ) -> Option<(Div, AnyElement)> {
         let chosen = self.picked_layout();
+        self.sync_diff_prefs(workspace, cx);
+        let on_pick = Self::diff_picker(workspace, cx);
         let pane = self.diffs.get(workspace)?;
         pane.fit_mode(narrow, chosen);
-        let mode = pane.state().mode();
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
+        let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
-        let everything = pane.state().everything();
         let (hidden_files, hidden_lines) = pane.hidden();
-        let total = pane.state().files().len();
-        let views = [
-            format!("Focused {}", total.saturating_sub(hidden_files)),
-            format!("Everything {total}"),
-        ];
-        let context = pane
-            .context_lines()
-            .filter(|_| !everything)
-            .map(|lines| format!("Context {lines}"));
-        let hidden = (!everything && (hidden_files > 0 || hidden_lines > 0))
+        let hidden = (!pane.state().everything() && (hidden_files > 0 || hidden_lines > 0))
             .then(|| hidden_label(hidden_files, hidden_lines));
         let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
@@ -4431,16 +4450,50 @@ impl Shell {
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let picker = cx.weak_entity();
-        let diff_of = workspace.to_owned();
-        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| {
-                    shell.pick_in_diff(&diff_of, pick, window, cx);
-                })
-                .unwrap_or_default();
-        });
         let body = pane.view_picking(&on_pick);
+        let scope = self.scope_control(workspace, labels, selected, cx);
+        let pane = self.diffs.get(workspace)?;
+        let mut controls = vec![scope];
+        let menu = diff_header::menu_entries(pane, &on_pick);
+        controls.extend(diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick));
+        let header = ViewHeader {
+            controls,
+            menu,
+            hint,
+            keep_hint,
+            end,
+        }
+        .draw(&self.theme, width, |entries| {
+            diff_header::more(self, workspace, entries, cx)
+        });
+        Some((header, body))
+    }
+
+    fn scope_control(
+        &self,
+        workspace: &str,
+        labels: [String; 3],
+        selected: usize,
+        cx: &Context<'_, Self>,
+    ) -> Control {
+        let entries = labels
+            .iter()
+            .zip(SCOPES)
+            .enumerate()
+            .map(|(index, (label, scope))| {
+                let shell = cx.weak_entity();
+                let name = workspace.to_owned();
+                let item = Item::new(label.clone())
+                    .checked(index == selected)
+                    .on_click(move |window, cx| {
+                        shell
+                            .update(cx, |shell, cx| shell.pick_scope(&name, scope, window, cx))
+                            .unwrap_or_default();
+                    });
+                Entry::Item(item)
+            })
+            .collect();
+        let width = segments_width(&labels);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
@@ -4453,49 +4506,14 @@ impl Shell {
                     .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
                     .unwrap_or_default();
             });
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let view_switch =
-            SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
-                .in_bar()
-                .on_select(move |index, window, cx| {
-                    shell
-                        .update(cx, |shell, cx| {
-                            shell.show_everything(&name, index == 1, window, cx);
-                        })
-                        .unwrap_or_default();
-                });
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let layout_switch =
-            layout_switch::control("diff-layout", mode, &self.theme, move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
-                    .unwrap_or_default();
-            });
-        let context = context.map(|label| self.context_button(workspace, label, cx));
-        let height = header_height(self.placement(workspace));
-        let header = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .flex_none()
-            .items_center()
-            .gap(px(f32::from(space::S8)))
-            .min_h(px(f32::from(height)))
-            .relative()
-            .child(measure_height(&self.diff_column.header_px))
-            .px(px(f32::from(space::S8)))
-            .child(switch)
-            .child(view_switch)
-            .child(layout_switch)
-            .children(context)
-            .children(hint.map(|hint| {
-                div()
-                    .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
-                    .child(hint)
-            }));
-        Some((header, body))
+        Control {
+            width,
+            inline: div()
+                .debug_selector(|| "diff-scope".to_owned())
+                .child(switch)
+                .into_any_element(),
+            entries,
+        }
     }
 
     fn pane_area(
@@ -4985,6 +5003,7 @@ impl Shell {
             right: self.drawers.right,
             bottom: self.drawers.bottom,
             diff: self.diff_column.diff_layout,
+            view: self.diff_header.prefs,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5394,17 +5413,22 @@ impl Shell {
         cx.notify();
     }
 
-    fn usage_sender(ws: &str, cx: &Context<'_, Self>) -> OnUsage {
+    fn usage_sender(cx: &Context<'_, Self>) -> OnUsage {
         let shell = cx.weak_entity();
-        let ws = ws.to_owned();
 
         Rc::new(move |input, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.usage_input(&ws, input, cx));
+            let _gone = shell.update(cx, |shell, cx| shell.usage_input(input, cx));
         })
     }
 
-    fn usage_input(&mut self, ws: &str, input: UsageInput, cx: &mut Context<'_, Self>) {
-        if self.heading.usage_input(ws, input) {
+    fn usage_input(&mut self, input: UsageInput, cx: &mut Context<'_, Self>) {
+        let input = match input {
+            UsageInput::OverChips(over) => Input::Over(Hung::Usage, over),
+            UsageInput::OverPanel(over) => Input::OverPanel(over),
+            UsageInput::Press => Input::Press(Hung::Usage),
+            UsageInput::Away => Input::PressedOutside,
+        };
+        if popover_host::feed(self, input, cx) {
             cx.notify();
         }
     }
@@ -5463,11 +5487,12 @@ impl Shell {
                     ws,
                     card.map_or(&[], |card| &card.claims),
                     card.map(|card| &card.face),
+                    self.popover.open() == Some(&Hung::Usage),
                 )
                 .element(
                     &self.theme,
                     more_host::picker_button(self, ws, cx),
-                    &Self::usage_sender(ws, cx),
+                    &Self::usage_sender(cx),
                 )
         } else {
             div()
@@ -6159,6 +6184,7 @@ impl Shell {
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
+        self.diff_header.pane_width = f32::from(viewport.width) - sizes.sidebar;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
@@ -6177,10 +6203,7 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(
-                        u32::from(header_height(shown))
-                            .max(u32::from(px(self.diff_column.header_px.get()))),
-                    )
+                    .saturating_sub(u32::from(DIFF_HEADER))
                     .saturating_sub(u32::from(px(above))),
             });
         }
@@ -6341,7 +6364,12 @@ impl Shell {
             compact: self.controller.compact(),
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
-            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            peek: match self.popover.open() {
+                Some(Hung::Card(ws)) => Some(ws.as_str()),
+                Some(_) => None,
+                None => self.controller.peek(keyboard),
+            }
+            .filter(|_| !covered),
             scroll: &self.list_scroll,
             leaving: &self.removals.leaving,
         };
@@ -6469,7 +6497,11 @@ impl Shell {
     /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
     /// list to expand.
     fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
-        let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        // The rail draws no hover card, so its plates open no popover.
+        let pointer = workspace_list::Pointer {
+            hover: rail_hover(cx),
+            ..list_pointer(cx, self.listed_pull_requests(), self.link.state())
+        };
         let shell = cx.entity().downgrade();
         // The rail goes with the screen, so nothing would tell it the pointer left.
         let pick: rail::Pick = Rc::new(move |ws, window, cx| {
@@ -6864,10 +6896,11 @@ impl Shell {
                 }
                 this.leave_full_diff(event);
                 if this.close_needed_on_escape(event)
-                    || header_host::on_log_escape(this, event)
+                    || header_host::on_log_escape(this, event, window, cx)
                     || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
+                    || chords_host::on_chord(this, event, window, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
                 {
@@ -6905,7 +6938,7 @@ struct PaneScrolls {
 enum Reply {
     Posted(Tab),
     Review(String),
-    Bound,
+    Bound(Tab),
     Looped,
     Started { repo: String, id: String },
 }
@@ -6914,7 +6947,7 @@ impl Reply {
     fn of(tab: Tab, call: &ActionCall) -> Self {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
-            (Action::BindingRun, ..) => Self::Bound,
+            (Action::BindingRun, ..) => Self::Bound(tab),
             (Action::LoopStart, ..) => Self::Looped,
             (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())
@@ -7062,6 +7095,18 @@ fn top_row(theme: &Theme, height: f32, top: AnyElement, focused: bool) -> Div {
         .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
+fn rail_hover(cx: &Context<'_, Shell>) -> workspace_list::Hover {
+    let held = cx.entity().downgrade();
+
+    Rc::new(move |ws, over, _, cx| {
+        let _gone = held.update(cx, |shell, cx| {
+            if shell.controller.hover(ws, over) {
+                cx.notify();
+            }
+        });
+    })
+}
+
 fn list_pointer(
     cx: &Context<'_, Shell>,
     listed: BTreeSet<(String, u64)>,
@@ -7096,7 +7141,9 @@ fn list_pointer(
         }),
         hover: Rc::new(move |ws, over, _, cx| {
             let _gone = hovered.update(cx, |shell, cx| {
-                if shell.controller.hover(ws, over) {
+                let held = shell.controller.hover(ws, over);
+                let input = Input::Over(Hung::Card(ws.to_owned()), over);
+                if popover_host::feed(shell, input, cx) || held {
                     cx.notify();
                 }
             });
@@ -7179,6 +7226,7 @@ impl Render for Shell {
         }
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
+        popover_host::prune(self, cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
