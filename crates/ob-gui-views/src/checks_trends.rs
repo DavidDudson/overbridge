@@ -189,7 +189,7 @@ fn histogram(found: &Spread, hovered: Hovered) -> Graph {
     let shown = picked.and_then(|at| found.bins.get(at));
 
     Graph {
-        name: "Spread",
+        name: "Spread".into(),
         resource: None,
         latest: format!("{} runs", shown.map_or(total, |bin| u64::from(bin.runs))),
         ago: shown.map(|bin| bin.label.clone()),
