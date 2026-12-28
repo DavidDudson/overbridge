@@ -1,6 +1,8 @@
 ---
 paths:
   - "site/**"
+  - "demos/**"
+  - ".github/scripts/demo.sh"
   - ".github/workflows/pages.yml"
   - ".github/workflows/release.yml"
 ---
@@ -14,3 +16,4 @@ paths:
 - Never change the repo's Pages setting; it is the user's.
 - List every file a generated page is built from in `pages.yml` `paths` and as `site=true` in `.github/scripts/changes.sh`.
 - Video and GIF files never enter git. A demo is `demos/<name>.sh` on stub data, its media on the `demos` release (at most 5 MiB a file) and its manifest in `site/demos/`; embed it only with the `demo` component, which never autoplays.
+- Upload demo media with `just demo-publish <name>` without asking: the user approves every demo upload. This covers only that recipe's uploads to the `demos` release; ask before any other publishing.

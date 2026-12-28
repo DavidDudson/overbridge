@@ -7,6 +7,7 @@ mod agent_env;
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
 
 use std::io::Read;
+use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -149,11 +150,59 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
     })
 }
 
+/// [`capture`] in its own process group, killed whole past `limit` so no grandchild outlives it.
+///
+/// # Errors
+/// As [`capture`].
+pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+
+    let Some(status) = poll_for(&mut child, limit) else {
+        // std signals one pid only, and the group id is the child's
+        drop(
+            Command::new("kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status(),
+        );
+        drop(child.wait());
+
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!("{program} timed out after {}s", limit.as_secs()),
+        ));
+    };
+
+    Ok(Captured {
+        success: status.success(),
+        stdout: text(stdout),
+        stderr: text(stderr),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn a_group_past_its_limit_takes_the_grandchild_with_it() {
+        let mut command = Command::new("sh");
+        // the grandchild holds the pipes: left alive, joining the readers would outlast the test
+        command.args(["-c", "sleep 60 & wait"]);
+
+        let err = capture_group(&mut command, Duration::from_millis(200)).unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+    }
 
     #[rstest]
     #[case("true", Some(true))]

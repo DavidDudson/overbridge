@@ -1,6 +1,7 @@
 //! The check queue and check runs views of the @perf pane: rows, columns, the moves that reorder the queue, and the frames.
 
 mod calls;
+mod commands;
 mod controller;
 mod data;
 mod filter;

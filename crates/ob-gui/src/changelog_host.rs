@@ -7,8 +7,9 @@ use std::rc::Rc;
 use gpui::{AnyElement, Context, ScrollHandle, Window};
 use ob_gui_views::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide, ViewKey};
 
-use super::Shell;
+use super::{Shell, header_row};
 use crate::changelog_view::{self, OnSide};
+use crate::controls::view_header::ViewHeader;
 use crate::tabs::Tab;
 
 /// Marks the screen against what was seen, then counts it as seen.
@@ -49,6 +50,11 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         });
     });
 
+    let header = ViewHeader {
+        controls: changelog_view::controls(shell.tabs.changelog_shown(), &shell.theme, &on_side),
+        ..ViewHeader::default()
+    };
+
     changelog_view::screen(
         shell.tabs.changelog_shown(),
         match shell.tabs.changelog_shown().side() {
@@ -56,7 +62,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             ChangelogSide::Technical => &shell.pane_scrolls.changelog_technical,
         },
         &shell.theme,
-        &on_side,
+        header_row::draw(shell, "changelog", header, 0.0, cx),
     )
 }
 

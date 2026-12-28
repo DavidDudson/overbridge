@@ -55,9 +55,11 @@ pub(crate) enum Shortcut {
     Paste,
 }
 
-pub(crate) fn shortcut(keystroke: &Keystroke) -> Option<Shortcut> {
+pub(crate) fn shortcut(keystroke: &Keystroke, macos: bool) -> Option<Shortcut> {
     let held = keystroke.modifiers;
-    if !(held.control && held.shift) || held.alt || held.platform {
+    let ctrl_shift = held.control && held.shift && !held.platform;
+    let command = macos && held.platform && !held.control && !held.shift;
+    if !(ctrl_shift || command) || held.alt {
         return None;
     }
     match keystroke.key.as_str() {
@@ -106,20 +108,29 @@ mod tests {
     }
 
     #[test]
-    fn only_control_shift_c_and_v_are_shortcuts() {
+    fn copy_and_paste_are_control_shift_and_on_macos_also_command() {
         let control_shift = Held {
             shift: true,
             ..control()
         };
+        let command = Held {
+            platform: true,
+            ..Held::default()
+        };
         let cases = [
-            ("c", control_shift, Some(Shortcut::Copy)),
-            ("v", control_shift, Some(Shortcut::Paste)),
-            ("c", control(), None),
-            ("v", control(), None),
-            ("x", control_shift, None),
+            ("c", control_shift, false, Some(Shortcut::Copy)),
+            ("v", control_shift, false, Some(Shortcut::Paste)),
+            ("c", control_shift, true, Some(Shortcut::Copy)),
+            ("c", control(), false, None),
+            ("v", control(), true, None),
+            ("x", control_shift, false, None),
+            ("c", command, true, Some(Shortcut::Copy)),
+            ("v", command, true, Some(Shortcut::Paste)),
+            ("c", command, false, None),
         ];
-        for (name, held, expected) in cases {
-            assert_eq!(shortcut(&stroke(name, None, held)), expected, "{name}");
+        for (name, held, macos, expected) in cases {
+            let pressed = shortcut(&stroke(name, None, held), macos);
+            assert_eq!(pressed, expected, "{name} {held:?} macos={macos}");
         }
     }
 

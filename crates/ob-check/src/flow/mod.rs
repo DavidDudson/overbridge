@@ -25,6 +25,7 @@ use ob_checkq::pass::{
     read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
     replay_line, replayable_failure, should_record, worktree_inputs_stamp,
 };
+use ob_checkq::predict::{record_sample, system_load_percent};
 use ob_checkq::run::{
     Finished, Launch, Limits, kill_group, supervise, system_clock_ms, usage_report_path,
 };
@@ -474,7 +475,8 @@ fn plan(
     let inv = inv.map_err(|string| stopped(log, string))?;
     let command = quoted(&argv);
 
-    scope_check(&target.config, &argv, &command, io, log)?;
+    scope_check(&target.config, &argv, &command, io, log)
+        .inspect_err(|_| record_refusal(&env.meta(), &target, &command))?;
     defer_check(&env.meta(), &target, parsed, io).map_err(|why| refused(log, &why))?;
 
     let heavy = is_heavy(&argv);
@@ -577,6 +579,16 @@ fn defer_check(meta: &Path, target: &Target, parsed: &Parsed, io: Io<'_>) -> Res
             quoted(&parsed.command), task.id, task.title
         ))
     })
+}
+
+/// Keep a command refused as too broad in the workspace's progress facts, so its checks list shows it.
+fn record_refusal(meta: &Path, target: &Target, command: &str) {
+    progress_facts::record_refusal(
+        meta,
+        &target.ws,
+        check_key(&target.repo, &redact_command(command)),
+        u64::try_from(system_clock_ms()).unwrap_or_default(),
+    );
 }
 
 /// The `just` recipes `check --changed` may not fall back to: `check-scope.full-suite-recipes` under `enforce`.

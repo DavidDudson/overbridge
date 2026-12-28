@@ -126,7 +126,10 @@ pub(crate) fn append(meta: &Path, ws: &str, record: &Value) {
 
 #[cfg(test)]
 mod tests {
+    use ob_history::store::Files;
+    use ob_proto::history::{HookImpl, HookRecord};
     use pretty_assertions::assert_eq;
+    use serde_json::json;
 
     use super::*;
 
@@ -191,6 +194,41 @@ mod tests {
                 round(0.04).to_string()
             ),
             ("1.3".to_owned(), "2".to_owned(), "0".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_run_is_read_back_by_the_hooks_view() {
+        let meta = tempfile::tempdir().unwrap();
+        let mut timer = Timer::start();
+        timer.payload(Some("PreToolUse"), Some("Bash"));
+        timer.stages.push(("gate".to_owned(), 30.0));
+
+        let mut record = timer.finish_as(5, "guard", "block");
+        record["ms"] = json!(40); // not the wall clock, so the stage stays the longest part
+        append(meta.path(), "w", &record);
+        let row: HookRecord = serde_json::from_value(record).unwrap();
+        let report = ob_history::hooks::report(&Files(meta.path()), Some("w"), 0.0, true).unwrap();
+        let report: Value = serde_json::from_str(&report).unwrap();
+
+        // only the line's tag is left over: every other key matched a field of the struct
+        assert_eq!(row.extra.keys().collect::<Vec<_>>(), ["kind"]);
+        assert_eq!(row.impl_, Some(HookImpl::Rust));
+        assert_eq!(
+            ["hook", "event", "runs", "blocked", "errors", "worstStage"]
+                .map(|key| report["rows"][0][key].clone()),
+            [
+                json!("guard"),
+                json!("PreToolUse"),
+                json!(1),
+                json!(1),
+                json!(0),
+                json!("gate")
+            ]
+        );
+        assert_eq!(
+            ["ws", "at", "tool", "stage"].map(|key| report["offenders"][0][key].clone()),
+            [json!("w"), json!(5), json!("Bash"), json!("gate")]
         );
     }
 }

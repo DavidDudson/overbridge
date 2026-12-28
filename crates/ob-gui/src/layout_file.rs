@@ -6,7 +6,7 @@ use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{Edge, Right, Split};
+use crate::layout::{Right, Split};
 use crate::sides::Sides;
 
 /// The diff layout the user picked.
@@ -39,7 +39,7 @@ impl From<Mode> for DiffLayout {
 }
 
 /// What the window keeps. An older file lacks keys, which take defaults.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub(crate) struct Saved {
     #[serde(flatten)]
     pub(crate) split: Split,
@@ -47,9 +47,6 @@ pub(crate) struct Saved {
     pub(crate) sides: Sides,
     #[serde(default, rename = "right-drawer")]
     pub(crate) right: Right,
-    /// The top pane.
-    #[serde(default = "Edge::bottom", rename = "bottom-drawer")]
-    pub(crate) bottom: Edge,
     /// None while the width of each diff picks it.
     #[serde(default, rename = "diff-layout")]
     pub(crate) diff: Option<DiffLayout>,
@@ -70,19 +67,8 @@ struct SavedPrefs {
     threads_hidden: bool,
     #[serde(default)]
     follow: bool,
-}
-
-impl Default for Saved {
-    fn default() -> Self {
-        Self {
-            split: Split::default(),
-            sides: Sides::default(),
-            right: Right::default(),
-            bottom: Edge::bottom(),
-            diff: None,
-            view: DiffPrefs::default(),
-        }
-    }
+    #[serde(default)]
+    item_names: bool,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -123,13 +109,13 @@ mod tests {
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
-            bottom: Edge::default().dragged(200.0, 96, 800.0, 120),
             diff: Some(DiffLayout::Unified),
             view: DiffPrefs {
                 everything: true,
                 relaxed: false,
                 threads_hidden: true,
                 follow: true,
+                item_names: true,
             },
         };
 
@@ -157,7 +143,6 @@ mod tests {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
                 right: Right::default(),
-                bottom: Edge::bottom(),
                 diff: None,
                 view: DiffPrefs::default(),
             }

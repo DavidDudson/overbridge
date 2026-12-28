@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde_json::{Map, Value};
 
 use crate::attempts;
+use crate::loops::{self, FIX_STAGES, Loops};
 use crate::num::num;
 use crate::prices::Prices;
 use crate::record::{Check, Linked, Record};
@@ -119,6 +120,8 @@ fn check_runs(records: &[&Record]) -> BTreeMap<String, Vec<Run>> {
 pub(crate) struct Facts {
     turns: Vec<TurnCost>,
     runs: BTreeMap<String, Vec<Run>>,
+    /// From every record, a window's turns aside.
+    pub(crate) loops: Loops,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -141,6 +144,19 @@ pub(crate) fn facts(records: &[&Record], prices: Option<&Prices>) -> Facts {
             })
             .collect(),
         runs: check_runs(records),
+        loops: loops::of(records),
+    }
+}
+
+impl Facts {
+    /// The same facts with another source's loops.
+    pub(crate) fn with_loops(self, loops: Loops) -> Self {
+        Self { loops, ..self }
+    }
+
+    /// Every turn, whether or not it belongs to a PR.
+    pub(crate) const fn turn_count(&self) -> usize {
+        self.turns.len()
     }
 }
 
@@ -152,6 +168,8 @@ struct Acc {
     runs: f64,
     failed: f64,
     reruns: f64,
+    /// None when no stage was recorded.
+    loops: Option<f64>,
     cost: Option<f64>,
 }
 
@@ -208,17 +226,56 @@ fn tally_runs(cands: &[Cand<'_>], runs: &BTreeMap<String, Vec<Run>>, accs: &mut 
     }
 }
 
-/// Every PR's share of the workspace's turns and runs.
-fn attribute(cands: &[Cand<'_>], facts: &Facts) -> Vec<Acc> {
+/// Every PR's share of the workspace's check runs.
+fn attribute_runs(cands: &[Cand<'_>], facts: &Facts) -> Vec<Acc> {
     let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
-    tally_turns(cands, &facts.turns, &mut accs);
     tally_runs(cands, &facts.runs, &mut accs);
     accs
 }
 
+/// Count each loop since `since` against the PR the workspace was on.
+fn tally_loops(cands: &[Cand<'_>], loops: &Loops, since: f64, accs: &mut [Acc]) {
+    let all: Vec<usize> = (0..cands.len()).collect();
+    for one in loops.all.iter().filter(|one| one.at >= since) {
+        if let Some(acc) = owner(cands, &all, one.at).and_then(|index| accs.get_mut(index)) {
+            *acc.loops.get_or_insert(0.0) += 1.0;
+        }
+    }
+}
+
+/// One merged PR of a workspace's links and its loops by kind.
+pub(crate) struct Merged<'a> {
+    pub repo: &'a str,
+    pub number: u64,
+    pub at: f64,
+    pub loops: [f64; FIX_STAGES.len()],
+}
+
+/// The merged PRs of one workspace, each with the loops of the time it was the workspace's PR.
+pub(crate) fn merged<'a>(links: &'a Value, loops: &Loops) -> Vec<Merged<'a>> {
+    let cands = candidates(links);
+    let all: Vec<usize> = (0..cands.len()).collect();
+    cands
+        .iter()
+        .enumerate()
+        .filter_map(|(index, ch)| {
+            let mine = loops
+                .all
+                .iter()
+                .filter(|one| owner(&cands, &all, one.at) == Some(index));
+            Some(Merged {
+                repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                number: ch.pr.get("number").and_then(Value::as_u64)?,
+                at: ms(str_of(ch.pr, "mergedAt"))?,
+                loops: loops::tally(mine),
+            })
+        })
+        .collect()
+}
+
 /// A merged PR's check runs: one workspace's share, or the sum over all of them.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Merged<'a> {
+pub(crate) struct PrRuns<'a> {
     /// The overbridge repo name, else the PR's `owner/name`.
     pub(crate) repo: &'a str,
     /// `owner/name` and number: the same PR in two workspaces has the same pair.
@@ -230,14 +287,14 @@ pub(crate) struct Merged<'a> {
 }
 
 /// The merged PRs of one workspace's links.
-pub(crate) fn merged<'a>(facts: &Facts, links: &'a Value) -> Vec<Merged<'a>> {
+pub(crate) fn merged_runs<'a>(facts: &Facts, links: &'a Value) -> Vec<PrRuns<'a>> {
     let cands = candidates(links);
     cands
         .iter()
-        .zip(attribute(&cands, facts))
+        .zip(attribute_runs(&cands, facts))
         .filter(|(ch, _)| str_of(ch.pr, "state") == Some("merged"))
         .filter_map(|(ch, acc)| {
-            Some(Merged {
+            Some(PrRuns {
                 repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
                 key: (ch.name, ch.pr.get("number").and_then(Value::as_u64)?),
                 at: ms(str_of(ch.pr, "mergedAt"))?,
@@ -266,7 +323,16 @@ fn ws_rows(ws: &str, facts: &Facts, links: &Value, since: Option<f64>) -> Vec<Va
     if cands.is_empty() {
         return Vec::new();
     }
-    let accs = attribute(&cands, facts);
+    let mut accs: Vec<Acc> = cands
+        .iter()
+        .map(|_| Acc {
+            loops: facts.loops.staged.then_some(0.0),
+            ..Acc::default()
+        })
+        .collect();
+    tally_turns(&cands, &facts.turns, &mut accs);
+    tally_runs(&cands, &facts.runs, &mut accs);
+    tally_loops(&cands, &facts.loops, since.unwrap_or(0.0), &mut accs);
 
     let item = items(links, "items")
         .first()
@@ -301,6 +367,9 @@ fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Va
     meta.insert("unpricedTurns".to_owned(), num(acc.unpriced));
     meta.insert("checkRuns".to_owned(), num(acc.runs));
     meta.insert("checkReruns".to_owned(), num(acc.reruns));
+    if let Some(loops) = acc.loops {
+        meta.insert("loops".to_owned(), num(loops));
+    }
     if let Some(item) = item {
         meta.insert("item".to_owned(), Value::String(item.to_owned()));
     }
@@ -358,13 +427,58 @@ pub(crate) fn rows_since(ws: &str, facts: &Facts, links: &Value, since: f64) -> 
     ws_rows(ws, facts, links, Some(since))
 }
 
+/// A merged PR, with the turns its PRs view row counts.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MergedPr<'a> {
+    pub(crate) at: f64,
+    /// The overbridge repo name, as checks record it.
+    pub(crate) repo: &'a str,
+    pub(crate) number: Option<u64>,
+    pub(crate) turns: f64,
+}
+
+/// One entry per PR, summing the turns of every workspace that links it.
+pub(crate) fn per_pr<'a>(merged: impl Iterator<Item = MergedPr<'a>>) -> Vec<MergedPr<'a>> {
+    merged
+        .fold(BTreeMap::new(), |mut prs, pr| {
+            prs.entry((pr.repo, pr.number))
+                .and_modify(|seen: &mut MergedPr<'a>| seen.turns += pr.turns)
+                .or_insert(pr);
+            prs
+        })
+        .into_values()
+        .collect()
+}
+
+/// The PRs of one workspace merged from `since` on that have a turn.
+pub(crate) fn merged_since<'a>(facts: &Facts, links: &'a Value, since: f64) -> Vec<MergedPr<'a>> {
+    let cands = candidates(links);
+    let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
+    tally_turns(&cands, &facts.turns, &mut accs);
+
+    cands
+        .iter()
+        .zip(&accs)
+        .filter(|(ch, acc)| acc.turns > 0.0 && str_of(ch.pr, "state") == Some("merged"))
+        .filter_map(|(ch, acc)| {
+            Some(MergedPr {
+                at: ms(str_of(ch.pr, "mergedAt")).filter(|at| *at >= since)?,
+                repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                number: ch.pr.get("number").and_then(Value::as_u64),
+                turns: acc.turns,
+            })
+        })
+        .collect()
+}
+
 /// The PR rows of every workspace with no window filter: what `overbridge history --by prs` starts from.
 #[must_use]
-pub(crate) fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
+pub(crate) fn rows_all(linked: &[(Linked<'_>, Loops)], prices: Option<&Prices>) -> Value {
     let mut out = Vec::new();
-    for line in linked {
+    for (line, loops) in linked {
         if let Some(links) = line.links {
-            out.extend(ws_rows(line.ws, &facts(line.records, prices), links, None));
+            let facts = facts(line.records, prices).with_loops(loops.clone());
+            out.extend(ws_rows(line.ws, &facts, links, None));
         }
     }
     Value::Array(out)
@@ -571,7 +685,7 @@ mod tests {
             {"number":1,"state":"merged","createdAt":"2025-10-02T00:00:00.000Z","mergedAt":"2025-10-06T00:00:00.000Z"},
             {"number":2,"state":"merged","createdAt":"2025-10-04T00:00:00.000Z","mergedAt":"2025-10-06T00:00:00.000Z"}]}]});
 
-        let shares: Vec<(u64, f64, f64, f64)> = merged(&facts(&refs, None), &links)
+        let shares: Vec<(u64, f64, f64, f64)> = merged_runs(&facts(&refs, None), &links)
             .iter()
             .map(|one| (one.key.1, one.runs, one.failed, one.reruns))
             .collect();

@@ -11,7 +11,7 @@ use gpui::{
 use gpui_component::text::TextView;
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{FinishedPane, LinkTarget, link_target, step_state};
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
@@ -137,7 +137,11 @@ fn check_row(check: &FinishedCheck, theme: &Theme) -> Div {
         .child(check_icon(
             &check.command,
             size::CHECK_ICON,
-            step_list::check_token(check.passed),
+            step_list::check_token(if check.passed {
+                StepResult::Passed
+            } else {
+                StepResult::Failed
+            }),
             theme,
         ))
         .child(ink(Token::Ink, said, theme).flex_1().min_w_0())

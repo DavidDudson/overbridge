@@ -269,6 +269,8 @@ pub struct Check {
     pub dir: Option<String>,
     pub mode: Option<String>,
     pub detached: Option<bool>,
+    #[serde(rename = "loadPercent")]
+    pub load_percent: Option<u32>,
 }
 
 /// The category of a turn that ended.

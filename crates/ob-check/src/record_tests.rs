@@ -138,6 +138,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 cpu_ms: 15,
             }),
             tree: Some("9f2c"),
+            load_percent: Some(85),
             dir: "web",
             mode: CheckRunMode::Changed,
         },
@@ -152,6 +153,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended: Ended::Killed,
             usage: None,
             tree: None,
+            load_percent: None,
             dir: "",
             mode: CheckRunMode::Single,
         },
@@ -174,6 +176,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             },
             usage: None,
             tree: None,
+            load_percent: None,
             dir: "",
             mode: CheckRunMode::PreCommit,
         },
@@ -184,7 +187,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"tree":"9f2c","dir":"web","tool":"cargo test","targets":["ob-check"],"counts":{"passed":3,"failed":0},"mode":"changed","classifier":1}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"tree":"9f2c","dir":"web","tool":"cargo test","targets":["ob-check"],"counts":{"passed":3,"failed":0},"mode":"changed","loadPercent":85,"classifier":1}"#,
         "\n",
         r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"tool":"cargo test","targets":["ob-check"],"mode":"single","detached":true,"classifier":1}"#,
         "\n",

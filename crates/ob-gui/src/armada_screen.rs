@@ -7,15 +7,20 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind};
 
+use crate::actions;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
+use crate::controls::view_header::{Control, OnPress, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
 use crate::lines_view;
+use crate::lucide::Lucide;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::work_graph::{OnInput, controls, work_graph};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +28,8 @@ pub(crate) enum ArmadaInput {
     Select(String),
     TogglePause,
     Retry(String),
+    Focus(String),
+    ClearFocus,
     /// By its place among the armada's items.
     Item(usize),
     Url(String),
@@ -151,10 +158,53 @@ fn cell(token: Token, value: impl Into<SharedString>, width: u16, theme: &Theme)
         .truncate()
 }
 
+/// The word and target say which item is the focus without the colour.
+fn focus_mark(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .child(
+            Icon::new(Lucide::Target)
+                .with_size(px(f32::from(size::PRIORITY_ICON)))
+                .text_color(paint(theme, Some(Token::FocusItem))),
+        )
+        .child(ink(Token::FocusItem, "focus", theme))
+}
+
+/// Each is given the item's key when the row offers it.
+fn buttons(
+    index: usize,
+    focus: Option<String>,
+    retry: Option<String>,
+    ctx: &Ctx<'_>,
+) -> (Option<Button>, Option<Button>) {
+    let focus = focus.map(|key| {
+        button(
+            format!("armada-focus-{index}"),
+            "Focus",
+            ArmadaInput::Focus(key),
+            ctx,
+        )
+        .icon(Lucide::Target)
+    });
+    let retry = retry.map(|key| {
+        button(
+            format!("armada-retry-{index}"),
+            "Retry",
+            ArmadaInput::Retry(key),
+            ctx,
+        )
+    });
+
+    (focus, retry)
+}
+
 fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
     let Ctx { theme, on, .. } = *ctx;
     let select = Rc::clone(on);
     let index = row.index;
+    let focusable = row.focusable();
     let workspace = row.workspace.map_or_else(
         || {
             let none = if row.landed { "" } else { "none yet" };
@@ -195,14 +245,18 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
             None => shown.into_any_element(),
         }
     });
-    let retry = row.retry.then(|| {
-        button(
-            format!("armada-retry-{index}"),
-            "Retry",
-            ArmadaInput::Retry(row.key),
-            ctx,
-        )
-    });
+    let (number_ink, title_ink) = if row.focus {
+        (Token::FocusItem, Token::FocusItem)
+    } else {
+        (Token::InkMuted, Token::InkBright)
+    };
+    let mark = row.focus.then(|| focus_mark(theme));
+    let (focus, retry) = buttons(
+        index,
+        focusable.then(|| row.key.clone()),
+        row.retry.then_some(row.key),
+        ctx,
+    );
 
     div()
         .flex()
@@ -210,9 +264,9 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         .gap(px(f32::from(space::S8)))
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S4)))
-        .child(cell(Token::InkMuted, row.number, size::ITEM_NUMBER, theme))
+        .child(cell(number_ink, row.number, size::ITEM_NUMBER, theme))
         .child(
-            ink(Token::InkBright, row.title, theme)
+            ink(title_ink, row.title, theme)
                 .flex_1()
                 .min_w_0()
                 .truncate(),
@@ -235,6 +289,13 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         .child(
             div()
                 .flex_none()
+                .w(px(f32::from(size::ITEM_FOCUS)))
+                .children(focus)
+                .children(mark),
+        )
+        .child(
+            div()
+                .flex_none()
                 .w(px(f32::from(size::ITEM_RETRY)))
                 .children(retry),
         )
@@ -244,52 +305,67 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         .into_any_element()
 }
 
-fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> Div {
-    let theme = ctx.theme;
-    let pause = (!detail.finished).then(|| {
-        button(
-            "armada-pause",
-            if detail.paused { "Resume" } else { "Pause" },
-            ArmadaInput::TogglePause,
-            ctx,
-        )
-    });
-    let stats = detail
-        .stats
-        .iter()
-        .map(|stat| ink(stat.token, stat.text.clone(), theme));
+/// A header button, off while the server is down.
+fn action(id: &'static str, label: &'static str, send: ArmadaInput, ctx: &Ctx<'_>) -> Control {
+    let on = Rc::clone(ctx.on);
+    let press: OnPress = Rc::new(move |window, cx| on(send.clone(), window, cx));
+    let mut control = Control::button(id, label.to_owned(), None, ctx.theme, &press);
+    if ctx.down {
+        control.inline = Button::new(id, label, ctx.theme)
+            .variant(Variant::Ghost)
+            .in_bar()
+            .disabled(true)
+            .into_any_element();
+        control.entries = vec![Entry::Item(Item::new(label).disabled(actions::DOWN))];
+    }
+    control
+}
 
+/// The name, then what is done to the armada and its graph.
+fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
+    let theme = ctx.theme;
+    let name = Control {
+        width: button_width(&detail.name),
+        inline: ink(Token::InkBright, detail.name.clone(), theme)
+            .typeset(text::LABEL_STRONG)
+            .into_any_element(),
+        entries: vec![Entry::Header(detail.name.clone().into())],
+    };
+    let pause = (!detail.finished).then(|| {
+        let label = if detail.paused { "Resume" } else { "Pause" };
+        action("armada-pause", label, ArmadaInput::TogglePause, ctx)
+    });
+    let clear = detail.focused.then(|| {
+        let send = ArmadaInput::ClearFocus;
+        action("armada-clear-focus", "Clear focus", send, ctx)
+    });
+    let lime = if detail.focused {
+        " \u{b7} lime: the focus item"
+    } else {
+        ""
+    };
+
+    ViewHeader {
+        controls: [Some(name), pause, clear, Some(zoom)]
+            .into_iter()
+            .flatten()
+            .collect(),
+        hint: Some(format!("{} \u{b7} left lands first{lime}", detail.state)),
+        ..ViewHeader::default()
+    }
+}
+
+fn stats(detail: &ArmadaDetail, theme: &Theme) -> Div {
     div()
         .flex()
-        .flex_col()
-        .gap(px(f32::from(space::S8)))
-        .p(px(f32::from(space::S12)))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(f32::from(space::S12)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            ink(Token::InkBright, detail.name.clone(), theme)
-                                .typeset(text::TITLE)
-                                .truncate(),
-                        )
-                        .child(ink(Token::InkMuted, detail.state.clone(), theme)),
-                )
-                .children(pause),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(f32::from(space::S16)))
-                .children(stats),
+        .flex_wrap()
+        .gap(px(f32::from(space::S16)))
+        .p(px(f32::from(space::S8)))
+        .children(
+            detail
+                .stats
+                .iter()
+                .map(|stat| ink(stat.token, stat.text.clone(), theme)),
         )
 }
 
@@ -345,13 +421,21 @@ fn work(pane: &ArmadaPane, detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
         .children(remove)
 }
 
+/// Where the screen's pointer input goes, and how its header is drawn.
+#[derive(Clone, Copy)]
+pub(crate) struct Hands<'a> {
+    pub(crate) input: &'a OnInput,
+    pub(crate) on: &'a OnArmada,
+    pub(crate) draw: &'a dyn Fn(ViewHeader) -> Div,
+}
+
 pub(crate) fn screen(
     pane: &ArmadaPane,
     down: bool,
     theme: &Theme,
-    input: &OnInput,
-    on: &OnArmada,
+    hands: &Hands<'_>,
 ) -> AnyElement {
+    let &Hands { input, on, draw } = hands;
     for error in pane.errors() {
         lines_view::fault(error);
     }
@@ -396,16 +480,8 @@ pub(crate) fn screen(
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(header(&detail, &ctx))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(f32::from(space::S8)))
-                    .child(ink(Token::InkMuted, "Order \u{b7} left lands first", theme))
-                    .child(controls(theme, &view, input)),
-            )
+            .child(draw(header(&detail, &ctx, controls(theme, &view, input))))
+            .child(stats(&detail, theme))
             .child(div().flex_1().min_h_0().child(work_graph(
                 graph,
                 view,

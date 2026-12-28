@@ -168,11 +168,14 @@
           rust-clippy = r.craneLib.cargoClippy (r.checkCommon // { cargoArtifacts = r.checkArtifacts; cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings"; });
           rust-test = r.craneLib.cargoNextest (r.checkCommon // {
             cargoArtifacts = r.checkArtifacts;
-            # The tests also run `ps`.
-            nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.procps ];
+            # The tests also run `curl`, `just` and `ps`.
+            nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.curl r.pkgs.just r.pkgs.procps ];
             # tmux turns non-ASCII into `_` outside a UTF-8 locale.
             preCheck = ''
               export LANG=C.UTF-8
+              # The sandbox's HOME does not exist, and a launch writes `~/.claude.json`.
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
               # The test stubs' shebangs name `/usr/bin/env`, which the sandbox lacks.
               grep -rlF '#!/usr/bin/env bash' crates | xargs sed -i 's|#!/usr/bin/env bash|#!${r.pkgs.bash}/bin/bash|g'
             '';

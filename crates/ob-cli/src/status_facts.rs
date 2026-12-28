@@ -25,11 +25,17 @@ pub(crate) struct Facts {
     pub(crate) marked: Option<String>,
     pub(crate) proposals: u64,
     pub(crate) lsp: bool,
+    /// The workspace's registered waits, as state holds them.
+    pub(crate) waits: Option<Value>,
 }
 
 /// The facts of workspace `ws` under `root`, whose state record is `work`.
 pub(crate) fn of(root: &Path, ws: &str, work: &Map<String, Value>) -> Facts {
     Facts {
+        waits: work
+            .get("waits")
+            .filter(|waits| waits.as_array().is_some_and(|list| !list.is_empty()))
+            .cloned(),
         removing: removing(work, now_ms(), pid_alive),
         cleanup: cleanup(root, ws, work),
         marked: work
@@ -203,6 +209,35 @@ fn is_proposal(item: &Value) -> bool {
         && text(item, "status").is_some_and(|status| STATUSES.contains(&status))
 }
 
+/// What each wait names, and since when: `waits on pr-merged acme/app#4 since 2026-01-01T00:00:00Z`.
+pub(crate) fn waits_line(waits: &Value) -> String {
+    let text = |wait: &Value, key: &str| wait.get(key).and_then(Value::as_str).map(str::to_owned);
+    let count = |wait: &Value, key: &str| wait.get(key).and_then(Value::as_u64);
+    let named = |wait: &Value| {
+        let target = match (text(wait, "slug"), count(wait, "number")) {
+            (Some(slug), Some(number)) => Some(format!("{slug}#{number}")),
+            _ => text(wait, "repo")
+                .or_else(|| count(wait, "at").map(ob_time::iso_text))
+                .or_else(|| {
+                    let minutes = count(wait, "window")?.div_ceil(60_000);
+
+                    Some(format!("{}%/{minutes}m", count(wait, "percent")?))
+                }),
+        };
+        let kind = text(wait, "kind").unwrap_or_default();
+
+        target.map_or_else(|| kind.clone(), |target| format!("{kind} {target}"))
+    };
+    let all = waits.as_array().map_or_default(Vec::as_slice);
+    let since = all.first().and_then(|wait| text(wait, "since"));
+
+    format!(
+        "waits on {} since {}",
+        all.iter().map(named).collect::<Vec<_>>().join(", "),
+        since.unwrap_or_default()
+    )
+}
+
 /// The reason of an icebox record, or the block it names.
 pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     let blocked = record.get("blocked").filter(|blocked| truthy(blocked));
@@ -283,6 +318,20 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_waiting_workspace_names_each_target_and_since_when() {
+        let waits = serde_json::json!([
+            {"kind": "pr-merged", "since": "2026-01-01T00:00:00Z", "slug": "o/r", "number": 4},
+            {"kind": "cpu-below", "since": "2026-01-01T00:00:00Z", "percent": 50, "window": 600_000},
+            {"kind": "main-passes", "since": "2026-01-01T00:00:00Z", "repo": "app"}
+        ]);
+
+        assert_eq!(
+            waits_line(&waits),
+            "waits on pr-merged o/r#4, cpu-below 50%/10m, main-passes app since 2026-01-01T00:00:00Z"
+        );
+    }
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 

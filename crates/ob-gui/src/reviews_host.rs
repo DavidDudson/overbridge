@@ -28,7 +28,7 @@ use ob_gui_views::{ActionCall, ViewLine};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header};
+use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_row};
 
 const REVIEW_HEADER: &str = "review";
 
@@ -206,9 +206,7 @@ pub(super) fn reviews_area(
     let width = f32::from(window.viewport_size().width);
     let sidebar = layout(
         width,
-        f32::from(window.viewport_size().height),
         this.section.list_width,
-        this.section.top_height,
         this.controller.column_shown(),
     )
     .sidebar;
@@ -449,9 +447,7 @@ fn review_header(
     });
     let sidebar = layout(
         width,
-        f32::from(viewport.height),
         this.section.list_width,
-        this.section.top_height,
         this.controller.column_shown(),
     )
     .sidebar;
@@ -461,7 +457,8 @@ fn review_header(
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
             diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
-        controls.extend(span);
+        let before_names = controls.len().saturating_sub(1);
+        controls.splice(before_names..before_names, span);
         ViewHeader {
             controls,
             menu: diff_header::menu_entries(pane, on_pick),
@@ -472,7 +469,7 @@ fn review_header(
     });
     header.map_or_else(div, |header| {
         header.draw(&this.theme, width - sidebar - list, |entries| {
-            diff_header::more(this, REVIEW_HEADER, entries, cx)
+            header_row::more(this, REVIEW_HEADER, entries, cx)
         })
     })
 }

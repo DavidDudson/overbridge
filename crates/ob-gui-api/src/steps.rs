@@ -35,10 +35,18 @@ pub struct StepRow {
     pub checks: Vec<StepCheck>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepResult {
+    Passed,
+    Failed,
+    /// Refused as too broad, so nothing ran.
+    Refused,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepCheck {
     pub command: String,
-    pub passed: bool,
+    pub result: StepResult,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

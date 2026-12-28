@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use ob_checkq::estimate::read_estimates;
+use ob_checkq::predict::Predictor;
 use ob_checkq::run::stop_ticket;
 use ob_checkq::ticket::{
     OverridesError, Ticket, file_name, read_overrides, read_overrides_for_write, read_tickets,
@@ -304,7 +304,7 @@ impl Source for Disk {
         let estimates = queue_estimates(
             &running,
             &waiting,
-            &read_estimates(&self.meta),
+            &Predictor::read(&self.meta),
             now_ms,
             None,
         );

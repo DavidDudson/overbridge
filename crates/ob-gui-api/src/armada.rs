@@ -15,6 +15,8 @@ pub struct ArmadaHead {
     pub paused: bool,
     /// Why each stalled member is, by workspace; empty text when the server gives no reason.
     pub stalls: BTreeMap<String, String>,
+    /// The workspace of the item the armada finishes first.
+    pub focus: Option<String>,
 }
 
 impl ArmadaHead {

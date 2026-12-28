@@ -5,8 +5,9 @@ use super::{
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
     loses_heavy_skip, peak_for, queue, read_estimates, read_peaks, record, record_peak,
-    record_run_time, record_waits, recorded_for, redact_command, refused, shared_jobs, skips_queue,
-    supervise, system_clock_ms, usage_report_path, wait_for_start,
+    record_run_time, record_sample, record_waits, recorded_for, redact_command, refused,
+    shared_jobs, skips_queue, supervise, system_clock_ms, system_load_percent, usage_report_path,
+    wait_for_start,
 };
 use crate::args::js_relative;
 use crate::flow_heavy::uses_cargo;
@@ -89,6 +90,8 @@ struct Session<'a, 'c> {
     open: Cell<Option<Open>>,
     /// The worktree's tree when the command started.
     tree: OnceCell<String>,
+    /// The load the command started under, in percent of the cores.
+    load: OnceCell<u64>,
     /// The folder of the worktree the command runs in, empty at the root.
     rel_dir: String,
 }
@@ -118,6 +121,7 @@ fn queued_with(
         waits: RefCell::default(),
         open: Cell::new(None),
         tree: OnceCell::new(),
+        load: OnceCell::new(),
         rel_dir: js_relative(&ctx.plan.target.dir, &ctx.plan.inv.cwd),
     };
 
@@ -177,6 +181,7 @@ impl Session<'_, '_> {
                 ended: Ended::Killed,
                 usage,
                 tree: self.tree.get().map(String::as_str),
+                load_percent: self.load.get().copied(),
                 dir: &self.rel_dir,
             },
         );
@@ -282,6 +287,7 @@ impl Session<'_, '_> {
                 },
                 usage: None,
                 tree: None,
+                load_percent: None,
                 dir: &self.rel_dir,
             },
         );
@@ -416,6 +422,9 @@ impl Session<'_, '_> {
 
             return Err(None);
         }
+        if let Some(load) = system_load_percent() {
+            self.load.get_or_init(|| load);
+        }
         let started = system_clock_ms();
         let (spec, limits) = self.spec();
         let held = Ticket {
@@ -544,6 +553,7 @@ impl Session<'_, '_> {
                 ended: ended_how,
                 usage,
                 tree: self.tree.get().map(String::as_str),
+                load_percent: self.load.get().copied(),
                 dir: &self.rel_dir,
             },
         );
@@ -563,6 +573,18 @@ impl Session<'_, '_> {
                 u64::try_from(ended.saturating_sub(started)).unwrap_or_default(),
                 plan.checkq.history.kept(),
             );
+            if let Some(load) = self.load.get() {
+                record_sample(
+                    meta,
+                    &plan.target.repo,
+                    &redact_command(&plan.command),
+                    (
+                        u64::try_from(ended.saturating_sub(started)).unwrap_or_default(),
+                        *load,
+                    ),
+                    plan.checkq.history.kept(),
+                );
+            }
             if let Some(used) = usage {
                 record_peak(
                     meta,

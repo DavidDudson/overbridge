@@ -107,6 +107,8 @@ values! {
     ITEM_WORKSPACE = 96,
     ITEM_PR = 48,
     ITEM_RETRY = 72,
+    /// The item table's Focus button.
+    ITEM_FOCUS = 80,
     /// The pane's step list, past which it scrolls.
     STEP_LIST = 220,
     STATE_PLATE = 28,
@@ -141,7 +143,6 @@ values! {
     SPLIT_AGENT_MIN = 360,
     SPLIT_DIFF_MIN = 320,
     RIGHT_DRAWER_MIN = 320,
-    BOTTOM_DRAWER_MIN = 96,
     /// The width of the area that drags the split's divider.
     SPLIT_HANDLE = 6,
         SPLIT_RAIL = 32,

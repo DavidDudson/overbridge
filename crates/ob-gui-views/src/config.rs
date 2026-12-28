@@ -30,7 +30,7 @@ pub struct GuiViewsSection {
     pub pane_cap: u16,
     /// The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.
     pub list_width: u16,
-    /// The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height.
+    /// Unused: the top pane is one row. Still accepted, so a config that sets it keeps loading.
     pub top_height: u16,
 }
 

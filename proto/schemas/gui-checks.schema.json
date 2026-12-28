@@ -1,5 +1,22 @@
 {
   "$defs": {
+    "Bin": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "runs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "runs"
+      ],
+      "type": "object"
+    },
     "CheckOutcome": {
       "examples": [
         "passed",
@@ -34,6 +51,15 @@
       ],
       "type": "object"
     },
+    "Grouping": {
+      "examples": [
+        "exact",
+        "close",
+        "target",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "Row": {
       "properties": {
         "cells": {
@@ -50,6 +76,17 @@
         },
         "failed": {
           "type": "boolean"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Grouping"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the row's runs were grouped, on the commands view."
         },
         "key": {
           "type": "string"
@@ -103,6 +140,17 @@
           },
           "type": "array"
         },
+        "spread": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Spread"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the row's run times are spread, on the commands view."
+        },
         "tone": {
           "$ref": "#/$defs/Tone"
         }
@@ -151,6 +199,63 @@
         "label",
         "cpu",
         "waiting"
+      ],
+      "type": "object"
+    },
+    "Spread": {
+      "description": "One group's checks over `from`..`to` (epoch ms), oldest first: run times of the passed ones,\nload of all of them.",
+      "properties": {
+        "bins": {
+          "description": "How many runs took each span of time, shortest first.",
+          "items": {
+            "$ref": "#/$defs/Bin"
+          },
+          "type": "array"
+        },
+        "from": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "load": {
+          "description": "Mean 1-minute load the runs started under, in percent of the cores.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "meanMs": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "p90Ms": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "to": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "meanMs",
+        "p90Ms",
+        "load",
+        "bins"
       ],
       "type": "object"
     },
@@ -310,6 +415,7 @@
         "queue",
         "runs",
         "targets",
+        "commands",
         "bash",
         "repl",
         "tools",

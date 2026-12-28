@@ -393,4 +393,30 @@ mod tests {
         assert_eq!(timed_out(Some("Bash")).code, 2);
         assert_eq!(timed_out(None).code, 2);
     }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_blocked_call_is_read_back() {
+        let input =
+            json!({"tool_name": "Bash", "tool_input": {"command": "git push --force origin x"}});
+        let line = guard_denial(&input, "overbridge guard: use --force-with-lease", 5).to_string();
+        let Ok(ob_history::record::Record::Denial(row)) = serde_json::from_str(&line) else {
+            panic!("not read as a denial record");
+        };
+
+        assert_eq!(row.at, 5.0);
+        assert_eq!(
+            [&row.source, &row.tool, &row.rule, &row.reason],
+            [
+                "guard",
+                "Bash",
+                "guard:use-force-with-lease",
+                "use --force-with-lease"
+            ]
+        );
+        assert_eq!(row.cls.as_deref(), Some("git"));
+    }
 }

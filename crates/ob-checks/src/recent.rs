@@ -85,6 +85,7 @@ impl RecentCheck {
                 counts: None,
                 mode: None,
                 detached: None,
+                load_percent: None,
                 extra: serde_json::Map::new(),
             },
         }

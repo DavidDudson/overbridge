@@ -9,6 +9,7 @@
       "unpricedTurns": 41,
       "checkRuns": 6,
       "checkReruns": 0,
+      "loops": 0,
       "item": "#100",
       "url": "https://github.com/o/overbridge/pull/100",
       "commits": 4,
@@ -35,6 +36,7 @@
       "unpricedTurns": 0,
       "checkRuns": 0,
       "checkReruns": 0,
+      "loops": 0,
       "item": "#100",
       "url": "https://github.com/o/overbridge/pull/101",
       "firstGreenAt": "2025-10-08T10:00:00.000Z"
@@ -48,6 +50,7 @@
       "unpricedTurns": 0,
       "checkRuns": 0,
       "checkReruns": 0,
+      "loops": 0,
       "item": "#100",
       "url": "https://github.com/o/overbridge/pull/102",
       "firstGreenAt": "2025-10-09T10:00:00.000Z"
@@ -61,6 +64,7 @@
       "unpricedTurns": 0,
       "checkRuns": 0,
       "checkReruns": 0,
+      "loops": 0,
       "item": "#100",
       "url": "https://github.com/o/tools/pull/7"
     }

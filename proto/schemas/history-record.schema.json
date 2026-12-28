@@ -326,6 +326,13 @@
             "null"
           ]
         },
+        "loadPercent": {
+          "description": "The 1-minute load when the command started, in percent of the cores.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "mode": {
           "anyOf": [
             {

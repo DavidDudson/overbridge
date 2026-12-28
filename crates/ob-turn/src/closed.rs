@@ -129,4 +129,37 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_closed_turn_is_read_back() -> std::io::Result<()> {
+        let meta = tempfile::tempdir()?;
+        let turn = ring::Turn {
+            at: 99_000.0,
+            start: Vec::new(),
+            end: None,
+            prompt: Some("/pickup 12".to_owned()),
+            ended_at: None,
+            files: None,
+        };
+        ring::write(meta.path(), "w", &[turn])?;
+        fs::write(
+            crate::snapshot::turn_snapshot_path(meta.path(), "w"),
+            json!({"at": 99_000, "trees": {}}).to_string(),
+        )?;
+
+        let line = turn_record(meta.path(), "w", &meta.path().join("none.jsonl"), 102_000)
+            .map_or_else(String::new, |line| line.to_string());
+        let Ok(ob_history::record::Record::Turn(row)) = serde_json::from_str(&line) else {
+            panic!("not read as a turn record: {line}");
+        };
+
+        assert_eq!([row.at, row.started_at], [102_000.0, 99_000.0]);
+        assert_eq!(row.category, "feedback");
+
+        Ok(())
+    }
 }

@@ -588,6 +588,7 @@ pub fn interval_ms(root: &Path) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_history::record::Record;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -868,5 +869,83 @@ mod tests {
         )
         .unwrap();
         assert_eq!(interval_ms(dir.path()).to_bits(), 120_000.0_f64.to_bits());
+    }
+
+    fn read_back(record: &impl Serialize) -> Record {
+        let line = serde_json::to_string(record).unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_workspace_sample_is_read_back() {
+        let mut snapshot = snapshot(100_000.0);
+        snapshot.groups[0].gpu_percent = Some(7.25);
+        let (_, sample) = workspace_records(&snapshot).remove(0);
+        let Record::UsageSample(row) = read_back(&sample) else {
+            panic!("not read as a usage sample");
+        };
+
+        assert_eq!(
+            [row.at, row.rss_kb, row.cpu, row.procs],
+            [100_000.0, 2048.0, 12.3, 3.0]
+        );
+        assert_eq!(row.gpu, Some(7.3));
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_machine_sample_is_read_back() {
+        let read = MachineRaw {
+            gpu_percent: Some(7.25),
+            ..raw(5_000.0, 150.0, 1100.0)
+        };
+        let sample = sample_of(&read, Some(&raw(0.0, 100.0, 1000.0)));
+        let Record::MachineSample(row) = read_back(&machine_record(&sample, Some(0.456))) else {
+            panic!("not read as a machine sample");
+        };
+
+        assert_eq!([row.at, row.mem_used_percent], [5000.0, 75.0]);
+        assert_eq!([row.mem_avail_kb, row.mem_total_kb], [250.0, 1000.0]);
+        assert_eq!(row.swap_used_percent, 25.0);
+        assert_eq!(
+            [row.cpu, row.load1, row.gpu],
+            [Some(50.0), Some(0.46), Some(7.3)]
+        );
+        assert_eq!(
+            [row.psi_memory, row.psi_cpu, row.psi_io],
+            [Some(2.3), Some(1.0), Some(0.0)]
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_limit_sample_is_read_back() {
+        let window = |pct, resets_at| Some(LimitPoint { pct, resets_at });
+        let limits = Limits {
+            at: 1000.0,
+            five_hour: window(42.46, 5.4),
+            weekly: window(10.0, 8.0),
+        };
+        let sample = limit_record(Some(&limits), 2000.0, 150_000.0).unwrap();
+        let Record::LimitSample(row) = read_back(&sample) else {
+            panic!("not read as a limit sample");
+        };
+        let window = |point: Option<ob_history::record::LimitPoint>| {
+            point.map(|point| [point.pct, point.resets_at])
+        };
+
+        assert_eq!(row.at, 1000.0);
+        assert_eq!(window(row.five_hour), Some([42.5, 5.0]));
+        assert_eq!(window(row.weekly), Some([10.0, 8.0]));
     }
 }

@@ -1,6 +1,6 @@
 //! The Armada screen's window glue.
 
-use crate::armada_screen::{self, ArmadaInput};
+use crate::armada_screen::{self, ArmadaInput, Hands};
 use crate::daemon::Daemon;
 use crate::screens::Screen;
 use crate::tabs::Tab;
@@ -9,7 +9,8 @@ use gpui::{AnyElement, Context, Window};
 use ob_gui_views::Goto;
 use std::rc::Rc;
 
-use super::Shell;
+use super::{Shell, header_row};
+use ob_gui_api::metrics::size;
 
 pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let shell = cx.entity().downgrade();
@@ -20,12 +21,19 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     });
     let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
 
+    let inset = f32::from(size::STEP_NAME);
+    let draw = |header| header_row::draw(this, "armada", header, inset, cx);
+    let input = graph_sender(cx);
+
     armada_screen::screen(
         this.tabs.armada_shown(),
         down,
         &this.theme,
-        &graph_sender(cx),
-        &on,
+        &Hands {
+            input: &input,
+            on: &on,
+            draw: &draw,
+        },
     )
 }
 
@@ -52,6 +60,8 @@ fn on_armada(
         ArmadaInput::Select(name) => pane.select(&name),
         ArmadaInput::TogglePause => pane.toggle_pause(),
         ArmadaInput::Retry(item) => pane.retry(&item),
+        ArmadaInput::Focus(item) => pane.focus(&item),
+        ArmadaInput::ClearFocus => pane.clear_focus(),
         ArmadaInput::Item(index) => pane.open_item(index),
         ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
         ArmadaInput::ToggleLanded => pane.toggle_landed(),

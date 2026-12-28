@@ -4,12 +4,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Div, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, PathBuilder, Pixels, Point, ScrollEvent, StatefulInteractiveElement as _,
-    Styled as _, Window, canvas, div, point, px, rgb,
+    Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px, rgb,
 };
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::graph::{
     BAR_H, BAR_W, DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP,
 };
-use ob_gui_api::metrics::{TextStyle, space, text};
+use ob_gui_api::metrics::{TextStyle, size as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
     EdgeKind, GraphEdge, GraphFrame, GraphNode, GraphView, WorkGraph, wheel_factor,
@@ -17,6 +18,8 @@ use ob_gui_views::{
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
+use crate::controls::view_header::{Control, OnPress, button_width, press_entry};
+use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum GraphInput {
@@ -148,6 +151,8 @@ fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> 
     let (zoom, pan) = (view.zoom(), view.pan());
     let border = if node.selected {
         Token::Focus
+    } else if node.focus {
+        Token::FocusItem
     } else {
         Token::Line
     };
@@ -168,6 +173,19 @@ fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> 
             div()
                 .flex()
                 .gap(px(PAD * zoom))
+                .children(node.focus.then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(f32::from(space::S4) * zoom))
+                        .text_color(paint(Token::FocusItem))
+                        .child(
+                            Icon::new(Lucide::Target)
+                                .with_size(px(f32::from(sizes::PRIORITY_ICON) * zoom))
+                                .text_color(paint(Token::FocusItem)),
+                        )
+                        .child("focus")
+                }))
                 .children(node.priority.as_ref().map(|priority| {
                     div()
                         .text_color(paint(priority.token))
@@ -175,7 +193,11 @@ fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> 
                 }))
                 .child(
                     div()
-                        .text_color(paint(Token::InkMuted))
+                        .text_color(paint(if node.focus {
+                            Token::FocusItem
+                        } else {
+                            Token::InkMuted
+                        }))
                         .child(node.id.clone()),
                 ),
         );
@@ -201,7 +223,13 @@ fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> 
         .gap(px(f32::from(space::S2) * zoom))
         .p(px(PAD * zoom))
         .overflow_hidden()
-        .border_1()
+        .map(|card| {
+            if node.focus {
+                card.border_2()
+            } else {
+                card.border_1()
+            }
+        })
         .rounded(px(RADIUS * zoom))
         .border_color(paint(border))
         .bg(paint(background))
@@ -322,31 +350,51 @@ fn legend(theme: &Theme, kinds: &[EdgeKind]) -> Div {
         .children(keys)
 }
 
-pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
+pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Control {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let centre = (view.viewport().0 / 2.0, view.viewport().1 / 2.0);
-    let button = |label: &'static str, send: GraphInput| {
+    let sends = [
+        ("Zoom out", GraphInput::Zoom(ZOOM_STEP.recip(), centre)),
+        ("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)),
+        ("Fit", GraphInput::Fit),
+    ];
+    let entries = sends
+        .iter()
+        .map(|&(label, send)| {
+            let input = Rc::clone(input);
+            let press: OnPress = Rc::new(move |window, cx| input(send, window, cx));
+            press_entry(label, None, &press)
+        })
+        .collect();
+    let [out, closer, fit] = sends.map(|(label, send)| {
         let input = Rc::clone(input);
         Button::new(label, label, theme)
             .variant(Variant::Secondary)
+            .in_bar()
             .on_click(move |_, window, cx| input(send, window, cx))
-    };
-
-    div()
+    });
+    let level = format!("{:.0}%", view.zoom() * 100.0);
+    let gap = f32::from(space::S6);
+    let width = sends
+        .iter()
+        .map(|(label, _)| button_width(label) + gap)
+        .sum::<f32>()
+        + button_width(&level);
+    let inline = div()
         .flex()
         .items_center()
-        .gap(px(f32::from(space::S6)))
-        .child(button(
-            "Zoom out",
-            GraphInput::Zoom(ZOOM_STEP.recip(), centre),
-        ))
-        .child(
-            div()
-                .text_color(paint(Token::InkMuted))
-                .child(format!("{:.0}%", view.zoom() * 100.0)),
-        )
-        .child(button("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)))
-        .child(button("Fit", GraphInput::Fit))
+        .gap(px(gap))
+        .child(out)
+        .child(div().text_color(paint(Token::InkMuted)).child(level))
+        .child(closer)
+        .child(fit)
+        .into_any_element();
+
+    Control {
+        width,
+        inline,
+        entries,
+    }
 }
 
 pub(crate) fn work_graph(

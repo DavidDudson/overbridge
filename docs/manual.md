@@ -95,6 +95,7 @@ When the owning agent is at rest, the watch also sends one inbox message listing
 ### Saving CI
 
 - A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, `W` in `@prs` or your own request ends the hold.
+- A conflict that reopens an agent starts a new conversation (`watch.fresh-conflict-session`, default on). With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
 - With `watch.skip-main-red` (default on), a PR whose failing checks are all red on the default branch gets no CI trigger or nudge about them. One workspace per repo is routed to fix the default branch (`pr status` shows it as `mainFix`), and the others are told to leave it alone. Checks match by name.
 - With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. `r` in `@prs` reads in full.
 
@@ -155,8 +156,9 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 | Command | Unblocks when |
 | --- | --- |
-| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way leaves it iceboxed, shown as `blocker <ws> removed, not merged`. Refused: itself, a missing or departing blocker, a cycle |
-| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged leaves it iceboxed. The only way to follow a PR you did not open |
+| `overbridge wait <name> --until <condition>... [--icebox]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--icebox` it freezes until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself |
+| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it. Refused: itself, a missing or departing blocker, a cycle |
+| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it. The only way to follow a PR you did not open |
 
 Blocking refuses and writes a handoff as `icebox` does. An agent may block only its own workspace; the orchestrator any. `thaw` clears the block.
 
@@ -274,7 +276,7 @@ overbridge checkout app feat/login        # add the repo if missing, claim and s
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge release app                     # free a claim
-overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a re-bound workspace
+overbridge status --all                    # claims, PRs, stacks, waits; `from <branch>` marks a re-bound workspace
 overbridge find login                      # workspaces, claims, inbox events, requests and tasks holding every word
 overbridge item brief 12                   # one JSON document for a work item: body, comments, lineage, PRs, claims, proposed branch
 overbridge pr checks                       # the PR's checks, from the server's shared read
@@ -412,7 +414,7 @@ persona-dirs:
 | Command | Does |
 | --- | --- |
 | `overbridge ship prepare` | `ship-pr`'s state as JSON: branch, claim, stack, item, ahead, PR, `dirty`, `own`, `approvals`, `preCommit`, `watch` |
-| `overbridge sync-main [--merge\|--rebase]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes. `--check` only reports |
+| `overbridge sync-main [--merge\|--rebase] [--check\|--auto]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes unless `--auto`. `--check` only reports. Recorded resolutions (`rerere`) are replayed and committed; what is left comes with its conflict hunks and each side's commit subjects. `--auto` merges and pushes only a sync that needs nobody |
 | `overbridge stack verify [--fix] [--below a,b]` | check that pushing a stack's lower branches drops no origin commit |
 | `overbridge stack policy [--layers <branch>:<lines>:<files>[:independent],... --trunk <branch>]` | the repo's `stack:` rules, and a PR plan (exit 1 when `max-depth` refuses) |
 | `overbridge pr request-reviews [repo] [--pr n]` | ask Copilot, and CodeRabbit on an unanswered draft |
@@ -912,6 +914,7 @@ Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owner
 | `post-checkout` | after `checkout` claims and switches, or `thaw` |
 | `post-pr` | after `overbridge pr` records an open PR |
 | `pre-remove` | before `rm`, once per repo |
+| `sync-conflict` | when a `sync-main` merge stops on conflicts that no recorded resolution settles. Resolve and `git add` what a command can, such as taking the default branch's copy of a generated file and regenerating it. Also runs unattended under `watch.auto-sync` |
 
 ```yaml
 defaults:

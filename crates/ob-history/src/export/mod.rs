@@ -335,6 +335,9 @@ struct Joined<'a> {
 
 /// How the run was asked for, as far as it was recorded.
 fn insert_how_run(extra: &mut Map<String, Value>, row: &Check, turn_category: Option<&str>) {
+    if let Some(load) = row.load_percent {
+        extra.insert("load_percent".to_owned(), Value::from(load));
+    }
     if let Some(mode) = &row.mode {
         extra.insert("run_mode".to_owned(), text(mode));
         extra.insert(

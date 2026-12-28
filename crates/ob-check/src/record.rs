@@ -277,6 +277,8 @@ pub struct Run<'a> {
     pub usage: Option<Usage>,
     /// The worktree's tree when the command started; none when it never ran or git could not say.
     pub tree: Option<&'a str>,
+    /// The 1-minute load when the command started, in percent of the cores; none when it never ran.
+    pub load_percent: Option<u64>,
     /// The folder of the worktree the command runs in, empty at the root.
     pub dir: &'a str,
     pub mode: CheckRunMode,
@@ -360,11 +362,12 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         counts,
         mode: Some(run.mode.clone()),
         detached: me.hold.is_some().then_some(true),
+        load_percent: run.load_percent.map(Number::from),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 27] = [
+const RECORD_ORDER: [&str; 28] = [
     "kind",
     "at",
     "repo",
@@ -392,6 +395,7 @@ const RECORD_ORDER: [&str; 27] = [
     "counts",
     "mode",
     "detached",
+    "loadPercent",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

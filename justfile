@@ -88,6 +88,11 @@ rs-doc:
 gui-clippy:
     cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
 
+# The window against a real obd on a throwaway root: it must draw and list the seeded workspaces. Needs a display.
+gui-smoke:
+    cargo build -p obd -p ob-gui --locked --profile ci
+    .github/scripts/gui-smoke.sh target/ci/obd target/ci/ob-gui
+
 # Develop the window against the stub daemon (no obd, repo or agent; `just gui-scenarios` lists the scenarios). Rebuilds and relaunches
 # on every change under crates/ or proto/fixtures/gui, and re-reads target/gui-dev/theme.json on save: edit its token colours
 # (`{"background": "#101010"}`) and the open window redraws. Needs cargo-watch (the dev shell has it).
@@ -140,7 +145,7 @@ demo-gif name:
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running bench; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
 gui-bench scenario="bench" idle_seconds="10" rounds="3":

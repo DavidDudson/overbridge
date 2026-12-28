@@ -76,7 +76,7 @@ pub struct CheckLine {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChecksScreen {
-    pub tabs: [&'static str; 6],
+    pub tabs: [&'static str; 7],
     pub tab: usize,
     /// The window picked, on a view that has one.
     pub window: Option<usize>,
@@ -91,8 +91,12 @@ pub struct ChecksScreen {
     pub confirming: Option<String>,
     pub tiles: Vec<CheckTile>,
     pub graphs: Option<[Graph; 4]>,
-    /// The split picked, when the graphs are shown.
+    /// The choices of the split or grouping toggle.
+    pub splits: &'static [&'static str],
+    /// The choice picked, when the toggle is shown.
     pub split: Option<usize>,
+    /// The toggle goes before the filters, so a narrow window keeps it.
+    pub split_leads: bool,
     pub legend: Vec<LegendEntry>,
     pub columns: Vec<CheckHead>,
     /// The column of check commands, drawn after their icons; a list of calls has none.
