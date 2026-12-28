@@ -5730,6 +5730,7 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "ob-table",
+ "ob-termtext",
  "ob-time",
  "predicates",
  "pretty_assertions",

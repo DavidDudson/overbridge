@@ -11,6 +11,12 @@ pub fn char_width(letter: char) -> usize {
         return 1;
     }
 
+    // Pictographs stay wide: a U+FE0F after a text-style one (🛠️) draws two columns, which a per-character width
+    // cannot see.
+    if ('\u{1f000}'..='\u{1faff}').contains(&letter) {
+        return 2;
+    }
+
     UnicodeWidthChar::width(letter).unwrap_or(1)
 }
 
@@ -189,6 +195,7 @@ mod tests {
             ("e\u{301}x", 2),
             ("\u{e9}x", 2),
             ("\u{e0b0}", 1),
+            ("\u{1f6e0}\u{fe0f}", 2),
         ];
 
         for (text, want) in cases {

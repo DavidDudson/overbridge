@@ -630,7 +630,7 @@
     "rerun": []
    },
    "out": {
-    "text": "target  result  cache  time  queued\n日本:t    fail    -      -     -\na:t     pass    -      -     -\nünï:t   pass    -      -     -\n\n2/3 passed, 1 did not",
+    "text": "target  result  cache  time  queued\n日本:t  fail    -      -     -\na:t     pass    -      -     -\nünï:t   pass    -      -     -\n\n2/3 passed, 1 did not",
     "exitCode": 1
    }
   }
