@@ -5,6 +5,6 @@ date = 2026-12-28
 
 [extra]
 group = "added"
-docs = "guides/armada.md"
+docs = "docs/guides/armada.md"
 media = "demos/gui-armada-pause-faa3640d.mp4"
 +++
