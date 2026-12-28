@@ -48,7 +48,7 @@ paths:
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.
 - Do no work at all when no decorator is configured.
-- Start card decorators and record stages only from obd's `pane_run.rs`, over the served sidebar view. A view without a workspace's `top` data never moves a stage mark judged with it. A pane reads the records and starts neither, except that with the server off it runs `obd sidebar-duties` until the next major release (`pane_runs_duties`).
+- Start card decorators and record stages only from obd's `pane_run.rs`, over the served sidebar view. A view without a workspace's `top` data never moves a stage mark judged with it; `obd sidebar-duties` with no daemon alive judges every mark. A pane reads the records and starts neither, except that with the server off it runs `obd sidebar-duties` until the next major release (`pane_runs_duties`).
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 

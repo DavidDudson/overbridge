@@ -3,8 +3,9 @@
 //! `<meta>/progress/<ws>.stage.json` holds the last recorded stage. The first writer to see a
 //! change and take `<file>.lock` (a `mkdir` folder, tried once, never waited on) appends the record.
 //!
-//! A view without the workspace's `top` data (obd just after a restart, `obd sidebar-duties`) does
-//! not see its PRs, so it never moves a mark that a view with that data has judged.
+//! A view without the workspace's `top` data (obd just after a restart, `obd sidebar-duties` beside
+//! a running obd) does not see its PRs, so it never moves a mark that a view with that data has
+//! judged. With no daemon alive no view holds that data, and `obd sidebar-duties` judges every mark.
 
 use std::collections::HashMap;
 use std::fmt;
