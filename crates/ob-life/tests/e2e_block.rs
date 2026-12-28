@@ -319,6 +319,19 @@ fn inbox(world: &World, ws: &str) -> Res<String> {
     )?)
 }
 
+fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
+    let ran = run_as(
+        server,
+        world,
+        &["watch", "effect", "blockers"],
+        &[("PATH", path)],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
 #[test]
 fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<()> {
     let server = Server::start("wait-pr");
@@ -350,25 +363,12 @@ fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<(
     assert_eq!(record["waits"].as_array().map(Vec::len), Some(2));
     assert_eq!(windows(&server), ["@root"]);
 
-    let still = run_as(
-        &server,
-        &world,
-        &["watch", "effect", "blockers"],
-        &[("PATH", &running)],
-    )?;
-
-    assert_eq!(still.code, 0, "{}", still.err);
+    tick(&server, &world, &running)?;
     assert_eq!(state(&world)?["workspaces"]["w2"]["waits"], record["waits"]);
 
-    let ended = run_as(
-        &server,
-        &world,
-        &["watch", "effect", "blockers"],
-        &[("PATH", &passed)],
-    )?;
+    tick(&server, &world, &passed)?;
     let events = inbox(&world, "w2")?;
 
-    assert_eq!(ended.code, 0, "{}", ended.err);
     assert!(
         events.contains("What you waited for happened: CI passed on acme/app#4."),
         "{events}"

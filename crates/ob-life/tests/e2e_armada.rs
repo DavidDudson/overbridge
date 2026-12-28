@@ -57,7 +57,11 @@ fn github(world: &World, repository: &str) -> Res<()> {
     )?;
     exe::write(
         &world.root.join("bin/gh"),
-        format!("#!/bin/sh\nexec cat '{}'\n", reply.display()),
+        // shell builtins only: a test trims PATH down to folders with no tmux
+        format!(
+            "#!/bin/sh\nwhile IFS= read -r line || [ -n \"$line\" ]; do printf '%s\\n' \"$line\"; done <'{}'\n",
+            reply.display()
+        ),
     )?;
 
     Ok(())
