@@ -6784,6 +6784,7 @@ dependencies = [
  "ob-release",
  "ob-section",
  "ob-shellview",
+ "ob-sidebar",
  "ob-spawn",
  "ob-stacks",
  "ob-state",

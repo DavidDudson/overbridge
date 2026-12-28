@@ -76,6 +76,7 @@ ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }
 ob-state = { path = "../ob-state" }
+ob-sidebar = { path = "../ob-sidebar" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
