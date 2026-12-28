@@ -9,7 +9,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{perf_graph, size, space, text},
 };
-use ob_gui_views::{Bar, Graph, Level, MachinePanel};
+use ob_gui_views::{Bar, Graph, Level, MachinePanel, TrendRow};
 
 use crate::fonts::Typeset as _;
 use crate::resource_icon::resource_label;
@@ -234,6 +234,50 @@ pub(crate) fn graph(
 }
 
 pub(crate) type OnHover = Rc<dyn Fn(usize, usize, bool, &mut Window, &mut App)>;
+
+pub(crate) fn trends(rows: &[TrendRow], theme: &Theme, on_hover: &OnHover) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let starts = rows.iter().scan(0_usize, |next, row| {
+        let start = *next;
+        *next = next.saturating_add(row.graphs.len());
+        Some(start)
+    });
+
+    div()
+        .id("perf-trends")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S12)))
+        .p(px(f32::from(space::S12)))
+        .children(rows.iter().zip(starts).map(|(row, start)| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(f32::from(space::S8)))
+                .children(row.repo.clone().map(|repo| {
+                    div()
+                        .typeset(text::HEADING)
+                        .text_color(paint(Token::InkBright))
+                        .child(repo)
+                }))
+                .child(div().flex().gap(px(f32::from(space::S12))).children(
+                    row.graphs.iter().enumerate().map(|(column, found)| {
+                        graph(
+                            start.saturating_add(column),
+                            found,
+                            size::PERF_GRAPH,
+                            theme,
+                            on_hover,
+                        )
+                    }),
+                ))
+        }))
+        .into_any_element()
+}
 
 pub(crate) fn machine(panel: &MachinePanel, theme: &Theme, on_hover: &OnHover) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());

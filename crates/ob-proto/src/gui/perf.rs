@@ -706,9 +706,60 @@ pub struct Perf {
     pub limits: Option<PerfLimits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<PerfMachine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trends: Option<PerfTrends>,
     pub errors: Vec<PerfError>,
     #[serde(default)]
     pub calls: Vec<PerfCall>,
+}
+
+wire_enum! {
+    /// What one check adds to its workspace's total.
+    PerfTrendMetric {
+        Run => "run",
+        Queue => "queue",
+    }
+}
+
+/// Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTrends {
+    /// The bucket size: `5m`, `1h`, `1d` or `1w`.
+    pub bucket: String,
+    /// The local date the retained history starts, when the window reaches further back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_start: Option<String>,
+    /// Each metric over every repo, then per repo.
+    pub series: Vec<PerfTrend>,
+}
+
+/// One metric's buckets, over every repo or one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTrend {
+    pub metric: PerfTrendMetric,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every workspace of the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_ms: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTrendBucket>,
+}
+
+/// The workspaces that ended in one bucket of local time; no mean or median when none did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTrendBucket {
+    pub start_ms: Figure,
+    /// Its start in local time: a date, with the time when shorter than a day.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_ms: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median_ms: Option<Figure>,
+    pub count: i64,
 }
 
 /// A process and the processes it started.

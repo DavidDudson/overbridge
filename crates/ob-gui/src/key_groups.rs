@@ -134,7 +134,7 @@ const PERF: &[Row] = &[
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
-    row(&["b"], "By workspace or repo"),
+    row(&["b"], "By workspace or repo; split the trends by repo"),
     row(&["K"], "Move the check up"),
     row(&["J"], "Move the check down"),
     row(&["T"], "Move the check to the top"),

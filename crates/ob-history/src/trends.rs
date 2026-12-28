@@ -6,12 +6,13 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::buckets::{self, Offset, Size};
-use crate::num::num;
+use crate::num::{num, to_i64};
 use crate::parts::WsPart;
 
 /// The figures graphed: the wire name and what one check adds to its workspace's total.
-const METRICS: [(&str, fn(f64, f64) -> f64); 2] =
-    [("run", |run, _| run), ("queue", |_, queued| queued)];
+const METRICS: [Metric; 2] = [("run", |run, _| run), ("queue", |_, queued| queued)];
+
+type Metric = (&'static str, fn(f64, f64) -> f64);
 
 /// Each ended workspace's end and its check totals.
 struct Ended<'a> {
@@ -40,14 +41,16 @@ impl<'a> Ended<'a> {
 
     /// Its `(run, queued)` total in `repo`, or over every repo.
     fn total(&self, repo: Option<&str>) -> Option<(f64, f64)> {
-        match repo {
-            Some(repo) => self.repos.get(repo).copied(),
-            None => Some(
-                self.repos
-                    .values()
-                    .fold((0.0, 0.0), |sum, one| (sum.0 + one.0, sum.1 + one.1)),
-            ),
-        }
+        repo.map_or_else(
+            || {
+                Some(
+                    self.repos
+                        .values()
+                        .fold((0.0, 0.0), |sum, one| (sum.0 + one.0, sum.1 + one.1)),
+                )
+            },
+            |repo| self.repos.get(repo).copied(),
+        )
     }
 }
 
@@ -57,13 +60,37 @@ fn optional(map: &mut Map<String, Value>, key: &str, value: Option<f64>) {
     }
 }
 
+/// A local wall time as its date, with the time of day for buckets shorter than a day.
+fn label(wall_ms: f64, size: Size) -> String {
+    let at = u64::try_from(to_i64(wall_ms)).unwrap_or(0);
+    let date = ob_time::date_text(at);
+
+    match size {
+        Size::Day | Size::Week => date,
+        Size::FiveMinutes | Size::Hour => {
+            let clock = ob_time::clock_text(at);
+            format!("{date} {}", clock.get(..5).unwrap_or_default())
+        }
+    }
+}
+
+/// The span graphed and how it is cut.
+#[derive(Clone, Copy)]
+struct Window<'a> {
+    range: (f64, f64),
+    size: Size,
+    offset: &'a Offset<'a>,
+}
+
 fn one_series(
-    (name, pick): (&str, fn(f64, f64) -> f64),
+    (name, pick): Metric,
     repo: Option<&str>,
     ended: &[Ended<'_>],
-    (from, to): (f64, f64),
-    size: Size,
-    offset: &Offset<'_>,
+    Window {
+        range,
+        size,
+        offset,
+    }: Window<'_>,
 ) -> Value {
     let points: Vec<(f64, f64)> = ended
         .iter()
@@ -73,11 +100,12 @@ fn one_series(
         })
         .collect();
     let values: Vec<f64> = points.iter().map(|(_, value)| *value).collect();
-    let rows = buckets::buckets(&points, (from, to), size, offset)
+    let rows = buckets::buckets(&points, range, size, offset)
         .into_iter()
         .map(|bucket| {
             let mut row = Map::new();
             row.insert("startMs".to_owned(), num(bucket.start_ms));
+            row.insert("label".to_owned(), Value::from(label(bucket.wall_ms, size)));
             optional(&mut row, "meanMs", bucket.mean);
             optional(&mut row, "medianMs", bucket.median);
             row.insert("count".to_owned(), Value::from(bucket.count));
@@ -115,26 +143,34 @@ pub(crate) fn view(
         .filter_map(|(_, part)| Ended::of(part))
         .filter(|ws| ws.at >= from && ws.at <= now)
         .collect();
-    let repos: BTreeSet<&str> = ended.iter().flat_map(|ws| ws.repos.keys().copied()).collect();
+    let repos: BTreeSet<&str> = ended
+        .iter()
+        .flat_map(|ws| ws.repos.keys().copied())
+        .collect();
     let series = (!ended.is_empty())
         .then(|| std::iter::once(None).chain(repos.into_iter().map(Some)))
         .into_iter()
         .flatten()
-        .flat_map(|repo| {
-            let ended = &ended;
-            METRICS
-                .into_iter()
-                .map(move |metric| one_series(metric, repo, ended, (from, now), size, offset))
+        .flat_map(|repo| METRICS.into_iter().map(move |metric| (metric, repo)))
+        .map(|(metric, repo)| {
+            let window = Window {
+                range: (from, now),
+                size,
+                offset,
+            };
+            one_series(metric, repo, &ended, window)
         })
         .collect();
 
     let mut view = Map::new();
     view.insert("bucket".to_owned(), Value::from(size.label()));
-    optional(
-        &mut view,
-        "historyStartMs",
-        history_start.filter(|start| since.is_none_or(|since| since < *start)),
-    );
+    if let Some(start) = history_start.filter(|start| since.is_none_or(|since| since < *start)) {
+        let local = offset(start).mul_add(60_000.0, start);
+        view.insert(
+            "historyStart".to_owned(),
+            Value::from(label(local, Size::Day)),
+        );
+    }
     view.insert("series".to_owned(), Value::Array(series));
     Value::Object(view)
 }

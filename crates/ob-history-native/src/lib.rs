@@ -235,14 +235,13 @@ fn live(meta: &Path) -> Vec<String> {
     std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<State>(&text).ok())
-        .map(|state| {
+        .map_or_else(Vec::new, |state| {
             state
                 .workspaces
                 .iter()
                 .map(|(ws, _)| ws.to_owned())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.

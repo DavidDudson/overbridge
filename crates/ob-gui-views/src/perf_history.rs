@@ -80,6 +80,7 @@ impl History {
             | PerfView::Sessions
             | PerfView::Usage
             | PerfView::Machine
+            | PerfView::Trends
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns

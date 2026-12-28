@@ -47,6 +47,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         PerfView::CheckRuns => &[Chip::Slow, Chip::Failed, Chip::Retried],
         PerfView::Dashboard
         | PerfView::Machine
+        | PerfView::Trends
         | PerfView::Procs
         | PerfView::Stages
         | PerfView::Cycles
@@ -74,6 +75,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Errors => true,
         PerfView::Dashboard
         | PerfView::Machine
+        | PerfView::Trends
         | PerfView::Stages
         | PerfView::Cycles
         | PerfView::Prs
@@ -88,7 +90,10 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
 
 /// Whether a view lists rows the text filter narrows.
 pub(crate) const fn has_text_filter(view: PerfView) -> bool {
-    !matches!(view, PerfView::Dashboard | PerfView::Machine)
+    !matches!(
+        view,
+        PerfView::Dashboard | PerfView::Machine | PerfView::Trends
+    )
 }
 
 #[must_use]

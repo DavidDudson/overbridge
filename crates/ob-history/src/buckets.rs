@@ -1,6 +1,6 @@
 //! Values bucketed by local time, for any figure graphed over a window.
 
-use num_traits::ToPrimitive;
+use num_traits::ToPrimitive as _;
 
 const MINUTE_MS: f64 = 60_000.0;
 const HOUR_MS: f64 = 3_600_000.0;
@@ -65,6 +65,8 @@ impl Size {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bucket {
     pub start_ms: f64,
+    /// Its start on the local clock, as milliseconds since that clock's epoch.
+    pub wall_ms: f64,
     pub mean: Option<f64>,
     pub median: Option<f64>,
     pub count: usize,
@@ -99,7 +101,11 @@ pub fn buckets(
         .filter(|(at, _)| *at >= from && *at <= to)
         .map(|(at, value)| (index(*at), *value))
         .collect();
-    sorted.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+    sorted.sort_by(|left, right| {
+        left.0
+            .total_cmp(&right.0)
+            .then_with(|| left.1.total_cmp(&right.1))
+    });
 
     let first = index(from);
     let steps = (index(to) - first).to_usize().unwrap_or(0);
@@ -123,6 +129,7 @@ pub fn buckets(
 
             (!skipped).then(|| Bucket {
                 start_ms,
+                wall_ms: wall,
                 mean: mean(&values),
                 median: median(&values),
                 count: values.len(),
@@ -159,8 +166,16 @@ mod tests {
     #[case::just_before_it_joins_the_earlier(&[0.999_999], &[(0.0, 1), (1.0, 0)])]
     #[case::outside_the_range_is_dropped(&[-1.0, 3.0], &[(0.0, 0), (1.0, 0)])]
     fn puts_a_point_in_its_bucket(#[case] hours: &[f64], #[case] expected: &[(f64, usize)]) {
-        let points: Vec<(f64, f64)> = hours.iter().map(|h| (h.mul_add(HOUR_MS, SPRING), 1.0)).collect();
-        let rows = buckets(&points, (SPRING, SPRING + 1.5 * HOUR_MS), Size::Hour, &utc);
+        let points: Vec<(f64, f64)> = hours
+            .iter()
+            .map(|hour| (hour.mul_add(HOUR_MS, SPRING), 1.0))
+            .collect();
+        let rows = buckets(
+            &points,
+            (SPRING, 1.5_f64.mul_add(HOUR_MS, SPRING)),
+            Size::Hour,
+            &utc,
+        );
 
         assert_eq!(counts(&rows), expected);
     }
@@ -175,7 +190,7 @@ mod tests {
         #[case] mean: Option<f64>,
         #[case] median: Option<f64>,
     ) {
-        let points: Vec<(f64, f64)> = values.iter().map(|v| (SPRING, *v)).collect();
+        let points: Vec<(f64, f64)> = values.iter().map(|value| (SPRING, *value)).collect();
         let rows = buckets(&points, (SPRING, SPRING), Size::Hour, &utc);
 
         assert_eq!((rows[0].mean, rows[0].median), (mean, median));

@@ -134,6 +134,7 @@ impl Cards {
             | PerfView::Sessions
             | PerfView::Usage
             | PerfView::Machine
+            | PerfView::Trends
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
