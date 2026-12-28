@@ -236,6 +236,54 @@ fn alt_t_hands_the_keys_to_the_row_under_the_header_and_back(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+    let empty = |cx: &mut VisualTestContext| {
+        shell.update(cx, |shell, cx| {
+            let (commands, _) = std::sync::mpsc::channel();
+            shell.top.as_mut().expect("a header").host = TopHost::new("work", Some(commands));
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("alt-t");
+    cx.run_until_parked();
+
+    empty(cx);
+    let kept = shell.read_with(cx, |shell, _| shell.top_focused);
+    cx.simulate_keystrokes("alt-t");
+    cx.run_until_parked();
+    let taken = shell.read_with(cx, |shell, _| shell.top_focused);
+
+    assert_eq!((kept, taken), (false, false));
+}
+
+#[gpui::test]
 fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
     let (_, posted) =
