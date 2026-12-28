@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 
 use ob_armada::{
-    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Shelf, Stacking, Status, chain,
-    check, focus_stuck, refill,
+    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Shelf, Stacking, Status,
+    chain, check, focus_stuck, refill,
 };
 use ob_section::Section as _;
 use serde::Deserialize;
