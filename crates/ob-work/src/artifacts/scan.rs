@@ -441,38 +441,11 @@ fn seconds(milliseconds: f64) -> String {
     format!("{}.{}", (tenths / 10.0).floor(), tenths.rem_euclid(10.0))
 }
 
-/// `Date.prototype.toISOString` of an epoch in milliseconds.
+/// `Date.prototype.toISOString` of an epoch in milliseconds; empty for a time no date can print.
 fn iso(milliseconds: f64) -> String {
-    let total = milliseconds.floor();
-    let days = (total / 86_400_000.0).floor();
-    let within = days.mul_add(-86_400_000.0, total);
-    let shifted = days + 719_468.0;
-    let era = (shifted / 146_097.0).floor();
-    let day_of_era = era.mul_add(-146_097.0, shifted);
-    let year_of_era = ((day_of_era - (day_of_era / 1460.0).floor()
-        + (day_of_era / 36_524.0).floor()
-        - (day_of_era / 146_096.0).floor())
-        / 365.0)
-        .floor();
-    let years_in_days =
-        365.0_f64.mul_add(year_of_era, (year_of_era / 4.0).floor()) - (year_of_era / 100.0).floor();
-    let day_of_year = day_of_era - years_in_days;
-    let shifted_month = (5.0_f64.mul_add(day_of_year, 2.0) / 153.0).floor();
-    let day = day_of_year - (153.0_f64.mul_add(shifted_month, 2.0) / 5.0).floor() + 1.0;
-    let month = if shifted_month < 10.0 {
-        shifted_month + 3.0
-    } else {
-        shifted_month - 9.0
-    };
-    let year = era.mul_add(400.0, year_of_era) + if month <= 2.0 { 1.0 } else { 0.0 };
+    let whole = format!("{:.0}", milliseconds.floor()).parse().unwrap_or(0);
 
-    format!(
-        "{year:04.0}-{month:02.0}-{day:02.0}T{:02.0}:{:02.0}:{:02.0}.{:03.0}Z",
-        (within / 3_600_000.0).floor(),
-        (within / 60_000.0).floor() % 60.0,
-        (within / 1000.0).floor() % 60.0,
-        within % 1000.0,
-    )
+    ob_time::iso_ms(whole).unwrap_or_default()
 }
 
 fn render_check(record: &Value) -> String {

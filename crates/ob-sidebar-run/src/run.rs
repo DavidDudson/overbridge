@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use std::io::{IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -99,25 +98,11 @@ fn whole_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Local offset from UTC in minutes, from `date +%z`.
+/// Local offset from UTC in minutes.
 fn zone_offset_min() -> f64 {
-    let text = Command::new("timeout")
-        .args(["2", "date", "+%z"])
-        .output()
-        .ok()
-        .and_then(|done| String::from_utf8(done.stdout).ok())
-        .unwrap_or_default();
-    let text = text.trim();
-    let sign = if text.starts_with('-') { -1.0 } else { 1.0 };
-    let digits = text.trim_start_matches(['+', '-']);
-    let part = |range: std::ops::Range<usize>| {
-        digits
-            .get(range)
-            .and_then(|each| each.parse::<f64>().ok())
-            .unwrap_or(0.0)
-    };
-
-    sign * part(0..2).mul_add(60.0, part(2..4))
+    f64::from(ob_time::local_offset_minutes(
+        std::env::var("TZ").ok().as_deref(),
+    ))
 }
 
 fn orchestration_tabs() -> Vec<OrchestrationTab> {
