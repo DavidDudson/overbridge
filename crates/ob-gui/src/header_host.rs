@@ -113,7 +113,9 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
 pub(super) fn apps_refusal(this: &Shell) -> Option<&'static str> {
     let workspace = this.controller.panel_workspace()?;
 
-    this.header.apps.refusal(workspace)
+    this.header
+        .apps
+        .refusal(workspace, this.daemon.as_ref().is_none_or(Daemon::is_down))
 }
 
 fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
@@ -453,7 +455,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         failed_log,
         log: top.log.as_ref(),
         apps: AppsBar {
-            offered: this.header.apps.refusal(workspace).is_none(),
+            offered: apps_refusal(this).is_none(),
             menu: &menu,
             uses: uses.as_deref(),
             open: this.header.apps.is_open(workspace),

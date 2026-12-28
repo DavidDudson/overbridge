@@ -6,6 +6,7 @@
 //! app records, their processes and their ready checks; with no stream open it reads nothing.
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -156,7 +157,7 @@ fn logs_of<'a>(root: &Path, keys: impl Iterator<Item = &'a Key>) -> Logs {
     .collect()
 }
 
-type Configs = BTreeMap<PathBuf, (u64, Option<SystemTime>)>;
+type Configs = BTreeMap<PathBuf, (u64, i64, i64)>;
 
 /// The files that declare apps: the root `config.yml`, the repo registry that picks an owner's
 /// layer, and each checkout's `overbridge.yml`.
@@ -185,7 +186,7 @@ fn configs_of(root: &Path) -> Configs {
         .filter_map(|path| {
             let file = std::fs::metadata(&path).ok()?;
 
-            Some((path, (file.len(), file.modified().ok())))
+            Some((path, (file.len(), file.ctime(), file.ctime_nsec())))
         })
         .collect()
 }
