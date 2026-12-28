@@ -375,10 +375,7 @@ mod tests {
 
         assert_eq!(
             (late.kind(), late.to_string()),
-            (
-                ErrorKind::TimedOut,
-                "sleep timed out after 0s".to_owned()
-            )
+            (ErrorKind::TimedOut, "sleep timed out after 0s".to_owned())
         );
     }
 

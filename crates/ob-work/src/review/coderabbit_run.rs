@@ -235,8 +235,8 @@ pub(super) fn exec_in(dir: &Path, argv: &[String], limit: Duration) -> Result<Ex
     let (program, rest) = argv.split_first().ok_or_else(|| "no program".to_owned())?;
     let mut command = Command::new(program);
     command.args(rest).current_dir(dir);
-    let done = ob_spawn::run(&mut command, &[], limit, Group::Swept)
-        .map_err(|fault| fault.to_string())?;
+    let done =
+        ob_spawn::run(&mut command, &[], limit, Group::Swept).map_err(|fault| fault.to_string())?;
     let exit = done.status.code().map_or_else(
         || {
             done.status
