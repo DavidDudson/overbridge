@@ -9,7 +9,7 @@ use crate::Handshake;
 
 mod real;
 
-pub use real::{replace_older, serve, server};
+pub use real::{replace_older, serve, server, sidebar_duties};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[&["server"], &["serve"]];

@@ -268,6 +268,24 @@ pub fn replace_older(out: &mut dyn Write) {
     replace(&process(&var), &client.handshake(), out);
 }
 
+/// The sidebar's background duties for a pane with the server off, in one `obd sidebar-duties` child.
+pub fn sidebar_duties() {
+    let host = process(&|name| std::env::var(name).ok());
+    let Some(bin) = host.obd.as_deref() else {
+        return;
+    };
+    let mut command = Command::new(bin);
+
+    // the pane owns the terminal, and the next ping runs again after a failure
+    let _status = ob_spawn::scrub_command(&mut command)
+        .arg("sidebar-duties")
+        .envs(host.identity.iter().map(|(name, value)| (*name, value)))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 /// `overbridge serve`: run obd in the foreground with this process's stdio; its exit code.
 ///
 /// # Errors

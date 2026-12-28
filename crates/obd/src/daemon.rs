@@ -28,6 +28,7 @@ use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::pane_run::PaneHandle;
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{self, BuildId};
+use crate::view_run::ViewHandle;
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -1115,6 +1116,18 @@ fn pane_tick(core: &Arc<Core>) {
         pane_turn(&core, &pane).await;
         pane.done();
     });
+}
+
+/// One turn of the duties with no daemon, for a sidebar whose server is off.
+pub async fn pane_once(id: BuildId, root: &Path) {
+    let core = Core::new(id, std::process::id(), Instant::now(), None);
+
+    core.set_view(ViewHandle::new(root));
+    pane_turn(
+        &core,
+        &PaneHandle::new(root, &crate::export_run::ob_program()),
+    )
+    .await;
 }
 
 /// The duties over the view a sidebar pane reads, so both see the same cards.

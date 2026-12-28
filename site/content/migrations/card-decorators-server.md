@@ -1,0 +1,30 @@
++++
+title = "Run the server for card decorators"
+description = "The next major runs card decorators and stage history only in the server."
+weight = 1
+
+[extra]
+release = "next major"
++++
+
+## Who is affected
+
+You set `OVERBRIDGE_NO_SERVER` and you have `decorators` in the root `config.yml`, or you read stage spans from `overbridge stats export`.
+
+## Steps
+
+1. Unset `OVERBRIDGE_NO_SERVER` in your shell profile.
+2. Restart your sidebars.
+
+## Check
+
+```sh
+overbridge server status
+overbridge decorators
+```
+
+The server is running, and each card decorator has a recent run.
+
+## Go back
+
+Unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release. An open sidebar runs the card decorators again while the server is off.
