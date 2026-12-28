@@ -11,16 +11,18 @@ pub(crate) enum Content {
     Shell,
     Editor,
     Turns,
+    Artifacts,
 }
 
 impl Content {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
         Self::Shell,
         Self::Editor,
         Self::Turns,
+        Self::Artifacts,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -31,6 +33,7 @@ impl Content {
             Self::Shell => "Shell",
             Self::Editor => "Editor",
             Self::Turns => "Turns",
+            Self::Artifacts => "Artifacts",
         }
     }
 }
@@ -165,6 +168,14 @@ impl Sides {
         })
     }
 
+    /// The side a reading pane takes: not Claude's.
+    pub(crate) fn beside_agent(self) -> Side {
+        match self.side_of(Content::Claude) {
+            Some(Side::Right) => Side::Left,
+            Some(Side::Left) | None => Side::Right,
+        }
+    }
+
     /// Where an editor opened from elsewhere is drawn.
     pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
@@ -273,6 +284,18 @@ mod tests {
         ];
         for (from, want) in cases {
             assert_eq!(from.beside_panel(), want, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn a_reading_pane_never_takes_the_agents_side() {
+        let cases = [
+            (sides(Claude, Diff), Side::Right),
+            (sides(Diff, Claude), Side::Left),
+            (sides(Shell, Diff), Side::Right),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.beside_agent(), want, "{from:?}");
         }
     }
 

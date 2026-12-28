@@ -786,6 +786,33 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
 }
 
 #[gpui::test]
+fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+
+    let right = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("alt-o");
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right))
+    };
+
+    let before = shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right));
+
+    assert_eq!(
+        [before, right(cx), right(cx)],
+        [Content::Diff, Content::Artifacts, Content::Diff]
+    );
+}
+
+#[gpui::test]
 fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

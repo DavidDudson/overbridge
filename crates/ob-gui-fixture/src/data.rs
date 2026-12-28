@@ -74,6 +74,7 @@ const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-reque
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
 const REPOS: &str = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+const ARTIFACTS: &str = include_str!("../../../proto/fixtures/gui/gui-artifacts.full.json");
 const ARMADAS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.empty.json");
 const ARMADA_RUNNING: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.full.json");
 const ARMADA_BLOCKED: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.blocked.json");
@@ -550,7 +551,43 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/finished/{ws}"), &summary);
     }
     serve_workspaces(views, &mut table);
+    serve_artifacts(views, &mut table);
     table
+}
+
+/// The artifacts views: the frozen rows belong to the first workspace, the others have none.
+fn serve_artifacts(views: &Views, table: &mut Table) {
+    let mut listed = rows(&load(ARTIFACTS), "artifacts");
+    for row in &mut listed {
+        set(row, "ws", json!("ws1"));
+    }
+    for item in rows(&views.sidebar, "workspaces") {
+        let Some(ws) = item.get("ws").and_then(Value::as_str) else {
+            continue;
+        };
+        let own: Vec<&Value> = listed.iter().filter(|row| row["ws"] == ws).collect();
+        for row in &own {
+            let Some(id) = row["id"].as_str() else {
+                continue;
+            };
+            let mut one = (*row).clone();
+            if one.get("text").is_none() {
+                set(&mut one, "text", json!("# cargo test\n\n42 passed"));
+            }
+            table.insert(
+                format!("/view/artifacts/{ws}/{id}"),
+                reply(&json!({ "artifacts": [one] })),
+            );
+        }
+        table.insert(
+            format!("/view/artifacts/{ws}"),
+            reply(&json!({ "artifacts": own })),
+        );
+    }
+    table.insert(
+        "/view/artifacts".to_owned(),
+        reply(&json!({ "artifacts": listed })),
+    );
 }
 
 /// The views served once per sidebar workspace.
@@ -662,6 +699,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/proposals",
         "/view/armadas",
         "/view/repos",
+        "/view/artifacts/ws1",
         "/view/review",
         "/view/apps",
         "/view/procs",
@@ -802,6 +840,11 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/armadas",
+                "/view/artifacts",
+                "/view/artifacts/ws1",
+                "/view/artifacts/ws1/1a2b3c4d",
+                "/view/artifacts/ws1/check-1789999000000-9f1c",
+                "/view/artifacts/ws2",
                 "/view/automation",
                 "/view/automation/24h~~~~",
                 "/view/bindings",

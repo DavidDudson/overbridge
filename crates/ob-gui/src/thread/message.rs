@@ -20,7 +20,7 @@ pub(crate) enum Author {
 }
 
 /// A browser takes it, rather than a file or another program.
-fn web(url: &str) -> bool {
+pub(crate) fn web(url: &str) -> bool {
     url.split_once("://").is_some_and(|(scheme, _)| {
         scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
     })

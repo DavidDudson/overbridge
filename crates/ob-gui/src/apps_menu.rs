@@ -225,6 +225,8 @@ impl AppsMenu {
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
             | ViewKey::Thread
+            | ViewKey::Artifacts(_)
+            | ViewKey::Artifact(..)
             | ViewKey::Checks => false,
         }
     }
