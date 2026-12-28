@@ -17,7 +17,7 @@ const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRe
 pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> {
     let by_number = numbers.iter().map(|number| {
         format!(
-            "i{number}:issueOrPullRequest(number:{number}){{__typename ...on Issue{{number state stateReason}} ...on PullRequest{{{PR}}}}}"
+            "i{number}:issueOrPullRequest(number:{number}){{__typename ...on Issue{{number state stateReason closedByPullRequestsReferences(first:10,includeClosedPrs:true){{nodes{{number state}}}}}} ...on PullRequest{{{PR}}}}}"
         )
     });
     let by_branch = branches.iter().enumerate().map(|(index, branch)| {
@@ -51,6 +51,21 @@ pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> 
 pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, String> {
     let is_alias = |alias: &str| alias.starts_with(['i', 'h']);
 
+    // a repository GitHub no longer has holds none of the numbers
+    let vanished = reply
+        .get("errors")
+        .and_then(Value::as_array)
+        .is_some_and(|errors| {
+            errors.iter().any(|error| {
+                error.get("type").and_then(Value::as_str) == Some("NOT_FOUND")
+                    && error.get("path") == Some(&serde_json::json!(["repository"]))
+            })
+        });
+
+    if vanished {
+        return Ok(Map::new());
+    }
+
     repo_node(reply, &is_alias).map(|(node, _)| node.as_object().cloned().unwrap_or_default())
 }
 
@@ -79,6 +94,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_vanished_repository_reads_as_holding_nothing() {
+        let reply = json!({"data": {"repository": null}, "errors": [
+            {"type": "NOT_FOUND", "path": ["repository"], "message": "gone"}
+        ]});
+
+        assert_eq!(light_repository(&reply), Ok(Map::new()));
+    }
 
     #[test]
     fn numbers_and_branches_are_asked_by_alias_with_the_cost() {

@@ -163,7 +163,9 @@ Workspaces
   overbridge wait <name> --until <condition>... [--icebox]
                                         wake <name> by an inbox event when the first condition is met or can no
                                         longer be: pr-merged:<pr>, pr-broken:<pr> (CI fails or conflicts),
-                                        pr-passes:<pr>, after:<30m|2h|1d|ISO UTC time>
+                                        pr-passes:<pr>, issue-pr:<issue> (has an open PR), issue-merged:<issue>,
+                                        issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>,
+                                        after:<30m|2h|1d|ISO UTC time>
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
                                         note that the blocker merged (the merged-PR sweep does this). A blocker
                                         removed unmerged is shown, not thawed: thaw <name> by hand

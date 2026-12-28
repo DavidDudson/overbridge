@@ -6,13 +6,14 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::Once;
 use ob_inbox::{Raise, push_once, raise};
 use ob_proto::state::{State, TaskKind, Workspace};
-use ob_watch::{BlockReads, WaitEnd, wait_ends};
+use ob_watch::{BlockReads, WaitEnd, wait_ends, waiting};
 use serde_json::json;
 
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::journal;
 use crate::state::{with_state, workspace};
+use crate::wait_reads::wait_reads;
 use crate::watch_fault::said;
 
 /// Write the event and task, then drop the waits unless newer ones replaced them.
@@ -62,11 +63,16 @@ pub(crate) fn tell_ends(
     ctx: &mut Ctx<'_>,
     state: &State,
     removing: impl Fn(&Workspace) -> bool,
-    reads: &BlockReads,
+    items: &BlockReads,
 ) -> bool {
     let log = journal(ctx);
+    let reads = wait_reads(
+        ctx,
+        waiting(state, &removing).flat_map(|(_ws, waits)| waits),
+        items.clone(),
+    );
 
-    wait_ends(state, removing, reads, ctx.now_ms)
+    wait_ends(state, removing, &reads, ctx.now_ms)
         .iter()
         .fold(false, |acted, end| {
             let ws = end.ws.as_str();
