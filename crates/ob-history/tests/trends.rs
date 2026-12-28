@@ -45,6 +45,18 @@ fn linked(
     live: &[&str],
     links: &Value,
 ) -> anyhow::Result<Value> {
+    views(workspaces, live, links)?
+        .pointer(&format!("/windows/{window}/trends"))
+        .cloned()
+        .context("no trends")
+}
+
+/// Every perf view over these workspaces and the PRs they link.
+fn views(
+    workspaces: &[(&str, Vec<String>)],
+    live: &[&str],
+    links: &Value,
+) -> anyhow::Result<Value> {
     let meta = tempfile::tempdir()?;
     fs::create_dir_all(meta.path().join("history"))?;
     for (ws, lines) in workspaces {
@@ -58,12 +70,7 @@ fn linked(
         "idleDays": 7, "listed": live, "links": links,
     }))?;
 
-    let views = perf::compute(meta.path(), &deps, NOW)?;
-
-    views
-        .pointer(&format!("/windows/{window}/trends"))
-        .cloned()
-        .context("no trends")
+    Ok(perf::compute(meta.path(), &deps, NOW)?)
 }
 
 /// `(repo, metric, mean, count)` of each series.
@@ -243,5 +250,101 @@ fn every_turn_counts_for_an_ended_workspace(
     let got = trends("24h", &[("a", four_turns())], live)?;
 
     assert_eq!(turn_totals(&got), expected);
+    Ok(())
+}
+
+/// A stage recorded `ago` before now.
+fn stage(ago: f64, stage: &str) -> String {
+    json!({"at": NOW - ago, "kind": "stage", "stage": stage}).to_string()
+}
+
+/// `(per, repo, mean, count, by kind in the newest bucket)` of each loop series.
+fn loop_totals(trends: &Value) -> Vec<Value> {
+    trends["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|series| {
+            let newest = series["buckets"].as_array().and_then(|all| all.last());
+            json!([
+                series["per"],
+                series["repo"],
+                series["mean"],
+                series["count"],
+                newest.map(|bucket| &bucket["byKind"]),
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn averages_the_loops_of_each_finished_workspace_by_kind() -> anyhow::Result<()> {
+    let got = trends(
+        "24h",
+        &[
+            (
+                "a",
+                vec![
+                    stage(1000.0 * 90.0, "ci-fix"),
+                    stage(1000.0 * 80.0, "ci"),
+                    stage(1000.0 * 40.0, "ci-fix"),
+                    stage(1000.0 * 10.0, "review-fix"),
+                ],
+            ),
+            ("b", vec![stage(HOUR / 100.0, "plan")]),
+            ("never-staged", vec![check(HOUR / 100.0, "app", 1, 0)]),
+            ("live", vec![stage(HOUR / 100.0, "ci-fix")]),
+        ],
+        &["live"],
+    )?;
+
+    assert_eq!(
+        loop_totals(&got),
+        [json!(["workspace", null, 1.5, 2, [0, 0.5, 1, 0, 0]])]
+    );
+    Ok(())
+}
+
+/// A workspace's links to one PR of `o/app`, merged within the last day.
+fn one_pr(number: u32) -> Value {
+    json!({"repos": [{"repo": "app", "slug": "o/app", "prs": [{
+        "number": number, "state": "MERGED",
+        "createdAt": "2025-10-09T00:00:00Z", "mergedAt": "2025-10-09T08:00:00Z",
+    }]}]})
+}
+
+#[test]
+fn averages_each_merged_pr_once_and_totals_its_row() -> anyhow::Result<()> {
+    let got = views(
+        &[
+            (
+                "a",
+                vec![
+                    stage(3.0 * HOUR, "ci-fix"),
+                    stage(2.0 * HOUR, "ci"),
+                    stage(HOUR, "ci-fix"),
+                ],
+            ),
+            ("review", vec![stage(HOUR, "plan")]),
+            ("b", vec![stage(HOUR, "plan")]),
+        ],
+        &["a", "review", "b"],
+        &json!({"a": one_pr(7), "review": one_pr(7), "b": one_pr(8)}),
+    )?;
+    let rows: Vec<Value> = got["windows"]["24h"]["prs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| json!([row["ws"], row["loops"]]))
+        .collect();
+
+    assert_eq!(
+        loop_totals(&got["windows"]["24h"]["trends"]),
+        [
+            json!(["pr", null, 1, 2, [0, 0, 1, 0, 0]]),
+            json!(["pr", "app", 1, 2, [0, 0, 1, 0, 0]]),
+        ]
+    );
+    assert!(rows.contains(&json!(["a", 2])), "{rows:?}");
     Ok(())
 }

@@ -27,6 +27,7 @@ pub mod hooks;
 mod human;
 mod jobs;
 mod lean;
+mod loops;
 pub mod lsp;
 pub mod num;
 pub mod ordered;

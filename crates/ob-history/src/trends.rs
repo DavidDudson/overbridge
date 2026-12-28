@@ -8,9 +8,10 @@ use serde_json::{Map, Value};
 
 use crate::buckets::{self, Offset, Size};
 use crate::deps::Deps;
+use crate::loops::{self, FIX_STAGES};
 use crate::num::{num, to_i64};
 use crate::parts::WsPart;
-use crate::prs::MergedPr;
+use crate::prs::{self, MergedPr};
 use crate::reach::Life;
 use crate::stages::STAGE_ORDER;
 
@@ -270,6 +271,132 @@ fn turns(
         .collect()
 }
 
+/// The loops of one merged PR or finished workspace, at when it merged or ended.
+struct Looped<'a> {
+    at: f64,
+    repo: Option<&'a str>,
+    loops: [f64; FIX_STAGES.len()],
+}
+
+fn hundredths(value: f64) -> Value {
+    num((value * 100.0).round() / 100.0)
+}
+
+/// Every merged PR of the window once, though several workspaces may link it: a review's holds it too.
+fn merged_prs<'a>(
+    all: &'a [(String, Arc<WsPart>)],
+    deps: &'a Deps,
+    (from, now): (f64, f64),
+) -> Vec<Looped<'a>> {
+    let found = all
+        .iter()
+        .filter(|(_, part)| part.prs.loops.staged)
+        .filter_map(|(ws, part)| Some(prs::merged(deps.links.get(ws)?, &part.prs.loops)))
+        .flatten()
+        .filter(|pr| pr.at >= from && pr.at <= now)
+        .fold(
+            BTreeMap::new(),
+            |mut found: BTreeMap<(&str, u64), Looped<'_>>, pr| {
+                let one = found.entry((pr.repo, pr.number)).or_insert_with(|| Looped {
+                    at: pr.at,
+                    repo: Some(pr.repo),
+                    loops: [0.0; FIX_STAGES.len()],
+                });
+                for (sum, count) in one.loops.iter_mut().zip(pr.loops) {
+                    *sum += count;
+                }
+                found
+            },
+        );
+
+    found.into_values().collect()
+}
+
+fn finished<'a>(
+    all: &'a [(String, Arc<WsPart>)],
+    deps: &Deps,
+    (from, now): (f64, f64),
+) -> Vec<Looped<'a>> {
+    all.iter()
+        .filter(|(ws, part)| !deps.lists(ws) && part.prs.loops.staged)
+        .filter_map(|(_, part)| {
+            Some(Looped {
+                at: part.last_at?,
+                repo: None,
+                loops: loops::tally(&part.prs.loops.all),
+            })
+        })
+        .filter(|one| one.at >= from && one.at <= now)
+        .collect()
+}
+
+/// The average loops per `per`, bucket by bucket, over every repo or one.
+fn loop_series(
+    per: &str,
+    repo: Option<&str>,
+    found: &[Looped<'_>],
+    Window {
+        range,
+        size,
+        offset,
+    }: Window<'_>,
+) -> Option<Value> {
+    let shown: Vec<&Looped<'_>> = found
+        .iter()
+        .filter(|one| repo.is_none_or(|repo| one.repo == Some(repo)))
+        .collect();
+    let bucketed = |pick: &dyn Fn(&Looped<'_>) -> f64| {
+        let points: Vec<(f64, f64)> = shown.iter().map(|one| (one.at, pick(one))).collect();
+        buckets::buckets(&points, range, size, offset)
+    };
+    let kinds: Vec<_> = (0..FIX_STAGES.len())
+        .map(|kind| bucketed(&|one| one.loops.get(kind).copied().unwrap_or(0.0)))
+        .collect();
+    let total = |one: &Looped<'_>| one.loops.iter().sum::<f64>();
+    let rows = bucketed(&total)
+        .into_iter()
+        .enumerate()
+        .map(|(at, bucket)| {
+            let mut row = Map::new();
+            row.insert("startMs".to_owned(), num(bucket.start_ms));
+            row.insert("label".to_owned(), Value::from(label(bucket.wall_ms, size)));
+            if let Some(mean) = bucket.mean {
+                row.insert("mean".to_owned(), hundredths(mean));
+            }
+            row.insert("count".to_owned(), Value::from(bucket.count));
+            let by_kind = kinds
+                .iter()
+                .map(|kind| hundredths(kind.get(at).and_then(|one| one.mean).unwrap_or(0.0)));
+            row.insert("byKind".to_owned(), Value::Array(by_kind.collect()));
+            Value::Object(row)
+        })
+        .collect();
+    let values: Vec<f64> = shown.iter().map(|one| total(one)).collect();
+    let mean = buckets::mean(&values)?;
+    let mut series = Map::new();
+    series.insert("per".to_owned(), Value::from(per));
+    if let Some(repo) = repo {
+        series.insert("repo".to_owned(), Value::from(repo));
+    }
+    series.insert("mean".to_owned(), hundredths(mean));
+    series.insert("count".to_owned(), Value::from(values.len()));
+    series.insert("buckets".to_owned(), Value::Array(rows));
+    Some(Value::Object(series))
+}
+
+/// Per merged PR over every repo, per finished workspace, then per merged PR of each repo.
+fn loop_view(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> Vec<Value> {
+    let merged = merged_prs(all, deps, window.range);
+    let ended = finished(all, deps, window.range);
+    let repos: BTreeSet<&str> = merged.iter().filter_map(|one| one.repo).collect();
+
+    [("pr", None, &merged), ("workspace", None, &ended)]
+        .into_iter()
+        .chain(repos.into_iter().map(|repo| ("pr", Some(repo), &merged)))
+        .filter_map(|(per, repo, found)| loop_series(per, repo, found, window))
+        .collect()
+}
+
 /// The trends of the window from `since`: none for all time. A workspace `deps` lists has not ended.
 pub(crate) fn view(
     all: &[(String, Arc<WsPart>)],
@@ -317,6 +444,10 @@ pub(crate) fn view(
         );
     }
     view.insert("series".to_owned(), Value::Array(series));
+    let loops = loop_view(all, deps, window);
+    if !loops.is_empty() {
+        view.insert("loops".to_owned(), Value::Array(loops));
+    }
     let reach = reach_series(all, deps, window);
     if !reach.is_empty() {
         view.insert("reach".to_owned(), Value::Array(reach));

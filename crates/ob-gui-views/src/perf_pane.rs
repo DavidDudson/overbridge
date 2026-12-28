@@ -1274,6 +1274,7 @@ mod tests {
         let mut filtered: Perf = serde_json::from_str(PERF).unwrap();
         if let Some(trends) = filtered.trends.as_mut() {
             trends.series.clear();
+            trends.loops.clear();
             trends
                 .turns
                 .retain(|series| series.per == ob_proto::gui::perf::PerfTurnsPer::Pr);

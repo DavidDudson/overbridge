@@ -22,7 +22,7 @@ use crate::controls::view_header::{
 };
 use crate::fonts::Typeset as _;
 use crate::lines_view;
-use crate::perf_machine;
+use crate::perf_machine::{self, legend_entry};
 use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
 
@@ -139,20 +139,7 @@ fn legend(shown: &ChecksScreen, theme: &Theme) -> AnyElement {
         .px(px(f32::from(space::S12)))
         .py(px(f32::from(space::S8)))
         .text_color(paint(Token::InkMuted))
-        .children(shown.legend.iter().map(|entry| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(f32::from(space::S4)))
-                .child(div().size(px(f32::from(space::S8))).bg(paint(entry.token)))
-                .child(entry.label.clone())
-                .children(
-                    entry
-                        .value
-                        .clone()
-                        .map(|value| div().text_color(paint(Token::InkBright)).child(value)),
-                )
-        }))
+        .children(shown.legend.iter().map(|entry| legend_entry(entry, theme)))
         .into_any_element()
 }
 
