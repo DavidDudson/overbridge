@@ -180,7 +180,7 @@ impl Source for Machine {
         self.classes.get(&class_key(row)).cloned()
     }
 
-    fn now_ms(&mut self) -> i64 {
+    fn now_ms(&self) -> i64 {
         now()
     }
 }

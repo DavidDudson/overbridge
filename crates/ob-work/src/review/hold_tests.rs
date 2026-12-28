@@ -143,7 +143,7 @@ fn a_hold_takes_the_notes_and_ends_the_reading_progress() {
     std::fs::write(progress.join(format!("{ws}.json")), "{}").expect("progress");
     std::fs::write(
         aggregate.join("notes.json"),
-        r#"{"checked":[{"check":"Ran the tests","result":"41 passed","ok":true},{"result":"unnamed"}],"skim":"the lockfile"}"#,
+        r#"{"checked":[{"check":"Ran the tests","result":"41 passed","ok":true,"command":"cargo test"},{"result":"unnamed"}],"skim":"the lockfile"}"#,
     )
     .expect("notes");
     let words = [aggregate.to_string_lossy().into_owned()];
@@ -168,7 +168,7 @@ fn a_hold_takes_the_notes_and_ends_the_reading_progress() {
     assert_eq!(exit, Exit::Code(0));
     assert_eq!(
         written["checked"],
-        serde_json::json!([{"check": "Ran the tests", "result": "41 passed", "ok": true}])
+        serde_json::json!([{"check": "Ran the tests", "result": "41 passed", "ok": true, "command": "cargo test"}])
     );
     assert_eq!(written["skim"], "the lockfile");
     assert!(!progress.join(format!("{ws}.json")).exists());

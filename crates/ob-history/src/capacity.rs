@@ -222,6 +222,7 @@ pub fn compute(all: &[(String, Vec<Record>)], now: f64) -> Value {
             | Record::Review(_)
             | Record::ReviewOutcome(_)
             | Record::Stage(_)
+            | Record::Removed(_)
             | Record::Tasks(_)
             | Record::Turn(_)
             | Record::Reclaim(_)

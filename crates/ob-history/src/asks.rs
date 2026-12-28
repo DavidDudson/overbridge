@@ -7,8 +7,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::faults::ago_text;
 use crate::record::Record;
+use crate::report::ago;
 use crate::store;
 
 fn rows(file: &Path) -> Vec<Value> {
@@ -171,11 +171,11 @@ pub(crate) fn lines(asks: &[Value], now: f64) -> Vec<String> {
         let waited = ask
             .get("waitMs")
             .and_then(Value::as_f64)
-            .map_or_else(String::new, |ms| format!(" after {}", ago_text(ms)));
+            .map_or_else(String::new, |ms| format!(" after {}", ago(ms)));
 
         out.push(format!(
             "{} ago  {}  {skill}  {}{waited}",
-            ago_text(now - at(ask)),
+            ago(now - at(ask)),
             string(ask, "ws"),
             string(ask, "outcome"),
         ));

@@ -5,5 +5,5 @@ date = 2026-12-28
 
 [extra]
 group = "added"
-media = "demos/diff-layout"
+media = "demos/diff-layout-30c2bcc7.mp4"
 +++

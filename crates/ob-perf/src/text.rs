@@ -2,15 +2,7 @@
 
 #[must_use]
 pub(crate) fn ago(ms: i64) -> String {
-    let minutes = (ms.max(0)) / 60_000;
-
-    if minutes < 60 {
-        format!("{minutes}m")
-    } else if minutes < 1440 {
-        format!("{}h", minutes / 60)
-    } else {
-        format!("{}d", minutes / 1440)
-    }
+    ob_time::age::MINUTES.ms(ms)
 }
 
 fn units(text: &str) -> usize {

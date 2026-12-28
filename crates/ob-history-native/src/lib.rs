@@ -7,7 +7,7 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -230,18 +230,18 @@ fn claims(meta: &Path) -> Option<Vec<Claim>> {
     )
 }
 
-/// The workspaces in `state.json`, none when it cannot be read.
-fn live(meta: &Path) -> Vec<String> {
-    std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<State>(&text).ok())
-        .map_or_else(Vec::new, |state| {
-            state
-                .workspaces
-                .iter()
-                .map(|(ws, _)| ws.to_owned())
-                .collect()
-        })
+/// The names `state.json` lists; none when it cannot be read.
+fn listed(meta: &Path) -> Option<BTreeSet<String>> {
+    let state: State =
+        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+
+    Some(
+        state
+            .workspaces
+            .iter()
+            .map(|(ws, _)| ws.to_owned())
+            .collect(),
+    )
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.
@@ -368,7 +368,7 @@ fn fold_held(
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
         work_types: settings.work_types,
-        live: live(meta),
+        listed: listed(meta),
         zone: Some(Zone(std::env::var("TZ").ok())),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
@@ -554,7 +554,7 @@ fn lsp_answer(
 ) -> Option<(String, String)> {
     let since = opts
         .hours
-        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+        .map_or(0.0, |hunk| ob_time::span::hours_before(now, hunk));
     let text = lsp::report(meta, logs, opts.ws.as_deref(), (since, now), opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))
@@ -563,7 +563,7 @@ fn lsp_answer(
 fn hooks_answer(opts: &Options, logs: &dyn store::Logs, now: f64) -> Option<(String, String)> {
     let since = opts
         .hours
-        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+        .map_or(0.0, |hunk| ob_time::span::hours_before(now, hunk));
     let text = hooks::report(logs, opts.ws.as_deref(), since, opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))
@@ -635,7 +635,7 @@ fn answer(
         idle_days: settings.idle_days,
         claims,
         work_types: settings.work_types.clone(),
-        live: Vec::new(),
+        listed: listed(meta),
         zone: None,
     };
     let env = Env {

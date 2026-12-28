@@ -1,25 +1,12 @@
 //! The text the user reads: the agent's words escaped and labelled, then the diff the patch makes.
 
-use ob_fs::{f64_from_i64, i64_from_f64};
+use ob_fs::i64_from_f64;
 
 use crate::store::Proposal;
 
-/// JavaScript's `Math.round`: halves go up.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
-}
-
 /// Seconds under 90, minutes under 90 minutes, else hours; a time in the future is `0s`.
 pub(crate) fn age_text(ms: i64) -> String {
-    let seconds = js_round(f64_from_i64(ms) / 1000.0).max(0.0);
-
-    if seconds < 90.0 {
-        format!("{}s", i64_from_f64(seconds))
-    } else if seconds < 5400.0 {
-        format!("{}m", i64_from_f64(js_round(seconds / 60.0)))
-    } else {
-        format!("{}h", i64_from_f64(js_round(seconds / 3600.0)))
-    }
+    ob_time::age::SHORT.ms(ms)
 }
 
 const fn is_escaped(code: u32) -> bool {

@@ -5,6 +5,7 @@ mod atomic;
 pub mod capacity;
 mod cast;
 mod error;
+pub mod gui_focus;
 pub mod inbox;
 mod jsonl;
 pub mod liveness;

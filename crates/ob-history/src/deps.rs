@@ -1,5 +1,7 @@
 //! What the views read besides history, handed over by the caller as one JSON file (config and links are the caller's).
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -39,9 +41,9 @@ pub struct Deps {
     /// `perf.work-types`: the labels that name each work type, for `--by type`.
     #[serde(rename = "workTypes", default)]
     pub work_types: Labels,
-    /// Every workspace in `state.json`: one with history and not named here has ended.
+    /// The workspaces `state.json` lists; absent when the caller cannot tell, which counts every one as listed.
     #[serde(default)]
-    pub live: Vec<String>,
+    pub listed: Option<BTreeSet<String>>,
     /// The machine's time zone. Without one, local time is `utc_offset_minutes` from UTC all year.
     #[serde(skip)]
     pub zone: Option<Zone>,
@@ -59,5 +61,10 @@ impl Deps {
             let at = u64::try_from(crate::num::to_i64(at)).unwrap_or(0);
             f64::from(ob_time::offset_minutes(zone.0.as_deref(), at))
         })
+    }
+
+    #[must_use]
+    pub fn lists(&self, ws: &str) -> bool {
+        self.listed.as_ref().is_none_or(|names| names.contains(ws))
     }
 }

@@ -838,6 +838,14 @@ impl<H: Host> Pane for PrPane<H> {
         self.host.forget();
     }
 
+    fn animated(&self) -> bool {
+        self.overlay.is_none()
+            && (self.prs.busy
+                || self.reviews.busy
+                || prs_view::animated(&self.rows_of(Table::Prs))
+                || reviews::animated(&self.rows_of(Table::Reviews)))
+    }
+
     fn tick(&mut self) {
         for table in [Table::Prs, Table::Reviews] {
             self.finish_refresh(table);

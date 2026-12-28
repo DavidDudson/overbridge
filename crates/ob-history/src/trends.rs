@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::buckets::{self, Offset, Size};
+use crate::deps::Deps;
 use crate::num::{num, to_i64};
 use crate::parts::WsPart;
 
@@ -123,10 +124,10 @@ fn one_series(
     Value::Object(series)
 }
 
-/// The trends of the window from `since`: none for all time. A workspace in `live` has not ended.
+/// The trends of the window from `since`: none for all time. A workspace `deps` lists has not ended.
 pub(crate) fn view(
     all: &[(String, Arc<WsPart>)],
-    live: &[String],
+    deps: &Deps,
     (since, now): (Option<f64>, f64),
     offset: &Offset<'_>,
 ) -> Value {
@@ -136,10 +137,9 @@ pub(crate) fn view(
         .reduce(f64::min);
     let from = since.or(history_start).unwrap_or(now);
     let size = Size::over(now - from);
-    let live: BTreeSet<&str> = live.iter().map(String::as_str).collect();
     let ended: Vec<Ended<'_>> = all
         .iter()
-        .filter(|(ws, _)| !live.contains(ws.as_str()))
+        .filter(|(ws, _)| !deps.lists(ws))
         .filter_map(|(_, part)| Ended::of(part))
         .filter(|ws| ws.at >= from && ws.at <= now)
         .collect();

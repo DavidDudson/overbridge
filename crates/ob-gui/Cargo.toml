@@ -25,6 +25,7 @@ gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
 jiff.workspace = true
 ob-action = { path = "../ob-action" }
 ob-browser = { path = "../ob-browser" }
+ob-daemon-http = { path = "../ob-daemon-http" }
 ob-diff = { path = "../ob-diff" }
 ob-feed = { path = "../ob-feed" }
 ob-fs = { path = "../ob-fs" }
@@ -42,6 +43,7 @@ ob-terminal-gpui = { path = "../ob-terminal-gpui" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
+ob-time = { path = "../ob-time" }
 ob-units = { path = "../ob-units" }
 rkyv.workspace = true
 serde.workspace = true

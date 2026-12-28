@@ -20,6 +20,7 @@ ob-armada = { path = "../ob-armada" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-daemon-http = { path = "../ob-daemon-http" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-gh = { path = "../ob-gh" }

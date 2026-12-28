@@ -1,7 +1,6 @@
 exit 0
 adding app to pair
 pair/app → 5-fix-the-thing
-pair has no tab outside tmux. Run `overbridge up` to open it
 --- out
 pair
 --- state

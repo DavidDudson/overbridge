@@ -23,7 +23,7 @@ fn check(ago: f64, repo: &str, run: u32, queued: u32) -> String {
     .to_string()
 }
 
-/// The `window` trends over these workspaces' checks, with `live` still in `state.json`.
+/// The `window` trends over these workspaces' checks, with `listed` still in `state.json`.
 fn trends(
     window: &str,
     workspaces: &[(&str, Vec<String>)],
@@ -39,7 +39,7 @@ fn trends(
     }
     let deps: Deps = serde_json::from_value(json!({
         "prices": null, "maxParallel": null, "usageGapMs": 1, "workingHours": null,
-        "idleDays": 7, "live": live,
+        "idleDays": 7, "listed": live,
     }))?;
 
     let views = perf::compute(meta.path(), &deps, NOW)?;

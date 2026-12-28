@@ -31,8 +31,6 @@ pub const WINDOWS: [(&str, Option<f64>); 4] = [
     ("all", None),
 ];
 
-const DAY_MS: f64 = 86_400_000.0;
-
 fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
     map.insert(key.to_owned(), value);
 }
@@ -63,10 +61,14 @@ pub fn idle_rows(
         let Some(since) = last.or(created) else {
             continue;
         };
-        if now - since < idle_days * DAY_MS {
+        if now - since < ob_time::span::days_ms(idle_days) {
             continue;
         }
-        rows.push((claim.ws.clone(), ((now - since) / DAY_MS).floor(), last));
+        rows.push((
+            claim.ws.clone(),
+            ob_time::span::days_between(since, now).floor(),
+            last,
+        ));
     }
     rows.sort_by(|first, second| {
         second
@@ -245,7 +247,7 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         .collect();
     let tallies: Vec<Vec<stages::StageTally>> = all
         .iter()
-        .map(|(_, part)| part.timeline.tallies(now, since))
+        .map(|(ws, part)| part.timeline.tallies(now, since, deps.lists(ws)))
         .collect();
     let workspaces: Vec<Value> = within
         .iter()
@@ -309,7 +311,7 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         "trends",
         trends::view(
             all,
-            &deps.live,
+            deps,
             ((!all_time).then_some(since), now),
             &|at| deps.offset_at(at),
         ),

@@ -205,15 +205,7 @@ fn checked_label(checked_at: Option<i64>, now_ms: i64) -> String {
 }
 
 fn age_of_ms(at: i64, now_ms: i64) -> String {
-    let minutes = now_ms.saturating_sub(at) / 60_000;
-
-    if minutes < 60 {
-        format!("{minutes}m")
-    } else if minutes < 60 * 24 {
-        format!("{}h", minutes / 60)
-    } else {
-        format!("{}d", minutes / 60 / 24)
-    }
+    ob_time::age::MINUTES.ms(now_ms.saturating_sub(at))
 }
 
 fn doing_of(fired_for: Option<&str>) -> &'static str {

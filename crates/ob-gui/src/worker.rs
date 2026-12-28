@@ -39,6 +39,8 @@ pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     Stale(ViewKey),
     AppLogs,
+    /// A command asked the window to show a workspace.
+    Focus,
     ChecksStale {
         queue: bool,
     },
@@ -115,6 +117,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Top(ws.to_owned()),
                 ViewKey::Worklist,
                 ViewKey::Turns(ws.to_owned()),
+                ViewKey::Apps,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
             ]
@@ -269,6 +272,9 @@ impl Worker {
                     && self.checks_stale(true)
                     && self.checks_stale(false)
             }
+            Update::Changed(name) if name == "focus" => {
+                self.ws.is_some() || self.tell(Event::Focus)
+            }
             Update::Changed(name) if name == "checks:queue" => self.checks_stale(true),
             Update::Changed(name) if name == "checks:history" => self.checks_stale(false),
             Update::Changed(name)
@@ -332,7 +338,7 @@ impl Worker {
         let gone = Cell::new(false);
         let opened = Cell::new(false);
         let link = Stream {
-            headers: "",
+            headers: &[],
             idle: STREAM_IDLE,
             cut: Some(&self.cut),
         };
@@ -704,6 +710,7 @@ mod tests {
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),
                 Event::ServerOlder(older) => assert!(!older, "no hello, so not older"),
+                Event::Focus => panic!("nothing asked for a workspace"),
             }
         }
 
@@ -891,9 +898,9 @@ mod tests {
         assert_eq!(
             server.join().expect("server"),
             [
-                "POST /button/press/w1/app/check HTTP/1.0",
-                "POST /button/press/w1/app/nope HTTP/1.0",
-                "POST /button/press/w1/app/odd HTTP/1.0",
+                "POST /button/press/w1/app/check HTTP/1.1",
+                "POST /button/press/w1/app/nope HTTP/1.1",
+                "POST /button/press/w1/app/odd HTTP/1.1",
             ]
         );
     }

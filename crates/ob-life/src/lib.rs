@@ -87,6 +87,7 @@ mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
 mod send;
+mod session_agent;
 mod spawn_spec;
 mod start;
 mod start_agent;
@@ -106,6 +107,7 @@ mod watch_local_review;
 mod watch_prs;
 mod watch_review;
 mod watch_wake;
+mod window;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,

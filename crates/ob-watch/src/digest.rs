@@ -28,14 +28,7 @@ pub struct DigestSource<'a> {
 /// Seconds under 90 s, minutes under 90 min, else hours.
 #[must_use]
 pub fn age_text(ms: u64) -> String {
-    let secs = ms.saturating_add(500) / 1000;
-    if secs < 90 {
-        format!("{secs}s")
-    } else if secs < 5400 {
-        format!("{}m", secs.saturating_add(30) / 60)
-    } else {
-        format!("{}h", secs.saturating_add(1800) / 3600)
-    }
+    ob_time::age::SHORT.unsigned_ms(ms)
 }
 
 fn flat(secs: &str) -> String {

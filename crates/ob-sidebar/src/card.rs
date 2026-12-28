@@ -11,7 +11,6 @@ use crate::lane::{Lane, lane_of};
 use crate::look::{
     Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, group_tone, receipt_text, status_icon,
 };
-use crate::num::whole;
 use crate::text::{
     BadgedRow, MIN_STATUS_COLS, StatusLine, badged_row, bar_text, is_js_space, non_empty,
     state_text, status_for, wrap_text,
@@ -654,15 +653,7 @@ fn stack_text(stack: &Stack) -> String {
 }
 
 fn ago(millis: f64) -> String {
-    let secs = whole((millis / 1000.0).round());
-
-    if secs < 60 {
-        format!("{secs}s")
-    } else if secs < 3600 {
-        format!("{}m", secs / 60)
-    } else {
-        format!("{}h", secs / 3600)
-    }
+    ob_time::age::SECONDS_TO_HOURS.fractional_ms(millis)
 }
 
 /// The CI row of an expanded card: the worst state across its PRs; none when no PR has a CI state.

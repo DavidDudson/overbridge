@@ -5,9 +5,10 @@
 
 use std::collections::HashSet;
 use std::io::Write;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
+use ob_history::store;
 use ob_mux::Mux;
 use ob_proc::tree::is_orchestration_tab;
 use ob_units::Millis;
@@ -388,7 +389,10 @@ pub(crate) fn remove_guarded(
             names::remember(&env.meta(), ws).map_err(|fault| failed(fault.to_string()))?;
             reap_sessions(env, io.obd, ws, &mut *io.err);
 
-            remove_orphan(&plan, &specs, &mut *io.err)
+            remove_orphan(&plan, &specs, &mut *io.err)?;
+            note_removed(env, ws, &mut *io.err);
+
+            Ok(())
         } else {
             Err(failed(format!("no workspace '{ws}'")))
         };
@@ -400,7 +404,32 @@ pub(crate) fn remove_guarded(
     // a workspace older than the ledger is listed as it goes, so its name is not handed out again
     names::remember(&env.meta(), ws).map_err(|fault| failed(fault.to_string()))?;
 
-    remove_listed(&plan, record, io)
+    remove_listed(&plan, record, io)?;
+    note_removed(env, ws, &mut *io.err);
+
+    Ok(())
+}
+
+/// End the lifecycle timing of `ws`: a record in its history, when it has one. A failed write is only reported.
+fn note_removed(env: &Env, ws: &str, err: &mut dyn Write) {
+    let file = store::file_for(&env.meta().join("history"), ws);
+
+    if !file.exists() {
+        return;
+    }
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+    let record = serde_json::json!({ "kind": "removed", "at": at });
+
+    if let Err(fault) = store::append_record(&file, &record) {
+        drop(writeln!(
+            err,
+            "{ws}: cannot end its lifecycle timing: {fault}"
+        ));
+    }
 }
 
 #[cfg(test)]

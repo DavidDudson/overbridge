@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-daemon-http = { path = "../ob-daemon-http" }
 ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true
 

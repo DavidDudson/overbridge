@@ -26,8 +26,17 @@ fn plain(id: &str) -> bool {
 }
 
 pub(crate) fn ensure(daemon: &Daemon, ws: &str) -> Result<AgentSession, String> {
+    ensure_with(daemon, ws, "")
+}
+
+/// As [`ensure`], with an agent that has to start resuming the workspace's conversation.
+pub(crate) fn resume(daemon: &Daemon, ws: &str) -> Result<AgentSession, String> {
+    ensure_with(daemon, ws, r#"{"resume":true}"#)
+}
+
+fn ensure_with(daemon: &Daemon, ws: &str, body: &str) -> Result<AgentSession, String> {
     let reply = daemon
-        .call("POST", &format!("/agent/ensure/{ws}"))
+        .call_with("POST", &format!("/agent/ensure/{ws}"), body)
         .map_err(|error: FetchError| error.to_string())?;
     if reply.status != 200 {
         let why = serde_json::from_str::<serde_json::Value>(&reply.body)
@@ -116,8 +125,8 @@ mod tests {
         assert_eq!(
             server.join().expect("server")[..2],
             [
-                "POST /agent/ensure/w1 HTTP/1.0",
-                "POST /agent/ensure/w1 HTTP/1.0"
+                "POST /agent/ensure/w1 HTTP/1.1",
+                "POST /agent/ensure/w1 HTTP/1.1"
             ]
         );
         std::fs::remove_dir_all(&dir).expect("cleans up");

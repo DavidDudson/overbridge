@@ -2,7 +2,6 @@ use ob_gui_api::Token;
 use ob_proto::gui::perf::{
     Perf, PerfCall, PerfChip, PerfCommand, PerfDenial, PerfError, PerfMarks,
 };
-use ob_units::{Millis, ShortAge};
 
 use crate::lines::ViewLine;
 use crate::perf_narrow::chip_label;
@@ -222,9 +221,7 @@ fn tokens(value: i64) -> String {
 }
 
 pub(crate) fn age(now: i64, then: i64) -> String {
-    let ms = unsigned(now.saturating_sub(then));
-
-    ShortAge::from(Millis::from(ms)).to_string()
+    ob_time::age::SHORT.ms(now.saturating_sub(then))
 }
 
 fn name(value: &str) -> Cell {

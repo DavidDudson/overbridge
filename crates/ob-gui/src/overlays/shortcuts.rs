@@ -31,6 +31,20 @@ fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
     columns.map(|(_, column)| column)
 }
 
+fn without(groups: Vec<Group>, hidden: Option<&str>) -> Vec<Group> {
+    groups
+        .into_iter()
+        .map(|group| Group {
+            rows: group
+                .rows
+                .into_iter()
+                .filter(|row| !(row.header && hidden == Some(row.key.as_str())))
+                .collect(),
+            ..group
+        })
+        .collect()
+}
+
 /// The config's chords follow the leading group, so they show without scrolling; its other
 /// keys follow their own pane's group.
 fn with_configured(mut all: Vec<Group>, configured: Vec<Group>) -> Vec<Group> {
@@ -52,6 +66,7 @@ pub(crate) struct Shortcuts {
     here: Place,
     leader: Option<String>,
     configured: Vec<Group>,
+    hidden: Option<&'static str>,
     scroll: ScrollHandle,
     on_close: Option<OnClose>,
 }
@@ -69,6 +84,7 @@ impl Shortcuts {
             here,
             leader,
             configured: Vec::new(),
+            hidden: None,
             scroll: scroll.clone(),
             on_close: None,
         }
@@ -76,6 +92,12 @@ impl Shortcuts {
 
     pub(crate) fn configured(mut self, groups: Vec<Group>) -> Self {
         self.configured = groups;
+        self
+    }
+
+    /// Leaves out the leader row of an action the header does not offer.
+    pub(crate) const fn hiding(mut self, action: Option<&'static str>) -> Self {
+        self.hidden = action;
         self
     }
 
@@ -93,6 +115,7 @@ impl Shortcuts {
         here: Place,
         leader: Option<&str>,
         configured: Vec<Group>,
+        hidden: Option<&str>,
     ) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
         let group = |group: Group| {
@@ -116,7 +139,8 @@ impl Shortcuts {
                         .child(KeyHint::new(&key, theme))
                 }))
         };
-        let columns = columns(with_configured(groups(here, leader), configured)).map(|column| {
+        let shown = without(groups(here, leader), hidden);
+        let columns = columns(with_configured(shown, configured)).map(|column| {
             div()
                 .w(px(f32::from(size::SHEET_COLUMN)))
                 .flex_none()
@@ -158,6 +182,7 @@ impl RenderOnce for Shortcuts {
                     self.here,
                     self.leader.as_deref(),
                     self.configured,
+                    self.hidden,
                 )
                 .id("shortcuts-card")
                 .max_w(relative(0.95))
@@ -178,6 +203,17 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_hidden_header_action_loses_its_row_alone() {
+        let rows = |groups: Vec<Group>| groups.iter().map(|group| group.rows.len()).sum::<usize>();
+        let all = rows(groups(Place::List, Some("space")));
+        let apps = crate::pr_header::HeaderAction::Apps.id();
+
+        let left = without(groups(Place::List, Some("space")), Some(apps));
+
+        assert_eq!(all - rows(left), 1);
+    }
 
     #[test]
     fn every_group_lands_in_a_column_and_the_first_leads() {

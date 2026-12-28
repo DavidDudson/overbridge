@@ -30,6 +30,17 @@ pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
     }
     found
 }
+/// The reasons of a hidden file, and the file it repeats.
+#[must_use]
+pub fn why_hidden(note: &FileNote) -> String {
+    let why: Vec<&str> = reasons(note).iter().map(|reason| reason.as_str()).collect();
+    let why = why.join(", ");
+    match &note.same_as {
+        Some(same) => format!("{why} (same as {same})"),
+        None => why,
+    }
+}
+
 #[must_use]
 pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
     Some(match reason {
@@ -560,6 +571,38 @@ mod tests {
         state.toggle_everything(80);
 
         assert_eq!((focused, state.cursor_hunk_hides_changes()), (true, false));
+    }
+
+    #[test]
+    fn churn_counts_hidden_files_and_hunks_and_says_why_once_they_are_drawn() {
+        let mut state = state();
+        let imports = HunkId { file: 0, hunk: 0 };
+        let focused = (
+            state.churn(),
+            state.hunk_churn(imports),
+            state.file_churn(1),
+        );
+        state.toggle_everything(80);
+        let all = (
+            state.churn(),
+            state.hunk_churn(imports),
+            state.file_churn(1),
+        );
+
+        assert_eq!(
+            (focused, all),
+            (
+                (2, None, None),
+                (2, Some("imports".to_owned()), Some(String::new()))
+            )
+        );
+    }
+
+    #[test]
+    fn a_diff_with_nothing_hidden_has_no_churn() {
+        let state = DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Inline);
+
+        assert_eq!(state.churn(), 0);
     }
 
     #[test]

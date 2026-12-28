@@ -366,12 +366,12 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         .into_any_element()
 }
 
-fn terminal_content(shell: &mut Shell, ws: &str, id: &str) -> AnyElement {
+fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
     match shell.terminals.element(id) {
         Ok(view) => view,
         Err(message) => {
             lines_view::fault(&format!("{ws}: {message}"));
-            shell.unavailable("Terminal unavailable")
+            shell.no_terminal(ws, id, cx)
         }
     }
 }
@@ -420,14 +420,14 @@ pub(super) fn side_pane(
         _ if diff => shell
             .diff_content(ws, cx)
             .unwrap_or_else(|| div().into_any_element()),
-        (Some(id), _) => terminal_content(shell, ws, &id),
+        (Some(id), _) => terminal_content(shell, ws, &id, cx),
         (None, Content::Claude) => {
             let id = session_id(ws, shell.kind_of(ws));
-            terminal_content(shell, ws, &id)
+            terminal_content(shell, ws, &id, cx)
         }
         (None, Content::Shell) => {
             let id = session_id(ws, PaneKind::Shell);
-            terminal_content(shell, ws, &id)
+            terminal_content(shell, ws, &id, cx)
         }
         (None, Content::Browser) => shell.unavailable("The browser pane is not built yet"),
         (None, Content::Editor) => no_editor(shell, ws, cx),

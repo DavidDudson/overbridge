@@ -65,7 +65,7 @@ fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
     assert_eq!(work_host::post_refresh(Some(&daemon), None, true), Ok(()));
     assert_eq!(
         server.join().expect("server").first().map(String::as_str),
-        Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        Some("POST /refresh/worklist?force=1 HTTP/1.1")
     );
     assert_eq!(
         work_host::post_refresh(None, None, true),
@@ -126,7 +126,7 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
     // Over the shortcuts sheet.
     cx.simulate_keystrokes("ctrl-k");
     cx.run_until_parked();
-    cx.simulate_input("new");
+    cx.simulate_input("start work item");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     cx.simulate_input("ab");
@@ -143,6 +143,9 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 }
 
 const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
+
+/// One file the analysis hides whole.
+const CHURN_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n","notes":{"files":[{"path":"a.txt","hidden":true,"reason":"generated","hunks":[]}],"counts":{"files":1,"filesToRead":0,"lines":2,"linesToRead":0,"hidden":[]}}}]}"#;
 
 fn work_shell(
     cx: &mut TestAppContext,
@@ -397,7 +400,7 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
-    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     // The divider dragged all the way leaves the column its minimum.
     cx.update(|_, cx| {
@@ -416,16 +419,16 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
             width,
             f32::from(header.size.height),
             cx.debug_bounds("diff-scope").is_some(),
-            cx.debug_bounds("diff-view").is_some(),
+            cx.debug_bounds("diff-churn").is_some(),
             more.right() <= header.right(),
         ),
         (320.0, 40.0, true, false, true)
     );
 
-    // The view switch moved into the menu: its second entry is Everything.
+    // Churn moved into the menu as its first entry.
     cx.simulate_click(more.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    cx.simulate_keystrokes("down down enter");
+    cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
     let shown = shell.update(cx, |shell, _| {
         let pane = shell.diffs.get("work").expect("a pane");
@@ -2294,14 +2297,6 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
             "label:ui".to_owned(),
             (String::new(), String::new())
         )
-    );
-}
-
-#[test]
-fn what_focus_leaves_out_is_counted_in_files_and_lines() {
-    assert_eq!(
-        [hidden_label(1, 1), hidden_label(0, 4)],
-        ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
     );
 }
 
