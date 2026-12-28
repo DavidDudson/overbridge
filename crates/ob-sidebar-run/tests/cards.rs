@@ -75,6 +75,16 @@ mod cases {
     }
 
     #[test]
+    fn a_read_past_its_limit_faults() {
+        let slow = CardFeed::new(view_reader(&program("sleep 30"), 1));
+
+        assert_eq!(
+            slow.read_once().fault.as_deref(),
+            Some("ob view sidebar: timed out")
+        );
+    }
+
+    #[test]
     fn an_unknown_view_gives_no_cards_and_a_failed_read_keeps_the_last_ones() {
         let unknown = CardFeed::new(view_reader(
             &program("echo 'overbridge: no view sidebar' >&2; exit 1"),

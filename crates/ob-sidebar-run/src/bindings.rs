@@ -1,8 +1,11 @@
 //! The new-workspace run and the root config's key bindings.
 
 use std::fs::File;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use ob_bindings::{
     BINDING_TIMEOUT_MS, BindingPane, BindingTarget, Controller, KeyBinding, Outcome, Step,
@@ -11,6 +14,7 @@ use ob_bindings::{
 use ob_pane::Input as PaneInput;
 use ob_sidebar::{BindingHost, BusyVerb, FileText, Footer, Input, Prompt, card_id, read_top_cache};
 
+use crate::group::wait_group;
 use crate::runner::{ChildRunner, Ends};
 
 /// Puts a message in a workspace's inbox; the error is why it failed.
@@ -51,9 +55,15 @@ impl std::fmt::Debug for Facts<'_> {
 
 #[derive(Debug)]
 struct Job {
-    child: Child,
+    /// None when the command ran past its limit.
+    wait: JoinHandle<Option<ExitStatus>>,
     label: String,
     errors: PathBuf,
+}
+
+/// The code `run_outcome` reads: 124, a time limit, for a command that ran past it, and -1 for one a signal ended.
+fn exit_code(ended: Option<ExitStatus>) -> i32 {
+    ended.map_or(124, |status| status.code().unwrap_or(-1))
 }
 
 /// Holds the open prompt, the single allowed run and the new-workspace child.
@@ -139,23 +149,16 @@ impl<'a> MuxBindings<'a> {
 
     fn ended(&mut self) -> Option<Footer> {
         let job = self.job.as_mut()?;
-        let status = match job.child.try_wait() {
-            Ok(None) => return None,
-            Ok(Some(status)) => status.code().unwrap_or(-1),
-            Err(why) => {
-                let label = job.label.clone();
-
-                self.job = None;
-
-                return Some(outcome_footer(failed(&label, &why.to_string())));
-            }
-        };
+        if !job.wait.is_finished() {
+            return None;
+        }
+        let job = self.job.take()?;
+        let status = job.wait.join().ok().map_or(-1, exit_code);
         let stderr = std::fs::read_to_string(&job.errors).unwrap_or_default();
         let outcome = run_outcome(&job.label, status, &stderr);
 
         // the file is only a pipe that a background process cannot hold open
         let _removed = std::fs::remove_file(&job.errors);
-        self.job = None;
 
         Some(outcome_footer(outcome))
     }
@@ -221,16 +224,9 @@ impl<'a> MuxBindings<'a> {
 
         let errors = self.meta.join(format!("sidebar-binding-{}.err", self.own));
         let sink = File::create(&errors)?;
-        // timeout(1) stops the whole group at the limit and exits 124
-        let child = Command::new("timeout")
-            .args([
-                "-k",
-                "1",
-                &BINDING_TIMEOUT_MS.div_euclid(1000).to_string(),
-                "sh",
-                "-c",
-                command,
-            ])
+        let mut child = Command::new("sh")
+            .args(["-c", command])
+            .process_group(0)
             .envs(
                 self.facts
                     .env
@@ -244,8 +240,12 @@ impl<'a> MuxBindings<'a> {
             .stderr(Stdio::from(sink))
             .spawn()?;
 
+        // its own thread, so the limit holds between ticks
+        let limit = Duration::from_millis(BINDING_TIMEOUT_MS);
+        let wait = thread::spawn(move || wait_group(&mut child, limit));
+
         self.job = Some(Job {
-            child,
+            wait,
             label: binding.label.clone(),
             errors,
         });
@@ -325,5 +325,22 @@ impl BindingHost for MuxBindings<'_> {
 
     fn binding_busy(&self) -> bool {
         self.controller.running()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::ExitStatus;
+
+    use super::exit_code;
+
+    #[test]
+    fn a_command_past_its_limit_reads_as_a_timeout() {
+        // raw wait statuses: exit 3 is 3 << 8, a TERM death is 15
+        let codes =
+            [None, Some(3 << 8), Some(15)].map(|raw| exit_code(raw.map(ExitStatus::from_raw)));
+
+        assert_eq!(codes, [124, 3, -1]);
     }
 }
