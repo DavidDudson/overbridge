@@ -11,6 +11,7 @@ use ob_fs::inbox::{Once, Waiting, WakeClass, waking};
 use ob_inbox::push_once;
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
+use ob_watch::Session;
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
 
@@ -21,7 +22,7 @@ use crate::order::is_removing;
 use crate::relaunch::{agent_running, restart_stranded};
 use crate::state::read_workspace;
 use crate::thaw::thaw_in;
-use crate::watch_deliver::{can_open, reopen};
+use crate::watch_deliver::{can_open, reopen, watch_config};
 
 type Record = Map<String, Value>;
 
@@ -47,6 +48,12 @@ fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(true)
+}
+
+/// Whether the woken agent continues its last conversation: always, unless only an ended wait or block woke it.
+fn resume_for(ctx: &Ctx<'_>, waiting: &[Waiting]) -> Result<bool, Failure> {
+    Ok(!waiting.iter().all(|event| event.unblock)
+        || watch_config(ctx)?.sessions.wait == Session::Resume)
 }
 
 /// The role a woken agent starts with: the check-wake one when only finished checks wait.
@@ -76,7 +83,7 @@ fn thaw_for(
         ctx,
         ws,
         record,
-        (role_for(waiting), note),
+        (role_for(waiting), note, resume_for(ctx, waiting)?),
         TabFocus::Background,
     )?;
 
@@ -134,7 +141,11 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         ctx,
         ws,
         &record,
-        (role_for(&waiting), Some(REOPENED_PROMPT), true),
+        (
+            role_for(&waiting),
+            Some(REOPENED_PROMPT),
+            resume_for(ctx, &waiting)?,
+        ),
     )?;
     woke(
         ctx,

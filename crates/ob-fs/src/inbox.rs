@@ -349,6 +349,8 @@ pub fn wake_class(category: &str) -> Option<WakeClass> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Waiting {
     pub class: WakeClass,
+    /// It says a wait or a block ended.
+    pub unblock: bool,
     pub at_ms: u64,
 }
 
@@ -369,7 +371,16 @@ pub fn waking(meta: &Path, ws: &str) -> Vec<Waiting> {
             let at_ms = event.get("atMs").and_then(Value::as_u64)?;
             let class = wake_class(text_of(event, "category"))?;
 
-            Some(Waiting { class, at_ms })
+            let id = text_of(event, "id");
+            let unblock = ["wait:", "blocker:"]
+                .iter()
+                .any(|kind| id.starts_with(kind));
+
+            Some(Waiting {
+                class,
+                unblock,
+                at_ms,
+            })
         })
         .collect()
 }
@@ -910,13 +921,24 @@ mod tests {
                 held("info", ""),
                 held("ci-failure", "readAtMs"),
                 held("review-feedback", "gaveUpAtMs"),
+                json!({"id": "wait:s", "category": "wait", "atMs": 100}),
+                json!({"id": "blocker:s:merged", "category": "next-stack", "atMs": 100}),
             ]),
         );
         let found = waking(meta.path(), "w1");
 
         assert_eq!(
             found.iter().map(|event| event.class).collect::<Vec<_>>(),
-            [WakeClass::Check, WakeClass::Task]
+            [
+                WakeClass::Check,
+                WakeClass::Task,
+                WakeClass::Task,
+                WakeClass::Task
+            ]
+        );
+        assert_eq!(
+            found.iter().map(|event| event.unblock).collect::<Vec<_>>(),
+            [false, false, true, true]
         );
         assert_eq!(
             [200, 100 + 24 * 60 * 60 * 1000].map(|now| found[0].is_recent(now)),

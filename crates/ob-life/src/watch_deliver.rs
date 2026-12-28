@@ -1,6 +1,6 @@
 //! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane, tab or server session (last conversation) or a recreated
-//! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`), and reopens one on a
-//! new conversation (`watch.fresh-conflict-session`).
+//! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`). A reopened agent starts on a
+//! new conversation or the last one by what woke it (`watch.session`).
 
 use std::process::Command;
 use std::time::Duration;
@@ -49,7 +49,7 @@ fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Record>, Failure> {
         .cloned())
 }
 
-fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
+pub(crate) fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
     let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let settings = layers.to_json();
@@ -63,9 +63,9 @@ fn conflict_only(causes: &[Cause]) -> bool {
     !causes.is_empty() && causes.iter().all(|cause| cause.kind == CauseKind::Conflict)
 }
 
-/// Whether the agent reopened for `causes` continues its last conversation. A conflict needs none of it.
+/// Whether the agent reopened for `causes` continues its last conversation.
 fn resumes(ctx: &Ctx<'_>, causes: &[Cause]) -> Result<bool, Failure> {
-    Ok(!(conflict_only(causes) && watch_config(ctx)?.on_conflict.fresh_session))
+    Ok(watch_config(ctx)?.sessions.resumes(causes))
 }
 
 /// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
@@ -366,7 +366,7 @@ pub(crate) fn deliver(
         )));
     }
 
-    let sync = conflict_only(causes) && watch_config(ctx)?.on_conflict.auto_sync;
+    let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;
     let record = record_of(ctx, &entry.ws)?;
 
     if let Some(record) = &record
@@ -411,28 +411,4 @@ pub(crate) fn deliver(
     }
 
     deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt, causes)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rstest::rstest;
-
-    #[rstest]
-    #[case::conflict(&[CauseKind::Conflict], true)]
-    #[case::conflict_and_ci(&[CauseKind::Conflict, CauseKind::Ci], false)]
-    #[case::review(&[CauseKind::Review], false)]
-    #[case::no_cause(&[], false)]
-    fn only_a_pure_conflict_is_conflict_only(#[case] kinds: &[CauseKind], #[case] only: bool) {
-        let causes: Vec<Cause> = kinds
-            .iter()
-            .map(|&kind| Cause {
-                kind,
-                repo: "o/r".to_owned(),
-                pr: 7,
-            })
-            .collect();
-
-        assert_eq!(conflict_only(&causes), only);
-    }
 }

@@ -21,12 +21,11 @@ const WATCH_KEYS: &[&str] = &[
     "reconcile-minutes",
     "webhooks",
     "auto-sync",
-    "fresh-conflict-session",
+    "session",
 ];
 
-const WATCH_BOOLS: [&str; 8] = [
+const WATCH_BOOLS: [&str; 7] = [
     "auto-sync",
-    "fresh-conflict-session",
     "automerge",
     "nudge",
     "nudge-thaw",
@@ -127,12 +126,52 @@ fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
     out
 }
 
+/// Each wake type and how its session starts when unset.
+const SESSION_DEFAULTS: [(&str, &str); 4] = [
+    ("conflict", "fresh"),
+    ("ci", "resume"),
+    ("review", "resume"),
+    ("wait", "resume"),
+];
+
+/// The parsed block carries only the wake types set away from their default.
+fn put_session(pred: &mut Problems, out: &mut Value, raw: Option<&Value>) {
+    let keys = SESSION_DEFAULTS.map(|(key, _)| key);
+    let Some(raw) = raw.filter(|result| !result.is_null()) else {
+        return;
+    };
+    let Value::Object(raw) = raw else {
+        pred.add(
+            "watch.session",
+            &format!("expected a mapping with {}", keys.join(", ")),
+        );
+
+        return;
+    };
+    pred.unknown_keys(raw, &keys, "watch.session");
+    let mut changed = serde_json::Map::new();
+
+    for (key, default) in SESSION_DEFAULTS {
+        match raw.get(key).map(Value::as_str) {
+            None => {}
+            Some(Some(set @ ("fresh" | "resume"))) => {
+                if set != default {
+                    changed.insert(key.to_owned(), set.into());
+                }
+            }
+            Some(_) => pred.add(&format!("watch.session.{key}"), "expected fresh or resume"),
+        }
+    }
+    if !changed.is_empty() {
+        put(out, "session", changed.into());
+    }
+}
+
 /// The switches the parsed block carries only when set away from their default.
 fn put_changed_switches(out: &mut Value, raw: &serde_json::Map<String, Value>) {
     for (key, field, default) in [
         ("automerge", "automerge", true),
         ("auto-sync", "autoSync", false),
-        ("fresh-conflict-session", "freshConflictSession", true),
     ] {
         if raw.get(key).and_then(Value::as_bool) == Some(!default) {
             put(out, field, (!default).into());
@@ -240,6 +279,7 @@ pub(super) fn parse_watch(
         not_false(raw, "landed-refresh").into(),
     );
     put_changed_switches(&mut out, raw);
+    put_session(pred, &mut out, raw.get("session"));
     put(
         &mut out,
         "reconcileMinutes",
