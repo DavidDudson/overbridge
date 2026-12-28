@@ -369,7 +369,8 @@ impl<'host> App<'host> {
                 Input::Click { .. }
                 | Input::Wheel(_)
                 | Input::Drag { .. }
-                | Input::Release { .. } => {}
+                | Input::Release { .. }
+                | Input::Paste(_) => {}
             }
         }
     }

@@ -3,6 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ob_termtext::{PASTE_OFF, PASTE_ON, Paste};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
@@ -10,10 +11,12 @@ use rustix::termios::{
     OptionalActions, QueueSelector, Termios, tcflush, tcgetattr, tcgetwinsize, tcsetattr,
 };
 
-use crate::input::{Input, decode};
+use crate::input::{Input, decode, decode_typed};
 use crate::screen::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 
 const FRAME_MS: i64 = 100;
+/// How long a half-read paste marker waits for its rest before it counts as typed.
+const MARKER_MS: i64 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
@@ -91,6 +94,10 @@ pub trait Pane {
         self.tick();
     }
     fn animated(&self) -> bool {
+        false
+    }
+    /// Whether pasted text is dropped instead of read as keys. Set it on every pane with an approval key.
+    fn drops_pastes(&self) -> bool {
         false
     }
     /// Whether the pane closed itself (e.g. a key pressed from outside it); checked after each timer tick and wake.
@@ -211,19 +218,49 @@ fn paint<P: Pane>(pane: &P, last: &mut String) -> bool {
     shown
 }
 
-/// The inputs of one chunk, until a pane asks to stop reading it.
-fn handle<P: Pane>(pane: &mut P, last: &mut String, bytes: &[u8]) -> Flow {
-    for input in decode(&String::from_utf8_lossy(bytes)) {
-        match pane.on_input(&input, size()) {
+/// Reads away what is waiting on stdin, keeping track of an open paste so its tail is never read as keys.
+fn drain(mut paste: Paste) -> Paste {
+    let none = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let input = stdin();
+    let mut buffer = [0_u8; 4096];
+
+    while matches!(
+        poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&none)),
+        Ok(1..)
+    ) {
+        match read(input, &mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => paste = paste.feed(buffer.get(..count).unwrap_or_default()).1,
+        }
+    }
+
+    paste
+}
+
+/// Throws away what is waiting on stdin. A pane that drops pastes has to read it, to see where a paste ends.
+fn discard(drops_pastes: bool, paste: Paste) -> Paste {
+    if drops_pastes {
+        return drain(paste);
+    }
+    match tcflush(stdin(), QueueSelector::IFlush) {
+        Ok(()) | Err(_) => paste,
+    }
+}
+
+/// Gives the inputs of one read to the pane, until it asks to stop reading them.
+fn handle<P: Pane>(pane: &mut P, last: &mut String, paste: &mut Paste, inputs: &[Input]) -> Flow {
+    for input in inputs {
+        match pane.on_input(input, size()) {
             Flow::Stay => {}
             Flow::DropRest => return Flow::DropRest,
             Flow::Work => {
                 paint(pane, last);
                 pane.work();
                 // keys typed while it ran are not for the screen that is showing now
-                match tcflush(stdin(), QueueSelector::IFlush) {
-                    Ok(()) | Err(_) => {}
-                }
+                *paste = discard(pane.drops_pastes(), std::mem::take(paste));
 
                 return Flow::Work;
             }
@@ -286,12 +323,30 @@ fn period<P: Pane>(pane: &P, tick_ms: i64) -> Duration {
 fn on_bytes<P: Pane>(
     pane: &mut P,
     last: &mut String,
+    paste: &mut Paste,
     bytes: &[u8],
     tick_ms: i64,
 ) -> (Flow, Duration) {
-    let flow = handle(pane, last, bytes);
+    let inputs = if pane.drops_pastes() {
+        let (inputs, next) = decode_typed(paste, bytes);
+
+        *paste = next;
+        inputs
+    } else {
+        decode(&String::from_utf8_lossy(bytes))
+    };
+    let flow = handle(pane, last, paste, &inputs);
 
     (flow, period(pane, tick_ms))
+}
+
+/// Gives the pane a paste marker head that nothing followed, as the keys it was.
+fn release<P: Pane>(pane: &mut P, last: &mut String, paste: &mut Paste) -> Flow {
+    let (typed, next) = std::mem::take(paste).idle();
+
+    *paste = next;
+
+    handle(pane, last, paste, &decode(&String::from_utf8_lossy(&typed)))
 }
 
 fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Result<()> {
@@ -300,7 +355,12 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
     let mut wakes = source;
     let mut due = after(period(pane, tick_ms));
 
+    let mut paste = Paste::default();
+
     write_out(ENTER_SCREEN);
+    if pane.drops_pastes() {
+        write_out(PASTE_ON);
+    }
     pane.tick();
     paint(pane, &mut last);
 
@@ -308,8 +368,19 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
         // a wake does not move the timer's tick, or changes arriving faster than it would starve it
         let (wait_ms, on_timeout) = next_due(left(due), pane.animated());
 
+        let wait_ms = if paste.holds_keys() {
+            wait_ms.min(MARKER_MS)
+        } else {
+            wait_ms
+        };
+
         match wait_input(wait_ms, wakes) {
             Wait::Gone => break,
+            Wait::Tick if paste.holds_keys() => {
+                if release(pane, &mut last, &mut paste) == Flow::Quit {
+                    break;
+                }
+            }
             Wait::Tick => match on_timeout {
                 Due::Frame => {}
                 Due::Tick => {
@@ -320,7 +391,7 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
             Wait::Woken => pane.woken(),
             Wait::Detached => wakes = None,
             Wait::Input(bytes) => {
-                let (flow, every) = on_bytes(pane, &mut last, &bytes, tick_ms);
+                let (flow, every) = on_bytes(pane, &mut last, &mut paste, &bytes, tick_ms);
                 due = after(every);
 
                 if flow == Flow::Quit {
@@ -334,6 +405,9 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
         }
     }
 
+    if pane.drops_pastes() {
+        write_out(PASTE_OFF);
+    }
     write_out(LEAVE_SCREEN);
 
     Ok(())
@@ -345,7 +419,7 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Due, Flow, Input, Pane, Size, next_due, on_bytes};
+    use super::{Due, Flow, Input, Pane, Paste, Size, next_due, on_bytes};
 
     struct Switching(i64);
 
@@ -373,7 +447,8 @@ mod tests {
     fn the_next_tick_follows_the_period_the_input_switched_to() {
         let mut pane = Switching(5_000);
 
-        let next = on_bytes(&mut pane, &mut String::new(), b"v", 5_000);
+        let mut paste = Paste::default();
+        let next = on_bytes(&mut pane, &mut String::new(), &mut paste, b"v", 5_000);
 
         assert_eq!(next, (Flow::Stay, Duration::from_millis(1_000)));
     }
