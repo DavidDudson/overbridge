@@ -2,6 +2,8 @@
 
 use ob_gui_api::Token;
 
+use crate::check_icon::CheckIcon;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Silenced,
@@ -9,6 +11,8 @@ pub enum Mark {
     Removed,
     AddedWord,
     RemovedWord,
+    /// The icon of a local check, in the span's token.
+    Check(CheckIcon),
     /// A failure: the window lists it in its error log and leaves its line empty.
     Fault,
 }

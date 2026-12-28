@@ -25,6 +25,13 @@
         "check": {
           "type": "string"
         },
+        "command": {
+          "description": "The local check command that was run, when one was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ok": {
           "type": "boolean"
         },

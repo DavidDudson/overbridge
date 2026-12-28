@@ -116,7 +116,7 @@ fn shown_checks(checks: &[StepCheck]) -> Vec<&StepCheck> {
         .collect()
 }
 
-const fn check_token(passed: bool) -> Token {
+pub(crate) const fn check_token(passed: bool) -> Token {
     if passed {
         Token::StatusDone
     } else {
