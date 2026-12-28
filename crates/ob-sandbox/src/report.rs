@@ -76,7 +76,7 @@ pub(crate) fn read(meta: &Path, filter: &Filter, now_ms: u64) -> Vec<Value> {
 }
 
 fn hours_ms(hours: f64) -> u64 {
-    let ms = (hours * 3_600_000.0).round();
+    let ms = ob_time::span::hours_ms(hours).round();
 
     if ms.is_finite() && ms >= 0.0 {
         format!("{ms:.0}").parse().unwrap_or(0)

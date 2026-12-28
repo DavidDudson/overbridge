@@ -2,6 +2,7 @@
 
 pub mod age;
 pub mod local;
+pub mod span;
 
 pub use jiff::SignedDuration;
 use jiff::Timestamp;
