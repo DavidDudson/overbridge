@@ -199,3 +199,18 @@ Reload: hot. Set from: the root config.yml only.
 |---|---|---|---|
 | `automation.max-age` | string (such as 30s) | `"30d"` | Entries older than this are dropped. |
 | `automation.max-size` | string (such as 64MiB) | `"16MiB"` | The most the log holds on disk. A quarter is for no-op scans, the rest for actions. |
+
+## release
+
+The `release:` section.
+
+Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
+
+| key | type | default | description |
+|---|---|---|---|
+| `release.start` | mapping | `` | How a release starts; unset shows no release information. |
+| `release.workflow` | string or null | `` | The workflow file that releases, such as `release.yml`. |
+| `release.tag-pattern` | string | `"v*"` | The tags that are releases, `*` matching any text. |
+| `release.ask-before-production` | boolean | `true` | Whether a person approves before a change reaches production. |
+| `release.released-when` | mapping | `"published"` | When a change counts as released. |
+| `release.stale-after` | string (such as 30s) | `"7d"` | How long a merged change may stay unreleased before it is flagged. |

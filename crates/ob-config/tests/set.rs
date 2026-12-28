@@ -30,6 +30,8 @@ fn problem(key: &str) -> Option<String> {
 #[case("repos.web.stack.max-depth")]
 #[case("owners.DavidDudson.stack.style")]
 #[case("mux.hidden-poll")]
+#[case("release.start")]
+#[case("repos.web.release.stale-after")]
 fn the_schema_knows(#[case] key: &str) {
     assert_eq!(problem(key), None);
 }

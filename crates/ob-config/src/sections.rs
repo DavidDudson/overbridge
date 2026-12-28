@@ -22,6 +22,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "sidebar-run",
     "armada",
     "automation",
+    "release",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,9 +39,13 @@ pub enum Source {
 }
 
 impl Source {
-    /// Whether a `Scope::Root` section may take a value from here.
-    const fn sets_root_sections(&self) -> bool {
-        matches!(self, Self::Default | Self::Root | Self::Env(_))
+    /// Whether a section of this scope may take a value from here.
+    const fn may_set(&self, scope: Scope) -> bool {
+        match scope {
+            Scope::Repo => true,
+            Scope::Root => matches!(self, Self::Default | Self::Root | Self::Env(_)),
+            Scope::PerRepo => !matches!(self, Self::RepoFile),
+        }
     }
 }
 
@@ -238,7 +243,7 @@ fn effective_of(sections: &[SectionInfo], layers: &[Layer]) -> Effective {
 
         for layer in layers
             .iter()
-            .filter(|layer| info.scope() == Scope::Repo || layer.source.sets_root_sections())
+            .filter(|layer| layer.source.may_set(info.scope()))
         {
             if let Some(over) = layer.value.get(name) {
                 merge(&mut section, name, over, &layer.source, &mut sources);
@@ -260,7 +265,7 @@ fn section_problems(info: &SectionInfo, layer: &Layer) -> Vec<String> {
         return Vec::new();
     };
 
-    if info.scope() == Scope::Root && !layer.source.sets_root_sections() {
+    if !layer.source.may_set(info.scope()) {
         return vec![format!(
             "{here}: only the root config.yml sets this section. It is ignored in {}",
             layer.source

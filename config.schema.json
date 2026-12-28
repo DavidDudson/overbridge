@@ -40,7 +40,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "repos": {
@@ -48,7 +48,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "skill-extensions": {
@@ -168,6 +168,7 @@
         }
       }
     },
+    "release": { "$ref": "#/$defs/release" },
     "stack": {
       "description": "PR stack rules. See docs/config-sections-reference.md.",
       "type": "object",
@@ -493,6 +494,19 @@
     }
   },
   "$defs": {
+    "release": {
+      "description": "How a repo releases. Root-only. See docs/config-sections-reference.md.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "enum": ["ci-tags", "push-tag", "every-merge", null] },
+        "workflow": { "type": ["string", "null"] },
+        "tag-pattern": { "type": "string" },
+        "ask-before-production": { "type": "boolean" },
+        "released-when": { "enum": ["tagged", "published", "deployed"] },
+        "stale-after": { "type": "string" }
+      }
+    },
     "binding-table": {
       "description": "Key to binding. A key is one printable ASCII character, not a space.",
       "type": ["object", "null"],

@@ -58,4 +58,21 @@ repos:                     # over one repo's overbridge.yml
     project-management: ~  # null removes a key
 ```
 
+## How a repo releases
+
+Set `release` in `<root>/config.yml`, for every repo or under `repos.<name>`. A repo's `overbridge.yml` cannot set it, and a repo with no `start` has no release information.
+
+```yaml
+# <root>/config.yml
+repos:
+  app:
+    release:
+      start: push-tag            # ci-tags, push-tag or every-merge
+      workflow: release.yml
+      tag-pattern: "v*"
+      ask-before-production: true
+      released-when: published   # tagged, published or deployed
+      stale-after: 7d
+```
+
 Check the result with `overbridge config check` and `overbridge config show`. Every key is under [overbridge.yml](@/docs/reference/manual.md#overbridge-yml) in the manual.

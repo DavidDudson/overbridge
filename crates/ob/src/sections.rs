@@ -10,6 +10,7 @@ use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
 use ob_mux::config::MuxSection;
+use ob_release::ReleaseSection;
 use ob_sandbox::SandboxSection;
 use ob_sidebar_run::SidebarRunSection;
 use ob_stack::StackSection;
@@ -31,6 +32,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<SidebarRunSection>(),
         SectionInfo::of::<ArmadaSection>(),
         SectionInfo::of::<AutomationSection>(),
+        SectionInfo::of::<ReleaseSection>(),
     ]
 }
 

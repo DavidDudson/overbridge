@@ -22,6 +22,19 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-skip-queue-seconds",
     "sccache",
 ];
+/// Sections a repo file never sets, though the root file sets them per repo.
+const ROOT_FILE_SECTIONS: &[&str] = &["release"];
+
+fn without_root_file_sections(raw: Option<Value>) -> Option<Value> {
+    let Some(Value::Object(mut map)) = raw else {
+        return raw;
+    };
+    for name in ROOT_FILE_SECTIONS {
+        map.shift_remove(*name);
+    }
+
+    Some(Value::Object(map))
+}
 
 /// Mappings merge key by key, anything else (lists included) replaces, and a `null` in `over` removes the key.
 #[must_use]
@@ -161,7 +174,9 @@ pub fn resolve_config(
     };
     let base = ide_as_mapping(layers.defaults.clone().map(Value::Object));
     let owner_layer = ide_as_mapping(under.map(|(_, line)| line.clone()));
-    let file_layer = ide_as_mapping(without_root_only_timeout(repo_raw));
+    let file_layer = ide_as_mapping(without_root_file_sections(without_root_only_timeout(
+        repo_raw,
+    )));
     let top = ide_as_mapping(over.map(|(_, line)| line.clone()));
     let merged = overlay(
         overlay(
