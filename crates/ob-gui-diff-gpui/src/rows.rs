@@ -650,6 +650,9 @@ mod tests {
     use ob_diffview::{Folds, Layout};
     use pretty_assertions::assert_eq;
 
+    use ob_gui_diff::FileFocus;
+    use ob_proto::gui::{FileNote, HunkNote};
+
     use super::*;
 
     const DIFF: &str = "diff --git a/a.rs b/a.rs
@@ -963,6 +966,45 @@ mod tests {
         for (index, expected) in cases {
             assert_eq!(index_tag(index), expected, "{index:?}");
         }
+    }
+
+    #[test]
+    fn a_hunk_takes_the_servers_name_only_once_item_names_are_on() {
+        let mut state = DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Split);
+        let note = FileNote {
+            path: "a.rs".to_owned(),
+            hidden: false,
+            reason: None,
+            same_as: None,
+            hunks: vec![HunkNote {
+                blocks: Vec::new(),
+                item: Some("main".to_owned()),
+            }],
+            items: Vec::new(),
+            source: None,
+            text: Vec::new(),
+        };
+        let focus = FileFocus {
+            note,
+            context: 3,
+            relaxed_context: 3,
+        };
+        state.set_focus(vec![Some(focus)], 20);
+        let header = |state: &DiffState| {
+            let plain = views(Mode::Split).swap_remove(1);
+            match named_hunk(state, HunkId { file: 0, hunk: 0 }, plain) {
+                RowView::Hunk { header, .. } => header,
+                other => format!("{other:?}"),
+            }
+        };
+
+        let off = header(&state);
+        state.toggle_item_names(20);
+
+        assert_eq!(
+            (off.as_str(), header(&state).as_str()),
+            ("@@ -1,4 +1,4 @@", "@@ -1,4 +1,4 @@ main")
+        );
     }
 
     #[test]
