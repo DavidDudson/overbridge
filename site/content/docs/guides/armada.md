@@ -38,3 +38,16 @@ Each card on the Armada screen's graph shows the ticket's repo and priority, its
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 
 Full command list: [manual](@/docs/reference/manual.md#armada).
+
+## Pause and resume
+
+`overbridge armada pause <name>` starts and thaws nothing more. Running workspaces carry on.
+
+From the next major release a pause also stops the work in flight. Set `OVERBRIDGE_NEXT=1` to turn it on now.
+
+- Each running or PR-open workspace gets a message to commit and stop, then is frozen once its agent is at rest. Nothing is removed.
+- The watch wakes none of them for CI, reviews or conflicts.
+- `overbridge armada resume <name>` thaws what the pause froze, with a message, within the usual capacity limits.
+- A workspace you froze or iceboxed yourself stays as it was.
+
+To only hold new starts, let the running workspaces finish instead of pausing.

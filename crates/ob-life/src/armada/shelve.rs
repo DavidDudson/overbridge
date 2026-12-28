@@ -1,0 +1,220 @@
+//! A pause that stops work: ask each item's agent to wrap up, freeze its workspace once it stops, and thaw it
+//! on resume.
+
+use ob_armada::{Armada, Item, Shelf};
+use ob_automation::Note;
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Once, holds_unread};
+use ob_inbox::push_once;
+use ob_mux::TabFocus;
+use ob_proto::state::IceboxReason;
+use ob_ws::LaunchRole;
+use serde_json::{Map, Value};
+
+use super::store;
+use crate::Ctx;
+use crate::failure::Failure;
+use crate::icebox::{Freezing, Reclaim, freeze};
+use crate::journal;
+use crate::order::pid_alive;
+use crate::relaunch::agent_running;
+use crate::state::{read_state_value, workspaces_of};
+use crate::thaw::thaw_in;
+
+/// How long an ask nobody read holds back the freeze of an agent at rest.
+const ASK_GRACE_MS: u64 = 10 * 60_000;
+
+/// The record of `ws`, none when it is gone.
+fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Failure> {
+    let Some(root) = read_state_value(ctx)? else {
+        return Ok(None);
+    };
+
+    Ok(workspaces_of(&root)?
+        .get(ws)
+        .and_then(Value::as_object)
+        .cloned())
+}
+
+/// The icebox reason of `record`, none when it is not iceboxed.
+fn reason_of(record: &Map<String, Value>) -> Option<&str> {
+    let mark = record.get("iceboxed").filter(|mark| !mark.is_null())?;
+
+    Some(
+        mark.get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or("frozen"),
+    )
+}
+
+/// Whether `record` is iceboxed by a pause.
+pub(super) fn shelved(record: &Value) -> bool {
+    record.pointer("/iceboxed/reason").and_then(Value::as_str)
+        == Some(IceboxReason::ArmadaPaused.as_str())
+}
+
+/// Whether a pause stops the work in flight.
+pub(super) fn freezes(ctx: &Ctx<'_>) -> bool {
+    ob_proc::next_major() || (ctx.var)("OVERBRIDGE_NEXT").as_deref() == Some("1")
+}
+
+/// The armada whose pause holds `ws`: nothing may start or wake its agent. One thawed by hand is not held.
+pub(crate) fn holding(ctx: &Ctx<'_>, ws: &str) -> Result<Option<String>, Failure> {
+    if !freezes(ctx) {
+        return Ok(None);
+    }
+    let held = |item: &Item| {
+        item.workspace.as_deref() == Some(ws)
+            && !item.status.landed()
+            && item.shelf != Some(Shelf::Woken)
+    };
+
+    Ok(store::all(ctx)?
+        .into_iter()
+        .find(|armada| armada.paused && armada.items.iter().any(held))
+        .map(|armada| armada.name))
+}
+
+fn set_shelf(ctx: &Ctx<'_>, name: &str, key: &str, shelf: Option<Shelf>) -> Result<(), Failure> {
+    store::change(ctx, name, |armada| {
+        if let Some(item) = armada.item_mut(key) {
+            item.shelf = shelf;
+        }
+
+        Ok(())
+    })
+}
+
+/// Tell `ws` once about the pause or resume `word` of `key`.
+fn say(
+    ctx: &Ctx<'_>,
+    armada: &Armada,
+    (ws, key, word): (&str, &str, &str),
+    body: &str,
+) -> Result<String, Failure> {
+    let id = format!("armada:{}:{key}:{word}:{}", armada.name, armada.pauses);
+    let once = Once {
+        id: &id,
+        category: "message",
+        priority: 8,
+        summary: "your armada paused or resumed",
+        body,
+    };
+
+    if push_once(&ctx.env.meta(), ws, &once, &SystemPace) {
+        Ok(id)
+    } else {
+        Err(Failure::say(format!("could not write {ws}'s inbox")))
+    }
+}
+
+/// Whether the agent of `ws` sits between turns.
+fn at_rest(ctx: &Ctx<'_>, ws: &str) -> bool {
+    let now = serde_json::Number::from(ctx.now_ms)
+        .as_f64()
+        .unwrap_or_default();
+    let alive = |pid: u32| pid_alive(u64::from(pid));
+
+    matches!(
+        ob_ws::agent_state(&ctx.env.meta(), ws, now, &alive).as_deref(),
+        None | Some("empty" | "idle" | "done" | "end" | "waiting")
+    )
+}
+
+/// Move `item` one step towards frozen; what was done, none while it is still wrapping up.
+pub(super) fn freeze_item(
+    ctx: &mut Ctx<'_>,
+    armada: &Armada,
+    item: &Item,
+) -> Result<Option<String>, Failure> {
+    let key = item.key();
+    let ws = item.workspace.clone().unwrap_or_default();
+    // one the user froze or iceboxed stays theirs
+    let Some(record) = record_of(ctx, &ws)?.filter(|record| reason_of(record).is_none()) else {
+        return Ok(None);
+    };
+
+    if agent_running(ctx, &ws) {
+        let Some(Shelf::Asked(at)) = item.shelf else {
+            let body = format!(
+                "Armada {} is paused. Commit what you have, start nothing new and end your turn. Your workspace is then frozen until the armada resumes.",
+                armada.name
+            );
+
+            say(ctx, armada, (&ws, &key, "pause"), &body)?;
+            set_shelf(ctx, &armada.name, &key, Some(Shelf::Asked(ctx.now_ms)))?;
+
+            return Ok(Some(format!("{key}: asked {ws} to wrap up")));
+        };
+        let id = format!("armada:{}:{key}:pause:{}", armada.name, armada.pauses);
+        let heard = !holds_unread(&ctx.env.meta(), &ws, &id);
+
+        if !at_rest(ctx, &ws) || !(heard || ctx.now_ms >= at.saturating_add(ASK_GRACE_MS)) {
+            return Ok(None);
+        }
+    }
+    let next = format!(
+        "Armada {} resumed this workspace. Check each PR and branch, then continue",
+        armada.name
+    );
+
+    freeze(
+        ctx,
+        &ws,
+        &record,
+        &Freezing {
+            reason: IceboxReason::ArmadaPaused.as_str(),
+            blocked: None,
+            next: &next,
+            reclaim: Reclaim::default(),
+            keeps_commits: false,
+        },
+    )?;
+    set_shelf(ctx, &armada.name, &key, Some(Shelf::Frozen))?;
+    let said = format!("{key}: froze {ws} for the pause");
+    let note = Note::done(("armada", "freeze"), &said).ws(&ws);
+    journal(ctx).note(&note.target(&armada.name));
+
+    Ok(Some(said))
+}
+
+/// Carry `item` on after a pause: thaw what the pause froze, or tell an agent only asked to wrap up.
+pub(super) fn resume_item(
+    ctx: &mut Ctx<'_>,
+    armada: &Armada,
+    item: &Item,
+) -> Result<String, Failure> {
+    carry_on(ctx, armada, item)?;
+    set_shelf(ctx, &armada.name, &item.key(), None)?;
+
+    Ok(format!("{}: resumed", item.key()))
+}
+
+/// The thaw or message of [`resume_item`], also for one taken out of its armada, which no later pass sees.
+pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Result<(), Failure> {
+    let key = item.key();
+    let ws = item.workspace.clone().unwrap_or_default();
+    let body = format!("Armada {} resumed. Continue {key}.", armada.name);
+    let record = record_of(ctx, &ws)?;
+    let frozen = record
+        .as_ref()
+        .is_some_and(|record| reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str()));
+
+    if let Some(record) = record.filter(|_| frozen) {
+        say(ctx, armada, (&ws, &key, "resume"), &body)?;
+        thaw_in(
+            ctx,
+            &ws,
+            &record,
+            (LaunchRole::Implementer, None),
+            TabFocus::Background,
+        )?;
+        let said = format!("{key}: thawed {ws}");
+        let note = Note::done(("armada", "thaw"), &said).ws(&ws);
+        journal(ctx).note(&note.target(&armada.name));
+    } else if matches!(item.shelf, Some(Shelf::Asked(_))) {
+        say(ctx, armada, (&ws, &key, "resume"), &body)?;
+    }
+
+    Ok(())
+}

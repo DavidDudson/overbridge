@@ -308,7 +308,8 @@
         "paused",
         "local review",
         "check-wait",
-        "inbox-wait"
+        "inbox-wait",
+        "armada-paused"
       ],
       "type": "string"
     },

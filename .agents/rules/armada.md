@@ -19,6 +19,7 @@ paths:
 - Keep a gh-stack chain linear: one workspace a ticket, joined with `gh stack link`.
 - Start and thaw no item while the active workspaces are at or over the ideal (`ob-life/src/capacity.rs`). An armada never asks.
 - Freeze a blocked item's workspace, never remove it. Thaw it only with an inbox message.
+- Behind `next_major` a pause freezes the armada's running and PR-open workspaces (`armada/shelve.rs`): ask the agent to commit and stop, freeze it at rest with the `armada-paused` reason, and let no watch effect or inbox wake start it. A resume thaws only that reason, with a message, within capacity.
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
 - An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.

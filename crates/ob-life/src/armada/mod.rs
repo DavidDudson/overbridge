@@ -22,6 +22,7 @@ use crate::new::valid_name;
 mod blocked;
 mod landing;
 mod read;
+pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
@@ -159,6 +160,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         name: name.to_owned(),
         mode,
         paused: false,
+        pauses: 0,
         focus: None,
         at_once: None,
         items: items_of(listed)?,
@@ -282,6 +284,7 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
         max_parallel: usize::MAX,
         open: usize::MAX,
         now_ms: ctx.now_ms,
+        freezes: false,
         repo: &repo,
     };
 
@@ -505,6 +508,9 @@ fn pause(ctx: &mut Ctx<'_>, name: &str, paused: bool) -> Result<(), Failure> {
     edit(ctx, name, |armada| {
         let now = if paused { "paused" } else { "running" };
 
+        if paused && !armada.paused {
+            armada.pauses = armada.pauses.saturating_add(1);
+        }
         armada.paused = paused;
 
         Ok(format!("{} is {now}", armada.name))

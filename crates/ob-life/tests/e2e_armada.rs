@@ -666,3 +666,131 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
 
     Ok(())
 }
+
+/// `run` on a build that takes breaking changes, where a pause stops the work in flight.
+fn run_next(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
+    let root = world.root.to_string_lossy().into_owned();
+    let own = format!("{root}/fake-ob");
+    let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+    let mut all = vec!["armada"];
+    all.extend_from_slice(words);
+
+    drive(
+        world,
+        None,
+        &args(&all),
+        &server.client("ob"),
+        &[
+            ("OVERBRIDGE_SELF", own.as_str()),
+            ("PATH", path.as_str()),
+            ("OVERBRIDGE_NEXT", "1"),
+        ],
+    )
+}
+
+fn icebox_of(world: &World, ws: &str) -> Res<serde_json::Value> {
+    let text = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    let state: serde_json::Value = serde_json::from_str(&text)?;
+
+    Ok(state
+        .pointer(&format!("/workspaces/{ws}/iceboxed/reason"))
+        .cloned()
+        .unwrap_or_default())
+}
+
+#[test]
+fn a_pause_freezes_running_work_and_a_resume_thaws_only_that() -> Res<()> {
+    let server = Server::start("armada-pause");
+    let world = fixture()?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(&world, &server, &["create", "epic", "--file", &list])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    // app#5's PR opens, which frees the one place an armada has with no server to ask
+    github(
+        &world,
+        r#"{"h0":{"nodes":[{"number":9,"state":"OPEN","headRefOid":"abc","isCrossRepository":false}]}}"#,
+    )?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    github(&world, "{}")?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    assert_eq!(started(&world), "app 5\napp 6\n");
+    // one the user froze before the pause
+    let state = world.root.join(".overbridge/state.json");
+    let mut held: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state)?)?;
+    held.pointer_mut("/workspaces/w-5")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("no w-5")?
+        .insert(
+            "iceboxed".to_owned(),
+            serde_json::json!({"since": "2026-01-01T00:00:00.000Z", "reason": "frozen"}),
+        );
+    std::fs::write(&state, held.to_string())?;
+
+    run_next(&world, &server, &["pause", "epic"])?;
+    let ran = run_next(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(icebox_of(&world, "w-6")?, "armada-paused", "{}", ran.out);
+
+    run_next(&world, &server, &["resume", "epic"])?;
+    let ran = run_next(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(
+        (icebox_of(&world, "w-6")?, icebox_of(&world, "w-5")?),
+        (serde_json::Value::Null, serde_json::json!("frozen")),
+        "{}",
+        ran.out
+    );
+    let inbox = Command::new("grep")
+        .args(["-rl", "Armada epic resumed"])
+        .arg(world.root.join(".overbridge"))
+        .output()?;
+    assert!(inbox.status.success(), "{}", ran.out);
+
+    Ok(())
+}
+
+#[test]
+fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
+    let server = Server::start("armada-soft-pause");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    run(&world, &server, &["pause", "epic"])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(icebox_of(&world, "w-5")?, serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[test]
+fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
+    let server = Server::start("armada-pause-watch");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(&world, &server, &["create", "epic", "--file", &list])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["pause", "epic"])?;
+
+    let ran = drive_opts(
+        &world,
+        None,
+        &args(&["watch", "effect", "wake-deliver"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[("OVERBRIDGE_NEXT", "1")],
+            stdin: r#"{"ws":"w-5","prompt":"fix CI"}"#,
+            ..Opts::default()
+        },
+    )?;
+
+    assert!(ran.out.contains("armada epic is paused"), "{}", ran.out);
+
+    Ok(())
+}

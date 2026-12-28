@@ -1,6 +1,6 @@
 //! Move items on from what GitHub and the workspaces say.
 
-use crate::{Armada, Item, Status};
+use crate::{Armada, Item, Shelf, Status};
 
 /// Where a PR is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,13 +33,23 @@ pub enum Fact {
     Iceboxed(bool),
     /// Whether the workspace of an item not held waits on the user or is iceboxed.
     Waiting(bool),
+    /// Whether the workspace is iceboxed by its armada's pause.
+    Shelved(bool),
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
 pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
     let mut lines = Vec::new();
 
+    let paused = armada.paused;
+
     for (key, fact) in facts {
+        if let Fact::Shelved(shelved) = fact {
+            if let Some(item) = armada.item_mut(key) {
+                item.shelf = shelf_after(item.shelf, (*shelved, paused));
+            }
+            continue;
+        }
         let Some(item) = armada.item_mut(key) else {
             continue;
         };
@@ -65,6 +75,16 @@ pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
     }
 
     lines
+}
+
+/// What a read of the workspace's icebox makes of `shelf`.
+const fn shelf_after(shelf: Option<Shelf>, (shelved, paused): (bool, bool)) -> Option<Shelf> {
+    match (shelved, shelf) {
+        (true, _) => Some(Shelf::Frozen),
+        (false, Some(Shelf::Frozen | Shelf::Woken)) if paused => Some(Shelf::Woken),
+        (false, Some(Shelf::Frozen | Shelf::Woken) | None) => None,
+        (false, asked @ Some(Shelf::Asked(_))) => asked,
+    }
 }
 
 fn apply(item: &mut Item, fact: &Fact) {
@@ -132,6 +152,8 @@ fn apply(item: &mut Item, fact: &Fact) {
             }
         }
         Fact::Waiting(waiting) => item.waiting = *waiting,
+        // the pause is applied before the item's own facts
+        Fact::Shelved(_) => {}
         Fact::WorkspaceGone => {
             item.waiting = false;
             if item.status == Status::Running || item.held {
@@ -208,6 +230,22 @@ mod tests {
             base: "parent".to_owned(),
             stranded,
         }
+    }
+
+    #[rstest]
+    #[case::frozen_by_the_pause(None, true, true, Some(Shelf::Frozen))]
+    #[case::thawed_by_hand_while_paused(Some(Shelf::Frozen), false, true, Some(Shelf::Woken))]
+    #[case::stays_woken(Some(Shelf::Woken), false, true, Some(Shelf::Woken))]
+    #[case::gone_once_resumed(Some(Shelf::Woken), false, false, None)]
+    #[case::asked_waits_for_its_freeze(Some(Shelf::Asked(5)), false, true, Some(Shelf::Asked(5)))]
+    #[case::an_iceboxed_one_of_another_kind(None, false, true, None)]
+    fn the_shelf_follows_the_icebox(
+        #[case] was: Option<Shelf>,
+        #[case] shelved: bool,
+        #[case] paused: bool,
+        #[case] want: Option<Shelf>,
+    ) {
+        assert_eq!(shelf_after(was, (shelved, paused)), want);
     }
 
     #[rstest]

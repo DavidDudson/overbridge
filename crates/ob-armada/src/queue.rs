@@ -51,6 +51,7 @@ pub fn refill(held: Option<&Armada>, items: &[Item], at_once: u32) -> Armada {
         name: LOOP.to_owned(),
         mode: Mode::Pr,
         paused: false,
+        pauses: 0,
         focus: None,
         at_once: Some(at_once),
         items: started.into_iter().chain(queued).collect(),

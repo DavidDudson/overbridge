@@ -12,7 +12,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_armada::{
-    Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, keep_started,
+    Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Shelf, Stacking, Status, keep_started,
     observe, plan, start_failed, stuck,
 };
 use ob_fs::inbox::Once;
@@ -24,6 +24,7 @@ use ob_stacks::worktree_path;
 use serde_json::Value;
 
 use super::read::{Asked, Wanted, asked, facts};
+use super::shelve;
 use super::{landing, mode_word, section, store};
 use crate::Ctx;
 use crate::add::get_repo;
@@ -187,6 +188,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
                 };
 
                 found.extend(fact.map(|fact| (item.key(), fact)));
+                found.push((item.key(), Fact::Shelved(shelve::shelved(record))));
             }
         }
     }
@@ -522,6 +524,10 @@ pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(
             continue;
         };
 
+        // nothing else thaws what the pause froze
+        if matches!(item.shelf, Some(Shelf::Asked(_) | Shelf::Frozen)) {
+            shelve::carry_on(ctx, &store::read(ctx, name)?, item)?;
+        }
         if !item.held && item.base.is_none() {
             continue;
         }
@@ -652,13 +658,16 @@ fn key_of(action: &Action) -> &str {
     match action {
         Action::Start { key, .. }
         | Action::Thaw { key, .. }
+        | Action::Freeze { key }
+        | Action::Resume { key }
         | Action::Link { key, .. }
         | Action::Retarget { key, .. }
         | Action::Moved { key, .. } => key,
     }
 }
 
-fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<String, Failure> {
+/// Run `action`; what was done, none when it only waits.
+fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<Option<String>, Failure> {
     let item = |key: &str| {
         armada
             .item(key)
@@ -668,10 +677,13 @@ fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<String, Fai
     match action {
         Action::Start { key, base } => start_item(ctx, armada, (item(&key)?, base)),
         Action::Thaw { key, base } => thaw_item(ctx, armada, (item(&key)?, base)),
+        Action::Freeze { key } => return shelve::freeze_item(ctx, armada, item(&key)?),
+        Action::Resume { key } => shelve::resume_item(ctx, armada, item(&key)?),
         Action::Link { key, prs } => link(ctx, armada, (item(&key)?, &prs)),
         Action::Retarget { key, from } => retarget(ctx, armada, (item(&key)?, &from)),
         Action::Moved { key, to } => moved(ctx, armada, (item(&key)?, to)),
     }
+    .map(Some)
 }
 
 /// One pass over `name`, starting at most `starts` workspaces; what it did.
@@ -705,6 +717,7 @@ fn pass(
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
         now_ms: ctx.now_ms,
+        freezes: shelve::freezes(ctx),
         repo: &repo,
     };
 
@@ -721,7 +734,7 @@ fn pass(
             .map_err(|fault| Failure::say(format!("{}: {fault}", lock.display())))?;
         let subject = format!("{name} {}", key_of(&action));
         match act(ctx, &armada, action) {
-            Ok(line) => lines.push(line),
+            Ok(line) => lines.extend(line),
             Err(Failure::Message(why)) => {
                 journal(ctx).note(&Note::idle(("armada", "act"), &why).target(&subject));
                 lines.push(why);

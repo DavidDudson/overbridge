@@ -625,6 +625,13 @@ fn epoch_ms(pace: &impl Pace) -> u64 {
 }
 
 #[must_use]
+pub fn holds_unread(meta: &Path, ws: &str, id: &str) -> bool {
+    events(&path(meta, ws))
+        .iter()
+        .any(|event| text_of(event, "id") == id && is_unread(event))
+}
+
+#[must_use]
 pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
     events(&path(meta, ws))
         .iter()

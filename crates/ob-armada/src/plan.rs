@@ -1,7 +1,7 @@
 //! What to do next: start and thaw what is unblocked, and keep dependent PRs on their blockers.
 
 use crate::focus::{chain as focus_chain, stuck};
-use crate::{Armada, Base, Item, Linked, Mode, Stacking, Status};
+use crate::{Armada, Base, Item, Linked, Mode, Shelf, Stacking, Status};
 
 /// The limits one pass works under.
 #[derive(Clone, Copy)]
@@ -12,6 +12,8 @@ pub struct Limits<'repo> {
     pub open: usize,
     /// The time, in ms since the epoch: an item backing off waits for its own.
     pub now_ms: u64,
+    /// Whether a pause also stops the work in flight.
+    pub freezes: bool,
     /// A repo's stacking and its most layers, `0` for no cap.
     pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
 }
@@ -32,6 +34,10 @@ pub enum Action {
     Start { key: String, base: Option<Base> },
     /// Wake the frozen workspace of `key`.
     Thaw { key: String, base: Option<Base> },
+    /// Stop the workspace of `key` for the pause.
+    Freeze { key: String },
+    /// Carry on the workspace of `key` the pause stopped.
+    Resume { key: String },
     /// Link these PRs, bottom first, into a GitHub stack.
     Link { key: String, prs: Vec<u64> },
     /// The blocker in `from` landed: move `key` onto the default branch.
@@ -59,9 +65,20 @@ impl Ground {
     }
 }
 
-/// Everything to do now. A paused armada starts and thaws nothing, but still keeps open work in step.
+/// Everything to do now. A paused armada starts and thaws nothing. It freezes the work in flight where
+/// pauses do that, and else still keeps open work in step.
 #[must_use]
 pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
+    if armada.paused && limits.freezes {
+        return armada
+            .items
+            .iter()
+            .filter(|item| matches!(item.status, Status::Running | Status::PrOpen))
+            .filter(|item| item.workspace.is_some())
+            .filter(|item| matches!(item.shelf, None | Some(Shelf::Asked(_))))
+            .map(|item| Action::Freeze { key: item.key() })
+            .collect();
+    }
     let mut actions: Vec<Action> = armada
         .items
         .iter()
@@ -74,7 +91,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
     let working = armada
         .items
         .iter()
-        .filter(|item| item.status == Status::Running)
+        .filter(|item| item.status == Status::Running && item.shelf != Some(Shelf::Frozen))
         .filter(|item| armada.at_once.is_none() || !item.waiting)
         .count();
     // a stuck focus holds nothing back, so the slots are not wasted
@@ -85,7 +102,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
     let ready = armada
         .items
         .iter()
-        .filter(|item| item.status == Status::Pending)
+        .filter(|item| item.status == Status::Pending && item.shelf.is_none())
         .filter(|item| {
             held_to
                 .as_ref()
@@ -116,8 +133,22 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
         .min(at_once)
         .saturating_sub(working)
         .min(limits.open);
+    // one only asked to wrap up never stopped, so it takes no place
+    actions.extend(
+        armada
+            .items
+            .iter()
+            .filter(|item| matches!(item.shelf, Some(Shelf::Asked(_))))
+            .map(|item| Action::Resume { key: item.key() }),
+    );
+    // work already begun carries on before new work starts
+    let frozen = armada
+        .items
+        .iter()
+        .filter(|item| item.shelf == Some(Shelf::Frozen) && !item.status.landed())
+        .map(|item| Action::Resume { key: item.key() });
 
-    actions.extend(ready.take(free));
+    actions.extend(frozen.chain(ready).take(free));
 
     actions
 }
@@ -267,6 +298,7 @@ mod tests {
             max_parallel,
             open: usize::MAX,
             now_ms: 0,
+            freezes: false,
             repo: &repo,
         };
 
@@ -282,6 +314,8 @@ mod tests {
         match action {
             Action::Start { key, base } => format!("start {key}{}", on(base)),
             Action::Thaw { key, base } => format!("thaw {key}{}", on(base)),
+            Action::Freeze { key } => format!("freeze {key}"),
+            Action::Resume { key } => format!("resume {key}"),
             Action::Link { key, prs } => format!("link {key} {prs:?}"),
             Action::Retarget { key, .. } => format!("retarget {key}"),
             Action::Moved { key, .. } => format!("moved {key}"),
@@ -323,6 +357,7 @@ mod tests {
             max_parallel: 4,
             open: 4,
             now_ms,
+            freezes: false,
             repo: &repo,
         };
 
@@ -398,6 +433,7 @@ mod tests {
             max_parallel: 4,
             open,
             now_ms: 0,
+            freezes: false,
             repo: &repo,
         };
 
@@ -433,6 +469,41 @@ mod tests {
         assert_eq!(run(&fleet, Stacking::Branch, 0, 2), ["thaw app#2"]);
         fleet.paused = true;
         assert_eq!(run(&fleet, Stacking::Branch, 0, 2), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case::freezes_the_work_in_flight(true, None, None, &["freeze app#1", "freeze app#2"])]
+    #[case::an_asked_one_is_looked_at_again(true, Some(Shelf::Asked(1)), None, &["freeze app#1", "freeze app#2"])]
+    #[case::a_frozen_one_is_left(true, Some(Shelf::Frozen), None, &["freeze app#2"])]
+    #[case::one_woken_by_hand_is_left(true, Some(Shelf::Woken), None, &["freeze app#2"])]
+    #[case::resume_takes_frozen_work_before_new(false, Some(Shelf::Frozen), Some(1), &["resume app#1"])]
+    #[case::resume_counts_no_place_for_an_asked_one(false, Some(Shelf::Asked(1)), Some(2), &["resume app#1", "start app#3"])]
+    #[case::a_hand_woken_one_takes_a_place(false, Some(Shelf::Woken), Some(1), &[])]
+    fn a_pause_stops_and_a_resume_carries_on(
+        #[case] paused: bool,
+        #[case] shelf: Option<Shelf>,
+        #[case] max_parallel: Option<usize>,
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        put(&mut fleet, "1", Running);
+        put(&mut fleet, "2", PrOpen);
+        fleet.paused = paused;
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.shelf = shelf;
+        }
+        let repo = |_: &str| (Stacking::Off, 0);
+        let limits = Limits {
+            max_parallel: max_parallel.unwrap_or(4),
+            open: 4,
+            now_ms: 0,
+            freezes: true,
+            repo: &repo,
+        };
+
+        let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
+
+        assert_eq!(got, want);
     }
 
     /// `id` with an open PR, based on `parent`, whose current head it has seen.
