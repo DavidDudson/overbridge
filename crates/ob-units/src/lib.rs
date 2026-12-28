@@ -4,14 +4,12 @@
 //! never overflow or divide by zero. Fields are private and there is no `Deref`; lossless conversions are `From`,
 //! fallible ones `TryFrom` or `FromStr` with a specific error.
 
-mod age;
 mod figures;
 mod human;
 mod percent;
 mod quantity;
 mod ratio;
 
-pub use age::ShortAge;
 pub use figures::{Measure, Share, ShortCount, ShortSpan};
 pub use human::{ByteSize, Duration, HumanError};
 pub use percent::{Percent, PercentError};

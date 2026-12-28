@@ -132,8 +132,7 @@ struct Tally {
 
 /// The local hour of day of `ms` in the zone `offset_minutes` east of UTC.
 fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
-    let local = to_i64(offset_minutes.mul_add(60_000.0, ms).floor());
-    local.div_euclid(3_600_000).rem_euclid(24)
+    ob_time::local::hour(to_i64(offset_minutes), to_i64(ms.floor())).map_or(0, i64::from)
 }
 
 /// Pressure over every workspace's run spans; `hour_offset_minutes` shifts UTC to the local hour.

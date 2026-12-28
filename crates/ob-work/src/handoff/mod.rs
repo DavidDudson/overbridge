@@ -142,7 +142,10 @@ fn next_of(body: &str) -> String {
 }
 
 fn entry(file: PathBuf, body: &str, now_ms: u64) -> Entry {
-    let age_hours = now_ms.saturating_sub(modified_ms(&file)) / 3_600_000;
+    let age_ms = now_ms.saturating_sub(modified_ms(&file));
+    let age_hours = ob_time::SignedDuration::from_millis(i64::try_from(age_ms).unwrap_or(i64::MAX))
+        .as_hours()
+        .unsigned_abs();
 
     Entry {
         age_hours,

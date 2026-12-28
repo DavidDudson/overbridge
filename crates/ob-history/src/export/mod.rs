@@ -1043,7 +1043,7 @@ pub fn idle_of(
             .filter(|ch| !ch.is_empty())
             .and_then(crate::time::parse_iso)
     })?;
-    let days = ((now - base) / 86_400_000.0).max(0.0);
+    let days = ob_time::span::days_between(base, now).max(0.0);
     Some((days, days >= idle_days && claimed))
 }
 

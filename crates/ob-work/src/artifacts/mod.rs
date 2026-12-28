@@ -165,17 +165,7 @@ fn checked(ws: Option<String>) -> Result<Option<String>, Failure> {
 
 /// `3m`, `2h`, `5d` since `at`.
 pub(super) fn ago(at: f64, now: f64) -> String {
-    let seconds = ((now - at) / 1000.0).floor().max(0.0);
-
-    if seconds < 60.0 {
-        format!("{seconds:.0}s")
-    } else if seconds < 3600.0 {
-        format!("{:.0}m", (seconds / 60.0).floor())
-    } else if seconds < 86400.0 {
-        format!("{:.0}h", (seconds / 3600.0).floor())
-    } else {
-        format!("{:.0}d", (seconds / 86400.0).floor())
-    }
+    ob_time::age::SECONDS.fractional_ms(now - at)
 }
 
 fn pad_end(text: &str, width: usize) -> String {
