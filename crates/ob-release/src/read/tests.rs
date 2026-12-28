@@ -62,6 +62,8 @@ fn shown(reply: &Value) -> Option<Shown> {
 #[case::other_tags_are_not_releases(&[("nightly", "d"), ("v1", "a")], false, Some((Some("v1".to_owned()), vec![4, 2], vec![], false)))]
 #[case::older_than_the_history(&[("v0", "y")], true, Some((Some("v0".to_owned()), vec![4, 2, 1], vec![], true)))]
 #[case::cut_from_another_branch(&[("v3", "elsewhere")], false, None)]
+#[case::backport_over_an_older_release(&[("v3", "elsewhere"), ("v2", "b")], true, None)]
+#[case::rolled_back(&[("v1", "a"), ("v2", "b")], false, Some((Some("v1".to_owned()), vec![4, 2], vec![], false)))]
 fn lists_what_the_latest_release_lacks(
     #[case] releases: &[(&str, &str)],
     #[case] truncated: bool,
@@ -71,6 +73,10 @@ fn lists_what_the_latest_release_lacks(
 }
 
 #[rstest]
+#[case::full_page_of_other_tags(json!({
+    "releases": {"pageInfo": {"hasNextPage": true}, "nodes": []},
+    "defaultBranchRef": reply(&[], false)["defaultBranchRef"],
+}))]
 #[case::no_release_list(json!({"defaultBranchRef": reply(&[], false)["defaultBranchRef"]}))]
 #[case::no_history(json!({"releases": {"nodes": []}, "defaultBranchRef": null}))]
 #[case::no_such_repo(Value::Null)]

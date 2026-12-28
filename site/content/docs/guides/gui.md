@@ -27,7 +27,7 @@ The list on the left has **All repos** and every registered repo, with the state
 
 Each repo also shows how its last 16 commits on the default branch ended, oldest first. A red one with a pass among those commits says **Broken since #N by X** and how many merges landed on top. A history that could not be read draws nothing.
 
-A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. When the releases cannot be read, the screen says **not known**, never that everything is out.
+A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. A repo where every merge releases needs `released-when: deployed`. When the releases cannot be read, the screen says **not known**, never that everything is out.
 
 A repo that was not read never shows as passing. It says **No GitHub repository** (its URL is not on GitHub), **No CI** (the last read found no checks) or **Not read** (no current read).
 

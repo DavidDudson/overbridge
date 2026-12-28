@@ -50,16 +50,17 @@ pub fn query_part(alias: &str, owner: &str, name: &str, config: &ReleaseSection)
     let releases = match config.released_when {
         ReleasedWhen::Tagged => {
             "refs(refPrefix: \"refs/tags/\", first: 30, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) \
-             { nodes { name target { oid ... on Tag { target { oid } } } } }"
+             { pageInfo { hasNextPage } nodes { name target { oid ... on Tag { target { oid } } } } }"
         }
         ReleasedWhen::Published => {
             "releases(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) \
-             { nodes { tagName isDraft isPrerelease tagCommit { oid } } }"
+             { pageInfo { hasNextPage } nodes { tagName isDraft isPrerelease tagCommit { oid } } }"
         }
-        ReleasedWhen::Deployed => {
-            "deployments(environments: [\"production\"], first: 20, orderBy: {field: CREATED_AT, direction: DESC}) \
-             { nodes { commitOid latestStatus { state } } }"
-        }
+        ReleasedWhen::Deployed => &format!(
+            "deployments(environments: [{}], first: 20, orderBy: {{field: CREATED_AT, direction: DESC}}) \
+             {{ pageInfo {{ hasNextPage }} nodes {{ commitOid latestStatus {{ state }} }} }}",
+            json!(config.production_environment),
+        ),
     };
 
     format!(
@@ -102,57 +103,69 @@ fn text<'reply>(value: &'reply Value, pointer: &str) -> Option<&'reply str> {
     value.pointer(pointer)?.as_str()
 }
 
+/// One listed tag, release or deployment, if it released something.
+fn release_of<'reply>(
+    node: &'reply Value,
+    released_when: ReleasedWhen,
+    pattern: &str,
+) -> Option<Release<'reply>> {
+    let (name, commit) = match released_when {
+        ReleasedWhen::Tagged => {
+            let name = text(node, "/name").filter(|name| matches(pattern, name))?;
+            let commit = text(node, "/target/target/oid").or_else(|| text(node, "/target/oid"))?;
+
+            (name.to_owned(), commit)
+        }
+        ReleasedWhen::Published => {
+            if node["isDraft"] != json!(false) || node["isPrerelease"] != json!(false) {
+                return None;
+            }
+            let name = text(node, "/tagName").filter(|name| matches(pattern, name))?;
+
+            (name.to_owned(), text(node, "/tagCommit/oid")?)
+        }
+        ReleasedWhen::Deployed => {
+            // a deployment a later one replaced reads INACTIVE, and it did succeed
+            if !matches!(
+                text(node, "/latestStatus/state"),
+                Some("SUCCESS" | "INACTIVE")
+            ) {
+                return None;
+            }
+            let commit = text(node, "/commitOid")?;
+
+            (commit.chars().take(7).collect(), commit)
+        }
+    };
+
+    Some(Release { name, commit })
+}
+
 /// The releases newest first, one per commit; none when the reply lacks the list.
 fn releases<'reply>(repo: &'reply Value, config: &ReleaseSection) -> Option<Vec<Release<'reply>>> {
-    let nodes = |field: &str| repo.pointer(&format!("/{field}/nodes"))?.as_array();
-    let pattern = config.tag_pattern.as_str();
-    let found: Vec<Release<'reply>> = match config.released_when {
-        ReleasedWhen::Tagged => nodes("refs")?
-            .iter()
-            .filter_map(|tag| {
-                let name = text(tag, "/name").filter(|name| matches(pattern, name))?;
-                let commit =
-                    text(tag, "/target/target/oid").or_else(|| text(tag, "/target/oid"))?;
+    let nodes = |field: &str| {
+        let list = repo.get(field)?;
+        let cut = list.pointer("/pageInfo/hasNextPage") == Some(&json!(true));
 
-                Some(Release {
-                    name: name.to_owned(),
-                    commit,
-                })
-            })
-            .collect(),
-        ReleasedWhen::Published => nodes("releases")?
-            .iter()
-            .filter(|release| {
-                release["isDraft"] == json!(false) && release["isPrerelease"] == json!(false)
-            })
-            .filter_map(|release| {
-                let name = text(release, "/tagName").filter(|name| matches(pattern, name))?;
-
-                Some(Release {
-                    name: name.to_owned(),
-                    commit: text(release, "/tagCommit/oid")?,
-                })
-            })
-            .collect(),
-        ReleasedWhen::Deployed => nodes("deployments")?
-            .iter()
-            // a deployment a later one replaced reads INACTIVE, and it did succeed
-            .filter(|deployment| {
-                matches!(
-                    text(deployment, "/latestStatus/state"),
-                    Some("SUCCESS" | "INACTIVE")
-                )
-            })
-            .filter_map(|deployment| {
-                let commit = text(deployment, "/commitOid")?;
-
-                Some(Release {
-                    name: commit.chars().take(7).collect(),
-                    commit,
-                })
-            })
-            .collect(),
+        list.get("nodes")?.as_array().map(|nodes| (nodes, cut))
     };
+    let pattern = config.tag_pattern.as_str();
+    let field = match config.released_when {
+        ReleasedWhen::Tagged => "refs",
+        ReleasedWhen::Published => "releases",
+        ReleasedWhen::Deployed => "deployments",
+    };
+    let (listed, cut) = nodes(field)?;
+    let found: Vec<Release<'reply>> = listed
+        .iter()
+        .filter_map(|node| release_of(node, config.released_when, pattern))
+        .collect();
+
+    // a full page with no match says nothing about older ones
+    if found.is_empty() && cut {
+        return None;
+    }
+
     let mut seen = BTreeSet::new();
 
     Some(
@@ -204,15 +217,22 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
     let mut pending = Vec::new();
     let mut last = Vec::new();
     let mut released = false;
+    let mut reached = false;
+
+    let chained: BTreeSet<&str> = chain
+        .clone()
+        .filter_map(|node| text(node, "/oid"))
+        .collect();
 
     for node in chain {
         let oid = text(node, "/oid");
 
-        if previous.is_some_and(|previous| oid == Some(previous.commit)) {
+        released |= latest.is_some_and(|latest| oid == Some(latest.commit));
+        // a rollback leaves the release before newer than the latest, so it ends the walk only past it
+        if released && previous.is_some_and(|previous| oid == Some(previous.commit)) {
+            reached = true;
             break;
         }
-
-        released |= latest.is_some_and(|latest| oid == Some(latest.commit));
         let Some(merge) = merge_of(node, branch).filter(|merge| seen.insert(merge.pr)) else {
             continue;
         };
@@ -224,9 +244,14 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
         }
     }
 
-    // a release the whole history does not hold was cut from another branch
-    if latest.is_some() && !released && !truncated {
+    // cut from another branch: the whole history lacks it, or holds an earlier release
+    let off_chain = !truncated || found.iter().any(|release| chained.contains(release.commit));
+    if latest.is_some() && !released && off_chain {
         return None;
+    }
+    // without the release before it, what the latest added has no end
+    if previous.is_some() && !reached {
+        last.clear();
     }
 
     Some(Read {

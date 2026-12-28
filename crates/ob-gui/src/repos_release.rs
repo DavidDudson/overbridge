@@ -56,7 +56,7 @@ pub(crate) fn row_words(release: &RepoRelease, now: u64) -> String {
     .join(" \u{b7} ")
 }
 
-/// Such as `ENG-7 · feat: add it · #3 · sam · 2 days ago`.
+/// Such as `ENG-7 · feat: add it · #3 · sam · 2d ago`.
 fn merge_words(repo: Option<&str>, merge: &Unreleased, now: u64) -> String {
     [
         merge.ticket.clone(),

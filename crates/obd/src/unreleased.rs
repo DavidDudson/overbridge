@@ -96,9 +96,9 @@ fn rows_of(pm: Option<&Value>, merges: &[Merge]) -> Vec<Value> {
 }
 
 fn row(layers: &RootLayers, wanted: &Wanted, reply: &Value) -> Value {
-    let stale = u64::from(wanted.release.stale_after.millis());
+    let stale_after_ms = u64::from(wanted.release.stale_after.millis());
     let Some(read) = parse(reply, &wanted.release) else {
-        return json!({"repo": wanted.repo, "staleAfterMs": stale});
+        return json!({"repo": wanted.repo, "staleAfterMs": stale_after_ms});
     };
     let file = reply.pointer("/file/text").and_then(Value::as_str);
     let config = resolved(layers, &wanted.repo, &wanted.owner, file);
@@ -107,12 +107,12 @@ fn row(layers: &RootLayers, wanted: &Wanted, reply: &Value) -> Value {
         .and_then(|config| config.get("projectManagement"));
 
     json!({
-        "repo": wanted.repo, "staleAfterMs": stale, "latest": read.latest, "more": read.more,
+        "repo": wanted.repo, "staleAfterMs": stale_after_ms, "latest": read.latest, "more": read.more,
         "pending": rows_of(pm, &read.pending), "last": rows_of(pm, &read.last),
     })
 }
 
-/// None when the last read is recent; otherwise whether GitHub answered.
+/// `Some(false)` when GitHub did not answer, `Some(true)` when the file was otherwise written; `None` when not.
 pub(crate) fn refresh(
     root: &Path,
     meta: &Path,
