@@ -1,6 +1,6 @@
 exit 1
 overbridge: @ROOT@/config.yml:
-  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, automerge, reconcile-minutes, webhooks, auto-sync, session
+  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, automerge, reconcile-minutes, webhooks, auto-sync, session, auto-idle-minutes, auto-context-tokens
 --- state
 {
   "version": 1,

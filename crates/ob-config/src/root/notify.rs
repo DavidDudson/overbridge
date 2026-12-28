@@ -22,6 +22,8 @@ const WATCH_KEYS: &[&str] = &[
     "webhooks",
     "auto-sync",
     "session",
+    "auto-idle-minutes",
+    "auto-context-tokens",
 ];
 
 const WATCH_BOOLS: [&str; 7] = [
@@ -154,16 +156,30 @@ fn put_session(pred: &mut Problems, out: &mut Value, raw: Option<&Value>) {
     for (key, default) in SESSION_DEFAULTS {
         match raw.get(key).map(Value::as_str) {
             None => {}
-            Some(Some(set @ ("fresh" | "resume"))) => {
+            Some(Some(set @ ("fresh" | "resume" | "auto"))) => {
                 if set != default {
                     changed.insert(key.to_owned(), set.into());
                 }
             }
-            Some(_) => pred.add(&format!("watch.session.{key}"), "expected fresh or resume"),
+            Some(_) => pred.add(
+                &format!("watch.session.{key}"),
+                "expected fresh, resume or auto",
+            ),
         }
     }
     if !changed.is_empty() {
         put(out, "session", changed.into());
+    }
+}
+
+fn put_auto_thresholds(pred: &mut Problems, out: &mut Value, raw: &serde_json::Map<String, Value>) {
+    for (key, field) in [
+        ("auto-idle-minutes", "autoIdleMinutes"),
+        ("auto-context-tokens", "autoContextTokens"),
+    ] {
+        if let Some(set) = pred.positive_int(raw, key, "watch", None) {
+            put(out, field, set.into());
+        }
     }
 }
 
@@ -227,6 +243,8 @@ pub(super) fn parse_watch(
                 .into(),
         );
     }
+
+    put_auto_thresholds(pred, &mut out, raw);
 
     if let Some(on) = raw.get("local-review").and_then(Value::as_bool) {
         put(&mut out, "localReview", on.into());
