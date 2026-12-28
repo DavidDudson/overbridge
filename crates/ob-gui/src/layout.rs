@@ -3,14 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::sides::Side;
 
-/// At most.
-const TOP_SHARE: f32 = 0.45;
-
 /// Logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Layout {
     pub(crate) sidebar: f32,
-    pub(crate) top: f32,
     pub(crate) diff: Option<f32>,
     pub(crate) panel: f32,
     /// The side panel while it shows a whole file.
@@ -147,42 +143,6 @@ fn right_within(width: f32, area: f32) -> Option<f32> {
     (most >= least).then(|| width.clamp(least, most))
 }
 
-/// The bottom drawer. No `size` is the default.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Edge {
-    pub(crate) size: Option<f32>,
-    pub(crate) open: bool,
-}
-
-impl Edge {
-    pub(crate) const fn bottom() -> Self {
-        Self {
-            size: None,
-            open: true,
-        }
-    }
-
-    /// The drawer after its divider is dragged to `size`, leaving `keep` of `area` to the pane.
-    pub(crate) fn dragged(self, size: f32, least: u16, area: f32, keep: u16) -> Self {
-        match fit(size, f32::from(least), area - f32::from(keep), false) {
-            Fit::Beside(size) => Self {
-                size: Some(size),
-                ..self
-            },
-            Fit::Over | Fit::Hidden => self,
-        }
-    }
-
-    pub(crate) const fn reset(self) -> Self {
-        Self { size: None, ..self }
-    }
-
-    pub(crate) const fn opened(self, open: bool) -> Self {
-        Self { open, ..self }
-    }
-}
-
 /// Where an open drawer goes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Fit {
@@ -255,14 +215,8 @@ pub(crate) enum Column {
     Gone,
 }
 
-/// The configured list width and top pane height are upper limits.
-pub(crate) fn layout(
-    width: f32,
-    height: f32,
-    list_width: u16,
-    top_height: u16,
-    column: Column,
-) -> Layout {
+/// The configured list width is an upper limit.
+pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
     let sidebar = match column {
         Column::Gone => 0.0,
@@ -276,7 +230,6 @@ pub(crate) fn layout(
 
     Layout {
         sidebar,
-        top: f32::from(top_height).min(height * TOP_SHARE),
         diff: Split::default().diff_width(width - sidebar),
         panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
         wide: f32::from(size::DIFF_PANEL * 2).min((width - sidebar) * 2.0 / 3.0),
@@ -319,7 +272,7 @@ mod tests {
     fn a_wide_list_width_leaves_room_for_both_sides_of_the_split() {
         let cases = [(500, 500.0), (600, 600.0), (2000, 600.0)];
         for (list, expected) in cases {
-            let sidebar = layout(1280.0, 800.0, list, 300, Column::List).sidebar;
+            let sidebar = layout(1280.0, list, Column::List).sidebar;
             assert_eq!((list, sidebar), (list, expected));
         }
     }
@@ -328,42 +281,26 @@ mod tests {
     fn the_columns_follow_the_window() {
         let cases = [
             (
-                (1280.0, 720.0, 360, 300),
-                (360.0, 300.0, Some(432.0), 432.0, 613.3333, Some(300.0)),
+                (1280.0, 360),
+                (360.0, Some(432.0), 432.0, 613.3333, Some(300.0)),
             ),
             (
-                (1101.0, 800.0, 360, 300),
-                (360.0, 300.0, Some(370.5), 370.5, 494.0, Some(247.0)),
+                (1101.0, 360),
+                (360.0, Some(370.5), 370.5, 494.0, Some(247.0)),
             ),
-            (
-                (1100.0, 800.0, 360, 300),
-                (272.0, 300.0, Some(414.0), 414.0, 552.0, None),
-            ),
-            (
-                (800.0, 500.0, 360, 300),
-                (272.0, 225.0, None, 264.0, 352.0, None),
-            ),
-            (
-                (900.0, 800.0, 240, 200),
-                (240.0, 200.0, None, 330.0, 440.0, None),
-            ),
+            ((1100.0, 360), (272.0, Some(414.0), 414.0, 552.0, None)),
+            ((800.0, 360), (272.0, None, 264.0, 352.0, None)),
+            ((900.0, 240), (240.0, None, 330.0, 440.0, None)),
         ];
-        for ((width, height, list, top), (sidebar, height_of_top, diff, panel, wide, detail)) in
-            cases
-        {
+        for ((width, list), (sidebar, diff, panel, wide, detail)) in cases {
             let expected = Layout {
+                sidebar,
+                diff,
                 panel,
                 wide,
                 detail,
-                sidebar,
-                top: height_of_top,
-                diff,
             };
-            assert_eq!(
-                layout(width, height, list, top, Column::List),
-                expected,
-                "{width}x{height}"
-            );
+            assert_eq!(layout(width, list, Column::List), expected, "{width}");
         }
     }
 
@@ -380,7 +317,7 @@ mod tests {
             } else {
                 Column::List
             };
-            let diff = layout(width, 800.0, 360, 300, column).diff;
+            let diff = layout(width, 360, column).diff;
             assert_eq!((width, collapsed, diff), (width, collapsed, want));
         }
     }
@@ -402,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_diff_alone_fills_the_split_beside_the_rail() {
-        let sizes = layout(1600.0, 900.0, 360, 300, Column::List);
+        let sizes = layout(1600.0, 360, Column::List);
         let cases = [
             (Shows::Both, 1600.0, Some(432.0)),
             (Shows::Left, 1600.0, Some(432.0)),
@@ -436,7 +373,7 @@ mod tests {
                 shows,
                 ..Split::default()
             };
-            let sizes = layout(width, 900.0, 360, 300, Column::List).with_split(split, width);
+            let sizes = layout(width, 360, Column::List).with_split(split, width);
 
             assert_eq!(
                 (width, shows, sizes.agent_roomy(shows, width)),
@@ -489,7 +426,7 @@ mod tests {
 
     #[test]
     fn a_collapsed_list_takes_the_rail_width() {
-        let sidebar = layout(1280.0, 800.0, 360, 300, Column::Rail).sidebar;
+        let sidebar = layout(1280.0, 360, Column::Rail).sidebar;
         assert!((sidebar - 52.0).abs() < f32::EPSILON, "{sidebar}");
     }
 }

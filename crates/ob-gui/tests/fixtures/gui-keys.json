@@ -300,15 +300,7 @@
   {
     "title": "Top pane",
     "rows": [
-      ["j down", "Move down"],
-      ["k up", "Move up"],
-      ["g", "First row"],
-      ["G", "Last row"],
-      ["enter", "Open the selection"],
-      ["/", "Filter"],
-      ["s", "Sort"],
       ["r", "Refresh"],
-      ["esc h left", "Clear the filter"],
       ["1-9", "Press a button"]
     ]
   },

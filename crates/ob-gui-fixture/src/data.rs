@@ -749,7 +749,14 @@ fn failing(status: u16, message: &str) -> Table {
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
-        Scenario::Full | Scenario::Finished | Scenario::Audit | Scenario::Changelog => {}
+        Scenario::Full
+        | Scenario::Finished
+        | Scenario::Audit
+        | Scenario::Changelog
+        | Scenario::Checks
+        | Scenario::Perf
+        | Scenario::Work
+        | Scenario::Running => {}
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);

@@ -206,9 +206,7 @@ pub(super) fn reviews_area(
     let width = f32::from(window.viewport_size().width);
     let sidebar = layout(
         width,
-        f32::from(window.viewport_size().height),
         this.section.list_width,
-        this.section.top_height,
         this.controller.column_shown(),
     )
     .sidebar;
@@ -449,9 +447,7 @@ fn review_header(
     });
     let sidebar = layout(
         width,
-        f32::from(viewport.height),
         this.section.list_width,
-        this.section.top_height,
         this.controller.column_shown(),
     )
     .sidebar;

@@ -1,16 +1,13 @@
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px,
-};
+use gpui::{App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
-use ob_gui_api::metrics::{size, space};
+use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
 
-use crate::controls::button::{Button, Variant};
-use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::text_field::TextField;
+use crate::controls::view_header::{Control, OnChoice, OnPress, ViewHeader};
 use crate::lucide::Lucide;
 
 const SCOPES: [WorklistScope; 3] = [
@@ -24,18 +21,23 @@ pub(crate) fn scope_switch(
     scope: Option<WorklistScope>,
     theme: &Theme,
     pick: impl Fn(WorklistScope, &mut Window, &mut App) + 'static,
-) -> SegmentedControl {
+) -> Control {
     let on = SCOPES
         .iter()
         .position(|option| Some(*option) == scope)
         .unwrap_or(SCOPES.len());
+    let select: OnChoice = Rc::new(move |index, window, cx| {
+        if let Some(chosen) = SCOPES.get(index) {
+            pick(*chosen, window, cx);
+        }
+    });
 
-    SegmentedControl::new("work-scope", ["Mine", "Unassigned", "All"], on, theme).on_select(
-        move |index, window, cx| {
-            if let Some(chosen) = SCOPES.get(index) {
-                pick(*chosen, window, cx);
-            }
-        },
+    Control::choice(
+        "work-scope",
+        &["Mine", "Unassigned", "All"],
+        on,
+        theme,
+        &select,
     )
 }
 
@@ -49,18 +51,23 @@ pub(crate) fn group_switch(
     grouping: Grouping,
     theme: &Theme,
     group: impl Fn(Grouping, &mut Window, &mut App) + 'static,
-) -> SegmentedControl {
+) -> Control {
     let on = GROUPINGS
         .iter()
         .position(|(option, _)| *option == grouping)
         .unwrap_or(GROUPINGS.len());
+    let select: OnChoice = Rc::new(move |index, window, cx| {
+        if let Some((chosen, _)) = GROUPINGS.get(index) {
+            group(*chosen, window, cx);
+        }
+    });
 
-    SegmentedControl::new("work-group", GROUPINGS.map(|(_, label)| label), on, theme).on_select(
-        move |index, window, cx| {
-            if let Some((chosen, _)) = GROUPINGS.get(index) {
-                group(*chosen, window, cx);
-            }
-        },
+    Control::choice(
+        "work-group",
+        &GROUPINGS.map(|(_, label)| label),
+        on,
+        theme,
+        &select,
     )
 }
 
@@ -68,76 +75,83 @@ pub(crate) fn blocked_toggle(
     show: bool,
     theme: &Theme,
     pick: impl Fn(bool, &mut Window, &mut App) + 'static,
-) -> Button {
-    Button::new("work-show-blocked", "Show blocked", theme)
-        .variant(if show {
-            Variant::Primary
-        } else {
-            Variant::Secondary
-        })
-        .on_click(move |_, window, cx| pick(!show, window, cx))
+) -> Control {
+    let toggle: OnPress = Rc::new(move |window, cx| pick(!show, window, cx));
+
+    Control::button(
+        "work-show-blocked",
+        "Show blocked".to_owned(),
+        Some(show),
+        theme,
+        &toggle,
+    )
 }
 
 pub(crate) fn view_switch(
     graph: bool,
     theme: &Theme,
     pick: impl Fn(bool, &mut Window, &mut App) + 'static,
-) -> SegmentedControl {
-    SegmentedControl::new("work-view", ["List", "Graph"], usize::from(graph), theme)
-        .on_select(move |index, window, cx| pick(index == 1, window, cx))
+) -> Control {
+    let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
+
+    Control::choice(
+        "work-view",
+        &["List", "Graph"],
+        usize::from(graph),
+        theme,
+        &select,
+    )
 }
 
 pub(crate) fn level_switch(
     epic_level: bool,
     theme: &Theme,
     pick: impl Fn(bool, &mut Window, &mut App) + 'static,
-) -> SegmentedControl {
-    SegmentedControl::new(
+) -> Control {
+    let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
+
+    Control::choice(
         "work-level",
-        ["Tasks", "Epics"],
+        &["Tasks", "Epics"],
         usize::from(epic_level),
         theme,
+        &select,
     )
-    .on_select(move |index, window, cx| pick(index == 1, window, cx))
 }
 
+/// The switches, then the chips; the filter field stays in the row at any width.
 pub(crate) fn work_bar(
     chips: [ChipState; 8],
     filter: &Entity<InputState>,
     theme: &Theme,
-    switches: Vec<AnyElement>,
+    switches: Vec<Control>,
     toggle: impl Fn(Chip, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
+) -> ViewHeader {
     let toggle = Rc::new(toggle);
     let buttons = chips.map(|state| {
         let toggle = Rc::clone(&toggle);
-        let variant = if state.on {
-            Variant::Primary
-        } else {
-            Variant::Secondary
-        };
-
-        Button::new(
+        let press: OnPress = Rc::new(move |window, cx| toggle(state.chip, window, cx));
+        Control::button(
             state.chip.label(),
             format!("{} {}", state.chip.label(), state.count),
+            Some(state.on),
             theme,
+            &press,
         )
-        .variant(variant)
-        .on_click(move |_, window, cx| toggle(state.chip, window, cx))
     });
-
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(px(f32::from(space::S6)))
-        .p(px(f32::from(space::S6)))
-        .children(switches)
-        .children(buttons)
-        .child(div().flex_1())
+    let width = f32::from(size::FILTER_FIELD);
+    let field = div()
+        .w(px(width))
         .child(
-            div()
-                .w(px(f32::from(size::FILTER_FIELD)))
-                .child(TextField::new(filter, "Filter tickets", theme).icon(Lucide::Search)),
+            TextField::new(filter, "Filter tickets", theme)
+                .icon(Lucide::Search)
+                .bare(),
         )
+        .into_any_element();
+
+    ViewHeader {
+        controls: switches.into_iter().chain(buttons).collect(),
+        end: vec![(width, field)],
+        ..ViewHeader::default()
+    }
 }

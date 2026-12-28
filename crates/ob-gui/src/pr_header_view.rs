@@ -26,7 +26,6 @@ use crate::pr_log::{PrLog, State};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Press {
-    Collapse,
     Toggle,
     Close,
     OverDetails(bool),
@@ -68,8 +67,6 @@ pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
     /// Set while the job graph is shown: epoch ms, for the time running jobs have taken.
     pub(crate) graph_at: Option<u64>,
-    /// The panel under the header is folded away.
-    pub(crate) collapsed: bool,
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
@@ -127,17 +124,6 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
             .child(button)
     });
 
-    let (chevron, label) = if bar.collapsed {
-        (Lucide::ChevronRight, "Expand panel")
-    } else {
-        (Lucide::ChevronDown, "Collapse panel")
-    };
-    let collapse = {
-        let on_press = Rc::clone(on_press);
-        IconButton::new("top-collapse", chevron, label, theme)
-            .on_click(move |_, window, cx| on_press(Press::Collapse, window, cx))
-    };
-
     div()
         .flex()
         .items_center()
@@ -145,7 +131,6 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         .h(px(f32::from(ROW)))
         .pl(px(f32::from(space::S8)))
         .pr(px(f32::from(space::S8)))
-        .child(collapse)
         .children(
             header
                 .item
@@ -171,11 +156,6 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 .as_ref()
                 .map(|priority| words(priority.name.clone(), Token::InkMuted, theme)),
         )
-        // Expanded, the lineage row under the header says each PR's state.
-        .children(lead.filter(|_| bar.collapsed).map(|pr| {
-            let (word, token) = pr_header::state_word(pr);
-            words(word, token, theme)
-        }))
         .children(lead.and_then(|pr| checks_mark(pr, theme, on_press)))
         .children(log)
         .child(marks(bar.indicators, theme, on_press))
