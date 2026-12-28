@@ -227,7 +227,7 @@ impl PtydClient {
         send(reader.get_mut(), request)?;
         let reply = read_reply(&mut reader)?;
         checked(reply)?;
-        reader.get_ref().set_read_timeout(None)?;
+        limit_reads(reader.get_ref(), None)?;
         Ok(Attachment {
             reader,
             decoder: FrameDecoder::new(self.config.max_frame_bytes),
@@ -262,6 +262,14 @@ impl PtydClient {
         let mut reader = BufReader::new(self.connect()?);
         send(reader.get_mut(), request)?;
         checked(read_reply(&mut reader)?)
+    }
+}
+
+/// macOS answers `EINVAL` once the peer has closed. A read then cannot block, and what the peer sent is still there.
+fn limit_reads(stream: &UnixStream, limit: Option<Duration>) -> io::Result<()> {
+    match stream.set_read_timeout(limit) {
+        Err(err) if err.kind() == io::ErrorKind::InvalidInput => Ok(()),
+        other => other,
     }
 }
 
@@ -302,9 +310,10 @@ impl Attachment {
     /// [`SessionError::Closed`] when the daemon ended the stream, [`SessionError::Frame`] for a refused frame,
     /// [`SessionError::Io`] for a broken socket.
     pub fn read(&mut self, wait: Duration) -> Result<Vec<Frame>, SessionError> {
-        self.reader
-            .get_ref()
-            .set_read_timeout(Some(wait.max(Duration::from_millis(1))))?;
+        limit_reads(
+            self.reader.get_ref(),
+            Some(wait.max(Duration::from_millis(1))),
+        )?;
         match self.reader.read(&mut self.chunk) {
             Ok(0) => Err(SessionError::Closed),
             Ok(count) => Ok(self
