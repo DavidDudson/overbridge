@@ -520,7 +520,7 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
 
 /// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
 pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(), Failure> {
-    for item in items.iter().filter(|item| !item.status.landed()) {
+    for item in items {
         let Some(ws) = item.workspace.as_deref() else {
             continue;
         };
@@ -529,7 +529,7 @@ pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(
         if matches!(item.shelf, Some(Shelf::Asked(_) | Shelf::Frozen)) {
             shelve::carry_on(ctx, &store::read(ctx, name)?, item)?;
         }
-        if !item.held && item.base.is_none() {
+        if item.status.landed() || (!item.held && item.base.is_none()) {
             continue;
         }
         let key = item.key();
