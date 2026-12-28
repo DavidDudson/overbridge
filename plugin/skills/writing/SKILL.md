@@ -10,6 +10,7 @@ Say the same thing plainly, with nothing extra. A longer literal sentence beats 
 ## Every text
 
 - Lead with the conclusion or the ask.
+- Don't join parts of a sentence with a colon or semicolon. Write two sentences. This covers commit bodies and review replies too. Labels, lead-ins to a list and title prefixes such as `fix:` are fine.
 - Keep a sentence only if it changes what the reader knows or does. Cut background they already have, recaps, closing summaries and offers of more help.
 - Give the number, name, path or error text instead of an adjective. "Export takes 11 minutes, down from 14", not "significantly faster".
 - One term per thing, repeated. Name who does what.

@@ -23,6 +23,7 @@ const TYPES: &[&str] = &[
     "revert",
 ];
 const HTML: &[&str] = &["<details>", "<summary>", "<br>"];
+const OPT_OUTS: &[&str] = &["Not user-facing:", "Migration:"];
 const MAX_BULLETS: usize = 3;
 const MAX_WORDS: usize = 25;
 const CLOSERS: &[&str] = &[
@@ -259,6 +260,75 @@ fn long_sentences(all: &[Line<'_>]) -> Vec<String> {
         .collect()
 }
 
+// Quoted text and link titles are someone else's wording.
+fn own_words(text: &str) -> String {
+    without_code(text)
+        .split('"')
+        .step_by(2)
+        .flat_map(str::chars)
+        .scan(0_usize, |depth, letter| {
+            *depth = match letter {
+                '[' => depth.saturating_add(1),
+                ']' => depth.saturating_sub(1),
+                _ => *depth,
+            };
+
+            Some((*depth == 0).then_some(letter))
+        })
+        .flatten()
+        .collect()
+}
+
+fn introduces(next: &str) -> bool {
+    let numbered = next
+        .trim_start_matches(|first: char| first.is_ascii_digit())
+        .strip_prefix(". ");
+
+    ["- ", "* ", "+ ", "|", "```"]
+        .iter()
+        .any(|mark| next.starts_with(mark))
+        || numbered.is_some_and(|rest| rest.len().saturating_add(2) < next.len())
+}
+
+// URLs, times and bold labels have no space after the mark.
+fn joins_clauses(text: &str, leads_list: bool) -> bool {
+    let text = text.trim_start_matches(['-', '*', '+', ' ']);
+    let unlabelled = text.split_once("**:").map_or(text, |(_, rest)| rest);
+    let words = own_words(unlabelled);
+    let words = words.trim_end();
+    let words = words
+        .strip_suffix(':')
+        .filter(|_| leads_list)
+        .unwrap_or(words);
+    let marks = words.chars().zip(words.chars().skip(1).chain([' ']));
+
+    marks
+        .into_iter()
+        .any(|(mark, next)| matches!(mark, ':' | ';') && next.is_whitespace())
+}
+
+fn joined_clauses(all: &[Line<'_>]) -> Vec<String> {
+    all.iter()
+        .enumerate()
+        .filter(|(_, line)| line.open() && is_prose(line) && !is_footer(line.text))
+        .filter(|(_, line)| !OPT_OUTS.iter().any(|label| line.text.starts_with(label)))
+        .filter(|(index, line)| {
+            let next = all
+                .iter()
+                .skip(index.saturating_add(1))
+                .find(|next| !next.text.is_empty());
+
+            joins_clauses(line.text, next.is_some_and(|next| introduces(next.text)))
+        })
+        .map(|(_, line)| {
+            at(
+                line,
+                "no colon or semicolon inside a sentence; write two sentences",
+            )
+        })
+        .collect()
+}
+
 fn labelled(all: &[Line<'_>], label: &str) -> bool {
     all.iter()
         .any(|line| !line.fenced && line.text.starts_with(label))
@@ -387,6 +457,7 @@ fn problems(body: &str, kind: &str) -> Vec<String> {
         core(&all),
         too_many(&all, kind).into_iter().collect(),
         long_sentences(&all),
+        joined_clauses(&all),
         block(&all, kind),
         closing(&all),
     ]
@@ -508,6 +579,37 @@ mod tests {
     )]
     fn each_rule_names_its_line(#[case] kind: &str, #[case] rest: &str, #[case] want: &str) {
         assert_eq!(problems(&format!("{WHY}{rest}"), kind), [want]);
+    }
+
+    #[rstest]
+    #[case::colon("Bodies came out alike: one why, then bullets.")]
+    #[case::semicolon("The list jumps; the row is lost.")]
+    #[case::in_a_bullet("- it keeps the row: always")]
+    #[case::after_a_label("**Cause:** a reset; the key changed")]
+    #[case::nothing_listed("The row is lost:\n\nIt jumps.")]
+    fn a_joined_sentence_is_found(#[case] rest: &str) {
+        assert_eq!(
+            problems(&format!("why\n\n{rest}"), "docs"),
+            ["line 3: no colon or semicolon inside a sentence; write two sentences"]
+        );
+    }
+
+    #[rstest]
+    #[case::code("It prints `a: b; c`.")]
+    #[case::fence("```\nerror: x;\n```")]
+    #[case::url_and_time("See https://x.dev/a at 12:30.")]
+    #[case::link_title("Part of [#32 Epic 4.3: Adjustments](https://x.dev).")]
+    #[case::quoted("It failed with \"error: no row\".")]
+    #[case::bold_labels("**Cause:** a reset\n\n**Risk**: a rollback")]
+    #[case::leads_a_list("Two cases change:\n\n- one")]
+    #[case::leads_numbers("Run these:\n1. one")]
+    #[case::opt_outs("Not user-facing: internal\nMigration: no action needed")]
+    #[case::trailer("Co-Authored-By: a <a@b.c>")]
+    fn other_colons_pass(#[case] rest: &str) {
+        assert_eq!(
+            problems(&format!("why\n\n{rest}"), "docs"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
