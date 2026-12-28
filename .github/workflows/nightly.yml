@@ -65,7 +65,7 @@ jobs:
   nix-darwin:
     name: rust / nix (aarch64-darwin)
     runs-on: macos-latest
-    # Always a cold build: the Actions cache rate limit fails a Nix cache.
+    # No Nix cache: the Actions cache rate limit fails the job. The timeout covers a cold build.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
