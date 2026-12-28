@@ -79,6 +79,7 @@ pub(crate) struct Bar<'a> {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AppsBar<'a> {
+    pub(crate) offered: bool,
     pub(crate) menu: &'a Menu,
     pub(crate) uses: Option<&'a str>,
     pub(crate) open: bool,
@@ -174,7 +175,11 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         .children(lead.and_then(|pr| checks_mark(pr, theme, on_press)))
         .children(log)
         .child(marks(bar.indicators, theme, on_press))
-        .child(apps_button(bar.apps, theme, on_press))
+        .children(
+            bar.apps
+                .offered
+                .then(|| apps_button(bar.apps, theme, on_press)),
+        )
         .children(merge)
         .children(details)
 }

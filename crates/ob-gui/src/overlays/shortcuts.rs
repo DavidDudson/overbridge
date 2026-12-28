@@ -31,12 +31,27 @@ fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
     columns.map(|(_, column)| column)
 }
 
+fn without(groups: Vec<Group>, hidden: Option<&str>) -> Vec<Group> {
+    groups
+        .into_iter()
+        .map(|group| Group {
+            rows: group
+                .rows
+                .into_iter()
+                .filter(|row| !(row.header && hidden == Some(row.key.as_str())))
+                .collect(),
+            ..group
+        })
+        .collect()
+}
+
 #[derive(IntoElement)]
 pub(crate) struct Shortcuts {
     theme: Theme,
     here: Place,
     leader: Option<String>,
     configured: Option<Group>,
+    hidden: Option<&'static str>,
     scroll: ScrollHandle,
     on_close: Option<OnClose>,
 }
@@ -54,6 +69,7 @@ impl Shortcuts {
             here,
             leader,
             configured: None,
+            hidden: None,
             scroll: scroll.clone(),
             on_close: None,
         }
@@ -61,6 +77,12 @@ impl Shortcuts {
 
     pub(crate) fn configured(mut self, group: Option<Group>) -> Self {
         self.configured = group;
+        self
+    }
+
+    /// Leaves out the leader row of an action the header does not offer.
+    pub(crate) fn hiding(mut self, action: Option<&'static str>) -> Self {
+        self.hidden = action;
         self
     }
 
@@ -78,6 +100,7 @@ impl Shortcuts {
         here: Place,
         leader: Option<&str>,
         configured: Option<Group>,
+        hidden: Option<&str>,
     ) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
         let group = |group: Group| {
@@ -101,7 +124,7 @@ impl Shortcuts {
                         .child(KeyHint::new(&key, theme))
                 }))
         };
-        let mut all = groups(here, leader);
+        let mut all = without(groups(here, leader), hidden);
         if let Some(extra) = configured {
             let after = all.iter().position(|group| group.place == extra.place);
             all.insert(after.map_or(all.len(), |at| at.saturating_add(1)), extra);
@@ -148,6 +171,7 @@ impl RenderOnce for Shortcuts {
                     self.here,
                     self.leader.as_deref(),
                     self.configured,
+                    self.hidden,
                 )
                 .id("shortcuts-card")
                 .max_w(relative(0.95))

@@ -1,5 +1,7 @@
 //! Notices that an app started, became ready, stopped or exited, and publishes the `apps` view key.
 //!
+//! A changed config also publishes it, since that can declare or drop an app.
+//!
 //! An exit writes no file, so no file watch can see it. While an `/events` stream is open, a scan every `EVERY` compares the
 //! app records, their processes and their ready checks; with no stream open it reads nothing.
 
@@ -154,6 +156,38 @@ fn logs_of<'a>(root: &Path, keys: impl Iterator<Item = &'a Key>) -> Logs {
     .collect()
 }
 
+type Configs = BTreeMap<PathBuf, (u64, Option<SystemTime>)>;
+
+/// The files that declare apps: the root `config.yml` and each checkout's `overbridge.yml`.
+fn configs_of(root: &Path) -> Configs {
+    let claimed = workspaces(&meta_dir(root))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(ws, _)| !ws.starts_with('@'))
+        .flat_map(|(ws, record)| {
+            let repos = record.get("repos").and_then(serde_json::Value::as_object);
+            let dir = root.join(ws);
+
+            repos
+                .into_iter()
+                .flat_map(serde_json::Map::keys)
+                .map(|repo| dir.join(repo))
+                .collect::<Vec<_>>()
+        });
+    let explore = folders(&root.join(EXPLORE))
+        .into_iter()
+        .map(|repo| root.join(EXPLORE).join(repo));
+
+    std::iter::once(root.join("config.yml"))
+        .chain(claimed.chain(explore).map(|dir| dir.join("overbridge.yml")))
+        .filter_map(|path| {
+            let file = std::fs::metadata(&path).ok()?;
+
+            Some((path, (file.len(), file.modified().ok())))
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Stale {
     apps: bool,
@@ -165,6 +199,7 @@ struct Stale {
 struct Watch {
     seen: Option<Apps>,
     logs: Logs,
+    configs: Configs,
 }
 
 impl Watch {
@@ -174,19 +209,22 @@ impl Watch {
         if !listening {
             self.seen = None;
             self.logs.clear();
+            self.configs.clear();
 
             return Stale::default();
         }
         let empty = Apps::new();
         let now = scan(root, self.seen.as_ref().unwrap_or(&empty), live);
         let logs = logs_of(root, now.keys());
+        let configs = configs_of(root);
         let stale = Stale {
-            apps: self.seen.as_ref() != Some(&now),
+            apps: self.seen.as_ref() != Some(&now) || self.configs != configs,
             logs: self.logs != logs,
         };
 
         self.seen = Some(now);
         self.logs = logs;
+        self.configs = configs;
 
         stale
     }

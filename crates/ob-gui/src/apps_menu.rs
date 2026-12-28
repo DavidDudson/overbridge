@@ -255,6 +255,20 @@ impl AppsMenu {
         }
     }
 
+    /// Why Apps has nothing to offer `ws`: none while it has an app, or why apps cannot be read.
+    pub(crate) fn refusal(&self, ws: &str) -> Option<&'static str> {
+        if self.unreadable {
+            return None;
+        }
+        let Some(apps) = &self.apps else {
+            return Some(READING);
+        };
+        let offered = apps.rows.iter().any(|app| app.workspace == ws)
+            || apps.problems.iter().any(|problem| problem.workspace == ws);
+
+        (!offered).then_some(NOTHING)
+    }
+
     pub(crate) const fn hover(&mut self, over: bool) {
         self.over_button = over;
     }
@@ -287,6 +301,29 @@ impl AppsMenu {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn apps_is_offered_for_an_app_or_an_unreadable_view_only() {
+        let read = |body: &str| {
+            let mut menu = AppsMenu::default();
+            menu.apply(&ViewKey::Apps, &Ok(body.to_owned()));
+            menu
+        };
+        let none = r#"{"rows":[],"problems":[]}"#;
+        let problem =
+            r#"{"rows":[],"problems":[{"owner":"w1","workspace":"w1","repo":"api","reason":"bad"}]}"#;
+
+        for (menu, ws, refusal) in [
+            (AppsMenu::default(), "w1", Some(READING)),
+            (read(none), "w1", Some(NOTHING)),
+            (read(APPS), "w1", None),
+            (read(APPS), "other", Some(NOTHING)),
+            (read(problem), "w1", None),
+            (read("not json"), "w1", None),
+        ] {
+            assert_eq!(menu.refusal(ws), refusal, "{ws}: {menu:?}");
+        }
+    }
 
     use super::*;
 
