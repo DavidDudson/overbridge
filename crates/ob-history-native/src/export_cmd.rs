@@ -15,8 +15,8 @@ use ob_history::record::Record;
 use ob_history::{series, store};
 
 use crate::{
-    GAP_INTERVALS, Gh, Lookup, Served, USAGE_PASS_MS, claims, links_of, max_parallel, now_ms,
-    remote_slug, settings,
+    GAP_INTERVALS, Gh, Lookup, Served, USAGE_PASS_MS, claims, links_of, listed, max_parallel,
+    now_ms, remote_slug, settings,
 };
 
 pub(crate) const USAGE: &str = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
@@ -244,6 +244,7 @@ pub(crate) fn serve_export(
             .map(|hunk| ob_time::span::hours_before(now, hunk)),
         generator: Some(generator),
         full_commands: flags.full_commands,
+        listed: listed(meta).as_ref(),
         usage: Some((&series, gap)),
         errors: Some(&errors),
     });

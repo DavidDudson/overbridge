@@ -33,6 +33,7 @@ fn input(all: &[Record], now: f64) -> Input<'_> {
         now,
         since: None,
         generator: None,
+        listed: None,
         full_commands: false,
         usage: None,
         errors: None,

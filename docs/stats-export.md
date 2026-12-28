@@ -171,7 +171,7 @@ reviewed diff). Each entry of `reviewers` is `{name, inScope, found, kept}`: `fo
 ### Stage spans
 
 One line per stretch of a workspace in one stage of the sidebar's progress bar (added within version 1). The server appends a `stage` history
-record each time a workspace's bar changes stage. A span runs from that record to the next, and the last span runs to the export time.
+record each time a workspace's bar changes stage. A span runs from that record to the next, and the last span runs to the export time. Removing a workspace ends its span, and a workspace that is no longer listed ends at its last record.
 Each turn, check run and subagent counts against the span it started in. Spans come from the whole history and are cut to the window, so a stage
 entered before the window still owns the time inside it. History from before stages were recorded is one `unknown` span.
 
