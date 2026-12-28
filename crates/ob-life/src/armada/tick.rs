@@ -182,7 +182,8 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
                 let fact = if item.held {
                     Some(Fact::Iceboxed(iceboxed))
                 } else if iceboxed {
-                    Some(Fact::Waiting(true))
+                    // the pause's own freeze ends with the resume, so it holds no focus back
+                    Some(Fact::Waiting(!shelve::shelved(record)))
                 } else {
                     asks(ctx, ws).map(Fact::Waiting)
                 };
