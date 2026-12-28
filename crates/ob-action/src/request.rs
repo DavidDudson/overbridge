@@ -87,10 +87,14 @@ pub enum Action {
     ArmadaResume,
     /// Tries a stalled armada item again (a human decision).
     ArmadaRetry,
+    /// Starts the loop over the items the person picked (a human decision: it starts agents unattended).
+    LoopStart,
+    /// The loop starts no more (a human decision).
+    LoopStop,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 55] = [
+const ALL: [Action; 57] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -146,6 +150,8 @@ const ALL: [Action; 55] = [
     Action::ArmadaPause,
     Action::ArmadaResume,
     Action::ArmadaRetry,
+    Action::LoopStart,
+    Action::LoopStop,
 ];
 
 impl Action {
@@ -213,6 +219,8 @@ impl Action {
             Self::ArmadaPause => "armada-pause",
             Self::ArmadaResume => "armada-resume",
             Self::ArmadaRetry => "armada-retry",
+            Self::LoopStart => "loop-start",
+            Self::LoopStop => "loop-stop",
         }
     }
 
@@ -246,6 +254,8 @@ impl Action {
                 | Self::ArmadaPause
                 | Self::ArmadaResume
                 | Self::ArmadaRetry
+                | Self::LoopStart
+                | Self::LoopStop
         )
     }
 }
@@ -541,31 +551,7 @@ fn top_args(
                 line.extend(["--head".to_owned(), head_sha(args, "head")?.to_owned()]);
             }
         }
-        Action::ProposalDecide => {
-            only(args, &["workspace", "id", "rev", "verdict", "note"])?;
-            line.push(count(args, "id")?);
-            line.push(count(args, "rev")?);
-            let verdict = word(args, "verdict")?;
-            if !matches!(verdict, "approve" | "deny" | "change" | "edit" | "rewrite") {
-                return Err(refused(
-                    400,
-                    "args.verdict must be approve, deny, change, edit or rewrite",
-                ));
-            }
-            line.push(verdict.to_owned());
-            let noted = args.contains_key("note");
-            let required = matches!(verdict, "change" | "rewrite");
-            if (required && !noted) || (verdict == "edit" && noted) {
-                return Err(refused(
-                    400,
-                    "args.note is needed with change and rewrite and never goes with edit",
-                ));
-            }
-            if args.contains_key("note") {
-                line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
-            }
-            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
-        }
+        Action::ProposalDecide => proposal_decide_args(args, line)?,
         Action::Start
         | Action::Rm
         | Action::RmBackup
@@ -604,8 +590,37 @@ fn top_args(
         | Action::LevelMapping
         | Action::ArmadaPause
         | Action::ArmadaResume
-        | Action::ArmadaRetry => {}
+        | Action::ArmadaRetry
+        | Action::LoopStart
+        | Action::LoopStop => {}
     }
+    Ok(())
+}
+
+fn proposal_decide_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "rev", "verdict", "note"])?;
+    line.push(count(args, "id")?);
+    line.push(count(args, "rev")?);
+    let verdict = word(args, "verdict")?;
+    if !matches!(verdict, "approve" | "deny" | "change" | "edit" | "rewrite") {
+        return Err(refused(
+            400,
+            "args.verdict must be approve, deny, change, edit or rewrite",
+        ));
+    }
+    line.push(verdict.to_owned());
+    let noted = args.contains_key("note");
+    let required = matches!(verdict, "change" | "rewrite");
+    if (required && !noted) || (verdict == "edit" && noted) {
+        return Err(refused(
+            400,
+            "args.note is needed with change and rewrite and never goes with edit",
+        ));
+    }
+    if args.contains_key("note") {
+        line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
+    }
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
     Ok(())
 }
 
@@ -1009,6 +1024,8 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ArmadaPause => vec!["armada".to_owned(), "pause".to_owned()],
         Action::ArmadaResume => vec!["armada".to_owned(), "resume".to_owned()],
         Action::ArmadaRetry => vec!["armada".to_owned(), "retry".to_owned()],
+        Action::LoopStart => vec!["armada".to_owned(), "loop".to_owned()],
+        Action::LoopStop => vec!["armada".to_owned(), "pause".to_owned(), "loop".to_owned()],
     }
 }
 
@@ -1058,7 +1075,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             only(args, &["id", "digest"])?;
             line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
-        Action::Next | Action::FitWidths => only(args, &[])?,
+        Action::Next | Action::FitWidths | Action::LoopStop => only(args, &[])?,
+        Action::LoopStart => loop_args(args, &mut line)?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LevelMapping => level_args(args, &mut line)?,
@@ -1150,6 +1168,33 @@ fn words_args(
     for key in wanted {
         line.push(word(args, key)?.to_owned());
     }
+    Ok(())
+}
+
+/// `armada loop <repo>#<id>... --at-once <n>`.
+fn loop_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["items", "atOnce"])?;
+    let items: Vec<&str> = args
+        .get("items")
+        .and_then(Value::as_array)
+        .and_then(|found| {
+            found
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .filter(|text| is_word(text) && text.contains('#'))
+                })
+                .collect::<Option<_>>()
+        })
+        .filter(|found: &Vec<&str>| !found.is_empty())
+        .ok_or_else(|| refused(400, "args.items must list repo#id words"))?;
+    let at_once = count(args, "atOnce")?;
+    if !matches!(at_once.as_str(), "1" | "2" | "3") {
+        return Err(refused(400, "args.atOnce must be 1, 2 or 3"));
+    }
+    line.extend(items.into_iter().map(str::to_owned));
+    line.extend(["--at-once".to_owned(), at_once]);
+
     Ok(())
 }
 
@@ -1533,6 +1578,8 @@ mod tests {
     #[case("thread-reply", json!({"thread": "PRRT_a1", "body": "- done"}), &["thread-reply", "PRRT_a1", "- done"])]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
+    #[case("loop-start", json!({"items": ["app#1", "app#2"], "atOnce": 2}), &["armada", "loop", "app#1", "app#2", "--at-once", "2"])]
+    #[case("loop-stop", json!({}), &["armada", "pause", "loop"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
         #[case] args: Value,
@@ -1616,6 +1663,9 @@ mod tests {
     #[case("level-mapping", json!({}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "maybe"}), 400)]
+    #[case("loop-start", json!({"items": [], "atOnce": 1}), 400)]
+    #[case("loop-start", json!({"items": ["--all#1"], "atOnce": 1}), 400)]
+    #[case("loop-start", json!({"items": ["app#1"], "atOnce": 4}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]

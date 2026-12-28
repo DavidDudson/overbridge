@@ -63,7 +63,8 @@
       ["Alt-L", "Local review"],
       ["Alt-P", "Proposals"],
       ["Alt-R", "Requests"],
-      ["Alt-M", "Perf"]
+      ["Alt-M", "Perf"],
+      ["Alt-O", "Artifacts"]
     ]
   },
   {
@@ -88,6 +89,7 @@
       ["f", "Focus \"Needs you\""],
       ["v", "Compact cards"],
       ["b", "Group by decorator"],
+      ["/", "Filter"],
       ["q", "Quit"],
       ["h", "Back through the tabs visited"],
       ["l", "Forward through the tabs visited"],

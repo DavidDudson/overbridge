@@ -13,6 +13,16 @@ In the orchestrator tab, run `/armada`. It reads the items and their blockers, p
 - `merge` mode: an item starts once its blockers merge.
 - `pr` mode: it starts once a blocker's pull request is open, on top of that branch.
 
+## Loop through ready tickets
+
+For tickets that don't depend on each other, queue them as a loop:
+
+```sh
+overbridge armada loop web#12 web#15 --at-once 2
+```
+
+The next ticket starts when a place frees up: its pull request opens, or its agent is waiting on you. `--at-once` is 1 to 3, and defaults to 1. `overbridge armada pause loop` starts no more.
+
 ## Follow and change it
 
 ```sh

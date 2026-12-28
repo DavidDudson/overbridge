@@ -1,0 +1,7 @@
+description = "The Repos screen on sample data: what each repo has released, and the merged PRs that are not out yet."
+width = 1280
+height = 720
+video = "gui-repo-releases-a88b2b52.mp4"
+video_sha256 = "a88b2b5281cb3da0f3ef2ae1953c28b6a0b810eec931942537b2e44227fcf196"
+poster = "gui-repo-releases-5e67b97e.png"
+poster_sha256 = "5e67b97e9ccea2454a4b2107e56b56c9f554d74298f8c2199c4c770885224026"

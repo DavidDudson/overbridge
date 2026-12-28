@@ -8,7 +8,7 @@ use ob_gui_api::Token;
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use super::{Overlay, PAD, Shell};
+use super::{Overlay, PAD, Shell, artifacts_host};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
@@ -134,7 +134,11 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
     match content {
         Content::Claude => Some(session_id(ws, shell.kind_of(ws))),
         Content::Shell => Some(session_id(ws, PaneKind::Shell)),
-        Content::Diff | Content::Browser | Content::Editor | Content::Turns => None,
+        Content::Diff
+        | Content::Browser
+        | Content::Editor
+        | Content::Turns
+        | Content::Artifacts => None,
     }
 }
 
@@ -182,7 +186,11 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         .filter_map(|side| match shell.diff_column.sides.of(side) {
             Content::Claude => Some(shell.kind_of(ws)),
             Content::Shell => Some(PaneKind::Shell),
-            Content::Diff | Content::Browser | Content::Editor | Content::Turns => None,
+            Content::Diff
+            | Content::Browser
+            | Content::Editor
+            | Content::Turns
+            | Content::Artifacts => None,
         })
         .collect()
 }
@@ -323,7 +331,8 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Browser
         | Content::Shell
         | Content::Editor
-        | Content::Turns) => Button::new(id, content.label(), &shell.theme)
+        | Content::Turns
+        | Content::Artifacts) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_click(press)
@@ -423,6 +432,7 @@ pub(super) fn side_pane(
         (None, Content::Browser) => shell.unavailable("The browser pane is not built yet"),
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
+        (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };
     if content == Content::Turns && !diff {

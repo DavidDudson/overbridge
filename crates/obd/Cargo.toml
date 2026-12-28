@@ -34,6 +34,7 @@ regress.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
@@ -75,10 +76,10 @@ ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }
 ob-state = { path = "../ob-state" }
-ob-sidebar = { path = "../ob-sidebar" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
+ob-release = { path = "../ob-release" }
 ob-watch = { path = "../ob-watch" }
 ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }

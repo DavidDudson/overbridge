@@ -1,0 +1,324 @@
+{
+  "$defs": {
+    "BreakingMerge": {
+      "description": "The merge a red default branch broke on.",
+      "properties": {
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "onTop": {
+          "description": "Merges since, not counting the one that broke it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "onTop"
+      ],
+      "type": "object"
+    },
+    "MainCheck": {
+      "description": "One check on a default branch's head; times are epoch ms.",
+      "properties": {
+        "completedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/MainCheckResult"
+        },
+        "startedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow": {
+          "description": "Absent for a commit status and a check no workflow ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "MainCheckResult": {
+      "examples": [
+        "passed",
+        "failed",
+        "running",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "MainCi": {
+      "properties": {
+        "at": {
+          "description": "Epoch ms the checks were read.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "broke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BreakingMerge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/MainCheck"
+          },
+          "type": "array"
+        },
+        "head": {
+          "description": "The commit the checks ran on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headline": {
+          "description": "The head commit's subject.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "description": "How the newest commits ended, the head first; empty when the history was not read.",
+          "items": {
+            "$ref": "#/$defs/MainCheckResult"
+          },
+          "type": "array"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/MainCiState"
+        },
+        "unread": {
+          "description": "Checks past the first page, which were not read.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "The head commit's page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "state"
+      ],
+      "type": "object"
+    },
+    "MainCiState": {
+      "examples": [
+        "passing",
+        "failing",
+        "running",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Repo": {
+      "description": "A registered repo and its default branch's last CI read.",
+      "properties": {
+        "main": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MainCi"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present only for a state that was read."
+        },
+        "release": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepoRelease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present for a repo whose `release` config says how it releases."
+        },
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/RepoState"
+        }
+      },
+      "required": [
+        "repo",
+        "state"
+      ],
+      "type": "object"
+    },
+    "RepoRelease": {
+      "description": "What a repo has released and what is merged and not out.",
+      "properties": {
+        "last": {
+          "description": "What the latest release added.",
+          "items": {
+            "$ref": "#/$defs/Unreleased"
+          },
+          "type": "array"
+        },
+        "latest": {
+          "description": "The latest release's name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "more": {
+          "description": "`pending` holds only the newest of them.",
+          "type": "boolean"
+        },
+        "pending": {
+          "description": "Merged and not released, newest first; absent when it is not known.",
+          "items": {
+            "$ref": "#/$defs/Unreleased"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RepoState": {
+      "examples": [
+        "passing",
+        "failing",
+        "running",
+        "noCi",
+        "noGithub",
+        "notRead",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Unreleased": {
+      "description": "A merged PR in a release, or waiting for one.",
+      "properties": {
+        "at": {
+          "description": "When it merged, in epoch milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stale": {
+          "description": "Waiting longer than the repo's `release.stale-after`.",
+          "type": "boolean"
+        },
+        "ticket": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr",
+        "title",
+        "url",
+        "at"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/repos`: every registered repo, by name.",
+  "properties": {
+    "repos": {
+      "items": {
+        "$ref": "#/$defs/Repo"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "repos"
+  ],
+  "title": "Repos",
+  "type": "object"
+}

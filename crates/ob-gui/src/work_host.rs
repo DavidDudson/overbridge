@@ -15,7 +15,7 @@ use crate::work_bar::{
 };
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
-use crate::work_picks::{PickActions, work_picks};
+use crate::work_picks::{LoopActions, PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, IntoElement as _, ScrollHandle, Window, div,
@@ -536,10 +536,34 @@ pub(super) fn work_picks_area(this: &mut Shell, cx: &Context<'_, Shell>) -> Opti
     let opener = cx.entity().downgrade();
     let starter = opener.clone();
 
+    let chooser = opener.clone();
+    let looper = opener.clone();
+    let stopper = opener.clone();
+
     Some(work_picks(
         picks,
         &this.theme,
         PickActions {
+            loops: LoopActions {
+                at_once: move |at_once: u32, _: &mut Window, cx: &mut App| {
+                    let _gone = chooser.update(cx, |shell, cx| {
+                        shell.tabs.work().choose_at_once(at_once);
+                        cx.notify();
+                    });
+                },
+                loop_all: move |_: &mut Window, cx: &mut App| {
+                    let _gone = looper.update(cx, |shell, cx| {
+                        shell.tabs.work().loop_all();
+                        post_work_call(shell, cx);
+                    });
+                },
+                stop: move |_: &mut Window, cx: &mut App| {
+                    let _gone = stopper.update(cx, |shell, cx| {
+                        shell.tabs.work().stop_loop();
+                        post_work_call(shell, cx);
+                    });
+                },
+            },
             open: move |key: &str, _: &mut Window, cx: &mut App| {
                 opener
                     .update(cx, |shell, cx| {
@@ -557,6 +581,13 @@ pub(super) fn work_picks_area(this: &mut Shell, cx: &Context<'_, Shell>) -> Opti
             },
         },
     ))
+}
+
+fn post_work_call(this: &mut Shell, cx: &mut Context<'_, Shell>) {
+    if let Some((from, call)) = this.tabs.take_call() {
+        this.post_tab_call(from, call, cx);
+    }
+    cx.notify();
 }
 
 fn answer_guess(this: &mut Shell, guess: &GuessLine, link: bool, cx: &mut Context<'_, Shell>) {

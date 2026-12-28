@@ -1,4 +1,4 @@
-//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run a sidebar or list pane starts.
+//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run obd or a list pane starts.
 //!
 //! Contract (README): one run per decorator and list (lock: `<name>.lock` folder taken by `mkdir`, owned by a
 //! token, taken over when its run's pid is gone or it outlived the run's limit); the command runs under `sh -c` in
@@ -40,11 +40,8 @@ const TIMED_OUT_CODE: i32 = 124;
 const OWNER_FILE: &str = "owner.json";
 
 /// The lists a decorator may name, and the pane whose poll runs it for each.
-pub(crate) const PANES: [(&str, &str); 3] = [
-    ("workspaces", "sidebar"),
-    ("tickets", "Work"),
-    ("prs", "PRs"),
-];
+pub(crate) const PANES: [(&str, &str); 3] =
+    [("workspaces", "card"), ("tickets", "Work"), ("prs", "PRs")];
 
 /// One configured decorator: what `ls`, `refresh` and `run` read of it.
 pub(crate) struct Spec {

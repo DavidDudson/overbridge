@@ -29,12 +29,11 @@ use crate::bound_keys::{BindingSource, Reads as BoundReads, bound_keys, has_bind
 use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
 use crate::config::RootConfig;
-use crate::decorators::{Decorators, Wiring as DecoratorWiring};
 use crate::diff_seed::DiffSeeder;
 use crate::digits::Digits;
 use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
-use crate::extras::{Around, RootExtras};
+use crate::extras::{Around, RootExtras, decorator_records};
 use crate::git_reads::{head_time, stack_layers};
 use crate::judge::{Reads as JudgeReads, RootJudge};
 use crate::listing::{Inputs as ListingInputs, Listing};
@@ -45,7 +44,6 @@ use crate::queue::QueueRead;
 use crate::root_cards::RootCards;
 use crate::settings::pace_of;
 use crate::source::{Reach as SourceReach, StateSource};
-use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
 use crate::throttle::Throttle;
@@ -248,20 +246,18 @@ fn polling<'a>(
         env.root.join("config.yml"),
         Box::new(now_ms),
     )));
-    let decorators = Rc::new(RefCell::new(Decorators::new(
-        &meta,
-        program,
-        DecoratorWiring {
-            specs: Box::new({
-                let config = Rc::clone(&config);
+    let decorator_ids = {
+        let config = Rc::clone(&config);
 
-                move || config.borrow_mut().decorators()
-            }),
-            alive: Box::new(pid_alive),
-            token: Box::new(|| format!("{}-{}", std::process::id(), whole_ms())),
-            now_ms: Box::new(now_ms),
-        },
-    )));
+        move || -> Vec<String> {
+            config
+                .borrow_mut()
+                .decorators()
+                .into_iter()
+                .map(|spec| spec.id)
+                .collect()
+        }
+    };
     let listing = Rc::new(listing(&env.root));
     let reach = reach(&meta, &listing);
     let agent = AgentCards::new(
@@ -318,26 +314,17 @@ fn polling<'a>(
         }),
         facts: Box::new(move |ws| git_facts.facts(ws)),
         now_ms: Box::new(now_ms),
-        noted: Box::new({
-            let mut notes = StageNotes::new(meta.clone(), Box::new(whole_ms));
-
-            move |tab, progress| notes.note(tab, progress)
-        }),
         orchestrator: Box::new(|tab| tab == "@root"),
     });
     let hint = RefCell::new(ErrorHint::new(&meta, Box::new(now_ms)));
     let extras = RootExtras::new(
         meta.join("limits.json"),
         Around {
-            decorators: Box::new({
-                let decorators = Rc::clone(&decorators);
+            decorators: Box::new(decorator_ids.clone()),
+            records: Box::new({
+                let folder = meta.join("decorators");
 
-                move || decorators.borrow().ids()
-            }),
-            tick: Box::new({
-                let decorators = Rc::clone(&decorators);
-
-                move |ids, rows| decorators.borrow_mut().tick(ids, rows)
+                move |ids| decorator_records(&folder, ids)
             }),
             working_hours: Box::new({
                 let config = Rc::clone(&config);
@@ -347,8 +334,7 @@ fn polling<'a>(
             errors: Box::new(move || Ok(hint.borrow_mut().read())),
         },
     );
-    let ids = Rc::clone(&decorators);
-    Polling::new(source, judge, extras, Box::new(move || ids.borrow().ids()))
+    Polling::new(source, judge, extras, Box::new(decorator_ids))
 }
 
 fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {

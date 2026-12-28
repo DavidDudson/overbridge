@@ -1,46 +1,10 @@
 //! PRs grouped by stage (what to do about each), what needs the user first.
 
+pub use ob_prlist::Stage;
+use ob_prlist::StageFacts;
 use ob_proto::gui::{PrRow, Prs};
 
 use crate::requests::Command;
-
-/// In display order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Stage {
-    Conflict,
-    Failing,
-    /// Changes requested or a human thread is open.
-    Changes,
-    Behind,
-    Draft,
-    /// Checks are running.
-    Running,
-    /// Waiting on a review.
-    Review,
-    Ready,
-    /// In the merge queue.
-    Queued,
-    Merged,
-}
-
-impl Stage {
-    /// Section heading.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::Conflict => "Conflicting",
-            Self::Failing => "Checks failing",
-            Self::Changes => "Changes requested",
-            Self::Behind => "Behind base",
-            Self::Draft => "Draft",
-            Self::Running => "Checks running",
-            Self::Review => "Needs review",
-            Self::Ready => "Ready to merge",
-            Self::Queued => "Merge queue",
-            Self::Merged => "Merged",
-        }
-    }
-}
 
 /// PRs in server order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,40 +13,23 @@ pub struct Section<'model> {
     pub rows: Vec<&'model PrRow>,
 }
 
-/// The first stage that applies. Merged and queued win over everything; auto-merge does not, since it cannot finish while the PR
-/// is red, conflicting or blocked.
+/// The row's [`Stage`]. A row of the reviews list is someone else's PR, so its open threads are not the user's to answer.
 #[must_use]
 pub fn stage_of(pr: &PrRow) -> Stage {
-    let conflicted = pr.mergeable.as_deref() == Some("CONFLICTING")
-        || pr.merge_state.as_deref() == Some("DIRTY");
-    let decision = pr.decision.as_deref();
-
-    if pr.merged == Some(true) {
-        Stage::Merged
-    } else if pr.queued == Some(true) {
-        Stage::Queued
-    } else if conflicted {
-        Stage::Conflict
-    } else if pr.ci.as_deref() == Some("failure") {
-        Stage::Failing
-    } else if decision == Some("CHANGES_REQUESTED")
-        || (pr.group.is_none() && pr.human_threads.unwrap_or_default() > 0)
-    {
-        Stage::Changes
-    } else if pr.merge_state.as_deref() == Some("BEHIND") {
-        Stage::Behind
-    } else if pr.draft {
-        Stage::Draft
-    } else if pr.ci.as_deref() == Some("pending") {
-        Stage::Running
-    } else if decision == Some("REVIEW_REQUIRED")
-        || pr.merge_state.as_deref() == Some("BLOCKED")
-        || pr.gated == Some(true)
-    {
-        Stage::Review
-    } else {
-        Stage::Ready
-    }
+    ob_prlist::stage_of(StageFacts {
+        merged: pr.merged == Some(true),
+        queued: pr.queued == Some(true),
+        draft: pr.draft,
+        gated: pr.gated == Some(true),
+        human_threads: match pr.group {
+            None => pr.human_threads.unwrap_or_default(),
+            Some(_) => 0,
+        },
+        mergeable: pr.mergeable.as_deref(),
+        merge_state: pr.merge_state.as_deref(),
+        ci: pr.ci.as_deref(),
+        decision: pr.decision.as_deref(),
+    })
 }
 
 /// A PR of a stack.

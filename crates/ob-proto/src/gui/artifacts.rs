@@ -18,7 +18,7 @@ wire_enum! {
 }
 
 /// One artifact.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ArtifactRow {
     /// Unique within its workspace.
     pub id: String,

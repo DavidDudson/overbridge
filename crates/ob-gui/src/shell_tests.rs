@@ -786,6 +786,79 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
 }
 
 #[gpui::test]
+fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+
+    let right = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("alt-o");
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right))
+    };
+
+    let before = shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right));
+
+    assert_eq!(
+        [before, right(cx), right(cx)],
+        [Content::Diff, Content::Artifacts, Content::Diff]
+    );
+}
+
+#[gpui::test]
+fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let none = cx.debug_bounds("title-artifacts").is_none();
+
+    shell.update(cx, |shell, cx| {
+        let rows = r#"{"artifacts":[
+            {"ws":"work","id":"a","kind":"plan","title":"Plan","source":"tmp","at":2},
+            {"ws":"work","id":"b","kind":"review","title":"Review","source":"tmp","at":1}]}"#;
+        let key = ViewKey::Artifacts(Some("work".to_owned()));
+        artifacts_host::read(shell, &key, &Ok(rows.to_owned()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let picked = ["artifact-row-b", "artifact-row-a"].map(|row| {
+        let icon = cx.debug_bounds("title-artifacts").expect("an icon");
+        cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let at = cx.debug_bounds(row).expect(row).center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                shell.diff_column.sides.of(Side::Right),
+                artifacts_host::picked(shell),
+            )
+        })
+    });
+
+    assert!(none);
+    assert_eq!(
+        picked,
+        ["b", "a"].map(|id| (Content::Artifacts, Some(id.to_owned())))
+    );
+}
+
+#[gpui::test]
 fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
@@ -962,6 +1035,78 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
     });
 
     assert_eq!(held, ([(true, true), (false, false)], true));
+}
+
+#[gpui::test]
+fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let rows = listed(&[
+        ("alpha", "idle"),
+        ("bravo-one", "idle"),
+        ("bravo-two", "idle"),
+    ]);
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(&rows, cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let found = |shell: &Shell| {
+        let list = shell.controller.workspaces();
+        let shown: Vec<String> = list.shown().map(|card| card.ws.clone()).collect();
+
+        (shown, list.selected().map(|card| card.ws.clone()))
+    };
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("brv");
+    cx.run_until_parked();
+    let typed = shell.update(cx, |shell, _| found(shell));
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let (moved, peeked) = shell.update(cx, |shell, _| {
+        let peeked = shell.controller.peek(true).map(str::to_owned);
+
+        (found(shell).1, peeked)
+    });
+    assert_eq!(peeked.as_deref(), Some("bravo-two"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let (cleared, value) = shell.update(cx, |shell, cx| {
+        (
+            found(shell).0.len(),
+            shell.search.field.read(cx).value().to_string(),
+        )
+    });
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("two");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let opened = shell.update(cx, |shell, _| shown_ws(shell));
+
+    assert_eq!(
+        typed,
+        (
+            vec!["bravo-one".to_owned(), "bravo-two".to_owned()],
+            Some("bravo-one".to_owned())
+        )
+    );
+    assert_eq!(
+        (moved.as_deref(), cleared, value.as_str(), opened.as_deref()),
+        (Some("bravo-two"), 3, "", Some("bravo-two"))
+    );
+
+    let kept = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            window.blur(cx);
+            shell.press_in_list("/", window, cx);
+
+            shell.search.typing(window, cx)
+        })
+    });
+    assert!(kept);
 }
 
 /// Own workspaces in this order, each with its attention group.
@@ -1661,7 +1806,9 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
 fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     let apps = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+    let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
     shell.update_in(cx, |shell, window, cx| {
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         shell.toggle_tab(Tab::Running, window, cx);
         assert!(shell.running.model.apply(&Ok(apps.to_owned())));
     });
@@ -1671,9 +1818,9 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
     cx.run_until_parked();
 
     let (open, marked) = shell.update(cx, |shell, _| {
-        (shell.open_tab(), shell.repos.marked.clone())
+        (shell.open_tab(), shell.repos.picked.clone())
     });
-    let listed = cx.debug_bounds("repos-web").is_some();
+    let listed = cx.debug_bounds("repos-page-web").is_some();
     assert_eq!(
         (open, marked.as_deref(), listed),
         (Some(Tab::Repos), Some("web"), true)
@@ -1681,21 +1828,23 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn main_ci_in_the_status_bar_opens_the_repos_screen(cx: &mut TestAppContext) {
+fn main_ci_in_the_status_bar_opens_its_repos_page(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
-        let one = r#"{"workspaces":[],"mains":[{"repo":"app","state":"failing"}]}"#;
+        let one = r#"{"workspaces":[],"mains":[{"repo":"api","state":"failing"}]}"#;
         shell.controller.apply_sidebar(one).expect("reads");
+        let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         cx.notify();
     });
     cx.run_until_parked();
-    let main = cx.debug_bounds("status-main-app").expect("main CI");
+    let main = cx.debug_bounds("status-main-api").expect("main CI");
 
     cx.simulate_click(main.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
     let open = shell.update(cx, |shell, _| shell.open_tab());
-    let listed = cx.debug_bounds("repos-app").is_some();
+    let listed = cx.debug_bounds("repos-page-api").is_some();
     assert_eq!((open, listed), (Some(Tab::Repos), true));
 }
 

@@ -106,10 +106,10 @@ fn reference_section(out: &mut String, name: &str, schema: &Value, defaults: &Va
         .get("x-reload")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let from = if schema.get("x-scope").and_then(Value::as_str) == Some("root") {
-        "the root config.yml only"
-    } else {
-        "the root config.yml and a repo's overbridge.yml"
+    let from = match schema.get("x-scope").and_then(Value::as_str) {
+        Some("root") => "the root config.yml only",
+        Some("rootperrepo") => "the root config.yml only, for every repo or one of them",
+        _ => "the root config.yml and a repo's overbridge.yml",
     };
     put(
         out,

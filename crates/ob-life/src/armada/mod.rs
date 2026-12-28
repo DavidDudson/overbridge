@@ -7,7 +7,8 @@
 use std::path::PathBuf;
 
 use ob_armada::{
-    Armada, ArmadaSection, Item, Limits, Linked, Mode, Stacking, Status, chain, check, focus_stuck,
+    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Stacking, Status, chain,
+    check, focus_stuck, refill,
 };
 use ob_section::Section as _;
 use serde::Deserialize;
@@ -24,7 +25,7 @@ mod read;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -159,6 +160,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         mode,
         paused: false,
         focus: None,
+        at_once: None,
         items: items_of(listed)?,
     };
     let focus = parsed
@@ -178,6 +180,59 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         "armada {name}: {} items, {} mode",
         armada.items.len(),
         mode_word(mode)
+    ));
+    for line in tick::warnings(ctx, &armada)? {
+        drop(writeln!(ctx.out, "{line}"));
+    }
+
+    Ok(())
+}
+
+/// The item a `<repo>#<id>` word names.
+fn queued(word: &str) -> Result<Item, Failure> {
+    word.split_once('#')
+        .filter(|(repo, id)| !repo.is_empty() && !id.is_empty())
+        .map(|(repo, id)| Item {
+            repo: repo.to_owned(),
+            id: id.to_owned(),
+            ..Item::default()
+        })
+        .ok_or_else(|| Failure::say(format!("{word} is not <repo>#<id>")))
+}
+
+/// Start the loop over `words`, or give the one running a new list.
+fn queue(ctx: &mut Ctx<'_>, words: &[&str], parsed: &Parsed) -> Result<(), Failure> {
+    let at_once = parsed
+        .value("at-once")
+        .map_or(Ok(1), str::parse::<u32>)
+        .ok()
+        .filter(|most| (1..=MOST_AT_ONCE).contains(most))
+        .ok_or_else(|| Failure::say(format!("--at-once is 1 to {MOST_AT_ONCE}")))?;
+    let items: Vec<Item> = words
+        .iter()
+        .map(|word| queued(word))
+        .collect::<Result<_, _>>()?;
+
+    for item in &items {
+        crate::add::get_repo(ctx, &item.repo)?;
+    }
+    unshared(ctx, &refill(None, &items, at_once))?;
+    let armada = store::upsert(ctx, LOOP, |held| {
+        if !held.name.is_empty() && held.at_once.is_none() && !held.done() {
+            return Err(Failure::say(format!(
+                "armada {LOOP} is not a loop. Remove it first with `overbridge armada rm {LOOP}`"
+            )));
+        }
+        let held_loop = held.at_once.map(|_| &*held);
+        *held = refill(held_loop, &items, at_once);
+
+        Ok(held.clone())
+    })?;
+
+    drop(writeln!(
+        ctx.out,
+        "armada {LOOP}: {} items, {at_once} at once",
+        armada.items.len()
     ));
     for line in tick::warnings(ctx, &armada)? {
         drop(writeln!(ctx.out, "{line}"));
@@ -240,10 +295,13 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
 
 fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
     let paused = if armada.paused { ", paused" } else { "" };
+    let at_once = armada
+        .at_once
+        .map_or_else(String::new, |most| format!(", {most} at once"));
 
     drop(writeln!(
         ctx.out,
-        "{} ({} mode{paused})",
+        "{} ({} mode{at_once}{paused})",
         armada.name,
         mode_word(armada.mode)
     ));
@@ -433,20 +491,7 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
                 if item.status == Status::Stalled
                     || (item.status == Status::Pending && item.retry_at.is_some()) =>
             {
-                item.status = Status::Pending;
-                item.why = None;
-                item.tries = 0;
-                item.retry_at = None;
-                item.told = None;
-                item.given_up = item.pr.take().or(item.given_up);
-                item.workspace = None;
-                item.branch = None;
-                item.tip = None;
-                item.base = None;
-                item.merged_into = None;
-                item.held = false;
-                item.frozen = false;
-                item.waiting = false;
+                item.retry();
                 item.linked = Linked::Untried;
 
                 Ok(format!("{key} is pending again"))
@@ -500,6 +545,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "on",
             "why",
             "max-starts",
+            "at-once",
         ],
         &["json"],
     )?;
@@ -517,6 +563,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     match words.as_slice() {
         ["create", name] => create(ctx, name, &parsed),
+        ["loop", items @ ..] if !items.is_empty() => queue(ctx, items, &parsed),
         ["ls"] => list(ctx),
         ["status"] => status(ctx, None, parsed.flag("json")),
         ["status", name] => status(ctx, Some(name), parsed.flag("json")),

@@ -31,6 +31,7 @@ use crate::files::meta_dir;
 use crate::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use crate::handler::{Core, Reply};
 use crate::keep_run::KeepHandle;
+use crate::pane_run::PaneHandle;
 use crate::perf_run::PerfHandle;
 use crate::pr_diff_run::PrDiffHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
@@ -407,6 +408,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
     let view = ViewHandle::new(&cfg.root).reading(Arc::clone(core.machine()));
     core.set_view(view.querying(analytics.clone()));
+    core.set_pane(PaneHandle::new(&cfg.root, &crate::export_run::ob_program()));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));
@@ -535,8 +537,9 @@ mod tests {
                 core.keep().is_some(),
                 core.wake().is_some(),
                 core.analytics().is_some(),
+                core.pane().is_some(),
             ),
-            (true, true, true, true, true, true)
+            (true, true, true, true, true, true, true)
         );
     }
 }

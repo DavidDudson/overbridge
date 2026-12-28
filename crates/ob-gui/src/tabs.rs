@@ -105,9 +105,10 @@ impl Tab {
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![ViewKey::Armadas],
+            Self::Repos => vec![ViewKey::Repos],
             Self::Changelog => vec![ViewKey::Releases],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator | Self::Checks | Self::Repos => Vec::new(),
+            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
 }
@@ -268,6 +269,7 @@ impl Tabs {
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
             ViewKey::AppsUsage => open == Some(Tab::Running),
+            ViewKey::Repos => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
                 Some(Tab::Checks) => *key == self.checks.view_key(),
@@ -293,6 +295,8 @@ impl Tabs {
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
             | ViewKey::Procs
+            | ViewKey::Artifacts(_)
+            | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
             // the open popover asks for these itself
             ViewKey::Tasks(_) | ViewKey::Inbox(_) => false,
@@ -364,6 +368,7 @@ impl Tabs {
             ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Sidebar
+            | ViewKey::Repos
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components
@@ -377,6 +382,8 @@ impl Tabs {
             | ViewKey::DiffPanel(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Artifacts(_)
+            | ViewKey::Artifact(..)
             | ViewKey::Thread => false,
         }
     }

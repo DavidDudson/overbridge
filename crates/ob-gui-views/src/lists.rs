@@ -9,7 +9,10 @@ use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
-use crate::call::{ActionCall, guess_decide_call, level_mapping_call, silence_toggle_call};
+use crate::call::{
+    ActionCall, guess_decide_call, level_mapping_call, loop_start_call, loop_stop_call,
+    silence_toggle_call,
+};
 use crate::epic_graph;
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
@@ -23,7 +26,7 @@ use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
-use crate::work_picks::{self, Picks};
+use crate::work_picks::{self, Looping, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
@@ -110,6 +113,7 @@ pub struct WorklistPane {
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
     starts: Starts,
+    looping: Looping,
     shape: Shape,
     graph_view: GraphView,
     level: Level,
@@ -155,6 +159,7 @@ impl Default for WorklistPane {
             reopen: None,
             needs_you: BTreeSet::new(),
             starts: Starts::default(),
+            looping: Looping::default(),
             shape: Shape::default(),
             graph_view: GraphView::default(),
             level: Level::Tasks,
@@ -341,7 +346,39 @@ impl WorklistPane {
             return None;
         }
 
-        work_picks::picks(&*self.narrowed()?, &self.starts)
+        work_picks::picks(&*self.narrowed()?, &self.starts, &self.looping)
+    }
+
+    /// Takes the loop queue from the armadas view. Returns whether to redraw.
+    pub fn apply_armadas(&mut self, body: &str) -> bool {
+        self.looping.apply(body)
+    }
+
+    pub fn choose_at_once(&mut self, at_once: u32) {
+        self.looping.choose(at_once);
+    }
+
+    /// Loops every ready ticket the list is narrowed to.
+    pub fn loop_all(&mut self) {
+        let items = self.narrowed().map_or_else(Vec::new, |list| {
+            work_picks::loop_items(&list, &self.looping)
+        });
+        if !items.is_empty() {
+            self.call = Some(loop_start_call(&items, self.looping.at_once()));
+        }
+    }
+
+    pub fn stop_loop(&mut self) {
+        self.call = Some(loop_stop_call());
+    }
+
+    /// The first line says what started; a later one is a warning to show.
+    pub fn looped(&mut self, result: Result<String, String>) {
+        self.refused = match result {
+            Ok(out) => out.split_once('\n').map(|(_, rest)| rest.trim().to_owned()),
+            Err(why) => Some(why),
+        }
+        .filter(|why| !why.is_empty());
     }
 
     pub fn start_pick(&mut self, key: &str, repo: &str) {
@@ -2433,6 +2470,22 @@ mod tests {
                 label: "Starting…".to_owned(),
                 starting: true,
             }])
+        );
+    }
+
+    #[test]
+    fn a_started_loop_shows_only_what_it_warns_of() {
+        let mut pane = startable(&["app"]);
+
+        pane.looped(Ok(
+            "armada loop: 1 items, 1 at once\nwatch is off\n".to_owned()
+        ));
+        let warned = above(&pane);
+        pane.looped(Ok("armada loop: 1 items, 1 at once\n".to_owned()));
+
+        assert_eq!(
+            (warned, above(&pane)),
+            (vec!["! watch is off".to_owned()], Vec::<String>::new())
         );
     }
 

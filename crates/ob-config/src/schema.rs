@@ -149,8 +149,8 @@ pub fn unknown_key_problem(path: &[&str]) -> Option<String> {
     let (root_schema, layer) = (&root_schema, &layer);
 
     // Sections are not read from `defaults`.
-    if matches!(path, ["defaults", "stack", ..]) {
-        return Some("unknown key 'stack' under defaults".to_owned());
+    if let ["defaults", section @ ("stack" | "release"), ..] = path {
+        return Some(format!("unknown key '{section}' under defaults"));
     }
 
     let docs = [root_schema, layer];

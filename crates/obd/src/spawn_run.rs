@@ -140,11 +140,14 @@ pub fn rebuilder(root: &Path) -> crate::session_run::Rebuild {
     })
 }
 
-async fn spec(root: &Path, ws: &str) -> Result<Value, SpecError> {
-    let (root, name) = (root.to_path_buf(), ws.to_owned());
-    let built = tokio::task::spawn_blocking(move || build(&root, &name));
+/// Run `build` for `ws` on a blocking thread under the limit.
+async fn limited<Out: Send + 'static>(
+    ws: &str,
+    build: impl FnOnce() -> Result<Out, SpecError> + Send + 'static,
+) -> Result<Out, SpecError> {
+    let task = tokio::task::spawn_blocking(build);
 
-    tokio::time::timeout(CHILD_LIMIT, built)
+    tokio::time::timeout(CHILD_LIMIT, task)
         .await
         .map_err(|_late| SpecError::Late {
             ws: ws.to_owned(),
@@ -156,20 +159,56 @@ async fn spec(root: &Path, ws: &str) -> Result<Value, SpecError> {
         })?
 }
 
-/// Answer one `GET /ws/<ws>/spawn/agent` for the encoded name `encoded` (what `named` gave).
-pub(crate) async fn answer(root: &Path, encoded: &str) -> Reply {
+/// The name `encoded` stands for, or the answer for one that has no launch.
+fn asked(root: &Path, encoded: &str) -> Result<String, Reply> {
     let Some(ws) = decode(encoded) else {
-        return Reply::json(400, &json!({ "error": "bad workspace name" }));
+        return Err(Reply::json(400, &json!({ "error": "bad workspace name" })));
     };
 
     if !is_orchestration_tab(&ws) && (!is_name(&ws) || !exists(root, &ws)) {
-        return Reply::json(404, &json!({ "error": format!("no workspace {ws}") }));
+        return Err(Reply::json(
+            404,
+            &json!({ "error": format!("no workspace {ws}") }),
+        ));
     }
 
-    match spec(root, &ws).await {
+    Ok(ws)
+}
+
+fn unbuilt(why: &SpecError) -> Reply {
+    Reply::json(502, &json!({ "error": why.to_string() }))
+}
+
+/// Answer one `GET /ws/<ws>/spawn/agent` for the encoded name `encoded` (what `named` gave).
+pub(crate) async fn answer(root: &Path, encoded: &str) -> Reply {
+    let ws = match asked(root, encoded) {
+        Ok(ws) => ws,
+        Err(reply) => return reply,
+    };
+    let (dir, name) = (root.to_path_buf(), ws.clone());
+
+    match limited(&ws, move || build(&dir, &name)).await {
         Ok(found) => Reply::json(200, &found),
-        Err(why) => Reply::json(502, &json!({ "error": why.to_string() })),
+        Err(why) => unbuilt(&why),
     }
+}
+
+/// The supervised first start of the workspace agent `encoded` names.
+pub(crate) async fn supervised_start(
+    root: &Path,
+    encoded: &str,
+) -> Result<ob_launch::SupervisedStart, Reply> {
+    let ws = asked(root, encoded)?;
+    let (dir, name) = (root.to_path_buf(), ws.clone());
+
+    limited(&ws, move || {
+        on_site(&dir, |site, process| {
+            ob_launch::supervised_start(site, &name, process)
+        })
+        .map_err(SpecError::Launch)
+    })
+    .await
+    .map_err(|why| unbuilt(&why))
 }
 
 #[cfg(test)]

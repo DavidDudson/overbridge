@@ -40,6 +40,8 @@ pub enum Scenario {
     ArmadaBlocked,
     /// An armada whose every item landed.
     ArmadaFinished,
+    /// A loop with a ticket running, one waiting on you, one queued and one blocked.
+    LoopRunning,
     /// The Audit screen, open.
     Audit,
     /// The Changelog screen, open.
@@ -50,7 +52,7 @@ pub enum Scenario {
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -72,6 +74,7 @@ impl Scenario {
         Self::ArmadaRunning,
         Self::ArmadaBlocked,
         Self::ArmadaFinished,
+        Self::LoopRunning,
         Self::Audit,
         Self::Changelog,
         Self::Bench,
@@ -102,6 +105,7 @@ impl Scenario {
             Self::ArmadaRunning => "armada-running",
             Self::ArmadaBlocked => "armada-blocked",
             Self::ArmadaFinished => "armada-finished",
+            Self::LoopRunning => "loop-running",
             Self::Audit => "audit",
             Self::Changelog => "changelog",
             Self::Bench => "bench",
@@ -151,7 +155,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, audit, changelog, bench"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, bench"
         );
     }
 }

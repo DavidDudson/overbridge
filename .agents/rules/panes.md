@@ -4,6 +4,7 @@ paths:
   - "crates/ob-mux/src/view.rs"
   - "crates/ob-guard/src/orchestrator.rs"
   - "crates/ob-work/src/explore_sync.rs"
+  - "crates/ob-work/src/app/mod.rs"
   - "crates/ob-config/src/root/bindings.rs"
   - "crates/ob-life/src/keys.rs"
   - "crates/ob-life/tests/fixtures/key-owners.json"
@@ -11,7 +12,7 @@ paths:
 
 - Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `layout fit` action; the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
 - Read the tab order and focused tab through `ob_mux::view`. Poll fully only on the focused tab. Write a frame only when it changed.
-- Add a new PR stage once, in `crates/ob-prs-cmd/src/stage.rs`; the `@prs` sections, `next` column, footer keys and sidebar badge all read it.
+- Add a new PR stage once, in `crates/ob-prlist/src/stage.rs`, and its look in `crates/ob-prs-cmd/src/stage.rs`; the `@prs` sections, `next` column, footer keys and sidebar badge all read them.
 - Keep `@prs` keys `m y u R A` in the pane (`action_for_key`), not in the shared key table `crates/ob-life/src/keys.rs`, whose keys top-panel buttons must avoid.
 - Implement `PrView.scroll` for a view that draws more lines than rows.
 - Act on `ownRow`, never a stack's summary row.
@@ -26,7 +27,7 @@ paths:
 - Keep the orchestrator guard an allow list that fails closed. `OVERBRIDGE_TAB` without `OVERBRIDGE_NAME` selects it.
 - Route a PR request to the workspace already claiming its head branch, and start a workspace only when none holds it.
 - Move the `@explore` checkout only while it is clean and on the default branch's history.
-- Count `EXPLORE_TAB` as a port holder in `crates/ob-explore/src/apps.rs`.
+- Count `EXPLORE_TAB` as a port holder in `crates/ob-work/src/app/mod.rs`.
 
 - Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `crates/ob-sidebar/tests/help_keys.rs` checks the sidebar's.
 - When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together.

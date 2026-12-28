@@ -51,10 +51,10 @@ use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_composer,
-    is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests, is_toggle_review,
-    is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt, tab_move,
-    under_agent,
+    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
+    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
+    tab_move, under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
@@ -168,12 +168,16 @@ fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
 }
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "artifacts_host.rs"]
+mod artifacts_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
+#[path = "list_search.rs"]
+mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "panel_host.rs"]
@@ -500,6 +504,7 @@ pub(crate) struct Shell {
     panel: PanelScroll,
     overlay: Overlay,
     header: HeaderHost,
+    artifacts: artifacts_host::ArtifactsHost,
     heading: AgentHeading,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
@@ -509,6 +514,7 @@ pub(crate) struct Shell {
     tabs: Tabs,
     changelog: changelog_host::State,
     work: WorkHost,
+    search: list_search::ListSearch,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -597,6 +603,7 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
+            search: list_search::ListSearch::new(window, cx),
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
@@ -630,6 +637,7 @@ impl Shell {
             reviews,
             overlay: Overlay::None,
             header: HeaderHost::default(),
+            artifacts: artifacts_host::ArtifactsHost::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
@@ -1918,7 +1926,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
-        self.repos.marked = None;
+        self.repos.picked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
@@ -2088,7 +2096,8 @@ impl Shell {
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
-        if self.tabs.gates.finish(key) && (peeked || self.tabs.wants(key, self.open_tab())) {
+        let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
+        if self.tabs.gates.finish(key) && (peeked || wanted) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -2230,7 +2239,9 @@ impl Shell {
             (ViewKey::Armadas, Ok(text)) => self.controller.apply_armadas(text),
             _ => false,
         };
+        let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
+        let artifacts = artifacts_host::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2240,7 +2251,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads {
+        if changed || suggested || apps || heads || repos || artifacts {
             cx.notify();
         }
     }
@@ -2351,16 +2362,50 @@ impl Shell {
         cx.notify();
     }
 
+    /// Returns whether to redraw.
+    fn repos_read(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+        if *key != ViewKey::Repos {
+            return false;
+        }
+        self.repos.apply(body).unwrap_or_else(|why| {
+            self.report(why);
+            false
+        })
+    }
+
+    /// Reads a tab again only while it is open. Returns false: the read itself redraws.
+    fn reread_open(&self, tab: Tab, cx: &Context<'_, Self>) -> bool {
+        if self.open_tab() == Some(tab) {
+            self.read_tab(tab, cx);
+        }
+        false
+    }
+
+    fn repos_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_pick: repos_view::OnPick = Rc::new(move |repo, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.repos.pick(repo);
+                cx.notify();
+            });
+        });
+
+        repos_view::screen(
+            &self.repos,
+            &self.running.model.running_by_repo(),
+            &self.theme,
+            &on_pick,
+        )
+        .into_any_element()
+    }
+
     fn go_to_repo(&mut self, repo: String, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Repos) else {
             return;
         };
         self.show_screen(row, window, cx);
-        let mains = &self.controller.workspaces().server().mains;
-        self.repos
-            .scroll
-            .scroll_to_item(repos_view::row_of(mains, &repo));
-        self.repos.marked = Some(repo);
+        self.repos.pick(Some(repo));
+        cx.notify();
     }
 
     fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2575,8 +2620,11 @@ impl Shell {
         let trailing = div()
             .flex()
             .flex_none()
+            .self_stretch()
+            .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
+            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -2876,6 +2924,7 @@ impl Shell {
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Looped => self.tabs.work().looped(result),
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
@@ -3170,8 +3219,12 @@ impl Shell {
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Armadas, body) => {
+                let looped = body
+                    .as_ref()
+                    .is_ok_and(|text| self.tabs.work().apply_armadas(text));
                 self.tab_read(&ViewKey::Armadas, body, cx);
-                false
+
+                looped
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
@@ -3226,24 +3279,20 @@ impl Shell {
                 }
                 false
             }
-            Event::Stale(ViewKey::Automation(_)) => {
-                self.reread_stale_tab(Tab::Audit, cx);
-                false
-            }
-            Event::Stale(ViewKey::Releases) => {
-                self.reread_stale_tab(Tab::Changelog, cx);
-                false
-            }
-            Event::Stale(ViewKey::Finished) => {
-                self.reread_stale_tab(Tab::Finished, cx);
-                false
-            }
+            Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
+            Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
+            Event::Stale(ViewKey::Repos) => self.reread_open(Tab::Repos, cx),
+            Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
             Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
                 if self.open_tab() == Some(Tab::Finished)
                     && self.tabs.finished_shown().view_keys().contains(&key)
                 {
                     self.read_view(key, cx);
                 }
+                false
+            }
+            Event::Stale(ViewKey::Artifacts(ws)) => {
+                artifacts_host::stale(self, ws.as_deref(), cx);
                 false
             }
             Event::Stale(key) => {
@@ -3260,12 +3309,6 @@ impl Shell {
         }
 
         None
-    }
-
-    fn reread_stale_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
-        if self.open_tab() == Some(tab) {
-            self.read_tab(tab, cx);
-        }
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -3486,6 +3529,13 @@ impl Shell {
             let shell = cx.entity().downgrade();
             move |screen, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.show(screen, window, cx));
+            }
+        })
+        .on_repo({
+            let shell = cx.entity().downgrade();
+            move |repo, window, cx| {
+                let repo = repo.to_owned();
+                let _gone = shell.update(cx, |shell, cx| shell.go_to_repo(repo, window, cx));
             }
         })
     }
@@ -3903,7 +3953,11 @@ impl Shell {
             window,
             cx,
         );
-        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+        if !from_list
+            && !self.search.typing(window, cx)
+            && self.controller.prompt().is_none()
+            && !self.controller.awaiting_confirm()
+        {
             self.focus_pane(window, cx);
         }
     }
@@ -4038,12 +4092,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
-            Overlay::Tab(Tab::Repos) => {
-                let mains = &self.controller.workspaces().server().mains;
-                return Some(
-                    repos_view::screen(mains, &self.repos, &self.theme).into_any_element(),
-                );
-            }
+            Overlay::Tab(Tab::Repos) => return Some(self.repos_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -5077,6 +5126,8 @@ impl Shell {
             self.open_editor(window, cx);
         } else if is_resume(event) {
             self.resume_in_shell(window, cx);
+        } else if is_toggle_artifacts(event) {
+            artifacts_host::chord(self, window, cx);
         } else {
             return false;
         }
@@ -5249,6 +5300,7 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => more_host::open_more(self, window, cx),
+            Outcome::Search => self.search.focus(window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5541,6 +5593,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
+            || list_search::search_key(self, keystroke, window, cx)
     }
 
     /// Escape leaves the field and keeps its text, as it does when the pane takes the keys.
@@ -6059,7 +6112,7 @@ impl Shell {
             Dialog::Closed
         };
         more_host::drop_hidden_picker(self);
-        if self.reported && !self.list_has_keyboard(window) {
+        if self.reported && !self.list_has_keyboard(window) && !self.search.typing(window, cx) {
             self.controller.stop_peeking();
         }
         if !self.reported {
@@ -6259,9 +6312,12 @@ impl Shell {
 
     /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
-        if self.controller.peek(true).is_none() {
-            return;
+        if self.controller.peek(true).is_some() {
+            self.scroll_to_cursor();
         }
+    }
+
+    fn scroll_to_cursor(&self) {
         let cursor = self
             .controller
             .workspaces()
@@ -6278,7 +6334,7 @@ impl Shell {
 
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let keyboard = self.list_has_keyboard(window);
+        let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
         let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
         let view = workspace_list::View {
@@ -6477,6 +6533,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(self.search.row(width, &self.theme))
             .children(self.list_status())
             .child(
                 div()
@@ -6822,6 +6879,7 @@ enum Reply {
     Posted(Tab),
     Review(String),
     Bound,
+    Looped,
     Started { repo: String, id: String },
 }
 
@@ -6830,6 +6888,7 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             (Action::BindingRun, ..) => Self::Bound,
+            (Action::LoopStart, ..) => Self::Looped,
             (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())
             }
@@ -7092,6 +7151,7 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        artifacts_host::sync(self, cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

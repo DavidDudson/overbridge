@@ -3,6 +3,7 @@
 use super::*;
 use bytes::Bytes;
 use http_body_util::Full;
+use serde_json::json;
 use std::os::unix::fs::MetadataExt as _;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::UnixStream;
@@ -222,9 +223,7 @@ async fn an_owning_daemon_samples_usage() {
     item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
-    entry
-        .core()
-        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry.core().set_view(ViewHandle::new(dir.path()));
     let mut changes = entry.core().events().subscribe(HEARTBEAT, None);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
@@ -646,9 +645,7 @@ async fn the_perf_views_are_read_over_the_socket() {
     entry
         .core()
         .set_perf(crate::perf_run::PerfHandle::new(dir.path()));
-    entry
-        .core()
-        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry.core().set_view(ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut statuses = Vec::new();
@@ -672,9 +669,7 @@ async fn a_handed_work_list_is_read_back_over_the_socket() {
     let dir = short_tmp();
     let item = cfg(dir.path(), 100, "v1", None);
     let entry = start(&item, true).unwrap();
-    entry
-        .core()
-        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry.core().set_view(ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
     let batch = r#"{"at":7,"notes":["n"],"reads":[]}"#;
 
@@ -695,4 +690,44 @@ async fn a_handed_work_list_is_read_back_over_the_socket() {
             serde_json::json!(7)
         )
     );
+}
+
+#[tokio::test]
+async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() {
+    let dir = short_tmp();
+    let root = dir.path();
+    let meta = meta_dir(root);
+    fs::create_dir_all(&meta).unwrap();
+    let going = json!({ "since": "2000-01-01T00:00:00Z", "pid": std::process::id() });
+    let left = json!({ "since": "2000-01-01T00:00:00Z" });
+    fs::write(
+        meta.join("state.json"),
+        json!({ "version": 1, "workspaces": {
+            "w": { "repos": {} },
+            "gone": { "repos": {}, "removing": going },
+            "back": { "repos": {}, "removing": left },
+        } })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        root.join("config.yml"),
+        "decorators:\n  - id: rank\n    run: \"true\"\n    timeout-seconds: 10\n    refresh-seconds: 60\n",
+    )
+    .unwrap();
+    let entry = start(&cfg(root, 100, "v1", None), true).unwrap();
+    let core = entry.core();
+    core.set_view(ViewHandle::new(root));
+    core.set_pane(PaneHandle::new(root, "true".as_ref()));
+
+    pane_turn(&core, core.pane().unwrap()).await;
+
+    let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
+    assert!(history.contains(r#""kind":"stage""#), "{history}");
+    assert!(!meta.join("history").join("gone.jsonl").exists());
+    assert!(meta.join("history").join("back.jsonl").exists());
+    let input: serde_json::Value =
+        serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
+            .unwrap();
+    assert_eq!(input["input"]["workspaces"][0]["name"], "back");
 }

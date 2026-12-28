@@ -199,6 +199,7 @@ impl AppsMenu {
             }),
             ViewKey::Sidebar
             | ViewKey::Armadas
+            | ViewKey::Repos
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
@@ -224,6 +225,8 @@ impl AppsMenu {
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
             | ViewKey::Thread
+            | ViewKey::Artifacts(_)
+            | ViewKey::Artifact(..)
             | ViewKey::Checks => false,
         }
     }

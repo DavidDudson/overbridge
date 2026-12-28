@@ -4,8 +4,7 @@ use std::path::Path;
 
 use ob_mux::{Direction, Mux, MuxPane, NewPane};
 
-/// Also the folder of the root that holds the tab's checkouts.
-pub const EXPLORE_TAB: &str = "@explore";
+pub use ob_apps::{EXPLORE_TAB, explore_dir};
 
 /// The panel's share of the tab beside the repo list.
 const PANEL_SIZE: &str = "75%";
@@ -99,11 +98,6 @@ pub(crate) fn open_panel_repo(panes: &[MuxPane]) -> Option<String> {
 /// The previously open repo, unless it is `next`.
 pub(crate) fn apps_to_stop(previous: Option<String>, next: &str) -> Option<String> {
     previous.filter(|repo| repo != next)
-}
-
-#[must_use]
-pub fn explore_dir(root: &Path, repo: &str) -> std::path::PathBuf {
-    root.join(EXPLORE_TAB).join(repo)
 }
 
 /// From this process's own pane; returns what failed.

@@ -5,7 +5,7 @@ use ob_bindings::{
     binding_env, binding_legend, branch_names_item, pane_bindings, prompt_chunk, run_outcome,
     send_target_of, send_text_of, workspace_for_item,
 };
-use ob_pane::Input;
+use ob_termtext::Input;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 

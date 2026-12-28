@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::topcache::describe;
+use ob_view::cache_shape::describe;
 
 /// The launch env names overbridge sets itself.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";

@@ -19,7 +19,7 @@ use crate::Ordered;
 use crate::armadas;
 use crate::hold::{Holds, hold_of};
 
-const MAINS_FRESH_MS: u64 = 1_800_000;
+pub(crate) const MAINS_FRESH_MS: u64 = 1_800_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ClaimIn {
@@ -280,6 +280,12 @@ pub struct MainsIn {
     pub at: u64,
     #[serde(default)]
     pub repos: Vec<MainCi>,
+    /// The repos no workspace claims, which the sidebar leaves out.
+    #[serde(default)]
+    pub others: Vec<MainCi>,
+    /// The repos whose head answered with no check.
+    #[serde(default)]
+    pub bare: Vec<String>,
 }
 
 fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {

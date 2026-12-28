@@ -11,7 +11,9 @@ mod server_cmd;
 
 pub use action::{Sent, forwarding_allowed, human_token, send_action, send_human_action};
 
-pub use server_cmd::{ROUTES as SERVER_ROUTES, Refusal, replace_older, serve, server};
+pub use server_cmd::{
+    ROUTES as SERVER_ROUTES, Refusal, replace_older, serve, server, sidebar_duties,
+};
 
 pub use http::encode_component;
 

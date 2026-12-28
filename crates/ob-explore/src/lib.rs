@@ -4,7 +4,6 @@
 //! This crate draws the repo list (`ob explore`) and opens the panel and terminal panes; `explore sync` is `ob-work`,
 //! `explore shell` is `ob-check`'s shell, and `explore panel` is the top panel.
 
-mod apps;
 mod list;
 mod panes;
 mod picker;
@@ -23,7 +22,12 @@ pub struct Io<'a> {
     /// Runs `overbridge`, for the panes and syncs it starts.
     pub self_command: &'a [String],
     pub err: &'a mut dyn std::io::Write,
+    /// Stops the apps of a repo's checkout and returns what failed (`ob_work::stop_explore_apps`).
+    pub stop_apps: StopApps,
 }
+
+/// Given the root and the repo.
+pub type StopApps = fn(&std::path::Path, &str) -> Option<String>;
 
 impl std::fmt::Debug for Io<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -44,6 +48,6 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             root: &env.root,
         };
 
-        list::run(env, host, io.err)
+        list::run(env, host, io.stop_apps, io.err)
     })
 }

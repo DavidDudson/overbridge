@@ -11,16 +11,18 @@ pub(crate) enum Content {
     Shell,
     Editor,
     Turns,
+    Artifacts,
 }
 
 impl Content {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
         Self::Shell,
         Self::Editor,
         Self::Turns,
+        Self::Artifacts,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -31,6 +33,7 @@ impl Content {
             Self::Shell => "Shell",
             Self::Editor => "Editor",
             Self::Turns => "Turns",
+            Self::Artifacts => "Artifacts",
         }
     }
 }
@@ -105,6 +108,15 @@ impl Sides {
         }
     }
 
+    /// What a side takes back when the content that replaced `before` closes, never what the other side shows.
+    pub(crate) fn restored(self, before: Option<Content>) -> Content {
+        before
+            .into_iter()
+            .chain([Content::Diff, Content::Claude])
+            .find(|&content| !self.shows(content))
+            .unwrap_or(Content::Shell)
+    }
+
     /// The one side left beside a side panel: Claude's, else the one that is not the diff.
     pub(crate) fn beside_panel(self) -> Side {
         let not_diff = if self.left == Content::Diff {
@@ -165,6 +177,14 @@ impl Sides {
         })
     }
 
+    /// The side a reading pane takes: not Claude's.
+    pub(crate) fn beside_agent(self) -> Side {
+        match self.side_of(Content::Claude) {
+            Some(Side::Right) => Side::Left,
+            Some(Side::Left) | None => Side::Right,
+        }
+    }
+
     /// Where an editor opened from elsewhere is drawn.
     pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
@@ -191,6 +211,16 @@ mod tests {
 
     const fn sides(left: Content, right: Content) -> Sides {
         Sides { left, right }
+    }
+
+    #[test]
+    fn a_closed_side_never_takes_what_the_other_side_shows() {
+        let shown = sides(Diff, Content::Artifacts);
+
+        assert_eq!(
+            [Some(Diff), Some(Shell), None].map(|before| shown.restored(before)),
+            [Claude, Shell, Claude]
+        );
     }
 
     #[test]
@@ -273,6 +303,18 @@ mod tests {
         ];
         for (from, want) in cases {
             assert_eq!(from.beside_panel(), want, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn a_reading_pane_never_takes_the_agents_side() {
+        let cases = [
+            (sides(Claude, Diff), Side::Right),
+            (sides(Diff, Claude), Side::Left),
+            (sides(Shell, Diff), Side::Right),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.beside_agent(), want, "{from:?}");
         }
     }
 

@@ -60,6 +60,7 @@ impl PerfWindow {
 pub enum ViewKey {
     Sidebar,
     Armadas,
+    Repos,
     Apps,
     AppsUsage,
     Components,
@@ -85,6 +86,10 @@ pub enum ViewKey {
     CheckViews(String),
     Procs,
     Thread,
+    /// The artifacts of one workspace, or of every workspace.
+    Artifacts(Option<String>),
+    /// One artifact with its text, from [`ViewKey::artifact`].
+    Artifact(String, String),
     /// A page of the automation log: the filters and cursor as the path writes them, empty for the newest of all.
     Automation(String),
     /// The releases' technical notes.
@@ -109,6 +114,15 @@ pub(crate) fn workspace(name: &str) -> Option<String> {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'));
 
     plain.then(|| name.to_owned())
+}
+
+/// A workspace, or the orchestrator, which writes artifacts too.
+fn artifacts_place(name: &str) -> Option<String> {
+    if name == "@root" {
+        return Some(name.to_owned());
+    }
+
+    workspace(name)
 }
 
 /// Drops control characters, line and paragraph separators, and invisible format characters that flip direction or hide text.
@@ -141,6 +155,7 @@ impl ViewKey {
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
             ("armadas", None) => Some(Self::Armadas),
+            ("repos", None) => Some(Self::Repos),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
             ("components", None) => Some(Self::Components),
@@ -151,6 +166,8 @@ impl ViewKey {
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
             ("thread", None) => Some(Self::Thread),
+            ("artifacts", None) => Some(Self::Artifacts(None)),
+            ("artifacts", Some(ws)) => artifacts_place(ws).map(|ws| Self::Artifacts(Some(ws))),
             ("stats", None) => Some(Self::Stats),
             ("checks", None) => Some(Self::Checks),
             ("automation", None) => Some(Self::Automation(String::new())),
@@ -169,11 +186,18 @@ impl ViewKey {
         }
     }
 
+    /// None for a name or id that could reach another view.
+    #[must_use]
+    pub fn artifact(ws: &str, id: &str) -> Option<Self> {
+        Some(Self::Artifact(artifacts_place(ws)?, workspace(id)?))
+    }
+
     #[must_use]
     pub fn path(&self) -> String {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Armadas => "/view/armadas".to_owned(),
+            Self::Repos => "/view/repos".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
             Self::Components => "/view/components".to_owned(),
@@ -196,6 +220,9 @@ impl ViewKey {
             Self::CheckViews(view) => format!("/view/checks/{view}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
+            Self::Artifacts(None) => "/view/artifacts".to_owned(),
+            Self::Artifacts(Some(ws)) => format!("/view/artifacts/{ws}"),
+            Self::Artifact(ws, id) => format!("/view/artifacts/{ws}/{id}"),
             Self::Automation(arg) if arg.is_empty() => "/view/automation".to_owned(),
             Self::Automation(arg) => format!("/view/automation/{arg}"),
             Self::Releases => "/view/releases".to_owned(),
@@ -239,6 +266,9 @@ mod tests {
     #[case::finished_summary("finished:w1", Some(ViewKey::FinishedSummary("w1".to_owned())))]
     #[case::finished_path("finished:../x", None)]
     #[case::unknown_view("nope", None)]
+    #[case::artifacts("artifacts", Some(ViewKey::Artifacts(None)))]
+    #[case::artifacts_of("artifacts:w1", Some(ViewKey::Artifacts(Some("w1".to_owned()))))]
+    #[case::artifacts_path("artifacts:../x", None)]
     #[case::unknown_kind("prs:mine", None)]
     #[case::missing_ws("top:", None)]
     #[case::ws_with_path("top:../requests", None)]
@@ -258,6 +288,7 @@ mod tests {
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
     #[case::armadas(ViewKey::Armadas, "/view/armadas")]
+    #[case::repos(ViewKey::Repos, "/view/repos")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
     #[case::apps_usage(ViewKey::AppsUsage, "/view/apps-usage")]
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]
@@ -272,6 +303,8 @@ mod tests {
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     #[case::tasks(ViewKey::Tasks("w1".to_owned()), "/view/tasks/w1")]
     #[case::inbox(ViewKey::Inbox("w1".to_owned()), "/view/inbox/w1")]
+    #[case::artifacts(ViewKey::Artifacts(None), "/view/artifacts")]
+    #[case::artifact(ViewKey::Artifact("@root".to_owned(), "1a2b".to_owned()), "/view/artifacts/@root/1a2b")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

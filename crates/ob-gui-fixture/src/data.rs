@@ -73,6 +73,8 @@ const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.
 const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-requests.empty.json");
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
+const REPOS: &str = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+const ARTIFACTS: &str = include_str!("../../../proto/fixtures/gui/gui-artifacts.full.json");
 const ARMADAS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.empty.json");
 const ARMADA_RUNNING: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.full.json");
 const ARMADA_BLOCKED: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.blocked.json");
@@ -106,6 +108,7 @@ struct Views {
     finished: Value,
     automation: Value,
     releases: Value,
+    repos: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -131,6 +134,7 @@ fn full() -> Views {
         finished: load(FINISHED),
         automation: load(AUTOMATION),
         releases: load(RELEASES),
+        repos: load(REPOS),
     }
 }
 
@@ -148,8 +152,20 @@ fn empty() -> Views {
         finished: json!({ "rows": [] }),
         automation: json!({ "rows": [], "workspaces": [], "actions": [] }),
         releases: json!({ "releases": [] }),
+        repos: json!({ "repos": [] }),
         ..full()
     }
+}
+
+fn looping(views: &mut Views) {
+    let item = |id: &str, status: &str| json!({"key": format!("app#{id}"), "repo": "app", "id": id, "title": "", "status": status});
+    let mut waiting = item("2", "running");
+    set(&mut waiting, "waiting", json!(true));
+    let mut held = item("4", "pending");
+    set(&mut held, "held", json!(true));
+    let armada = json!({"name": "loop", "mode": "pr", "paused": false, "atOnce": 2,
+        "items": [item("1", "running"), waiting, item("3", "pending"), held]});
+    set(&mut views.armadas, "armadas", json!([armada]));
 }
 
 /// Serve `fixture`, and tag the sidebar rows of its items' workspaces; a held item's card is frozen.
@@ -533,6 +549,7 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/releases".to_owned(), &views.releases);
     put("/view/finished".to_owned(), &views.finished);
+    put("/view/repos".to_owned(), &views.repos);
     for row in rows(&views.finished, "rows") {
         let Some(ws) = row.get("ws").and_then(Value::as_str) else {
             continue;
@@ -545,7 +562,43 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/finished/{ws}"), &summary);
     }
     serve_workspaces(views, &mut table);
+    serve_artifacts(views, &mut table);
     table
+}
+
+/// The artifacts views: the frozen rows belong to the first workspace, the others have none.
+fn serve_artifacts(views: &Views, table: &mut Table) {
+    let mut listed = rows(&load(ARTIFACTS), "artifacts");
+    for row in &mut listed {
+        set(row, "ws", json!("ws1"));
+    }
+    for item in rows(&views.sidebar, "workspaces") {
+        let Some(ws) = item.get("ws").and_then(Value::as_str) else {
+            continue;
+        };
+        let own: Vec<&Value> = listed.iter().filter(|row| row["ws"] == ws).collect();
+        for row in &own {
+            let Some(id) = row["id"].as_str() else {
+                continue;
+            };
+            let mut one = (*row).clone();
+            if one.get("text").is_none() {
+                set(&mut one, "text", json!("# cargo test\n\n42 passed"));
+            }
+            table.insert(
+                format!("/view/artifacts/{ws}/{id}"),
+                reply(&json!({ "artifacts": [one] })),
+            );
+        }
+        table.insert(
+            format!("/view/artifacts/{ws}"),
+            reply(&json!({ "artifacts": own })),
+        );
+    }
+    table.insert(
+        "/view/artifacts".to_owned(),
+        reply(&json!({ "artifacts": listed })),
+    );
 }
 
 /// The views served once per sidebar workspace.
@@ -656,6 +709,8 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/requests",
         "/view/proposals",
         "/view/armadas",
+        "/view/repos",
+        "/view/artifacts/ws1",
         "/view/review",
         "/view/apps",
         "/view/procs",
@@ -712,6 +767,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
+        Scenario::LoopRunning => looping(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
@@ -796,6 +852,11 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/armadas",
+                "/view/artifacts",
+                "/view/artifacts/ws1",
+                "/view/artifacts/ws1/1a2b3c4d",
+                "/view/artifacts/ws1/check-1789999000000-9f1c",
+                "/view/artifacts/ws2",
                 "/view/automation",
                 "/view/automation/24h~~~~",
                 "/view/bindings",
@@ -842,6 +903,7 @@ mod tests {
                 "/view/prs/prs",
                 "/view/prs/reviews",
                 "/view/releases",
+                "/view/repos",
                 "/view/requests",
                 "/view/review",
                 "/view/sidebar",
@@ -937,8 +999,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 32]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 32]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 34]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 34]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

@@ -1,0 +1,326 @@
+//! What the artifacts side shows: the list in scope, the artifact picked and its text.
+
+use ob_gui_views::ViewKey;
+use ob_proto::gui::{ArtifactRow, Artifacts};
+
+/// A workspace and an artifact id, which is unique only within it.
+type Id = (String, String);
+
+#[derive(Debug, Default)]
+pub(crate) struct Model {
+    ws: Option<String>,
+    all: bool,
+    as_source: bool,
+    listed: Option<ViewKey>,
+    /// None until the list in scope is read.
+    rows: Option<Result<Vec<ArtifactRow>, String>>,
+    picked: Option<Id>,
+    /// The artifact last asked for and the write time it had then.
+    asked: Option<(Id, String)>,
+    /// None text is a read that failed, tried again after the next list read.
+    text: Option<(Id, Option<String>)>,
+}
+
+fn id_of(row: &ArtifactRow) -> Id {
+    (row.ws.clone(), row.id.clone())
+}
+
+impl Model {
+    pub(crate) fn list_key(&self) -> Option<ViewKey> {
+        match (self.all, &self.ws) {
+            (true, _) => Some(ViewKey::Artifacts(None)),
+            (false, ws) => ws.clone().map(|ws| ViewKey::Artifacts(Some(ws))),
+        }
+    }
+
+    /// The list to read, only when the workspace or scope asks for another one.
+    pub(crate) fn focus(&mut self, ws: Option<&str>) -> Option<ViewKey> {
+        self.ws = ws.map(str::to_owned);
+        let wanted = self.list_key();
+        if self.listed == wanted {
+            return None;
+        }
+        self.listed.clone_from(&wanted);
+        self.rows = None;
+        wanted
+    }
+
+    /// The list to read again for a changed key.
+    pub(crate) fn stale(&self, ws: Option<&str>) -> Option<ViewKey> {
+        let listed = self.listed.clone()?;
+        let ours = ws.is_none_or(|ws| listed == ViewKey::Artifacts(Some(ws.to_owned())));
+        ours.then_some(listed)
+    }
+
+    /// True when what is shown may have changed.
+    pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<&str, String>) -> bool {
+        let parsed = body.and_then(|text| {
+            serde_json::from_str::<Artifacts>(text).map_err(|why| why.to_string())
+        });
+        match key {
+            ViewKey::Artifacts(_) if self.listed.as_ref() == Some(key) => {
+                let rows = parsed.map(|read| read.artifacts);
+                let retry = self.failed_text();
+                if retry {
+                    self.asked = None;
+                    self.text = None;
+                }
+                if !retry && self.rows.as_ref() == Some(&rows) {
+                    return false;
+                }
+                self.rows = Some(rows);
+                let kept = self.row().is_some();
+                if !kept {
+                    self.picked = self.rows().first().map(id_of);
+                }
+                true
+            }
+            ViewKey::Artifact(ws, id) => {
+                let asked = (ws.clone(), id.clone());
+                if self.picked.as_ref() != Some(&asked) {
+                    self.asked = None;
+                    return false;
+                }
+                let text = parsed
+                    .ok()
+                    .and_then(|read| read.artifacts.into_iter().find_map(|row| row.text));
+                self.text = Some((asked, text));
+                true
+            }
+            ViewKey::Sidebar
+            | ViewKey::Armadas
+            | ViewKey::Apps
+            | ViewKey::AppsUsage
+            | ViewKey::Components
+            | ViewKey::Agent(_)
+            | ViewKey::Top(_)
+            | ViewKey::Worklist
+            | ViewKey::WorklistScope(_)
+            | ViewKey::Bindings
+            | ViewKey::Prs(_)
+            | ViewKey::Stats
+            | ViewKey::Perf(_)
+            | ViewKey::Checks
+            | ViewKey::Turns(_)
+            | ViewKey::Requests
+            | ViewKey::Proposals
+            | ViewKey::Review
+            | ViewKey::Held(_)
+            | ViewKey::Diff(_)
+            | ViewKey::DiffPanel(_)
+            | ViewKey::CheckViews(_)
+            | ViewKey::Procs
+            | ViewKey::Thread
+            | ViewKey::Automation(_)
+            | ViewKey::Finished
+            | ViewKey::FinishedSummary(_)
+            | ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
+            | ViewKey::Artifacts(_)
+            | ViewKey::Releases
+            | ViewKey::Repos => false,
+        }
+    }
+
+    /// The text to read, once for each write of the picked artifact.
+    pub(crate) fn wanted_text(&mut self) -> Option<ViewKey> {
+        let row = self.row()?;
+        let wanted = (id_of(row), format!("{:?}", row.at));
+        if self.asked.as_ref() == Some(&wanted) {
+            return None;
+        }
+        let key = ViewKey::artifact(&row.ws, &row.id);
+        self.asked = Some(wanted);
+        key
+    }
+
+    pub(crate) fn rows(&self) -> &[ArtifactRow] {
+        match &self.rows {
+            Some(Ok(rows)) => rows,
+            Some(Err(_)) | None => &[],
+        }
+    }
+
+    pub(crate) fn failure(&self) -> Option<&str> {
+        self.rows.as_ref()?.as_ref().err().map(String::as_str)
+    }
+
+    pub(crate) const fn loading(&self) -> bool {
+        self.rows.is_none()
+    }
+
+    /// The artifacts of the workspace shown, whatever the scope lists.
+    pub(crate) fn own(&self) -> impl Iterator<Item = &ArtifactRow> {
+        let own = |row: &&ArtifactRow| Some(&row.ws) == self.ws.as_ref();
+        self.rows().iter().filter(own)
+    }
+
+    /// Picks an artifact of the workspace shown.
+    pub(crate) fn pick_own(&mut self, id: &str) {
+        let found = self.own().find(|row| row.id == id).map(id_of);
+        if found.is_some() {
+            self.picked = found;
+        }
+    }
+
+    pub(crate) fn index(&self) -> usize {
+        self.rows()
+            .iter()
+            .position(|row| Some(id_of(row)) == self.picked)
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn row(&self) -> Option<&ArtifactRow> {
+        self.rows()
+            .iter()
+            .find(|row| Some(id_of(row)) == self.picked)
+    }
+
+    pub(crate) fn text(&self) -> Option<&str> {
+        self.text
+            .as_ref()
+            .filter(|(id, _)| Some(id) == self.picked.as_ref())
+            .and_then(|(_, text)| text.as_deref())
+    }
+
+    /// True when the picked artifact's text could not be read.
+    pub(crate) fn failed_text(&self) -> bool {
+        self.text
+            .as_ref()
+            .is_some_and(|(id, text)| Some(id) == self.picked.as_ref() && text.is_none())
+    }
+
+    pub(crate) fn pick(&mut self, index: usize) {
+        if let Some(id) = self.rows().get(index).map(id_of) {
+            self.picked = Some(id);
+        }
+    }
+
+    pub(crate) const fn all(&self) -> bool {
+        self.all
+    }
+
+    pub(crate) const fn set_all(&mut self, all: bool) {
+        self.all = all;
+    }
+
+    pub(crate) const fn as_source(&self) -> bool {
+        self.as_source
+    }
+
+    pub(crate) const fn set_as_source(&mut self, as_source: bool) {
+        self.as_source = as_source;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn list(rows: &[(&str, &str, u64)]) -> String {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(ws, id, at)| {
+                serde_json::json!({"ws": ws, "id": id, "kind": "plan", "title": id, "source": "tmp", "at": at})
+            })
+            .collect();
+        serde_json::json!({ "artifacts": rows }).to_string()
+    }
+
+    fn of(ws: &str) -> ViewKey {
+        ViewKey::Artifacts(Some(ws.to_owned()))
+    }
+
+    #[test]
+    fn each_workspace_and_scope_reads_its_own_list_once() {
+        let mut model = Model::default();
+        let reads = [Some("w1"), Some("w1"), Some("w2")].map(|ws| model.focus(ws));
+        assert_eq!(reads, [Some(of("w1")), None, Some(of("w2"))]);
+
+        model.set_all(true);
+        assert_eq!(model.focus(Some("w2")), Some(ViewKey::Artifacts(None)));
+    }
+
+    #[test]
+    fn a_read_keeps_the_picked_artifact_and_reads_its_text_once_per_write() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1), ("w1", "b", 1)])));
+        model.pick(1);
+        let asked = [model.wanted_text(), model.wanted_text()];
+        assert_eq!(asked, [ViewKey::artifact("w1", "b"), None]);
+
+        model.apply(&of("w1"), Ok(&list(&[("w1", "new", 3), ("w1", "b", 2)])));
+        assert_eq!(
+            (model.index(), model.wanted_text()),
+            (1, ViewKey::artifact("w1", "b"))
+        );
+    }
+
+    #[test]
+    fn a_text_or_list_that_is_not_the_one_shown_is_dropped() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1)])));
+
+        assert!(!model.apply(&of("w2"), Ok(&list(&[]))));
+        let other = ViewKey::Artifact("w1".to_owned(), "z".to_owned());
+        assert!(!model.apply(&other, Ok(&list(&[("w1", "z", 1)]))));
+        assert_eq!((model.own().count(), model.text()), (1, None));
+    }
+
+    #[test]
+    fn a_failed_text_is_asked_for_again_only_after_a_list_read() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        let rows = list(&[("w1", "a", 1)]);
+        model.apply(&of("w1"), Ok(&rows));
+        let key = ViewKey::Artifact("w1".to_owned(), "a".to_owned());
+        assert_eq!(model.wanted_text(), Some(key.clone()));
+
+        model.apply(&key, Err("gone".to_owned()));
+        assert_eq!((model.failed_text(), model.wanted_text()), (true, None));
+
+        assert!(model.apply(&of("w1"), Ok(&rows)));
+        assert_eq!(model.wanted_text(), Some(key));
+        assert!(!model.apply(&of("w1"), Ok(&rows)));
+    }
+
+    #[test]
+    fn a_text_dropped_after_the_pick_moved_is_asked_for_again() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1), ("w1", "b", 1)])));
+        let first = model.wanted_text();
+        model.pick(1);
+        model.apply(
+            &ViewKey::Artifact("w1".to_owned(), "a".to_owned()),
+            Err("late".to_owned()),
+        );
+        model.pick(0);
+
+        assert_eq!(model.wanted_text(), first);
+    }
+
+    #[test]
+    fn the_count_is_the_shown_workspaces_in_either_scope() {
+        let mut model = Model::default();
+        model.set_all(true);
+        model.focus(Some("w1"));
+        let rows = list(&[("w2", "a", 2), ("w1", "b", 1), ("@root", "c", 1)]);
+        model.apply(&ViewKey::Artifacts(None), Ok(&rows));
+
+        assert_eq!((model.rows().len(), model.own().count()), (3, 1));
+    }
+
+    #[test]
+    fn a_change_rereads_only_a_list_it_touches() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+
+        let reads = [Some("w1"), Some("w2"), None].map(|ws| model.stale(ws));
+        assert_eq!(reads, [Some(of("w1")), None, Some(of("w1"))]);
+    }
+}

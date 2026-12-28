@@ -1,6 +1,7 @@
 //! The `artifacts` views: what the scan of `overbridge artifacts` found, safe to draw.
 
 use ob_proto::gui::{ArtifactKind, ArtifactRow, Artifacts, Figure};
+use ob_termtext::strip_ansi;
 use serde::Deserialize;
 
 /// Bytes of one artifact's text the view carries.
@@ -46,9 +47,10 @@ fn row(found: Found) -> ArtifactRow {
     }
 }
 
-/// `text` without the control characters an agent's file may hold.
+/// `text` without the escape sequences and control characters an agent's file may hold.
 fn drawable(text: &str) -> String {
-    text.chars()
+    strip_ansi(text)
+        .chars()
         .filter(|letter| !letter.is_control() || matches!(letter, '\n' | '\t'))
         .collect()
 }
@@ -65,6 +67,13 @@ fn cut(mut text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colour_codes_leave_no_trace() {
+        let escape = char::from(27);
+
+        assert_eq!(drawable(&format!("{escape}[31mred{escape}[0m\n")), "red\n");
+    }
 
     #[test]
     fn a_text_past_the_limit_is_cut_on_a_character_and_says_so() {
