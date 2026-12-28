@@ -40,11 +40,8 @@ const TIMED_OUT_CODE: i32 = 124;
 const OWNER_FILE: &str = "owner.json";
 
 /// The lists a decorator may name, and the pane whose poll runs it for each.
-pub(crate) const PANES: [(&str, &str); 3] = [
-    ("workspaces", "card"),
-    ("tickets", "Work"),
-    ("prs", "PRs"),
-];
+pub(crate) const PANES: [(&str, &str); 3] =
+    [("workspaces", "card"), ("tickets", "Work"), ("prs", "PRs")];
 
 /// One configured decorator: what `ls`, `refresh` and `run` read of it.
 pub(crate) struct Spec {
