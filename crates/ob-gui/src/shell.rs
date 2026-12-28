@@ -30,8 +30,8 @@ use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
-    Activity, Card, CiMark, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
-    Theme, Token, key_name,
+    Activity, Card, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme,
+    Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
@@ -79,7 +79,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
+use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -146,7 +146,6 @@ const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
-const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
@@ -373,37 +372,15 @@ struct Removals {
     leaving: HashMap<String, Option<String>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fold {
-    Open,
-    Folded,
-}
-
-impl Fold {
-    const fn of(open: bool) -> Self {
-        if open { Self::Open } else { Self::Folded }
-    }
-
-    const fn toggled(self) -> Self {
-        match self {
-            Self::Open => Self::Folded,
-            Self::Folded => Self::Open,
-        }
-    }
-}
-
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
 
 /// What a drag of the right drawer's divider carries.
 struct RightDrag;
-struct BottomDrag;
-
 /// Which edge a divider sits on, and how far in from it.
 #[derive(Debug, Clone, Copy)]
 enum Divider {
     Right(f32),
-    Bottom(f32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,16 +397,7 @@ struct Drawers {
     idle: bool,
     /// Whether the open right drawer was too narrow to draw last frame.
     unseen: bool,
-    /// The top pane.
-    bottom: Edge,
     drag: Drag,
-}
-
-/// The panel under the context header. It folds on every workspace at once.
-struct ContextPanel {
-    /// The ticket filter; its text follows the pane's.
-    filter: Entity<InputState>,
-    fold: Fold,
 }
 
 pub(crate) struct Shell {
@@ -515,7 +483,6 @@ pub(crate) struct Shell {
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
     focus_channel: focus_host::FocusChannel,
-    context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
@@ -559,7 +526,6 @@ fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
     let drawers = Drawers {
         right: saved.right,
         idle: false,
-        bottom: saved.bottom,
         drag: Drag::Idle,
         unseen: false,
     };
@@ -604,10 +570,6 @@ impl Shell {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
-            context: ContextPanel {
-                filter: Self::top_filter_field(window, cx),
-                fold: Fold::of(drawers.bottom.open),
-            },
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
@@ -1627,10 +1589,8 @@ impl Shell {
             host,
             turns: TurnsHost::new(&ws),
             turns_keys: TurnsKeys::Free,
-            scroll: ScrollHandle::new(),
             turns_scroll: UniformListScrollHandle::new(),
             turns_shown: None,
-            shown: None,
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
@@ -1652,15 +1612,21 @@ impl Shell {
         }
     }
 
+    fn release_hidden_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top_focused && self.top_line_height() == 0.0 {
+            self.focus_top(false);
+            self.focus_pane(window, cx);
+        }
+    }
+
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top.is_none() {
+        if self.top_line_height() == 0.0 && !self.top_focused {
             return;
         }
         if self.top_focused {
             self.focus_top(false);
             self.focus_tab(window, cx);
         } else {
-            self.context.fold = Fold::Open;
             self.focus_top(true);
             window.focus(&self.focus, cx);
         }
@@ -2164,9 +2130,7 @@ impl Shell {
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
-            f32::from(viewport.height),
             self.section.list_width,
-            self.section.top_height,
             self.controller.column_shown(),
         );
         let place = running_panel(f32::from(viewport.width), sizes.sidebar);
@@ -2323,7 +2287,7 @@ impl Shell {
             pane,
             &self.pane_scrolls.audit,
             &self.theme,
-            header_row::draw(self, "audit", header, cx),
+            header_row::draw(self, "audit", header, 0.0, cx),
             &on_act,
         )
         .into_any_element()
@@ -2503,7 +2467,6 @@ impl Shell {
 
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
-        let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some()
             || matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
         let open: Vec<_> = [
@@ -2511,7 +2474,6 @@ impl Shell {
             (self.reviews.pane.noting(), Field::Note),
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
-            (filtering, Field::Filter),
             (
                 self.comment_workspace().is_some()
                     || self.writing_reply()
@@ -4060,30 +4022,38 @@ impl Shell {
 
     fn perf_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
+        let pick: perf_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let pane = self.tabs.perf_shown();
+        let header = perf_view::header(pane, &self.theme, &self.perf_widgets, &pick);
+        let inset = f32::from(size::PERF_NAV);
         perf_view::screen(
-            self.tabs.perf_shown(),
+            pane,
             &self.theme,
             &self.perf_widgets,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "perf", header, inset, cx),
+            &pick,
         )
     }
 
     fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
-
+        let pick: checks_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let shown = self.tabs.checks_shown().screen();
+        let header = checks_view::header(&shown, &self.theme, &pick);
         checks_view::screen(
-            &self.tabs.checks_shown().screen(),
+            &shown,
             &self.theme,
             &self.pane_scrolls.checks,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "checks", header, 0.0, cx),
+            &pick,
         )
     }
 
@@ -4916,18 +4886,6 @@ impl Shell {
             }))
     }
 
-    fn bottom_handle(&self, height: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("bottom-handle", Divider::Bottom(height))
-            .on_drag(BottomDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
-                if click.click_count() == 2 {
-                    shell.drawers.bottom = shell.drawers.bottom.reset();
-                    shell.save_layout(cx);
-                    cx.notify();
-                }
-            }))
-    }
-
     /// Lies over the drawer's inner border, so it takes no room. A line shows while it is dragged.
     fn divider(&self, id: &'static str, side: Divider) -> Stateful<Div> {
         let half = f32::from(size::SPLIT_HANDLE) / 2.0;
@@ -4950,13 +4908,8 @@ impl Shell {
                 handle.top_0().bottom_0().right(px(width - half)).w(thick),
                 line.left(px(half - 1.0)).h_full().w(px(2.0)),
             ),
-            Divider::Bottom(height) => (
-                handle.left_0().right_0().bottom(px(height - half)).h(thick),
-                line.top(px(half - 1.0)).w_full().h(px(2.0)),
-            ),
         };
         let handle = match side {
-            Divider::Bottom(_) => handle.cursor_row_resize(),
             Divider::Right(_) => handle.cursor_col_resize(),
         };
 
@@ -5021,7 +4974,6 @@ impl Shell {
             split: self.diff_column.split,
             sides: self.diff_column.sides,
             right: self.drawers.right,
-            bottom: self.drawers.bottom,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
         };
@@ -5061,9 +5013,8 @@ impl Shell {
             Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
         };
         let right = self.drawers.right.showing(shows);
-        let bottom = self.drawers.bottom.opened(self.context.fold == Fold::Open);
-        if (right, bottom) != (self.drawers.right, self.drawers.bottom) {
-            (self.drawers.right, self.drawers.bottom) = (right, bottom);
+        if right != self.drawers.right {
+            self.drawers.right = right;
             self.save_layout(cx);
         }
     }
@@ -5592,49 +5543,6 @@ impl Shell {
             }
     }
 
-    fn top_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
-        cx.subscribe_in(&field, window, |shell, _, event, window, cx| {
-            shell.top_filter_event(event, window, cx);
-        })
-        .detach();
-
-        field
-    }
-
-    fn top_filter_event(
-        &mut self,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match event {
-            InputEvent::Focus => self.focus_top(true),
-            InputEvent::Blur => self.release_top(window, cx),
-            InputEvent::Change | InputEvent::PressEnter { .. } => {}
-        }
-        let text = self.context.filter.read(cx).value();
-        let Some(top) = self.top.as_mut() else {
-            return;
-        };
-        match event {
-            InputEvent::Change => top.host.set_filter(&text),
-            InputEvent::PressEnter { .. } => window.focus(&self.focus, cx),
-            InputEvent::Focus => top.host.start_filter(),
-            InputEvent::Blur => top.host.end_filter(),
-        }
-        cx.notify();
-    }
-
-    /// A blur that went to neither the shell nor back to the field takes the panel's keys along.
-    fn release_top(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        let kept = self.focus.is_focused(window)
-            || self.context.filter.focus_handle(cx).is_focused(window);
-        if !kept {
-            self.focus_top(false);
-        }
-    }
-
     /// Escape in any filter field; true when one took it.
     fn leave_filter(
         &mut self,
@@ -5645,50 +5553,7 @@ impl Shell {
         work_host::leave_work_filter(self, keystroke, window, cx)
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
-            || self.leave_top_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
-    }
-
-    /// Escape leaves the field and keeps its text, as it does when the pane takes the keys.
-    fn leave_top_filter(
-        &self,
-        keystroke: &gpui::Keystroke,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        let typing = self.context.filter.focus_handle(cx).is_focused(window);
-        if !typing || keystroke.key != "escape" {
-            return false;
-        }
-        window.focus(&self.focus, cx);
-        cx.notify();
-
-        true
-    }
-
-    fn hand_to_filter(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top.as_ref().is_some_and(|top| top.host.editing()) {
-            self.sync_top_filter(window, cx);
-            let field = self.context.filter.focus_handle(cx);
-            window.focus(&field, cx);
-            // Or the key that asked for the field is typed into it.
-            cx.stop_propagation();
-        }
-    }
-
-    /// The pane asked for its filter, or changed it under the field.
-    fn sync_top_filter(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(top) = self.top.as_ref() else {
-            return;
-        };
-        let text = top.host.filter().to_owned();
-        let focused = self.context.filter.focus_handle(cx).is_focused(window);
-        let typed = self.context.filter.read(cx).value().to_string();
-        if !focused && typed != text {
-            self.context
-                .filter
-                .update(cx, |field, cx| field.set_value(text, window, cx));
-        }
     }
 
     fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -5702,27 +5567,6 @@ impl Shell {
             self.leave_panel(window, cx);
         }
         cx.notify();
-    }
-
-    /// The panel under the header takes only what it shows, and nothing when folded.
-    fn fit_top(&self, sizes: Layout) -> Layout {
-        let wanted = self
-            .top
-            .as_ref()
-            .filter(|_| self.context.fold == Fold::Open)
-            .map_or(0.0, |top| {
-                let steps = header_host::header(self)
-                    .card
-                    .and_then(|card| card.steps)
-                    .map_or(0, |steps| steps.rows.len());
-
-                f32::from(top_view::height(top.host.extent(), steps)) + TOP_BORDER
-            });
-
-        Layout {
-            top: sizes.top.min(wanted),
-            ..sizes
-        }
     }
 
     fn perf_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
@@ -5842,7 +5686,6 @@ impl Shell {
             return;
         }
         if self.route_to_top(&key) {
-            self.hand_to_filter(window, cx);
             cx.notify();
             return;
         }
@@ -6202,17 +6045,14 @@ impl Shell {
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
-            f32::from(viewport.height),
             self.section.list_width,
-            self.section.top_height,
             self.controller.column_shown(),
         );
-        self.sync_top_filter(window, cx);
-        let sizes = self.fit_top(sizes);
-        let above = self.beside_pane(sizes, f32::from(viewport.height));
+        let above = self.beside_pane();
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
+        self.release_hidden_top(window, cx);
         let drawer = match self.right_fit(sizes, f32::from(viewport.width)) {
             Fit::Beside(width) => width,
             Fit::Over | Fit::Hidden => 0.0,
@@ -6270,34 +6110,6 @@ impl Shell {
         )
     }
 
-    /// The top pane, under the pane, leaving the terminal its rows.
-    fn bottom_fit(&self, sizes: Layout, height: f32) -> Fit {
-        if self.top.is_none() || self.context.fold == Fold::Folded {
-            return Fit::Hidden;
-        }
-        let want = self.drawers.bottom.size.unwrap_or(sizes.top);
-        if want <= 0.0 {
-            return Fit::Hidden;
-        }
-
-        fit(
-            want,
-            want.min(f32::from(size::BOTTOM_DRAWER_MIN)),
-            height - self.around_bottom(),
-            self.top_focused,
-        )
-    }
-
-    /// The window's height that the bottom drawer may not take.
-    fn around_bottom(&self) -> f32 {
-        let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER + size::MIN_TERMINAL;
-
-        f32::from(chrome)
-            + f32::from(pr_header::height(&header_host::header(self)))
-            + summary_height()
-            + self.banner_height()
-    }
-
     /// One row of the hold banner, above the pane of a held workspace.
     fn banner_height(&self) -> f32 {
         let held = self.controller.panel_workspace().is_some_and(|ws| {
@@ -6315,7 +6127,7 @@ impl Shell {
     }
 
     /// What lies above and below the pane, which the diff's height goes without.
-    fn beside_pane(&self, sizes: Layout, height: f32) -> f32 {
+    fn beside_pane(&self) -> f32 {
         if self.top.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
@@ -6328,7 +6140,7 @@ impl Shell {
         f32::from(pr_header::height(&header_host::header(self)))
             + summary
             + self.banner_height()
-            + self.bottom_fit(sizes, height).beside()
+            + self.top_line_height()
     }
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
@@ -6626,33 +6438,44 @@ impl Shell {
         })
     }
 
-    /// Lineage, steps and tickets under the context header; none when folded.
-    fn panel_body(
+    /// The one row under the header. What the server could not read goes to the error icon.
+    fn top_line(
         &self,
-        prepared: Option<&(TopView, Option<String>, ScrollHandle)>,
+        prepared: Option<&(TopView, Option<String>)>,
         cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        let (view, note, scroll) = prepared.filter(|_| self.context.fold == Fold::Open)?;
-        let steps = header_host::header(self).card.and_then(|card| card.steps);
-        let ci = self
-            .panel_card()
-            .and_then(|card| CiMark::of_claims(&card.claims));
+    ) -> Option<Div> {
+        let (view, note) = prepared?;
+        view.notes.iter().for_each(|text| lines_view::fault(text));
         let clicked = cx.weak_entity();
         let on_click: top_view::OnClick = Rc::new(move |click, window, cx| {
             clicked
                 .update(cx, |shell, cx| shell.click_top(click, window, cx))
                 .unwrap_or_default();
         });
-        let around = top_view::Around {
-            steps: steps.as_ref(),
-            ci,
-            note: note.as_deref(),
-            filter: &self.context.filter,
-            down: self.link.down(),
-            on_click: &on_click,
-        };
+        let row = top_view::row(
+            view,
+            note.as_deref(),
+            self.link.down(),
+            &self.theme,
+            &on_click,
+        )?;
+        let edge = rgb(self.theme.color(edge_of(self.top_focused)).hex());
 
-        Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
+        Some(
+            div()
+                .flex_none()
+                .border_t_1()
+                .border_color(edge)
+                .child(header_row::draw(self, "top", row, cx)),
+        )
+    }
+
+    fn top_line_height(&self) -> f32 {
+        if self.top.as_ref().is_some_and(|top| top.host.has_row()) {
+            f32::from(size::PANE_HEADER) + TOP_BORDER
+        } else {
+            0.0
+        }
     }
 
     /// The list card of the workspace whose panels show.
@@ -6706,57 +6529,39 @@ impl Shell {
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
-            f32::from(viewport.height),
             self.section.list_width,
-            self.section.top_height,
             self.controller.column_shown(),
         );
-        let sizes = self.fit_top(sizes);
         let width = f32::from(viewport.width);
-        let bottom = self.bottom_fit(sizes, f32::from(viewport.height));
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
         self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
-        if [bottom, right].contains(&Fit::Over) {
+        if right == Fit::Over {
             self.terminals.show(Vec::new());
         }
         let prepared = self.top.as_mut().map(TopState::prepare);
         let strip = self.turns_strip(cx);
-        let top = self.panel_body(prepared.as_ref(), cx);
-        let (top, pane) = match bottom {
-            Fit::Beside(height) => (
-                top.map(|element| top_row(&self.theme, height, element, self.top_focused)),
-                pane,
-            ),
-            Fit::Over => (None, top),
-            Fit::Hidden => (None, pane),
-        };
+        let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
-            .id("bottom-drawer")
             .relative()
             .flex_1()
             .min_w_0()
             .h_full()
             .flex()
             .flex_col()
-            .on_drag_move(cx.listener(Self::drag_bottom))
             .children(header)
+            .children(top)
             .children(orchestrating.then(|| self.list_status()).flatten())
             .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(top)
             .children(orchestrating.then(|| self.prompt_line()).flatten())
             .children(
                 (orchestrating || self.controller.column_shown() == Column::Gone)
                     .then(|| self.list_note())
                     .flatten(),
-            )
-            .children(match bottom {
-                Fit::Beside(height) => Some(self.bottom_handle(height, cx)),
-                Fit::Over | Fit::Hidden => None,
-            });
+            );
         div()
             .flex_1()
             .min_h_0()
@@ -6770,27 +6575,6 @@ impl Shell {
                 Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
             })
             .child(main)
-    }
-
-    fn drag_bottom(
-        &mut self,
-        moved: &DragMoveEvent<BottomDrag>,
-        _: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let height = f32::from(moved.bounds.bottom()) - f32::from(moved.event.position.y);
-        let area = f32::from(moved.bounds.size.height)
-            - f32::from(pr_header::height(&header_host::header(self)))
-            - summary_height()
-            - self.banner_height();
-        self.drawers.bottom = self.drawers.bottom.dragged(
-            height,
-            size::BOTTOM_DRAWER_MIN,
-            area,
-            size::PANE_HEADER + size::MIN_TERMINAL,
-        );
-        self.drawers.drag = Drag::Held;
-        cx.notify();
     }
 
     /// The summary row above the pane, while no side shows the turns.
@@ -7064,8 +6848,6 @@ enum Field {
     /// Asked of a proposal.
     Change,
     Denial,
-    /// With the top pane focused.
-    Filter,
     Comment,
 }
 
@@ -7073,12 +6855,14 @@ enum Field {
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
-            Field::Popup | Field::Filter | Field::Comment => true,
+            Field::Popup | Field::Comment => true,
             Field::Note => overlay == Overlay::Review,
             Field::Change => overlay == Overlay::Proposals,
             Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
+
+const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 
@@ -7115,17 +6899,6 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
 
 const fn edge_of(focused: bool) -> Token {
     if focused { Token::Focus } else { Token::Line }
-}
-
-fn top_row(theme: &Theme, height: f32, top: AnyElement, focused: bool) -> Div {
-    div()
-        .h(px(height))
-        .flex_none()
-        .flex()
-        .overflow_hidden()
-        .border_t_1()
-        .border_color(rgb(theme.color(edge_of(focused)).hex()))
-        .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
 fn rail_hover(cx: &Context<'_, Shell>) -> workspace_list::Hover {
