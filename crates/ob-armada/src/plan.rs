@@ -75,6 +75,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
         .items
         .iter()
         .filter(|item| item.status == Status::Running)
+        .filter(|item| armada.at_once.is_none() || !item.waiting)
         .count();
     // a stuck focus holds nothing back, so the slots are not wasted
     let held_to = stuck(armada, limits)
@@ -106,7 +107,15 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
             })
         });
 
-    let free = limits.max_parallel.saturating_sub(working).min(limits.open);
+    let at_once = armada
+        .at_once
+        .and_then(|most| usize::try_from(most).ok())
+        .unwrap_or(usize::MAX);
+    let free = limits
+        .max_parallel
+        .min(at_once)
+        .saturating_sub(working)
+        .min(limits.open);
 
     actions.extend(ready.take(free));
 
@@ -277,6 +286,31 @@ mod tests {
             Action::Retarget { key, .. } => format!("retarget {key}"),
             Action::Moved { key, .. } => format!("moved {key}"),
         }
+    }
+
+    #[rstest]
+    #[case::an_ordinary_armada_counts_a_waiting_item(None, &[])]
+    #[case::a_loop_frees_its_place(Some(1), &["start app#2"])]
+    fn a_waiting_item(#[case] at_once: Option<u32>, #[case] want: &[&str]) {
+        let mut fleet = armada(Mode::Pr, &[("1", &[]), ("2", &[])]);
+        put(&mut fleet, "1", Running);
+        fleet.at_once = at_once;
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.waiting = true;
+        }
+
+        assert_eq!(run(&fleet, Stacking::Off, 0, 1), want);
+    }
+
+    #[test]
+    fn a_loop_runs_no_more_than_its_own_number() {
+        let mut fleet = armada(Mode::Pr, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        fleet.at_once = Some(2);
+
+        assert_eq!(
+            run(&fleet, Stacking::Off, 0, 4),
+            ["start app#1", "start app#2"]
+        );
     }
 
     #[rstest]

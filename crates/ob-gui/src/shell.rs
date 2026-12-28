@@ -2914,6 +2914,7 @@ impl Shell {
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Looped => self.tabs.work().looped(result),
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
@@ -3208,8 +3209,12 @@ impl Shell {
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Armadas, body) => {
+                let looped = body
+                    .as_ref()
+                    .is_ok_and(|text| self.tabs.work().apply_armadas(text));
                 self.tab_read(&ViewKey::Armadas, body, cx);
-                false
+
+                looped
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
@@ -6858,6 +6863,7 @@ enum Reply {
     Posted(Tab),
     Review(String),
     Bound,
+    Looped,
     Started { repo: String, id: String },
 }
 
@@ -6866,6 +6872,7 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             (Action::BindingRun, ..) => Self::Bound,
+            (Action::LoopStart, ..) => Self::Looped,
             (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())
             }

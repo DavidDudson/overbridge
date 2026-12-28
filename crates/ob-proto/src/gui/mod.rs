@@ -2207,6 +2207,9 @@ pub struct Armada {
     /// The key of the item to finish first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
+    /// Set for the loop queue: the most of its items at once.
+    #[serde(rename = "atOnce", default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<u32>,
     pub items: Vec<ArmadaItem>,
 }
 

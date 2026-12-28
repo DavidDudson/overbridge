@@ -18,6 +18,8 @@ pub struct Stored {
     #[serde(default)]
     focus: Option<String>,
     #[serde(default)]
+    at_once: Option<u32>,
+    #[serde(default)]
     items: Vec<StoredItem>,
 }
 
@@ -114,6 +116,7 @@ pub fn armadas(input: Input) -> Armadas {
                 mode: stored.mode,
                 paused: stored.paused,
                 focus: stored.focus,
+                at_once: stored.at_once,
                 items: stored
                     .items
                     .into_iter()
@@ -249,6 +252,7 @@ mod tests {
             mode: ob_armada::Mode::Pr,
             paused: true,
             focus: Some("app#9".to_owned()),
+            at_once: Some(2),
             items: vec![ob_armada::Item {
                 repo: "app".to_owned(),
                 id: "9".to_owned(),
@@ -273,7 +277,7 @@ mod tests {
                 ..Input::default()
             }))
             .expect("json"),
-            json!({ "armadas": [{ "name": "night", "mode": "pr", "paused": true, "focus": "app#9",
+            json!({ "armadas": [{ "name": "night", "mode": "pr", "paused": true, "focus": "app#9", "atOnce": 2,
                 "items": [{ "key": "app#9", "repo": "app", "id": "9", "title": "Wire the panel",
                     "after": ["app#7"], "status": "pr-open", "held": true, "waiting": true,
                     "reason": "waits on app#7", "workspace": "gh-app-9", "pr": 12,

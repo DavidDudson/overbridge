@@ -334,11 +334,13 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
+| `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
 - A focus item holds the others: until it lands, only it and what it waits on, directly or not, start or thaw, even with free slots. Running workspaces carry on. If nothing in that chain can move (stalled, blocked, waiting on you or iceboxed; an open PR awaiting review does not count), other items fill the slots and `armada status` says why. Landing clears the focus.
+- The loop is the armada named `loop`. A ticket frees its place when its PR opens or its agent is waiting on you. A new list keeps the tickets that already have a workspace, and `armada pause loop` starts no more.
 - The watch runs it (`watch.enabled`). Defaults: [`armada.mode` and `armada.max-parallel`](config-sections-reference.md#armada).
 
 ## How many workspaces

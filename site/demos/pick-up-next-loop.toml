@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Work screen offers Loop on a suggested ticket, then shows a running loop with what is waiting and blocked."
+width = 1280
+height = 720
+video = "pick-up-next-loop-0ad6b87b.mp4"
+video_sha256 = "0ad6b87b6faeded2589ec06e3390acb41f37951938d84c64129f4188d8ad530c"
+poster = "pick-up-next-loop-2d987f22.png"
+poster_sha256 = "2d987f220db38122fe33f9f519a765e59da8edc354618b327f17524ac93d04da"

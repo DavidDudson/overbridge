@@ -158,6 +158,8 @@ impl Actions {
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry
+                | Action::LoopStart
+                | Action::LoopStop
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -412,6 +414,9 @@ mod tests {
             Action::ArmadaResume,
             Action::ArmadaPause,
             Action::ArmadaRetry,
+            Action::LoopStop,
+            Action::LoopStart,
+            Action::LoopStop,
         ]
         .map(call);
 
@@ -420,12 +425,12 @@ mod tests {
 
         let sent = posted.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
-        assert_eq!(results, [Ok(()), Ok(()), Ok(()), Ok(())]);
+        assert_eq!(results, [const { Ok(()) }; 7]);
         let keys: std::collections::BTreeSet<String> = sent
             .iter()
             .map(|body| body["idempotencyKey"].to_string())
             .collect();
-        assert_eq!(keys.len(), 4);
+        assert_eq!(keys.len(), 7);
     }
 
     #[test]

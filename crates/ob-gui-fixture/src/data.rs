@@ -156,6 +156,17 @@ fn empty() -> Views {
     }
 }
 
+fn looping(views: &mut Views) {
+    let item = |id: &str, status: &str| json!({"key": format!("app#{id}"), "repo": "app", "id": id, "title": "", "status": status});
+    let mut waiting = item("2", "running");
+    set(&mut waiting, "waiting", json!(true));
+    let mut held = item("4", "pending");
+    set(&mut held, "held", json!(true));
+    let armada = json!({"name": "loop", "mode": "pr", "paused": false, "atOnce": 2,
+        "items": [item("1", "running"), waiting, item("3", "pending"), held]});
+    set(&mut views.armadas, "armadas", json!([armada]));
+}
+
 /// Serve `fixture`, and tag the sidebar rows of its items' workspaces; a held item's card is frozen.
 fn armada(views: &mut Views, fixture: &str) {
     views.armadas = load(fixture);
@@ -718,6 +729,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
+        Scenario::LoopRunning => looping(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
