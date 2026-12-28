@@ -117,7 +117,8 @@ impl Model {
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
             | ViewKey::Artifacts(_)
-            | ViewKey::Releases => false,
+            | ViewKey::Releases
+            | ViewKey::Repos => false,
         }
     }
 
