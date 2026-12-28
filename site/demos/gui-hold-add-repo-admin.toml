@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The command palette holds a workspace, adds a repository to it and starts an admin workspace."
+width = 1280
+height = 720
+video = "gui-hold-add-repo-admin-bfb0e8ae.mp4"
+video_sha256 = "bfb0e8ae116b10b96bb04ec19aee6cf7fc41f1174a2cf2953b9fc574a828e276"
+poster = "gui-hold-add-repo-admin-209217d3.png"
+poster_sha256 = "209217d3c0419cea146a6209f96874dfc99b58450b8abea4e796479c0d87a322"
