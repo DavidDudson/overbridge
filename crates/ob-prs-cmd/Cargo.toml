@@ -15,6 +15,7 @@ ob-decor = { path = "../ob-decor" }
 ob-pane = { path = "../ob-pane" }
 ob-prlist = { path = "../ob-prlist" }
 ob-termtext = { path = "../ob-termtext" }
+ob-time = { path = "../ob-time" }
 serde.workspace = true
 serde_json.workspace = true
 

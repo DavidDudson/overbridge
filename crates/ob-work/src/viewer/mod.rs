@@ -22,7 +22,6 @@ mod golden_tests;
 mod session_tests;
 
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ob_cli::Env;
@@ -53,24 +52,14 @@ pub(crate) enum Mode {
 
 /// The time of day of a time in milliseconds, in the local zone, as `toTimeString().slice(0, 5)` gives it.
 fn local_clock(ms: i64) -> String {
-    let secs = (ms / 1000).to_string();
-    let run = |args: [&str; 3]| {
-        let out = Command::new("date")
-            .args(args)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-            .filter(|text| text.len() == 5)
-    };
-
-    run(["-d", &format!("@{secs}"), "+%H:%M"])
-        .or_else(|| run(["-r", &secs, "+%H:%M"]))
-        .unwrap_or_else(|| "--:--".to_owned())
+    jiff::Timestamp::from_millisecond(ms).map_or_else(
+        |_| "--:--".to_owned(),
+        |at| {
+            at.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%H:%M")
+                .to_string()
+        },
+    )
 }
 
 /// Waits out `time` on a channel nothing sends to.
