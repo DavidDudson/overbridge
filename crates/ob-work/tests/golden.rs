@@ -884,7 +884,10 @@ fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
     assert!(std::fs::read_to_string(&state)?.contains("localReview"));
     assert_eq!(
         clear("t2")?,
-        (Exit::Code(0), "w is no longer awaiting local review\n".to_owned())
+        (
+            Exit::Code(0),
+            "w is no longer awaiting local review\n".to_owned()
+        )
     );
     assert!(!std::fs::read_to_string(&state)?.contains("localReview"));
 
