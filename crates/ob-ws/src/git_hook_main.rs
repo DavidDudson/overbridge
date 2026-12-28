@@ -41,7 +41,12 @@ impl Process {
 impl GitHookHost for Process {
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String> {
         let mut command = Command::new("git");
-        command.args(args).current_dir(cwd).env_clear().envs(env);
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env_clear()
+            .envs(env)
+            .env("GIT_OPTIONAL_LOCKS", "0");
         let out = ob_spawn::capture(&mut command, self.git_limit)
             .inspect_err(|err| {
                 if err.kind() == std::io::ErrorKind::TimedOut {
@@ -134,7 +139,11 @@ mod tests {
     fn a_git_read_past_its_limit_fails_the_hook() {
         let process = Process::new(std::path::PathBuf::new(), Duration::ZERO);
 
-        let read = process.git(&std::env::vars().collect(), Path::new("."), &["--version"]);
+        let read = process.git(
+            &std::env::vars().collect(),
+            Path::new("."),
+            &["-c", "alias.wait=!sleep 1", "wait"],
+        );
 
         assert_eq!((read, process.exit_code(0)), (None, 1));
     }
