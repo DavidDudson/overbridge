@@ -477,7 +477,7 @@ pub(crate) fn screen(
                     .justify_between()
                     .px(px(f32::from(space::S8)))
                     .child(ink(Token::InkMuted, order, theme))
-                    .child(controls(theme, &view, input)),
+                    .child(controls(theme, &view, input).inline),
             )
             .child(div().flex_1().min_h_0().child(work_graph(
                 graph,
