@@ -17,7 +17,7 @@ use crate::overlays::context_menu::{Entry, Item};
 const CHAR: f32 = 7.5;
 /// Padding and border round a button's or a segment's label.
 const BUTTON_PAD: f32 = 24.0;
-const SEGMENT_PAD: f32 = 20.0;
+const SEGMENT_PAD: f32 = 24.0;
 
 fn label_width(label: &str) -> f32 {
     CHAR * f32::from(u16::try_from(label.chars().count()).unwrap_or(u16::MAX))

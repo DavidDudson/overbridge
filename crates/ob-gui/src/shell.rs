@@ -6213,7 +6213,11 @@ impl Shell {
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
-        self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
+        let drawer = match self.right_fit(sizes, f32::from(viewport.width)) {
+            Fit::Beside(width) => width,
+            Fit::Over | Fit::Hidden => 0.0,
+        };
+        self.header_row.width = f32::from(viewport.width) - sizes.sidebar - drawer;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
