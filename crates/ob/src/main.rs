@@ -466,6 +466,15 @@ fn life_local(
     )
 }
 
+/// The server trims a command's output, so its last line needs its newline back.
+fn line_ended(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.is_empty() || text.ends_with('\n') {
+        text.into()
+    } else {
+        format!("{text}\n").into()
+    }
+}
+
 /// None runs the command here: the daemon is down or hosts no actions, or this process was started by the daemon
 /// to run an action and would otherwise ask itself.
 fn forward(words: &[String]) -> Option<i32> {
@@ -486,8 +495,8 @@ fn forward(words: &[String]) -> Option<i32> {
     match obd_client::send_action(&client, (&format!("cli-{pid}"), &key), action, args) {
         obd_client::Sent::Done(done) => {
             // a closed stdout or stderr cannot be reported anywhere
-            write!(std::io::stdout(), "{}", done.output).unwrap_or_default();
-            write!(std::io::stderr(), "{}", done.error).unwrap_or_default();
+            write!(std::io::stdout(), "{}", line_ended(&done.output)).unwrap_or_default();
+            write!(std::io::stderr(), "{}", line_ended(&done.error)).unwrap_or_default();
             std::io::stdout().flush().unwrap_or_default();
 
             if done.status == ob_action::Status::Running {
@@ -1908,6 +1917,18 @@ mod orchestrator_model_tests {
         for (words, expected) in cases {
             let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
             assert_eq!(changes_the_orchestrator(&words), expected, "{words:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod line_ended_tests {
+    use super::line_ended;
+
+    #[test]
+    fn a_trimmed_output_gets_its_newline_back() {
+        for (given, printed) in [("", ""), ("done", "done\n"), ("a\nb\n", "a\nb\n")] {
+            assert_eq!(line_ended(given), printed);
         }
     }
 }
