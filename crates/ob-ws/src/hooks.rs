@@ -15,6 +15,7 @@ pub enum Hook {
     PostCheckout,
     PostPr,
     PreRemove,
+    SyncConflict,
 }
 
 impl Hook {
@@ -26,6 +27,7 @@ impl Hook {
             Self::PostCheckout => "post-checkout",
             Self::PostPr => "post-pr",
             Self::PreRemove => "pre-remove",
+            Self::SyncConflict => "sync-conflict",
         }
     }
 }
