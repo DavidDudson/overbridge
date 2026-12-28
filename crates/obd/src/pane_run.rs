@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ob_cli::Env;
 use ob_proto::gui::Sidebar;
+use ob_proto::state::State;
 use ob_sidebar::{InputRepo, InputRow, decor_input, pending_proposals, progress_of_card};
 use ob_work::decorate_list;
 use serde_json::{Value, json};
@@ -58,7 +59,18 @@ impl PaneHandle {
     pub(crate) fn run(&self, view: &Sidebar) {
         let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
 
-        let removing = self.marked(&["removing"]);
+        // an unreadable state hides no one, so it runs nothing
+        let Some(state) = self.state() else {
+            return;
+        };
+        let removing = removing_now(&state);
+        let admin = state
+            .workspaces
+            .iter()
+            .filter(|(_, record)| record.admin.is_some())
+            .map(|(ws, _)| ws.clone());
+        let hidden: BTreeSet<String> = admin.chain(removing.iter().cloned()).collect();
+
         let live = view
             .workspaces
             .iter()
@@ -73,11 +85,7 @@ impl PaneHandle {
 
         // the records are read by the panes; a run started now shows later
         let _records = decorate_list(&self.env, &self.own, "workspaces", &|| {
-            let rows = decor_input(
-                view,
-                &self.marked(&["admin", "removing"]),
-                &self.waiting(view),
-            );
+            let rows = decor_input(view, &hidden, &self.waiting(view));
 
             (json!({ "workspaces": rows }), input_key(&rows))
         });
@@ -97,26 +105,27 @@ impl PaneHandle {
             .collect()
     }
 
-    /// The workspaces whose state record carries one of `marks`.
-    fn marked(&self, marks: &[&str]) -> BTreeSet<String> {
-        let state: Option<Value> = std::fs::read(meta_dir(&self.env.root).join("state.json"))
+    fn state(&self) -> Option<State> {
+        std::fs::read(meta_dir(&self.env.root).join("state.json"))
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-
-        state
-            .as_ref()
-            .and_then(|found| found.get("workspaces"))
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(_, record)| {
-                marks
-                    .iter()
-                    .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()))
-            })
-            .map(|(ws, _)| ws.clone())
-            .collect()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
     }
+}
+
+/// The workspaces with a removal under way; a mark its killed worker left behind counts no longer.
+fn removing_now(state: &State) -> BTreeSet<String> {
+    let now = now_ms();
+
+    state
+        .workspaces
+        .iter()
+        .filter(|(_, record)| {
+            ob_sweep::is_removing(record, now, |pid| {
+                u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
+            })
+        })
+        .map(|(ws, _)| ws.clone())
+        .collect()
 }
 
 fn json_of(repo: &InputRepo) -> String {

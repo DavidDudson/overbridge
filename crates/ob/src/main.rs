@@ -966,7 +966,7 @@ fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
 
     std::sync::Arc::new(move |timeout| {
         if duties {
-            obd_client::sidebar_duties();
+            obd_client::sidebar_duties(timeout);
         } else {
             let _answered = client.owns_sweep(timeout);
         }

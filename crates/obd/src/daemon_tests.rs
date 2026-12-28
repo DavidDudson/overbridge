@@ -3,6 +3,7 @@
 use super::*;
 use bytes::Bytes;
 use http_body_util::Full;
+use serde_json::json;
 use std::os::unix::fs::MetadataExt as _;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::UnixStream;
@@ -697,9 +698,16 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     let root = dir.path();
     let meta = meta_dir(root);
     fs::create_dir_all(&meta).unwrap();
+    let going = json!({ "since": "2000-01-01T00:00:00Z", "pid": std::process::id() });
+    let left = json!({ "since": "2000-01-01T00:00:00Z" });
     fs::write(
         meta.join("state.json"),
-        r#"{"workspaces":{"w":{"repos":{}},"gone":{"repos":{},"removing":1}}}"#,
+        json!({ "version": 1, "workspaces": {
+            "w": { "repos": {} },
+            "gone": { "repos": {}, "removing": going },
+            "back": { "repos": {}, "removing": left },
+        } })
+        .to_string(),
     )
     .unwrap();
     fs::write(
@@ -717,8 +725,9 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
     assert!(history.contains(r#""kind":"stage""#), "{history}");
     assert!(!meta.join("history").join("gone.jsonl").exists());
+    assert!(meta.join("history").join("back.jsonl").exists());
     let input: serde_json::Value =
         serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
             .unwrap();
-    assert_eq!(input["input"]["workspaces"][0]["name"], "w");
+    assert_eq!(input["input"]["workspaces"][0]["name"], "back");
 }

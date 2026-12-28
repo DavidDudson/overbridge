@@ -1,1 +1,1 @@
-lint: runs on the next server poll
+lint: runs on the next card poll

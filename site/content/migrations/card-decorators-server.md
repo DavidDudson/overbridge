@@ -9,7 +9,7 @@ release = "next major"
 
 ## Who is affected
 
-You set `OVERBRIDGE_NO_SERVER` and you have `decorators` in the root `config.yml`, or you read stage spans from `overbridge stats export`.
+You set `OVERBRIDGE_NO_SERVER` and you have `decorators` in the root `config.yml`, or you read stage spans from `overbridge stats export`. You are also affected if a decorator command needs a variable that your sidebar has and the server does not: decorators now run with the server's environment.
 
 ## Steps
 
