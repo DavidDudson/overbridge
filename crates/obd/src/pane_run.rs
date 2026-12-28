@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ob_cli::Env;
 use ob_proto::gui::Sidebar;
-use ob_sidebar::{InputRepo, InputRow, decor_input, progress_of_card};
+use ob_sidebar::{InputRepo, InputRow, decor_input, pending_proposals, progress_of_card};
 use ob_work::decorate_list;
 use serde_json::{Value, json};
 use sha1::{Digest as _, Sha1};
@@ -58,7 +58,13 @@ impl PaneHandle {
     pub(crate) fn run(&self, view: &Sidebar) {
         let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
 
-        for row in view.workspaces.iter().filter(|row| !row.iceboxed) {
+        let removing = self.marked(&["removing"]);
+        let live = view
+            .workspaces
+            .iter()
+            .filter(|row| !row.iceboxed && !removing.contains(&row.ws));
+
+        for row in live {
             if let Some(progress) = row.state.as_ref().and_then(progress_of_card) {
                 notes.note(&row.ws, &progress);
             }
@@ -67,14 +73,32 @@ impl PaneHandle {
 
         // the records are read by the panes; a run started now shows later
         let _records = decorate_list(&self.env, &self.own, "workspaces", &|| {
-            let rows = decor_input(view, &self.unseen());
+            let rows = decor_input(
+                view,
+                &self.marked(&["admin", "removing"]),
+                &self.waiting(view),
+            );
 
             (json!({ "workspaces": rows }), input_key(&rows))
         });
     }
+    fn waiting(&self, view: &Sidebar) -> BTreeSet<String> {
+        let folder = meta_dir(&self.env.root).join("propose");
 
-    /// Admin workspaces and ones being removed, which decorators never see.
-    fn unseen(&self) -> BTreeSet<String> {
+        view.workspaces
+            .iter()
+            .filter(|row| {
+                std::fs::read(folder.join(format!("{}.json", row.ws)))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                    .is_some_and(|batch| pending_proposals(&batch) > 0)
+            })
+            .map(|row| row.ws.clone())
+            .collect()
+    }
+
+    /// The workspaces whose state record carries one of `marks`.
+    fn marked(&self, marks: &[&str]) -> BTreeSet<String> {
         let state: Option<Value> = std::fs::read(meta_dir(&self.env.root).join("state.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok());
@@ -86,7 +110,7 @@ impl PaneHandle {
             .into_iter()
             .flatten()
             .filter(|(_, record)| {
-                ["admin", "removing"]
+                marks
                     .iter()
                     .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()))
             })

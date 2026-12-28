@@ -705,7 +705,7 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     fs::create_dir_all(&meta).unwrap();
     fs::write(
         meta.join("state.json"),
-        r#"{"workspaces":{"w":{"repos":{}}}}"#,
+        r#"{"workspaces":{"w":{"repos":{}},"gone":{"repos":{},"removing":1}}}"#,
     )
     .unwrap();
     fs::write(
@@ -722,6 +722,7 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
 
     let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
     assert!(history.contains(r#""kind":"stage""#), "{history}");
+    assert!(!meta.join("history").join("gone.jsonl").exists());
     let input: serde_json::Value =
         serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
             .unwrap();

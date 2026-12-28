@@ -1128,7 +1128,8 @@ async fn pane_turn(core: &Core, pane: &PaneHandle) {
     };
     let pane = pane.clone();
 
-    let _turn = crate::meter::blocking("duty", "pane".to_owned(), move || pane.run(&view)).await;
+    let _turn =
+        tokio::task::spawn_blocking(move || crate::meter::tally("pane", || pane.run(&view))).await;
 }
 
 async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {

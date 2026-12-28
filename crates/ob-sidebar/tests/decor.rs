@@ -51,7 +51,7 @@ mod cases {
     #[test]
     fn decorators_see_the_workspace_cards_of_the_view_by_their_old_lane_names() {
         let view: Sidebar = parse(&json!({ "workspaces": [
-            row(&json!({ "ws": "w10", "agent": { "state": "waiting" }, "group": "waiting-for-input" })),
+            row(&json!({ "ws": "w10", "agent": { "state": "busy" }, "group": "waiting-for-input" })),
             row(&json!({ "ws": "w2", "title": "Fix it", "item": "#2", "agent": { "state": "busy" },
                 "group": "burning-tokens",
                 "repos": [{ "repo": "x10" }, { "repo": "x2", "branch": "", "pr": 4 }] })),
@@ -62,9 +62,13 @@ mod cases {
         let unseen = BTreeSet::from(["admin".to_owned()]);
 
         assert_eq!(
-            json!(decor_input(&view, &unseen)),
+            json!(decor_input(
+                &view,
+                &unseen,
+                &BTreeSet::from(["w10".to_owned()])
+            )),
             json!([
-                { "name": "w2", "item": "#2", "title": "Fix it", "agent": "busy", "lane": "Burning Tokens",
+                { "name": "w2", "item": "#2", "title": "#2: Fix it", "agent": "busy", "lane": "Burning Tokens",
                   "repos": [{ "repo": "x2", "pr": 4 }, { "repo": "x10" }] },
                 { "name": "w10", "title": "w10", "agent": "waiting", "lane": "Waiting for input", "repos": [] },
             ])

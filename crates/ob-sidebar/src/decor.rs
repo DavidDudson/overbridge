@@ -61,19 +61,23 @@ pub struct DecorRecord {
 ///
 /// Review environments, iceboxed workspaces and the names in `unseen` (admin workspaces, removals) are left out.
 #[must_use]
-pub fn decor_input(view: &Sidebar, unseen: &BTreeSet<String>) -> Vec<InputRow> {
+pub fn decor_input(
+    view: &Sidebar,
+    unseen: &BTreeSet<String>,
+    waiting: &BTreeSet<String>,
+) -> Vec<InputRow> {
     let mut rows: Vec<InputRow> = view
         .workspaces
         .iter()
         .filter(|row| !row.review && !row.iceboxed && !unseen.contains(&row.ws))
-        .map(input_row)
+        .map(|row| input_row(row, waiting.contains(&row.ws)))
         .collect();
 
     rows.sort_by(|left, right| natural::compare(&left.name, &right.name));
     rows
 }
 
-fn input_row(row: &SidebarRow) -> InputRow {
+fn input_row(row: &SidebarRow, proposals: bool) -> InputRow {
     let mut repos: Vec<InputRepo> = row
         .repos
         .iter()
@@ -86,12 +90,22 @@ fn input_row(row: &SidebarRow) -> InputRow {
 
     repos.sort_by(|left, right| natural::compare(&left.repo, &right.repo));
 
+    let item = row.item.clone().filter(|item| !item.is_empty());
+    let name = row.title.clone().unwrap_or_else(|| row.ws.clone());
+    let state = if proposals {
+        AgentState::Waiting
+    } else {
+        row.agent.state
+    };
+
     InputRow {
         name: row.ws.clone(),
-        item: row.item.clone().filter(|item| !item.is_empty()),
-        title: row.title.clone().unwrap_or_else(|| row.ws.clone()),
-        agent: (row.agent.state != AgentState::Empty)
-            .then(|| serde_json::to_value(row.agent.state).ok())
+        title: item
+            .as_ref()
+            .map_or_else(|| name.clone(), |id| format!("{id}: {name}")),
+        item,
+        agent: (state != AgentState::Empty)
+            .then(|| serde_json::to_value(state).ok())
             .flatten()
             .and_then(|value| value.as_str().map(str::to_owned)),
         lane: row

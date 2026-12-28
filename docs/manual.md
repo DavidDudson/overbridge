@@ -970,7 +970,7 @@ Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRI
 
 ### Decorators
 
-Root `decorators` add your facts to sidebar cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without a sidebar open; with `OVERBRIDGE_NO_SERVER` they do not run. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
+Root `decorators` add your facts to sidebar cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without a sidebar open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` they do not run, and no stage history is recorded. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
 
 | Field | Default | Meaning |
 | --- | --- | --- |
