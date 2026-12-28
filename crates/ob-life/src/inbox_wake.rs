@@ -50,10 +50,20 @@ fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
     Ok(true)
 }
 
-/// Whether the woken agent continues its last conversation: always, unless only an ended wait or block woke it.
+/// Whether the woken agent continues its last conversation.
 fn resume_for(ctx: &Ctx<'_>, waiting: &[Waiting]) -> Result<bool, Failure> {
-    Ok(!waiting.iter().all(|event| event.unblock)
-        || watch_config(ctx)?.sessions.wait == Session::Resume)
+    Ok(any_resumes(waiting, watch_config(ctx)?.sessions.wait))
+}
+
+/// Any event that resumes wins: an ended wait or block by `wait`, another unless its sender asked for a new one.
+fn any_resumes(waiting: &[Waiting], wait: Session) -> bool {
+    waiting.iter().any(|event| {
+        if event.unblock {
+            wait == Session::Resume
+        } else {
+            !event.fresh
+        }
+    })
 }
 
 /// The role a woken agent starts with: the check-wake one when only finished checks wait.
@@ -191,4 +201,36 @@ pub(crate) fn tell_blocker(
     }
 
     Err(Failure::say(format!("could not write {ws}'s inbox")))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::{Session, Waiting, WakeClass, any_resumes};
+
+    #[rstest]
+    #[case::marked_fresh(&[(false, true)], Session::Resume, false)]
+    #[case::unmarked(&[(false, false)], Session::Fresh, true)]
+    #[case::unblock_by_wait(&[(true, false)], Session::Fresh, false)]
+    #[case::unblock_resumes(&[(true, false)], Session::Resume, true)]
+    #[case::any_resume_wins(&[(false, true), (true, false)], Session::Resume, true)]
+    #[case::all_fresh(&[(false, true), (true, false)], Session::Fresh, false)]
+    fn any_event_that_resumes_wins(
+        #[case] events: &[(bool, bool)],
+        #[case] wait: Session,
+        #[case] resumed: bool,
+    ) {
+        let waiting: Vec<Waiting> = events
+            .iter()
+            .map(|&(unblock, fresh)| Waiting {
+                class: WakeClass::Task,
+                unblock,
+                fresh,
+                at_ms: 0,
+            })
+            .collect();
+
+        assert_eq!(any_resumes(&waiting, wait), resumed);
+    }
 }

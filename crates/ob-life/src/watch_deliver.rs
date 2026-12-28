@@ -26,7 +26,7 @@ use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::relaunch::agent_running;
 use crate::rm::remove_workspace;
-use crate::send::tell;
+use crate::send::{tell, tell_fresh};
 use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
@@ -344,7 +344,12 @@ pub(crate) fn deliver_to(
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         let missed = raise_causes(ctx, ws, causes);
-        tell(ctx, ws, notice_of(causes), prompt)?;
+        let leave = if resumes(ctx, causes)? {
+            tell
+        } else {
+            tell_fresh
+        };
+        leave(ctx, ws, notice_of(causes), prompt)?;
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }

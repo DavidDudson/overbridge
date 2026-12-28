@@ -2,7 +2,7 @@
 
 use ob_fs::SystemPace;
 use ob_fs::inbox::Notice;
-use ob_inbox::push;
+use ob_inbox::{push, push_fresh};
 use ob_proc::tree::runs_agent;
 
 use crate::Ctx;
@@ -19,6 +19,20 @@ pub(crate) fn tell(
     text: &str,
 ) -> Result<(), Failure> {
     if push(&ctx.env.meta(), workspace, notice, text, &SystemPace) {
+        return Ok(());
+    }
+
+    Err(Failure::say(format!("could not write {workspace}'s inbox")))
+}
+
+/// [`tell`] for a task that should start a new conversation in an iceboxed workspace.
+pub(crate) fn tell_fresh(
+    ctx: &Ctx<'_>,
+    workspace: &str,
+    notice: Notice,
+    text: &str,
+) -> Result<(), Failure> {
+    if push_fresh(&ctx.env.meta(), workspace, notice, text, &SystemPace) {
         return Ok(());
     }
 
