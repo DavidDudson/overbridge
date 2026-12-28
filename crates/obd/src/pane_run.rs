@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ob_cli::Env;
 use ob_proto::gui::Sidebar;
 use ob_proto::state::State;
-use ob_sidebar::{InputRepo, InputRow, decor_input, pending_proposals, progress_of_card};
+use ob_view::cards::{InputRepo, InputRow, decor_input, pending_proposals, progress_of_card};
 use ob_work::decorate_list;
 use serde_json::{Value, json};
 use sha1::{Digest as _, Sha1};
