@@ -58,6 +58,19 @@
             nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake pkgs.clang pkgs.makeWrapper ];
             buildInputs = guiNative;
             LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
+          } // pkgs.lib.optionalAttrs (!isLinux) {
+            # gpui_platform_apple's build script looks for `../gpui`; vendored crates carry their version, and its
+            # `cargo metadata` fallback needs optional crates the lock does not vendor.
+            cargoVendorDir = r.craneLib.vendorCargoDeps {
+              inherit (r.common) src;
+              overrideVendorCargoPackage = p: drv:
+                if p.name != "gpui_platform_apple" then drv
+                else drv.overrideAttrs (_: {
+                  postPatch = ''
+                    substituteInPlace build.rs --replace-fail 'join("../gpui")' 'join("../gpui-${p.version}")'
+                  '';
+                });
+            };
           };
           gui = r.craneLib.buildPackage (guiCommon // {
             cargoArtifacts = r.buildDeps guiCommon;
