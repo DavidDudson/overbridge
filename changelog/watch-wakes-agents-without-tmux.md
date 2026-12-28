@@ -5,5 +5,6 @@ date = 2026-12-28
 
 [extra]
 group = "added"
+media = "demos/cli-watch-no-tmux-8d1dfc4e.mp4"
 docs = "docs/concepts/server.md"
 +++
