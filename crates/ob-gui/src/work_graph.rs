@@ -18,6 +18,7 @@ use ob_gui_views::{
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
+use crate::controls::view_header::{Control, OnPress, button_width, press_entry};
 use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, Copy)]
@@ -349,31 +350,51 @@ fn legend(theme: &Theme, kinds: &[EdgeKind]) -> Div {
         .children(keys)
 }
 
-pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
+pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Control {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let centre = (view.viewport().0 / 2.0, view.viewport().1 / 2.0);
-    let button = |label: &'static str, send: GraphInput| {
+    let sends = [
+        ("Zoom out", GraphInput::Zoom(ZOOM_STEP.recip(), centre)),
+        ("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)),
+        ("Fit", GraphInput::Fit),
+    ];
+    let entries = sends
+        .iter()
+        .map(|&(label, send)| {
+            let input = Rc::clone(input);
+            let press: OnPress = Rc::new(move |window, cx| input(send, window, cx));
+            press_entry(label, None, &press)
+        })
+        .collect();
+    let [out, closer, fit] = sends.map(|(label, send)| {
         let input = Rc::clone(input);
         Button::new(label, label, theme)
             .variant(Variant::Secondary)
+            .in_bar()
             .on_click(move |_, window, cx| input(send, window, cx))
-    };
-
-    div()
+    });
+    let level = format!("{:.0}%", view.zoom() * 100.0);
+    let gap = f32::from(space::S6);
+    let width = sends
+        .iter()
+        .map(|(label, _)| button_width(label) + gap)
+        .sum::<f32>()
+        + button_width(&level);
+    let inline = div()
         .flex()
         .items_center()
-        .gap(px(f32::from(space::S6)))
-        .child(button(
-            "Zoom out",
-            GraphInput::Zoom(ZOOM_STEP.recip(), centre),
-        ))
-        .child(
-            div()
-                .text_color(paint(Token::InkMuted))
-                .child(format!("{:.0}%", view.zoom() * 100.0)),
-        )
-        .child(button("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)))
-        .child(button("Fit", GraphInput::Fit))
+        .gap(px(gap))
+        .child(out)
+        .child(div().text_color(paint(Token::InkMuted)).child(level))
+        .child(closer)
+        .child(fit)
+        .into_any_element();
+
+    Control {
+        width,
+        inline,
+        entries,
+    }
 }
 
 pub(crate) fn work_graph(

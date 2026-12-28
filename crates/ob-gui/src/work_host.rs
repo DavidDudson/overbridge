@@ -2,7 +2,7 @@
 
 use crate::actions::DOWN;
 use crate::controls::button::{Button, Variant};
-use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::view_header::{Control, OnPress, button_width};
 use crate::daemon::Daemon;
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -22,11 +22,12 @@ use gpui::{
 };
 use gpui::{Focusable as _, InteractiveElement as _, ParentElement as _, Styled as _};
 use gpui_component::input::{InputEvent, InputState};
+use ob_gui_api::metrics::size;
 use ob_gui_views::{Grouping, GuessLine, LEVEL_FIELDS, LevelField, WorklistScope};
 use ob_proto::gui::LevelMapping;
 use std::rc::Rc;
 
-use super::{BOARDS_READ_LIMIT, Overlay, Shell};
+use super::{BOARDS_READ_LIMIT, Overlay, Shell, header_row};
 
 /// What the Work screen keeps outside its pane.
 pub(super) struct WorkHost {
@@ -113,7 +114,7 @@ pub(super) fn area(
         (_, side) => (table, side),
     };
     let switches = work_switches(this, cx);
-    let bar = work_bar(
+    let header = work_bar(
         this.tabs.work().chips(),
         &this.work.filter,
         &this.theme,
@@ -127,6 +128,7 @@ pub(super) fn area(
                 .unwrap_or_default();
         },
     );
+    let bar = header_row::draw(this, "work", header, 0.0, cx);
     div()
         .flex()
         .flex_col()
@@ -208,7 +210,7 @@ fn graph_sender(cx: &Context<'_, Shell>) -> OnInput {
     })
 }
 
-pub(super) fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
+fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
     let viewer = cx.entity().downgrade();
     let grouper = viewer.clone();
     let graph = this.tabs.work().graph_on();
@@ -220,41 +222,38 @@ pub(super) fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<An
             let _gone = scoper.update(cx, |shell, cx| show_scope(shell, scope, cx));
         },
     );
-    let mut switches = vec![scope.into_any_element()];
-    switches.extend(project_picker(this, cx));
-    switches.push(
-        view_switch(graph, &this.theme, move |graph, _, cx| {
-            let _gone = viewer.update(cx, |shell, cx| {
-                shell.tabs.work().set_graph(graph);
-                cx.notify();
-            });
-        })
-        .into_any_element(),
-    );
-    if graph {
+    let project = project_picker(this, cx);
+    let view = view_switch(graph, &this.theme, move |graph, _, cx| {
+        let _gone = viewer.update(cx, |shell, cx| {
+            shell.tabs.work().set_graph(graph);
+            cx.notify();
+        });
+    });
+    let shown = if graph {
         let epic_level = this.tabs.work().epic_level();
         let level = work_level(this, epic_level, cx);
-        switches.push(level.into_any_element());
-        if epic_level {
-            switches.extend(initiative_picker(this, cx));
-        }
+        let initiative = epic_level.then(|| initiative_picker(this, cx)).flatten();
         let view = *this.tabs.work().graph_view();
         let input = graph_sender(cx);
-        switches.push(controls(&this.theme, &view, &input).into_any_element());
+        let zoom = controls(&this.theme, &view, &input);
+        [Some(level), initiative, Some(zoom)]
     } else {
         let chosen = this.tabs.work().grouping();
         let grouping = group_switch(chosen, &this.theme, move |grouping, _, cx| {
             let _gone = grouper.update(cx, |shell, cx| group_work(shell, grouping, cx));
         });
-        switches.push(grouping.into_any_element());
-        switches.push(show_blocked_button(this, cx));
-    }
-    switches.push(matches_button(this, cx));
+        [Some(grouping), Some(show_blocked_button(this, cx)), None]
+    };
 
-    switches
+    [Some(scope), project, Some(view)]
+        .into_iter()
+        .chain(shown)
+        .chain([Some(matches_button(this, cx))])
+        .flatten()
+        .collect()
 }
 
-fn show_blocked_button(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+fn show_blocked_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
     let shell = cx.entity().downgrade();
     let show = this.tabs.work().shows_blocked();
 
@@ -264,10 +263,9 @@ fn show_blocked_button(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement 
             cx.notify();
         });
     })
-    .into_any_element()
 }
 
-fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
     let count = this.tabs.work().guesses_to_check();
     let label = if count == 0 {
         "Levels and matches".to_owned()
@@ -275,19 +273,17 @@ fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
         format!("Levels and matches, {count} to check")
     };
     let shell = cx.entity().downgrade();
+    let toggle: OnPress = Rc::new(move |_, cx| {
+        let _gone = shell.update(cx, |shell, cx| {
+            shell.tabs.work().toggle_matches();
+            cx.notify();
+        });
+    });
 
-    Button::new("work-matches-toggle", label, &this.theme)
-        .variant(Variant::Secondary)
-        .on_click(move |_, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.tabs.work().toggle_matches();
-                cx.notify();
-            });
-        })
-        .into_any_element()
+    Control::button("work-matches-toggle", label, None, &this.theme, &toggle)
 }
 
-fn work_level(this: &Shell, epic_level: bool, cx: &Context<'_, Shell>) -> SegmentedControl {
+fn work_level(this: &Shell, epic_level: bool, cx: &Context<'_, Shell>) -> Control {
     let shell = cx.entity().downgrade();
 
     level_switch(epic_level, &this.theme, move |epic_level, _, cx| {
@@ -305,7 +301,7 @@ fn show_initiative(this: &mut Shell, initiative: Option<String>, cx: &mut Contex
     cx.notify();
 }
 
-fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let all = this.tabs.work().initiatives();
     if all.is_empty() {
         return None;
@@ -318,6 +314,8 @@ fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             || format!("All initiatives {}", all.len()),
             |(_, title)| title.clone(),
         );
+    let width = button_width(&label) + f32::from(size::ICON);
+    let entries = initiative_entries(this, cx);
     let shell = cx.entity().downgrade();
     let button = Button::new("work-initiative", label, &this.theme)
         .variant(Variant::Secondary)
@@ -327,25 +325,29 @@ fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         });
     let pressed = cx.weak_entity();
 
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .capture_any_mouse_down(move |_, _, cx| {
-                let _gone = pressed.update(cx, |shell, _| {
-                    shell.tabs.initiative_menu.was_open = shell.tabs.initiative_menu.open.is_some();
-                });
-            })
-            .child(button)
-            .children(
-                this.tabs
-                    .initiative_menu
-                    .open
-                    .as_ref()
-                    .map(|menu| menu.hanging(&this.theme)),
-            )
-            .into_any_element(),
-    )
+    let inline = div()
+        .flex()
+        .flex_col()
+        .capture_any_mouse_down(move |_, _, cx| {
+            let _gone = pressed.update(cx, |shell, _| {
+                shell.tabs.initiative_menu.was_open = shell.tabs.initiative_menu.open.is_some();
+            });
+        })
+        .child(button)
+        .children(
+            this.tabs
+                .initiative_menu
+                .open
+                .as_ref()
+                .map(|menu| menu.hanging(&this.theme)),
+        )
+        .into_any_element();
+
+    Some(Control {
+        width,
+        inline,
+        entries,
+    })
 }
 
 fn show_scope(this: &mut Shell, scope: WorklistScope, cx: &mut Context<'_, Shell>) {
@@ -360,12 +362,14 @@ fn show_project(this: &mut Shell, project: Option<String>, cx: &mut Context<'_, 
     cx.notify();
 }
 
-fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let chosen = this.tabs.work().project().map(str::to_owned);
     if chosen.is_none() && this.tabs.work().projects().len() < 2 {
         return None;
     }
     let label = chosen.unwrap_or_else(|| "All projects".to_owned());
+    let width = button_width(&label) + f32::from(size::ICON);
+    let entries = project_entries(this, cx);
     let shell = cx.entity().downgrade();
     let button = Button::new("work-project", label, &this.theme)
         .variant(Variant::Secondary)
@@ -375,31 +379,32 @@ fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
         });
     let pressed = cx.weak_entity();
 
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .capture_any_mouse_down(move |_, _, cx| {
-                let _gone = pressed.update(cx, |shell, _| {
-                    shell.tabs.project_menu.was_open = shell.tabs.project_menu.open.is_some();
-                });
-            })
-            .child(button)
-            .children(
-                this.tabs
-                    .project_menu
-                    .open
-                    .as_ref()
-                    .map(|menu| menu.hanging(&this.theme)),
-            )
-            .into_any_element(),
-    )
+    let inline = div()
+        .flex()
+        .flex_col()
+        .capture_any_mouse_down(move |_, _, cx| {
+            let _gone = pressed.update(cx, |shell, _| {
+                shell.tabs.project_menu.was_open = shell.tabs.project_menu.open.is_some();
+            });
+        })
+        .child(button)
+        .children(
+            this.tabs
+                .project_menu
+                .open
+                .as_ref()
+                .map(|menu| menu.hanging(&this.theme)),
+        )
+        .into_any_element();
+
+    Some(Control {
+        width,
+        inline,
+        entries,
+    })
 }
 
-fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if std::mem::take(&mut this.tabs.project_menu.was_open) {
-        return;
-    }
+fn project_entries(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let shell = cx.entity().downgrade();
     let entry = |label: String, project: Option<String>| {
         let shell = shell.clone();
@@ -407,7 +412,8 @@ fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Sh
             let _gone = shell.update(cx, |shell, cx| show_project(shell, project.clone(), cx));
         }))
     };
-    let entries: Vec<Entry> = std::iter::once(entry("All projects".to_owned(), None))
+
+    std::iter::once(entry("All projects".to_owned(), None))
         .chain(
             this.tabs
                 .work()
@@ -415,7 +421,14 @@ fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Sh
                 .into_iter()
                 .map(|project| entry(project.clone(), Some(project))),
         )
-        .collect();
+        .collect()
+}
+
+fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if std::mem::take(&mut this.tabs.project_menu.was_open) {
+        return;
+    }
+    let entries = project_entries(this, cx);
     let menu = Dropped::open(&entries, &this.theme, window, cx, |shell, cx| {
         shell.tabs.project_menu.open = None;
         cx.notify();
@@ -424,10 +437,7 @@ fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Sh
     cx.notify();
 }
 
-fn click_initiatives(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if std::mem::take(&mut this.tabs.initiative_menu.was_open) {
-        return;
-    }
+fn initiative_entries(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let shell = cx.entity().downgrade();
     let entry = |label: String, key: Option<String>| {
         let shell = shell.clone();
@@ -435,7 +445,8 @@ fn click_initiatives(this: &mut Shell, window: &mut Window, cx: &mut Context<'_,
             let _gone = shell.update(cx, |shell, cx| show_initiative(shell, key.clone(), cx));
         }))
     };
-    let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
+
+    std::iter::once(entry("All initiatives".to_owned(), None))
         .chain(
             this.tabs
                 .work()
@@ -443,7 +454,14 @@ fn click_initiatives(this: &mut Shell, window: &mut Window, cx: &mut Context<'_,
                 .into_iter()
                 .map(|(key, title)| entry(title, Some(key))),
         )
-        .collect();
+        .collect()
+}
+
+fn click_initiatives(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if std::mem::take(&mut this.tabs.initiative_menu.was_open) {
+        return;
+    }
+    let entries = initiative_entries(this, cx);
     let menu = Dropped::open(&entries, &this.theme, window, cx, |shell, cx| {
         shell.tabs.initiative_menu.open = None;
         cx.notify();
