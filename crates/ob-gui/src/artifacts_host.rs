@@ -1,7 +1,7 @@
 //! The artifacts side's window glue.
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
@@ -10,13 +10,15 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::ArtifactRow;
 
-use super::{PAD, Shell, split_view};
+use super::{PAD, Shell, header_row, split_view};
 use crate::artifacts::Model;
-use crate::controls::button::{Button, Variant};
+use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::view_header::{Control, ViewHeader, segments_width};
 use crate::fonts::{self, Typeset as _};
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::surface;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
@@ -234,103 +236,133 @@ fn open(shell: &mut Shell, id: &str, window: &mut Window, cx: &mut Context<'_, S
 
 fn act(
     cx: &Context<'_, Shell>,
-    id: &'static str,
     label: &'static str,
-    shell: &Shell,
     run: impl Fn(&mut Shell, &mut Window, &mut Context<'_, Shell>) + 'static,
-) -> Button {
+) -> Entry {
     let weak = cx.weak_entity();
-    Button::new(id, label, &shell.theme)
-        .variant(Variant::Ghost)
-        .on_click(move |_, window, cx| {
-            let _gone = weak.update(cx, |shell, cx| {
-                run(shell, window, cx);
-                cx.notify();
-            });
-        })
+    Entry::Item(Item::new(label).on_click(move |window, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            run(shell, window, cx);
+            cx.notify();
+        });
+    }))
 }
 
-fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
+/// The scope, the form and the editor, behind the header's menu.
+fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let model = &shell.artifacts.model;
     let (all, source) = (model.all(), model.as_source());
     let scope = if all {
-        "All workspaces"
+        "Show this workspace"
     } else {
-        "This workspace"
+        "Show all workspaces"
     };
-    let form = if source { "Source" } else { "Rendered" };
+    let form = if source {
+        "Show rendered"
+    } else {
+        "Show source"
+    };
     let path = model
         .row()
         .and_then(|row| row.path.clone().map(|path| (row.ws.clone(), path)));
     let edit = path.map(|(ws, path)| {
-        act(
-            cx,
-            "artifacts-edit",
-            "Open in editor",
-            shell,
-            move |shell, window, cx| {
-                let own = shell.controller.workspaces().focused().map(str::to_owned);
-                let place = if ws == "@root" { own } else { Some(ws.clone()) };
-                if let Some(place) = place {
-                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
-                }
-            },
-        )
+        act(cx, "Open in editor", move |shell, window, cx| {
+            let own = shell.controller.workspaces().focused().map(str::to_owned);
+            let place = if ws == "@root" { own } else { Some(ws.clone()) };
+            if let Some(place) = place {
+                shell.edit_path(&place, (path.as_ref(), None), window, cx);
+            }
+        })
     });
 
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(px(f32::from(space::S4)))
-        .child(act(
-            cx,
-            "artifacts-scope",
-            scope,
-            shell,
-            move |shell, _, _| {
-                shell.artifacts.model.set_all(!all);
-            },
-        ))
-        .child(act(
-            cx,
-            "artifacts-form",
-            form,
-            shell,
-            move |shell, _, _| {
-                shell.artifacts.model.set_as_source(!source);
-            },
-        ))
-        .children(edit)
-        .into_any_element()
+    [
+        Some(act(cx, scope, move |shell, _, _| {
+            shell.artifacts.model.set_all(!all);
+        })),
+        Some(act(cx, form, move |shell, _, _| {
+            shell.artifacts.model.set_as_source(!source);
+        })),
+        edit,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
-fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
+fn pick(shell: &mut Shell, index: usize, cx: &mut Context<'_, Shell>) {
+    shell.artifacts.model.pick(index);
+    shell.artifacts.scroll.set_offset(gpui::Point::default());
+    cx.notify();
+}
+
+/// A tab per artifact, listed in the menu when the tabs do not fit.
+fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let model = &shell.artifacts.model;
-    let items = model
+    let titles: Vec<String> = model
         .rows()
         .iter()
         .map(|row| {
-            TabItem::new(if model.all() {
-                format!("{} · {}", row.ws, row.title)
+            let title = row.title.replace(char::is_control, " ");
+            if model.all() {
+                format!("{} · {title}", row.ws)
             } else {
-                row.title.clone()
-            })
+                title
+            }
         })
         .collect();
-    let weak = cx.weak_entity();
-
-    TabStrip::new("artifact-tabs", items, model.index(), &shell.theme)
-        .on_select(move |index, _, cx| {
-            let _gone = weak.update(cx, |shell, cx| {
-                shell.artifacts.model.pick(index);
-                shell.artifacts.scroll.set_offset(gpui::Point::default());
-                cx.notify();
-            });
+    if titles.is_empty() {
+        return None;
+    }
+    let entries = titles
+        .iter()
+        .enumerate()
+        .map(|(index, title)| {
+            let weak = cx.weak_entity();
+            let item = Item::new(title.clone()).checked(index == model.index());
+            Entry::Item(item.on_click(move |_, cx| {
+                let _gone = weak.update(cx, |shell, cx| pick(shell, index, cx));
+            }))
         })
-        .into_any_element()
+        .collect();
+    let width = segments_width(&titles);
+    let weak = cx.weak_entity();
+    let items = titles.into_iter().map(TabItem::new).collect();
+    let inline = TabStrip::new("artifact-tabs", items, model.index(), &shell.theme)
+        .on_select(move |index, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| pick(shell, index, cx));
+        })
+        .into_any_element();
+
+    Some(Control {
+        width,
+        inline,
+        entries,
+    })
 }
 
-fn muted(shell: &Shell, what: &'static str) -> gpui::Div {
+fn header(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
+    let model = &shell.artifacts.model;
+    let width = shell.side_width(ws, Content::Artifacts);
+    let tabs = tabs(shell, cx);
+    // the picked title stands in for tabs that moved into the menu
+    let hint = tabs
+        .as_ref()
+        .filter(|tabs| tabs.width + f32::from(size::CONTROL_BAR * 2) > width)
+        .and_then(|_| model.row())
+        .map(|row| row.title.replace(char::is_control, " "));
+    let header = ViewHeader {
+        controls: tabs.into_iter().collect(),
+        menu: settings(shell, cx),
+        hint,
+        ..ViewHeader::default()
+    };
+
+    header.draw(&shell.theme, width, |entries| {
+        header_row::more(shell, "artifacts", entries, cx)
+    })
+}
+
+fn muted(shell: &Shell, what: &'static str) -> Div {
     div()
         .p(px(PAD))
         .flex()
@@ -404,7 +436,7 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .into_any_element()
 }
 
-/// The side's body: the scope bar, a tab per artifact and the picked one.
+/// The side's body: the header with a tab per artifact, then the picked one.
 pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
     let body = match model.failure() {
@@ -419,7 +451,6 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             .min_h_0()
             .flex()
             .flex_col()
-            .child(tabs(shell, cx))
             .child(document(shell))
             .into_any_element(),
     };
@@ -435,7 +466,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
                 window.focus(&shell.focus, cx);
             });
         })
-        .child(bar(shell, cx))
+        .child(header(shell, ws, cx))
         .child(body)
         .into_any_element()
 }
