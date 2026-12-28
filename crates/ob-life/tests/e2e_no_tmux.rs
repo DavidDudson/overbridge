@@ -136,6 +136,29 @@ fn an_icebox_waiting_on_checks_is_refused_and_keeps_its_agent() -> Res<()> {
 }
 
 #[test]
+fn a_block_is_refused_and_keeps_its_agent() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&[
+        "/agent/ensure/fresh",
+        "/agent/ensure/other",
+        "/session/workspace/fresh/reap",
+    ])?;
+    run(&world, &obd, &["new", "fresh"])?;
+    run(&world, &obd, &["new", "other", "app"])?;
+
+    let ran = run(&world, &obd, &["block", "fresh", "--on", "other"])?;
+
+    let reaped = obd
+        .typed()
+        .iter()
+        .any(|(path, _body)| path.ends_with("/reap"));
+    assert_eq!((ran.code, reaped), (1, false), "{}", ran.err);
+    assert!(ran.err.ends_with("nothing would wake it"), "{}", ran.err);
+
+    Ok(())
+}
+
+#[test]
 fn a_workspace_goes_from_creation_to_removal_on_the_server() -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;

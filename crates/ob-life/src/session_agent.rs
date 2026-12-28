@@ -57,7 +57,7 @@ pub(crate) fn ensure(
     })
 }
 
-/// End every session of `ws`, so no supervisor starts its agent again. False when the server was not reached.
+/// End every session of `ws`, so no supervisor starts its agent again. False when the server did not confirm it.
 pub(crate) fn end(api: &dyn SessionApi, ws: &str) -> bool {
     api.call("POST", &format!("/session/workspace/{ws}/reap"), None)
         .is_some_and(|reply| reply.status == 200)

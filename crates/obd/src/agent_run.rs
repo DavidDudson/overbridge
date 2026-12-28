@@ -169,6 +169,12 @@ pub(crate) async fn answer(
     if sessions.running(&id) || sessions.watched(&id) {
         return Reply::json(200, &json!({ "id": id, "started": false }));
     }
+    if !name.starts_with('@') && session_run::iceboxed(&meta_dir(&view.root), &name) {
+        return failure(
+            409,
+            &format!("{name} is iceboxed. Thaw it to start its agent"),
+        );
+    }
     let built = if name.starts_with('@') {
         tab_body(&view.root, (&name, encoded), &id).await
     } else {

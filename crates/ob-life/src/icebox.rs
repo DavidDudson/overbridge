@@ -472,10 +472,7 @@ fn stop_showing(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
         return leave_tab(ctx, ws);
     }
     if headless(ctx).is_some_and(|api| !session_agent::end(api, ws)) {
-        log(
-            ctx,
-            &format!("{ws}: the server was not reached to stop its agent"),
-        );
+        log(ctx, &format!("{ws}: the server did not stop its agent"));
     }
 
     Ok(())
@@ -516,7 +513,7 @@ pub(crate) fn freeze(
     let for_checks = how.for_checks();
 
     // a paused workspace is woken through its tmux tab, so with none it keeps running
-    if for_checks && headless(ctx).is_some() {
+    if (for_checks || how.blocked.is_some()) && headless(ctx).is_some() {
         return Err(Failure::say(format!(
             "{ws} stays running: with no tmux nothing would wake it"
         )));
