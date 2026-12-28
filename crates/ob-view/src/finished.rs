@@ -477,7 +477,44 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::shown;
+    use super::{Input, shown, summary};
+
+    #[test]
+    fn a_check_names_its_layer_only_when_there_are_several() {
+        let check = serde_json::json!({
+            "command": "cargo test", "runs": 1, "reused": 0, "last": "killed", "lastReused": false, "at": 1
+        });
+        let layer = serde_json::json!({
+            "repo": "app", "branch": "a", "updatedAt": 1, "checks": [check]
+        });
+        let shown = |layers: serde_json::Value| {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "ws": "w", "meta": "/m", "record": { "layers": layers }
+            }))
+            .expect("an input");
+
+            summary(&input)
+                .steps
+                .into_iter()
+                .flat_map(|step| step.checks)
+                .map(|check| (check.layer, check.passed))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            (
+                shown(serde_json::json!({ "app@a": layer })),
+                shown(serde_json::json!({ "app@a": layer, "app@b": layer }))
+            ),
+            (
+                vec![(None, false)],
+                vec![
+                    (Some("app@a".to_owned()), false),
+                    (Some("app@b".to_owned()), false)
+                ]
+            )
+        );
+    }
 
     #[rstest]
     #[case::image("a.md", "![x](u) !![y](v)", "[x](u) [y](v)")]
