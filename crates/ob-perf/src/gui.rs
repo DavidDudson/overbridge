@@ -259,6 +259,7 @@ fn pr(found: &PrRow) -> PerfPr {
         cost_usd: opt(found.cost_usd),
         unpriced_turns: Figure::from(found.unpriced_turns),
         check_reruns: Figure::from(found.check_reruns),
+        loops: Figure::from(found.loops),
         commits_after_open: opt(found.commits_after_open),
         open_to_green_ms: opt(found.open_to_green_ms),
         green_to_merge_ms: opt(found.green_to_merge_ms),

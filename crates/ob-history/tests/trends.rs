@@ -149,3 +149,55 @@ fn says_where_history_starts(
     assert_eq!(got["historyStart"].as_str(), start);
     Ok(())
 }
+
+/// A stage recorded `ago` before now.
+fn stage(ago: f64, stage: &str) -> String {
+    json!({"at": NOW - ago, "kind": "stage", "stage": stage}).to_string()
+}
+
+/// `(per, repo, mean, count, by kind in the newest bucket)` of each loop series.
+fn loop_totals(trends: &Value) -> Vec<Value> {
+    trends["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|series| {
+            let newest = series["buckets"].as_array().and_then(|all| all.last());
+            json!([
+                series["per"],
+                series["repo"],
+                series["mean"],
+                series["count"],
+                newest.map(|bucket| &bucket["byKind"]),
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn averages_the_loops_of_each_finished_workspace_by_kind() -> anyhow::Result<()> {
+    let got = trends(
+        "24h",
+        &[
+            (
+                "a",
+                vec![
+                    stage(1000.0 * 90.0, "ci-fix"),
+                    stage(1000.0 * 80.0, "ci"),
+                    stage(1000.0 * 40.0, "ci-fix"),
+                    stage(1000.0 * 10.0, "review-fix"),
+                ],
+            ),
+            ("b", vec![stage(HOUR / 100.0, "plan")]),
+            ("never-staged", vec![check(HOUR / 100.0, "app", 1, 0)]),
+            ("live", vec![stage(HOUR / 100.0, "ci-fix")]),
+        ],
+        &["live"],
+    )?;
+
+    assert_eq!(
+        loop_totals(&got),
+        [json!(["workspace", null, 1.5, 2, [0, 0.5, 1, 0, 0]])]
+    );
+    Ok(())
+}

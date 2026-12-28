@@ -667,10 +667,11 @@ fn prs(found: &PerfDashboard) -> Vec<DashItem> {
                 format!("{}#{}", row.repo, number(row.number.get())),
                 row.state.clone(),
                 format!(
-                    "{}: {} turns, cost {cost}{unpriced}, reruns {}, commits after open {after}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
+                    "{}: {} turns, cost {cost}{unpriced}, reruns {}, loops {}, commits after open {after}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
                     row.ws,
                     number(row.turns.get()),
                     number(row.check_reruns.get()),
+                    number(row.loops.get()),
                     span(row.open_to_green_ms),
                     span(row.green_to_merge_ms),
                     span(row.open_to_merge_ms),

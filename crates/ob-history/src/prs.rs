@@ -6,6 +6,7 @@
 use serde_json::{Map, Value};
 
 use crate::attempts;
+use crate::loops::{self, FIX_STAGES, Loops};
 use crate::num::num;
 use crate::prices::Prices;
 use crate::record::{Linked, Record};
@@ -97,6 +98,8 @@ pub(crate) struct Facts {
     turns: Vec<TurnCost>,
     /// When each rerun ran, and its repo.
     reruns: Vec<(f64, String)>,
+    /// From every record, a window's turns aside.
+    pub(crate) loops: Loops,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -122,6 +125,14 @@ pub(crate) fn facts(records: &[&Record], prices: Option<&Prices>) -> Facts {
             .into_iter()
             .map(|(at, repo)| (at, repo.to_owned()))
             .collect(),
+        loops: loops::of(records),
+    }
+}
+
+impl Facts {
+    /// The same facts with another source's loops.
+    pub(crate) fn with_loops(self, loops: Loops) -> Self {
+        Self { loops, ..self }
     }
 }
 
@@ -131,6 +142,7 @@ struct Acc {
     turns: f64,
     unpriced: f64,
     reruns: f64,
+    loops: f64,
     cost: Option<f64>,
 }
 
@@ -183,6 +195,46 @@ fn tally_reruns(cands: &[Cand<'_>], reruns: &[(f64, String)], accs: &mut [Acc]) 
     }
 }
 
+/// Count each loop since `since` against the PR the workspace was on.
+fn tally_loops(cands: &[Cand<'_>], loops: &Loops, since: f64, accs: &mut [Acc]) {
+    let all: Vec<usize> = (0..cands.len()).collect();
+    for one in loops.all.iter().filter(|one| one.at >= since) {
+        if let Some(acc) = owner(cands, &all, one.at).and_then(|index| accs.get_mut(index)) {
+            acc.loops += 1.0;
+        }
+    }
+}
+
+/// One merged PR of a workspace's links and its loops by kind.
+pub(crate) struct Merged<'a> {
+    pub repo: &'a str,
+    pub number: u64,
+    pub at: f64,
+    pub loops: [f64; FIX_STAGES.len()],
+}
+
+/// The merged PRs of one workspace, each with the loops of the time it was the workspace's PR.
+pub(crate) fn merged<'a>(links: &'a Value, loops: &Loops) -> Vec<Merged<'a>> {
+    let cands = candidates(links);
+    let all: Vec<usize> = (0..cands.len()).collect();
+    cands
+        .iter()
+        .enumerate()
+        .filter_map(|(index, ch)| {
+            let mine = loops
+                .all
+                .iter()
+                .filter(|one| owner(&cands, &all, one.at) == Some(index));
+            Some(Merged {
+                repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                number: ch.pr.get("number").and_then(Value::as_u64)?,
+                at: ms(str_of(ch.pr, "mergedAt"))?,
+                loops: loops::tally(mine),
+            })
+        })
+        .collect()
+}
+
 /// Whether the PR is in the window: the agent worked on it, or it opened or merged then.
 fn in_window(since: Option<f64>, ch: &Cand<'_>, acc: &Acc) -> bool {
     since.is_none_or(|since| {
@@ -203,6 +255,7 @@ fn ws_rows(ws: &str, facts: &Facts, links: &Value, since: Option<f64>) -> Vec<Va
     let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
     tally_turns(&cands, &facts.turns, &mut accs);
     tally_reruns(&cands, &facts.reruns, &mut accs);
+    tally_loops(&cands, &facts.loops, since.unwrap_or(0.0), &mut accs);
 
     let item = items(links, "items")
         .first()
@@ -236,6 +289,9 @@ fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Va
     meta.insert("turns".to_owned(), num(acc.turns));
     meta.insert("unpricedTurns".to_owned(), num(acc.unpriced));
     meta.insert("checkReruns".to_owned(), num(acc.reruns));
+    if acc.loops > 0.0 {
+        meta.insert("loops".to_owned(), num(acc.loops));
+    }
     if let Some(item) = item {
         meta.insert("item".to_owned(), Value::String(item.to_owned()));
     }
