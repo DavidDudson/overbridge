@@ -45,6 +45,8 @@ pub enum Command {
     RemoveComment,
     DropOutdated,
     Send,
+    /// Read the diff again, for a change no event announced.
+    Reload,
 }
 
 impl Command {
@@ -63,6 +65,7 @@ impl Command {
                 | Self::RemoveComment
                 | Self::DropOutdated
                 | Self::Send
+                | Self::Reload
         )
     }
 }
@@ -84,6 +87,8 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    /// The shell reads the diff again.
+    Reload,
     /// The user picked this layout; the shell keeps it and fits every pane to it.
     Layout(Mode),
     ThreadReply {
@@ -247,6 +252,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Follow => return Effect::Follow,
         Command::FullDiff => return Effect::FullDiff,
+        Command::Reload => return Effect::Reload,
         Command::Edit => {
             return state
                 .cursor_target()

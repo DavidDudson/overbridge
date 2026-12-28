@@ -18,7 +18,7 @@ use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::level_fields::mapping_of;
-use crate::lines::{Span, ViewLine, error_line, step};
+use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
@@ -1032,7 +1032,9 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         let name = key_name(key);
         if let PickKey::Used(call) = self.starts.pick_key(&name) {
             self.call = call;
-        } else if let Some(by) = delta(&name) {
+        } else if let Some(by) = delta(&name).or_else(|| {
+            jump(&name).filter(|_| !self.graph_on() && !self.bound.takes(&name))
+        }) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
             self.graph_view.ask_reveal();
@@ -1372,7 +1374,9 @@ impl Pane<Vec<ViewLine>> for PrsPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
-        if let Some(by) = delta(&name) {
+        if let Some(by) =
+            delta(&name).or_else(|| jump(&name).filter(|_| !self.bound.takes(&name)))
+        {
             self.cursor = step(self.cursor, by, self.count());
         } else if name == "tab" {
             self.yours = !self.yours;
@@ -2306,6 +2310,40 @@ mod tests {
             ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
+    }
+
+    #[rstest]
+    #[case::last(&["G"], [4])]
+    #[case::first(&["G", "g"], [2])]
+    fn g_and_shift_g_take_the_first_and_last_pr(
+        #[case] keys: &[&str],
+        #[case] want: [usize; 1],
+    ) {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(PRS), PrKind::Prs);
+        press(&mut pane, &["tab"]);
+
+        press(&mut pane, keys);
+
+        assert_eq!(selected(&pane.lines()), want);
+    }
+
+    #[rstest]
+    #[case::last(&["G"], "1")]
+    #[case::first(&["G", "g"], "2")]
+    fn g_and_shift_g_take_the_first_and_last_ticket(#[case] keys: &[&str], #[case] want: &str) {
+        let mut pane = grouped_pane();
+
+        press(&mut pane, keys);
+
+        let lines = pane.lines();
+        let ids: Vec<&str> = lines
+            .iter()
+            .filter(|line| line.selected)
+            .filter_map(|line| line.spans.iter().find(|span| span.text == want))
+            .map(|span| span.text.as_str())
+            .collect();
+        assert_eq!(ids, [want], "{:?}", texts(&lines));
     }
 
     #[test]

@@ -1347,6 +1347,7 @@ impl Shell {
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
+                Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
