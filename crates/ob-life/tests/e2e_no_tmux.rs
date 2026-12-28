@@ -57,29 +57,58 @@ fn with_no_server_it_says_how_to_open_the_tab() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn with_tmux_installed_a_plain_shell_starts_no_agent() -> Res<()> {
-    let world = world("add")?;
-    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+/// A shell outside any tmux session on a machine that has tmux.
+fn with_tmux(world: &World, obd: &FakeObd, words: &[&str]) -> Res<Ran> {
     let bin = world.root.join("bin");
     std::fs::create_dir_all(&bin)?;
     std::fs::write(bin.join("tmux"), "#!/bin/sh\n")?;
     std::fs::set_permissions(bin.join("tmux"), Permissions::from_mode(0o755))?;
     let path = bin.to_string_lossy().into_owned();
+    let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
 
-    let ran = drive_with(
-        &world,
+    drive_with(
+        world,
         None,
-        &["new".to_owned(), "fresh".to_owned()],
+        &words,
         &Client::new(NoTmux, Options::default()),
         Opts {
             extra: &[("PATH", path.as_str())],
             obd: Some(&obd.api),
             ..Opts::default()
         },
-    )?;
+    )
+}
 
-    assert_eq!((ran.code, obd.typed()), (0, Vec::new()), "{}", ran.err);
+#[test]
+fn with_tmux_installed_a_plain_shell_leaves_the_server_alone() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
+
+    let made = with_tmux(&world, &obd, &["new", "fresh"])?;
+    let iced = with_tmux(&world, &obd, &["icebox", "fresh"])?;
+
+    assert_eq!(
+        (made.code, iced.code, obd.typed()),
+        (0, 0, Vec::new()),
+        "{}",
+        iced.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_removal_that_fails_on_the_server_starts_the_agent_again() -> Res<()> {
+    let world = world("rmfinishlocked")?;
+    let obd = FakeObd::serving(&["/agent/ensure/w1", "/session/workspace/w1/reap"])?;
+
+    let ran = run(&world, &obd, &["rm", "w1", "--background-finish"])?;
+
+    let started = obd
+        .typed()
+        .iter()
+        .any(|(path, _body)| path.ends_with("/ensure/w1"));
+    assert_eq!((ran.code, started), (1, true), "{}", ran.err);
 
     Ok(())
 }
