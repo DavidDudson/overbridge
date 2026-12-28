@@ -306,9 +306,14 @@ impl CardLook {
 
     /// Lime number and title, and a mark that says why without the colour.
     pub(crate) fn focused(self) -> Self {
+        let title_ink = if self.title_ink == Token::InkMuted {
+            Token::InkMuted
+        } else {
+            Token::FocusItem
+        };
         Self {
             focus: true,
-            title_ink: Token::FocusItem,
+            title_ink,
             ..self
         }
     }
@@ -723,6 +728,13 @@ mod tests {
         let look = CardLook::of(&card).focused();
 
         assert_eq!((look.focus, look.title_ink), (true, Token::FocusItem));
+
+        let attaching = CardLook::attaching(&card).focused();
+
+        assert_eq!(
+            (attaching.focus, attaching.title_ink),
+            (true, Token::InkMuted)
+        );
     }
 
     fn workspace(group: &str, block: &str, face: Face) -> Card {
