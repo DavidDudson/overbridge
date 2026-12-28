@@ -178,7 +178,8 @@ fn subjects(repo: &dyn Repo, range: &str, path: &str) -> Vec<String> {
 
 /// The packet of `files`: `tip` is the branch before the sync, so it reads the same in a merge and a rebase.
 fn packet(repo: &dyn Repo, files: &[String], tip: &str, origin: &str) -> Vec<Conflicted> {
-    let status = repo.git(&["status", "--porcelain", "--untracked-files=no"]);
+    // NUL-delimited: the plain form quotes a path with a space
+    let status = repo.git(&["status", "--porcelain", "-z", "--untracked-files=no"]);
     let mut left = PACKET_BYTES;
 
     files
@@ -186,7 +187,7 @@ fn packet(repo: &dyn Repo, files: &[String], tip: &str, origin: &str) -> Vec<Con
         .map(|path| {
             let code = status
                 .stdout
-                .lines()
+                .split('\0')
                 .find(|line| line.get(3..) == Some(path.as_str()))
                 .and_then(|line| line.get(..2))
                 .unwrap_or("UU");
@@ -361,6 +362,8 @@ pub(crate) struct Sync {
     backup: Option<String>,
     files: Option<Vec<String>>,
     replayed: Vec<String>,
+    /// The conflicts `hooks.sync-conflict` settled.
+    hooked: Vec<String>,
     conflicts: Vec<Conflicted>,
     pushed: bool,
     facts: Facts,
@@ -376,6 +379,7 @@ impl Sync {
             backup: None,
             files: None,
             replayed: Vec::new(),
+            hooked: Vec::new(),
             conflicts: Vec::new(),
             pushed: false,
             facts: Facts::default(),
@@ -417,6 +421,10 @@ impl Sync {
 
         if !self.replayed.is_empty() {
             out.insert("replayed".to_owned(), self.replayed.clone().into());
+        }
+
+        if !self.hooked.is_empty() {
+            out.insert("hooked".to_owned(), self.hooked.clone().into());
         }
 
         if self.pushed {
@@ -536,11 +544,12 @@ fn unattended(
             facts,
             ..done
         },
-        Status::Merged => {
-            repo.git(&["reset", "--keep", &tip]);
-
+        Status::Merged if repo.git(&["reset", "--keep", &tip]).ok => {
             refuse("the push was rejected")
         }
+        Status::Merged => refuse(&format!(
+            "the push was rejected and the unpublished merge could not be undone: run git reset --keep {tip} after saving the worktree's changes"
+        )),
         Status::Conflict | Status::Refused => {
             if repo.in_progress() {
                 repo.git(&["merge", "--abort"]);
@@ -594,7 +603,13 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
 
         if !files.is_empty() && !rebase {
             hook_passed = repo.resolve_conflicts();
-            files = unmerged(repo);
+            let left = unmerged(repo);
+
+            done.hooked = files
+                .into_iter()
+                .filter(|path| !left.contains(path))
+                .collect();
+            files = left;
         }
         let stopped = repo.in_progress();
 
@@ -625,7 +640,7 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
             git(&["commit", "--no-edit"])
         };
 
-        if !result.ok && unmerged(repo).is_empty() {
+        if !result.ok && unmerged(repo).is_empty() && replayed(&result).is_empty() {
             return Sync::refused(default_branch, said(&result), Some(behind));
         }
     }
@@ -634,9 +649,9 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
 }
 
 fn unmerged(repo: &dyn Repo) -> Vec<String> {
-    repo.git(&["diff", "--name-only", "--diff-filter=U"])
+    repo.git(&["diff", "--name-only", "-z", "--diff-filter=U"])
         .stdout
-        .split('\n')
+        .split('\0')
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .collect()
@@ -655,6 +670,7 @@ struct Worktree<'a> {
     dir: &'a Path,
     git_dir: String,
     layers: Vec<String>,
+    branch: String,
     env: &'a Env,
     repo: Option<String>,
 }
@@ -670,7 +686,7 @@ impl Repo for Worktree<'_> {
         let context = HookContext {
             ws: self.env.name.as_deref().unwrap_or_default(),
             repo,
-            branch: None,
+            branch: Some(&self.branch),
             pr: None,
         };
         // the result is JSON on stdout, so everything a hook says goes to stderr
@@ -799,6 +815,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         dir,
         git_dir,
         layers,
+        branch,
         env,
         repo: repo_name.clone(),
     };
@@ -1150,6 +1167,46 @@ mod tests {
     }
 
     #[test]
+    fn a_rebase_replays_past_each_commit_that_stops_again() {
+        let world = World::new(0);
+        commit(&world.work, "shared.txt", "mine\n");
+        commit(&world.work, "two.txt", "mine two\n");
+        world.land("shared.txt", "theirs\n");
+        world.land("two.txt", "theirs two\n");
+        let before = world.git(&["rev-parse", "HEAD"]).stdout;
+        world.sync(true);
+
+        for (file, text) in [("shared.txt", "both\n"), ("two.txt", "both two\n")] {
+            std::fs::write(world.work.join(file), text).unwrap();
+            git(&world.work, &["add", file]);
+            world.git(&[
+                "-c",
+                "rerere.enabled=true",
+                "-c",
+                "core.editor=true",
+                "rebase",
+                "--continue",
+            ]);
+        }
+        world.git(&["reset", "--hard", &before]);
+
+        assert_eq!(
+            world.sync(true)["replayed"],
+            json(r#"["shared.txt","two.txt"]"#)
+        );
+        assert!(!world.in_progress());
+    }
+
+    #[test]
+    fn a_conflicted_path_with_a_space_keeps_its_code() {
+        let world = World::new(0);
+        commit(&world.work, "a b.txt", "mine\n");
+        world.land("a b.txt", "theirs\n");
+
+        assert_eq!(world.sync(false)["conflicts"][0]["code"], "AA");
+    }
+
+    #[test]
     fn auto_pushes_a_clean_merge_and_undoes_a_conflict() {
         let clean = World::new(0);
         git(&clean.work, &["push", "-q", "origin", "feat/x"]);
@@ -1177,7 +1234,7 @@ mod tests {
         commit(&world.work, "shared.txt", "mine\n");
         world.land("shared.txt", "theirs\n");
 
-        assert_eq!(world.sync(false)["status"], "merged");
+        assert_eq!(world.sync(false)["hooked"], json(r#"["shared.txt"]"#));
         assert_eq!(world.read("shared.txt").unwrap(), "regenerated\n");
         assert!(!world.in_progress());
     }

@@ -1184,8 +1184,9 @@ mod tests {
         assert_eq!(
             screen
                 .graphs
-                .map(|graphs| graphs.map(|graph| graph.name.into_owned())),
-            Some(["Mean run", "p90 run", "Load", "Spread"].map(str::to_owned))
+                .as_ref()
+                .map(|graphs| graphs.each_ref().map(|graph| graph.name.as_ref())),
+            Some(["Mean run", "p90 run", "Load", "Spread"])
         );
     }
 }

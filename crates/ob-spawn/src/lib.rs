@@ -156,6 +156,7 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
 /// As [`capture`].
 pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
     let program = command.get_program().to_string_lossy().into_owned();
+    let start = Instant::now();
     let mut child = command
         .process_group(0)
         .stdin(Stdio::null())
@@ -165,7 +166,14 @@ pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
 
-    let Some(status) = poll_for(&mut child, limit) else {
+    let status = poll_for(&mut child, limit);
+    let drained = || stdout.is_finished() && stderr.is_finished();
+
+    // a descendant can hold a pipe open after the child is gone
+    while status.is_some() && !drained() && start.elapsed() < limit {
+        pause();
+    }
+    let Some(status) = status.filter(|_| drained()) else {
         // std signals one pid only, and the group id is the child's
         drop(
             Command::new("kill")
@@ -193,15 +201,37 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    #[test]
-    fn a_group_past_its_limit_takes_the_grandchild_with_it() {
+    #[rstest]
+    #[case::child_runs_on("child-runs-on", "sleep 60 & echo $! > \"$0\"; wait")]
+    #[case::child_exits("child-exits", "sleep 60 & echo $! > \"$0\"")]
+    fn a_group_past_its_limit_takes_the_grandchild_with_it(
+        #[case] name: &str,
+        #[case] script: &str,
+    ) {
+        let file = std::env::temp_dir().join(format!("ob-spawn-{name}-{}", std::process::id()));
         let mut command = Command::new("sh");
-        // the grandchild holds the pipes: left alive, joining the readers would outlast the test
-        command.args(["-c", "sleep 60 & wait"]);
+        command.args(["-c", script]).arg(&file);
 
-        let err = capture_group(&mut command, Duration::from_millis(200)).unwrap_err();
+        let err = capture_group(&mut command, Duration::from_millis(500)).unwrap_err();
 
         assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        let pid = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        // the orphan is reaped by its new parent shortly after the kill
+        let alive = || {
+            Command::new("kill")
+                .args(["-0", pid.trim()])
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        let start = Instant::now();
+        while alive() && start.elapsed() < Duration::from_secs(5) {
+            pause();
+        }
+
+        assert!(!alive());
     }
 
     #[rstest]
