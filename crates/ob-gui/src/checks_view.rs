@@ -224,6 +224,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
             .chain(split)
             .collect(),
         hint: Some(shown.status.clone()),
+        keep_hint: true,
         ..ViewHeader::default()
     }
 }
