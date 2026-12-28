@@ -5,6 +5,6 @@ date = 2026-12-28
 
 [extra]
 group = "added"
-media = "demos/gui-workspace-search-11317176.mp4"
+media = "demos/gui-workspace-search-937f366e.mp4"
 docs = "docs/guides/gui.md"
 +++
