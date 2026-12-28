@@ -437,6 +437,38 @@
     {
       "positionals": [
         {
+          "name": "workspace",
+          "description": "Workspace that waits",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "until",
+          "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "pr-passes:acme/app#12",
+            "after:2h"
+          ]
+        },
+        {
+          "name": "icebox",
+          "description": "Also freeze the workspace until a condition is met",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "wait",
+      "cli": [
+        "wait"
+      ],
+      "description": "Register what a workspace waits for. An inbox event wakes it when the first condition is met or one can no longer be, and clears the rest. A condition already met is refused. An agent may register only for its own workspace."
+    },
+    {
+      "positionals": [
+        {
           "name": "name",
           "description": "Armada name",
           "required": true

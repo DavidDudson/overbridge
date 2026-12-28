@@ -483,6 +483,7 @@ pub(crate) fn graph(list: &Worklist, shown: &[Row<'_>], view: &View<'_>) -> Work
                 bar: bar(epic, view.needs_you),
                 faded: epic.done(),
                 selected: at == Some(index),
+                focus: false,
                 left,
                 top,
             }

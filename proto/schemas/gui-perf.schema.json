@@ -1773,7 +1773,7 @@
       "type": "string"
     },
     "PerfTrends": {
-      "description": "Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.",
+      "description": "Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.",
       "properties": {
         "bucket": {
           "description": "The bucket size: `5m`, `1h`, `1d` or `1w`.",
@@ -1799,6 +1799,14 @@
             "$ref": "#/$defs/PerfTrend"
           },
           "type": "array"
+        },
+        "turns": {
+          "default": [],
+          "description": "Turns per merged PR over every repo then per repo, and per ended workspace.",
+          "items": {
+            "$ref": "#/$defs/PerfTurnTrend"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1806,6 +1814,85 @@
         "series"
       ],
       "type": "object"
+    },
+    "PerfTurnBucket": {
+      "description": "The PRs merged or workspaces ended in one bucket of local time; no mean or median when none were.",
+      "properties": {
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its start in local time: a date, with the time when shorter than a day.",
+          "type": "string"
+        },
+        "mean": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "median": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "startMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "startMs",
+        "label",
+        "count"
+      ],
+      "type": "object"
+    },
+    "PerfTurnTrend": {
+      "description": "Turns per merged PR or ended workspace, bucket by bucket.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTurnBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "mean": {
+          "description": "The mean over every PR or workspace of the window.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "per": {
+          "$ref": "#/$defs/PerfTurnsPer"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "per",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
+    "PerfTurnsPer": {
+      "examples": [
+        "pr",
+        "workspace",
+        "unknown"
+      ],
+      "type": "string"
     },
     "PerfUsage": {
       "description": "The memory and CPU of one workspace.",

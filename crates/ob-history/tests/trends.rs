@@ -23,13 +23,29 @@ fn check(ago: f64, repo: &str, run: u32, queued: u32) -> String {
     .to_string()
 }
 
-/// The `window` trends over these workspaces' checks, with `listed` still in `state.json`.
+/// A turn ending `ago` before now.
+fn turn(ago: f64) -> [String; 2] {
+    [("UserPromptSubmit", ago + 1.0), ("Stop", ago)].map(|(event, ago)| {
+        json!({"at": NOW - ago, "kind": "claude", "event": event, "session": "s"}).to_string()
+    })
+}
+
+/// The `window` trends over these workspaces' history, with `listed` still in `state.json`.
 fn trends(
     window: &str,
     workspaces: &[(&str, Vec<String>)],
     live: &[&str],
 ) -> anyhow::Result<Value> {
-    views(workspaces, live, &json!({}))?
+    linked(window, workspaces, live, &json!({}))
+}
+
+fn linked(
+    window: &str,
+    workspaces: &[(&str, Vec<String>)],
+    live: &[&str],
+    links: &Value,
+) -> anyhow::Result<Value> {
+    views(workspaces, live, links)?
         .pointer(&format!("/windows/{window}/trends"))
         .cloned()
         .context("no trends")
@@ -157,6 +173,86 @@ fn says_where_history_starts(
     Ok(())
 }
 
+/// `(per, repo, mean, count)` of each turns series.
+fn turn_totals(trends: &Value) -> Vec<(String, String, f64, i64)> {
+    trends["turns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|series| {
+            (
+                series["per"].as_str().unwrap_or("").to_owned(),
+                series["repo"].as_str().unwrap_or("").to_owned(),
+                series["mean"].as_f64().unwrap_or(-1.0),
+                series["count"].as_i64().unwrap_or(-1),
+            )
+        })
+        .collect()
+}
+
+fn turned(per: &str, repo: &str, mean: f64, count: i64) -> (String, String, f64, i64) {
+    (per.to_owned(), repo.to_owned(), mean, count)
+}
+
+/// Three turns before the first PR opens, one after the second.
+fn four_turns() -> Vec<String> {
+    [5.0, 4.0, 3.0, 1.0]
+        .into_iter()
+        .flat_map(|hours| turn(hours * HOUR))
+        .collect()
+}
+
+#[test]
+fn a_merged_pr_counts_the_turns_its_pr_row_does() -> anyhow::Result<()> {
+    let links = json!({"a": {"ws": "a", "repos": [{"repo": "app", "prs": [
+        {"number": 1, "state": "merged", "createdAt": "2025-10-09T06:00:00.000Z", "mergedAt": "2025-10-09T07:00:00.000Z"},
+        {"number": 2, "state": "merged", "createdAt": "2025-10-09T06:30:00.000Z", "mergedAt": "2025-10-09T08:30:00.000Z"},
+        {"number": 3, "state": "open", "createdAt": "2025-10-09T08:40:00.000Z"},
+    ]}]}});
+
+    let got = linked("24h", &[("a", four_turns())], &["a"], &links)?;
+
+    assert_eq!(
+        turn_totals(&got),
+        [turned("pr", "", 2.0, 2), turned("pr", "app", 2.0, 2)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_pr_two_workspaces_link_is_one_pr() -> anyhow::Result<()> {
+    let pr = json!({"repo": "app", "prs": [
+        {"number": 1, "state": "merged", "createdAt": "2025-10-09T06:00:00.000Z", "mergedAt": "2025-10-09T07:00:00.000Z"},
+    ]});
+    let links = json!({"a": {"ws": "a", "repos": [pr]}, "b": {"ws": "b", "repos": [pr]}});
+
+    let got = linked(
+        "24h",
+        &[("a", four_turns()), ("b", four_turns())],
+        &["a", "b"],
+        &links,
+    )?;
+
+    assert_eq!(
+        turn_totals(&got),
+        [turned("pr", "", 8.0, 1), turned("pr", "app", 8.0, 1)]
+    );
+    Ok(())
+}
+
+#[rstest]
+#[case::ended_with_no_pr(&[], &[turned("workspace", "", 4.0, 1)])]
+#[case::still_live(&["a"], &[])]
+fn every_turn_counts_for_an_ended_workspace(
+    #[case] live: &[&str],
+    #[case] expected: &[(String, String, f64, i64)],
+) -> anyhow::Result<()> {
+    let got = trends("24h", &[("a", four_turns())], live)?;
+
+    assert_eq!(turn_totals(&got), expected);
+    Ok(())
+}
+
 /// A stage recorded `ago` before now.
 fn stage(ago: f64, stage: &str) -> String {
     json!({"at": NOW - ago, "kind": "stage", "stage": stage}).to_string()
@@ -210,7 +306,7 @@ fn averages_the_loops_of_each_finished_workspace_by_kind() -> anyhow::Result<()>
 }
 
 /// A workspace's links to one PR of `o/app`, merged within the last day.
-fn linked(number: u32) -> Value {
+fn one_pr(number: u32) -> Value {
     json!({"repos": [{"repo": "app", "slug": "o/app", "prs": [{
         "number": number, "state": "MERGED",
         "createdAt": "2025-10-09T00:00:00Z", "mergedAt": "2025-10-09T08:00:00Z",
@@ -233,7 +329,7 @@ fn averages_each_merged_pr_once_and_totals_its_row() -> anyhow::Result<()> {
             ("b", vec![stage(HOUR, "plan")]),
         ],
         &["a", "review", "b"],
-        &json!({"a": linked(7), "review": linked(7), "b": linked(8)}),
+        &json!({"a": one_pr(7), "review": one_pr(7), "b": one_pr(8)}),
     )?;
     let rows: Vec<Value> = got["windows"]["24h"]["prs"]
         .as_array()

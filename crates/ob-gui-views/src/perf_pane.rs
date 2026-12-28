@@ -21,7 +21,7 @@ use crate::perf_narrow::{
 use crate::perf_procs::ProcTree;
 use crate::perf_runs::{self, Slow};
 use crate::perf_sessions::SessionsBy;
-use crate::perf_trends::{self, TrendRow};
+use crate::perf_trends::{self, TrendRow, TurnsPer};
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -188,6 +188,7 @@ pub struct PerfPane {
     section: usize,
     by: SessionsBy,
     trends_by_repo: bool,
+    turns_per: TurnsPer,
     narrow: Narrow,
     focus_filter: bool,
     tables: BTreeMap<(PerfView, usize), TableState>,
@@ -337,11 +338,27 @@ impl PerfPane {
     }
 
     #[must_use]
+    pub const fn turns_per_workspace(&self) -> bool {
+        matches!(self.turns_per, TurnsPer::Workspace)
+    }
+
+    pub const fn pick_turns_per(&mut self, workspace: bool) {
+        self.turns_per = if workspace {
+            TurnsPer::Workspace
+        } else {
+            TurnsPer::Pr
+        };
+        self.hovered = None;
+    }
+
+    #[must_use]
     pub fn trends(&self) -> Option<Vec<TrendRow>> {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Trends)
-            .and_then(|perf| perf_trends::panel(perf, self.trends_by_repo, self.hovered))
+            .and_then(|perf| {
+                perf_trends::panel(perf, self.trends_by_repo, self.turns_per, self.hovered)
+            })
     }
 
     pub fn set_filter(&mut self, query: &str) {
@@ -858,12 +875,7 @@ impl PerfPane {
     fn graph_empty_note(&self, errors: &[ViewLine]) -> Option<&'static str> {
         let perf = self.perf.model()?;
         let (empty, note) = if self.view == PerfView::Trends {
-            (
-                perf.trends
-                    .as_ref()
-                    .is_none_or(|trends| trends.series.is_empty()),
-                "No workspace that ran a check ended in this window",
-            )
+            (self.trends().is_none(), "Nothing to graph in this window")
         } else {
             (
                 perf.machine.is_none(),
@@ -1043,6 +1055,9 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             }
             "r" => self.reload(),
             "b" => self.regroup(),
+            "p" if self.view == PerfView::Trends => {
+                self.pick_turns_per(!self.turns_per_workspace());
+            }
             "tab" if self.view == PerfView::Calls => {
                 self.narrow.cycle(chips_of(self.view, self.by));
                 self.narrowed();
@@ -1235,6 +1250,17 @@ mod tests {
         let drawn = (notes(&pane), pane.trends().map(|rows| rows.len()));
         press(&mut pane, "b");
         let split = pane.trends().and_then(|rows| rows[0].repo.clone());
+        let mut filtered: Perf = serde_json::from_str(PERF).unwrap();
+        if let Some(trends) = filtered.trends.as_mut() {
+            trends.series.clear();
+            trends.loops.clear();
+            trends
+                .turns
+                .retain(|series| series.per == ob_proto::gui::perf::PerfTurnsPer::Pr);
+        }
+        pane.refresh(&Canned(serde_json::to_string(&filtered).unwrap()), &key);
+        press(&mut pane, "p");
+        assert!(notes(&pane).contains(&"Nothing to graph in this window".to_owned()));
         let mut bare: Perf = serde_json::from_str(PERF).unwrap();
         bare.trends = None;
         pane.refresh(&Canned(serde_json::to_string(&bare).unwrap()), &key);
@@ -1247,7 +1273,7 @@ mod tests {
                     Some(1)
                 ),
                 Some("alpha"),
-                vec!["No workspace that ran a check ended in this window".to_owned()]
+                vec!["Nothing to graph in this window".to_owned()]
             )
         );
     }

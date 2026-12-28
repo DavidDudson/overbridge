@@ -1,10 +1,10 @@
-//! The Trends view: what ended workspaces took, bucket by bucket.
-
-use std::collections::BTreeMap;
+//! The Trends view: what ended workspaces and merged PRs took, bucket by bucket.
 
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{Perf, PerfLoopPer, PerfLoopTrend, PerfTrend, PerfTrendMetric};
+use ob_proto::gui::perf::{
+    Perf, PerfLoopPer, PerfLoopTrend, PerfTrend, PerfTrendMetric, PerfTurnTrend, PerfTurnsPer,
+};
 
 use crate::checks_trends::LegendEntry;
 use crate::perf_fmt::duration;
@@ -23,33 +23,56 @@ pub struct TrendRow {
 /// The fix stages, in the order a bucket's `by_kind` holds them.
 const KINDS: [&str; 5] = ["Check fix", "Review fix", "CI fix", "AI fix", "Human fix"];
 
+/// What the turns graph counts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum TurnsPer {
+    #[default]
+    Pr,
+    Workspace,
+}
+
+impl TurnsPer {
+    const fn wire(self) -> PerfTurnsPer {
+        match self {
+            Self::Pr => PerfTurnsPer::Pr,
+            Self::Workspace => PerfTurnsPer::Workspace,
+        }
+    }
+}
+
+/// One graph's series.
 #[derive(Clone, Copy)]
-enum Plot<'a> {
-    Time(&'a PerfTrend),
+enum Source<'a> {
+    Check(&'a PerfTrend),
+    Turns(&'a PerfTurnTrend),
     Loops(&'a PerfLoopTrend),
 }
 
-impl Plot<'_> {
-    fn repo(self) -> Option<String> {
+impl<'a> Source<'a> {
+    fn repo(self) -> Option<&'a str> {
         match self {
-            Self::Time(series) => series.repo.clone(),
-            Self::Loops(series) => series.repo.clone(),
+            Self::Check(series) => series.repo.as_deref(),
+            Self::Turns(series) => series.repo.as_deref(),
+            Self::Loops(series) => series.repo.as_deref(),
         }
     }
 
     const fn samples(self) -> usize {
         match self {
-            Self::Time(series) => series.buckets.len(),
+            Self::Check(series) => series.buckets.len(),
+            Self::Turns(series) => series.buckets.len(),
             Self::Loops(series) => series.buckets.len(),
         }
     }
 }
 
-fn legend(plots: &[(Plot<'_>, Option<usize>)]) -> Vec<LegendEntry> {
-    let stacked = plots.iter().any(|(plot, _)| matches!(plot, Plot::Loops(_)));
+fn legend(plots: &[(Source<'_>, Option<usize>)]) -> Vec<LegendEntry> {
+    let stacked = plots
+        .iter()
+        .any(|(plot, _)| matches!(plot, Source::Loops(_)));
     let hovered = plots.iter().find_map(|(plot, picked)| match plot {
-        Plot::Loops(series) => series.buckets.get((*picked)?),
-        Plot::Time(_) => None,
+        Source::Loops(series) => series.buckets.get((*picked)?),
+        Source::Check(_) | Source::Turns(_) => None,
     });
 
     KINDS
@@ -67,54 +90,62 @@ fn legend(plots: &[(Plot<'_>, Option<usize>)]) -> Vec<LegendEntry> {
         .collect()
 }
 
-pub(crate) fn panel(perf: &Perf, by_repo: bool, hovered: Hovered) -> Option<Vec<TrendRow>> {
+pub(crate) fn panel(
+    perf: &Perf,
+    by_repo: bool,
+    per: TurnsPer,
+    hovered: Hovered,
+) -> Option<Vec<TrendRow>> {
     let found = perf.trends.as_ref()?;
-    let plots = found
+    // A workspace's turns have no repo, so split by repo they have no row.
+    let turns = found
+        .turns
+        .iter()
+        .filter(|series| series.per == per.wire())
+        .map(Source::Turns);
+    let mut shown: Vec<Source<'_>> = found
         .series
         .iter()
-        .map(Plot::Time)
-        .chain(found.loops.iter().map(Plot::Loops));
-    let by_row = plots
-        .map(|plot| (plot.repo(), plot))
-        .filter(|(repo, _)| repo.is_some() == by_repo)
-        .fold(
-            BTreeMap::<Option<String>, Vec<Plot<'_>>>::new(),
-            |mut rows, (repo, plot)| {
-                rows.entry(repo).or_default().push(plot);
-                rows
-            },
-        );
-    let rows: Vec<TrendRow> = by_row
-        .into_iter()
-        .scan(0_usize, |next, (repo, plots)| {
-            let start = *next;
-            *next = next.saturating_add(plots.len());
-            let picked: Vec<(Plot<'_>, Option<usize>)> = plots
-                .into_iter()
-                .zip(start..)
-                .map(|(plot, at)| {
-                    let sample = hovered
-                        .filter(|(graph, sample)| *graph == at && *sample < plot.samples())
-                        .map(|(_, sample)| sample);
-                    (plot, sample)
-                })
-                .collect();
+        .map(Source::Check)
+        .chain(turns)
+        .chain(found.loops.iter().map(Source::Loops))
+        .filter(|source| source.repo().is_some() == by_repo)
+        .collect();
+    shown.sort_by_key(|source| source.repo());
+    let picked = shown.into_iter().enumerate().map(|(at, source)| {
+        let sample = hovered
+            .filter(|(graph, sample)| *graph == at && *sample < source.samples())
+            .map(|(_, sample)| sample);
 
-            Some(TrendRow {
-                repo,
-                graphs: picked
-                    .iter()
-                    .map(|(plot, sample)| match plot {
-                        Plot::Time(series) => graph(series, &found.bucket, *sample),
-                        Plot::Loops(series) => loop_graph(series, &found.bucket, *sample),
-                    })
-                    .collect(),
-                legend: legend(&picked),
-            })
+        (source, sample)
+    });
+    let rows: Vec<TrendRow> = picked
+        .collect::<Vec<_>>()
+        .chunk_by(|(one, _), (other, _)| one.repo() == other.repo())
+        .map(|row| TrendRow {
+            repo: row
+                .first()
+                .and_then(|(source, _)| source.repo())
+                .map(str::to_owned),
+            graphs: row
+                .iter()
+                .map(|(source, picked)| match source {
+                    Source::Check(series) => check_graph(series, &found.bucket, *picked),
+                    Source::Turns(series) => turns_graph(series, &found.bucket, *picked),
+                    Source::Loops(series) => loop_graph(series, &found.bucket, *picked),
+                })
+                .collect(),
+            legend: legend(row),
         })
         .collect();
 
     (!rows.is_empty()).then_some(rows)
+}
+
+fn counted(count: i64, noun: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+
+    format!("{count} {noun}{plural}")
 }
 
 fn loops(value: f64) -> String {
@@ -122,9 +153,7 @@ fn loops(value: f64) -> String {
 }
 
 fn merged_prs(count: i64) -> String {
-    let plural = if count == 1 { "" } else { "s" };
-
-    format!("{count} merged PR{plural}")
+    counted(count, "merged PR")
 }
 
 #[expect(
@@ -192,28 +221,42 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str, picked: Option<usize>) -> Gr
 }
 
 fn workspaces(count: i64) -> String {
-    let plural = if count == 1 { "" } else { "s" };
-
-    format!("{count} workspace{plural}")
+    counted(count, "workspace")
 }
 
 fn time(value: Option<Figure>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| duration(value.get()))
 }
 
+/// A turn count to one decimal.
+fn tenths(value: f64) -> String {
+    format!("{}", (value * 10.0).round() / 10.0)
+}
+
+fn amount(value: Option<Figure>) -> String {
+    value.map_or_else(|| "-".to_owned(), |value| tenths(value.get()))
+}
+
+/// The line of `means` under `top`, and where the hovered bucket sits on it.
 #[expect(
     clippy::as_conversions,
     clippy::cast_precision_loss,
     reason = "a screen position needs no more than f32"
 )]
-fn graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
-    let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean_ms).collect();
+fn plot(means: &[Option<Figure>], picked: Option<usize>) -> (f64, Option<f32>) {
     let top = means
         .iter()
         .flatten()
         .fold(1.0_f64, |top, value| top.max(value.get()));
+    let last = means.len().saturating_sub(1).max(1) as f32;
+
+    (top, picked.map(|sample| sample as f32 / last))
+}
+
+fn check_graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
+    let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean_ms).collect();
+    let (top, cursor) = plot(&means, picked);
     let hovered = picked.and_then(|sample| series.buckets.get(sample));
-    let last = series.buckets.len().saturating_sub(1).max(1) as f32;
 
     Graph {
         name: match series.metric {
@@ -230,7 +273,7 @@ fn graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
                 workspaces(one.count)
             )
         }),
-        cursor: picked.map(|sample| sample as f32 / last),
+        cursor,
         samples: series.buckets.len(),
         summary: format!(
             "mean {}  {}  per {bucket}",
@@ -238,6 +281,42 @@ fn graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
             workspaces(series.count)
         ),
         top: duration(top),
+        levels: Vec::new(),
+        runs: runs(&means, top),
+        split: false,
+        bars: Vec::new(),
+    }
+}
+
+fn turns_graph(series: &PerfTurnTrend, bucket: &str, picked: Option<usize>) -> Graph {
+    let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean).collect();
+    let (top, cursor) = plot(&means, picked);
+    let hovered = picked.and_then(|sample| series.buckets.get(sample));
+    let (name, noun) = match series.per {
+        PerfTurnsPer::Workspace => ("Turns per finished workspace", "workspace"),
+        PerfTurnsPer::Pr | PerfTurnsPer::Unknown => ("Turns per merged PR", "PR"),
+    };
+
+    Graph {
+        name,
+        resource: None,
+        latest: amount(hovered.map_or(series.mean, |one| one.mean)),
+        ago: hovered.map(|one| {
+            format!(
+                "{}  \u{b7}  median {}  \u{b7}  {}",
+                one.label,
+                amount(one.median),
+                counted(one.count, noun)
+            )
+        }),
+        cursor,
+        samples: series.buckets.len(),
+        summary: format!(
+            "mean {}  {}  per {bucket}",
+            amount(series.mean),
+            counted(series.count, noun)
+        ),
+        top: tenths(top),
         levels: Vec::new(),
         runs: runs(&means, top),
         split: false,
@@ -266,7 +345,7 @@ mod tests {
         #[case] by_repo: bool,
         #[case] repos: &[Option<&str>],
     ) {
-        let rows = panel(&perf(), by_repo, None).unwrap();
+        let rows = panel(&perf(), by_repo, TurnsPer::Pr, None).unwrap();
 
         let shown: Vec<(Option<&str>, Vec<&str>)> = rows
             .iter()
@@ -281,6 +360,7 @@ mod tests {
             let mut names = vec![
                 "Check runtime per workspace",
                 "Queue wait per workspace",
+                "Turns per merged PR",
                 "Loops per merged PR",
             ];
             if repo.is_none() {
@@ -299,7 +379,7 @@ mod tests {
 
     #[test]
     fn a_hovered_bucket_reads_its_date_median_and_count() {
-        let rows = panel(&perf(), false, Some((0, 6))).unwrap();
+        let rows = panel(&perf(), false, TurnsPer::Pr, Some((0, 6))).unwrap();
         let graphs = &rows[0].graphs;
 
         assert_eq!(
@@ -319,9 +399,45 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_bucket_breaks_the_line() {
+        let rows = panel(&perf(), false, TurnsPer::Pr, None).unwrap();
+
+        let lengths: Vec<usize> = rows[0].graphs[0].runs.iter().map(Vec::len).collect();
+        assert_eq!(lengths, [2, 4]);
+    }
+
+    #[rstest]
+    #[case::per_pr(
+        TurnsPer::Pr,
+        "Turns per merged PR",
+        "12.4",
+        "mean 12.4  9 PRs  per 1d"
+    )]
+    #[case::per_workspace(
+        TurnsPer::Workspace,
+        "Turns per finished workspace",
+        "21.5",
+        "mean 21.5  8 workspaces  per 1d"
+    )]
+    fn the_turns_graph_follows_the_pick(
+        #[case] per: TurnsPer,
+        #[case] name: &str,
+        #[case] latest: &str,
+        #[case] summary: &str,
+    ) {
+        let rows = panel(&perf(), false, per, None).unwrap();
+        let turns = &rows[0].graphs[2];
+
+        assert_eq!(
+            (turns.name, turns.latest.as_str(), turns.summary.as_str()),
+            (name, latest, summary)
+        );
+    }
+
+    #[test]
     fn a_hovered_loop_bucket_stacks_and_reads_its_kinds() {
-        let rows = panel(&perf(), false, Some((2, 6))).unwrap();
-        let graph = &rows[0].graphs[2];
+        let rows = panel(&perf(), false, TurnsPer::Pr, Some((3, 6))).unwrap();
+        let graph = &rows[0].graphs[3];
 
         let edges: Vec<(usize, f32)> = graph
             .bars
@@ -349,13 +465,5 @@ mod tests {
                 ]
             )
         );
-    }
-
-    #[test]
-    fn an_empty_bucket_breaks_the_line() {
-        let rows = panel(&perf(), false, None).unwrap();
-
-        let lengths: Vec<usize> = rows[0].graphs[0].runs.iter().map(Vec::len).collect();
-        assert_eq!(lengths, [2, 4]);
     }
 }

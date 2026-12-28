@@ -52,6 +52,8 @@ fn on_armada(
         ArmadaInput::Select(name) => pane.select(&name),
         ArmadaInput::TogglePause => pane.toggle_pause(),
         ArmadaInput::Retry(item) => pane.retry(&item),
+        ArmadaInput::Focus(item) => pane.focus(&item),
+        ArmadaInput::ClearFocus => pane.clear_focus(),
         ArmadaInput::Item(index) => pane.open_item(index),
         ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
         ArmadaInput::ToggleLanded => pane.toggle_landed(),

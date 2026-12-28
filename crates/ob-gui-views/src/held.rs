@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
 use ob_proto::gui::{
     EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk,
     ReviewDraft,
@@ -457,7 +457,8 @@ impl HeldPane {
                 Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
             return KeyOutcome::Consumed;
         }
-        if key.modifiers != Modifiers::NONE {
+        let name = key_name(key);
+        if key.modifiers != Modifiers::NONE && name != "G" {
             return KeyOutcome::Ignored;
         }
         if self.authoring(&key.name) {
@@ -479,7 +480,7 @@ impl HeldPane {
         if count == 0 {
             return KeyOutcome::Ignored;
         }
-        match key.name.as_str() {
+        match name.as_str() {
             "f" => self.focused = !self.focused,
             _ if !self.focused => return KeyOutcome::Ignored,
             "escape" => self.focused = false,
@@ -487,7 +488,9 @@ impl HeldPane {
                 self.cursor = self.cursor.saturating_add(1).min(count.saturating_sub(1));
             }
             "k" | "up" => self.cursor = self.cursor.saturating_sub(1),
-            "space" => self.toggle(false),
+            "g" => self.cursor = 0,
+            "G" => self.cursor = count.saturating_sub(1),
+            " " => self.toggle(false),
             "a" => self.toggle(true),
             _other => return KeyOutcome::Ignored,
         }
@@ -786,6 +789,7 @@ mod tests {
     #[case::commented_finding(&["f", "c", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
     #[case::edit(&["f", "j", "j", "e", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
     #[case::discard(&["f", "j", "j", "j", "d"], review_draft_call(WS, [("id", 2.into()), ("discard", true.into())]))]
+    #[case::discard_the_last_row(&["f", "G", "d"], review_draft_call(WS, [("id", 2.into()), ("discard", true.into())]))]
     #[case::overall(&["m", "!", "enter"], review_summary_call(WS, Some("Fix the loop before merging.!")))]
     #[case::ask_agent(&["w"], review_summary_call(WS, None))]
     fn a_key_writes_or_drops_the_users_own_words(#[case] keys: &[&str], #[case] want: ActionCall) {
@@ -958,6 +962,7 @@ mod tests {
     #[case::the_one_under_the_cursor(&["f", "j", "space"], "1", true)]
     #[case::every_one_when_one_is_off(&["f", "a"], "all", true)]
     #[case::a_kept_one_off(&["f", "space"], "0", false)]
+    #[case::back_to_the_first(&["f", "G", "g", "space"], "0", false)]
     fn a_toggle_names_the_finding_the_wanted_state_and_the_hold(
         #[case] keys: &[&str],
         #[case] id: &str,

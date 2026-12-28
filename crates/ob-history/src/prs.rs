@@ -3,6 +3,8 @@
 //! The links snapshot is read as JSON. Its times are ISO strings in the form `toISOString` writes; any other form counts
 //! as unknown.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::attempts;
@@ -133,6 +135,11 @@ impl Facts {
     /// The same facts with another source's loops.
     pub(crate) fn with_loops(self, loops: Loops) -> Self {
         Self { loops, ..self }
+    }
+
+    /// Every turn, whether or not it belongs to a PR.
+    pub(crate) const fn turn_count(&self) -> usize {
+        self.turns.len()
     }
 }
 
@@ -354,6 +361,50 @@ pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
 #[must_use]
 pub(crate) fn rows_since(ws: &str, facts: &Facts, links: &Value, since: f64) -> Vec<Value> {
     ws_rows(ws, facts, links, Some(since))
+}
+
+/// A merged PR, with the turns its PRs view row counts.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MergedPr<'a> {
+    pub(crate) at: f64,
+    /// The overbridge repo name, as checks record it.
+    pub(crate) repo: &'a str,
+    pub(crate) number: Option<u64>,
+    pub(crate) turns: f64,
+}
+
+/// One entry per PR, summing the turns of every workspace that links it.
+pub(crate) fn per_pr<'a>(merged: impl Iterator<Item = MergedPr<'a>>) -> Vec<MergedPr<'a>> {
+    merged
+        .fold(BTreeMap::new(), |mut prs, pr| {
+            prs.entry((pr.repo, pr.number))
+                .and_modify(|seen: &mut MergedPr<'a>| seen.turns += pr.turns)
+                .or_insert(pr);
+            prs
+        })
+        .into_values()
+        .collect()
+}
+
+/// The PRs of one workspace merged from `since` on that have a turn.
+pub(crate) fn merged_since<'a>(facts: &Facts, links: &'a Value, since: f64) -> Vec<MergedPr<'a>> {
+    let cands = candidates(links);
+    let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
+    tally_turns(&cands, &facts.turns, &mut accs);
+
+    cands
+        .iter()
+        .zip(&accs)
+        .filter(|(ch, acc)| acc.turns > 0.0 && str_of(ch.pr, "state") == Some("merged"))
+        .filter_map(|(ch, acc)| {
+            Some(MergedPr {
+                at: ms(str_of(ch.pr, "mergedAt")).filter(|at| *at >= since)?,
+                repo: str_of(ch.repo, "repo").unwrap_or(ch.name),
+                number: ch.pr.get("number").and_then(Value::as_u64),
+                turns: acc.turns,
+            })
+        })
+        .collect()
 }
 
 /// The PR rows of every workspace with no window filter: what `overbridge history --by prs` starts from.

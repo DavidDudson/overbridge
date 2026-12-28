@@ -1,0 +1,7 @@
+description = "Perf trends on sample data: turns per merged PR and per finished workspace over time."
+width = 1280
+height = 720
+video = "gui-turn-trends-c1ef0b67.mp4"
+video_sha256 = "c1ef0b67374f3aa25deb347ef07861989c503768a482bda8617cfc503414fe50"
+poster = "gui-turn-trends-697a30ed.png"
+poster_sha256 = "697a30ed8ef660138b03834e8f5cdccf6189a3dbb7f50369b34d9364a7cf7fa0"

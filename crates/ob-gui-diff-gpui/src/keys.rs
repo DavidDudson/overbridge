@@ -38,6 +38,7 @@ pub enum Command {
     Files,
     OpenHidden,
     Threads,
+    ItemNames,
     Reply,
     ResolveThread,
     FullDiff,
@@ -45,6 +46,8 @@ pub enum Command {
     RemoveComment,
     DropOutdated,
     Send,
+    /// Read the diff again, for a change no event announced.
+    Reload,
 }
 
 impl Command {
@@ -63,6 +66,7 @@ impl Command {
                 | Self::RemoveComment
                 | Self::DropOutdated
                 | Self::Send
+                | Self::Reload
         )
     }
 }
@@ -84,6 +88,8 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    /// The shell reads the diff again.
+    Reload,
     /// The user picked this layout; the shell keeps it and fits every pane to it.
     Layout(Mode),
     ThreadReply {
@@ -160,6 +166,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
         ("h", false, false) => Command::Threads,
+        ("p", false, false) => Command::ItemNames,
         ("r", false, false) => Command::Reply,
         ("s", false, true) => Command::ResolveThread,
         ("enter", true, false) => Command::Send,
@@ -220,6 +227,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             }
         }
         Command::Threads => state.toggle_threads(height),
+        Command::ItemNames => state.toggle_item_names(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself
@@ -247,6 +255,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Follow => return Effect::Follow,
         Command::FullDiff => return Effect::FullDiff,
+        Command::Reload => return Effect::Reload,
         Command::Edit => {
             return state
                 .cursor_target()

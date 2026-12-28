@@ -571,6 +571,21 @@ fn an_idle_watched_workspace_is_removed_after_the_idle_limit_only() -> Res<()> {
 }
 
 #[test]
+fn an_idle_workspace_with_a_wait_is_not_removed() -> Res<()> {
+    let mut extra = watching(json!({}));
+    extra["workspaces"] = json!({ "ws1": {
+        "created": "2026-12-01T00:00:00.000Z",
+        "repos": { "app": { "branch": "feat/1-x", "pr": 7 } },
+        "waits": [{ "kind": "after", "since": "x", "at": 1 }],
+    } });
+    let mut file = fake(state(extra)?, vec![row(json!({}))?]);
+    file.now = T0 + 5 * HOUR;
+
+    assert_eq!(tick(&mut file).removed, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
 fn a_workspace_with_unsaved_work_or_a_trigger_waiting_stays() -> Res<()> {
     let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
     file.now = T0 + 5 * HOUR;
