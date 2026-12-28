@@ -50,4 +50,4 @@ From the next major release a pause also stops the work in flight. Set `OVERBRID
 - `overbridge armada resume <name>` thaws what the pause froze, with a message, within the usual capacity limits.
 - A workspace you froze or iceboxed yourself stays as it was.
 
-To only hold new starts, let the running workspaces finish instead of pausing.
+No pause only holds new starts: an armada left unpaused keeps starting unblocked items.

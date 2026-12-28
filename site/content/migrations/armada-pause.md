@@ -13,7 +13,7 @@ You pause an armada to hold its new starts while the running workspaces finish.
 
 ## Steps
 
-Pause only when the running work should stop too. To let it finish, leave the armada unpaused until it has.
+Pause only when the running work should stop too. An armada already paused has its running work frozen on the first watch beat under the next major, so resume it first if that work should finish.
 
 ## Check
 
@@ -21,4 +21,4 @@ With `OVERBRIDGE_NEXT=1`, run `overbridge armada pause <name>`. Each agent gets 
 
 ## Go back
 
-Unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release.
+Run `overbridge armada resume <name>` for each paused armada and let its workspaces thaw. Then unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release.
