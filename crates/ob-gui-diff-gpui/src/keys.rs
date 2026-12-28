@@ -38,6 +38,7 @@ pub enum Command {
     Files,
     OpenHidden,
     Threads,
+    ItemNames,
     Reply,
     ResolveThread,
     FullDiff,
@@ -220,6 +221,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             }
         }
         Command::Threads => state.toggle_threads(height),
+        Command::ItemNames => state.toggle_item_names(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself

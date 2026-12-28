@@ -147,6 +147,7 @@ pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowVie
     let name = state
         .focus()
         .get(id.file)
+        .filter(|_| state.item_names())
         .and_then(Option::as_ref)
         .and_then(|focus| focus.note.hunks.get(id.hunk)?.item.as_deref());
     let RowView::Hunk { header, folded, .. } = &view else {

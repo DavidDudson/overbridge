@@ -70,6 +70,8 @@ struct SavedPrefs {
     threads_hidden: bool,
     #[serde(default)]
     follow: bool,
+    #[serde(default)]
+    item_names: bool,
 }
 
 impl Default for Saved {
@@ -130,6 +132,7 @@ mod tests {
                 relaxed: false,
                 threads_hidden: true,
                 follow: true,
+                item_names: true,
             },
         };
 

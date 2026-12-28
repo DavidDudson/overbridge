@@ -49,7 +49,7 @@ On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hov
 
 ## Diff header
 
-The diff header switches what is compared, Focused or Everything, context lines, turn and edit, follow, threads and folds. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread and follow choices stay after a restart.
+The diff header switches what is compared, Focused or Everything, context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread, follow and item name choices stay after a restart.
 
 {{<demo name="gui-diff-header" />}}
 
