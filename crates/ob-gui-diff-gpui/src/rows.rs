@@ -992,10 +992,12 @@ mod tests {
         state.set_focus(vec![Some(focus)], 20);
         let header = |state: &DiffState| {
             let plain = views(Mode::Split).swap_remove(1);
-            match named_hunk(state, HunkId { file: 0, hunk: 0 }, plain) {
-                RowView::Hunk { header, .. } => header,
-                other => format!("{other:?}"),
-            }
+            let RowView::Hunk { header, .. } =
+                named_hunk(state, HunkId { file: 0, hunk: 0 }, plain)
+            else {
+                return String::new();
+            };
+            header
         };
 
         let off = header(&state);
