@@ -77,6 +77,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-armadas" => build(&input, &file, |index: armadas::Input| -> Armadas {
                 armadas(index)
             }),
+            "gui-repos" => build(&input, &file, |index: ob_view::repos::Input| {
+                ob_view::repos::repos(index)
+            }),
             "gui-artifacts" => build(&input, &file, |index: artifacts::Input| -> Artifacts {
                 artifacts(index)
             }),

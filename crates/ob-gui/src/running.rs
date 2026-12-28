@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
@@ -245,6 +245,19 @@ pub(crate) struct Running {
 }
 
 impl Running {
+    /// The apps running now, counted by repo.
+    pub(crate) fn running_by_repo(&self) -> BTreeMap<String, usize> {
+        self.apps
+            .iter()
+            .flat_map(|apps| &apps.rows)
+            .filter(|app| app.status == RunStatus::Running)
+            .fold(BTreeMap::new(), |mut counts, app| {
+                let count: &mut usize = counts.entry(app.repo.clone()).or_default();
+                *count = count.saturating_add(1);
+                counts
+            })
+    }
+
     pub(crate) fn apply(&mut self, body: &Result<String, FetchError>) -> bool {
         let read = body
             .as_ref()

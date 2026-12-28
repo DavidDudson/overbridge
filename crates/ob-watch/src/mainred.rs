@@ -290,6 +290,25 @@ pub fn read_main_red(
     parse_main_red(&out, &wanted).unwrap_or_default()
 }
 
+/// The slugs of a reply whose default branch head has no check.
+#[must_use]
+pub fn without_checks(out: &str, slugs: &[String]) -> BTreeSet<String> {
+    let body: Value = serde_json::from_str(out).unwrap_or_default();
+
+    wanted(slugs)
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| {
+            body.pointer(&format!(
+                "/data/{}/defaultBranchRef/target/statusCheckRollup",
+                alias(*index)
+            ))
+            .is_some_and(Value::is_null)
+        })
+        .map(|(_, slug)| slug.to_owned())
+        .collect()
+}
+
 pub fn read_main_status(
     slugs: &[String],
     run: impl FnOnce(&str) -> String,
@@ -415,6 +434,17 @@ mod tests {
             ],
         };
         assert_eq!(got, Some(BTreeMap::from([("o/a".to_owned(), want)])));
+    }
+
+    #[test]
+    fn only_a_head_that_answered_with_no_rollup_is_without_checks() {
+        let head =
+            |rollup: Value| json!({"defaultBranchRef": {"target": {"statusCheckRollup": rollup}}});
+        let reply = json!({"data": {"r0": head(Value::Null), "r1": head(json!({})), "r2": null}});
+
+        let got = without_checks(&reply.to_string(), &slugs(&["o/a", "o/b", "o/c"]));
+
+        assert_eq!(got, BTreeSet::from(["o/a".to_owned()]));
     }
 
     #[test]

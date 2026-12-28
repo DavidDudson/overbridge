@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use ob_fs::{read_json, write_atomic};
 use ob_proto::state::State;
-use ob_watch::read_main_status;
+use ob_watch::{read_main_status, without_checks};
 use serde_json::{Value, json};
 
 const EVERY_MS: u64 = 300_000;
@@ -28,7 +28,7 @@ fn claimed(state: &State) -> BTreeSet<&str> {
         .collect()
 }
 
-/// `repos` is what the GUI draws, `others` the repos no workspace claims.
+/// `repos` are the claimed repos, `others` the rest.
 fn stored_rows(stored: Option<&Value>) -> impl Iterator<Item = &Value> {
     ["repos", "others"]
         .into_iter()
@@ -70,8 +70,29 @@ pub(crate) fn refresh(
     let repos = github(slugs);
     let wanted: Vec<String> = repos.iter().map(|(_, slug)| slug.clone()).collect();
     let held = claimed(state);
-    let found = read_main_status(&wanted, run);
+    let mut reply = String::new();
+    let found = read_main_status(&wanted, |query| {
+        reply = run(query);
+        reply.clone()
+    });
     let read = found.is_some();
+    let bare = if read {
+        let bare = without_checks(&reply, &wanted);
+
+        json!(
+            repos
+                .iter()
+                .filter(|(_, slug)| bare.contains(slug.as_str()))
+                .map(|(repo, _)| repo)
+                .collect::<Vec<_>>()
+        )
+    } else {
+        stored
+            .as_ref()
+            .and_then(|stored| stored.get("bare"))
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+    };
     let (at, rows) = found.map_or_else(
         || {
             let kept = stored_rows(stored.as_ref())
@@ -113,7 +134,8 @@ pub(crate) fn refresh(
             .and_then(Value::as_str)
             .is_some_and(|repo| held.contains(repo))
     });
-    let body = json!({ "at": at, "tried": now, "repos": shown, "others": others }).to_string();
+    let body = json!({ "at": at, "tried": now, "repos": shown, "others": others, "bare": bare })
+        .to_string();
 
     if let Err(err) = write_atomic(&path, body.as_bytes()) {
         tracing::warn!("watch: could not write {}: {err}", path.display());

@@ -525,6 +525,52 @@ fn a_view_that_is_not_there_is_a_named_error() -> Res {
 }
 
 #[test]
+fn every_registered_repo_is_listed_and_only_a_fresh_read_passes() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join("meta");
+    fs::create_dir_all(&meta).map_err(|err| err.to_string())?;
+    fs::write(
+        dir.path().join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:acme/app.git\"\n\
+         [repos.local]\nurl = \"/srv/git/local.git\"\n\
+         [repos.new]\nurl = \"git@github.com:acme/new.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
+    let states = || -> Result<Vec<(Value, Value)>, String> {
+        let view = get(&meta, "repos").map_err(|err| err.to_string())?;
+        let rows = field(&view, "repos")?
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+
+        Ok(rows
+            .iter()
+            .map(|row| (row["repo"].clone(), row["state"].clone()))
+            .collect())
+    };
+    let listed = |app: &str, new: &str| {
+        vec![
+            (json!("app"), json!(app)),
+            (json!("local"), json!("noGithub")),
+            (json!("new"), json!(new)),
+        ]
+    };
+
+    assert_eq!(states()?, listed("notRead", "notRead"));
+
+    let read = |at: u64, bare: &[&str]| json!({ "at": at, "others": [{ "repo": "app", "state": "passing" }], "bare": bare });
+    put(&meta, "main-ci.json", &read(u64::MAX, &[]))?;
+    assert_eq!(states()?, listed("passing", "notRead"));
+
+    put(&meta, "main-ci.json", &read(u64::MAX, &["new"]))?;
+    assert_eq!(states()?, listed("passing", "noCi"));
+
+    put(&meta, "main-ci.json", &read(0, &["new"]))?;
+    assert_eq!(states()?, listed("notRead", "notRead"));
+    Ok(())
+}
+
+#[test]
 fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

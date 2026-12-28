@@ -23,6 +23,7 @@ pub mod prs;
 pub mod read;
 mod reading;
 pub mod releases;
+pub mod repos;
 pub mod requests;
 pub mod review;
 mod script;
