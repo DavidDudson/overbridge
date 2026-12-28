@@ -398,6 +398,26 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_screen_header_has_a_menu_only_once_its_controls_stop_fitting(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Audit, window, cx));
+    });
+
+    let row = [1600.0, 700.0].map(|width| {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+        let header = cx.debug_bounds("view-header").expect("a header");
+        (
+            f32::from(header.size.height),
+            cx.debug_bounds("view-more").is_some(),
+        )
+    });
+
+    assert_eq!(row, [(40.0, false), (40.0, true)]);
+}
+
+#[gpui::test]
 fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
@@ -413,7 +433,7 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
 
     let width = shell.update(cx, |shell, _| shell.diff_column.px);
     let header = cx.debug_bounds("view-header").expect("a header");
-    let more = cx.debug_bounds("diff-more").expect("a menu button");
+    let more = cx.debug_bounds("view-more").expect("a menu button");
     assert_eq!(
         (
             width,

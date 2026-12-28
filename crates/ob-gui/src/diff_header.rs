@@ -1,20 +1,15 @@
 //! The diff's header: its controls and menu, and the view choices every diff pane shares.
 
-use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, Window, div,
-};
+use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, div};
 use std::rc::Rc;
 
 use ob_gui_api::Theme;
 use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 
-use super::{Shell, layout_switch};
+use super::layout_switch;
 use crate::controls::button::{Button, Variant};
-use crate::controls::icon_button::IconButton;
 use crate::controls::view_header::{Control, button_width};
-use crate::lucide::Lucide;
-use crate::overlays::context_menu::{Dropped, Entry, Item};
+use crate::overlays::context_menu::{Entry, Item};
 
 /// Three icon segments in the bar.
 const LAYOUT_WIDTH: f32 = 100.0;
@@ -22,19 +17,11 @@ const LAYOUT_WIDTH: f32 = 100.0;
 #[derive(Default)]
 pub(super) struct DiffHeader {
     pub(super) prefs: DiffPrefs,
-    /// The room a diff drawn as the pane has, read each frame.
-    pub(super) pane_width: f32,
-    /// The menu and the header it hangs from.
-    open: Option<(String, Dropped)>,
-    was_open: bool,
 }
 
 impl DiffHeader {
-    pub(super) fn new(prefs: DiffPrefs) -> Self {
-        Self {
-            prefs,
-            ..Self::default()
-        }
+    pub(super) const fn new(prefs: DiffPrefs) -> Self {
+        Self { prefs }
     }
 }
 
@@ -160,66 +147,4 @@ pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
             step("Expand all", Command::ExpandAll),
         ])
         .collect()
-}
-
-/// The menu button of the header named `key`, with the menu while it hangs there.
-pub(super) fn more(
-    this: &Shell,
-    key: &str,
-    entries: Vec<Entry>,
-    cx: &Context<'_, Shell>,
-) -> AnyElement {
-    let shell = cx.weak_entity();
-    let name = key.to_owned();
-    let button = IconButton::new(
-        "diff-more",
-        Lucide::Ellipsis,
-        "More diff settings",
-        &this.theme,
-    )
-    .on_click(move |_, window, cx| {
-        shell
-            .update(cx, |shell, cx| click(shell, &name, &entries, window, cx))
-            .unwrap_or_default();
-    });
-    let pressed = cx.weak_entity();
-    let menu = this
-        .diff_header
-        .open
-        .as_ref()
-        .filter(|(open, _)| open == key)
-        .map(|(_, menu)| menu.hanging(&this.theme));
-    div()
-        .debug_selector(|| "diff-more".to_owned())
-        .relative()
-        .flex_none()
-        .flex()
-        .flex_col()
-        .items_end()
-        .capture_any_mouse_down(move |_, _, cx| {
-            let _gone = pressed.update(cx, |shell, _| {
-                shell.diff_header.was_open = shell.diff_header.open.is_some();
-            });
-        })
-        .child(button)
-        .children(menu)
-        .into_any_element()
-}
-
-/// A second press on the button closes the menu its first one opened.
-fn click(
-    this: &mut Shell,
-    key: &str,
-    entries: &[Entry],
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) {
-    if !std::mem::take(&mut this.diff_header.was_open) {
-        let menu = Dropped::open(entries, &this.theme, window, cx, |shell, cx| {
-            shell.diff_header.open = None;
-            cx.notify();
-        });
-        this.diff_header.open = Some((key.to_owned(), menu));
-    }
-    cx.notify();
 }
