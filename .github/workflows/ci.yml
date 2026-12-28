@@ -69,6 +69,8 @@ jobs:
           PR_BODY=$(gh api "$PR_API" --jq '.body // ""')
           export PR_TITLE PR_BODY
           git diff --name-status --no-renames --diff-filter=AM HEAD^1 HEAD | bash .github/scripts/pr-entry.sh
+      - if: ${{ !cancelled() }}
+        run: just test-mods
 
   docs-site:
     name: docs / site
@@ -81,60 +83,6 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - run: nix develop .#docs -c just docs-check
-
-  test-mods:
-    name: test / mods
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: just test-mods
-
-  lint-skills:
-    name: lint / skills
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just lint-skills
-
-  lint-config:
-    name: lint / config-schema
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just lint-config
-
-  rust-build:
-    name: rust / build
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just rust-build
 
   rs-test:
     name: rust / test
@@ -196,24 +144,10 @@ jobs:
       - run: just gui-smoke
         timeout-minutes: 10
 
-  rs-clippy:
-    name: rust / clippy
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just rs-clippy
-
-  # The macOS target linted on Linux, so a macOS-only compile or lint error fails its own PR without a macOS runner.
-  rs-clippy-mac:
-    name: rust / clippy (macos)
+  # Every compile-only gate in one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
+  # macOS-only compile or lint error fails its own PR without a macOS runner.
+  rs-lint:
+    name: rust / lint
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -232,22 +166,14 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild@0.23.4
-      - run: just rs-clippy-mac
-
-  rs-doc:
-    name: rust / doc
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - uses: extractions/setup-just@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just rs-doc
+      - if: ${{ !cancelled() }}
+        run: just rs-clippy
+      - if: ${{ !cancelled() }}
+        run: just rs-check-nodev
+      - if: ${{ !cancelled() }}
+        run: just rs-clippy-mac
+      - if: ${{ !cancelled() }}
+        run: just rs-doc
 
   rs-static:
     name: rust / static
@@ -336,7 +262,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, docs-site, lint-docs, lint-skills, lint-config, test-mods, rs-static, rs-clippy, rs-clippy-mac, rs-doc, gui, gui-mac, rust-build, rs-test, rust-budget, nix-linux, nix-gui-mac]
+    needs: [changes, docs-site, lint-docs, rs-static, rs-lint, gui, gui-mac, rs-test, rust-budget, nix-linux, nix-gui-mac]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
