@@ -48,11 +48,13 @@
           pkgs = nixpkgs.legacyPackages.${s};
           r = rustFor s;
           # The GUI shell links the display, font and GPU libraries, so it builds apart from the workspace's other crates and
-          # its own dependency build stays out of theirs. Linux only.
-          guiNative = with pkgs; [ wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ];
+          # its own dependency build stays out of theirs.
+          inherit (pkgs.stdenv.hostPlatform) isLinux;
+          guiNative = pkgs.lib.optionals isLinux (with pkgs; [ wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ]);
           guiCommon = r.common // {
             pname = "ob-gui";
-            cargoExtraArgs = "--locked -p ob-gui";
+            # macOS compiles the Metal shaders when the window starts: the sandbox has no `metal` compiler.
+            cargoExtraArgs = "--locked -p ob-gui" + pkgs.lib.optionalString (!isLinux) " --features gpui_platform/runtime_shaders";
             nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake pkgs.clang pkgs.makeWrapper ];
             buildInputs = guiNative;
             LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
@@ -60,8 +62,8 @@
           gui = r.craneLib.buildPackage (guiCommon // {
             cargoArtifacts = r.buildDeps guiCommon;
             doCheck = false;
-            nativeBuildInputs = guiCommon.nativeBuildInputs ++ [ pkgs.desktop-file-utils ];
-            postInstall = ''
+            nativeBuildInputs = guiCommon.nativeBuildInputs ++ pkgs.lib.optional isLinux pkgs.desktop-file-utils;
+            postInstall = pkgs.lib.optionalString isLinux ''
               install -Dm644 crates/ob-gui/assets/overbridge.desktop $out/share/applications/overbridge.desktop
               desktop-file-validate $out/share/applications/overbridge.desktop
               # size:drawing. The -symbolic name lets GTK recolour it; the plain name is what docks look up by app id.
@@ -70,9 +72,10 @@
                 install -Dm644 crates/ob-gui/assets/icons/''${entry#*:}.svg $dir/overbridge-symbolic.svg
                 ln -s overbridge-symbolic.svg $dir/overbridge.svg
               done
+            '' + ''
               # /run/opengl-driver/lib holds the host GPU driver (NVIDIA's libGLX_nvidia, the Vulkan ICD's library) on NixOS; a store binary finds it only from here.
               # obd sends the window rkyv only when this build stamp matches its own; without it every diff read is JSON.
-              wrapProgram $out/bin/ob-gui ${pkgs.lib.optionalString (self ? rev) "--set OB_GUI_BUILD_VERSION v${version} --set OB_GUI_BUILD_TIME ${toString self.lastModified}"} --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
+              wrapProgram $out/bin/ob-gui ${pkgs.lib.optionalString (self ? rev) "--set OB_GUI_BUILD_VERSION v${version} --set OB_GUI_BUILD_TIME ${toString self.lastModified}"} ${pkgs.lib.optionalString isLinux "--prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share"}
             '';
             meta.mainProgram = "ob-gui";
           });
@@ -133,10 +136,11 @@
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
             --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux ]}
         '';
-        # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
+        inherit gui;
+        # What `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` install together, so each finds the others on `PATH`.
         default = pkgs.symlinkJoin {
           name = "overbridge-${version}";
-          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ];
+          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share gui ];
           # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
           postBuild = ''
             rm -rf $out/share/overbridge
@@ -146,7 +150,7 @@
           '';
           meta.mainProgram = "overbridge";
         };
-      } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });
+      });
 
       homeManagerModules.default = import ./nix/home-manager.nix self;
 

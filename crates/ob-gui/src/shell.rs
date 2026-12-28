@@ -3380,6 +3380,7 @@ impl Shell {
             return;
         };
         if let Event::Read(ViewKey::Sidebar, body) = &event {
+            self.tabs.apply(&ViewKey::Sidebar, body.clone());
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("Server: {error}")),

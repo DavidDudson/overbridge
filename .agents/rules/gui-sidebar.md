@@ -15,6 +15,7 @@ paths:
   - "crates/ob-gui/src/list_search.rs"
   - "crates/ob-gui/src/match_text.rs"
   - "crates/ob-gui-api/src/fuzzy.rs"
+  - "crates/ob-gui/src/overlays/command_palette.rs"
   - "crates/ob-gui/src/card_menu.rs"
   - "crates/ob-gui/src/agent_card.rs"
   - "crates/ob-gui/src/context_ring.rs"
@@ -47,4 +48,4 @@ paths:
 - Draw the workspace of a stalled armada item with the failed plate and "Stalled: <why>". A hovered card stays under its armada head until the pointer leaves it.
 - Mark an armada's focus item with `Token::FocusItem` and, so colour is never the only marker, the target icon and the word "focus", in the sidebar, the graph and the item table. A card still attaching or being removed keeps its muted title.
 - A search of the workspace list (`Workspaces::search`) changes only what is listed: every section draws open without changing its fold, and tabs, counts, numbers and the rail ignore it. A new searchable field is an entry in `Card::searched`.
-- Give a list's search field the matcher `ob_gui_api::Query` and mark what it found with `match_text::marked`. A match in text a card does not draw gets its own line.
+- Give a search field that marks its matches the matcher `ob_gui_api::Query` (the one nucleo wrapper: never call `nucleo-matcher` elsewhere or write another) and mark what it found with `match_text::marked`. Rank with `Query::score` only where the list has no order of its own. A match in text a card does not draw gets its own line.

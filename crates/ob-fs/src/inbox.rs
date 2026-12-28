@@ -349,6 +349,10 @@ pub fn wake_class(category: &str) -> Option<WakeClass> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Waiting {
     pub class: WakeClass,
+    /// It says a wait or a block ended.
+    pub unblock: bool,
+    /// Its sender asked for a new conversation.
+    pub fresh: bool,
     pub at_ms: u64,
 }
 
@@ -369,7 +373,17 @@ pub fn waking(meta: &Path, ws: &str) -> Vec<Waiting> {
             let at_ms = event.get("atMs").and_then(Value::as_u64)?;
             let class = wake_class(text_of(event, "category"))?;
 
-            Some(Waiting { class, at_ms })
+            let id = text_of(event, "id");
+            let unblock = ["wait:", "blocker:"]
+                .iter()
+                .any(|kind| id.starts_with(kind));
+
+            Some(Waiting {
+                class,
+                unblock,
+                fresh: event.get("fresh").and_then(Value::as_bool) == Some(true),
+                at_ms,
+            })
         })
         .collect()
 }
@@ -620,7 +634,19 @@ pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
 /// The new id; none when it was not written.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> Option<String> {
-    add(meta, ws, (notice, body), false, pace)
+    add(meta, ws, (notice, body, false), false, pace)
+}
+
+/// [`push`] for an event whose workspace should start a new conversation when it is thawed for it.
+#[must_use]
+pub fn push_fresh(
+    meta: &Path,
+    ws: &str,
+    notice: Notice,
+    body: &str,
+    pace: &impl Pace,
+) -> Option<String> {
+    add(meta, ws, (notice, body, true), false, pace)
 }
 
 /// Add the message a person typed or pressed in a frontend: a ship request is signed, so the agent need not ask about it.
@@ -628,13 +654,19 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
 /// Call it only from a person's key press or the daemon's human action, never from a command an agent can run.
 #[must_use]
 pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> Option<String> {
-    add(meta, ws, (Notice::Message, body), is_ship(body), pace)
+    add(
+        meta,
+        ws,
+        (Notice::Message, body, false),
+        is_ship(body),
+        pace,
+    )
 }
 
 fn add(
     meta: &Path,
     ws: &str,
-    (notice, body): (Notice, &str),
+    (notice, body, fresh): (Notice, &str, bool),
     sign: bool,
     pace: &impl Pace,
 ) -> Option<String> {
@@ -649,6 +681,9 @@ fn add(
         "id": id, "category": category, "priority": priority_of(category), "atMs": now_ms,
         "summary": summary, "body": body,
     });
+    if fresh && let Some(fields) = event.as_object_mut() {
+        fields.insert("fresh".to_owned(), json!(true));
+    }
     // A delivery may cut a long message, so keep a whole copy the workspace can read.
     if matches!(notice, Notice::Message) && body.chars().count() > REPORT_OVER {
         let report = meta.join("tmp").join(ws).join(format!("{id}.txt"));
@@ -910,13 +945,33 @@ mod tests {
                 held("info", ""),
                 held("ci-failure", "readAtMs"),
                 held("review-feedback", "gaveUpAtMs"),
+                json!({"id": "wait:s", "category": "wait", "atMs": 100}),
+                json!({"id": "blocker:s:merged", "category": "next-stack", "atMs": 100}),
             ]),
         );
         let found = waking(meta.path(), "w1");
 
         assert_eq!(
             found.iter().map(|event| event.class).collect::<Vec<_>>(),
-            [WakeClass::Check, WakeClass::Task]
+            [
+                WakeClass::Check,
+                WakeClass::Task,
+                WakeClass::Task,
+                WakeClass::Task
+            ]
+        );
+        assert_eq!(
+            found.iter().map(|event| event.unblock).collect::<Vec<_>>(),
+            [false, false, true, true]
+        );
+        assert!(push_fresh(meta.path(), "w2", Notice::Conflict, "c", &SystemPace).is_some());
+        assert!(push(meta.path(), "w2", Notice::Ci, "f", &SystemPace).is_some());
+        assert_eq!(
+            waking(meta.path(), "w2")
+                .iter()
+                .map(|event| event.fresh)
+                .collect::<Vec<_>>(),
+            [true, false]
         );
         assert_eq!(
             [200, 100 + 24 * 60 * 60 * 1000].map(|now| found[0].is_recent(now)),

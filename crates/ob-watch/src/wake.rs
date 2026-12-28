@@ -104,6 +104,8 @@ mod tests {
         });
         let waiting = [Waiting {
             class: WakeClass::Task,
+            unblock: false,
+            fresh: false,
             at_ms,
         }];
         // old enough that only the stranded session can call

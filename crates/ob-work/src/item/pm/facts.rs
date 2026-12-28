@@ -1,6 +1,7 @@
 //! What an `agent-rules` entry matches an item on: its priority, labels and the items above it.
 
 use serde_json::Value;
+use url::Url;
 
 use super::{Kind, Provider, Refusal, is_digits};
 
@@ -18,10 +19,16 @@ pub struct ItemFacts {
 }
 
 /// The `owner/repo` and number a GitHub issue API URL ends in.
-fn issue_api_target(url: &str) -> Option<(String, String)> {
-    let (head, number) = url.rsplit_once("/issues/")?;
-    let (before_name, name) = head.rsplit_once('/')?;
-    let (before_owner, owner) = before_name.rsplit_once('/')?;
+pub(super) fn issue_api_target(url: &str) -> Option<(String, String)> {
+    let page = Url::parse(url).ok()?;
+    let mut parts = page.path_segments()?.rev();
+    let (number, kind, name, owner, root) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
     let fits = |part: &str| {
         !part.is_empty()
             && part
@@ -29,7 +36,7 @@ fn issue_api_target(url: &str) -> Option<(String, String)> {
                 .all(|found| found.is_ascii_alphanumeric() || matches!(found, '_' | '.' | '-'))
     };
 
-    (before_owner.ends_with("/repos") && is_digits(number) && fits(owner) && fits(name))
+    (kind == "issues" && root == "repos" && is_digits(number) && fits(owner) && fits(name))
         .then(|| (format!("{owner}/{name}"), number.to_owned()))
 }
 

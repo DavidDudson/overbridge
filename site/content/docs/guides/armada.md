@@ -33,6 +33,8 @@ overbridge armada focus <name> <item>
 
 `add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands. The window's Armada screen sets and clears it too, and marks it lime with the word "focus".
 
+Each card on the Armada screen's graph shows the ticket's repo and priority, its workspace and agent state, steps progress, the pull request with its CI, review and merge state, and what it waits on. A value the window does not have is left out. On the Work screen's graph, a ticket in an armada names the armada and its item state.
+
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 
 Full command list: [manual](@/docs/reference/manual.md#armada).

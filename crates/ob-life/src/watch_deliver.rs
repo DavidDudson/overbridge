@@ -1,19 +1,24 @@
 //! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane, tab or server session (last conversation) or a recreated
-//! workspace on the PR's branch.
+//! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`). A reopened agent starts on a
+//! new conversation or the last one by what woke it (`watch.session`).
 
+use std::process::Command;
+use std::time::Duration;
+
+use ob_automation::Note;
 use ob_fs::inbox::Notice;
 use ob_fs::{Pace as _, SystemPace};
 use ob_inbox::{Raise, raise};
 use ob_mux::TabFocus;
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
-use ob_watch::{Cause, CauseKind};
+use ob_watch::{Cause, CauseKind, WatchConfig};
 use ob_ws::LaunchRole;
 use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::Value;
 
 use crate::Ctx;
-use crate::add::{add_repo, scaffold};
+use crate::add::{GIT_LIMIT, add_repo, scaffold};
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::layout::{agent_dir, own_command};
@@ -21,11 +26,14 @@ use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::relaunch::agent_running;
 use crate::rm::remove_workspace;
-use crate::send::tell;
+use crate::send::{tell, tell_fresh};
 use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
 use crate::{RemoveError, RemoveIo, SessionApi};
+
+/// Under the five minutes obd gives a delivery, so a slow sync dies before the retry starts.
+const AUTO_SYNC_LIMIT: Duration = Duration::from_mins(4);
 
 type Record = serde_json::Map<String, Value>;
 
@@ -41,11 +49,86 @@ fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Record>, Failure> {
         .cloned())
 }
 
-/// Open `ws`'s tab in the background on its last conversation with `prompt`; a refusal fails, so the trigger stays unfired.
+pub(crate) fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+    let settings = layers.to_json();
+
+    Ok(WatchConfig::from_json(
+        settings.get("watch").unwrap_or(&Value::Null),
+    ))
+}
+
+fn conflict_only(causes: &[Cause]) -> bool {
+    !causes.is_empty() && causes.iter().all(|cause| cause.kind == CauseKind::Conflict)
+}
+
+/// Whether the agent reopened for `causes` continues its last conversation.
+fn resumes(ctx: &Ctx<'_>, causes: &[Cause]) -> Result<bool, Failure> {
+    Ok(watch_config(ctx)?.sessions.resumes(causes))
+}
+
+/// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
+fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
+    let dir = ctx.env.root.join(&entry.ws).join(&entry.repo);
+    let head = ob_git::git_text(&dir, &["rev-parse", "--abbrev-ref", "HEAD"], GIT_LIMIT);
+
+    // the worktree may have moved to another claimed branch since the PR was recorded
+    if head.as_deref() != Some(entry.branch.as_str()) {
+        return false;
+    }
+    // a merge already under way is someone's work, never ours to abort
+    let merging = || {
+        ob_git::git_text(
+            &dir,
+            &["rev-parse", "-q", "--verify", "MERGE_HEAD"],
+            GIT_LIMIT,
+        )
+        .is_some()
+    };
+
+    if merging() {
+        return false;
+    }
+    let own = own_command(ctx);
+    let Some((program, words)) = own.split_first() else {
+        return false;
+    };
+    let mut command = Command::new(program);
+    command
+        .args(words)
+        .args(["sync-main", "--auto"])
+        .current_dir(&dir)
+        .env("OVERBRIDGE_ROOT", &ctx.env.root)
+        .env("OVERBRIDGE_NAME", &entry.ws);
+    let pushed = ob_spawn::capture_group(&mut command, AUTO_SYNC_LIMIT)
+        .ok()
+        .filter(|ran| ran.success)
+        .and_then(|ran| serde_json::from_str::<Value>(&ran.stdout).ok())
+        .is_some_and(|found| found.get("pushed") == Some(&Value::Bool(true)));
+
+    // a sync killed at its limit never reaches its own abort
+    if !pushed && merging() && ob_git::git_text(&dir, &["merge", "--abort"], GIT_LIMIT).is_none() {
+        let note = Note::failed(
+            ("watch", "auto-sync"),
+            "could not abort the unfinished merge",
+        );
+        crate::journal(ctx).note(&note.ws(&entry.ws));
+    }
+
+    if pushed {
+        let note = Note::done(("watch", "auto-sync"), "the conflict merged with no agent");
+        crate::journal(ctx).note(&note.ws(&entry.ws));
+    }
+
+    pushed
+}
+
+/// Open `ws`'s tab in the background with `prompt`; a refusal fails, so the trigger stays unfired.
 fn open_or_fail(
     ctx: &mut Ctx<'_>,
     ws: &str,
-    role: LaunchRole,
+    (role, resume): (LaunchRole, bool),
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
     let record = record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("no workspace '{ws}'")))?;
@@ -55,7 +138,7 @@ fn open_or_fail(
             ws,
             record: &record,
             prompt,
-            resume: true,
+            resume,
             focus: TabFocus::Background,
             role,
         },
@@ -132,15 +215,15 @@ pub(crate) fn has_agent_pane(ctx: &Ctx<'_>, ws: &str) -> bool {
         .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
 }
 
-/// Bring back the tab or agent pane of `ws` on its last conversation, starting on `prompt`; what was done.
+/// Bring back the tab or agent pane of `ws`, on its last conversation when `resume`, starting on `prompt`; what was done.
 pub(crate) fn reopen(
     ctx: &mut Ctx<'_>,
     ws: &str,
     record: &Record,
-    (role, prompt): (LaunchRole, Option<&str>),
+    (role, prompt, resume): (LaunchRole, Option<&str>, bool),
 ) -> Result<String, Failure> {
     if !ctx.mux.tabs().iter().any(|tab| tab == ws) {
-        open_or_fail(ctx, ws, role, prompt)?;
+        open_or_fail(ctx, ws, (role, resume), prompt)?;
 
         return Ok(format!("reopened {ws}'s tab"));
     }
@@ -153,7 +236,11 @@ pub(crate) fn reopen(
         now_ms: ctx.now_ms,
         role,
         prompt,
-        conversation: Conversation::Continue,
+        conversation: if resume {
+            Conversation::Continue
+        } else {
+            Conversation::Fresh
+        },
     };
 
     if ensure_agent_pane(ctx.mux, &reopen, &mut None) {
@@ -225,7 +312,8 @@ fn hand_to_server(
     causes: &[Cause],
 ) -> Result<String, Failure> {
     let pause = |delay| SystemPace.pause(delay);
-    let ensured = session_agent::ensure(api, &pause, ws, (Some(prompt), true, role))
+    let resume = resumes(ctx, causes)?;
+    let ensured = session_agent::ensure(api, &pause, ws, (Some(prompt), resume, role))
         .map_err(|why| Failure::say(format!("could not start {ws}'s agent: {why}")))?;
     let missed = raise_causes(ctx, ws, causes);
 
@@ -256,7 +344,12 @@ pub(crate) fn deliver_to(
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         let missed = raise_causes(ctx, ws, causes);
-        tell(ctx, ws, notice_of(causes), prompt)?;
+        let leave = if resumes(ctx, causes)? {
+            tell
+        } else {
+            tell_fresh
+        };
+        leave(ctx, ws, notice_of(causes), prompt)?;
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
@@ -279,7 +372,8 @@ pub(crate) fn deliver_to(
     if let Some(api) = server {
         return hand_to_server(ctx, api, (ws, role), prompt, causes);
     }
-    let done = reopen(ctx, ws, &record, (role, Some(prompt)))?;
+    let resume = resumes(ctx, causes)?;
+    let done = reopen(ctx, ws, &record, (role, Some(prompt), resume))?;
 
     Ok(done + &raise_causes(ctx, ws, causes))
 }
@@ -299,9 +393,42 @@ pub(crate) fn deliver(
         )));
     }
 
-    if record_of(ctx, &entry.ws)?.is_none() {
+    let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;
+    let record = record_of(ctx, &entry.ws)?;
+
+    if let Some(record) = &record
+        && sync
+        && record.get("iceboxed").is_none_or(Value::is_null)
+        && !agent_running(ctx, &entry.ws)
+        && auto_sync(ctx, entry)
+    {
+        return Ok(format!("merged {} with no agent", entry.ws));
+    }
+
+    if record.is_none() {
         respawn(ctx, entry)?;
-        open_or_fail(ctx, &entry.ws, LaunchRole::Implementer, Some(prompt))?;
+
+        if sync && auto_sync(ctx, entry) {
+            let mut io = RemoveIo {
+                err: &mut *ctx.err,
+                mux: ctx.mux,
+                var: ctx.var,
+                obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
+            };
+            // it was recreated only for this merge
+            let kept = remove_workspace(ctx.env, &entry.ws, false, &mut io)
+                .err()
+                .map_or("", |_| "; its workspace was kept");
+
+            return Ok(format!("merged {} with no agent{kept}", entry.ws));
+        }
+        let resume = resumes(ctx, causes)?;
+        open_or_fail(
+            ctx,
+            &entry.ws,
+            (LaunchRole::Implementer, resume),
+            Some(prompt),
+        )?;
         let missed = raise_causes(ctx, &entry.ws, causes);
 
         return Ok(format!(
