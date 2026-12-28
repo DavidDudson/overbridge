@@ -1033,7 +1033,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         if let PickKey::Used(call) = self.starts.pick_key(&name) {
             self.call = call;
         } else if let Some(by) = delta(&name).or_else(|| {
-            jump(&name).filter(|_| !self.graph_on() && !self.bound.takes(&name))
+            jump(&name).filter(|_| !(self.graph_on() && name == "g") && !self.bound.takes(&name))
         }) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
@@ -1374,8 +1374,7 @@ impl Pane<Vec<ViewLine>> for PrsPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
-        if let Some(by) =
-            delta(&name).or_else(|| jump(&name).filter(|_| !self.bound.takes(&name)))
+        if let Some(by) = delta(&name).or_else(|| jump(&name).filter(|_| !self.bound.takes(&name)))
         {
             self.cursor = step(self.cursor, by, self.count());
         } else if name == "tab" {
@@ -2315,10 +2314,7 @@ mod tests {
     #[rstest]
     #[case::last(&["G"], [4])]
     #[case::first(&["G", "g"], [2])]
-    fn g_and_shift_g_take_the_first_and_last_pr(
-        #[case] keys: &[&str],
-        #[case] want: [usize; 1],
-    ) {
+    fn g_and_shift_g_take_the_first_and_last_pr(#[case] keys: &[&str], #[case] want: [usize; 1]) {
         let mut pane = PrsPane::new();
         pane.refresh(&served(PRS), PrKind::Prs);
         press(&mut pane, &["tab"]);
@@ -2344,6 +2340,21 @@ mod tests {
             .map(|span| span.text.as_str())
             .collect();
         assert_eq!(ids, [want], "{:?}", texts(&lines));
+    }
+
+    #[test]
+    fn shift_g_takes_the_last_ticket_with_the_graph_on() {
+        let mut pane = grouped_pane();
+        press(&mut pane, &["v"]);
+        let first = pane.selected_key();
+        press(&mut pane, &["j", "j", "j", "j", "j", "j"]);
+        let last = pane.selected_key();
+        press(&mut pane, &["k", "k", "k", "k", "k", "k"]);
+
+        press(&mut pane, &["G"]);
+
+        assert_ne!(first, last);
+        assert_eq!(pane.selected_key(), last);
     }
 
     #[test]

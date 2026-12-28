@@ -921,7 +921,8 @@ mod tests {
     #[rstest]
     #[case::the_one_under_the_cursor(&["f", "j", "space"], "1", true)]
     #[case::every_one_when_one_is_off(&["f", "a"], "all", true)]
-    #[case::a_kept_one_off(&["f", "space"], "0", false)]    #[case::back_to_the_first(&["f", "G", "g", "space"], "0", false)]
+    #[case::a_kept_one_off(&["f", "space"], "0", false)]
+    #[case::back_to_the_first(&["f", "G", "g", "space"], "0", false)]
     fn a_toggle_names_the_finding_the_wanted_state_and_the_hold(
         #[case] keys: &[&str],
         #[case] id: &str,
