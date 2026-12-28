@@ -322,8 +322,7 @@ mod tests {
             menu
         };
         let none = r#"{"rows":[],"problems":[]}"#;
-        let problem =
-            r#"{"rows":[],"problems":[{"owner":"w1","workspace":"w1","repo":"api","reason":"bad"}]}"#;
+        let problem = r#"{"rows":[],"problems":[{"owner":"w1","workspace":"w1","repo":"api","reason":"bad"}]}"#;
 
         for (menu, ws, refusal) in [
             (AppsMenu::default(), "w1", Some(READING)),
@@ -342,7 +341,10 @@ mod tests {
         let mut menu = loaded();
         menu.toggle("w1");
 
-        menu.apply(&ViewKey::Apps, &Ok(r#"{"rows":[],"problems":[]}"#.to_owned()));
+        menu.apply(
+            &ViewKey::Apps,
+            &Ok(r#"{"rows":[],"problems":[]}"#.to_owned()),
+        );
 
         assert!(!menu.is_shown());
     }
