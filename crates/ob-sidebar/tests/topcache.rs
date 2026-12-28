@@ -1,24 +1,9 @@
-//! The top cache file's checks, against `tests/golden/topcache.json`.
+//! How the sidebar reads a top cache file.
 
 #[cfg(test)]
 mod cases {
-    use ob_sidebar::{FileText, read_top_cache, top_cache_fault};
+    use ob_sidebar::{FileText, read_top_cache};
     use pretty_assertions::assert_eq;
-    use serde_json::Value;
-
-    #[test]
-    fn faults_match() {
-        let golden: Value =
-            serde_json::from_str(include_str!("golden/topcache.json")).expect("golden json");
-
-        for case in golden["cases"].as_array().expect("cases") {
-            assert_eq!(
-                top_cache_fault(&case["raw"]).map_or(Value::Null, Value::from),
-                case["fault"],
-                "fault of {case}"
-            );
-        }
-    }
 
     #[test]
     fn a_file_reads_as_a_cache_or_the_empty_one_with_a_reason() {

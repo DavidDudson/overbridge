@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use ob_apps::{Found, System, apps_dir, kill_recorded, stop_app, stoppable_of};
+use ob_apps::{
+    EXPLORE_TAB, Found, System, apps_dir, explore_dir, kill_recorded, stop_app, stoppable_of,
+};
 use ob_config::{ConfigError, load_config_file, load_root_layers};
-
-use crate::panes::{EXPLORE_TAB, explore_dir};
 
 fn record_ids(root: &Path, repo: &str) -> Vec<String> {
     let mut ids: Vec<String> = std::fs::read_dir(apps_dir(root, EXPLORE_TAB, repo))
@@ -32,8 +32,9 @@ fn configured(root: &Path, repo: &str) -> Result<Vec<ob_apps::Spec>, ConfigError
     Ok(stoppable_of(&config))
 }
 
-/// So a repo you have left holds no pool port. Returns what failed.
-pub(crate) fn stop_explore_apps(root: &Path, repo: &str) -> Option<String> {
+/// Stops the apps of an Explore checkout, so a repo you have left holds no pool port. Returns what failed.
+#[must_use]
+pub fn stop_explore_apps(root: &Path, repo: &str) -> Option<String> {
     let host = System;
     let specs = match configured(root, repo) {
         Ok(specs) => specs,

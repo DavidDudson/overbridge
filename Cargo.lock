@@ -5162,7 +5162,6 @@ name = "ob-bindings"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
- "ob-pane",
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
@@ -5406,7 +5405,6 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-apps",
  "ob-cli",
- "ob-config",
  "ob-git",
  "ob-mux",
  "ob-pane",
@@ -5672,6 +5670,7 @@ dependencies = [
  "ob-action",
  "ob-diffview",
  "ob-gui-api",
+ "ob-prlist",
  "ob-proto",
  "ob-section",
  "ob-shellview",
@@ -6120,6 +6119,7 @@ dependencies = [
  "ob-bindings",
  "ob-decor",
  "ob-pane",
+ "ob-prlist",
  "ob-termtext",
  "pretty_assertions",
  "rstest",
@@ -6298,6 +6298,7 @@ dependencies = [
  "ob-proto",
  "ob-state",
  "ob-termtext",
+ "ob-view",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -6784,7 +6785,6 @@ dependencies = [
  "ob-release",
  "ob-section",
  "ob-shellview",
- "ob-sidebar",
  "ob-spawn",
  "ob-stacks",
  "ob-state",

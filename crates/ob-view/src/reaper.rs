@@ -1,8 +1,17 @@
-//! What obd's reaper left for the sidebars; a pane only reads it.
+//! What obd's reaper (the keep tick) found, read back from the machine view.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::reap::Reaped;
+/// What one reap found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reaped {
+    /// The ended workspaces kept for unsaved work.
+    pub unsaved: BTreeSet<String>,
+    /// Workspace to the message of what failed; retried after the recheck time.
+    pub faults: BTreeMap<String, String>,
+}
 
 /// Older marks are hidden: the keep tick that writes them has stopped.
 const MAX_AGE_MS: f64 = 60_000.0;

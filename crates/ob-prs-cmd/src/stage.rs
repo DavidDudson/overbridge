@@ -1,36 +1,13 @@
 //! The list sections, Next column and keys all read this.
 
+use ob_prlist::StageFacts;
 use ob_termtext::Color;
 
 use crate::row::PrRow;
 
-/// Declared in list order: what needs me first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stage {
-    Conflict,
-    Failing,
-    Changes,
-    Behind,
-    Draft,
-    Running,
-    Review,
-    Ready,
-    Queued,
-    Merged,
-}
+pub use ob_prlist::Stage;
 
-pub const STAGES: [Stage; 10] = [
-    Stage::Conflict,
-    Stage::Failing,
-    Stage::Changes,
-    Stage::Behind,
-    Stage::Draft,
-    Stage::Running,
-    Stage::Review,
-    Stage::Ready,
-    Stage::Queued,
-    Stage::Merged,
-];
+pub const STAGES: [Stage; 10] = Stage::ALL;
 
 #[derive(Debug, Clone, Copy)]
 pub struct StageLook {
@@ -41,44 +18,31 @@ pub struct StageLook {
     pub title: &'static str,
 }
 
-impl Stage {
-    /// As the cache and the goldens spell it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Conflict => "conflict",
-            Self::Failing => "failing",
-            Self::Changes => "changes",
-            Self::Behind => "behind",
-            Self::Draft => "draft",
-            Self::Running => "running",
-            Self::Review => "review",
-            Self::Ready => "ready",
-            Self::Queued => "queued",
-            Self::Merged => "merged",
-        }
-    }
+/// How the list pane draws a [`Stage`].
+pub trait StageLooks {
+    fn look(self) -> StageLook;
+}
 
-    #[must_use]
-    pub const fn look(self) -> StageLook {
-        let (icon, alt, color, title) = match self {
-            Self::Conflict => ("\u{f0241}", Some("\u{f0238}"), Color::Red, "Conflicting"),
-            Self::Failing => ("\u{f0159}", None, Color::Red, "Checks failing"),
-            Self::Changes => ("\u{f0028}", None, Color::Red, "Changes requested"),
-            Self::Behind => ("\u{f14ce}", None, Color::Yellow, "Behind base"),
-            Self::Draft => ("\u{f0766}", None, Color::Grey, "Draft"),
-            Self::Running => ("\u{f0996}", None, Color::Yellow, "Checks running"),
-            Self::Review => ("\u{f0208}", None, Color::Yellow, "Needs review"),
-            Self::Ready => ("\u{f05e0}", None, Color::Green, "Ready to merge"),
-            Self::Queued => ("\u{f052b}", None, Color::Blue, "Merge queue"),
-            Self::Merged => ("\u{f062d}", None, Color::Purple, "Merged"),
+impl StageLooks for Stage {
+    fn look(self) -> StageLook {
+        let (icon, alt, color) = match self {
+            Self::Conflict => ("\u{f0241}", Some("\u{f0238}"), Color::Red),
+            Self::Failing => ("\u{f0159}", None, Color::Red),
+            Self::Changes => ("\u{f0028}", None, Color::Red),
+            Self::Behind => ("\u{f14ce}", None, Color::Yellow),
+            Self::Draft => ("\u{f0766}", None, Color::Grey),
+            Self::Running => ("\u{f0996}", None, Color::Yellow),
+            Self::Review => ("\u{f0208}", None, Color::Yellow),
+            Self::Ready => ("\u{f05e0}", None, Color::Green),
+            Self::Queued => ("\u{f052b}", None, Color::Blue),
+            Self::Merged => ("\u{f062d}", None, Color::Purple),
         };
 
         StageLook {
             icon,
             alt,
             color,
-            title,
+            title: self.title(),
         }
     }
 }
@@ -121,36 +85,19 @@ impl PrAction {
     }
 }
 
-/// First match wins. Merged and queued override everything; auto-merge does not, since it cannot finish while red, conflicting or blocked.
 #[must_use]
 pub fn stage_of(pr: &PrRow) -> Stage {
-    let decision = pr.decision.as_deref();
-    let state = pr.merge_state.as_deref();
-
-    if PrRow::flag(pr.merged) {
-        Stage::Merged
-    } else if PrRow::flag(pr.queued) {
-        Stage::Queued
-    } else if pr.conflicted() {
-        Stage::Conflict
-    } else if pr.ci.as_deref() == Some("failure") {
-        Stage::Failing
-    } else if decision == Some("CHANGES_REQUESTED") || pr.human_threads.unwrap_or(0) > 0 {
-        Stage::Changes
-    } else if state == Some("BEHIND") {
-        Stage::Behind
-    } else if pr.draft {
-        Stage::Draft
-    } else if pr.ci.as_deref() == Some("pending") {
-        Stage::Running
-    } else if decision == Some("REVIEW_REQUIRED")
-        || state == Some("BLOCKED")
-        || PrRow::flag(pr.gated)
-    {
-        Stage::Review
-    } else {
-        Stage::Ready
-    }
+    ob_prlist::stage_of(StageFacts {
+        merged: PrRow::flag(pr.merged),
+        queued: PrRow::flag(pr.queued),
+        draft: pr.draft,
+        gated: PrRow::flag(pr.gated),
+        human_threads: pr.human_threads.unwrap_or(0),
+        mergeable: pr.mergeable.as_deref(),
+        merge_state: pr.merge_state.as_deref(),
+        ci: pr.ci.as_deref(),
+        decision: pr.decision.as_deref(),
+    })
 }
 
 fn blocked_label(decision: Option<&str>) -> &'static str {

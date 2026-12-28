@@ -16,6 +16,7 @@ ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-state = { path = "../ob-state" }
 ob-termtext = { path = "../ob-termtext" }
+ob-view = { path = "../ob-view" }
 serde.workspace = true
 serde_json.workspace = true
 

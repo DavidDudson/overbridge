@@ -9,7 +9,9 @@ use serde_json::Value;
 use crate::entry::{Entry, Finish, Progress};
 use crate::finished::Finished;
 use crate::poll::{Facts, settle, stopped_tabs, with_counts};
-use crate::reap::{HostError, Reaped};
+use ob_view::reaper::Reaped;
+
+use crate::reap::HostError;
 
 type Read<T> = Result<T, HostError>;
 

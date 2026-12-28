@@ -740,6 +740,7 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
             mux: &mux,
             self_command: &own,
             err: &mut stderr,
+            stop_apps: ob_work::stop_explore_apps,
         },
     )
 }
