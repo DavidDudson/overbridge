@@ -5,7 +5,7 @@ use std::io::Write;
 use ob_git::{Git, GitRead as _, RepoSpec};
 
 use crate::cleanup::{stray_files, worktrees_in};
-use crate::rm_folder::{Folder, remove_folder, untrust_claude};
+use crate::rm_folder::{Folder, remove_folder, save_reports, untrust_claude};
 use crate::rm_stop::{report_leftover, stop_leftover};
 use crate::rm_types::{Plan, RemoveError, failed};
 
@@ -27,6 +27,7 @@ pub(crate) fn remove_orphan(
         refuse_unsaved(plan, &worktrees)?;
     }
     report_leftover(err, name, &stop_leftover(root, name, plan.grace));
+    save_reports(&plan.env.meta(), name, plan.guard.discards(), err)?;
 
     for (repo, path) in &worktrees {
         let Some(spec) = specs.iter().find(|spec| spec.name == *repo) else {

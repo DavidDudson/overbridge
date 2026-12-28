@@ -56,6 +56,7 @@ paths:
 - Every hook-side network call has a time limit (`POST /gh/invalidate` 800 ms). The guard answers after 20 s (`GUARD_DEADLINE_MS`): a read-only tool proceeds with a note, anything else is blocked.
 - A guard payload that is not a JSON object blocks.
 - Hold a `Stop` on open tasks (`hold.rs`, `ob_task::open`) at most three times per chain, also while `stop_hook_active` is true. Let it through while a check, background shell or subagent is out, in plan mode, on a live `localReview` or `cleanup` mark (`mark_live`), or under `OVERBRIDGE_NO_TASK_HOLD`. Also let it through when the count cannot be written.
+- Ask once per workspace (`agent/<ws>.markask`) on a `Stop` whose claims are all `task/` branches with no PR, no mark and no open task, under the same conditions as the task hold. Without a mark no sweep removes it.
 - The other blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
 - Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else. `AskUserQuestion` wording is blanked the same way before `<meta>/asks` is written (`asks.rs`).
 - Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
