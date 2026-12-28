@@ -524,13 +524,7 @@ fn obd_api() -> Option<ob_life::SocketApi> {
     if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
         return None;
     }
-    let client = obd_client::Client::from_env(
-        |key| std::env::var(key).ok(),
-        rustix::process::getuid().as_raw(),
-        &std::env::temp_dir(),
-        Vec::new(),
-        std::time::SystemTime::now(),
-    );
+    let client = host_client(|key| std::env::var(key).ok(), self_command());
     let headers = client
         .headers()
         .into_iter()
@@ -542,6 +536,22 @@ fn obd_api() -> Option<ob_life::SocketApi> {
     Some(api.reviving(std::sync::Arc::new(move || {
         let _up = client.owns_sweep(std::time::Duration::from_secs(2));
     })))
+}
+
+/// The client that starts `<own> serve` when the session host does not answer.
+fn host_client(var: impl Fn(&str) -> Option<String>, own: Vec<String>) -> obd_client::Client {
+    let serve = own
+        .into_iter()
+        .chain(std::iter::once("serve".to_owned()))
+        .collect();
+
+    obd_client::Client::from_env(
+        var,
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        serve,
+        std::time::SystemTime::now(),
+    )
 }
 
 /// Sent with the human token; `Unreachable` lets the pane decide itself. The key names the decision, so two frontends confirming the same request at
@@ -1899,6 +1909,34 @@ mod orchestrator_model_tests {
             let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
             assert_eq!(changes_the_orchestrator(&words), expected, "{words:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod host_client_tests {
+    use super::host_client;
+
+    #[test]
+    fn a_silent_session_host_is_started_with_serve() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().to_string_lossy().into_owned();
+        let client = host_client(
+            |key| (key == "OVERBRIDGE_ROOT").then(|| path.clone()),
+            vec!["ob".to_owned()],
+        );
+        let mut spawned = Vec::new();
+
+        let started = client.start_server(
+            |cmd| {
+                spawned = cmd.to_vec();
+                Ok(())
+            },
+            std::time::SystemTime::now(),
+        );
+
+        assert_eq!((started, spawned.join(" ")), (true, "ob serve".to_owned()));
+
+        Ok(())
     }
 }
 
