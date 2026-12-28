@@ -161,6 +161,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
         ("h", false, false) => Command::Threads,
+        ("p", false, false) => Command::ItemNames,
         ("r", false, false) => Command::Reply,
         ("s", false, true) => Command::ResolveThread,
         ("enter", true, false) => Command::Send,
