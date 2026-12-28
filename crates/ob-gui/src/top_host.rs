@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 
 use ob_gui_api::{Header, Key, KeyOutcome, Pane as _};
-use ob_gui_views::{Extent, Fetch, FetchError, Intent, Sort, TopPane, TopView};
+use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 
 use crate::actions::DOWN;
 use crate::worker::{Command, Event};
@@ -29,9 +29,7 @@ impl Fetch for Prefetched {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Click {
     Line(usize),
-    Ticket(usize),
     Button(usize),
-    Sort(Sort),
 }
 
 pub(crate) struct TopHost {
@@ -78,10 +76,6 @@ impl TopHost {
         self.pane.header()
     }
 
-    pub(crate) const fn editing(&self) -> bool {
-        self.pane.editing()
-    }
-
     pub(crate) fn focus_changed(&mut self, focused: bool) {
         ob_gui_api::Pane::focus_changed(&mut self.pane, focused);
     }
@@ -97,9 +91,7 @@ impl TopHost {
     pub(crate) fn click(&mut self, click: Click) {
         match click {
             Click::Line(index) => self.pane.open_line(index),
-            Click::Ticket(index) => self.pane.pick(index),
             Click::Button(index) => self.pane.press(index),
-            Click::Sort(sort) => self.pane.sort_by(sort),
         }
         self.carry_out();
     }
@@ -108,32 +100,9 @@ impl TopHost {
         self.pane.headline()
     }
 
-    pub(crate) fn filter(&self) -> &str {
-        self.pane.filter()
-    }
-
-    pub(crate) const fn start_filter(&mut self) {
-        self.pane.start_filter();
-    }
-
-    pub(crate) const fn end_filter(&mut self) {
-        self.pane.end_filter();
-    }
-
-    pub(crate) fn set_filter(&mut self, text: &str) {
-        self.pane.set_filter(text);
-    }
-
-    /// With the shell's own note.
-    pub(crate) fn extent(&self) -> Extent {
-        let extent = self.pane.extent();
-
-        Extent {
-            notes: extent
-                .notes
-                .saturating_add(usize::from(self.note.is_some())),
-            ..extent
-        }
+    /// Lineage, a button or a note to draw.
+    pub(crate) fn has_row(&self) -> bool {
+        self.note.is_some() || self.pane.has_row()
     }
 
     fn carry_out(&mut self) {
@@ -200,7 +169,6 @@ mod tests {
     use super::*;
 
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
-    const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
 
     fn press(host: &mut TopHost, name: &str) -> KeyOutcome {
         host.key(&Key {
@@ -216,7 +184,6 @@ mod tests {
             ViewKey::Top("ws1".to_owned()),
             Ok(TOP.to_owned())
         )));
-        assert!(host.apply(Event::Read(ViewKey::Worklist, Ok(WORKLIST.to_owned()))));
 
         (host, queued)
     }
@@ -225,9 +192,12 @@ mod tests {
     fn reads_fill_the_pane_and_an_unchanged_read_does_not_redraw() {
         let (mut host, _queued) = loaded();
 
-        assert_eq!(host.view().0.tickets.len(), 2);
+        assert_eq!(host.view().0.lines.len(), 2);
         assert_eq!(
-            host.apply(Event::Read(ViewKey::Worklist, Ok(WORKLIST.to_owned()))),
+            host.apply(Event::Read(
+                ViewKey::Top("ws1".to_owned()),
+                Ok(TOP.to_owned())
+            )),
             false
         );
         assert_eq!(
@@ -243,16 +213,14 @@ mod tests {
     fn keys_queue_open_refresh_and_press_for_the_worker() {
         let (mut host, queued) = loaded();
 
-        press(&mut host, "j");
-        press(&mut host, "j");
-        press(&mut host, "enter");
+        host.click(Click::Line(1));
         press(&mut host, "r");
         press(&mut host, "1");
 
         assert_eq!(
             queued.try_iter().collect::<Vec<_>>(),
             [
-                Command::Open("https://example.test/2".to_owned()),
+                Command::Open("https://example.test/app/pull/7".to_owned()),
                 Command::Refresh(Request {
                     method: "POST",
                     path: "/refresh/top/ws1".to_owned()
@@ -263,13 +231,13 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_read_keeps_the_tickets_and_shows_the_error_and_a_note_shows_once() {
+    fn a_failed_read_keeps_the_lines_and_notes_the_error_and_a_note_shows_once() {
         let (mut host, _queued) = loaded();
         let down = FetchError::Unavailable("socket closed".to_owned());
 
-        assert!(host.apply(Event::Read(ViewKey::Worklist, Err(down))));
+        assert!(host.apply(Event::Read(ViewKey::Top("ws1".to_owned()), Err(down))));
         let (view, _) = host.view();
-        assert_eq!(view.tickets.len(), 2);
+        assert_eq!(view.lines.len(), 2);
         assert!(view.notes.iter().any(|note| note.contains("socket closed")));
 
         assert!(host.apply(Event::Note("opened x".to_owned())));
@@ -282,14 +250,12 @@ mod tests {
         let (mut host, queued) = loaded();
         host.set_down(true);
 
-        press(&mut host, "j");
-        press(&mut host, "j");
-        press(&mut host, "enter");
+        host.click(Click::Line(1));
         press(&mut host, "1");
 
         assert_eq!(
             queued.try_iter().collect::<Vec<_>>(),
-            [Command::Open("https://example.test/2".to_owned())]
+            [Command::Open("https://example.test/app/pull/7".to_owned())]
         );
         assert_eq!(host.view().1, Some("server disconnected"));
 

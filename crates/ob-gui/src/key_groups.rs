@@ -221,15 +221,7 @@ const PROPOSALS: &[Row] = &[
     CLOSE,
 ];
 const TOP: &[Row] = &[
-    DOWN,
-    UP,
-    row(&["g"], "First row"),
-    row(&["G"], "Last row"),
-    row(&["enter"], "Open the selection"),
-    row(&["/"], "Filter"),
-    row(&["s"], "Sort"),
     row(&["r"], "Refresh"),
-    row(&["escape", "h", "left"], "Clear the filter"),
     row(
         &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
         "Press a button",

@@ -920,7 +920,7 @@
           "default": 360
         },
         "top-height": {
-          "description": "The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height.",
+          "description": "Unused: the top pane is one row. Still accepted, so a config that sets it keeps loading.",
           "type": "integer",
           "format": "uint16",
           "minimum": 0,
