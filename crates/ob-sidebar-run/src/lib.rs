@@ -14,6 +14,7 @@ mod drawing;
 mod errors;
 mod extras;
 mod git_reads;
+mod group;
 mod history;
 mod judge;
 mod listing;

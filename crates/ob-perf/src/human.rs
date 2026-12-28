@@ -15,7 +15,6 @@ const BUCKET_LABELS: [&str; 5] = ["≤20", "≤100", "≤500", "≤2000", ">2000
 const BUCKET_LIMITS: [i64; 4] = [20, 100, 500, 2000];
 
 const MS_PER_MINUTE: i64 = 60_000;
-const MINUTES_PER_DAY: i64 = 1440;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct HumanInput {
@@ -127,53 +126,13 @@ pub fn list_human(rows: &[HumanInput], query: &str, sort: Option<SortState>) -> 
     sort_rows(&found, &HUMAN_COLUMNS, sort.or(Some(HUMAN_DEFAULT)))
 }
 
-/// `days` since 1970-01-01; returns (month, day).
-const fn month_day(days: i64) -> (i64, i64) {
-    let shifted = days.saturating_add(719_468);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era = day_of_era
-        .saturating_sub(day_of_era.div_euclid(1460))
-        .saturating_add(day_of_era.div_euclid(36_524))
-        .saturating_sub(day_of_era.div_euclid(146_096))
-        .div_euclid(365);
-    let day_of_year = day_of_era.saturating_sub(
-        year_of_era
-            .saturating_mul(365)
-            .saturating_add(year_of_era.div_euclid(4))
-            .saturating_sub(year_of_era.div_euclid(100)),
-    );
-    let shifted_month = day_of_year
-        .saturating_mul(5)
-        .saturating_add(2)
-        .div_euclid(153);
-    let day = day_of_year
-        .saturating_sub(
-            shifted_month
-                .saturating_mul(153)
-                .saturating_add(2)
-                .div_euclid(5),
-        )
-        .saturating_add(1);
-    let month = if shifted_month < 10 {
-        shifted_month.saturating_add(3)
-    } else {
-        shifted_month.saturating_sub(9)
-    };
-
-    (month, day)
-}
-
 /// `offset_minutes` is east of UTC.
 fn stamp(at: i64, offset_minutes: i64) -> String {
-    let minutes = at.div_euclid(MS_PER_MINUTE).saturating_add(offset_minutes);
-    let (month, day) = month_day(minutes.div_euclid(MINUTES_PER_DAY));
-    let of_day = minutes.rem_euclid(MINUTES_PER_DAY);
+    let local = at.saturating_add(offset_minutes.saturating_mul(MS_PER_MINUTE));
 
-    format!(
-        "{month:02}-{day:02} {:02}:{:02}",
-        of_day.div_euclid(60),
-        of_day.rem_euclid(60)
-    )
+    ob_time::iso_ms(local)
+        .and_then(|text| Some(format!("{} {}", text.get(5..10)?, text.get(11..16)?)))
+        .unwrap_or_default()
 }
 
 const fn is_blank(letter: char) -> bool {

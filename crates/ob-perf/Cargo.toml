@@ -14,6 +14,7 @@ ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-table = { path = "../ob-table" }
 ob-termtext = { path = "../ob-termtext" }
+ob-time = { path = "../ob-time" }
 num-traits.workspace = true
 serde.workspace = true
 serde_json.workspace = true

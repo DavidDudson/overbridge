@@ -270,41 +270,14 @@ fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     None
 }
 
-/// Minutes the local zone is east of UTC, from `TZ` and `date`; 0 when it cannot be read.
+/// Minutes the local zone is east of UTC, honouring `TZ`; 0 when it cannot be read.
 #[must_use]
 pub fn local_offset_min() -> f64 {
-    utc_offset_minutes(std::env::var("TZ").ok().as_deref()).unwrap_or(0.0)
+    utc_offset_minutes(std::env::var("TZ").ok().as_deref())
 }
 
-/// From `date +%z`.
-fn utc_offset_minutes(tz: Option<&str>) -> Option<f64> {
-    let mut date = Command::new("date");
-    match tz {
-        Some(tz) => date.env("TZ", tz),
-        None => date.env_remove("TZ"),
-    };
-    let out = date
-        .arg("+%z")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let text = String::from_utf8(out.stdout).ok()?;
-    let text = text.trim();
-    let sign = match text.as_bytes().first()? {
-        b'+' => 1.0,
-        b'-' => -1.0,
-        _ => return None,
-    };
-    let digits = text.get(1..)?;
-
-    if digits.len() != 4 {
-        return None;
-    }
-    let hours: f64 = digits.get(..2)?.parse().ok()?;
-    let minutes: f64 = digits.get(2..)?.parse().ok()?;
-
-    Some(sign * hours.mul_add(60.0, minutes))
+fn utc_offset_minutes(tz: Option<&str>) -> f64 {
+    f64::from(ob_time::local_offset_minutes(tz))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -387,8 +360,7 @@ fn fold_held(
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
         max_parallel: max_parallel(root, meta),
-        utc_offset_minutes: utc_offset_minutes(std::env::var("TZ").ok().as_deref())
-            .unwrap_or_default(),
+        utc_offset_minutes: local_offset_min(),
         usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
             * 1000.0
             * GAP_INTERVALS,
@@ -467,7 +439,7 @@ pub fn serve_logs(
         logs,
         now_ms(),
         &Probe {
-            offset: &|| utc_offset_minutes(tz),
+            offset: &|| Some(utc_offset_minutes(tz)),
             slug: &remote_slug,
             tops,
         },

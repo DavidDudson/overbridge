@@ -1,8 +1,11 @@
-//! RFC 3339 reading (through `jiff`) and the UTC text forms the cache files use.
+//! RFC 3339 reading, the UTC text forms the cache files use and the local UTC offset, all through `jiff`.
 
-/// Milliseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.fff]Z`, the form GraphQL's `resetAt` has.
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
+/// Milliseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.fff]Z`, the form GraphQL's `resetAt` has; negative before 1970.
 #[must_use]
-pub fn parse_utc(text: &str) -> Option<u64> {
+pub fn parse_utc_ms(text: &str) -> Option<i64> {
     if !text.ends_with('Z')
         || text.as_bytes().get(10) != Some(&b'T')
         || text.as_bytes().get(16) != Some(&b':')
@@ -10,71 +13,68 @@ pub fn parse_utc(text: &str) -> Option<u64> {
         return None;
     }
 
-    let stamp: jiff::Timestamp = text.parse().ok()?;
-    u64::try_from(stamp.as_millisecond()).ok()
+    text.parse::<Timestamp>()
+        .ok()
+        .map(Timestamp::as_millisecond)
 }
 
-/// The civil date of a day count since 1970-01-01.
-const fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let shifted = days.saturating_add(719_468);
-    let era = shifted.div_euclid(146_097);
-    let doe = shifted.saturating_sub(era.saturating_mul(146_097));
-    let yoe = doe
-        .saturating_sub(doe / 1460)
-        .saturating_add(doe / 36_524)
-        .saturating_sub(doe / 146_096)
-        / 365;
-    let doy = doe.saturating_sub(
-        yoe.saturating_mul(365)
-            .saturating_add(yoe / 4)
-            .saturating_sub(yoe / 100),
-    );
-    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
-    let day = doy
-        .saturating_sub(mp.saturating_mul(153).saturating_add(2) / 5)
-        .saturating_add(1);
-    let month = if mp < 10 {
-        mp.saturating_add(3)
-    } else {
-        mp.saturating_sub(9)
-    };
-    let year = yoe
-        .saturating_add(era.saturating_mul(400))
-        .saturating_add(if month <= 2 { 1 } else { 0 });
-    (year, month, day)
+/// [`parse_utc_ms`] for a time since 1970.
+#[must_use]
+pub fn parse_utc(text: &str) -> Option<u64> {
+    parse_utc_ms(text).and_then(|ms| u64::try_from(ms).ok())
+}
+
+/// What JavaScript's `toISOString` prints; none for a time it writes with a signed year, or past jiff's range.
+#[must_use]
+pub fn iso_ms(ms: i64) -> Option<String> {
+    Timestamp::from_millisecond(ms)
+        .ok()
+        .map(|stamp| format!("{stamp:.3}"))
+        .filter(|text| !text.starts_with('-'))
+}
+
+/// The time of a count of milliseconds, held to the last one jiff can print.
+fn stamp(ms: u64) -> Timestamp {
+    i64::try_from(ms)
+        .ok()
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+        .unwrap_or(Timestamp::MAX)
 }
 
 /// `YYYY-MM-DD` (UTC) of a time in milliseconds since the epoch.
 #[must_use]
 pub fn date_text(ms: u64) -> String {
-    let (year, month, day) = civil_from_days(i64::try_from(ms / 86_400_000).unwrap_or(0));
-    format!("{year:04}-{month:02}-{day:02}")
+    stamp(ms).strftime("%Y-%m-%d").to_string()
 }
 
 /// What JavaScript's `toISOString` prints for a time in milliseconds since the epoch.
 #[must_use]
 pub fn iso_text(ms: u64) -> String {
-    let day_ms = ms % 86_400_000;
-    format!(
-        "{}T{:02}:{:02}:{:02}.{:03}Z",
-        date_text(ms),
-        day_ms / 3_600_000,
-        day_ms / 60_000 % 60,
-        day_ms / 1000 % 60,
-        day_ms % 1000
-    )
+    format!("{:.3}", stamp(ms))
 }
 
 /// `HH:MM:SS` (UTC) of a time in milliseconds since the epoch.
 #[must_use]
 pub fn clock_text(ms: u64) -> String {
-    let secs = ms / 1000 % 86_400;
-    format!(
-        "{:02}:{:02}:{:02} UTC",
-        secs / 3600,
-        secs / 60 % 60,
-        secs % 60
-    )
+    stamp(ms).strftime("%H:%M:%S UTC").to_string()
+}
+
+/// [`offset_minutes`] now.
+#[must_use]
+pub fn local_offset_minutes(tz: Option<&str>) -> i32 {
+    offset_at(tz, Timestamp::now())
+}
+
+/// Minutes east of UTC at `at_ms` of the zone a `TZ` value names, as `date` reads it; `None` for `tz` is the system
+/// zone. UTC when the zone cannot be read.
+#[must_use]
+pub fn offset_minutes(tz: Option<&str>, at_ms: u64) -> i32 {
+    offset_at(tz, stamp(at_ms))
+}
+
+fn offset_at(tz: Option<&str>, at: Timestamp) -> i32 {
+    TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
+        .map_or(0, |zone| zone.to_offset(at).seconds() / 60)
 }
 
 #[cfg(test)]
@@ -108,6 +108,28 @@ mod tests {
         assert_eq!(iso_text(ms), text);
         assert_eq!(parse_utc(text), Some(ms));
         assert_eq!(date_text(ms), text.split('T').next().unwrap_or(""));
+    }
+
+    #[rstest]
+    #[case::half_hour_east(Some("IST-5:30"), 0, 330)]
+    #[case::west(Some("EST5"), 0, -300)]
+    #[case::summer(Some("EST5EDT,M3.2.0,M11.1.0"), 1_783_000_000_000, -240)]
+    #[case::empty_is_utc(Some(""), 0, 0)]
+    #[case::unknown_is_utc(Some("No/Such_Zone"), 0, 0)]
+    fn reads_the_offset_of_a_tz_value(
+        #[case] tz: Option<&str>,
+        #[case] at_ms: u64,
+        #[case] minutes: i32,
+    ) {
+        assert_eq!(offset_minutes(tz, at_ms), minutes);
+    }
+
+    #[rstest]
+    #[case(-1, Some("1969-12-31T23:59:59.999Z"))]
+    #[case(i64::MAX, None)]
+    #[case(-100_000_000_000_000, None)]
+    fn formats_signed_times(#[case] ms: i64, #[case] text: Option<&str>) {
+        assert_eq!(iso_ms(ms).as_deref(), text);
     }
 
     #[test]

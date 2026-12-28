@@ -7,7 +7,7 @@ mod cases {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use ob_sidebar::Progress;
+    use ob_view::cards::Progress;
     use obd::stage_notes::{StageNotes, stage_record, tracked_stage};
     use pretty_assertions::assert_eq;
 

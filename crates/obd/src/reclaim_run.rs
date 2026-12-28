@@ -184,40 +184,7 @@ impl Effects for SystemEffects<'_> {
 /// The ISO 8601 UTC text of `ms`, for a time after 1970.
 #[must_use]
 pub fn iso(ms: f64) -> String {
-    let total: u64 = ms.max(0.0).floor().to_string().parse().unwrap_or(0);
-    let (secs, millis) = (total / 1_000, total % 1_000);
-    let (days, rem) = (secs / 86_400, secs % 86_400);
-    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
-    let third = days.saturating_add(719_468);
-    let era = third / 146_097;
-    let doe = third % 146_097;
-    let yoe = doe
-        .saturating_sub(doe / 1_460)
-        .saturating_add(doe / 36_524)
-        .saturating_sub(doe / 146_096)
-        / 365;
-    let year_days = yoe
-        .saturating_mul(365)
-        .saturating_add(yoe / 4)
-        .saturating_sub(yoe / 100);
-    let doy = doe.saturating_sub(year_days);
-    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
-    let month_days = mp.saturating_mul(153).saturating_add(2) / 5;
-    let day = doy.saturating_sub(month_days).saturating_add(1);
-    let month = if mp < 10 {
-        mp.saturating_add(3)
-    } else {
-        mp.saturating_sub(9)
-    };
-    let year = yoe
-        .saturating_add(era.saturating_mul(400))
-        .saturating_add(u64::from(month <= 2));
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
-        rem / 3_600,
-        rem % 3_600 / 60,
-        rem % 60
-    )
+    ob_time::iso_text(ms.max(0.0).floor().to_string().parse().unwrap_or(0))
 }
 
 /// The `reclaim` block of the root config.

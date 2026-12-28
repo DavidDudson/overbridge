@@ -1,5 +1,6 @@
 //! What the lane and sort rules read of a sidebar card.
 
+pub use ob_view::cards::{BarCell, Progress};
 use std::collections::BTreeMap;
 
 use ob_proto::agent::AgentState;
@@ -44,30 +45,6 @@ pub struct Badge {
     pub text: String,
     #[serde(default)]
     pub color: Option<String>,
-}
-
-/// One cell of the progress bar: its glyph and the name of its colour.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct BarCell {
-    pub glyph: String,
-    pub color: String,
-}
-
-/// Where a workspace is in its lifecycle, as the card draws it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
-pub struct Progress {
-    /// The stage the bar is at, such as `check-fix`.
-    pub current: String,
-    /// What the stage asks of the workspace, in a few words.
-    #[serde(default)]
-    pub text: String,
-    #[serde(default)]
-    pub mergeable: bool,
-    #[serde(default)]
-    pub bar: Vec<BarCell>,
-    /// One state per stage in lifecycle order, as the card sent them; set by `progress_of_card`, never read from an entry's JSON.
-    #[serde(skip_deserializing)]
-    pub cells: Vec<String>,
 }
 
 /// The yes-or-no facts that flag a card.

@@ -204,43 +204,7 @@ pub fn page_size_for(count: usize) -> usize {
 /// `new Date(ms).toISOString()`; none for a year JavaScript writes with a sign.
 #[must_use]
 pub fn iso(ms: i64) -> Option<String> {
-    let days = ms.div_euclid(86_400_000);
-    let rest = ms.rem_euclid(86_400_000);
-    let zero = days.saturating_add(719_468);
-    let era = zero.div_euclid(146_097);
-    let doe = zero.rem_euclid(146_097);
-    let yoe = doe
-        .saturating_sub(doe / 1460)
-        .saturating_add(doe / 36_524)
-        .saturating_sub(doe / 146_096)
-        / 365;
-    let doy = doe.saturating_sub(
-        yoe.saturating_mul(365)
-            .saturating_add(yoe / 4)
-            .saturating_sub(yoe / 100),
-    );
-    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
-    let day = doy
-        .saturating_sub(mp.saturating_mul(153).saturating_add(2) / 5)
-        .saturating_add(1);
-    let month = if mp < 10 {
-        mp.saturating_add(3)
-    } else {
-        mp.saturating_sub(9)
-    };
-    let year = yoe
-        .saturating_add(era.saturating_mul(400))
-        .saturating_add(i64::from(month <= 2));
-
-    (0..=9999).contains(&year).then(|| {
-        format!(
-            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
-            rest / 3_600_000,
-            rest / 60_000 % 60,
-            rest / 1000 % 60,
-            rest % 1000
-        )
-    })
+    ob_time::iso_ms(ms)
 }
 
 /// Parses a reply body.
@@ -870,53 +834,10 @@ fn seconds(row: &Value) -> Result<i64, Bad> {
     if !is_plain_time(text) {
         return Err(Bad::Unsupported);
     }
-    let num = |from: usize, to: usize| -> Result<i64, Bad> {
-        text.get(from..to)
-            .and_then(|digits| digits.parse::<i64>().ok())
-            .ok_or(Bad::Unsupported)
-    };
-    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let (hour, minute, sec) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let last = match month {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => 0,
-    };
 
-    if day < 1 || day > last || hour > 23 || minute > 59 || sec > 59 {
-        return Err(Bad::Unsupported);
-    }
-    let year = if month <= 2 {
-        year.saturating_sub(1)
-    } else {
-        year
-    };
-    let era = year.div_euclid(400);
-    let yoe = year.rem_euclid(400);
-    let doy = ((month.saturating_add(9) % 12)
-        .saturating_mul(153)
-        .saturating_add(2)
-        / 5)
-    .saturating_add(day)
-    .saturating_sub(1);
-    let doe = yoe
-        .saturating_mul(365)
-        .saturating_add(yoe / 4)
-        .saturating_sub(yoe / 100)
-        .saturating_add(doy);
-    let days = era
-        .saturating_mul(146_097)
-        .saturating_add(doe)
-        .saturating_sub(719_468);
-
-    Ok(days
-        .saturating_mul(86_400)
-        .saturating_add(hour.saturating_mul(3600))
-        .saturating_add(minute.saturating_mul(60))
-        .saturating_add(sec))
+    ob_time::parse_utc_ms(text)
+        .map(|ms| ms.div_euclid(1_000))
+        .ok_or(Bad::Unsupported)
 }
 
 /// Rows deduplicated by URL (the first place, the last row), newest update first.
