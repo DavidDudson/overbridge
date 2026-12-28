@@ -16,7 +16,9 @@ use crate::record::{Record, WsRecords};
 use crate::store::{Files, Logs};
 use crate::time::parse_iso;
 use crate::views::Tool;
-use crate::{calls, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
+use crate::{
+    calls, pressure, prs, reclaims, repos, reviews, series, stages, store, summary, trends,
+};
 
 /// Each workspace's part, in name order.
 type Workspaces = [(String, Arc<WsPart>)];
@@ -304,6 +306,13 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         ),
     );
     put_series(&mut view, &loaded.series, deps, bounds);
+    put(
+        &mut view,
+        "trends",
+        trends::view(all, deps, ((!all_time).then_some(since), now), &|at| {
+            deps.offset_at(at)
+        }),
+    );
     Value::Object(view)
 }
 

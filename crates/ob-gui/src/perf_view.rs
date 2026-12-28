@@ -37,6 +37,7 @@ pub(crate) enum Pick {
     ToggleAll,
     Findings(usize),
     Sessions(SessionsBy),
+    SplitTrends(bool),
     Problems,
     Chip(PerfChip),
     ClearFilters,
@@ -56,6 +57,7 @@ impl Pick {
             Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
+            Self::SplitTrends(by_repo) => pane.split_trends(*by_repo),
             Self::Problems => pane.toggle_problems(),
             Self::Chip(chip) => pane.toggle_chip(*chip),
             Self::ClearFilters => pane.clear_filters(),
@@ -267,6 +269,16 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             }
         })
     });
+    let split = (view == PerfView::Trends).then(|| {
+        let pick = Rc::clone(pick);
+        SegmentedControl::new(
+            "perf-trends-split",
+            ["All", "By repo"],
+            usize::from(pane.trends_by_repo()),
+            theme,
+        )
+        .on_select(move |index, window, cx| pick(Pick::SplitTrends(index == 1), window, cx))
+    });
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Refresh", theme)
@@ -292,6 +304,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(grouping)
+        .children(split)
         .children(windows)
         .children(toggle)
         .child(reload)
@@ -371,6 +384,13 @@ pub(crate) fn screen(
         });
         perf_machine::machine(&panel, theme, &on_hover)
     });
+    let trends = pane.trends().map(|rows| {
+        let pick = Rc::clone(&pick);
+        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
+            pick(Pick::Sample(graph, sample, entered), window, cx);
+        });
+        perf_machine::trends(&rows, theme, &on_hover)
+    });
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);
         let row = Rc::clone(&pick);
@@ -416,6 +436,7 @@ pub(crate) fn screen(
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
                 .children(machine)
+                .children(trends)
                 .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
                 .children(

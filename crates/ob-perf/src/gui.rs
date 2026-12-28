@@ -625,6 +625,7 @@ pub fn perf_of(
             thresholds: thresholds.to_vec(),
             ..machine(found)
         }),
+        trends: data.trends.clone(),
         errors: capped(&list_errors(&data.errors, None), |found| error(found, now)),
         calls: data.calls.iter().map(call).collect(),
         window: window.to_owned(),

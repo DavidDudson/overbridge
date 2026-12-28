@@ -57,6 +57,7 @@ The diff header switches what is compared and the layout. **Churn** shows how ma
 
 - **Checks** has Queue, Check runs, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
+- **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and workspace count. A workspace counts once, when it ended.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 
 ## Pick up next

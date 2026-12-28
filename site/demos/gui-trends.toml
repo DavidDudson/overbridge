@@ -1,0 +1,7 @@
+description = "Perf trends on sample data: check runtime and queue wait per workspace over time, together and by repo."
+width = 1280
+height = 720
+video = "gui-trends-c5d7a827.mp4"
+video_sha256 = "c5d7a8279b921f22d8e0a5eb166008f092dbf11bdfbe290e9326501920451d99"
+poster = "gui-trends-682a3e35.png"
+poster_sha256 = "682a3e35c286498fa78d42bc459d204331891866ef0809eb87f1b7ce3fa830c2"

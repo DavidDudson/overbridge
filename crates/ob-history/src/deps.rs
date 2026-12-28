@@ -44,9 +44,25 @@ pub struct Deps {
     /// The workspaces `state.json` lists; absent when the caller cannot tell, which counts every one as listed.
     #[serde(default)]
     pub listed: Option<BTreeSet<String>>,
+    /// The machine's time zone. Without one, local time is `utc_offset_minutes` from UTC all year.
+    #[serde(skip)]
+    pub zone: Option<Zone>,
 }
 
+/// A time zone as `TZ` names it, the system's own without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zone(pub Option<String>);
+
 impl Deps {
+    /// The local UTC offset in minutes at `at`.
+    #[must_use]
+    pub fn offset_at(&self, at: f64) -> f64 {
+        self.zone.as_ref().map_or(self.utc_offset_minutes, |zone| {
+            let at = u64::try_from(crate::num::to_i64(at)).unwrap_or(0);
+            f64::from(ob_time::offset_minutes(zone.0.as_deref(), at))
+        })
+    }
+
     #[must_use]
     pub fn lists(&self, ws: &str) -> bool {
         self.listed.as_ref().is_none_or(|names| names.contains(ws))

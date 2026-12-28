@@ -1609,6 +1609,113 @@
       ],
       "type": "object"
     },
+    "PerfTrend": {
+      "description": "One metric's buckets, over every repo or one.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanMs": {
+          "description": "The mean over every workspace of the window.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "$ref": "#/$defs/PerfTrendMetric"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "metric",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
+    "PerfTrendBucket": {
+      "description": "The workspaces that ended in one bucket of local time; no mean or median when none did.",
+      "properties": {
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its start in local time: a date, with the time when shorter than a day.",
+          "type": "string"
+        },
+        "meanMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "medianMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "startMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "startMs",
+        "label",
+        "count"
+      ],
+      "type": "object"
+    },
+    "PerfTrendMetric": {
+      "examples": [
+        "run",
+        "queue",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "PerfTrends": {
+      "description": "Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.",
+      "properties": {
+        "bucket": {
+          "description": "The bucket size: `5m`, `1h`, `1d` or `1w`.",
+          "type": "string"
+        },
+        "historyStart": {
+          "description": "The local date the retained history starts, when the window reaches further back.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "series": {
+          "description": "Each metric over every repo, then per repo.",
+          "items": {
+            "$ref": "#/$defs/PerfTrend"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "bucket",
+        "series"
+      ],
+      "type": "object"
+    },
     "PerfUsage": {
       "description": "The memory and CPU of one workspace.",
       "properties": {
@@ -1822,6 +1929,16 @@
         "$ref": "#/$defs/PerfRepo"
       },
       "type": "array"
+    },
+    "trends": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfTrends"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "usage": {
       "items": {
