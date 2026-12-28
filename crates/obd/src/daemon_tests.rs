@@ -719,9 +719,12 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     let core = entry.core();
     core.set_view(ViewHandle::new(root));
     core.set_pane(PaneHandle::new(root, "true".as_ref()));
+    core.tops().offer("w", serde_json::json!({ "at": 1 }));
 
     pane_turn(&core, core.pane().unwrap()).await;
 
+    let mark = fs::read_to_string(meta.join("progress").join("w.stage.json")).unwrap();
+    assert!(mark.contains(r#""held":true"#), "{mark}");
     let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
     assert!(history.contains(r#""kind":"stage""#), "{history}");
     assert!(!meta.join("history").join("gone.jsonl").exists());
