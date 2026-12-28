@@ -39,11 +39,11 @@ pub struct SupervisedStart {
 /// As [`invoke`], or a wrapper hid the agent's arguments.
 pub fn supervised_start(
     site: &mut Site<'_>,
-    ws: &str,
+    (ws, role): (&str, LaunchRole),
     process_env: &Vars,
 ) -> Result<SupervisedStart, Failure> {
     let extra = [EXTRA_MARKER.to_owned()];
-    let built = invoke(site, ws, LaunchRole::Implementer, &extra, process_env)?;
+    let built = invoke(site, ws, role, &extra, process_env)?;
     let argv = locked(&own_command(site.var), ws, &built.cmd);
     let (head, tail) = split_marker(&argv)
         .ok_or_else(|| Failure::say("the launch command hides the agent's arguments".to_owned()))?;
@@ -80,7 +80,7 @@ pub fn supervised(
     if ws == "@root" {
         return orchestrator(site, ws, process_env);
     }
-    let start = supervised_start(site, ws, process_env)?;
+    let start = supervised_start(site, (ws, LaunchRole::Implementer), process_env)?;
     let env = start
         .env
         .into_iter()

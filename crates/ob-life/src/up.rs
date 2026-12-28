@@ -13,6 +13,7 @@ use ob_fs::{Pace as _, SystemPace};
 use ob_mux::conf::conf;
 use ob_proc::model::{PROC_ENV_NAMES, ProcInfo};
 use ob_proc::{ProcCache, Procs};
+use ob_ws::LaunchRole;
 
 use crate::add::scaffold;
 use crate::args::parse;
@@ -176,6 +177,8 @@ pub(crate) fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
     ctx.obd.filter(|_| which(&path, "tmux").is_none())
 }
 
+const ORCHESTRATION_AGENTS: [&str; 2] = ["@root", "@explore"];
+
 /// `up` with no tmux: each workspace that would get a tab gets its agent on the server, resuming its conversation.
 fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
     let tabs = tabbed(ctx)?;
@@ -184,7 +187,15 @@ fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
 
     for (name, _start) in &tabs {
         scaffold(ctx, name)?;
-        if let Err(why) = session_agent::ensure(api, &pause, name, (None, true)) {
+    }
+    // the orchestration tabs that run an agent; obd keeps them up once started
+    let agents = ORCHESTRATION_AGENTS
+        .into_iter()
+        .chain(tabs.iter().map(|(name, _start)| name.as_str()));
+
+    for name in agents {
+        let plain = (None, true, LaunchRole::Implementer);
+        if let Err(why) = session_agent::ensure(api, &pause, name, plain) {
             log(ctx, &format!("could not start the agent of {name}: {why}"));
             code = 1;
         }

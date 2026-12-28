@@ -94,7 +94,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
     Ok(result)
 }
 
-/// With no tmux there is no tab: obd runs the agent. Only an implementer can start there.
+/// With no tmux there is no tab: obd runs the agent.
 fn without_tmux(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> MuxResult {
     let Opening {
         ws,
@@ -103,7 +103,7 @@ fn without_tmux(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> MuxResult {
         role,
         ..
     } = *opening;
-    let Some(api) = headless(ctx).filter(|_| role == LaunchRole::Implementer) else {
+    let Some(api) = headless(ctx) else {
         log(
             ctx,
             &format!("{ws} has no tab outside tmux. Run `overbridge up` to open it"),
@@ -113,7 +113,7 @@ fn without_tmux(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> MuxResult {
     };
     let pause = |delay| SystemPace.pause(delay);
 
-    match session_agent::ensure(api, &pause, ws, (prompt, resume)) {
+    match session_agent::ensure(api, &pause, ws, (prompt, resume, role)) {
         Ok(Ensured::Started) => log(ctx, &format!("{ws}: its agent runs on the server")),
         Ok(Ensured::Running) if prompt.is_some_and(|text| !text.is_empty()) => {
             log(

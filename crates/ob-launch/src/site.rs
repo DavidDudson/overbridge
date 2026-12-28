@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -44,7 +45,11 @@ pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathB
 
     std::env::split_paths(&var("PATH")?)
         .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| {
+            candidate
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })
 }
 
 pub fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
@@ -283,5 +288,20 @@ pub fn current_launch(record: &Record) -> Result<AgentLaunch, Failure> {
 
             serde_json::from_value(stored.clone()).map_err(|odd| Failure::say(odd.to_string()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_cannot_run_is_not_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tmux"), "").unwrap();
+
+        let found = on_path("tmux", &|_| Some(dir.path().display().to_string()));
+
+        assert_eq!(found, None);
     }
 }
