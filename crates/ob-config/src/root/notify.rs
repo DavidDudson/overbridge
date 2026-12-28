@@ -128,36 +128,29 @@ fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
     out
 }
 
-/// Each wake type and how its session starts when unset.
-const SESSION_DEFAULTS: [(&str, &str); 4] = [
-    ("conflict", "fresh"),
-    ("ci", "resume"),
-    ("review", "resume"),
-    ("wait", "resume"),
-];
+const SESSION_KEYS: [&str; 4] = ["conflict", "ci", "review", "wait"];
 
-/// The parsed block carries only the wake types set away from their default.
+/// The parsed block carries only the wake types set away from `auto`, their default.
 fn put_session(pred: &mut Problems, out: &mut Value, raw: Option<&Value>) {
-    let keys = SESSION_DEFAULTS.map(|(key, _)| key);
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
         return;
     };
     let Value::Object(raw) = raw else {
         pred.add(
             "watch.session",
-            &format!("expected a mapping with {}", keys.join(", ")),
+            &format!("expected a mapping with {}", SESSION_KEYS.join(", ")),
         );
 
         return;
     };
-    pred.unknown_keys(raw, &keys, "watch.session");
+    pred.unknown_keys(raw, &SESSION_KEYS, "watch.session");
     let mut changed = serde_json::Map::new();
 
-    for (key, default) in SESSION_DEFAULTS {
+    for key in SESSION_KEYS {
         match raw.get(key).map(Value::as_str) {
             None => {}
             Some(Some(set @ ("fresh" | "resume" | "auto"))) => {
-                if set != default {
+                if set != "auto" {
                     changed.insert(key.to_owned(), set.into());
                 }
             }
