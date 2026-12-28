@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 
 use ob_fs::write_atomic_mode;
 use ob_history::store::{append_record, file_for};
-use ob_sidebar::{Progress, cell_of};
+use ob_view::cards::{Progress, cell_of};
 use serde::Serialize;
 use serde_json::Value;
 

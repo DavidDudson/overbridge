@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+pub use ob_view::cards::pending_proposals;
 use serde_json::{Map, Value};
 
 fn has_text(map: &Map<String, Value>, key: &str) -> bool {
@@ -65,54 +66,4 @@ pub fn asleep_workspaces(state: &Value) -> BTreeSet<String> {
         .filter_map(|sleeper| sleeper.get("ws").and_then(Value::as_str))
         .map(str::to_owned)
         .collect()
-}
-
-/// Whether `value` is a stored proposal: every field present and of the right kind.
-fn is_proposal(value: &Value) -> bool {
-    value.as_object().is_some_and(|map| {
-        let word = |key: &str, words: &[&str]| {
-            map.get(key)
-                .and_then(Value::as_str)
-                .is_some_and(|text| words.contains(&text))
-        };
-
-        has_number(map, "id")
-            && has_text(map, "dir")
-            && has_text(map, "file")
-            && word(
-                "kind",
-                &[
-                    "rules", "docs", "markdown", "comments", "code", "other", "reply",
-                ],
-            )
-            && has_text(map, "why")
-            && has_text(map, "diff")
-            && word(
-                "status",
-                &["pending", "approved", "denied", "changed", "edited"],
-            )
-            && has_number(map, "rev")
-    })
-}
-
-/// How many proposals of a workspace's batch wait for the user's decision.
-#[must_use]
-pub fn pending_proposals(batch: &Value) -> usize {
-    let Some(map) = batch
-        .as_object()
-        .filter(|map| map.get("v").and_then(Value::as_f64) == Some(1.0))
-    else {
-        return 0;
-    };
-
-    map.get("proposals")
-        .and_then(Value::as_array)
-        .map_or(0, |all| {
-            all.iter()
-                .filter(|proposal| {
-                    is_proposal(proposal)
-                        && proposal.get("status").and_then(Value::as_str) == Some("pending")
-                })
-                .count()
-        })
 }
