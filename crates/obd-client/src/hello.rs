@@ -117,11 +117,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case("v2.2.0", "v2.2.0", 1, "match")]
-    #[case("v2.2.0", "v2.1.1", 1, "replace")]
-    #[case("v2.1.1", "v2.2.0", 1, "refuse")]
-    #[case("dev", "v2.2.0", 1, "mismatch")]
-    #[case("v2.2.0", "v2.2.0", 2, "mismatch")]
+    #[case("v2.2.0", "v2.2.0", 2, "match")]
+    #[case("v2.2.0", "v2.1.1", 2, "replace")]
+    #[case("v2.1.1", "v2.2.0", 2, "refuse")]
+    #[case("dev", "v2.2.0", 2, "mismatch")]
+    #[case("v2.2.0", "v2.2.0", 1, "mismatch")]
     fn judges_a_server(
         #[case] client: &str,
         #[case] server: &str,
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn parses_a_hello_body() {
-        let body = r#"{"version":"v2.2.0","buildTime":5.0,"protocol":1,"pid":9,"startedAtMs":3,"exe":"/x/obd","exeReplaced":true}"#;
+        let body = r#"{"version":"v2.2.0","buildTime":5.0,"protocol":2,"pid":9,"startedAtMs":3,"exe":"/x/obd","exeReplaced":true}"#;
         assert_eq!(
             Hello::parse(body),
             Some(Hello {
@@ -159,7 +159,7 @@ mod tests {
                     version: "v2.2.0".to_owned(),
                     build_time: Some(5.0)
                 },
-                protocol: 1,
+                protocol: 2,
                 pid: Some(9),
                 started_at_ms: Some(3),
                 exe: Some("/x/obd".to_owned()),

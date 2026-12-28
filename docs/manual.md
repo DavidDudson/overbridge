@@ -28,7 +28,7 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | Command | Does |
 | --- | --- |
 | `overbridge init` | create the workspaces root |
-| `overbridge up [--fresh]` | attach to the tmux session, creating it if needed. `--fresh` rebuilds it, killing running panes |
+| `overbridge up [--fresh]` | attach to the tmux session, creating it if needed. `--fresh` rebuilds it, killing running panes. With no tmux installed, start each workspace's agent on the [server](../site/content/docs/concepts/server.md) |
 | `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, in a background tab running `/loop-item`. A workspace that already exists is focused |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
