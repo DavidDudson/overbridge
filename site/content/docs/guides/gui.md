@@ -31,6 +31,10 @@ Alt chords move between workspaces and tabs and show each side pane. [Panes and 
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 
+## Starting work
+
+An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket. None of these needs tmux.
+
 ## Needs you
 
 The bell in the title bar counts what waits on you: agents, pull requests to merge and reviews asked of you. Click it for the list, or press `Alt-Space` to open each in turn. It lights while the list has items and flashes when one arrives.

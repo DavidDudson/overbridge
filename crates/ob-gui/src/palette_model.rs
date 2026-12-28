@@ -22,6 +22,7 @@ pub(crate) const NO_WORKSPACE: &str = "no workspace is open";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Choice {
+    NewWorkspace,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -214,6 +215,14 @@ impl Builder {
         }
     }
 
+    fn new_workspace(&mut self, server: Server) {
+        let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
+        let id = "new-workspace".to_owned();
+        self.actions
+            .push(entry(&id, "New workspace\u{2026}", None, reason));
+        self.choices.insert(id, Choice::NewWorkspace);
+    }
+
     fn header(&mut self, header: &[HeaderEntry], leader: Option<&str>) {
         for entry_of in header {
             let action = entry_of.action;
@@ -285,6 +294,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     if state.leader.is_none() {
         builder.sidebar_without_chord();
     }
+    builder.new_workspace(state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
     builder.commands(state.commands, None);
@@ -618,7 +628,8 @@ mod tests {
                 | Choice::Command(_)
                 | Choice::Workspace(_)
                 | Choice::Header(_)
-                | Choice::More(_) => None,
+                | Choice::More(_)
+                | Choice::NewWorkspace => None,
             })
             .filter(|key| {
                 keystroke(key).map(|stroke| key_name(&key_of(&stroke))) != Some((*key).clone())

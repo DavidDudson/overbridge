@@ -238,7 +238,7 @@ pub(crate) fn run_off_thread(
         |_| Err("Actions unavailable: action state lock failed".to_owned()),
         |mut actions| actions.prepare(call),
     )?;
-    if call.action == Action::Start {
+    if matches!(call.action, Action::Start | Action::New) {
         pending.within(START_WAIT).run()
     } else {
         pending.run()

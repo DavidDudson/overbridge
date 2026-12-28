@@ -11,6 +11,8 @@ use crate::{BODY_MAX, SCHEMA_VERSION};
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Start,
+    /// An empty workspace under a name the person typed.
+    New,
     Rm,
     /// Pushes local-only work to backup branches, then removes.
     RmBackup,
@@ -84,8 +86,9 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 52] = [
+const ALL: [Action; 53] = [
     Action::Start,
+    Action::New,
     Action::Rm,
     Action::RmBackup,
     Action::Icebox,
@@ -150,6 +153,7 @@ impl Action {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::New => "new",
             Self::Rm => "rm",
             Self::RmBackup => "rm-backup",
             Self::Icebox => "icebox",
@@ -552,6 +556,7 @@ fn top_args(
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
         }
         Action::Start
+        | Action::New
         | Action::Rm
         | Action::RmBackup
         | Action::Icebox
@@ -958,6 +963,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
         Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
         Action::Start
+        | Action::New
         | Action::Rm
         | Action::Icebox
         | Action::Thaw
@@ -1111,6 +1117,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::WatchWake
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => start_args(args, &mut line)?,
+        Action::New => new_args(args, &mut line)?,
     }
     Ok(line)
 }
@@ -1138,6 +1145,16 @@ fn guess_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     if args.contains_key("blockedUrl") || args.contains_key("blockerUrl") {
         line.push(word(args, "blockedUrl")?.to_owned());
         line.push(word(args, "blockerUrl")?.to_owned());
+    }
+
+    Ok(())
+}
+
+fn new_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["name", "repo"])?;
+    line.push(word(args, "name")?.to_owned());
+    if args.contains_key("repo") {
+        line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
     }
 
     Ok(())
@@ -1182,9 +1199,9 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         return Some(found);
     }
     let (name, rest) = words.split_first()?;
-    // the daemon cannot tell an agent's `model` from the user's, so the CLI always runs it itself
-    let action =
-        Action::parse(name).filter(|found| !found.needs_human() && *found != Action::Model)?;
+    // the daemon cannot tell an agent's `model` from the user's, so the CLI always runs it itself; `new` repeats and shortens flags, which only the command reads
+    let action = Action::parse(name)
+        .filter(|found| !found.needs_human() && !matches!(found, Action::Model | Action::New))?;
     if action == Action::Next {
         return rest.is_empty().then(|| (action, Map::new()));
     }
@@ -1427,6 +1444,7 @@ mod tests {
     #[case("send", json!({"workspace": "w1", "text": "--force"}), &["send", "w1", "--", "--force"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "-shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "-shorter", "--ws", "w1"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
+    #[case("new", json!({"name": "spike", "repo": "app"}), &["new", "spike", "--repo", "app"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1", "note": "-use rg"}), &["request", "deny-shown", "ab12", "d1", "--note", "-use rg"])]
