@@ -842,6 +842,7 @@ wire_enum! {
         LocalReview => "local review",
         CheckWait => "check-wait",
         InboxWait => "inbox-wait",
+        ArmadaPaused => "armada-paused",
         // the machine-pressure loop stopped its processes; it is not iceboxed
         Asleep => "asleep",
     }

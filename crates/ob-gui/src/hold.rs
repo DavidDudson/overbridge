@@ -179,13 +179,24 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
                 "Resumes when the machine is calm.",
             )
         },
-        HoldReason::Frozen | HoldReason::Unknown => face(
-            HoldKind::Frozen,
-            "frozen",
-            "Frozen by hand.",
-            Vec::new(),
-            YOU,
-        ),
+        HoldReason::ArmadaPaused | HoldReason::Frozen | HoldReason::Unknown => {
+            let (label, why, thaws) = stopped(hold.reason);
+
+            face(HoldKind::Frozen, label, why, Vec::new(), thaws)
+        }
+    }
+}
+
+/// The label, reason and way out of a workspace frozen by a choice.
+fn stopped(reason: HoldReason) -> (&'static str, &'static str, &'static str) {
+    if reason == HoldReason::ArmadaPaused {
+        (
+            "armada paused",
+            "Its armada is paused.",
+            "Thaws when the armada is resumed.",
+        )
+    } else {
+        ("frozen", "Frozen by hand.", YOU)
     }
 }
 
@@ -321,6 +332,10 @@ mod tests {
                     vec!["CPU 96%, to drop under 72%"],
                     false,
                 ),
+            ),
+            (
+                hold(HoldReason::ArmadaPaused),
+                (HoldKind::Frozen, "armada paused", Vec::new(), true),
             ),
             (
                 hold(HoldReason::Unknown),
