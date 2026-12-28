@@ -1,6 +1,6 @@
-//! Appends a `stage` history record when a workspace's progress bar moves stage, once however many sidebars see it.
+//! Appends a `stage` history record when a workspace's progress bar moves stage, once per move.
 //!
-//! `<meta>/progress/<ws>.stage.json` holds the last recorded stage. The first sidebar to see a
+//! `<meta>/progress/<ws>.stage.json` holds the last recorded stage. The first writer to see a
 //! change and take `<file>.lock` (a `mkdir` folder, tried once, never waited on) appends the record.
 
 use std::collections::HashMap;
@@ -71,10 +71,10 @@ struct Seen {
     mark_at: Option<u64>,
 }
 
-/// Never fails: the next poll retries.
+/// Never fails: the next tick retries.
 pub struct StageNotes {
     meta: PathBuf,
-    now_ms: Box<dyn Fn() -> u64>,
+    now_ms: Box<dyn Fn() -> u64 + Send>,
     seen: HashMap<String, Seen>,
 }
 
@@ -89,7 +89,7 @@ impl fmt::Debug for StageNotes {
 
 impl StageNotes {
     #[must_use]
-    pub fn new(meta: PathBuf, now_ms: Box<dyn Fn() -> u64>) -> Self {
+    pub fn new(meta: PathBuf, now_ms: Box<dyn Fn() -> u64 + Send>) -> Self {
         Self {
             meta,
             now_ms,

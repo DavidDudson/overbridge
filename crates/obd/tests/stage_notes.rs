@@ -2,13 +2,13 @@
 
 #[cfg(test)]
 mod cases {
-    use std::cell::Cell;
     use std::fs;
     use std::path::Path;
-    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     use ob_sidebar::Progress;
-    use ob_sidebar_run::{StageNotes, stage_record, tracked_stage};
+    use obd::stage_notes::{StageNotes, stage_record, tracked_stage};
     use pretty_assertions::assert_eq;
 
     fn bar(current: &str, mergeable: bool) -> Progress {
@@ -19,10 +19,13 @@ mod cases {
         }
     }
 
-    fn notes(meta: &Path, clock: &Rc<Cell<u64>>) -> StageNotes {
-        let clock = Rc::clone(clock);
+    fn notes(meta: &Path, clock: &Arc<AtomicU64>) -> StageNotes {
+        let clock = Arc::clone(clock);
 
-        StageNotes::new(meta.to_path_buf(), Box::new(move || clock.get()))
+        StageNotes::new(
+            meta.to_path_buf(),
+            Box::new(move || clock.load(Ordering::SeqCst)),
+        )
     }
 
     fn history(meta: &Path, ws: &str) -> String {
@@ -61,14 +64,14 @@ mod cases {
     #[test]
     fn moves_are_appended_with_the_stage_they_left() {
         let dir = tempfile::tempdir().unwrap();
-        let clock = Rc::new(Cell::new(1_000));
+        let clock = Arc::new(AtomicU64::new(1_000));
         let mut tracker = notes(dir.path(), &clock);
 
         tracker.note("ws1", &bar("plan", false));
         tracker.note("ws1", &bar("plan", false));
-        clock.set(2_000);
+        clock.store(2_000, Ordering::SeqCst);
         tracker.note("ws1", &bar("check", false));
-        clock.set(3_000);
+        clock.store(3_000, Ordering::SeqCst);
         tracker.note("ws1", &bar("check", true));
 
         assert_eq!(
@@ -84,7 +87,7 @@ mod cases {
     #[test]
     fn a_record_carries_the_state_of_the_cell_it_entered() {
         let dir = tempfile::tempdir().unwrap();
-        let clock = Rc::new(Cell::new(1_000));
+        let clock = Arc::new(AtomicU64::new(1_000));
         let mut cells = vec!["done".to_owned(); 16];
 
         cells[3] = "running".to_owned();
@@ -104,10 +107,10 @@ mod cases {
     #[test]
     fn a_second_sidebar_does_not_record_the_move_again() {
         let dir = tempfile::tempdir().unwrap();
-        let clock = Rc::new(Cell::new(1_000));
+        let clock = Arc::new(AtomicU64::new(1_000));
 
         notes(dir.path(), &clock).note("ws1", &bar("plan", false));
-        clock.set(2_000);
+        clock.store(2_000, Ordering::SeqCst);
         notes(dir.path(), &clock).note("ws1", &bar("plan", false));
 
         assert_eq!(
@@ -119,7 +122,7 @@ mod cases {
     #[test]
     fn a_held_lock_defers_the_record_to_the_next_poll() {
         let dir = tempfile::tempdir().unwrap();
-        let clock = Rc::new(Cell::new(1_000));
+        let clock = Arc::new(AtomicU64::new(1_000));
         let lock = dir.path().join("progress").join("ws1.stage.json.lock");
         fs::create_dir_all(&lock).unwrap();
         let mut tracker = notes(dir.path(), &clock);

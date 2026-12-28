@@ -154,6 +154,19 @@ pub fn is_mcp(args: &[OsString]) -> bool {
     matches!(args, [word] if word == "mcp")
 }
 
+/// Whether `OVERBRIDGE_NO_SERVER` leaves this pane without a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Server {
+    On,
+    Off,
+}
+
+/// Until the next major release, a sidebar with the server off runs the background duties `obd` otherwise does.
+#[must_use]
+pub const fn pane_runs_duties(server: Server, next_major: bool) -> bool {
+    matches!(server, Server::Off) && !next_major
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +189,18 @@ mod tests {
     }
 
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
+
+    #[rstest]
+    #[case::server_off(Server::Off, false, true)]
+    #[case::server_off_next_major(Server::Off, true, false)]
+    #[case::server_on(Server::On, false, false)]
+    fn a_pane_runs_the_duties_only_with_the_server_off_before_the_next_major(
+        #[case] server: Server,
+        #[case] next_major: bool,
+        #[case] runs: bool,
+    ) {
+        assert_eq!(pane_runs_duties(server, next_major), runs);
+    }
 
     #[rstest]
     #[case::nothing_ported(&[], &["status"], Route::External)]

@@ -958,8 +958,19 @@ fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
         std::time::SystemTime::now(),
     );
 
+    let server = if client.disabled {
+        ob::Server::Off
+    } else {
+        ob::Server::On
+    };
+    let duties = ob::pane_runs_duties(server, ob_proc::next_major());
+
     std::sync::Arc::new(move |timeout| {
-        let _answered = client.owns_sweep(timeout);
+        if duties {
+            obd_client::sidebar_duties(timeout);
+        } else {
+            let _answered = client.owns_sweep(timeout);
+        }
     })
 }
 

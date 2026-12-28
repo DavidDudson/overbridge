@@ -6312,7 +6312,6 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
- "ob-decor",
  "ob-feed",
  "ob-finish",
  "ob-fs",
@@ -6338,7 +6337,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha1",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -6803,6 +6801,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
