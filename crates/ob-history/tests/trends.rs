@@ -29,6 +29,18 @@ fn trends(
     workspaces: &[(&str, Vec<String>)],
     live: &[&str],
 ) -> anyhow::Result<Value> {
+    views(workspaces, live, &json!({}))?
+        .pointer(&format!("/windows/{window}/trends"))
+        .cloned()
+        .context("no trends")
+}
+
+/// Every perf view over these workspaces and the PRs they link.
+fn views(
+    workspaces: &[(&str, Vec<String>)],
+    live: &[&str],
+    links: &Value,
+) -> anyhow::Result<Value> {
     let meta = tempfile::tempdir()?;
     fs::create_dir_all(meta.path().join("history"))?;
     for (ws, lines) in workspaces {
@@ -39,15 +51,10 @@ fn trends(
     }
     let deps: Deps = serde_json::from_value(json!({
         "prices": null, "maxParallel": null, "usageGapMs": 1, "workingHours": null,
-        "idleDays": 7, "listed": live,
+        "idleDays": 7, "listed": live, "links": links,
     }))?;
 
-    let views = perf::compute(meta.path(), &deps, NOW)?;
-
-    views
-        .pointer(&format!("/windows/{window}/trends"))
-        .cloned()
-        .context("no trends")
+    Ok(perf::compute(meta.path(), &deps, NOW)?)
 }
 
 /// `(repo, metric, mean, count)` of each series.
@@ -199,5 +206,49 @@ fn averages_the_loops_of_each_finished_workspace_by_kind() -> anyhow::Result<()>
         loop_totals(&got),
         [json!(["workspace", null, 1.5, 2, [0, 0.5, 1, 0, 0]])]
     );
+    Ok(())
+}
+
+/// A workspace's links to one PR of `o/app`, merged within the last day.
+fn linked(number: u32) -> Value {
+    json!({"repos": [{"repo": "app", "slug": "o/app", "prs": [{
+        "number": number, "state": "MERGED",
+        "createdAt": "2025-10-09T00:00:00Z", "mergedAt": "2025-10-09T08:00:00Z",
+    }]}]})
+}
+
+#[test]
+fn averages_each_merged_pr_once_and_totals_its_row() -> anyhow::Result<()> {
+    let got = views(
+        &[
+            (
+                "a",
+                vec![
+                    stage(3.0 * HOUR, "ci-fix"),
+                    stage(2.0 * HOUR, "ci"),
+                    stage(HOUR, "ci-fix"),
+                ],
+            ),
+            ("review", vec![stage(HOUR, "plan")]),
+            ("b", vec![stage(HOUR, "plan")]),
+        ],
+        &["a", "review", "b"],
+        &json!({"a": linked(7), "review": linked(7), "b": linked(8)}),
+    )?;
+    let rows: Vec<Value> = got["windows"]["24h"]["prs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| json!([row["ws"], row["loops"]]))
+        .collect();
+
+    assert_eq!(
+        loop_totals(&got["windows"]["24h"]["trends"]),
+        [
+            json!(["pr", null, 1, 2, [0, 0, 1, 0, 0]]),
+            json!(["pr", "app", 1, 2, [0, 0, 1, 0, 0]]),
+        ]
+    );
+    assert!(rows.contains(&json!(["a", 2])), "{rows:?}");
     Ok(())
 }
