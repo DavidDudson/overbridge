@@ -142,7 +142,8 @@ struct Acc {
     turns: f64,
     unpriced: f64,
     reruns: f64,
-    loops: f64,
+    /// None when no stage was recorded.
+    loops: Option<f64>,
     cost: Option<f64>,
 }
 
@@ -200,7 +201,7 @@ fn tally_loops(cands: &[Cand<'_>], loops: &Loops, since: f64, accs: &mut [Acc]) 
     let all: Vec<usize> = (0..cands.len()).collect();
     for one in loops.all.iter().filter(|one| one.at >= since) {
         if let Some(acc) = owner(cands, &all, one.at).and_then(|index| accs.get_mut(index)) {
-            acc.loops += 1.0;
+            *acc.loops.get_or_insert(0.0) += 1.0;
         }
     }
 }
@@ -252,7 +253,13 @@ fn ws_rows(ws: &str, facts: &Facts, links: &Value, since: Option<f64>) -> Vec<Va
     if cands.is_empty() {
         return Vec::new();
     }
-    let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
+    let mut accs: Vec<Acc> = cands
+        .iter()
+        .map(|_| Acc {
+            loops: facts.loops.staged.then_some(0.0),
+            ..Acc::default()
+        })
+        .collect();
     tally_turns(&cands, &facts.turns, &mut accs);
     tally_reruns(&cands, &facts.reruns, &mut accs);
     tally_loops(&cands, &facts.loops, since.unwrap_or(0.0), &mut accs);
@@ -289,8 +296,8 @@ fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Va
     meta.insert("turns".to_owned(), num(acc.turns));
     meta.insert("unpricedTurns".to_owned(), num(acc.unpriced));
     meta.insert("checkReruns".to_owned(), num(acc.reruns));
-    if acc.loops > 0.0 {
-        meta.insert("loops".to_owned(), num(acc.loops));
+    if let Some(loops) = acc.loops {
+        meta.insert("loops".to_owned(), num(loops));
     }
     if let Some(item) = item {
         meta.insert("item".to_owned(), Value::String(item.to_owned()));
@@ -351,11 +358,12 @@ pub(crate) fn rows_since(ws: &str, facts: &Facts, links: &Value, since: f64) -> 
 
 /// The PR rows of every workspace with no window filter: what `overbridge history --by prs` starts from.
 #[must_use]
-pub(crate) fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
+pub(crate) fn rows_all(linked: &[(Linked<'_>, Loops)], prices: Option<&Prices>) -> Value {
     let mut out = Vec::new();
-    for line in linked {
+    for (line, loops) in linked {
         if let Some(links) = line.links {
-            out.extend(ws_rows(line.ws, &facts(line.records, prices), links, None));
+            let facts = facts(line.records, prices).with_loops(loops.clone());
+            out.extend(ws_rows(line.ws, &facts, links, None));
         }
     }
     Value::Array(out)

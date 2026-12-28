@@ -8,7 +8,7 @@ use crate::record::Record;
 pub(crate) const FIX_STAGES: [&str; 5] =
     ["check-fix", "review-fix", "ci-fix", "ai-fix", "human-fix"];
 
-/// Back in a fix stage sooner than this is the same loop: the recorded stage flickers (#3284).
+/// Back in a fix stage sooner than this is the same loop: the recorded stage flickers TODO(3284): drop the window.
 const SAME_LOOP_MS: f64 = 30_000.0;
 
 /// One loop: when it began, and its place in [`FIX_STAGES`].
@@ -24,6 +24,16 @@ pub(crate) struct Loops {
     /// Whether any stage was recorded: without one, zero loops says nothing.
     pub staged: bool,
     pub all: Vec<Loop>,
+}
+
+impl Loops {
+    /// Only the loops that began at or after `since`.
+    pub(crate) fn since(self, since: f64) -> Self {
+        Self {
+            all: self.all.into_iter().filter(|one| one.at >= since).collect(),
+            ..self
+        }
+    }
 }
 
 #[derive(Default)]

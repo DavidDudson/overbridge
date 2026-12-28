@@ -152,13 +152,11 @@ fn merged_prs<'a>(
         .fold(
             BTreeMap::new(),
             |mut found: BTreeMap<(&str, u64), Looped<'_>>, pr| {
-                let one = found
-                    .entry((pr.repo, pr.number))
-                    .or_insert_with(|| Looped {
-                        at: pr.at,
-                        repo: Some(pr.repo),
-                        loops: [0.0; FIX_STAGES.len()],
-                    });
+                let one = found.entry((pr.repo, pr.number)).or_insert_with(|| Looped {
+                    at: pr.at,
+                    repo: Some(pr.repo),
+                    loops: [0.0; FIX_STAGES.len()],
+                });
                 for (sum, count) in one.loops.iter_mut().zip(pr.loops) {
                     *sum += count;
                 }
@@ -221,9 +219,9 @@ fn loop_series(
                 row.insert("mean".to_owned(), hundredths(mean));
             }
             row.insert("count".to_owned(), Value::from(bucket.count));
-            let by_kind = kinds.iter().map(|kind| {
-                hundredths(kind.get(at).and_then(|one| one.mean).unwrap_or(0.0))
-            });
+            let by_kind = kinds
+                .iter()
+                .map(|kind| hundredths(kind.get(at).and_then(|one| one.mean).unwrap_or(0.0)));
             row.insert("byKind".to_owned(), Value::Array(by_kind.collect()));
             Value::Object(row)
         })

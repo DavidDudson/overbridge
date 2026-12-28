@@ -26,7 +26,7 @@ use crate::{
     usage_view, work_type,
 };
 use crate::{
-    capacity, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
+    capacity, loops, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
 };
 
 pub use crate::error::USAGE;
@@ -448,13 +448,18 @@ fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
         .iter()
         .map(|(_, records)| records.iter().filter(|rec| rec.at() >= since).collect())
         .collect();
-    let linked: Vec<Linked<'_>> = all
+    let linked: Vec<(Linked<'_>, loops::Loops)> = all
         .iter()
         .zip(&windowed)
-        .map(|((ws, _), records)| Linked {
-            ws,
-            records,
-            links: env.deps.and_then(|data| data.links.get(ws)),
+        .map(|((ws, history), records)| {
+            let linked = Linked {
+                ws,
+                records,
+                links: env.deps.and_then(|data| data.links.get(ws)),
+            };
+            // from the whole history, so a stage left before the window is still known
+            let history: Vec<&Record> = history.iter().collect();
+            (linked, loops::of(&history).since(since))
         })
         .collect();
     let rows: Vec<Value> = array(prs::rows_all(&linked, env.prices))
@@ -464,7 +469,7 @@ fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
         })
         .collect();
     let cycles = array(prs::cycles(
-        linked.iter().filter_map(|line| line.links),
+        linked.iter().filter_map(|(line, _)| line.links),
         0.0,
     ));
     let mut out = Printed::default();
@@ -878,10 +883,11 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     if by == Some("flaky") {
         return Ok(Ran::Printed(by_flaky(opts, env, since)?));
     }
-    let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("prs") {
-        return Ok(Ran::Printed(by_prs(opts, env, &all, since)));
+        let history = read(env, opts.ws.as_deref(), 0.0)?;
+        return Ok(Ran::Printed(by_prs(opts, env, &history, since)));
     }
+    let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("reviews") {
         return Ok(Ran::Printed(by_reviews(opts, env, &all, since)));
     }

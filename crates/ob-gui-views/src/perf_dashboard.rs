@@ -671,7 +671,8 @@ fn prs(found: &PerfDashboard) -> Vec<DashItem> {
                     row.ws,
                     number(row.turns.get()),
                     number(row.check_reruns.get()),
-                    number(row.loops.get()),
+                    row.loops
+                        .map_or_else(|| "n/a".to_owned(), |loops| number(loops.get())),
                     span(row.open_to_green_ms),
                     span(row.green_to_merge_ms),
                     span(row.open_to_merge_ms),

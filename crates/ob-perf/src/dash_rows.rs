@@ -54,7 +54,7 @@ pub struct PrRow {
     pub cost_usd: Option<f64>,
     pub unpriced_turns: f64,
     pub check_reruns: f64,
-    pub loops: f64,
+    pub loops: Option<f64>,
     pub commits_after_open: Option<f64>,
     pub open_to_green_ms: Option<f64>,
     pub green_to_merge_ms: Option<f64>,
@@ -242,7 +242,9 @@ pub(crate) const PR_COLUMNS: [Column<PrRow>; 8] = [
     column("reruns", "reruns", Kind::Number, |row| {
         Some(Cell::Float(row.check_reruns))
     }),
-    column("loops", "loops", Kind::Number, |row| Some(Cell::Float(row.loops))),
+    column("loops", "loops", Kind::Number, |row| {
+        row.loops.map(Cell::Float)
+    }),
     column("open→merge", "open→merge", Kind::Number, |row| {
         row.open_to_merge_ms.map(Cell::Float)
     }),
@@ -393,7 +395,7 @@ pub(crate) fn pr_lines(rows: &[PrRow]) -> Vec<String> {
                 row.ws,
                 js_str(row.turns),
                 js_str(row.check_reruns),
-                js_str(row.loops),
+                row.loops.map_or_else(|| "n/a".to_owned(), js_str),
                 row.commits_after_open.map_or_else(|| "n/a".to_owned(), js_str),
                 span(row.open_to_green_ms),
                 span(row.green_to_merge_ms),

@@ -275,9 +275,9 @@ pub struct PerfPr {
     pub cost_usd: Option<Figure>,
     pub unpriced_turns: Figure,
     pub check_reruns: Figure,
-    /// Feedback loops: entries into a fix stage.
-    #[serde(default)]
-    pub loops: Figure,
+    /// Feedback loops: entries into a fix stage; none when no stage was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loops: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commits_after_open: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

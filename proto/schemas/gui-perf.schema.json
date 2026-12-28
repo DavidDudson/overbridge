@@ -1033,9 +1033,11 @@
           ]
         },
         "loops": {
-          "default": 0,
-          "description": "Feedback loops: entries into a fix stage.",
-          "type": "number"
+          "description": "Feedback loops: entries into a fix stage; none when no stage was recorded.",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "number": {
           "type": "number"

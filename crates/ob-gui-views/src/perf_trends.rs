@@ -21,13 +21,7 @@ pub struct TrendRow {
 }
 
 /// The fix stages, in the order a bucket's `by_kind` holds them.
-const KINDS: [&str; 5] = [
-    "Check fix",
-    "Review fix",
-    "CI fix",
-    "AI fix",
-    "Human fix",
-];
+const KINDS: [&str; 5] = ["Check fix", "Review fix", "CI fix", "AI fix", "Human fix"];
 
 #[derive(Clone, Copy)]
 enum Plot<'a> {
@@ -52,9 +46,7 @@ impl Plot<'_> {
 }
 
 fn legend(plots: &[(Plot<'_>, Option<usize>)]) -> Vec<LegendEntry> {
-    let stacked = plots
-        .iter()
-        .any(|(plot, _)| matches!(plot, Plot::Loops(_)));
+    let stacked = plots.iter().any(|(plot, _)| matches!(plot, Plot::Loops(_)));
     let hovered = plots.iter().find_map(|(plot, picked)| match plot {
         Plot::Loops(series) => series.buckets.get((*picked)?),
         Plot::Time(_) => None,
@@ -176,7 +168,8 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str, picked: Option<usize>) -> Gr
                 .flatten()
         })
         .collect();
-    let value = |value: Option<Figure>| value.map_or_else(|| "-".to_owned(), |mean| loops(mean.get()));
+    let value =
+        |value: Option<Figure>| value.map_or_else(|| "-".to_owned(), |mean| loops(mean.get()));
 
     Graph {
         name,
@@ -330,7 +323,7 @@ mod tests {
         let rows = panel(&perf(), false, Some((2, 6))).unwrap();
         let graph = &rows[0].graphs[2];
 
-        let top: Vec<(usize, f32)> = graph
+        let edges: Vec<(usize, f32)> = graph
             .bars
             .iter()
             .filter(|bar| bar.at == 6)
@@ -342,12 +335,18 @@ mod tests {
             .map(|entry| entry.value.as_deref())
             .collect();
         assert_eq!(
-            (graph.latest.as_str(), graph.ago.as_deref(), top, values),
+            (graph.latest.as_str(), graph.ago.as_deref(), edges, values),
             (
                 "2.0",
                 Some("2026-12-26  \u{b7}  4 merged PRs"),
                 vec![(0, 0.5), (1, 0.75), (0, 1.0)],
-                vec![Some("1.0"), Some("0.0"), Some("0.5"), Some("0.5"), Some("0.0")]
+                vec![
+                    Some("1.0"),
+                    Some("0.0"),
+                    Some("0.5"),
+                    Some("0.5"),
+                    Some("0.0")
+                ]
             )
         );
     }

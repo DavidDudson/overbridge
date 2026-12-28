@@ -232,7 +232,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -247,8 +246,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -259,7 +257,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -607,9 +604,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by open→merge ▼\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by total ▼\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",
@@ -913,7 +910,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -928,8 +924,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -940,7 +935,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -1288,9 +1282,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by open→merge ▼\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by total ▼\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",
@@ -2334,7 +2328,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -2349,8 +2342,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -2361,7 +2353,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -2687,9 +2678,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by open→merge ▼\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by total ▼\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",
@@ -2991,7 +2982,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -3006,8 +2996,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -3018,7 +3007,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -3344,9 +3332,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by open→merge ▼\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by total ▼\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",
@@ -3684,7 +3672,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -3699,8 +3686,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -3711,7 +3697,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -4059,9 +4044,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by pr ▲\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by first commit ▲\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",
@@ -4401,7 +4386,6 @@
       "costUsd": 2.345,
       "unpricedTurns": 2,
       "checkReruns": 3,
-      "loops": 0,
       "commitsAfterOpen": 4,
       "openToGreenMs": 600000,
       "greenToMergeMs": 3600000,
@@ -4416,8 +4400,7 @@
       "state": "OPEN",
       "turns": 3,
       "unpricedTurns": 0,
-      "checkReruns": 0,
-      "loops": 0
+      "checkReruns": 0
      },
      {
       "ws": "w3",
@@ -4428,7 +4411,6 @@
       "costUsd": 0,
       "unpricedTurns": 0,
       "checkReruns": 1,
-      "loops": 0,
       "openToMergeMs": 1000
      }
     ],
@@ -4776,9 +4758,9 @@
     "  hook       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy     3×    1 ws  last 1h",
     "",
     "\u001b[1mPRs · by pr ▲\u001b[0m",
-    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops 0, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
-    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
-    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
+    "  DavidDudson/overbridge#1613 MERGED w1: 20 turns, cost $2.35 (+2 unpriced), reruns 3, loops n/a, commits after open 4; open→green 10m00s, green→merge 1h00m, open→merge 1h10m; review wait 2m00s, resolve 15m00s",
+    "  o/r#2 DRAFT  w3: 1 turns, cost $0.00, reruns 1, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge 1.0s; review wait n/a, resolve n/a",
+    "  o/r#12 OPEN   w2: 3 turns, cost n/a, reruns 0, loops n/a, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a",
     "",
     "\u001b[1mCycle time per item · by first commit ▲\u001b[0m",
     "  w1 (#12, #13): created→first commit 1.0s, →PR 33m20s, →merge 2h30m, total 2h30m",

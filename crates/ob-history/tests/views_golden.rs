@@ -300,3 +300,40 @@ fn rejects_what_the_typescript_command_rejects(
     assert!(err.contains(message), "{err}");
     Ok(())
 }
+
+/// A stage left just before the window must still be known inside it.
+#[test]
+fn a_windowed_pr_row_counts_loops_over_the_whole_history() -> anyhow::Result<()> {
+    let meta = tempfile::tempdir()?;
+    let now: f64 = NOW.parse()?;
+    let start = now - 3_600_000.0;
+    let stage =
+        |at: f64, stage: &str| serde_json::json!({"at": at, "kind": "stage", "stage": stage});
+    let lines = [
+        stage(start - 60_000.0, "ci-fix"),
+        stage(start - 10_000.0, "ci"),
+        stage(start + 10_000.0, "ci-fix"),
+        serde_json::json!({"at": start + 20_000.0, "kind": "check", "repo": "overbridge",
+            "command": "cargo test", "cls": "test", "queuedMs": 0, "runMs": 1, "exit": 1}),
+        serde_json::json!({"at": start + 30_000.0, "kind": "check", "repo": "overbridge",
+            "command": "cargo test", "cls": "test", "queuedMs": 0, "runMs": 1, "exit": 0}),
+    ];
+    let history = meta.path().join("history");
+
+    fs::create_dir_all(&history)?;
+    fs::write(
+        history.join("alpha.jsonl"),
+        lines.map(|line| line.to_string()).join("\n") + "\n",
+    )?;
+    let out = Command::cargo_bin("ob-history")?
+        .arg("--meta")
+        .arg(meta.path())
+        .arg("--deps")
+        .arg(golden_dir().join("perf").join("deps.json"))
+        .args(["--now-ms", NOW, "--by", "prs", "--hours", "1", "--json"])
+        .output()?;
+    let printed: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+
+    assert_eq!(printed["prs"][0]["loops"], 0);
+    Ok(())
+}

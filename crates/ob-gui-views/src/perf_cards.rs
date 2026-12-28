@@ -401,7 +401,7 @@ fn pr_row(row: &PerfPr) -> Row {
             count(row.turns),
             money(row.cost_usd.map(Figure::get)),
             count(row.check_reruns),
-            count(row.loops),
+            maybe_count(row.loops),
             maybe_count(row.commits_after_open),
             maybe_span(row.open_to_green_ms),
             maybe_span(row.green_to_merge_ms),
