@@ -5309,6 +5309,7 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-spawn",
  "ob-stacks",
  "ob-state",
  "ob-time",
@@ -5394,6 +5395,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-shellview",
+ "ob-spawn",
  "serde_json",
  "sha2",
  "thiserror 2.0.21",
@@ -5606,6 +5608,7 @@ dependencies = [
  "ob-migrate",
  "ob-proto",
  "ob-section",
+ "ob-spawn",
  "ob-state",
  "ob-task",
  "ob-terminal",
@@ -6265,6 +6268,7 @@ dependencies = [
  "ob-request",
  "ob-request-policy",
  "ob-shellview",
+ "ob-spawn",
  "ob-termtext",
  "ob-time",
  "pretty_assertions",
@@ -6408,6 +6412,7 @@ version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
  "rstest",
+ "tempfile",
 ]
 
 [[package]]
@@ -6608,6 +6613,7 @@ dependencies = [
  "ob-request",
  "ob-section",
  "ob-shellview",
+ "ob-spawn",
  "ob-stacks",
  "ob-state",
  "ob-task",

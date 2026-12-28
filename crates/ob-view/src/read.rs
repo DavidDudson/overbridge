@@ -4,7 +4,6 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Read as _};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -688,10 +687,7 @@ fn request_script(meta: &Path, record: &Record) -> Option<RequestScript> {
         },
         &script::Files {
             read: &script_text,
-            runs: &|path| {
-                fs::metadata(path)
-                    .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
-            },
+            runs: &ob_spawn::is_executable,
             exists: &|path| path.exists(),
             path: &path,
         },

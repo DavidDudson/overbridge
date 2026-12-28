@@ -1,7 +1,6 @@
 //! The top pane's host on this machine. Every child is an `ob` command, which forwards to the daemon when one hosts the
 //! action.
 
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -234,12 +233,7 @@ fn words_for(
 }
 
 pub(crate) fn on_path(name: &str) -> bool {
-    if name.contains('/') {
-        return Path::new(name).is_file();
-    }
-
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
+    ob_spawn::find_program(name, std::env::var_os("PATH").unwrap_or_default()).is_some()
 }
 
 pub(crate) fn resolved(cmd: &[String], installed: &dyn Fn(&str) -> bool) -> Vec<String> {

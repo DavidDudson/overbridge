@@ -45,8 +45,7 @@ pub struct CommandRunner;
 
 impl Runner for CommandRunner {
     fn available(&self, program: &str) -> bool {
-        std::env::var_os("PATH")
-            .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
+        ob_spawn::find_program(program, std::env::var_os("PATH").unwrap_or_default()).is_some()
     }
 
     fn run(&self, cmd: &[String]) -> Out {

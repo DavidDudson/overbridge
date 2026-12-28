@@ -3,8 +3,10 @@
 //! Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
 
 mod agent_env;
+mod program;
 
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
+pub use program::{find_program, is_executable};
 
 use std::io::Read;
 use std::os::unix::process::CommandExt as _;

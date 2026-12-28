@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -39,17 +38,7 @@ pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if name.contains('/') {
-        return Some(PathBuf::from(name));
-    }
-
-    std::env::split_paths(&var("PATH")?)
-        .map(|dir| dir.join(name))
-        .find(|candidate| {
-            candidate
-                .metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        })
+    ob_spawn::find_program(name, var("PATH")?)
 }
 
 pub fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
