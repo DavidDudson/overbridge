@@ -1,7 +1,8 @@
 //! `POST /agent/ensure/<ws>`: the session a GUI attaches to for a workspace's agent or an orchestration tab, started when it is not running.
 //!
 //! The launch is the spawn spec of `GET /ws/<ws>/spawn/agent` (`@root` and `@explore` too, percent-encoded), run in the session host
-//! under `agent-<ws>`, or `orchestration-<tab>` for a tab. Only `@root`'s session is supervised, and only for relaunch requests. An answer is `{"id": "<session id>"}`.
+//! under `agent-<ws>`, or `orchestration-<tab>` for a tab. Every session is supervised: a workspace's agent resumes its
+//! conversation when it exits, and a tab starts a fresh one. An answer is `{"id": "<session id>"}`.
 
 use std::path::Path;
 
@@ -16,8 +17,6 @@ use crate::spawn_run;
 use crate::view_run::ViewHandle;
 
 pub(crate) const PREFIX: &str = "/agent/ensure/";
-
-const ORCHESTRATOR: &str = "@root";
 
 /// The percent-encoded name of `/agent/ensure/<name>`; none for any other path.
 #[must_use]
@@ -40,8 +39,8 @@ fn failure(status: u16, why: &str) -> Reply {
     Reply::json(status, &json!({ "error": why }))
 }
 
-/// The orchestrator's session is watched only for a relaunch request, which a model or effort change writes.
-fn on_request(root: &Path, spec: &Value) -> Value {
+/// A tab's program starts fresh each time it ends.
+fn fresh(tab: &str, root: &Path, spec: &Value) -> Value {
     let argv: Vec<&str> = spec
         .get("argv")
         .and_then(Value::as_array)
@@ -55,12 +54,62 @@ fn on_request(root: &Path, spec: &Value) -> Value {
     };
 
     json!({
-        "ws": ORCHESTRATOR,
+        "ws": tab,
         "meta": meta_dir(root),
         "head": head,
         "extra": extra,
-        "onRequest": true,
+        "fresh": true,
     })
+}
+
+async fn tab_body(root: &Path, (tab, encoded): (&str, &str), id: &str) -> Result<Value, Reply> {
+    let found = spawn_run::answer(root, encoded).await;
+
+    if found.status != 200 {
+        return Err(found);
+    }
+    let spec = serde_json::from_str::<Value>(&found.body)
+        .map_err(|_bad| failure(502, "the spawn spec is not JSON"))?;
+
+    Ok(json!({
+        "id": id,
+        "env": spec.get("env"),
+        "cwd": spec.get("cwd"),
+        "supervise": fresh(tab, root, &spec),
+    }))
+}
+
+/// The body the tmux pane sends for the same agent (`ob-life`'s `hosted`).
+async fn workspace_body(
+    root: &Path,
+    (ws, encoded): (&str, &str),
+    id: &str,
+) -> Result<Value, Reply> {
+    let start = spawn_run::supervised_start(root, encoded).await?;
+
+    Ok(json!({
+        "id": id,
+        "env": start.env,
+        "cwd": start.cwd,
+        "supervise": {
+            "ws": ws,
+            "meta": meta_dir(root),
+            "head": start.head,
+            "tail": start.tail,
+            "launchEnv": start.launch_env,
+        },
+    }))
+}
+
+/// A pane that already supervises the agent keeps the job: two supervisors would share one launcher file and relaunch request.
+fn beside_a_pane(root: &Path, name: &str, mut body: Value) -> Value {
+    let supervised = ob_pty::supervise::read_launcher(&meta_dir(root), name)
+        .is_some_and(|launcher| ob_fs::liveness::pid_alive(launcher.pid));
+    if supervised && let Some(fields) = body.as_object_mut() {
+        fields.remove("supervise");
+    }
+
+    body
 }
 
 /// Ensure the session of `encoded` (what `named` gave) runs, and answer its id.
@@ -77,25 +126,15 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
     if sessions.running(&id) || sessions.watched(&id) {
         return Reply::json(200, &json!({ "id": id }));
     }
-    let found = spawn_run::answer(&view.root, encoded).await;
-
-    if found.status != 200 {
-        return found;
-    }
-    let Ok(spec) = serde_json::from_str::<Value>(&found.body) else {
-        return failure(502, "the spawn spec is not JSON");
+    let built = if name.starts_with('@') {
+        tab_body(&view.root, (&name, encoded), &id).await
+    } else {
+        workspace_body(&view.root, (&name, encoded), &id).await
     };
-    let mut body = json!({
-        "id": id,
-        "argv": spec.get("argv"),
-        "env": spec.get("env"),
-        "cwd": spec.get("cwd"),
-    });
-    if name == ORCHESTRATOR
-        && let Some(fields) = body.as_object_mut()
-    {
-        fields.insert("supervise".to_owned(), on_request(&view.root, &spec));
-    }
+    let body = match built {
+        Ok(body) => beside_a_pane(&view.root, &name, body),
+        Err(reply) => return reply,
+    };
 
     sessions.clear(&id);
     let started = session_run::answer(sessions, &Call::Spawn, body.to_string().as_bytes());
@@ -130,16 +169,80 @@ mod tests {
     fn a_restart_of_the_orchestrator_swaps_only_its_opening_prompt() {
         let spec = json!({"argv": ["claude", "--model", "opus", "--", ORCHESTRATOR_LAUNCH_PROMPT]});
 
-        let body = on_request(Path::new("/r"), &spec);
+        let body = fresh("@root", Path::new("/r"), &spec);
 
         assert_eq!(
-            (&body["head"], &body["extra"], &body["onRequest"]),
+            (&body["head"], &body["extra"], &body["fresh"]),
             (
                 &json!(["claude", "--model", "opus"]),
                 &json!(["--", ORCHESTRATOR_LAUNCH_PROMPT]),
                 &json!(true)
             )
         );
+    }
+
+    #[tokio::test]
+    async fn a_workspace_agent_is_supervised_with_its_launch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"version":1,"workspaces":{"w1":{"repos":{}}}}"#,
+        )
+        .expect("state");
+
+        let body = workspace_body(dir.path(), ("w1", "w1"), "agent-w1")
+            .await
+            .map_err(|reply| reply.body)
+            .expect("a launch");
+
+        let supervise = &body["supervise"];
+        let head: Vec<&str> = supervise["head"]
+            .as_array()
+            .expect("head")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(
+            (
+                &body["id"],
+                &supervise["ws"],
+                &supervise["meta"],
+                &supervise["fresh"],
+                head.contains(&"claude"),
+                head.contains(&ob_launch::EXTRA_MARKER),
+            ),
+            (
+                &json!("agent-w1"),
+                &json!("w1"),
+                &json!(meta),
+                &Value::Null,
+                true,
+                false,
+            )
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::no_pane(None, true)]
+    #[case::live_pane(Some(std::process::id()), false)]
+    #[case::pane_gone(Some(u32::MAX), true)]
+    fn an_agent_a_live_pane_supervises_is_left_to_it(
+        #[case] launcher: Option<u32>,
+        #[case] supervised: bool,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+        std::fs::create_dir_all(meta.join("agent")).expect("meta");
+        if let Some(pid) = launcher {
+            let line = ob_pty::supervise::Launcher { pid, child: pid };
+            ob_pty::supervise::write_launcher(&meta, "w1", line).expect("launcher");
+        }
+
+        let body = beside_a_pane(dir.path(), "w1", json!({"supervise": {}}));
+
+        assert_eq!(body.get("supervise").is_some(), supervised);
     }
 
     #[test]
