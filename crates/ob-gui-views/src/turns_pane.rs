@@ -59,6 +59,9 @@ pub enum TurnsIntent {
 const LATEST: usize = 3;
 const PROMPT: usize = 44;
 
+/// A row by name: turn start, then the repo and path of a repo or file row.
+type Held = (u64, Option<String>, Option<String>);
+
 /// One line of the pane, formatted only when it is drawn.
 #[derive(Debug)]
 enum Item {
@@ -140,6 +143,7 @@ impl TurnsPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let key = self.view_key();
+        let held = self.held();
         let changed = self.slot.refresh(fetch, &key);
         self.window = self
             .slot
@@ -148,10 +152,38 @@ impl TurnsPane {
             .or(self.window);
         if changed {
             self.rebuild();
+            self.cursor = held
+                .and_then(|held| self.place_of(&held))
+                .unwrap_or(self.cursor);
         }
         self.cursor = step(self.cursor, 0, self.index.len());
 
         changed
+    }
+
+    /// What the selection is on, unless it is the top row, which stays on the newest turn.
+    fn held(&self) -> Option<Held> {
+        (self.cursor > 0).then(|| self.identity(self.cursor))?
+    }
+
+    fn identity(&self, at: usize) -> Option<Held> {
+        let turns = &self.slot.model()?.turns;
+        Some(match self.index.get(at)? {
+            RowAt::Turn { turn, .. } => (turns.get(*turn)?.at, None, None),
+            RowAt::Repo { turn, file, .. } => {
+                let turn = turns.get(*turn)?;
+                (turn.at, Some(turn.files.get(*file)?.repo.clone()), None)
+            }
+            RowAt::File { turn, file } => {
+                let turn = turns.get(*turn)?;
+                let file = turn.files.get(*file)?;
+                (turn.at, Some(file.repo.clone()), Some(file.path.clone()))
+            }
+        })
+    }
+
+    fn place_of(&self, held: &Held) -> Option<usize> {
+        (0..self.index.len()).find(|&at| self.identity(at).as_ref() == Some(held))
     }
 
     pub const fn take_intent(&mut self) -> Option<TurnsIntent> {
@@ -1043,6 +1075,20 @@ mod tests {
                 "    No checks.",
             ]
         );
+    }
+
+    #[test]
+    fn a_read_that_adds_rows_above_keeps_the_selected_file() {
+        let mut pane = loaded();
+        press(&mut pane, &["down", "down", "down"]);
+        let body = BODY.replace(
+            r#""prompt":"now","files":[]"#,
+            r#""prompt":"now","files":[{"repo":"a","path":"new.rs","added":1,"deleted":0}]"#,
+        );
+
+        pane.refresh(&Served(Ok(body)));
+
+        assert_eq!(selected(&mut pane), ["        y.rs +2 -0"]);
     }
 
     #[test]

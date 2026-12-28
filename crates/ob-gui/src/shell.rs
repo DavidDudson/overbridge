@@ -6766,6 +6766,10 @@ impl Shell {
         let summary = top.turns.summary(true);
         let count = top.turns.line_count();
         top.follow_turn(top.turns.selected_line());
+        // The list draws its rows after this frame's failures are taken.
+        if let Some(row) = top.turns.lines_in(0..1).first() {
+            lines_view::kept_off(row);
+        }
         let theme = &self.theme;
         let body = if top.turns.has_turns() {
             let rows = cx.processor(|this, range, _, cx| this.turn_rows(range, cx));
