@@ -6018,6 +6018,7 @@ dependencies = [
  "ob-proto",
  "ob-table",
  "ob-termtext",
+ "ob-time",
  "pretty_assertions",
  "rstest",
  "serde",

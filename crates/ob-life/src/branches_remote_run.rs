@@ -22,47 +22,9 @@ const LIST: &str = "query($owner: String!, $name: String!, $after: String) { rep
     refs(refPrefix: \"refs/heads/\", first: 100, after: $after) { pageInfo { hasNextPage endCursor } \
     nodes { name target { oid } PR_FIELDS } } } }";
 
-/// The date and time of `2026-12-22T10:04:20Z` as (year, month, day, hour, minute, second), when they are in range (year 1970 to 9999).
-fn fields(text: &str) -> Option<[u64; 6]> {
-    let (date, time) = text.trim_end_matches('Z').split_once('T')?;
-    let part = |text: &str| text.parse::<u64>().ok();
-    let mut day = date.split('-').map(part);
-    let mut clock = time.split([':', '.']).map(part);
-    let found = [
-        day.next()??,
-        day.next()??,
-        day.next()??,
-        clock.next()??,
-        clock.next()??,
-        clock.next()??,
-    ];
-    let [year, month, of, hour, minute, second] = found;
-
-    ((1970..=9999).contains(&year)
-        && (1..=12).contains(&month)
-        && (1..=31).contains(&of)
-        && hour <= 23
-        && minute <= 59
-        && second <= 60)
-        .then_some(found)
-}
-
 /// `2026-12-22T10:04:20Z` as epoch milliseconds; `None` for anything else.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "every part is range-checked by `fields`, so the civil-date arithmetic cannot overflow"
-)]
 pub(crate) fn iso_ms(text: &str) -> Option<u64> {
-    let [year, month, of, hour, minute, second] = fields(text)?;
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year / 400;
-    let yoe = year - era * 400;
-    let shifted = if month > 2 { month - 3 } else { month + 9 };
-    let doy = (153 * shifted + 2) / 5 + of - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = (era * 146_097 + doe).checked_sub(719_468)?;
-
-    Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000)
+    ob_time::parse_utc(text)
 }
 
 fn branch_of(node: &Value) -> Option<RemoteBranch> {
