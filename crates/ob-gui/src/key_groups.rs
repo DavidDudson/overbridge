@@ -92,6 +92,7 @@ const REVIEWS: &[Row] = &[
     row(&["D"], "Full diff of the review"),
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
+    row(&["p"], "Show or hide item names"),
     row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
@@ -682,7 +683,8 @@ mod tests {
                         || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
                         || (key.name == "b" && key.modifiers == Modifiers::NONE)
-                        || (key.name == "h" && key.modifiers == Modifiers::NONE)
+                        || (matches!(key.name.as_str(), "h" | "p")
+                            && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (

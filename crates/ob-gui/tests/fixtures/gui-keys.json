@@ -141,6 +141,7 @@
       ["D", "Full diff of the review"],
       ["b", "Since your review or the whole diff"],
       ["h", "Show or hide the PR's review threads"],
+      ["p", "Show or hide item names"],
       ["/", "Ask the agent about the change"],
       ["f", "Move to or from the findings"],
       ["F", "Finish the review: comment, approve, request changes or dismiss"],

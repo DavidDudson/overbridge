@@ -461,7 +461,8 @@ fn review_header(
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
             diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
-        controls.extend(span);
+        let before_names = controls.len().saturating_sub(1);
+        controls.splice(before_names..before_names, span);
         ViewHeader {
             controls,
             menu: diff_header::menu_entries(pane, on_pick),
