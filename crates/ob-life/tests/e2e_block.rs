@@ -313,6 +313,19 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
     Ok(())
 }
 
+fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
+    let ran = run_as(
+        server,
+        world,
+        &["watch", "effect", "blockers"],
+        &[("PATH", path)],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
 fn inbox(world: &World, ws: &str) -> Res<String> {
     Ok(std::fs::read_to_string(
         world.root.join(format!(".overbridge/inbox/{ws}.json")),
@@ -414,6 +427,44 @@ fn a_wait_already_met_or_impossible_is_refused_with_nothing_changed() -> Res<()>
         )
     );
     assert_eq!(state(&world)?, before);
+
+    Ok(())
+}
+
+#[test]
+fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
+    let server = Server::start("wait-main");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_bin, path) = fake_gh("OPEN", "SUCCESS")?;
+    let stored = |state: &str| {
+        std::fs::write(
+            world.root.join(".overbridge/main-ci.json"),
+            json!({"repos": [{"repo": "tool", "state": state}]}).to_string(),
+        )
+    };
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.tool]\nurl = \"git@github.com:acme/tool.git\"\n",
+    )?;
+    stored("failing")?;
+
+    let registered = run_as(
+        &server,
+        &world,
+        &["wait", "w2", "--until", "main-passes:tool"],
+        &[("PATH", &path)],
+    )?;
+    stored("passing")?;
+    tick(&server, &world, &path)?;
+    let events = inbox(&world, "w2")?;
+
+    assert_eq!(registered.code, 0, "{}", registered.err);
+    assert!(
+        events.contains("the default branch of tool is passing"),
+        "{events}"
+    );
 
     Ok(())
 }

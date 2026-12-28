@@ -16,6 +16,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
 use crate::order::is_removing;
 use crate::state::{read_workspace, require_ws, with_state, workspace};
+use crate::wait_reads::wait_reads;
 
 const USAGE: &str =
     "usage: overbridge wait <name> --until <condition> [--until <condition>...] [--icebox]";
@@ -45,7 +46,7 @@ fn live_reads(ctx: &Ctx<'_>, waits: &[Wait]) -> BlockReads {
 
 /// Why one of `waits` must not be left waiting.
 fn met_already(ctx: &Ctx<'_>, waits: &[Wait]) -> Option<String> {
-    let reads = live_reads(ctx, waits);
+    let reads = wait_reads(ctx, waits.iter(), live_reads(ctx, waits));
 
     waits
         .iter()

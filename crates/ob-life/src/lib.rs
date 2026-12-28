@@ -100,6 +100,7 @@ mod thaw;
 mod top_sweep;
 mod up;
 mod wait;
+mod wait_reads;
 mod watch_blockers;
 mod watch_cmd;
 mod watch_deliver;
