@@ -95,6 +95,8 @@ pub struct ChecksScreen {
     pub splits: &'static [&'static str],
     /// The choice picked, when the toggle is shown.
     pub split: Option<usize>,
+    /// The toggle goes before the filters, so a narrow window keeps it.
+    pub split_leads: bool,
     pub legend: Vec<LegendEntry>,
     pub columns: Vec<CheckHead>,
     /// The column of check commands, drawn after their icons; a list of calls has none.

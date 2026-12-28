@@ -35,7 +35,7 @@ const GROUPINGS: [(Grouping, &str); 3] = [
     (Grouping::Target, "Target"),
 ];
 const SPLIT_LABELS: &[&str] = &["By kind", "By workspace"];
-const GROUPING_LABELS: &[&str] = &["Exact command", "Close match", "By target"];
+const GROUPING_LABELS: &[&str] = &["Exact", "Close", "Target"];
 const TARGET_KINDS: &[FilterKind] = &[FilterKind::All, FilterKind::Slow, FilterKind::Failed];
 
 macro_rules! value {
@@ -653,6 +653,7 @@ impl ChecksPane {
             graphs: self.graphs_shown(model, &rows),
             splits,
             split,
+            split_leads: self.view == ChecksViewName::Commands,
             legend: model
                 .and_then(|model| model.trends.as_ref())
                 .map_or_else(Vec::new, |found| legend(found, self.split, self.hovered)),

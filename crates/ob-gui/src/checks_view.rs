@@ -202,15 +202,22 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
         Control::choice("checks-split", shown.splits, selected, theme, &on_select)
     });
 
+    let (lead, trail) = if shown.split_leads {
+        (split, None)
+    } else {
+        (None, split)
+    };
+
     ViewHeader {
         controls: std::iter::once(tabs(shown, theme, pick))
             .chain(window)
+            .chain(lead)
             .chain(filters)
             .chain(threshold)
-            .chain(split)
+            .chain(trail)
             .collect(),
         hint: Some(shown.status.clone()),
-        keep_hint: true,
+        keep_hint: !shown.split_leads,
         ..ViewHeader::default()
     }
 }
