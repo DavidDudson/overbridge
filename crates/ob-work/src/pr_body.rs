@@ -352,12 +352,14 @@ fn unlabelled(text: &str) -> &str {
         .iter()
         .find_map(|mark| text.strip_prefix(mark));
 
-    match item {
-        Some(item) => after_bold_label(item).unwrap_or(item),
-        None => after_bold_label(text)
-            .or_else(|| after_plain_label(text))
-            .unwrap_or(text),
-    }
+    item.map_or_else(
+        || {
+            after_bold_label(text)
+                .or_else(|| after_plain_label(text))
+                .unwrap_or(text)
+        },
+        |item| after_bold_label(item).unwrap_or(item),
+    )
 }
 
 // URLs and times have no space after the mark.
