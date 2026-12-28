@@ -1,18 +1,40 @@
 //! Fuzzy matching for search fields: which text a query finds, and where to highlight it.
 
+use std::cell::RefCell;
 use std::ops::Range;
 
+use nucleo_matcher::pattern::{Atom, AtomKind, CaseMatching, Normalization};
+use nucleo_matcher::{Config, Matcher, Utf32Str};
+
+thread_local! {
+    // Reused: a matcher owns a large scratch buffer, and lists are searched on every draw.
+    static MATCHER: RefCell<Matcher> = RefCell::new(Matcher::new(Config::DEFAULT));
+}
+
 /// What was typed into a search field, split at spaces; each term has to be found somewhere.
+///
+/// A term is found when its characters occur in order, ignoring case. A plain letter also finds
+/// its accented forms. `^`, `$`, `!` and `'` are ordinary characters.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
-    terms: Vec<String>,
+    terms: Vec<Atom>,
 }
 
 impl Query {
     #[must_use]
     pub fn new(typed: &str) -> Self {
+        let term = |word| {
+            Atom::new(
+                word,
+                CaseMatching::Ignore,
+                Normalization::Smart,
+                AtomKind::Fuzzy,
+                false,
+            )
+        };
+
         Self {
-            terms: typed.split_whitespace().map(str::to_lowercase).collect(),
+            terms: typed.split_whitespace().map(term).collect(),
         }
     }
 
@@ -25,20 +47,39 @@ impl Query {
     /// Whether each term is found in at least one of `texts`.
     #[must_use]
     pub fn finds<S: AsRef<str>>(&self, texts: &[S]) -> bool {
-        self.terms.iter().all(|term| {
-            texts
-                .iter()
-                .any(|text| found(term, text.as_ref()).is_some())
+        self.score(texts).is_some()
+    }
+
+    /// How well `texts` match, higher being better: each term's best score in any of them, summed.
+    /// `None` when a term is in none of them.
+    #[must_use]
+    pub fn score<S: AsRef<str>>(&self, texts: &[S]) -> Option<u32> {
+        let texts: Vec<Vec<char>> = texts
+            .iter()
+            .map(|text| text.as_ref().chars().collect())
+            .collect();
+
+        MATCHER.with_borrow_mut(|matcher| {
+            self.terms.iter().try_fold(0_u32, |sum, term| {
+                let best = texts
+                    .iter()
+                    .filter_map(|text| term.score(Utf32Str::Unicode(text), matcher))
+                    .max()?;
+
+                Some(sum.saturating_add(u32::from(best)))
+            })
         })
     }
 
     /// The terms none of `texts` holds.
     #[must_use]
     pub fn missing_from<S: AsRef<str>>(&self, texts: &[S]) -> Self {
-        let lacking = |term: &&String| {
-            !texts
-                .iter()
-                .any(|text| found(term, text.as_ref()).is_some())
+        let lacking = |term: &&Atom| {
+            let alone = Self {
+                terms: vec![(*term).clone()],
+            };
+
+            !alone.finds(texts)
         };
 
         Self {
@@ -49,51 +90,29 @@ impl Query {
     /// The byte ranges of `text` to highlight, in order and not touching.
     #[must_use]
     pub fn ranges(&self, text: &str) -> Vec<Range<usize>> {
-        let mut spans: Vec<Range<usize>> = self
-            .terms
-            .iter()
-            .filter_map(|term| found(term, text))
-            .flatten()
-            .collect();
-        spans.sort_by_key(|span| span.start);
-
-        spans.into_iter().fold(Vec::new(), |mut joined, span| {
-            match joined.last_mut() {
-                Some(last) if span.start <= last.end => last.end = last.end.max(span.end),
-                Some(_) | None => joined.push(span),
+        let (spans, chars): (Vec<Range<usize>>, Vec<char>) = text
+            .char_indices()
+            .map(|(at, next)| (at..at.saturating_add(next.len_utf8()), next))
+            .unzip();
+        let mut hits = Vec::new();
+        MATCHER.with_borrow_mut(|matcher| {
+            for term in &self.terms {
+                // A term the text lacks adds no indices.
+                let _score = term.indices(Utf32Str::Unicode(&chars), matcher, &mut hits);
             }
-            joined
-        })
-    }
-}
+        });
+        hits.sort_unstable();
 
-/// Where the characters of the lowercase `term` sit in `text`, ignoring case: its first unbroken
-/// occurrence, else the earliest characters in order.
-fn found(term: &str, text: &str) -> Option<Vec<Range<usize>>> {
-    let wanted: Vec<char> = term.chars().collect();
-    // Each lowercase character with the bytes of the one it came from.
-    let lowered: Vec<(Range<usize>, char)> = text
-        .char_indices()
-        .flat_map(|(at, next)| {
-            let span = at..at.saturating_add(next.len_utf8());
-            next.to_lowercase().map(move |lower| (span.clone(), lower))
-        })
-        .collect();
-    let unbroken = lowered
-        .windows(wanted.len().max(1))
-        .find(|window| window.iter().map(|(_, lower)| lower).eq(&wanted));
-    if let Some(window) = unbroken {
-        return Some(window.iter().map(|(span, _)| span.clone()).collect());
+        hits.into_iter()
+            .filter_map(|hit| spans.get(usize::try_from(hit).ok()?))
+            .fold(Vec::new(), |mut joined, span| {
+                match joined.last_mut() {
+                    Some(last) if span.start <= last.end => last.end = last.end.max(span.end),
+                    Some(_) | None => joined.push(span.clone()),
+                }
+                joined
+            })
     }
-    let mut rest = lowered.iter();
-
-    wanted
-        .iter()
-        .map(|letter| {
-            rest.find(|(_, lower)| lower == letter)
-                .map(|(span, _)| span.clone())
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -107,7 +126,7 @@ mod tests {
 
     #[test]
     fn highlight_ranges_follow_the_matched_characters() {
-        let cases: [Case; 9] = [
+        let cases: [Case; 13] = [
             ("", "sidebar", &[]),
             ("side", "Sidebar", &[(0, 4)]),
             ("sbr", "sidebar", &[(0, 1), (4, 5), (6, 7)]),
@@ -117,6 +136,11 @@ mod tests {
             ("ebar side", "sidebar", &[(0, 7)]),
             ("é", "café", &[(3, 5)]),
             ("xyz", "sidebar", &[]),
+            // The word starts, not the first letters in order.
+            ("fb", "fix sidebar bug", &[(0, 1), (12, 13)]),
+            ("resume", "Résumé", &[(0, 8)]),
+            ("é", "cafe", &[]),
+            ("^side", "sidebar", &[]),
         ];
         for (typed, text, expect) in cases {
             let ranges: Vec<(usize, usize)> = Query::new(typed)
@@ -143,6 +167,15 @@ mod tests {
         for (typed, expect) in cases {
             assert_eq!(Query::new(typed).finds(&texts), expect, "{typed:?}");
         }
+    }
+
+    #[test]
+    fn a_closer_match_scores_higher() {
+        let query = Query::new("merge");
+        let close = query.score(&["Merge main"]);
+        let loose = query.score(&["Mark every page"]);
+
+        assert!(close > loose && loose.is_some(), "{close:?} {loose:?}");
     }
 
     #[test]

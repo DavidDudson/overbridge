@@ -1,21 +1,22 @@
 //! Recents show before typing, the first result is selected, and a query nothing matches offers to start a thread with it.
 
 use gpui::prelude::FluentBuilder as _;
-use std::ops::Range;
+use std::cmp::Reverse;
 
 use gpui::{
-    AppContext as _, Context, Div, Entity, EventEmitter, FontWeight, HighlightStyle, IntoElement,
-    ParentElement as _, Render, SharedString, Styled as _, StyledText, UnderlineStyle, WeakEntity,
+    AppContext as _, Context, Div, Entity, EventEmitter, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, WeakEntity,
     Window, div, px,
 };
 use gpui_component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_component::{Disableable as _, IndexPath, Sizable as _, WindowExt as _};
 use ob_gui_api::metrics::{radius, space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{Query, Theme, Token};
 
 use super::surface;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::match_text::marked;
 
 const WIDTH: f32 = 560.0;
 const QUERY_ROW: f32 = 44.0;
@@ -64,27 +65,6 @@ pub(crate) enum Chosen {
     NewThread(SharedString),
 }
 
-/// Case-insensitive; a byte range of `label`.
-fn matched(label: &str, query: &str) -> Option<Range<usize>> {
-    let wanted: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
-    if wanted.is_empty() {
-        return None;
-    }
-    // Each lowercase character with the bytes of the one it came from.
-    let lowered: Vec<(Range<usize>, char)> = label
-        .char_indices()
-        .flat_map(|(at, next)| {
-            let span = at..at.saturating_add(next.len_utf8());
-            next.to_lowercase().map(move |lower| (span.clone(), lower))
-        })
-        .collect();
-    lowered.windows(wanted.len()).find_map(|window| {
-        let same = window.iter().map(|(_, lower)| lower).eq(&wanted);
-        let (first, last) = (window.first()?, window.last()?);
-        same.then_some(first.0.start..last.0.end)
-    })
-}
-
 fn section(title: &str, entries: Vec<Entry>) -> Option<(SharedString, Vec<Row>)> {
     let rows: Vec<Row> = entries.into_iter().map(Row::Entry).collect();
     (!rows.is_empty()).then(|| (SharedString::from(title.to_owned()), rows))
@@ -110,27 +90,43 @@ fn sections(
         });
         return section(RECENT, recent).into_iter().chain(rest).collect();
     }
-    let found: Vec<_> = groups
-        .iter()
-        .filter_map(|group| {
-            let hit = |entry: &&Entry| {
-                matched(&entry.label, query).is_some()
-                    || entry
-                        .lead
-                        .as_ref()
-                        .is_some_and(|lead| matched(lead, query).is_some())
-            };
-            section(
-                &group.title,
-                group.entries.iter().filter(hit).cloned().collect(),
-            )
-        })
-        .collect();
+    let found = ranked(groups, &Query::new(query));
     if found.is_empty() {
         let thread = Row::NewThread(SharedString::from(query.to_owned()));
         return vec![(SharedString::default(), vec![thread])];
     }
     found
+}
+
+/// What `query` finds, the best match first: entries within their group, then groups by their best.
+fn ranked(groups: &[Group], query: &Query) -> Vec<(SharedString, Vec<Row>)> {
+    let mut found: Vec<_> = groups
+        .iter()
+        .filter_map(|group| {
+            let mut hits: Vec<(u32, &Entry)> = group
+                .entries
+                .iter()
+                .filter_map(|entry| {
+                    let texts: Vec<&str> = entry
+                        .lead
+                        .iter()
+                        .chain([&entry.label])
+                        .map(AsRef::as_ref)
+                        .collect();
+
+                    Some((query.score(&texts)?, entry))
+                })
+                .collect();
+            hits.sort_by_key(|(score, _)| Reverse(*score));
+            let best = hits.first()?.0;
+            let entries = hits.into_iter().map(|(_, entry)| entry.clone());
+
+            Some((best, section(&group.title, entries.collect())?))
+        })
+        .collect();
+    found.sort_by_key(|(best, _)| Reverse(*best));
+
+    found.into_iter().map(|(_, section)| section).collect()
 }
 
 fn results(shown: &[(SharedString, Vec<Row>)]) -> usize {
@@ -141,20 +137,7 @@ fn results(shown: &[(SharedString, Vec<Row>)]) -> usize {
         .count()
 }
 
-fn marked(label: SharedString, query: &str) -> StyledText {
-    let style = HighlightStyle {
-        font_weight: Some(FontWeight::BOLD),
-        underline: Some(UnderlineStyle {
-            thickness: px(1.0),
-            ..UnderlineStyle::default()
-        }),
-        ..HighlightStyle::default()
-    };
-    let hits = matched(&label, query).map(|hit| (hit, style));
-    StyledText::new(label).with_highlights(hits)
-}
-
-fn content(row: &Row, query: &str, theme: &Theme) -> Div {
+fn content(row: &Row, query: &Query, theme: &Theme) -> Div {
     let muted = paint(theme, Some(Token::InkMuted));
     let line = div()
         .flex()
@@ -185,12 +168,12 @@ fn content(row: &Row, query: &str, theme: &Theme) -> Div {
     }
 }
 
-fn item(row: &Row, query: &str, theme: &Theme) -> CommandItem {
+fn item(row: &Row, query: &Query, theme: &Theme) -> CommandItem {
     let (label, disabled) = match row {
         Row::Entry(entry) => (entry.label.clone(), entry.reason.is_some()),
         Row::NewThread(query) => (query.clone(), false),
     };
-    let (row, query, theme) = (row.clone(), query.to_owned(), theme.clone());
+    let (row, query, theme) = (row.clone(), query.clone(), theme.clone());
     CommandItem::new()
         .label(label)
         .disabled(disabled)
@@ -300,9 +283,10 @@ impl CommandPalette {
                 this.update(cx, |palette, cx| palette.choose(at, window, cx))
                     .unwrap_or_default();
             });
+        let query = Query::new(query);
         self.shown.iter().fold(command, |command, (title, rows)| {
             let group =
-                CommandGroup::new().items(rows.iter().map(|row| item(row, query, &self.theme)));
+                CommandGroup::new().items(rows.iter().map(|row| item(row, &query, &self.theme)));
             command.group(if title.is_empty() {
                 group
             } else {
@@ -416,10 +400,28 @@ mod tests {
     }
 
     #[test]
-    fn the_match_is_marked_on_character_boundaries() {
-        assert_eq!(matched("Résumé Merge", "MER"), Some(9..12));
-        assert_eq!(matched("Résumé", "ésu"), Some(1..5));
-        assert_eq!(matched("Merge", "x"), None);
-        assert_eq!(matched("Merge", ""), None);
+    fn the_closest_match_comes_first() {
+        let group = |title: &str, entries: &[(&str, &str)]| Group {
+            title: title.to_owned().into(),
+            entries: entries
+                .iter()
+                .map(|(id, label)| Entry::new((*id).to_owned(), (*label).to_owned()))
+                .collect(),
+        };
+        let groups = [
+            group("Go to", &[("page", "Mark every page")]),
+            group("Actions", &[("mark", "Mark every page"), ("merge", "Merge main")]),
+        ];
+
+        let ids: Vec<String> = sections(&groups, &[], "merge")
+            .into_iter()
+            .flat_map(|(_, rows)| rows)
+            .filter_map(|row| match row {
+                Row::Entry(entry) => Some(entry.id.to_string()),
+                Row::NewThread(_) => None,
+            })
+            .collect();
+
+        assert_eq!(ids, ["merge", "mark", "page"]);
     }
 }
