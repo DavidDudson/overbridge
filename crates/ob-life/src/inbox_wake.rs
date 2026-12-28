@@ -11,6 +11,7 @@ use ob_fs::inbox::{Once, Waiting, WakeClass, waking};
 use ob_inbox::push_once;
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
+use ob_watch::Session;
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
 
@@ -21,7 +22,7 @@ use crate::order::is_removing;
 use crate::relaunch::{agent_running, restart_stranded};
 use crate::state::read_workspace;
 use crate::thaw::thaw_in;
-use crate::watch_deliver::{can_open, reopen};
+use crate::watch_deliver::{can_open, reopen, watch_config};
 
 type Record = Map<String, Value>;
 
@@ -47,6 +48,22 @@ fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(true)
+}
+
+/// Whether the woken agent continues its last conversation.
+fn resume_for(ctx: &Ctx<'_>, waiting: &[Waiting]) -> Result<bool, Failure> {
+    Ok(any_resumes(waiting, watch_config(ctx)?.sessions.wait))
+}
+
+/// Any event that resumes wins: an ended wait or block by `wait`, another unless its sender asked for a new one.
+fn any_resumes(waiting: &[Waiting], wait: Session) -> bool {
+    waiting.iter().any(|event| {
+        if event.unblock {
+            wait == Session::Resume
+        } else {
+            !event.fresh
+        }
+    })
 }
 
 /// The role a woken agent starts with: the check-wake one when only finished checks wait.
@@ -76,7 +93,7 @@ fn thaw_for(
         ctx,
         ws,
         record,
-        (role_for(waiting), note),
+        (role_for(waiting), note, resume_for(ctx, waiting)?),
         TabFocus::Background,
     )?;
 
@@ -134,7 +151,11 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         ctx,
         ws,
         &record,
-        (role_for(&waiting), Some(REOPENED_PROMPT), true),
+        (
+            role_for(&waiting),
+            Some(REOPENED_PROMPT),
+            resume_for(ctx, &waiting)?,
+        ),
     )?;
     woke(
         ctx,
@@ -180,4 +201,36 @@ pub(crate) fn tell_blocker(
     }
 
     Err(Failure::say(format!("could not write {ws}'s inbox")))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::{Session, Waiting, WakeClass, any_resumes};
+
+    #[rstest]
+    #[case::marked_fresh(&[(false, true)], Session::Resume, false)]
+    #[case::unmarked(&[(false, false)], Session::Fresh, true)]
+    #[case::unblock_by_wait(&[(true, false)], Session::Fresh, false)]
+    #[case::unblock_resumes(&[(true, false)], Session::Resume, true)]
+    #[case::any_resume_wins(&[(false, true), (true, false)], Session::Resume, true)]
+    #[case::all_fresh(&[(false, true), (true, false)], Session::Fresh, false)]
+    fn any_event_that_resumes_wins(
+        #[case] events: &[(bool, bool)],
+        #[case] wait: Session,
+        #[case] resumed: bool,
+    ) {
+        let waiting: Vec<Waiting> = events
+            .iter()
+            .map(|&(unblock, fresh)| Waiting {
+                class: WakeClass::Task,
+                unblock,
+                fresh,
+                at_ms: 0,
+            })
+            .collect();
+
+        assert_eq!(any_resumes(&waiting, wait), resumed);
+    }
 }
