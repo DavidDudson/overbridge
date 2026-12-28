@@ -242,6 +242,7 @@ mod tests {
         });
 
         assert_eq!(kept, [true, true, false]);
+        assert!(config.sessions.keeps(Session::Auto, None));
     }
 
     #[test]
