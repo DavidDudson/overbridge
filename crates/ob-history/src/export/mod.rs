@@ -7,7 +7,7 @@
 use ob_table::Outcome;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::attempts;
 
@@ -59,6 +59,8 @@ pub struct Input<'a> {
     pub since: Option<f64>,
     pub generator: Option<&'a str>,
     pub full_commands: bool,
+    /// As [`crate::deps::Deps::listed`].
+    pub listed: Option<&'a BTreeSet<String>>,
     /// The usage series and the longest gap a sample covers.
     pub usage: Option<(&'a Series, f64)>,
     /// The engine's error records.
@@ -579,8 +581,9 @@ fn stage_lines(
     now: f64,
     since: f64,
     prices: Option<&Prices>,
+    listed: bool,
 ) -> Vec<Value> {
-    let spans = stages::export_spans(all, now, since, prices);
+    let spans = stages::export_spans(all, now, since, prices, listed);
     let last = spans.len().saturating_sub(1);
     spans
         .iter()
@@ -598,7 +601,7 @@ fn stage_lines(
             put("end", Value::String(iso(sp.end)));
             put(
                 "open",
-                Value::Bool(idx == last && sp.end >= now && sp.stage != "merged"),
+                Value::Bool(listed && idx == last && sp.end >= now && sp.stage != "merged"),
             );
             for (key_x, val) in [
                 ("wall_ms", string.wall_ms),
@@ -1028,7 +1031,8 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
         }
         lines.extend(review_lines(ws.ws, records, prices));
         let whole: Vec<&Record> = ws.all.iter().collect();
-        lines.extend(stage_lines(ws.ws, &whole, input.now, from, prices));
+        let listed = input.listed.is_none_or(|names| names.contains(ws.ws));
+        lines.extend(stage_lines(ws.ws, &whole, input.now, from, prices, listed));
     }
 
     let within: Vec<WsRecords<'_>> = windows

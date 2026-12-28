@@ -591,6 +591,12 @@ pub struct Stage {
     pub from: Option<String>,
 }
 
+/// The workspace was removed; a later record under its name is a new workspace.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Removed {
+    pub at: f64,
+}
+
 /// The workspace's task counts changed. No view reads the counts.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Tasks {
@@ -750,6 +756,8 @@ pub enum Record {
     ReviewOutcome(ReviewOutcome),
     #[serde(rename = "stage")]
     Stage(Stage),
+    #[serde(rename = "removed")]
+    Removed(Removed),
     #[serde(rename = "tasks")]
     Tasks(Tasks),
     #[serde(rename = "turn")]
@@ -790,6 +798,7 @@ impl Record {
             Self::Review(row) => row.fields.at,
             Self::ReviewOutcome(row) => row.at,
             Self::Stage(row) => row.at,
+            Self::Removed(row) => row.at,
             Self::Tasks(row) => row.at,
             Self::Turn(row) => row.at,
             Self::Reclaim(row) => row.at,

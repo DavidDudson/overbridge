@@ -15,7 +15,7 @@ use ob_history::record::Record;
 use ob_history::{series, store};
 
 use crate::{
-    GAP_INTERVALS, Gh, Lookup, Served, USAGE_PASS_MS, claims, links_of, max_parallel, now_ms,
+    GAP_INTERVALS, Gh, Lookup, Served, USAGE_PASS_MS, claims, links_of, listed, max_parallel, now_ms,
     remote_slug, settings,
 };
 
@@ -242,6 +242,7 @@ pub(crate) fn serve_export(
         since: flags.hours.map(|hunk| hunk.mul_add(-3_600_000.0, now)),
         generator: Some(generator),
         full_commands: flags.full_commands,
+        listed: listed(meta).as_ref(),
         usage: Some((&series, gap)),
         errors: Some(&errors),
     });

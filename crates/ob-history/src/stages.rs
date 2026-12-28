@@ -403,11 +403,23 @@ struct Span<'a> {
     cell: Option<&'a str>,
 }
 
-/// The stage records that start a span and when the history starts; `sorted` is by time.
-/// A record that repeats the current stage starts nothing.
-fn marks_of<'a>(sorted: &[&'a Record]) -> (Vec<&'a Stage>, Option<f64>) {
-    let mut marks: Vec<&Stage> = Vec::new();
+/// What bounds a workspace's spans.
+struct Marks<'a> {
+    /// The stage records that start a span.
+    stages: Vec<&'a Stage>,
+    /// When the history starts.
+    first_at: Option<f64>,
+    /// When the workspace was removed, oldest first.
+    removed: Vec<f64>,
+}
+
+/// The marks of `sorted`, which is by time. A record that repeats the current stage starts nothing, unless
+/// the workspace was removed in between.
+fn marks_of<'a>(sorted: &[&'a Record]) -> Marks<'a> {
+    let mut stages: Vec<&Stage> = Vec::new();
     let mut first_at: Option<f64> = None;
+    let mut removed = Vec::new();
+    let mut current: Option<&str> = None;
     for rec in sorted {
         let start = if let Record::Check(ch) = rec {
             ch.at - ch.run_ms
@@ -415,17 +427,43 @@ fn marks_of<'a>(sorted: &[&'a Record]) -> (Vec<&'a Stage>, Option<f64>) {
             rec.at()
         };
         first_at = Some(first_at.map_or(start, |meta| meta.min(start)));
-        if let Record::Stage(text) = rec
-            && marks.last().is_none_or(|mark| mark.stage != text.stage)
+        if let Record::Removed(gone) = rec {
+            removed.push(gone.at);
+            current = None;
+        } else if let Record::Stage(text) = rec
+            && current != Some(text.stage.as_str())
         {
-            marks.push(text);
+            current = Some(text.stage.as_str());
+            stages.push(text);
         }
     }
-    (marks, first_at)
+    Marks {
+        stages,
+        first_at,
+        removed,
+    }
+}
+
+/// Where an open span ends: now for a listed workspace, else its last record, since nothing runs there.
+fn horizon(last_at: Option<f64>, now: f64, listed: bool) -> f64 {
+    if listed {
+        now
+    } else {
+        last_at.map_or(now, |at| at.min(now))
+    }
+}
+
+/// `end`, cut at the first removal from `start` on.
+fn until_removed(removed: &[f64], start: f64, end: f64) -> f64 {
+    removed
+        .iter()
+        .find(|at| **at >= start)
+        .map_or(end, |at| at.min(end))
 }
 
 /// The spans of `marks`, oldest first, the last one open until `now` unless the work merged.
-fn stage_spans<'a>(marks: &[&'a Stage], first_at: Option<f64>, now: f64) -> Vec<Span<'a>> {
+fn stage_spans<'a>(history: &Marks<'a>, now: f64) -> Vec<Span<'a>> {
+    let (marks, first_at) = (&history.stages, history.first_at);
     let mut spans = Vec::with_capacity(marks.len().saturating_add(1));
     if let Some(first) = first_at
         && marks.first().is_none_or(|meta| first < meta.at)
@@ -433,7 +471,11 @@ fn stage_spans<'a>(marks: &[&'a Stage], first_at: Option<f64>, now: f64) -> Vec<
         spans.push(Span {
             stage: UNKNOWN_STAGE,
             start: first,
-            end: marks.first().map_or(now, |meta| meta.at),
+            end: until_removed(
+                &history.removed,
+                first,
+                marks.first().map_or(now, |meta| meta.at),
+            ),
             entry: 1,
             from: None,
             cell: None,
@@ -454,7 +496,7 @@ fn stage_spans<'a>(marks: &[&'a Stage], first_at: Option<f64>, now: f64) -> Vec<
         spans.push(Span {
             stage,
             start: at,
-            end,
+            end: until_removed(&history.removed, at, end),
             entry: *entry,
             from: mark.from.as_deref(),
             cell: mark.cell.as_deref(),
@@ -666,14 +708,13 @@ fn facts(sorted: &[&Record], prices: Option<&Prices>) -> Facts {
 
 /// Each span (cut to the window from `since`) with what it cost.
 fn span_stats<'a>(
-    marks: &[&'a Stage],
-    first_at: Option<f64>,
+    history: &Marks<'a>,
     facts: &Facts,
     now: f64,
     since: f64,
 ) -> Vec<SpanStats<'a>> {
     let mut out = Vec::new();
-    for whole in stage_spans(marks, first_at, now) {
+    for whole in stage_spans(history, now) {
         if whole.end <= since {
             continue;
         }
@@ -713,11 +754,12 @@ pub(crate) fn export_spans<'a>(
     now: f64,
     since: f64,
     prices: Option<&'a Prices>,
+    listed: bool,
 ) -> Vec<SpanStats<'a>> {
     let mut sorted = records.to_vec();
     sorted.sort_by(|left, second| left.at().total_cmp(&second.at()));
-    let (marks, first_at) = marks_of(&sorted);
-    span_stats(&marks, first_at, &facts(&sorted, prices), now, since)
+    let until = horizon(sorted.last().map(|rec| rec.at()), now, listed);
+    span_stats(&marks_of(&sorted), &facts(&sorted, prices), until, since)
 }
 
 /// One workspace's whole history as the stage views need it, so a window can be tallied again without the records.
@@ -725,6 +767,8 @@ pub(crate) fn export_spans<'a>(
 pub(crate) struct Timeline {
     marks: Vec<Stage>,
     first_at: Option<f64>,
+    removed: Vec<f64>,
+    last_at: Option<f64>,
     facts: Facts,
 }
 
@@ -732,18 +776,29 @@ impl Timeline {
     pub(crate) fn new(records: &[Record], prices: Option<&Prices>) -> Self {
         let mut sorted: Vec<&Record> = records.iter().collect();
         sorted.sort_by(|left, second| left.at().total_cmp(&second.at()));
-        let (marks, first_at) = marks_of(&sorted);
-        Self {
-            marks: marks.into_iter().cloned().collect(),
+        let Marks {
+            stages,
             first_at,
+            removed,
+        } = marks_of(&sorted);
+        Self {
+            marks: stages.into_iter().cloned().collect(),
+            first_at,
+            removed,
+            last_at: sorted.last().map(|rec| rec.at()),
             facts: facts(&sorted, prices),
         }
     }
 
     /// The stage tallies of the window from `since`.
-    pub(crate) fn tallies(&self, now: f64, since: f64) -> Vec<StageTally> {
-        let marks: Vec<&Stage> = self.marks.iter().collect();
-        let per_span = span_stats(&marks, self.first_at, &self.facts, now, since);
+    pub(crate) fn tallies(&self, now: f64, since: f64, listed: bool) -> Vec<StageTally> {
+        let history = Marks {
+            stages: self.marks.iter().collect(),
+            first_at: self.first_at,
+            removed: self.removed.clone(),
+        };
+        let until = horizon(self.last_at, now, listed);
+        let per_span = span_stats(&history, &self.facts, until, since);
         let mut order: Vec<&str> = Vec::new();
         for text in &per_span {
             if !order.contains(&text.stage) {
@@ -764,8 +819,9 @@ pub(crate) fn per_workspace(
     now: f64,
     since: f64,
     prices: Option<&Prices>,
+    listed: bool,
 ) -> Vec<StageTally> {
-    Timeline::new(records, prices).tallies(now, since)
+    Timeline::new(records, prices).tallies(now, since, listed)
 }
 
 fn stage_tally(stage: &str, per_span: &[SpanStats<'_>]) -> StageTally {
@@ -844,7 +900,7 @@ mod tests {
             r#"{"kind":"stage","at":200,"stage":"plan"}"#,
             r#"{"kind":"stage","at":300,"stage":"merged"}"#,
         ]);
-        let item = per_workspace(&rec, 1000.0, 0.0, None);
+        let item = per_workspace(&rec, 1000.0, 0.0, None, true);
         let walls: Vec<(String, f64)> = item
             .iter()
             .map(|item| (item.stage.clone(), item.stats.wall_ms))
@@ -855,6 +911,41 @@ mod tests {
         );
     }
 
+    #[rstest::rstest]
+    #[case::open_until_now(&[], true, vec![("plan", 100.0), ("ci", 9800.0)])]
+    #[case::unlisted_ends_at_its_last_record(&[], false, vec![("plan", 100.0), ("ci", 50.0)])]
+    #[case::removal_ends_the_span(
+        &[r#"{"kind":"removed","at":260}"#],
+        true,
+        vec![("plan", 100.0), ("ci", 60.0)]
+    )]
+    #[case::the_same_stage_opens_again_after_removal(
+        &[r#"{"kind":"removed","at":260}"#, r#"{"kind":"stage","at":9000,"stage":"ci"}"#],
+        true,
+        vec![("plan", 100.0), ("ci", 1060.0)]
+    )]
+    fn a_span_ends_when_the_workspace_is_gone(
+        #[case] later: &[&str],
+        #[case] listed: bool,
+        #[case] want: Vec<(&str, f64)>,
+    ) {
+        let mut lines = vec![
+            r#"{"kind":"stage","at":100,"stage":"plan"}"#,
+            r#"{"kind":"stage","at":200,"stage":"ci"}"#,
+            r#"{"kind":"tasks","at":250,"total":1,"done":0,"blocked":0}"#,
+        ];
+        lines.extend(later);
+
+        let walls: Vec<(String, f64)> =
+            per_workspace(&records(&lines), 10_000.0, 0.0, None, listed)
+                .into_iter()
+                .map(|item| (item.stage, item.stats.wall_ms))
+                .collect();
+
+        let got: Vec<(&str, f64)> = walls.iter().map(|(s, ms)| (s.as_str(), *ms)).collect();
+        assert_eq!(got, want);
+    }
+
     #[test]
     fn a_span_cut_by_the_window_is_not_an_entry() {
         let rec = records(&[
@@ -862,7 +953,7 @@ mod tests {
             r#"{"kind":"stage","at":500,"stage":"ci"}"#,
             r#"{"kind":"stage","at":700,"stage":"plan"}"#,
         ]);
-        let item = per_workspace(&rec, 1000.0, 300.0, None);
+        let item = per_workspace(&rec, 1000.0, 300.0, None, true);
         let rows: Vec<(String, f64, f64, f64)> = item
             .iter()
             .map(|item| {
@@ -891,7 +982,7 @@ mod tests {
             r#"{"kind":"claude","at":1800011,"event":"UserPromptSubmit"}"#,
             r#"{"kind":"claude","at":1800021,"event":"Stop"}"#,
         ]);
-        let item = per_workspace(&rec, 1_900_000.0, 0.0, None);
+        let item = per_workspace(&rec, 1_900_000.0, 0.0, None, true);
         let want = r#"[{"stage":"unknown","entries":1,"reentries":0,"wallMs":1900000,"turns":2,"turnMs":20,"modelMs":20,"toolMs":0,"permissionMs":0,"questionMs":0,"idleMs":0,"awayMs":1800001,"toolCalls":0,"inputTokens":0,"outputTokens":0,"cacheReadTokens":0,"cacheCreateTokens":0,"costUsd":0,"pricedTurns":0,"unpricedTurns":0,"checks":0,"checkFailures":0,"checkQueueMs":0,"checkRunMs":0,"subagents":0,"subagentTokens":0,"subagentCacheTokens":0,"subagentCostUsd":0,"pricedSubagents":0,"externalWaitMs":1899980}]"#;
         assert_eq!(json(&item), want);
     }
@@ -936,7 +1027,7 @@ mod tests {
         let starts: Vec<(Option<f64>, f64)> =
             subs.iter().map(|text| (text.start, text.end)).collect();
         assert_eq!(starts, [(Some(10.0), 20.0), (None, 30.0)]);
-        let item = per_workspace(&rec, 100.0, 0.0, None);
+        let item = per_workspace(&rec, 100.0, 0.0, None, true);
         let counts: Vec<(String, f64)> = item
             .iter()
             .map(|item| (item.stage.clone(), item.stats.subagents))
@@ -954,7 +1045,7 @@ mod tests {
             r#"{"kind":"stage","at":10,"stage":"ci"}"#,
             r#"{"kind":"stage","at":20,"stage":"plan"}"#,
         ]);
-        let item = per_workspace(&left, 30.0, 0.0, None);
+        let item = per_workspace(&left, 30.0, 0.0, None, true);
         let order: Vec<String> = merged(&[item.clone(), item])
             .iter()
             .map(|item| format!("{}:{}", item.stage, item.entries))
