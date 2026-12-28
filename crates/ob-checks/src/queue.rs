@@ -487,6 +487,8 @@ mod tests {
             run_pid: None,
             running_since_ms: None,
             hold: None,
+            lane: None,
+            requeued_at_ms: None,
         }
     }
 
@@ -544,6 +546,8 @@ mod tests {
                 run_pid: None,
                 running_since_ms: None,
                 hold: None,
+                lane: None,
+                requeued_at_ms: None,
             },
             key: 0,
             running,

@@ -218,6 +218,7 @@ fn project_lists_and_steps_match() -> TestResult {
             changed: None,
             reach: Vec::new(),
             full_suite: Vec::new(),
+            per_package: false,
         };
         let got = nx_step(&plan, &text(case, "project"), &text(case, "target"));
 
@@ -303,6 +304,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
             changed: None,
             reach: Vec::new(),
             full_suite: Vec::new(),
+            per_package: false,
         };
         let script = Script {
             steps: field(case, "steps")?

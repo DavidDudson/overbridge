@@ -746,6 +746,7 @@ defaults:
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
 - `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite). Where `commands.<target>` runs a `check-scope.full-suite-recipes` recipe under `enforce`, `--changed` never runs it for a `cargo` target: it covers the reached packages with their dependents, or only those the changed files sit in or map to when that would be all of them, and leaves the rest to CI.
+- `check-split` (in `overbridge.yml`, `false`): `cargo test`, `clippy` or `nextest run` naming several packages runs as one check per package, one at a time, so other checks get a turn between them. A command with a name filter, a target selector such as `--test`, a filterset or test-harness arguments stays one check. `--changed` gives each directly changed package its own check and their dependents one. Only one cargo check per worktree runs at a time.
 - `check-defer` (in `overbridge.yml`): command prefixes such as `cargo clippy` that `check` refuses while the task list has an implementation task not yet started. `--force` runs one anyway.
 - `check-assertions` (root only): `mode` (`warn` default, `fail`, `off`) and `helpers`.
 - **Pre-commit.** When `pre-commit.run` is set, or the hook only runs lint-staged (12.5.0+) or is a pre-commit framework hook, agent commits skip it and it runs once before each push. Other hooks always run; your own commits are unaffected. `pre-commit.skip: false` turns it off.
@@ -800,6 +801,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-split` | `false` | see [Check queue](#check-queue) |
 | `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
 | `check-queue.max-load-percent` | `300` | start another only under this 1-minute load per core |

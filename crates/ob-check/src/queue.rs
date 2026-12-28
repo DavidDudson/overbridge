@@ -15,8 +15,8 @@ use ob_checkq::gate::{
 use ob_checkq::predict::Predictor;
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
-    QueueOverrides, Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets,
-    split_queue,
+    QueueOverrides, Ticket, blockers_of, comparator_for, file_name, lane_busy, read_overrides,
+    read_tickets, split_queue,
 };
 
 /// How long the wait sleeps between two looks at the queue.
@@ -262,6 +262,7 @@ pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
 pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
     match gate {
         Gate::Start => None,
+        Gate::Lane => Some(WaitCause::Queue),
         Gate::Queue => Some(
             if slot_full
                 && ahead
@@ -312,7 +313,9 @@ pub fn nap_ms(gate: Gate, cpu_sampled: bool, ahead: &[&Ticket]) -> u64 {
         Gate::Queue if ahead.iter().filter(|task| !task.is_running()).count() == 1 => {
             NEXT_IN_LINE_POLL_MS
         }
-        Gate::Start | Gate::Queue | Gate::Load | Gate::Cpu | Gate::Memory => TURN_POLL_MS,
+        Gate::Start | Gate::Queue | Gate::Lane | Gate::Load | Gate::Cpu | Gate::Memory => {
+            TURN_POLL_MS
+        }
     }
 }
 
@@ -481,12 +484,21 @@ fn reason_for(
             memory_left(me, &running, cfg.settings, machine).unwrap_or(0) / BYTES_PER_MB,
             cfg.settings.heavy_memory_floor_bytes / BYTES_PER_MB,
         ),
-        Gate::Start | Gate::Queue | Gate::Parallel | Gate::Heavy | Gate::Load => over_load,
+        Gate::Start | Gate::Queue | Gate::Lane | Gate::Parallel | Gate::Heavy | Gate::Load => {
+            over_load
+        }
     };
 
     Reason {
         running_now,
         over_machine,
+    }
+}
+
+fn yield_lane(me: &mut Ticket, live: &[Ticket], now: i64, dir: &Path) {
+    if lane_busy(me, live) {
+        me.requeued_at_ms = Some(now);
+        drop(write_ticket(&dir.join(file_name(me)), me));
     }
 }
 
@@ -506,6 +518,7 @@ pub fn wait_for_start(
     let mut last: Option<Open> = None;
     // a poll shorter than the CPU window has no new reading, so the one before it stands
     let mut last_cpu = None;
+    let mut me = me.clone();
 
     loop {
         let overrides = read_overrides(cfg.dir);
@@ -516,6 +529,7 @@ pub fn wait_for_start(
         }
 
         let now = env.clock.now_ms();
+        yield_lane(&mut me, &live, now, cfg.dir);
         let load1 = env.host.load1();
         let cpu_percent = read_cpu().or(last_cpu);
         last_cpu = cpu_percent;
@@ -527,10 +541,10 @@ pub fn wait_for_start(
             now_ms: now,
         };
         let slot_full = heavy_slot_full(&live, cfg.settings);
-        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), |task| {
+        let ahead = blockers_of(&me, &live, comparator_for(&live, &overrides), |task| {
             holds_heavy(task, &live, cfg.settings, &machine)
         });
-        let gate = decide(me, &live, cfg.settings, &machine, &overrides);
+        let gate = decide(&me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
             waited = waited.charged(open, now);
@@ -558,7 +572,7 @@ pub fn wait_for_start(
         let Reason {
             running_now,
             over_machine,
-        } = reason_for(gate, me, &live, &machine, cfg);
+        } = reason_for(gate, &me, &live, &machine, cfg);
         let machine_gate = matches!(gate, Gate::Load | Gate::Cpu | Gate::Memory);
 
         if now >= cfg.deadline_ms {
@@ -585,13 +599,14 @@ pub fn wait_for_start(
         if announced.as_ref() != Some(&key) {
             let cap = match (gate, cfg.settings.max_parallel) {
                 (Gate::Parallel, Some(max)) => format!(" (max-parallel {max})"),
+                (Gate::Lane, _) => " (one cargo check per worktree at a time)".to_owned(),
                 (Gate::Heavy, _) => format!(
                     " (heavy-max-parallel {}: another compile is running)",
                     cfg.settings.heavy_max_parallel
                 ),
                 _ => String::new(),
             };
-            let eta = eta_line(me, &live, cfg, now);
+            let eta = eta_line(&me, &live, cfg, now);
             log(&if machine_gate {
                 format!("overbridge check: {over_machine}, waiting. {running_now}{eta}")
             } else {
@@ -729,6 +744,8 @@ mod tests {
             run_pid: running_since.map(|_| pid),
             running_since_ms: running_since,
             hold: None,
+            lane: None,
+            requeued_at_ms: None,
         }
     }
 

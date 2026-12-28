@@ -13,9 +13,9 @@ use serde_json::Value;
 use ob_checkq::run::system_clock_ms;
 
 use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
-use crate::args::{self, Mode, ModeRun, Parsed};
+use crate::args::{self, Mode, ModeRun, Parsed, Target};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
-use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed};
+use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split};
 use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
 
@@ -388,6 +388,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         changed,
         reach: reach_of(&target.config),
         full_suite: enforced_full_suite(&target.config),
+        per_package: splits_packages(&target.config),
     };
     let runner = Runner {
         env,
@@ -401,12 +402,57 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         count: Cell::new(0),
         batch: format!("{}-{}", system_clock_ms(), std::process::id()),
         detached: Cell::new(false),
+        tree_of: &target.dir,
+        direct: false,
     };
 
     match check_changed(&plan, &runner) {
         0 => Exit::Code(gate),
         code => Exit::Code(code),
     }
+}
+
+pub(super) fn split_of(env: &Env, at: &Parsed) -> Option<(Target, Vec<cargo::Split>)> {
+    let parts = cargo::split(&at.command, None)?;
+    let located = args::locate(env, at).ok()?;
+    let target = args::load(env, &located).ok()?;
+
+    splits_packages(&target.config).then_some((target, parts))
+}
+
+pub(super) fn split(
+    env: &Env,
+    at: &Parsed,
+    (target, parts): (Target, Vec<cargo::Split>),
+    sources: Sources<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    let dir = env.root.join(".overbridge").join("tmp").join(&target.ws);
+
+    if let Err(fault) = std::fs::create_dir_all(&dir) {
+        return refused(log, &format!("cannot create {}: {fault}", dir.display()));
+    }
+    let runner = Runner {
+        env,
+        at,
+        ws: &target.ws,
+        repo: &target.repo,
+        dir,
+        vars: sources.vars,
+        worklist: sources.worklist,
+        log: RefCell::new(log),
+        count: Cell::new(0),
+        batch: format!("{}-{}", system_clock_ms(), std::process::id()),
+        detached: Cell::new(false),
+        tree_of: &target.dir,
+        direct: true,
+    };
+
+    Exit::Code(check_split(&target.repo, parts, &runner))
+}
+
+fn splits_packages(config: &Value) -> bool {
+    config.get("checkSplit").and_then(Value::as_bool) == Some(true)
 }
 
 pub(super) fn run(

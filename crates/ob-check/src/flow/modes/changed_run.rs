@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::args::Parsed;
 use crate::changed::{Deps, StepKind, StepResult};
 use crate::flow::{Exit, Io, WakeRun, run_with};
+use crate::flow_git::worktree_tree;
 use crate::record;
 
 /// The prefix of a refusal.
@@ -33,6 +34,8 @@ pub(super) struct Runner<'run> {
     pub(super) batch: String,
     /// Whether a target step has left the agent's turn: later ones are detached at once.
     pub(super) detached: Cell<bool>,
+    pub(super) tree_of: &'run Path,
+    pub(super) direct: bool,
 }
 
 /// A line of a step's log: a refusal is held back for the summary, anything else goes on at once.
@@ -69,17 +72,24 @@ impl Deps for Runner<'_> {
             .dir
             .join(format!("check-changed-{}-{number}.out", std::process::id()));
         let started = system_clock_ms();
-        let parsed = Parsed {
+        let asked = Parsed {
             repo: Some(self.repo.to_owned()),
-            dir: None,
-            force: true,
-            fresh: false,
             quiet: false,
             tail: None,
             grep: None,
             command: cmd.to_vec(),
-            mode: CheckRunMode::Changed,
             ..self.at.clone()
+        };
+        let parsed = if self.direct {
+            asked
+        } else {
+            Parsed {
+                dir: None,
+                force: true,
+                fresh: false,
+                mode: CheckRunMode::Changed,
+                ..asked
+            }
         };
         let mut held: Vec<String> = Vec::new();
         let wake = (kind != StepKind::List).then(|| WakeRun {
@@ -94,7 +104,7 @@ impl Deps for Runner<'_> {
                 worklist: self.worklist,
                 stdout_file: Some(&file),
                 wake: wake.as_ref(),
-                from_changed: true,
+                from_changed: !self.direct,
             };
 
             run_with(self.env, &parsed, io, &mut sink)
@@ -137,5 +147,9 @@ impl Deps for Runner<'_> {
 
     fn log(&self, line: &str) {
         (self.log.borrow_mut())(line);
+    }
+
+    fn tree(&self) -> Option<String> {
+        worktree_tree(self.tree_of)
     }
 }

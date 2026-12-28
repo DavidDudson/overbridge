@@ -10,6 +10,7 @@ use super::{
     wait_for_start,
 };
 use crate::args::js_relative;
+use crate::changed::cargo;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -26,6 +27,17 @@ use crate::counts::counts_of;
 use crate::targets::targets_of;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
+
+fn lane_of(plan: &Plan) -> Option<String> {
+    let split = plan
+        .target
+        .config
+        .get("checkSplit")
+        .and_then(serde_json::Value::as_bool);
+
+    (split == Some(true) && cargo::compiles(&plan.command))
+        .then(|| plan.target.dir.display().to_string())
+}
 
 /// The ticket of a check, queued now.
 fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
@@ -53,6 +65,8 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
         run_pid: None,
         running_since_ms: None,
         hold: hold.map(|held| held.hold.clone()),
+        lane: lane_of(plan),
+        requeued_at_ms: None,
     }
 }
 

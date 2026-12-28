@@ -348,6 +348,10 @@
         "reach": { "description": "With cargo: by glob, the packages a changed file outside every package reaches, with their dependents. A file that sits in none and matches no glob still runs the whole suite, unless that is a check-scope.full-suite-recipes recipe under enforce: then only the reached packages run.", "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
       }
     },
+    "check-split": {
+      "description": "Run `cargo test|clippy|nextest run -p A -p B` as one check per package, one at a time, and let one cargo check per worktree run at once. With check-changed.cargo, --changed gives each directly changed package its own check and their dependents one. Default false.",
+      "type": "boolean"
+    },
     "check-defer": {
       "description": "Command prefixes that `overbridge check` refuses while the workspace task list has an implementation task not yet started, so slow gates run once the change is complete. --force runs anyway. A workspace with no tasks is unaffected.",
       "type": "array",

@@ -20,7 +20,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ob_checkq::scope::{Rule, find_refusal};
-use ob_shellview::split_command;
+use ob_shellview::{shell_quote, split_command};
 
 use summary::{
     Failure, NxRun, Outcome, RERUN_CHANGED, Row, Summary, SummaryInput, build_summary,
@@ -59,6 +59,7 @@ pub(crate) struct ChangedPlan {
     pub(crate) reach: Vec<(String, Vec<String>)>,
     /// `check-scope.full-suite-recipes` under `enforce`: a Cargo target whose full command runs one is narrowed instead.
     pub(crate) full_suite: Vec<String>,
+    pub(crate) per_package: bool,
 }
 
 /// One queued check with its output captured.
@@ -86,6 +87,9 @@ pub(crate) trait Deps {
     /// # Errors
     fn step(&self, cmd: &[String], kind: StepKind) -> StepResult;
     fn log(&self, line: &str);
+    fn tree(&self) -> Option<String> {
+        None
+    }
 }
 
 fn say(deps: &dyn Deps, line: &str) {
@@ -429,8 +433,9 @@ fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
 
 /// How much of the Cargo workspace the plan's changes reach, saying why when it is everything, and then the packages a
 /// narrowed run covers, when the changes and the workspace could be listed.
-fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> (cargo::Reach, Option<BTreeSet<String>>) {
+fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> Reached {
     let mut narrowed = None;
+    let mut direct = None;
     let reach = match plan.changed.as_deref() {
         None => cargo::Reach::All(format!(
             "git could not list the changes since {}",
@@ -443,6 +448,7 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> (cargo::Reach, Option<BTr
 
             if listed.code == 0 {
                 narrowed = cargo::narrowed(&listed.output, changed, &plan.reach);
+                direct = cargo::direct(&listed.output, changed, &plan.reach);
                 cargo::reach(&listed.output, changed, &plan.reach)
             } else {
                 cargo::Reach::All(format!("`cargo metadata` exited {}", listed.code))
@@ -454,7 +460,17 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> (cargo::Reach, Option<BTr
         say(deps, &format!("not scoping to packages: {why}"));
     }
 
-    (reach, narrowed)
+    Reached {
+        reach,
+        narrowed,
+        direct,
+    }
+}
+
+struct Reached {
+    reach: cargo::Reach,
+    narrowed: Option<BTreeSet<String>>,
+    direct: Option<BTreeSet<String>>,
 }
 
 /// Whether `command` runs a `just` recipe in `full_suite`.
@@ -473,10 +489,7 @@ fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
 }
 
 /// The command of each target that has one, and whether a target was skipped.
-fn planned_commands(
-    plan: &ChangedPlan,
-    deps: &dyn Deps,
-) -> (Vec<(String, String, StepKind)>, bool) {
+fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<Step>, bool) {
     let scoped = plan
         .targets
         .iter()
@@ -487,10 +500,10 @@ fn planned_commands(
 
     for target in &plan.targets {
         let configured = plan.commands.get(target).filter(|text| !text.is_empty());
-        let Some((template, (reach, narrowed))) = plan.cargo.get(target).zip(reach.as_ref()) else {
+        let Some((template, reached)) = plan.cargo.get(target).zip(reach.as_ref()) else {
             match configured {
                 Some(command) => {
-                    planned.push((target.clone(), command.clone(), StepKind::Target));
+                    planned.push(Step::whole(plan, target, command.clone(), StepKind::Target));
                 }
                 None => say(
                     deps,
@@ -500,6 +513,11 @@ fn planned_commands(
             continue;
         };
 
+        let Reached {
+            reach,
+            narrowed,
+            direct,
+        } = reached;
         let narrow = match (reach, narrowed, configured) {
             (cargo::Reach::All(_), Some(names), Some(command))
                 if runs_full_suite(command, &plan.full_suite) =>
@@ -531,7 +549,19 @@ fn planned_commands(
                 cargo::Reach::Nothing | cargo::Reach::Packages(_) => StepKind::Target,
             };
 
-            planned.push((target.clone(), command, kind));
+            let parts = direct
+                .as_ref()
+                .filter(|_| plan.per_package && kind == StepKind::Target)
+                .and_then(|direct| cargo::split(&words_of(&command)?, Some(direct)));
+
+            match parts {
+                Some(parts) => planned.extend(
+                    parts
+                        .into_iter()
+                        .map(|part| Step::part(target, part, StepKind::Target)),
+                ),
+                None => planned.push(Step::whole(plan, target, command, kind)),
+            }
         } else {
             skipped = true;
             say(
@@ -544,20 +574,70 @@ fn planned_commands(
     (planned, skipped)
 }
 
-fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
-    let (planned, skipped) = planned_commands(plan, deps);
+struct Step {
+    project: String,
+    target: String,
+    command: String,
+    kind: StepKind,
+}
+
+impl Step {
+    fn whole(plan: &ChangedPlan, target: &str, command: String, kind: StepKind) -> Self {
+        Self {
+            project: plan.repo.clone(),
+            target: target.to_owned(),
+            command,
+            kind,
+        }
+    }
+
+    fn part(target: &str, part: cargo::Split, kind: StepKind) -> Self {
+        Self {
+            project: part.label,
+            target: target.to_owned(),
+            command: shell_join(&part.words),
+            kind,
+        }
+    }
+}
+
+fn shell_join(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|word| {
+            if words_of(word).is_some_and(|found| found == [word.as_str()]) {
+                word.clone()
+            } else {
+                shell_quote(word)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn words_of(command: &str) -> Option<Vec<String>> {
+    match split_command(command) {
+        Ok(mut segments) if segments.len() == 1 => segments.pop(),
+        Ok(_) | Err(_) => None,
+    }
+}
+
+fn run_steps(repo: &str, base: &str, steps: &[Step], deps: &dyn Deps) -> Summary {
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
     let mut total = 0_i64;
+    let before = deps.tree();
 
-    for (target, command, kind) in &planned {
-        let words = match split_command(command) {
-            Ok(mut segments) if segments.len() == 1 => segments.pop(),
-            Ok(_) | Err(_) => None,
-        };
-        let Some(words) = words else {
-            rows.push(Row::new(&plan.repo, target, Outcome::Fail));
+    for Step {
+        project,
+        target,
+        command,
+        kind,
+    } in steps
+    {
+        let Some(words) = words_of(command) else {
+            rows.push(Row::new(project, target, Outcome::Fail));
             failures.push(Failure {
                 file: format!("commands.{target}"),
                 lines: vec!["not one simple command, so overbridge check cannot run it".to_owned()],
@@ -568,22 +648,61 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         let outcome = outcome_of(&result);
 
         total = total.saturating_add(result.wall_ms);
-        rows.push(timed_row(&plan.repo, target, outcome, &result));
+        rows.push(timed_row(project, target, outcome, &result));
         if !matches!(outcome, Outcome::Pass | Outcome::Queued) {
             // a full run is only let through from `--changed` itself
             rerun.push(match kind {
                 StepKind::FullTarget => {
-                    format!("{RERUN_CHANGED} --base {} --targets {target}", plan.base)
+                    format!("{RERUN_CHANGED} --base {base} --targets {target}")
                 }
                 StepKind::List | StepKind::Target => command.clone(),
             });
-            failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
+            failures.extend(step_failures(project, target, outcome, &result.output));
         }
     }
-    if rows.is_empty() && skipped {
+    if before != deps.tree() {
+        deps.log("overbridge check: the worktree changed while these checks ran, so their results come from different trees");
+    }
+
+    build_summary(&SummaryInput {
+        repo,
+        rows: &rows,
+        failures: &failures,
+        rerun: &rerun,
+        total_ms: Some(total),
+    })
+}
+
+pub(crate) fn check_split(repo: &str, parts: Vec<cargo::Split>, deps: &dyn Deps) -> i32 {
+    let steps: Vec<Step> = parts
+        .into_iter()
+        .map(|part| {
+            let target = part.words.get(1).cloned().unwrap_or_default();
+
+            Step::part(&target, part, StepKind::Target)
+        })
+        .collect();
+
+    deps.log(&format!(
+        "overbridge check: {} checks, one per package, run one at a time",
+        steps.len()
+    ));
+    let result = run_steps(repo, "", &steps, deps);
+
+    if !result.text.is_empty() {
+        deps.log(&result.text);
+    }
+
+    result.exit_code
+}
+
+fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
+    let (planned, skipped) = planned_commands(plan, deps);
+
+    if planned.is_empty() && skipped {
         return exit_only(0);
     }
-    if rows.is_empty() {
+    if planned.is_empty() {
         say(
             deps,
             &format!(
@@ -596,13 +715,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         return exit_only(1);
     }
 
-    build_summary(&SummaryInput {
-        repo: &plan.repo,
-        rows: &rows,
-        failures: &failures,
-        rerun: &rerun,
-        total_ms: Some(total),
-    })
+    run_steps(&plan.repo, &plan.base, &planned, deps)
 }
 
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.

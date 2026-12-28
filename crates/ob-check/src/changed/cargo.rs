@@ -36,6 +36,193 @@ pub(crate) fn commands(configured: BTreeMap<String, Option<String>>) -> BTreeMap
     all
 }
 
+const NARROWING: [&str; 14] = [
+    "--workspace",
+    "--all",
+    "--exclude",
+    "--test",
+    "--lib",
+    "--bin",
+    "--bins",
+    "--example",
+    "--examples",
+    "--bench",
+    "--benches",
+    "--doc",
+    "--tests",
+    "--filterset",
+];
+
+const VALUE_FLAGS: [&str; 14] = [
+    "--profile",
+    "--cargo-profile",
+    "--features",
+    "-F",
+    "--target",
+    "--target-dir",
+    "--manifest-path",
+    "-j",
+    "--jobs",
+    "--no-tests",
+    "--test-threads",
+    "--message-format",
+    "--color",
+    "--config",
+];
+
+fn subcommand(words: &[String]) -> Option<(&str, usize)> {
+    match words {
+        [cargo, ..] if cargo != "cargo" => None,
+        [_, first, second, ..] if first == "nextest" && second == "run" => Some(("nextest", 3)),
+        [_, first, ..] if matches!(first.as_str(), "test" | "clippy" | "build" | "check") => {
+            Some((first, 2))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn compiles(command: &str) -> bool {
+    let words: Vec<String> = command
+        .split_whitespace()
+        .take(3)
+        .map(str::to_owned)
+        .collect();
+
+    subcommand(&words).is_some()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Split {
+    pub(crate) label: String,
+    pub(crate) words: Vec<String>,
+}
+
+struct Scan<'a> {
+    packages: Vec<&'a str>,
+    kept: Vec<String>,
+    at: usize,
+}
+
+fn attached(word: &str) -> Option<&str> {
+    word.strip_prefix("--package=").or_else(|| {
+        word.strip_prefix("-p")
+            .map(|rest| rest.trim_start_matches('='))
+            .filter(|rest| !rest.is_empty())
+    })
+}
+
+fn narrows(word: &str) -> bool {
+    let flag = word.split_once('=').map_or(word, |(flag, _)| flag);
+
+    !word.starts_with('-') || word.starts_with("-E") || NARROWING.contains(&flag)
+}
+
+fn scan(flags: &[String]) -> Option<Scan<'_>> {
+    let mut packages: Vec<&str> = Vec::new();
+    let mut kept: Vec<String> = Vec::new();
+    let mut at = None;
+    let mut left = flags.iter();
+
+    while let Some(word) = left.next() {
+        let package = match attached(word) {
+            Some(package) => Some(package),
+            None if word == "-p" || word == "--package" => Some(left.next()?.as_str()),
+            None => None,
+        };
+
+        if let Some(package) = package {
+            at.get_or_insert(kept.len());
+            if !packages.contains(&package) {
+                packages.push(package);
+            }
+            continue;
+        }
+        if narrows(word) {
+            return None;
+        }
+        kept.push(word.clone());
+        if VALUE_FLAGS.contains(&word.as_str()) {
+            kept.push(left.next()?.clone());
+        }
+    }
+
+    Some(Scan {
+        packages,
+        kept,
+        at: at?,
+    })
+}
+
+pub(crate) fn split(words: &[String], direct: Option<&BTreeSet<String>>) -> Option<Vec<Split>> {
+    let (name, head) = subcommand(words)?;
+    let (head, rest) = words.split_at_checked(head)?;
+    let end = rest
+        .iter()
+        .position(|word| word == "--")
+        .unwrap_or(rest.len());
+    let (flags, tail) = rest.split_at(end);
+
+    if matches!(name, "build" | "check") || !tail.is_empty() && name != "clippy" {
+        return None;
+    }
+    let Scan { packages, kept, at } = scan(flags)?;
+
+    if packages.iter().any(|name| name.contains('*')) {
+        return None;
+    }
+    let (before, after) = kept.split_at(at);
+    let with = |label: &str, names: &[&str]| Split {
+        label: label.to_owned(),
+        words: head
+            .iter()
+            .chain(before)
+            .cloned()
+            .chain(
+                names
+                    .iter()
+                    .flat_map(|name| ["-p".to_owned(), (*name).to_owned()]),
+            )
+            .chain(after.iter().chain(tail).cloned())
+            .collect(),
+    };
+    let (alone, together): (Vec<&str>, Vec<&str>) = packages
+        .iter()
+        .copied()
+        .partition(|name| direct.is_none_or(|direct| direct.contains(*name)));
+    let parts: Vec<Split> = alone
+        .iter()
+        .map(|name| with(name, &[name]))
+        .chain((!together.is_empty()).then(|| with("dependents", &together)))
+        .collect();
+
+    (parts.len() > 1).then_some(parts)
+}
+
+fn changed_in(
+    all: &[Package],
+    changed: &[String],
+    globs: &[(String, Vec<String>)],
+) -> BTreeSet<String> {
+    changed
+        .iter()
+        .flat_map(|file| {
+            let sits_in = owner(all, file).map(|found| &found.name);
+            let maps_to = sits_in.is_none().then(|| mapped(globs, file)).flatten();
+
+            sits_in.into_iter().chain(maps_to.into_iter().flatten())
+        })
+        .cloned()
+        .collect()
+}
+
+pub(super) fn direct(
+    metadata: &str,
+    changed: &[String],
+    globs: &[(String, Vec<String>)],
+) -> Option<BTreeSet<String>> {
+    Some(changed_in(&packages(metadata)?, changed, globs))
+}
+
 /// The one command that lists the workspace packages and their path dependencies.
 pub(super) const METADATA: [&str; 5] = ["cargo", "metadata", "--no-deps", "--format-version", "1"];
 
@@ -168,16 +355,7 @@ pub(super) fn narrowed(
     globs: &[(String, Vec<String>)],
 ) -> Option<BTreeSet<String>> {
     let all = packages(metadata)?;
-    let direct: BTreeSet<String> = changed
-        .iter()
-        .flat_map(|file| {
-            let sits_in = owner(&all, file).map(|found| &found.name);
-            let maps_to = sits_in.is_none().then(|| mapped(globs, file)).flatten();
-
-            sits_in.into_iter().chain(maps_to.into_iter().flatten())
-        })
-        .cloned()
-        .collect();
+    let direct = changed_in(&all, changed, globs);
     let mut reached = direct.clone();
 
     with_dependents(&all, &mut reached);

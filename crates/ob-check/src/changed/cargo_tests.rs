@@ -7,7 +7,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
 
-use super::cargo::{Reach, command, commands, reach};
+use super::cargo::{Reach, command, commands, reach, split};
 use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
 
 /// `base` is used by `mid`, `mid` by `top`; `lone` stands alone; `root` sits at the workspace root.
@@ -84,6 +84,64 @@ fn a_command_follows_the_reach(
     assert_eq!(got.as_deref(), expected);
 }
 
+#[rstest]
+#[case::each("cargo test -p a -p b --locked", None, &["a: cargo test -p a --locked", "b: cargo test -p b --locked"])]
+#[case::attached_forms("cargo nextest run --package=a -pb --cargo-profile ci", None, &["a: cargo nextest run -p a --cargo-profile ci", "b: cargo nextest run -p b --cargo-profile ci"])]
+#[case::clippy_keeps_its_tail("cargo clippy -p a -p b -- -D warnings", None, &["a: cargo clippy -p a -- -D warnings", "b: cargo clippy -p b -- -D warnings"])]
+#[case::dependents_together("cargo test -p a -p b -p c", Some(&["b"][..]), &["b: cargo test -p b", "dependents: cargo test -p a -p c"])]
+#[case::one_package("cargo test -p a", None, &[])]
+#[case::none_direct("cargo test -p a -p b", Some(&[][..]), &[])]
+#[case::name_filter("cargo test -p a -p b parses", None, &[])]
+#[case::target_selector("cargo test -p a -p b --test cli", None, &[])]
+#[case::filterset("cargo nextest run -p a -p b -E all()", None, &[])]
+#[case::harness_args("cargo test -p a -p b -- --nocapture", None, &[])]
+#[case::glob("cargo test -p ob-* -p b", None, &[])]
+#[case::build("cargo build -p a -p b", None, &[])]
+#[case::not_cargo("nx run-many -p a -p b", None, &[])]
+fn a_command_splits_per_package(
+    #[case] line: &str,
+    #[case] direct: Option<&[&str]>,
+    #[case] expected: &[&str],
+) {
+    let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+    let direct = direct.map(|names| names.iter().map(|name| (*name).to_owned()).collect());
+    let got: Vec<String> = split(&words, direct.as_ref())
+        .into_iter()
+        .flatten()
+        .map(|part| format!("{}: {}", part.label, part.words.join(" ")))
+        .collect();
+
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn a_changed_run_splits_the_changed_packages_from_their_dependents() {
+    let plan = ChangedPlan {
+        repo: "repo".to_owned(),
+        base: "origin/main".to_owned(),
+        targets: vec!["test".to_owned()],
+        nx: false,
+        commands: BTreeMap::new(),
+        split: None,
+        test_args: None,
+        cargo: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
+        changed: Some(vec!["crates/base/src/lib.rs".to_owned()]),
+        reach: Vec::new(),
+        full_suite: Vec::new(),
+        per_package: true,
+    };
+    let fake = Fake {
+        list_code: 0,
+        ran: RefCell::new(Vec::new()),
+    };
+
+    assert_eq!(check_changed(&plan, &fake), 0);
+    assert_eq!(
+        *fake.ran.borrow(),
+        ["cargo test -p base", "cargo test -p mid -p top"]
+    );
+}
+
 #[test]
 fn a_repo_replaces_or_drops_a_default_command_per_target() {
     let own = BTreeMap::from([
@@ -157,6 +215,7 @@ fn a_cargo_run_scopes_only_its_targets(
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
         reach: Vec::new(),
         full_suite: Vec::new(),
+        per_package: false,
     };
     let fake = Fake {
         list_code,
@@ -189,6 +248,7 @@ fn a_full_suite_recipe_is_narrowed(#[case] changed: Option<&[&str]>, #[case] exp
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
         reach: Vec::new(),
         full_suite: vec!["test".to_owned()],
+        per_package: false,
     };
     let fake = Fake {
         list_code: 0,
