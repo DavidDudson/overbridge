@@ -412,3 +412,27 @@ pub(crate) fn deliver(
 
     deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt, causes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::conflict(&[CauseKind::Conflict], true)]
+    #[case::conflict_and_ci(&[CauseKind::Conflict, CauseKind::Ci], false)]
+    #[case::review(&[CauseKind::Review], false)]
+    #[case::no_cause(&[], false)]
+    fn only_a_pure_conflict_is_conflict_only(#[case] kinds: &[CauseKind], #[case] only: bool) {
+        let causes: Vec<Cause> = kinds
+            .iter()
+            .map(|&kind| Cause {
+                kind,
+                repo: "o/r".to_owned(),
+                pr: 7,
+            })
+            .collect();
+
+        assert_eq!(conflict_only(&causes), only);
+    }
+}

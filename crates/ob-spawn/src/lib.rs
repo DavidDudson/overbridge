@@ -193,6 +193,17 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    #[test]
+    fn a_group_past_its_limit_takes_the_grandchild_with_it() {
+        let mut command = Command::new("sh");
+        // the grandchild holds the pipes: left alive, joining the readers would outlast the test
+        command.args(["-c", "sleep 60 & wait"]);
+
+        let err = capture_group(&mut command, Duration::from_millis(200)).unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+    }
+
     #[rstest]
     #[case("true", Some(true))]
     #[case("false", Some(false))]
