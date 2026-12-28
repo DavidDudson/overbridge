@@ -120,13 +120,13 @@ fn decide(root: &Path, status: &str) {
         if let Some(path) = stored(root)
             && let Ok(text) = fs::read_to_string(&path)
         {
-            drop(fs::write(
-                &path,
-                text.replace(
-                    "\"status\": \"pending\"",
-                    &format!("\"status\": \"{status}\""),
-                ),
-            ));
+            // Renamed into place: the gate takes a half-written request for a vanished one.
+            let next = path.with_extension("tmp");
+            let decided = text.replace(
+                "\"status\": \"pending\"",
+                &format!("\"status\": \"{status}\""),
+            );
+            drop(fs::write(&next, decided).and_then(|()| fs::rename(&next, &path)));
 
             return;
         }
