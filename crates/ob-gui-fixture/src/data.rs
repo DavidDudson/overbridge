@@ -242,6 +242,11 @@ fn ticket_views(views: &mut Views) {
         && second.get("status") == Some(&json!("running"))
     {
         set(second, "pr", json!(13));
+        set(
+            second,
+            "prUrl",
+            json!("https://github.com/acme/overbridge/pull/13"),
+        );
     }
     let items: Vec<Value> = rows(&views.armadas, "armadas")
         .iter()
@@ -252,7 +257,7 @@ fn ticket_views(views: &mut Views) {
             "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "2026-01-04T00:00:00Z", "priority": 1})
     });
     let pulls = items.iter().filter(|item| item.get("pr").is_some()).map(|item| {
-        json!({"repo": item.get("repo"), "number": item.get("pr"), "title": item.get("title"), "url": "",
+        json!({"repo": "acme/overbridge", "number": item.get("pr"), "title": item.get("title"), "url": item.get("prUrl"),
             "author": "dev", "draft": false, "updatedAt": "2026-01-04T00:00:00Z", "ci": "failure",
             "decision": "CHANGES_REQUESTED", "mergeable": "MERGEABLE"})
     });

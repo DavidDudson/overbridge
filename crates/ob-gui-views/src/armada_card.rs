@@ -17,7 +17,7 @@ pub(crate) type Facts = Vec<(&'static str, Span)>;
 /// The other views, indexed once for every card of a graph.
 pub(crate) struct Sources<'model> {
     rows: BTreeMap<&'model str, &'model SidebarRow>,
-    pulls: BTreeMap<(&'model str, u64), &'model PrRow>,
+    pulls: BTreeMap<&'model str, &'model PrRow>,
     work: BTreeMap<(&'model str, &'model str), &'model WorkRow>,
 }
 
@@ -36,7 +36,7 @@ impl<'model> Sources<'model> {
             pulls: prs
                 .into_iter()
                 .flat_map(|view| &view.rows)
-                .map(|pr| ((pr.repo.as_str(), pr.number), pr))
+                .map(|pr| (pr.url.as_str(), pr))
                 .collect(),
             work: list
                 .into_iter()
@@ -74,9 +74,7 @@ impl<'model> Sources<'model> {
         let steps = card
             .and_then(|card| card.progress.as_ref()?.steps.as_ref())
             .map(|steps| Span::new(plain(&steps.headline), Token::Ink));
-        let pull = item
-            .pr
-            .and_then(|number| self.pulls.get(&(item.repo.as_str(), number)));
+        let pull = item.pr_url.as_deref().and_then(|url| self.pulls.get(url));
         let waits = (!waits.is_empty()).then(|| Span::new(waits.join(", "), Token::Ink));
 
         [

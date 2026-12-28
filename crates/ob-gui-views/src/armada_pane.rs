@@ -734,7 +734,8 @@ mod tests {
                 "headline": {"key": "pending.plan", "class": "pending", "glyph": "g", "color": "c", "text": "plan approval"},
                 "progress": {"cells": [], "current": "ci", "mergeable": false, "closed": false, "text": "ci", "bar": [],
                     "steps": {"headline": "6 of 11 · ci", "done": 6, "total": 11, "list": []}}}}]});
-        let prs = json!({"kind": "prs", "at": 0, "rows": [{"repo": "app", "number": 103, "title": "t", "url": "u",
+        let prs = json!({"kind": "prs", "at": 0, "rows": [{"repo": "acme/app", "number": 103, "title": "t",
+            "url": "https://github.com/acme/app/pull/103",
             "author": "a", "draft": false, "updatedAt": "", "ci": "failure", "decision": "APPROVED"}]});
         let list = json!({"at": 0, "notes": [], "rows": [{"repo": "app", "id": "3", "title": "t", "url": "",
             "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "", "priority": 1}]});
