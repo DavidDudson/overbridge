@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Ctrl+K opens the command palette, where a few letters from a scenario's name find it, the closest match first and the matched letters marked. The workspace search then marks letters the same way."
+width = 1280
+height = 720
+video = "gui-fuzzy-search-9357bd78.mp4"
+video_sha256 = "9357bd782e2c901bcf4f389be9366cff4b12642fb898741fd8fb69c3ec056dcb"
+poster = "gui-fuzzy-search-93ff1ed6.png"
+poster_sha256 = "93ff1ed6e0287f06c33da131a1e36f33eaf9e346c3ac672b5a3a91a810d008c5"

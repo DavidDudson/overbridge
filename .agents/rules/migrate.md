@@ -13,4 +13,4 @@ paths:
 - `upgrade` runs `migrate` as the newly installed binary, never in process.
 - Do not add `ob-migrate` to anything `ob hook` or `guard --record` loads.
 - Keep agents to `--dry-run`: add no `migrate` row to `proto/native-tools.json` or `proto/mcp-tools.json`.
-- `upgrade` replaces the parts listed in `release.rs` `PARTS`. Keep that list equal to what `release.yml` packs.
+- `upgrade` replaces the parts listed in `release.rs` `PARTS`. Keep it and `OPTIONAL` together equal to what `release.yml` packs.

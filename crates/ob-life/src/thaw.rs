@@ -209,7 +209,7 @@ pub(crate) fn thaw(
         ctx,
         ws,
         record,
-        (LaunchRole::Implementer, prompt),
+        (LaunchRole::Implementer, prompt, true),
         TabFocus::Foreground,
     )
 }
@@ -219,7 +219,7 @@ pub(crate) fn thaw_in(
     ctx: &mut Ctx<'_>,
     ws: &str,
     record: &Map<String, Value>,
-    (role, prompt): (LaunchRole, Option<&str>),
+    (role, prompt, resume): (LaunchRole, Option<&str>, bool),
     focus: TabFocus,
 ) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
@@ -259,7 +259,7 @@ pub(crate) fn thaw_in(
         ws,
         record: &record,
         prompt: Some(&first),
-        resume: true,
+        resume,
         focus,
         role,
     };

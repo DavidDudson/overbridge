@@ -1275,6 +1275,7 @@ mod tests {
         if let Some(trends) = filtered.trends.as_mut() {
             trends.series.clear();
             trends.loops.clear();
+            trends.prs.clear();
             trends
                 .turns
                 .retain(|series| series.per == ob_proto::gui::perf::PerfTurnsPer::Pr);

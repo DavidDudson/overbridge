@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
+use ob_proto::state::TASK_BRANCH_PREFIX;
 use ob_pty::supervise::now_ms;
 use serde_json::Value;
 
@@ -15,9 +16,6 @@ use crate::rm_cache::{Record, claimed_cache, has_merged, has_open_pr, top_record
 use crate::rm_types::{Claim, tree};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use ob_proc::tree::is_orchestration_tab;
-
-/// The branch prefix of work started with no item.
-const TASK_BRANCH_PREFIX: &str = "task/";
 
 /// Every stage a progress bar can be at, in lifecycle order.
 const STAGES: [&str; 16] = [

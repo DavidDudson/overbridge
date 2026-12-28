@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, App, Deferred, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::metrics::{radius, space, text};
@@ -18,6 +18,8 @@ use crate::fonts::Typeset as _;
 use crate::indicators::{Body, Indicator, Kind};
 use crate::indicators_view::{self, Act, OnAct};
 use crate::lines_view;
+use crate::local_checks::{Strip, Table};
+use crate::local_checks_view;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
 use crate::overlays::tooltip::Tooltip;
@@ -44,6 +46,7 @@ pub(crate) enum Press {
     OverApps(bool),
     AppLog(Row),
     App(Row),
+    LocalChecks(local_checks_view::Act),
     Indicator(Act),
 }
 
@@ -74,6 +77,8 @@ pub(crate) struct Bar<'a> {
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
     pub(crate) indicators: [Indicator; 3],
+    /// The running and queued checks, and their popover's table while it is open.
+    pub(crate) checks: Option<(&'a Strip, Option<&'a Table>)>,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -158,6 +163,10 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         )
         .children(lead.and_then(|pr| checks_mark(pr, theme, on_press)))
         .children(log)
+        .children(
+            bar.checks
+                .map(|(strip, _)| local_checks_view::strip(strip, ROW, theme, &on_check(on_press))),
+        )
         .child(marks(bar.indicators, theme, on_press))
         .children(
             bar.apps
@@ -376,6 +385,23 @@ fn on_act(on_press: &OnPress) -> OnAct {
     Rc::new(move |act, window, cx| press(Press::Indicator(act), window, cx))
 }
 
+fn on_check(on_press: &OnPress) -> local_checks_view::OnAct {
+    let press = Rc::clone(on_press);
+
+    Rc::new(move |act, window, cx| press(Press::LocalChecks(act), window, cx))
+}
+
+/// A panel hanging under the title row, at its right.
+fn dropped(panel: impl IntoElement) -> Deferred {
+    deferred(
+        div()
+            .absolute()
+            .top(px(f32::from(ROW)))
+            .right(px(f32::from(space::S8)))
+            .child(panel),
+    )
+}
+
 pub(crate) fn header(
     header: &Header,
     bar: Bar<'_>,
@@ -390,24 +416,9 @@ pub(crate) fn header(
             .text_color(paint(theme, Some(Token::InkMuted)))
             .child(line)
     });
-    let panel = bar.log.map(|log| {
-        deferred(
-            div()
-                .absolute()
-                .top(px(f32::from(ROW)))
-                .right(px(f32::from(space::S8)))
-                .child(log_panel(log, theme, on_press)),
-        )
-    });
-    let popover = (bar.open && pr_header::lead(header).is_some()).then(|| {
-        deferred(
-            div()
-                .absolute()
-                .top(px(f32::from(ROW)))
-                .right(px(f32::from(space::S8)))
-                .child(details(header, theme, on_press)),
-        )
-    });
+    let panel = bar.log.map(|log| dropped(log_panel(log, theme, on_press)));
+    let popover = (bar.open && pr_header::lead(header).is_some())
+        .then(|| dropped(details(header, theme, on_press)));
 
     let graph = pr_header::lead(header)
         .and_then(|pr| Some((pr, pr.checks.as_ref()?, bar.graph_at?)))
@@ -442,28 +453,24 @@ pub(crate) fn header(
             down: bar.apps.down,
             note: bar.apps.note,
         };
-        deferred(
-            div()
-                .absolute()
-                .top(px(f32::from(ROW)))
-                .right(px(f32::from(space::S8)))
-                .child(apps_menu_view::panel(&panel, theme, on_press)),
-        )
+        dropped(apps_menu_view::panel(&panel, theme, on_press))
+    });
+
+    let local = bar.checks.and_then(|(_, table)| table).map(|table| {
+        dropped(local_checks_view::popover(
+            table,
+            theme,
+            &on_check(on_press),
+        ))
     });
 
     let peek = bar.peek.map(|(kind, body)| {
-        deferred(
-            div()
-                .absolute()
-                .top(px(f32::from(ROW)))
-                .right(px(f32::from(space::S8)))
-                .child(indicators_view::popover(
-                    kind,
-                    body,
-                    theme,
-                    &on_act(on_press),
-                )),
-        )
+        dropped(indicators_view::popover(
+            kind,
+            body,
+            theme,
+            &on_act(on_press),
+        ))
     });
 
     div()
@@ -477,6 +484,7 @@ pub(crate) fn header(
         .child(title_row(header, bar, theme, on_press))
         .children(card)
         .children(popover)
+        .children(local)
         .children(panel)
         .children(apps)
         .children(peek)

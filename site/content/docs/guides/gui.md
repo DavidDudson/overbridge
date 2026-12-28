@@ -13,15 +13,15 @@ enabled = true
 
 Add `default = true` to the same table to have `overbridge up` open the window. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
-The default Nix package, Homebrew and the release archives do not include `ob-gui`. Build it with `nix build github:DavidDudson/overbridge#gui` (Linux), which wraps it with the display, font and GPU libraries it loads, or with `cargo build --release -p ob-gui`. On macOS (Apple silicon) use cargo, with Xcode installed for the Metal shader compiler; Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal.
+The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
 
 ## Screens
 
 The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
-The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The arrows move through what is left, Enter opens the selection and Esc clears the search.
+The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The letters of a word need only occur in order, so `fzsr` finds "fuzzy search", and `resume` finds "Résumé". The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
-`?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
+`?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
 
 ## Repos
 
@@ -45,7 +45,7 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Artifacts
 
-On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Each artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
 
 ## Diff header
 
@@ -59,11 +59,17 @@ A check refused as too broad never runs. The Checks step on the workspace's hove
 
 {{<demo name="gui-refused-checks" />}}
 
+## Running and queued checks
+
+While a workspace has checks running or queued, the header above its agent shows one icon for each. Hover the icons, or press them to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
+
+{{<demo name="gui-header-checks" />}}
+
 ## Checks, Perf and Running
 
 - **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
-- **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo. Below the graphs, one graph per lifecycle stage shows how long workspaces took to first reach it; a button per stage hides or shows its graph, and a workspace that skipped a stage is left out of it. The time runs from the workspace's oldest record still kept, so a history trimmed for size reads shorter. These graphs cover all repos and are hidden while split by repo. Stacked bars show feedback loops (entries into a check, review, CI, AI or human fix stage) per merged PR and per finished workspace, coloured by stage; by repo, only per merged PR. Re-entering a stage within 30 seconds of leaving it is the same loop. Each PR row shows its total.
+- **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo. Below the graphs, one graph per lifecycle stage shows how long workspaces took to first reach it; a button per stage hides or shows its graph, and a workspace that skipped a stage is left out of it. The time runs from the workspace's oldest record still kept, so a history trimmed for size reads shorter. These graphs cover all repos and are hidden while split by repo. Stacked bars show feedback loops (entries into a check, review, CI, AI or human fix stage) per merged PR and per finished workspace, coloured by stage; by repo, only per merged PR. Re-entering a stage within 30 seconds of leaving it is the same loop. Each PR row shows its total. Three more graphs show check runs, failed runs and reruns per merged PR, bucketed by merge date, with the mean drawn over a muted median.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 
 ## Pick up next

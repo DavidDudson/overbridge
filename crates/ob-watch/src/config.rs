@@ -1,6 +1,8 @@
 use regress::Regex;
 use serde_json::Value;
 
+use crate::cause::{Cause, CauseKind};
+
 #[derive(Debug, Clone, Copy)]
 pub struct NudgeConfig {
     /// Idle workspaces with needs are nudged.
@@ -13,12 +15,93 @@ pub struct NudgeConfig {
     pub thaw: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct OnConflict {
-    /// A reopened agent starts a new conversation, not the workspace's last one.
-    pub fresh_session: bool,
-    /// A branch that merges cleanly here is pushed without an agent.
-    pub auto_sync: bool,
+/// How the conversation of a reopened agent starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Session {
+    Fresh,
+    /// The workspace's last conversation.
+    Resume,
+    /// Fresh only when the last conversation is both cold and large.
+    Auto,
+}
+
+/// How long a workspace's last conversation has been idle and how much it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastSession {
+    pub idle_minutes: u64,
+    pub context_tokens: u64,
+}
+
+/// One [`Session`] per wake type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sessions {
+    pub conflict: Session,
+    pub ci: Session,
+    pub review: Session,
+    /// A wait or a block that ended.
+    pub wait: Session,
+    /// [`Session::Auto`] starts fresh from this idle time and context size, both reached.
+    pub cold: LastSession,
+}
+
+impl Sessions {
+    fn from_json(watch: &Value) -> Self {
+        let set = watch.get("session").unwrap_or(&Value::Null);
+        let count =
+            |key: &str, default: u64| watch.get(key).and_then(Value::as_u64).unwrap_or(default);
+        let of = |key: &str, default: Session| match set.get(key).and_then(Value::as_str) {
+            Some("fresh") => Session::Fresh,
+            Some("resume") => Session::Resume,
+            Some("auto") => Session::Auto,
+            _ => default,
+        };
+
+        Self {
+            conflict: of("conflict", Session::Fresh),
+            ci: of("ci", Session::Resume),
+            review: of("review", Session::Resume),
+            wait: of("wait", Session::Resume),
+            cold: LastSession {
+                idle_minutes: count("autoIdleMinutes", 60),
+                context_tokens: count("autoContextTokens", 100_000),
+            },
+        }
+    }
+
+    /// Whether any wake type depends on the last conversation.
+    #[must_use]
+    pub fn uses_auto(&self) -> bool {
+        [self.conflict, self.ci, self.review, self.wait].contains(&Session::Auto)
+    }
+
+    /// Whether `session` continues `last`; `auto` does when `last` could not be read.
+    #[must_use]
+    pub fn keeps(&self, session: Session, last: Option<LastSession>) -> bool {
+        match session {
+            Session::Fresh => false,
+            Session::Resume => true,
+            Session::Auto => last.is_none_or(|last| {
+                last.idle_minutes < self.cold.idle_minutes
+                    || last.context_tokens < self.cold.context_tokens
+            }),
+        }
+    }
+
+    /// Whether an agent reopened for `causes` continues its last conversation: any cause that resumes wins.
+    #[must_use]
+    pub fn resumes(&self, causes: &[Cause], last: Option<LastSession>) -> bool {
+        causes.is_empty()
+            || causes.iter().any(|cause| {
+                let session = match cause.kind {
+                    CauseKind::Retarget => Session::Resume,
+                    CauseKind::Conflict => self.conflict,
+                    CauseKind::Ci => self.ci,
+                    CauseKind::Review => self.review,
+                };
+
+                self.keeps(session, last)
+            })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -33,7 +116,9 @@ pub struct WatchConfig {
     pub draft_hold_hours: i64,
     /// Checks also red on the default branch do not trigger.
     pub skip_main_red: bool,
-    pub on_conflict: OnConflict,
+    /// A conflicting branch that merges cleanly here is pushed without an agent.
+    pub auto_sync: bool,
+    pub sessions: Sessions,
 }
 
 impl WatchConfig {
@@ -71,10 +156,8 @@ impl WatchConfig {
                 .and_then(Value::as_i64)
                 .unwrap_or(24),
             skip_main_red: flag("skipMainRed", true),
-            on_conflict: OnConflict {
-                fresh_session: flag("freshConflictSession", true),
-                auto_sync: flag("autoSync", false),
-            },
+            auto_sync: flag("autoSync", false),
+            sessions: Sessions::from_json(json),
         }
     }
 }
@@ -83,6 +166,7 @@ impl WatchConfig {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     #[test]
@@ -109,6 +193,51 @@ mod tests {
         assert_eq!(config.bots[0].find("CodeRabbitAI").is_some(), true);
     }
 
+    #[rstest]
+    #[case::conflict("{}", &[CauseKind::Conflict], false)]
+    #[case::conflict_and_ci("{}", &[CauseKind::Conflict, CauseKind::Ci], true)]
+    #[case::review("{}", &[CauseKind::Review], true)]
+    #[case::retarget("{}", &[CauseKind::Retarget], true)]
+    #[case::no_cause("{}", &[], true)]
+    #[case::fresh_ci(r#"{"ci":"fresh"}"#, &[CauseKind::Conflict, CauseKind::Ci], false)]
+    #[case::conflict_set_to_resume(r#"{"conflict":"resume"}"#, &[CauseKind::Conflict], true)]
+    fn any_cause_that_resumes_wins(
+        #[case] set: &str,
+        #[case] kinds: &[CauseKind],
+        #[case] resumes: bool,
+    ) {
+        let set: Value = serde_json::from_str(set).unwrap();
+        let config = WatchConfig::from_json(&json!({ "session": set }));
+        let causes: Vec<Cause> = kinds
+            .iter()
+            .map(|&kind| Cause {
+                kind,
+                repo: "o/r".to_owned(),
+                pr: 7,
+            })
+            .collect();
+
+        assert_eq!(config.sessions.resumes(&causes, None), resumes);
+    }
+
+    #[test]
+    fn auto_starts_fresh_only_when_cold_and_large() {
+        let config = WatchConfig::from_json(&json!({
+            "session": { "ci": "auto" }, "autoIdleMinutes": 30, "autoContextTokens": 1000
+        }));
+        let kept = [(29, 5000), (30, 999), (30, 1000)].map(|(idle_minutes, context_tokens)| {
+            config.sessions.keeps(
+                Session::Auto,
+                Some(LastSession {
+                    idle_minutes,
+                    context_tokens,
+                }),
+            )
+        });
+
+        assert_eq!(kept, [true, true, false]);
+    }
+
     #[test]
     fn missing_keys_read_as_the_defaults() {
         let config = WatchConfig::from_json(&json!({}));
@@ -123,12 +252,19 @@ mod tests {
             ),
             (true, 10, 30, 3, 24, true)
         );
+        assert!(!config.auto_sync);
         assert_eq!(
-            (
-                config.on_conflict.fresh_session,
-                config.on_conflict.auto_sync
-            ),
-            (true, false)
+            config.sessions,
+            Sessions {
+                conflict: Session::Fresh,
+                ci: Session::Resume,
+                review: Session::Resume,
+                wait: Session::Resume,
+                cold: LastSession {
+                    idle_minutes: 60,
+                    context_tokens: 100_000,
+                },
+            }
         );
     }
 }

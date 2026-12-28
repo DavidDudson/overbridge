@@ -1594,6 +1594,7 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
+            checks: crate::local_checks::Held::new(&ws),
             log: None,
             link,
             _listen: listen,
@@ -2220,7 +2221,7 @@ impl Shell {
         };
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
-        let artifacts = artifacts_host::read(self, key, &body);
+        let artifacts = artifacts_host::read(self, key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -3255,6 +3256,10 @@ impl Shell {
                 self.tab_read(&key, body, cx);
                 false
             }
+            Event::Read(key @ ViewKey::WsChecks(_), body) => {
+                (self.top.as_mut().or(self.parked.as_mut()))
+                    .is_some_and(|top| top.checks.read(&key, &body))
+            }
             Event::Read(ViewKey::Worklist, body) => {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
@@ -3380,6 +3385,7 @@ impl Shell {
             return;
         };
         if let Event::Read(ViewKey::Sidebar, body) = &event {
+            self.tabs.apply(&ViewKey::Sidebar, body.clone());
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("Server: {error}")),

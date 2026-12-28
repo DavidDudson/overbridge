@@ -93,6 +93,8 @@ values! {
     HOVER_CARD = 378,
     INDICATOR_POPOVER = 432,
     INDICATOR_POPOVER_HEIGHT = 480,
+    CHECKS_POPOVER = 720,
+    CHECKS_CELL = 112,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     /// One step of the card's step meter.
@@ -231,6 +233,18 @@ values! {
 pub mod graph {
     pub const NODE_W: f32 = 244.0;
     pub const NODE_H: f32 = 138.0;
+    /// A card's padding, head and title, and one fact row under them.
+    const CARD_HEAD: f32 = 64.0;
+    const CARD_ROW: f32 = 19.0;
+
+    /// A node tall enough for `rows` facts, never shorter than [`NODE_H`].
+    #[must_use]
+    pub fn node_height(rows: usize) -> f32 {
+        let rows = u16::try_from(rows).map_or_else(|_| f32::from(u16::MAX), f32::from);
+
+        CARD_ROW.mul_add(rows, CARD_HEAD).max(NODE_H)
+    }
+
     pub const EPIC_NODE_W: f32 = 330.0;
     pub const EPIC_NODE_H: f32 = 176.0;
     pub const BAR_W: f32 = 8.0;

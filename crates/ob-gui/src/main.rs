@@ -60,6 +60,8 @@ mod launch;
 mod layout;
 mod layout_file;
 mod lines_view;
+mod local_checks;
+mod local_checks_view;
 mod lucide;
 mod match_text;
 mod matches_panel;

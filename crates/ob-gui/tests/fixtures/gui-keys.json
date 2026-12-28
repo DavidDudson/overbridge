@@ -35,7 +35,8 @@
       ["Ctrl-Space y", "Copy PR link"],
       ["Ctrl-Space m", "Merge PR"],
       ["Ctrl-Space l", "Show the failed check's log"],
-      ["Ctrl-Space a", "Apps"]
+      ["Ctrl-Space a", "Apps"],
+      ["Ctrl-Space q", "Running checks"]
     ]
   },
   {

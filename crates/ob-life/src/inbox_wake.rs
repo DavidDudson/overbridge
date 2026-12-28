@@ -21,7 +21,7 @@ use crate::order::is_removing;
 use crate::relaunch::{agent_running, restart_stranded};
 use crate::state::read_workspace;
 use crate::thaw::thaw_in;
-use crate::watch_deliver::{can_open, reopen};
+use crate::watch_deliver::{can_open, last_if_auto, reopen, watch_config};
 
 type Record = Map<String, Value>;
 
@@ -47,6 +47,25 @@ fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(true)
+}
+
+/// Whether the woken agent continues its last conversation.
+fn resume_for(ctx: &Ctx<'_>, ws: &str, waiting: &[Waiting]) -> Result<bool, Failure> {
+    let sessions = watch_config(ctx)?.sessions;
+    let last = last_if_auto(ctx, ws, &sessions)?;
+
+    Ok(any_resumes(waiting, sessions.keeps(sessions.wait, last)))
+}
+
+/// Any event that resumes wins: an ended wait or block by `wait`, another unless its sender asked for a new one.
+fn any_resumes(waiting: &[Waiting], wait_resumes: bool) -> bool {
+    waiting.iter().any(|event| {
+        if event.unblock {
+            wait_resumes
+        } else {
+            !event.fresh
+        }
+    })
 }
 
 /// The role a woken agent starts with: the check-wake one when only finished checks wait.
@@ -76,7 +95,7 @@ fn thaw_for(
         ctx,
         ws,
         record,
-        (role_for(waiting), note),
+        (role_for(waiting), note, resume_for(ctx, ws, waiting)?),
         TabFocus::Background,
     )?;
 
@@ -134,7 +153,11 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         ctx,
         ws,
         &record,
-        (role_for(&waiting), Some(REOPENED_PROMPT), true),
+        (
+            role_for(&waiting),
+            Some(REOPENED_PROMPT),
+            resume_for(ctx, ws, &waiting)?,
+        ),
     )?;
     woke(
         ctx,
@@ -180,4 +203,36 @@ pub(crate) fn tell_blocker(
     }
 
     Err(Failure::say(format!("could not write {ws}'s inbox")))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::{Waiting, WakeClass, any_resumes};
+
+    #[rstest]
+    #[case::marked_fresh(&[(false, true)], true, false)]
+    #[case::unmarked(&[(false, false)], false, true)]
+    #[case::unblock_by_wait(&[(true, false)], false, false)]
+    #[case::unblock_resumes(&[(true, false)], true, true)]
+    #[case::any_resume_wins(&[(false, true), (true, false)], true, true)]
+    #[case::all_fresh(&[(false, true), (true, false)], false, false)]
+    fn any_event_that_resumes_wins(
+        #[case] events: &[(bool, bool)],
+        #[case] wait: bool,
+        #[case] resumed: bool,
+    ) {
+        let waiting: Vec<Waiting> = events
+            .iter()
+            .map(|&(unblock, fresh)| Waiting {
+                class: WakeClass::Task,
+                unblock,
+                fresh,
+                at_ms: 0,
+            })
+            .collect();
+
+        assert_eq!(any_resumes(&waiting, wait), resumed);
+    }
 }

@@ -1,9 +1,15 @@
+use std::collections::BTreeMap;
+
 use ob_proto::gui::{Armada, ArmadaItem, ArmadaStatus, Armadas, WorkPrState, WorkRow, Worklist};
 use ob_worklist::{row_priority, row_repos};
 
+use crate::armada_pane;
 use crate::lines::Span;
 use crate::work_start::{StartButton, Starts};
 use crate::worklist::row_key;
+
+/// By item key, the armada a ticket is in and where it has it.
+pub(crate) type Members = BTreeMap<String, (String, Span)>;
 
 const SHOWN: usize = 4;
 const LOWEST_PRIORITY: u8 = 8;
@@ -18,6 +24,7 @@ pub(crate) struct Looping {
     armada: Option<Armada>,
     /// The keys an unfinished armada holds, which the loop cannot take.
     taken: Vec<String>,
+    members: Members,
     at_once: u32,
 }
 
@@ -26,6 +33,7 @@ impl Default for Looping {
         Self {
             armada: None,
             taken: Vec::new(),
+            members: Members::new(),
             at_once: 1,
         }
     }
@@ -37,6 +45,7 @@ impl Looping {
         let Ok(view) = serde_json::from_str::<Armadas>(body) else {
             return false;
         };
+        let members = members(&view.armadas);
         let (loops, others): (Vec<_>, Vec<_>) = view
             .armadas
             .into_iter()
@@ -48,11 +57,16 @@ impl Looping {
             .flat_map(|armada| armada.items)
             .map(|item| item.key)
             .collect();
-        let changed = found != self.armada || taken != self.taken;
+        let changed = found != self.armada || taken != self.taken || members != self.members;
+        self.members = members;
         self.armada = found;
         self.taken = taken;
 
         changed
+    }
+
+    pub(crate) const fn members(&self) -> &Members {
+        &self.members
     }
 
     pub(crate) fn choose(&mut self, at_once: u32) {
@@ -133,6 +147,25 @@ impl Looping {
         (running > 0 || !stuck.is_empty())
             .then(|| format!("{running} running, {left} left to pick up.{stuck}"))
     }
+}
+
+/// An unfinished item wins over a landed one of the same ticket, else the first armada.
+fn members(armadas: &[Armada]) -> Members {
+    let mut found: Vec<_> = armadas
+        .iter()
+        .flat_map(|armada| armada.items.iter().map(move |item| (armada, item)))
+        .collect();
+    found.sort_by_key(|(_, item)| armada_pane::landed(item));
+
+    found
+        .into_iter()
+        .rev()
+        .map(|(armada, item)| {
+            let member = (armada.name.clone(), armada_pane::state(item));
+
+            (item.key.clone(), member)
+        })
+        .collect()
 }
 
 const fn landed(status: ArmadaStatus) -> bool {
