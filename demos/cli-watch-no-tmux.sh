@@ -23,6 +23,8 @@ STUB
   chmod +x "$DEMO_WORK/bin/claude"
   ln -sf "$(dirname "$(readlink -f "$DEMO_WORK/bin/overbridge")")/obd" "$DEMO_WORK/bin/obd"
   printf '%s' '{"entry":{"repo":"webshop","slug":"acme/webshop","branch":"checkout-button","pr":5,"ws":"checkout-button","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"fix the failing CI"}' >"$DEMO_WORK/task.json"
+  # a failed take still ends the stub agent and the daemon
+  trap 'touch "$DEMO_WORK/exit"; sleep 2; "$DEMO_WORK/bin/overbridge" server stop >/dev/null 2>&1 || true' EXIT
   pause 1
   run "command -v tmux || echo no tmux"
   pause 2

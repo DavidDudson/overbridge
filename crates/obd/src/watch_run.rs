@@ -848,7 +848,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     });
     port.soft("blockers", "the PR blocker pass");
     port.soft("armada", "the armada pass");
-    port.soft("reviews", "the review tick");
+    if !port.facts.headless {
+        port.soft("reviews", "the review tick");
+    }
     // last, so an event written this beat wakes this beat
     wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
@@ -1119,6 +1121,13 @@ mod tests {
         std::fs::write(
             meta.join("agent").join("ws1.turn.json"),
             r#"{"startedAt":3}"#,
+        )
+        .unwrap();
+
+        // a live supervisor is this machine's agent when it has no tmux
+        std::fs::write(
+            meta.join("agent").join("ws1.launcher.json"),
+            json!({ "pid": std::process::id(), "child": std::process::id() }).to_string(),
         )
         .unwrap();
 
