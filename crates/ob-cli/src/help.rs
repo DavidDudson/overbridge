@@ -1,6 +1,6 @@
 //! `overbridge help`, `-h`, `--help` and a bare `overbridge`: the command list and the external subcommands on `PATH`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The command list; the golden case reads the same file.
 const HELP: &str = include_str!("../tests/golden/help.txt");
@@ -42,10 +42,7 @@ pub fn external_command(name: &str, path: &str) -> Option<PathBuf> {
         return None;
     }
 
-    path.split(':')
-        .filter(|data| !data.is_empty())
-        .map(|dir| Path::new(dir).join(format!("{EXTERNAL_PREFIX}{name}")))
-        .find(|file| ob_spawn::is_executable(file))
+    ob_spawn::find_program(&format!("{EXTERNAL_PREFIX}{name}"), path)
 }
 
 /// What `overbridge <name>` says for a name that is neither built in nor an external: the refusal, then the help.

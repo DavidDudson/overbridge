@@ -19,10 +19,13 @@ pub fn find_program(name: &str, path: impl AsRef<OsStr>) -> Option<PathBuf> {
         return Some(PathBuf::from(name)).filter(|file| is_executable(file));
     }
 
-    std::env::split_paths(&path)
-        .filter(|folder| !folder.as_os_str().is_empty())
+    folders(path.as_ref())
         .map(|folder| folder.join(name))
         .find(|file| is_executable(file))
+}
+
+fn folders(path: &OsStr) -> impl Iterator<Item = PathBuf> {
+    std::env::split_paths(path).filter(|folder| !folder.as_os_str().is_empty())
 }
 
 #[cfg(test)]
@@ -31,11 +34,17 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    #[test]
+    fn empty_entries_are_not_the_current_folder() {
+        let found: Vec<PathBuf> = folders(OsStr::new("::/bin:")).collect();
+
+        assert_eq!(found, [PathBuf::from("/bin")]);
+    }
+
     #[rstest]
     #[case::first_folder("tool", "{a}:{b}", Some("a/tool"))]
     #[case::skips_a_plain_file("later", "{a}:{b}", Some("b/later"))]
     #[case::skips_a_folder("folder", "{a}:{b}", Some("b/folder"))]
-    #[case::skips_empty_entries("tool", "::{b}", Some("b/tool"))]
     #[case::plain_file_only("plain", "{a}:{b}", None)]
     #[case::missing("absent", "{a}:{b}", None)]
     #[case::no_folders("tool", "", None)]
