@@ -36,7 +36,7 @@ pub(crate) fn commands(configured: BTreeMap<String, Option<String>>) -> BTreeMap
     all
 }
 
-const NARROWING: [&str; 14] = [
+const NARROWING: [&str; 15] = [
     "--workspace",
     "--all",
     "--exclude",
@@ -51,13 +51,12 @@ const NARROWING: [&str; 14] = [
     "--doc",
     "--tests",
     "--filterset",
+    "--features",
 ];
 
-const VALUE_FLAGS: [&str; 14] = [
+const VALUE_FLAGS: [&str; 12] = [
     "--profile",
     "--cargo-profile",
-    "--features",
-    "-F",
     "--target",
     "--target-dir",
     "--manifest-path",
@@ -114,7 +113,10 @@ fn attached(word: &str) -> Option<&str> {
 fn narrows(word: &str) -> bool {
     let flag = word.split_once('=').map_or(word, |(flag, _)| flag);
 
-    !word.starts_with('-') || word.starts_with("-E") || NARROWING.contains(&flag)
+    !word.starts_with('-')
+        || word.starts_with("-E")
+        || word.starts_with("-F")
+        || NARROWING.contains(&flag)
 }
 
 fn scan(flags: &[String]) -> Option<Scan<'_>> {

@@ -97,6 +97,8 @@ fn a_command_follows_the_reach(
 #[case::harness_args("cargo test -p a -p b -- --nocapture", None, &[])]
 #[case::glob("cargo test -p ob-* -p b", None, &[])]
 #[case::build("cargo build -p a -p b", None, &[])]
+#[case::features("cargo test -p a -p b --features x", None, &[])]
+#[case::short_features("cargo test -p a -p b -F x", None, &[])]
 #[case::not_cargo("nx run-many -p a -p b", None, &[])]
 fn a_command_splits_per_package(
     #[case] line: &str,

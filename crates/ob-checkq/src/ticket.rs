@@ -163,6 +163,18 @@ pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
 #[must_use]
 pub fn lane_busy(item: &Ticket, live: &[Ticket]) -> bool {
     item.lane.is_some()
+        && !item.is_running()
+        && live.iter().any(|other| {
+            other.pid != item.pid
+                && other.lane == item.lane
+                && (other.is_running()
+                    || (other.queued_at_ms, other.pid) < (item.queued_at_ms, item.pid))
+        })
+}
+
+#[must_use]
+pub fn lane_running(item: &Ticket, live: &[Ticket]) -> bool {
+    item.lane.is_some()
         && live
             .iter()
             .any(|other| other.is_running() && other.pid != item.pid && other.lane == item.lane)

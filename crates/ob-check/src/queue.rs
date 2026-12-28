@@ -15,8 +15,8 @@ use ob_checkq::gate::{
 use ob_checkq::predict::Predictor;
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
-    QueueOverrides, Ticket, blockers_of, comparator_for, file_name, lane_busy, read_overrides,
-    read_tickets, split_queue,
+    QueueOverrides, Ticket, blockers_of, comparator_for, file_name, lane_busy, lane_running,
+    read_overrides, read_tickets, split_queue,
 };
 
 /// How long the wait sleeps between two looks at the queue.
@@ -405,6 +405,13 @@ pub fn heavy_skips_now(
     heavy_skips_queue(past, me, &live, settings, &machine)
 }
 
+#[must_use]
+pub fn lane_taken(me: &Ticket, dir: &Path, env: &Env<'_>) -> bool {
+    let (live, _dead) = split_live(read_tickets(dir, &read_overrides(dir)), env.host);
+
+    lane_busy(me, &live)
+}
+
 /// Fixed-point formatting; a tie rounds up.
 fn js_fixed(item: f64, digits: usize) -> String {
     let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
@@ -496,7 +503,7 @@ fn reason_for(
 }
 
 fn yield_lane(me: &mut Ticket, live: &[Ticket], now: i64, dir: &Path) {
-    if lane_busy(me, live) {
+    if lane_running(me, live) {
         me.requeued_at_ms = Some(now);
         drop(write_ticket(&dir.join(file_name(me)), me));
     }

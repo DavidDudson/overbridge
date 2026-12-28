@@ -402,7 +402,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         count: Cell::new(0),
         batch: format!("{}-{}", system_clock_ms(), std::process::id()),
         detached: Cell::new(false),
-        tree_of: &target.dir,
+        tree_of: splits_packages(&target.config).then_some(target.dir.as_path()),
         direct: false,
     };
 
@@ -444,7 +444,7 @@ pub(super) fn split(
         count: Cell::new(0),
         batch: format!("{}-{}", system_clock_ms(), std::process::id()),
         detached: Cell::new(false),
-        tree_of: &target.dir,
+        tree_of: Some(&target.dir),
         direct: true,
     };
 

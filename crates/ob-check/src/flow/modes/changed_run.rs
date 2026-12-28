@@ -34,7 +34,7 @@ pub(super) struct Runner<'run> {
     pub(super) batch: String,
     /// Whether a target step has left the agent's turn: later ones are detached at once.
     pub(super) detached: Cell<bool>,
-    pub(super) tree_of: &'run Path,
+    pub(super) tree_of: Option<&'run Path>,
     pub(super) direct: bool,
 }
 
@@ -74,9 +74,6 @@ impl Deps for Runner<'_> {
         let started = system_clock_ms();
         let asked = Parsed {
             repo: Some(self.repo.to_owned()),
-            quiet: false,
-            tail: None,
-            grep: None,
             command: cmd.to_vec(),
             ..self.at.clone()
         };
@@ -85,6 +82,9 @@ impl Deps for Runner<'_> {
         } else {
             Parsed {
                 dir: None,
+                quiet: false,
+                tail: None,
+                grep: None,
                 force: true,
                 fresh: false,
                 mode: CheckRunMode::Changed,
@@ -102,7 +102,7 @@ impl Deps for Runner<'_> {
             let io = Io {
                 vars: self.vars,
                 worklist: self.worklist,
-                stdout_file: Some(&file),
+                stdout_file: (!self.direct).then_some(file.as_path()),
                 wake: wake.as_ref(),
                 from_changed: !self.direct,
             };
@@ -128,9 +128,8 @@ impl Deps for Runner<'_> {
         });
 
         drop(std::fs::remove_file(&file));
-        let queued = wake
-            .as_ref()
-            .is_some_and(|found| found.queued.get() && code == 75);
+        let queued =
+            code == 75 && (self.direct || wake.as_ref().is_some_and(|found| found.queued.get()));
 
         if queued {
             self.detached.set(true);
@@ -150,6 +149,6 @@ impl Deps for Runner<'_> {
     }
 
     fn tree(&self) -> Option<String> {
-        worktree_tree(self.tree_of)
+        worktree_tree(self.tree_of?)
     }
 }

@@ -913,7 +913,7 @@ pub fn run(
         Parse::Refuse(message) => return refused(log, &message),
     };
 
-    let nested = set(sources.vars, HELD_ENV);
+    let nested = set(sources.vars, HELD_ENV) || set(sources.vars, HOLD_ENV);
     let split = (!nested).then(|| modes::split_of(env, &parsed)).flatten();
 
     match split {

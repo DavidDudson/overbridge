@@ -358,6 +358,19 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_starts_its_waiters_first_in_whatever_their_requeue() {
+        let first = Ticket {
+            requeued_at_ms: Some(9),
+            ..laned(item(1, 1, Kind::Waiting), "a")
+        };
+        let second = laned(item(2, 2, Kind::Waiting), "a");
+        let live = [second.clone(), first.clone()];
+        let at = |me: &Ticket| decide(me, &live, &settings(), &IDLE, &QueueOverrides::new());
+
+        assert_eq!((at(&first), at(&second)), (Gate::Start, Gate::Lane));
+    }
+
+    #[test]
     fn a_requeued_ticket_sorts_behind_one_queued_while_it_waited() {
         let waited = Ticket {
             requeued_at_ms: Some(5),

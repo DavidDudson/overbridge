@@ -622,11 +622,19 @@ fn words_of(command: &str) -> Option<Vec<String>> {
     }
 }
 
-fn run_steps(repo: &str, base: &str, steps: &[Step], deps: &dyn Deps) -> Summary {
+const SIGNALLED: [i32; 3] = [129, 130, 143];
+
+struct Ran {
+    summary: Summary,
+    failed: Option<i32>,
+}
+
+fn run_steps(repo: &str, base: &str, steps: &[Step], deps: &dyn Deps) -> Ran {
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
     let mut total = 0_i64;
+    let mut failed = None;
     let before = deps.tree();
 
     for Step {
@@ -658,19 +666,27 @@ fn run_steps(repo: &str, base: &str, steps: &[Step], deps: &dyn Deps) -> Summary
                 StepKind::List | StepKind::Target => command.clone(),
             });
             failures.extend(step_failures(project, target, outcome, &result.output));
+            failed.get_or_insert(result.code);
+        }
+        if SIGNALLED.contains(&result.code) {
+            failed = Some(result.code);
+            break;
         }
     }
     if before != deps.tree() {
         deps.log("overbridge check: the worktree changed while these checks ran, so their results come from different trees");
     }
 
-    build_summary(&SummaryInput {
-        repo,
-        rows: &rows,
-        failures: &failures,
-        rerun: &rerun,
-        total_ms: Some(total),
-    })
+    Ran {
+        summary: build_summary(&SummaryInput {
+            repo,
+            rows: &rows,
+            failures: &failures,
+            rerun: &rerun,
+            total_ms: Some(total),
+        }),
+        failed,
+    }
 }
 
 pub(crate) fn check_split(repo: &str, parts: Vec<cargo::Split>, deps: &dyn Deps) -> i32 {
@@ -687,13 +703,13 @@ pub(crate) fn check_split(repo: &str, parts: Vec<cargo::Split>, deps: &dyn Deps)
         "overbridge check: {} checks, one per package, run one at a time",
         steps.len()
     ));
-    let result = run_steps(repo, "", &steps, deps);
+    let Ran { summary, failed } = run_steps(repo, "", &steps, deps);
 
-    if !result.text.is_empty() {
-        deps.log(&result.text);
+    if !summary.text.is_empty() {
+        deps.log(&summary.text);
     }
 
-    result.exit_code
+    failed.unwrap_or(summary.exit_code)
 }
 
 fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
@@ -715,7 +731,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         return exit_only(1);
     }
 
-    run_steps(&plan.repo, &plan.base, &planned, deps)
+    run_steps(&plan.repo, &plan.base, &planned, deps).summary
 }
 
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.

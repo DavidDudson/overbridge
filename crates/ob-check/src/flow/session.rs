@@ -243,7 +243,7 @@ impl Session<'_, '_> {
         } else {
             skips_queue(past.map(|err| (err.run_ms, err.runs)), cfg)
         };
-        if skips {
+        if skips && !queue::lane_taken(&self.me, self.dir, &q_env) {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {
