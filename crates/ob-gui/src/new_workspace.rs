@@ -33,7 +33,7 @@ pub(super) fn open(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shel
                 .into_any_element()
         }
     };
-    let typed = name.clone();
+    let first = repo.clone();
 
     Dialog::new("New workspace", "Its agent starts on the server.", "Create")
         .body(body)
@@ -48,7 +48,7 @@ pub(super) fn open(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shel
         .open(&shell.theme, window, cx);
     // the dialog's button takes the focus as it opens, so the field takes it after
     window.defer(cx, move |window, cx| {
-        typed.update(cx, |field, cx| field.focus(window, cx));
+        first.update(cx, |field, cx| field.focus(window, cx));
     });
 }
 

@@ -6455,7 +6455,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("New workspace <repo> <id>: {line}_"))
+                .child(format!("Start work item <repo> <id>: {line}_"))
         })
     }
 

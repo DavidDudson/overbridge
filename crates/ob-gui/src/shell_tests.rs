@@ -125,7 +125,7 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
     // Over the shortcuts sheet.
     cx.simulate_keystrokes("ctrl-k");
     cx.run_until_parked();
-    cx.simulate_input("new");
+    cx.simulate_input("start work item");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     cx.simulate_input("ab");
