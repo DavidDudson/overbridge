@@ -215,6 +215,17 @@ impl Armada {
         }
     }
 
+    /// Pause or resume. A new pause asks every agent again.
+    pub fn set_paused(&mut self, paused: bool) {
+        if paused && !self.paused {
+            self.pauses = self.pauses.saturating_add(1);
+            for item in &mut self.items {
+                item.shelf = item.shelf.filter(|shelf| *shelf == Shelf::Frozen);
+            }
+        }
+        self.paused = paused;
+    }
+
     /// Every item landed.
     #[must_use]
     pub fn done(&self) -> bool {

@@ -792,5 +792,19 @@ fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
 
     assert!(ran.out.contains("armada epic is paused"), "{}", ran.out);
 
+    let ran = drive_opts(
+        &world,
+        None,
+        &args(&["watch", "effect", "remove"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[("OVERBRIDGE_NEXT", "1")],
+            stdin: r#"{"ws":"w-5"}"#,
+            ..Opts::default()
+        },
+    )?;
+
+    assert!(ran.out.contains("armada epic is paused"), "{}", ran.out);
+
     Ok(())
 }

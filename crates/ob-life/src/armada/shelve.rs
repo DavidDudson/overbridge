@@ -20,6 +20,7 @@ use crate::order::pid_alive;
 use crate::relaunch::agent_running;
 use crate::state::{read_state_value, workspaces_of};
 use crate::thaw::thaw_in;
+use crate::watch_deliver::can_open;
 
 /// How long an ask nobody read holds back the freeze of an agent at rest.
 const ASK_GRACE_MS: u64 = 10 * 60_000;
@@ -45,6 +46,10 @@ fn reason_of(record: &Map<String, Value>) -> Option<&str> {
             .and_then(Value::as_str)
             .unwrap_or("frozen"),
     )
+}
+
+fn paused_icebox(record: &Map<String, Value>) -> bool {
+    reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str())
 }
 
 /// Whether `record` is iceboxed by a pause.
@@ -129,7 +134,7 @@ pub(super) fn freeze_item(
 ) -> Result<Option<String>, Failure> {
     let key = item.key();
     let ws = item.workspace.clone().unwrap_or_default();
-    // one the user froze or iceboxed stays theirs
+    // one already iceboxed, for any reason, is left as it is
     let Some(record) = record_of(ctx, &ws)?.filter(|record| reason_of(record).is_none()) else {
         return Ok(None);
     };
@@ -184,6 +189,12 @@ pub(super) fn resume_item(
     armada: &Armada,
     item: &Item,
 ) -> Result<String, Failure> {
+    let ws = item.workspace.as_deref().unwrap_or_default();
+
+    // thawed with no tab or server to take its agent, it would sit running with none
+    if !can_open(ctx) && record_of(ctx, ws)?.is_some_and(|record| paused_icebox(&record)) {
+        return Err(Failure::say(format!("nothing can take {ws}'s agent yet")));
+    }
     carry_on(ctx, armada, item)?;
     set_shelf(ctx, &armada.name, &item.key(), None)?;
 
@@ -196,9 +207,7 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
     let ws = item.workspace.clone().unwrap_or_default();
     let body = format!("Armada {} resumed. Continue {key}.", armada.name);
     let record = record_of(ctx, &ws)?;
-    let frozen = record
-        .as_ref()
-        .is_some_and(|record| reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str()));
+    let frozen = record.as_ref().is_some_and(paused_icebox);
 
     if let Some(record) = record.filter(|_| frozen) {
         say(ctx, armada, (&ws, &key, "resume"), &body)?;

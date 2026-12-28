@@ -145,7 +145,13 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
     let frozen = armada
         .items
         .iter()
-        .filter(|item| item.shelf == Some(Shelf::Frozen) && !item.status.landed())
+        .filter(|item| item.shelf == Some(Shelf::Frozen))
+        .filter(|item| {
+            item.status.landed()
+                || held_to
+                    .as_ref()
+                    .is_none_or(|chain| chain.contains(&item.key()))
+        })
         .map(|item| Action::Resume { key: item.key() });
 
     actions.extend(frozen.chain(ready).take(free));
@@ -477,6 +483,7 @@ mod tests {
     #[case::a_frozen_one_is_left(true, Some(Shelf::Frozen), None, &["freeze app#2"])]
     #[case::one_woken_by_hand_is_left(true, Some(Shelf::Woken), None, &["freeze app#2"])]
     #[case::resume_takes_frozen_work_before_new(false, Some(Shelf::Frozen), Some(1), &["resume app#1"])]
+    #[case::resume_thaws_work_that_landed_while_frozen(false, Some(Shelf::Frozen), Some(1), &["resume app#1"])]
     #[case::resume_counts_no_place_for_an_asked_one(false, Some(Shelf::Asked(1)), Some(2), &["resume app#1", "start app#3"])]
     #[case::a_hand_woken_one_takes_a_place(false, Some(Shelf::Woken), Some(1), &[])]
     fn a_pause_stops_and_a_resume_carries_on(
@@ -504,6 +511,45 @@ mod tests {
         let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
 
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_resume_thaws_only_the_focus_chain() {
+        let mut fleet = armada(Mode::Merge, &[("1", &[]), ("2", &[])]);
+        for id in ["1", "2"] {
+            put(&mut fleet, id, Running);
+        }
+        for item in &mut fleet.items {
+            item.shelf = Some(Shelf::Frozen);
+        }
+        fleet.focus = Some("app#2".to_owned());
+        let repo = |_: &str| (Stacking::Off, 0);
+        let limits = Limits {
+            max_parallel: 4,
+            open: 4,
+            now_ms: 0,
+            freezes: true,
+            repo: &repo,
+        };
+
+        let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
+
+        assert_eq!(got, ["resume app#2"]);
+    }
+
+    #[rstest]
+    #[case::asked(Shelf::Asked(1), None)]
+    #[case::woken(Shelf::Woken, None)]
+    #[case::frozen(Shelf::Frozen, Some(Shelf::Frozen))]
+    fn a_new_pause_keeps_only_what_is_frozen(#[case] shelf: Shelf, #[case] want: Option<Shelf>) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        for item in &mut fleet.items {
+            item.shelf = Some(shelf);
+        }
+
+        fleet.set_paused(true);
+
+        assert_eq!(fleet.items.first().and_then(|item| item.shelf), want);
     }
 
     /// `id` with an open PR, based on `parent`, whose current head it has seen.

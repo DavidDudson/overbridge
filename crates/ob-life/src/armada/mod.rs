@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use ob_armada::{
-    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Stacking, Status, chain,
+    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Shelf, Stacking, Status, chain,
     check, focus_stuck, refill,
 };
 use ob_section::Section as _;
@@ -490,6 +490,9 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
         let key = key_of(armada, word)?;
 
         match armada.item_mut(&key) {
+            Some(item) if item.shelf == Some(Shelf::Frozen) => Err(Failure::say(format!(
+                "{key} is frozen by a pause: resume {name} first"
+            ))),
             Some(item)
                 if item.status == Status::Stalled
                     || (item.status == Status::Pending && item.retry_at.is_some()) =>
@@ -508,10 +511,7 @@ fn pause(ctx: &mut Ctx<'_>, name: &str, paused: bool) -> Result<(), Failure> {
     edit(ctx, name, |armada| {
         let now = if paused { "paused" } else { "running" };
 
-        if paused && !armada.paused {
-            armada.pauses = armada.pauses.saturating_add(1);
-        }
-        armada.paused = paused;
+        armada.set_paused(paused);
 
         Ok(format!("{} is {now}", armada.name))
     })

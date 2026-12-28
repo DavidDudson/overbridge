@@ -695,7 +695,11 @@ fn pass(
 ) -> Result<Vec<String>, Failure> {
     let armada = store::read(ctx, name)?;
 
-    if armada.done() {
+    let frozen = armada
+        .items
+        .iter()
+        .any(|item| item.shelf == Some(Shelf::Frozen));
+    if armada.done() && !frozen {
         return Ok(Vec::new());
     }
     let (found, mut lines) = gather(ctx, &armada)?;

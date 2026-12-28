@@ -53,6 +53,9 @@ fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
 
 /// Begin the removal of `ws`: the refusal when there is one, else null.
 fn remove(ctx: &Ctx<'_>, session: &dyn Session, ws: &str) -> Value {
+    if let Err(held) = refuse_paused(ctx, ws) {
+        return Value::String(held.to_string());
+    }
     remove_because(ctx, session, ws, "watching").map_or(Value::Null, Value::String)
 }
 
