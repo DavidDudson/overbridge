@@ -10,17 +10,17 @@ use ob_table::{Cell, Column, Kind, Outcome};
 use crate::recent::millis;
 use crate::{RECENT_WINDOW_MS, RecentCheck};
 
-const BUCKETS: u32 = 24;
+pub(crate) const BUCKETS: u32 = 24;
 /// The targets a table lists, the most run first.
 const SHOWN_TARGETS: usize = 200;
 
 /// One run that reached a verdict.
 #[derive(Debug, Clone, Copy)]
-struct Sample {
-    at: f64,
-    ran: f64,
-    failed: bool,
-    tests: Option<f64>,
+pub(crate) struct Sample {
+    pub at: f64,
+    pub ran: f64,
+    pub failed: bool,
+    pub tests: Option<f64>,
 }
 
 /// One target of one tool.
@@ -38,7 +38,7 @@ pub(crate) struct TargetRow {
     pub series: TargetSeries,
 }
 
-fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
+pub(crate) fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (count, sum) = values.fold((0_u32, 0.0), |(count, sum), value| {
         (count.saturating_add(1), sum + value)
     });
@@ -51,7 +51,7 @@ fn percent_failed<'a>(samples: impl Iterator<Item = &'a Sample>) -> Option<f64> 
 }
 
 /// A run that never ran or was killed says nothing about its target.
-fn sample(found: &RecentCheck) -> Option<Sample> {
+pub(crate) fn sample(found: &RecentCheck) -> Option<Sample> {
     let record = &found.record;
     let failed = match found.outcome() {
         Outcome::Passed => false,
@@ -123,7 +123,7 @@ fn series(samples: &[Sample], from: f64, to: f64) -> TargetSeries {
     clippy::cast_possible_truncation,
     reason = "epoch milliseconds keep their whole part"
 )]
-const fn whole(value: f64) -> i64 {
+pub(crate) const fn whole(value: f64) -> i64 {
     value as i64
 }
 

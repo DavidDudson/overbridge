@@ -51,6 +51,7 @@ const COMPONENTS: &str = include_str!("../../../proto/fixtures/gui/gui-component
 const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
 const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 const CHECKS_TARGETS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.targets.json");
+const CHECKS_COMMANDS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.commands.json");
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const TASKS: &str = include_str!("../../../proto/fixtures/gui/gui-tasks.full.json");
 const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.json");
@@ -529,10 +530,14 @@ fn serve(views: &Views) -> Table {
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
     put("/view/checks/targets".to_owned(), &load(CHECKS_TARGETS));
+    put("/view/checks/commands".to_owned(), &load(CHECKS_COMMANDS));
     for window in ["1h", "24h", "7d", "all"] {
         let mut targets = load(CHECKS_TARGETS);
         set(&mut targets, "window", json!(window));
         put(format!("/view/checks/targets/{window}"), &targets);
+        let mut commands = load(CHECKS_COMMANDS);
+        set(&mut commands, "window", json!(window));
+        put(format!("/view/checks/commands/{window}"), &commands);
         let mut runs = load(CHECKS_RUNS);
         set(&mut runs, "window", json!(window));
         put(format!("/view/checks/runs/{window}"), &runs);
@@ -881,6 +886,11 @@ mod tests {
                 "/view/automation/24h~~~~",
                 "/view/bindings",
                 "/view/checks/bash",
+                "/view/checks/commands",
+                "/view/checks/commands/1h",
+                "/view/checks/commands/24h",
+                "/view/checks/commands/7d",
+                "/view/checks/commands/all",
                 "/view/checks/queue",
                 "/view/checks/queue/1h",
                 "/view/checks/queue/24h",

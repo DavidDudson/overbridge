@@ -162,7 +162,10 @@ const CHECKS: &[Row] = &[
     row(&["S"], "Flip the sort"),
     row(&["r"], "Refresh"),
     row(&["w"], "Next time window"),
-    row(&["b"], "Split the graphs by kind or workspace"),
+    row(
+        &["b"],
+        "Split the graphs, or change how commands are grouped",
+    ),
     row(&["/"], "Next filter"),
     row(&["t"], "Next filter threshold"),
     row(&["K"], "Move a waiting check up"),

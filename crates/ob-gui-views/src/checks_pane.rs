@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::checks::{
-    Checks, Row as ChecksRow, SortValue as ChecksSort, Tone as ChecksTone,
+    Checks, Grouping, Row as ChecksRow, SortValue as ChecksSort, Tone as ChecksTone,
     ViewName as ChecksViewName,
 };
 use ob_table::{
@@ -12,22 +12,30 @@ use ob_table::{
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
 use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
-use crate::checks_trends::{SplitBy, graphs, legend, target_graphs};
+use crate::checks_trends::{SplitBy, graphs, legend, spread_graphs, target_graphs};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
 use crate::perf_machine::{Graph, Hovered};
 use crate::slot::Slot;
 
-const VIEWS: [(ChecksViewName, &str); 6] = [
+const VIEWS: [(ChecksViewName, &str); 7] = [
     (ChecksViewName::Queue, "Queue"),
     (ChecksViewName::Runs, "Check runs"),
     (ChecksViewName::Targets, "Targets"),
+    (ChecksViewName::Commands, "By command"),
     (ChecksViewName::Bash, "Bash calls"),
     (ChecksViewName::Repl, "REPL calls"),
     (ChecksViewName::Tools, "Tool calls"),
 ];
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const GROUPINGS: [(Grouping, &str); 3] = [
+    (Grouping::Exact, "Exact"),
+    (Grouping::Close, "Close"),
+    (Grouping::Target, "Target"),
+];
+const SPLIT_LABELS: &[&str] = &["By kind", "By workspace"];
+const GROUPING_LABELS: &[&str] = &["Exact", "Close", "Target"];
 const TARGET_KINDS: &[FilterKind] = &[FilterKind::All, FilterKind::Slow, FilterKind::Failed];
 
 macro_rules! value {
@@ -38,7 +46,7 @@ macro_rules! value {
 
 type Value = fn(&ChecksRow) -> Option<Cell>;
 
-const VALUES: [(&str, Value); 8] = [
+const VALUES: [(&str, Value); 9] = [
     value!(0),
     value!(1),
     value!(2),
@@ -47,6 +55,7 @@ const VALUES: [(&str, Value); 8] = [
     value!(5),
     value!(6),
     value!(7),
+    value!(8),
 ];
 
 fn value_at(row: &ChecksRow, at: usize) -> Option<Cell> {
@@ -79,6 +88,7 @@ const fn default_sort(view: ChecksViewName) -> Option<SortState> {
     let column = match view {
         ChecksViewName::Runs => "5",
         ChecksViewName::Targets => "2",
+        ChecksViewName::Commands => "1",
         ChecksViewName::Bash | ChecksViewName::Repl => "3",
         ChecksViewName::Tools => "4",
         ChecksViewName::Queue | ChecksViewName::Unknown => return None,
@@ -137,6 +147,8 @@ pub struct ChecksPane {
     read: bool,
     hovered: Hovered,
     split: SplitBy,
+    /// Which of the grouping choices the commands view lists.
+    grouping: usize,
 }
 
 impl Default for ChecksPane {
@@ -156,6 +168,7 @@ impl Default for ChecksPane {
             read: false,
             hovered: None,
             split: SplitBy::default(),
+            grouping: 0,
         }
     }
 }
@@ -221,8 +234,11 @@ impl ChecksPane {
         let Some(model) = self.slot.model() else {
             return Vec::new();
         };
+        let grouping = GROUPINGS.get(self.grouping).map(|(by, _)| *by);
+
         sort_rows(&model.rows, &columns(model), self.sort())
             .into_iter()
+            .filter(|row| row.group.is_none() || row.group == grouping)
             .filter(|row| kept(row, self.filter))
             .collect()
     }
@@ -293,7 +309,7 @@ impl ChecksPane {
     fn window_shown(&self) -> &'static str {
         self.window.unwrap_or(match self.view {
             ChecksViewName::Queue | ChecksViewName::Runs => "24h",
-            ChecksViewName::Targets => "7d",
+            ChecksViewName::Targets | ChecksViewName::Commands => "7d",
             ChecksViewName::Bash
             | ChecksViewName::Repl
             | ChecksViewName::Tools
@@ -305,7 +321,7 @@ impl ChecksPane {
         match self.view {
             ChecksViewName::Queue => &[],
             ChecksViewName::Runs => CHECK_KINDS,
-            ChecksViewName::Targets => TARGET_KINDS,
+            ChecksViewName::Targets | ChecksViewName::Commands => TARGET_KINDS,
             ChecksViewName::Bash
             | ChecksViewName::Repl
             | ChecksViewName::Tools
@@ -415,6 +431,10 @@ impl ChecksPane {
             "r" => self.read = true,
             "v" => self.next_view(),
             "w" => self.next_window(),
+            "b" if self.view == ChecksViewName::Commands => {
+                let next = self.grouping.saturating_add(1);
+                self.group_by(next.checked_rem(GROUPINGS.len()).unwrap_or_default());
+            }
             "b" => self.split = self.split.next(),
             "/" | "t" if !queue => self.filter_key(key),
             _ if queue => return self.queue_key(key),
@@ -444,7 +464,19 @@ impl ChecksPane {
 
     pub fn pick_split(&mut self, at: usize) {
         self.cancel();
-        self.split = SplitBy::ALL.get(at).copied().unwrap_or(self.split);
+        if self.view == ChecksViewName::Commands {
+            self.group_by(at);
+        } else {
+            self.split = SplitBy::ALL.get(at).copied().unwrap_or(self.split);
+        }
+    }
+
+    fn group_by(&mut self, at: usize) {
+        if GROUPINGS.get(at).is_some() {
+            self.grouping = at;
+            self.hovered = None;
+            self.top();
+        }
     }
 
     pub fn pick_window(&mut self, at: usize) {
@@ -540,10 +572,42 @@ impl ChecksPane {
             .and_then(|model| model.trends.as_ref())
             .map(|found| graphs(found, self.split, self.hovered))
             .or_else(|| {
-                rows.get(self.cursor)
-                    .and_then(|row| row.series.as_ref())
+                let row = rows.get(self.cursor)?;
+
+                row.series
+                    .as_ref()
                     .map(|found| target_graphs(found, self.hovered))
+                    .or_else(|| {
+                        row.spread
+                            .as_ref()
+                            .map(|found| spread_graphs(found, self.hovered))
+                    })
             })
+    }
+
+    fn command_column(&self, model: Option<&Checks>) -> Option<usize> {
+        let named = matches!(
+            self.view,
+            ChecksViewName::Queue | ChecksViewName::Runs | ChecksViewName::Commands
+        );
+
+        model
+            .filter(|_| named)?
+            .columns
+            .iter()
+            .position(|column| column.label == "command")
+    }
+
+    /// The choices of the split or grouping toggle, and the one picked.
+    fn toggle(&self, model: Option<&Checks>) -> (&'static [&'static str], Option<usize>) {
+        if self.view == ChecksViewName::Commands {
+            return (GROUPING_LABELS, model.map(|_| self.grouping));
+        }
+        let split = model
+            .and_then(|model| model.trends.as_ref())
+            .and_then(|_| SplitBy::ALL.iter().position(|by| *by == self.split));
+
+        (SPLIT_LABELS, split)
     }
 
     #[must_use]
@@ -553,17 +617,10 @@ impl ChecksPane {
         let sort = self.sort();
         let fault = model.and_then(|model| model.fault.as_deref());
 
-        let command = model
-            .filter(|_| matches!(self.view, ChecksViewName::Queue | ChecksViewName::Runs))
-            .and_then(|model| {
-                model
-                    .columns
-                    .iter()
-                    .position(|column| column.label == "command")
-            });
+        let (splits, split) = self.toggle(model);
 
         ChecksScreen {
-            command,
+            command: self.command_column(model),
             tabs: VIEWS.map(|(_, label)| label),
             tab: self.tab(),
             window: self.windowed().then(|| {
@@ -594,9 +651,9 @@ impl ChecksPane {
                 .filter(|_| self.shows_queue())
                 .map_or_else(Vec::new, |model| tiles(model, &rows)),
             graphs: self.graphs_shown(model, &rows),
-            split: model
-                .and_then(|model| model.trends.as_ref())
-                .and_then(|_| SplitBy::ALL.iter().position(|by| *by == self.split)),
+            splits,
+            split,
+            split_leads: self.view == ChecksViewName::Commands,
             legend: model
                 .and_then(|model| model.trends.as_ref())
                 .map_or_else(Vec::new, |found| legend(found, self.split, self.hovered)),
@@ -667,6 +724,9 @@ impl ChecksPane {
             };
         }
         let failed = rows.iter().filter(|row| row.failed).count();
+        if self.view == ChecksViewName::Commands {
+            return format!("{} commands · {failed} with failures", rows.len());
+        }
         if self.view == ChecksViewName::Targets {
             return format!(
                 "{} of {} targets · {failed} with failures",
@@ -711,6 +771,7 @@ impl ChecksPane {
             }
             ChecksViewName::Runs => "check runs",
             ChecksViewName::Targets => "checks with a target",
+            ChecksViewName::Commands => "finished checks",
             ChecksViewName::Bash => "Bash calls",
             ChecksViewName::Repl => "REPL calls",
             ChecksViewName::Tools | ChecksViewName::Unknown => "tool calls",
@@ -814,6 +875,8 @@ mod tests {
     const QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
     const RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
     const TARGETS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.targets.json");
+
+    const COMMANDS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.commands.json");
 
     struct Body(&'static str);
 
@@ -1089,9 +1152,9 @@ mod tests {
     #[rstest]
     #[case::view(&["v"], "/view/checks/runs")]
     #[case::window(&["v", "w"], "/view/checks/runs/7d")]
-    #[case::kept_across_views(&["v", "w", "v", "v"], "/view/checks/bash/7d")]
+    #[case::kept_across_views(&["v", "w", "v", "v", "v"], "/view/checks/bash/7d")]
     #[case::queue_key(&["w"], "/view/checks/queue/7d")]
-    #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v", "v"], "/view/checks/queue/7d")]
+    #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v", "v", "v"], "/view/checks/queue/7d")]
     fn a_key_chooses_what_is_read(#[case] keys: &[&str], #[case] path: &str) {
         let mut pane = ChecksPane::new();
         press(&mut pane, keys);
@@ -1099,6 +1162,28 @@ mod tests {
         assert_eq!(
             (pane.view_key().path(), pane.take_read()),
             (path.to_owned(), true)
+        );
+    }
+    #[rstest]
+    #[case::exact(&[], 2, 0)]
+    #[case::close(&["b"], 1, 1)]
+    #[case::target(&["b", "b"], 1, 2)]
+    #[case::around(&["b", "b", "b"], 2, 0)]
+    fn the_commands_view_lists_one_grouping_at_a_time(
+        #[case] keys: &[&str],
+        #[case] rows: usize,
+        #[case] grouping: usize,
+    ) {
+        let mut pane = ChecksPane::new();
+        press(&mut pane, &["v", "v", "v"]);
+        pane.refresh(&Body(COMMANDS));
+        press(&mut pane, keys);
+        let screen = pane.screen();
+
+        assert_eq!((screen.rows.len(), screen.split), (rows, Some(grouping)));
+        assert_eq!(
+            screen.graphs.map(|graphs| graphs.map(|graph| graph.name)),
+            Some(["Mean run", "p90 run", "Load", "Spread"])
         );
     }
 }

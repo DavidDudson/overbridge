@@ -10,10 +10,11 @@ use ob_fs::liveness::pid_alive;
 
 pub(crate) const PREFIX: &str = "checks/";
 
-const VIEWS: [ChecksViewName; 6] = [
+const VIEWS: [ChecksViewName; 7] = [
     ChecksViewName::Queue,
     ChecksViewName::Runs,
     ChecksViewName::Targets,
+    ChecksViewName::Commands,
     ChecksViewName::Bash,
     ChecksViewName::Repl,
     ChecksViewName::Tools,
