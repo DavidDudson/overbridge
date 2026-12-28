@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. On the Work and Reviews screens, Shift-G jumps the selection to the last row and g back to the first."
+width = 1280
+height = 720
+video = "gui-list-keys-c857e8e6.mp4"
+video_sha256 = "c857e8e69f47ed1684b421b48d5b27f7d0dad455b9c198087f8620e2f8a71a89"
+poster = "gui-list-keys-cb2be49d.png"
+poster_sha256 = "cb2be49d29f979ad723b8b97626e3bb84d7a53cd9bfd9e834eae91c47e2a180d"
