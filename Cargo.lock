@@ -6807,6 +6807,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-guard",
+ "ob-guardprop",
  "ob-gui-chat",
  "ob-gui-views",
  "ob-history",

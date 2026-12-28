@@ -83,5 +83,15 @@
         { "at": 1759999501000, "event": "ran", "program": "vault", "decision": "once" }
       ]
     }
+  ],
+  "rules": [
+    {
+      "id": "fedcba9876543210fedcba9876543210",
+      "ws": "ws2",
+      "why": "Let checks read the shared docs folder",
+      "createdAt": 1759999100000,
+      "diff": " guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+      "digest": "b4c1"
+    }
   ]
 }

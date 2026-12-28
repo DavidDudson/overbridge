@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use crate::artifact_watch;
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 21] = [
+const WATCHED_DIRS: [&str; 22] = [
     "",
     "agent",
     "armada",
@@ -29,6 +29,7 @@ const WATCHED_DIRS: [&str; 21] = [
     "phase",
     "progress",
     "propose",
+    "proposals",
     "requests",
     "review-asks",
     "review-drafts",
@@ -193,7 +194,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         // what a workspace's step list is read from
         "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, step_keys),
         "history" | "automation" => log_keys(dir, name),
-        "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
+        "requests" | "proposals" if name.strip_suffix(".json").is_some() => {
+            vec!["requests".to_owned()]
+        }
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
             vec!["checks".to_owned(), "checks:queue".to_owned()]
         }
@@ -737,6 +740,8 @@ mod tests {
     #[case("progress", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
+    #[case("proposals", "r1.json", &["requests"])]
+    #[case("proposals", "decide.lock", &[])]
     #[case("requests", "r1.tmp", &[])]
     #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue"])]
     #[case("check-queue", "order.state", &["checks", "checks:queue"])]
