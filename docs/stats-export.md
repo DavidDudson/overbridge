@@ -97,11 +97,11 @@ sha256 of the trace id, kind and start time, so they are stable between exports.
 | `overbridge.item.id` | string[] | work item ids (`ENG-12`, `owner/repo#12`) |
 | `overbridge.item.provider` | string[] | aligned: `jira`, `github`, `unknown` |
 | `overbridge.item.title` | string[] | aligned; `""` unknown |
-| `overbridge.links.json` | string | the whole link record as JSON: `{v,ws,observedAt,created?,agent,repos:[{repo,slug?,branch?,claimedPr?,prs:[{number,url?,state?,mergedAt?,createdAt?,layer?:{n,of},stack?:number[]}],reboundFrom?:{branch,pr?}}],items:[{id,provider,title?,url?}]}` |
+| `overbridge.links.json` | string | the whole link record as JSON: `{v,ws,observedAt,created?,agent,repos:[{repo,slug?,branch?,claimedPr?,prs:[{number,url?,state?,mergedAt?,createdAt?,triedAt?,layer?:{n,of},stack?:number[]}],reboundFrom?:{branch,pr?}}],items:[{id,provider,title?,url?}]}` |
 
 Links are the workspace's latest known (one set per export), not per session. A workspace re-bound to another branch keeps the PRs it
 left, and `reboundFrom` in the JSON names the previous claim. A workspace removed before this feature existed has no links.
-A PR's merge time and state are read from `gh` when the export runs (or when the workspace is removed), so they can be `unknown`.
+A PR's merge time and state come from the server's own PR reads and from `gh` when an online export runs, so they can be `unknown`. A removed workspace's PRs are read 25 per online export, each at most once a day; `triedAt` (ms) is when one was last asked about.
 
 **Span `invoke_agent`: one finished turn** (prompt to stop). An interrupted turn has no span.
 

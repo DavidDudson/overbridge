@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use ob_cache::{Cache, GetOptions, Options, Served as How};
 use ob_gh::{
-    BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, RateGate, batch_query, parse_batch, record_greens,
-    system_clock, ttl_for,
+    BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, RateGate, TIMES_FILE, batch_query, parse_batch,
+    record_greens, record_times, system_clock, ttl_for,
 };
 use serde_json::{Value, json};
 
@@ -377,6 +377,7 @@ pub(crate) fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path
         )
     };
     let greens = meta.join(GREEN_FILE);
+    let times = meta.join(TIMES_FILE);
     let wiring = Wiring {
         claimed: Arc::new(move |slug| claims.of(slug)),
         paused: Arc::new(move || gate.message()),
@@ -386,6 +387,11 @@ pub(crate) fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path
                 BatchPr::Missing | BatchPr::Cut => None,
             });
             let _added = record_greens(&greens, repo, views, clock());
+            let merged = prs.iter().filter_map(|(number, held)| match held {
+                BatchPr::View(view) => Some((*number, view.merged.as_ref()?)),
+                BatchPr::Missing | BatchPr::Cut => None,
+            });
+            let _added = record_times(&times, repo, merged);
         })),
         window: Duration::from_millis(BATCH_WINDOW_MS),
     };
