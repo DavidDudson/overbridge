@@ -1,0 +1,7 @@
+description = "Perf trends on sample data: the time finished workspaces took to first reach each lifecycle stage, under the check graphs."
+width = 1280
+height = 720
+video = "gui-stage-reach-27fc9ae0.mp4"
+video_sha256 = "27fc9ae06f983d69437bc719aac9c58f3df21f3dd5080307dc3fbc34c431fff9"
+poster = "gui-stage-reach-ee86b9ee.png"
+poster_sha256 = "ee86b9eefd8b0434513f2fdccd8c9cc2509bce234b4ed3bb1bf84e6088bc7c09"

@@ -11,7 +11,7 @@ use crate::prices::Prices;
 use crate::record::Record;
 use crate::series::{self, Series};
 use crate::store::{self, Logs, Stamp};
-use crate::{calls, prs, reviews, stages, summary};
+use crate::{calls, prs, reach, reviews, stages, summary};
 
 /// Workspaces parsed at once, so the peak is this many of the largest.
 const WIDTH: usize = 4;
@@ -31,6 +31,7 @@ pub(crate) struct WsPart {
     pub(crate) lean: Lean,
     pub(crate) summary: summary::Summary,
     pub(crate) timeline: stages::Timeline,
+    pub(crate) lives: Vec<reach::Life>,
     pub(crate) calls: calls::Held,
     pub(crate) prs: prs::Facts,
     pub(crate) panels: Vec<reviews::Panel>,
@@ -87,6 +88,7 @@ impl WsPart {
         let lean = Lean::new(&dated, &mut strings);
         let timeline = stages::Timeline::new(&records, prices);
         let panels = reviews::panels(&records, prices);
+        let lives = reach::lives(&dated);
         let last_turn = last_turn_at(&records);
         let floor = now - RECENT_MS;
         let mut recent: Vec<Record> = records
@@ -107,6 +109,7 @@ impl WsPart {
             lean,
             summary,
             timeline,
+            lives,
             calls,
             prs,
             panels,

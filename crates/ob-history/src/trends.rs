@@ -12,6 +12,8 @@ use crate::loops::{self, FIX_STAGES};
 use crate::num::{num, to_i64};
 use crate::parts::WsPart;
 use crate::prs::{self, MergedPr};
+use crate::reach::Life;
+use crate::stages::STAGE_ORDER;
 
 /// The figures graphed: the wire name and what one check adds to its workspace's total.
 const METRICS: [Metric; 2] = [("run", |run, _| run), ("queue", |_, queued| queued)];
@@ -86,25 +88,15 @@ struct Window<'a> {
     offset: &'a Offset<'a>,
 }
 
-fn one_series(
-    (name, pick): Metric,
-    repo: Option<&str>,
-    ended: &[Ended<'_>],
-    Window {
+/// The mean, sample count and buckets of `(at, value)` points.
+fn put_points(series: &mut Map<String, Value>, points: &[(f64, f64)], window: Window<'_>) {
+    let Window {
         range,
         size,
         offset,
-    }: Window<'_>,
-) -> Value {
-    let points: Vec<(f64, f64)> = ended
-        .iter()
-        .filter_map(|ws| {
-            let (run, queued) = ws.total(repo)?;
-            Some((ws.at, pick(run, queued)))
-        })
-        .collect();
+    } = window;
     let values: Vec<f64> = points.iter().map(|(_, value)| *value).collect();
-    let rows = buckets::buckets(&points, range, size, offset)
+    let rows = buckets::buckets(points, range, size, offset)
         .into_iter()
         .map(|bucket| {
             let mut row = Map::new();
@@ -116,14 +108,62 @@ fn one_series(
             Value::Object(row)
         })
         .collect();
+    optional(series, "meanMs", buckets::mean(&values));
+    series.insert("count".to_owned(), Value::from(values.len()));
+    series.insert("buckets".to_owned(), Value::Array(rows));
+}
+
+/// The time to reach each stage, in lifecycle order, over the lives that ended in the window; a stage none entered has no series.
+fn reach_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> Vec<Value> {
+    let (from, now) = window.range;
+    let ended: Vec<&Life> = all
+        .iter()
+        .flat_map(|(ws, part)| {
+            let listed = deps.lists(ws);
+            part.lives
+                .iter()
+                .filter(move |life| life.removed() || !listed)
+        })
+        .filter(|life| life.end() >= from && life.end() <= now)
+        .collect();
+
+    STAGE_ORDER
+        .iter()
+        .enumerate()
+        .filter_map(|(stage, name)| {
+            let points: Vec<(f64, f64)> = ended
+                .iter()
+                .filter_map(|life| Some((life.end(), life.took(stage)?)))
+                .collect();
+            (!points.is_empty()).then(|| {
+                let mut series = Map::new();
+                series.insert("stage".to_owned(), Value::from(*name));
+                put_points(&mut series, &points, window);
+                Value::Object(series)
+            })
+        })
+        .collect()
+}
+
+fn one_series(
+    (name, pick): Metric,
+    repo: Option<&str>,
+    ended: &[Ended<'_>],
+    window: Window<'_>,
+) -> Value {
+    let points: Vec<(f64, f64)> = ended
+        .iter()
+        .filter_map(|ws| {
+            let (run, queued) = ws.total(repo)?;
+            Some((ws.at, pick(run, queued)))
+        })
+        .collect();
     let mut series = Map::new();
     series.insert("metric".to_owned(), Value::from(name));
     if let Some(repo) = repo {
         series.insert("repo".to_owned(), Value::from(repo));
     }
-    optional(&mut series, "meanMs", buckets::mean(&values));
-    series.insert("count".to_owned(), Value::from(values.len()));
-    series.insert("buckets".to_owned(), Value::Array(rows));
+    put_points(&mut series, &points, window);
     Value::Object(series)
 }
 
@@ -407,6 +447,10 @@ pub(crate) fn view(
     let loops = loop_view(all, deps, window);
     if !loops.is_empty() {
         view.insert("loops".to_owned(), Value::Array(loops));
+    }
+    let reach = reach_series(all, deps, window);
+    if !reach.is_empty() {
+        view.insert("reach".to_owned(), Value::Array(reach));
     }
     view.insert(
         "turns".to_owned(),

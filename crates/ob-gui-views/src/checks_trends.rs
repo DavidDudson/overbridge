@@ -250,7 +250,7 @@ fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Grap
     };
 
     Graph {
-        name,
+        name: name.into(),
         resource,
         latest: shown.map_or_else(|| "-".to_owned(), |value| show(value.get())),
         ago: picked.map(|at| {

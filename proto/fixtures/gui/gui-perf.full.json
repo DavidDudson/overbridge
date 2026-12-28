@@ -1680,6 +1680,116 @@
           }
         ]
       }
+          ],
+    "reach": [
+      {
+        "stage": "plan",
+        "meanMs": 328000,
+        "count": 21,
+        "buckets": [
+          {
+            "startMs": 1797724800000,
+            "label": "2026-12-20",
+            "meanMs": 240000,
+            "medianMs": 240000,
+            "count": 3
+          },
+          {
+            "startMs": 1797811200000,
+            "label": "2026-12-21",
+            "meanMs": 312000,
+            "medianMs": 312000,
+            "count": 4
+          },
+          {
+            "startMs": 1797897600000,
+            "label": "2026-12-22",
+            "count": 0
+          },
+          {
+            "startMs": 1797984000000,
+            "label": "2026-12-23",
+            "meanMs": 270000,
+            "medianMs": 270000,
+            "count": 2
+          },
+          {
+            "startMs": 1798070400000,
+            "label": "2026-12-24",
+            "meanMs": 420000,
+            "medianMs": 420000,
+            "count": 5
+          },
+          {
+            "startMs": 1798156800000,
+            "label": "2026-12-25",
+            "meanMs": 360000,
+            "medianMs": 360000,
+            "count": 3
+          },
+          {
+            "startMs": 1798243200000,
+            "label": "2026-12-26",
+            "meanMs": 300000,
+            "medianMs": 300000,
+            "count": 4
+          }
+        ]
+      },
+      {
+        "stage": "merged",
+        "meanMs": 13120000,
+        "count": 21,
+        "buckets": [
+          {
+            "startMs": 1797724800000,
+            "label": "2026-12-20",
+            "meanMs": 9600000,
+            "medianMs": 9600000,
+            "count": 3
+          },
+          {
+            "startMs": 1797811200000,
+            "label": "2026-12-21",
+            "meanMs": 12480000,
+            "medianMs": 12480000,
+            "count": 4
+          },
+          {
+            "startMs": 1797897600000,
+            "label": "2026-12-22",
+            "count": 0
+          },
+          {
+            "startMs": 1797984000000,
+            "label": "2026-12-23",
+            "meanMs": 10800000,
+            "medianMs": 10800000,
+            "count": 2
+          },
+          {
+            "startMs": 1798070400000,
+            "label": "2026-12-24",
+            "meanMs": 16800000,
+            "medianMs": 16800000,
+            "count": 5
+          },
+          {
+            "startMs": 1798156800000,
+            "label": "2026-12-25",
+            "meanMs": 14400000,
+            "medianMs": 14400000,
+            "count": 3
+          },
+          {
+            "startMs": 1798243200000,
+            "label": "2026-12-26",
+            "meanMs": 12000000,
+            "medianMs": 12000000,
+            "count": 4
+          }
+        ]
+      }
     ]
   },
   "errors": [

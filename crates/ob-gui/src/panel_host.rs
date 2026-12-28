@@ -4,15 +4,17 @@ use std::time::Instant;
 use gpui::{AnyElement, ClipboardItem, Context, Div, Window, div, px, rgb};
 use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _};
 use ob_action::Action;
-use ob_gui_api::metrics::{space, text};
+use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
-use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick};
+use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick};
 use ob_proto::gui::DiffPanel;
 
-use super::{Overlay, Shell, layout_switch};
+use super::{Overlay, Shell, header_row, layout_switch};
 use crate::context_ring::ContextRing;
 use crate::controls::button::{Button, Variant};
+use crate::controls::view_header::{Control, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::panel::{Change, IDLE, Keyboard, Open, TICK};
 
 pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'_, Shell>) -> bool {
@@ -201,7 +203,7 @@ pub(super) fn panel_area(
     pane.fit_mode(narrow, picked);
     let mode = pane.state().mode();
     let body = pane.view_picking(&on_pick);
-    let header = panel_header(shell, &open, mode, cx);
+    let header = panel_header(shell, ws, &open, mode, cx);
     let muted = rgb(shell.theme.color(Token::InkMuted).hex());
     let note = open.note.map(|note| {
         div()
@@ -272,7 +274,17 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
     })
 }
 
-fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
+fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
+    let entries = layout_switch::LAYOUTS
+        .iter()
+        .map(|&(listed, _, name)| {
+            let picker = panel_pick(cx);
+            let item = Item::new(name).checked(listed == mode);
+            Entry::Item(item.on_click(move |window, cx| {
+                picker(Pick::Command(Command::Layout(listed)), window, cx);
+            }))
+        })
+        .collect();
     let picker = panel_pick(cx);
     let layout = layout_switch::control(
         "diff-panel-layout",
@@ -282,8 +294,21 @@ fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>)
             picker(pick, window, cx);
         },
     );
+    let layout = Control {
+        width: f32::from(size::CONTROL_BAR * 4),
+        inline: layout.into_any_element(),
+        entries,
+    };
     let left = shell.over.peek.state.left(Instant::now());
     let seconds = (left * IDLE.as_secs_f32()).ceil();
+    let closes = format!("Closes in {seconds}s");
+    let countdown = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .child(ContextRing::share(&shell.theme, left, Token::Focus))
+        .child(closes.clone());
     let weak = cx.weak_entity();
     let close = Button::new("diff-panel-close", "Close", &shell.theme)
         .in_bar()
@@ -295,29 +320,31 @@ fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>)
             })
             .unwrap_or_default();
         });
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
-    div()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .flex_none()
-        .items_center()
-        .gap(px(f32::from(space::S8)))
-        .p(px(f32::from(space::S8)))
+    let counts = format!("+{} \u{2212}{}", open.added, open.removed);
+    let header = ViewHeader {
+        controls: vec![layout],
+        hint: Some(open.title.clone()),
+        keep_hint: true,
+        end: vec![
+            (
+                button_width(&counts),
+                div()
+                    .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                    .child(counts.clone())
+                    .into_any_element(),
+            ),
+            (
+                button_width(&closes) + f32::from(size::ICON),
+                countdown.into_any_element(),
+            ),
+            (button_width("Close"), close.into_any_element()),
+        ],
+        ..ViewHeader::default()
+    };
+
+    header
+        .draw(&shell.theme, shell.diff_width(ws), |entries| {
+            header_row::more(shell, "diff-peek", entries, cx)
+        })
         .typeset(text::LABEL)
-        .child(div().child(open.title.clone()))
-        .child(
-            div()
-                .text_color(muted)
-                .child(format!("+{} \u{2212}{}", open.added, open.removed)),
-        )
-        .child(div().flex_1())
-        .child(layout)
-        .child(ContextRing::share(&shell.theme, left, Token::Focus))
-        .child(
-            div()
-                .text_color(muted)
-                .child(format!("Closes in {seconds}s")),
-        )
-        .child(close)
 }

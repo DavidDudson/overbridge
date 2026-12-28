@@ -1772,6 +1772,37 @@
       ],
       "type": "string"
     },
+    "PerfTrendReach": {
+      "description": "One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanMs": {
+          "description": "The mean over every workspace of the window that entered the stage.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
     "PerfTrends": {
       "description": "Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.",
       "properties": {
@@ -1790,6 +1821,14 @@
           "description": "Feedback loops: per merged PR, per finished workspace, then per merged PR of each repo.",
           "items": {
             "$ref": "#/$defs/PerfLoopTrend"
+          },
+          "type": "array"
+        },
+        "reach": {
+          "default": [],
+          "description": "The time to first reach each lifecycle stage, in lifecycle order.",
+          "items": {
+            "$ref": "#/$defs/PerfTrendReach"
           },
           "type": "array"
         },

@@ -140,6 +140,7 @@
   "PerfTrend": ["buckets", "count", "metric"],
   "PerfTrendBucket": ["count", "label", "startMs"],
   "PerfTrendMetric": [],
+  "PerfTrendReach": ["buckets", "count", "stage"],
   "PerfTrends": ["bucket", "series"],
   "PerfTurnBucket": ["count", "label", "startMs"],
   "PerfTurnTrend": ["buckets", "count", "per"],

@@ -164,10 +164,16 @@ impl Model {
     }
 
     pub(crate) fn index(&self) -> usize {
+        self.picked
+            .as_ref()
+            .and_then(|(ws, id)| self.position(ws, id))
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn position(&self, ws: &str, id: &str) -> Option<usize> {
         self.rows()
             .iter()
-            .position(|row| Some(id_of(row)) == self.picked)
-            .unwrap_or(0)
+            .position(|row| row.ws == ws && row.id == id)
     }
 
     pub(crate) fn row(&self) -> Option<&ArtifactRow> {
@@ -257,6 +263,19 @@ mod tests {
             (model.index(), model.wanted_text()),
             (1, ViewKey::artifact("w1", "b"))
         );
+    }
+
+    #[test]
+    fn an_artifact_is_found_by_identity_after_the_list_reorders() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1), ("w1", "b", 1)])));
+        let rows = list(&[("w1", "new", 3), ("w1", "a", 1), ("w1", "b", 1)]);
+        model.apply(&of("w1"), Ok(&rows));
+
+        let found =
+            [("w1", "b"), ("w2", "b"), ("w1", "gone")].map(|(ws, id)| model.position(ws, id));
+        assert_eq!(found, [Some(2), None, None]);
     }
 
     #[test]

@@ -39,6 +39,7 @@ mod pressure;
 pub mod prices;
 mod prs;
 mod queue;
+mod reach;
 mod reclaims;
 pub mod record;
 mod report;
