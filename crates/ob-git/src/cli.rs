@@ -72,7 +72,7 @@ impl CliGit {
 
     /// The commits of HEAD that add something to neither `pr_head` nor `origin/HEAD`, as `<short sha> <subject>`, oldest
     /// first. A patch `pr_head` already holds (a rebased copy) and a merge with no hand-made change add nothing, nor
-    /// does a HEAD that merges into `pr_head` without changing its tree (commits squashed together).
+    /// do commits `pr_head` holds squashed into one.
     ///
     /// Fetches `pr_head` from origin when missing. `None` when git cannot tell; a missing worktree holds nothing.
     #[must_use]
@@ -106,16 +106,13 @@ impl CliGit {
         if listed.trim().is_empty() {
             return Some(Vec::new());
         }
-        // several commits squashed into one, as a lower stack layer lands, match no patch id
-        if self.merges_to_nothing(wt, pr_head) {
-            return Some(Vec::new());
-        }
         // only against the PR head: a patch the default branch took may since have been reverted there
         let theirs: HashSet<String> = self
             .patches(wt, &format!("HEAD..{pr_head}"))?
             .into_iter()
             .map(|(_, patch)| patch)
             .collect();
+        let squashed = self.squashed(wt, pr_head, &listed, &theirs)?;
         let held: HashSet<String> = self
             .patches(wt, &format!("{pr_head}..HEAD"))?
             .into_iter()
@@ -128,6 +125,10 @@ impl CliGit {
             .filter_map(|line| {
                 let mut words = line.split_whitespace();
                 let sha = words.next()?;
+
+                if squashed.contains(sha) {
+                    return None;
+                }
                 let adds = match words.count() {
                     2 => self
                         .output(
@@ -176,12 +177,39 @@ impl CliGit {
             .or_else(|| of_bare().filter(|name| exists(name)))
     }
 
-    /// Merging HEAD into `onto` is clean and leaves its tree as it was. A conflict or a git error is false.
-    fn merges_to_nothing(&self, wt: &Path, onto: &str) -> bool {
-        let merged = self.output(wt, &["merge-tree", "--write-tree", onto, "HEAD"]);
-        let held = self.output(wt, &["rev-parse", &format!("{onto}^{{tree}}")]);
+    /// The commits of `listed` that one of `theirs` holds squashed: those up to the oldest whose whole change since it
+    /// left `pr_head` is that patch, as a lower stack layer lands. A later commit and its revert are not covered.
+    fn squashed(
+        &self,
+        wt: &Path,
+        pr_head: &str,
+        listed: &str,
+        theirs: &HashSet<String>,
+    ) -> Option<HashSet<String>> {
+        for line in listed.lines() {
+            let Some(tip) = line.split_whitespace().next() else {
+                continue;
+            };
+            let whole = self.output(
+                wt,
+                &[
+                    "diff",
+                    "--binary",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    &format!("{pr_head}...{tip}"),
+                ],
+            )?;
+            let patch = comparable(&whole);
 
-        merged.is_some() && merged == held
+            if !patch.is_empty() && theirs.contains(&patch) {
+                let held = self.output(wt, &["rev-list", tip])?;
+
+                return Some(held.lines().map(str::to_owned).collect());
+            }
+        }
+
+        Some(HashSet::new())
     }
 
     /// Each non-merge commit of `range` with what it changes, whitespace included.

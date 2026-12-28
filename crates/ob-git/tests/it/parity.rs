@@ -317,6 +317,27 @@ fn commits_the_pr_head_holds_squashed_together_are_not_left_over() -> io::Result
 
     assert!(!CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head));
 
+    fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+    fixture.git(&["rm", "--quiet", "b.txt"])?;
+    fixture.commit("undone, never pushed")?;
+
+    let names: Vec<String> = CliGit::default()
+        .leftover_commits(fixture.wt(), &pr_head)
+        .into_iter()
+        .flatten()
+        .filter_map(|line| line.split_once(' ').map(|(_, subject)| subject.to_owned()))
+        .collect();
+    assert_eq!(names, vec!["undone, never pushed".to_owned()]);
+
+    fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+    fixture.write("d.txt", "four\n")?;
+    fixture.commit("added, never pushed")?;
+    fixture.git(&["rm", "--quiet", "d.txt"])?;
+    fixture.commit("removed, never pushed")?;
+
+    let kept = CliGit::default().leftover_commits(fixture.wt(), &pr_head);
+    assert_eq!(kept.map(|left| left.len()), Some(2));
+
     Ok(())
 }
 
