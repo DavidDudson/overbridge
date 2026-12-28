@@ -206,7 +206,7 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
             ctx,
             &ws,
             &record,
-            (LaunchRole::Implementer, None),
+            (LaunchRole::Implementer, None, true),
             TabFocus::Background,
         )?;
         let said = format!("{key}: thawed {ws}");
