@@ -460,7 +460,7 @@ fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
     let rows: Vec<Value> = array(prs::rows_all(&linked, env.prices))
         .into_iter()
         .filter(|point| {
-            field(point, "turns") > 0.0 || field(point, "checkReruns") > 0.0 || opts.hours.is_none()
+            field(point, "turns") > 0.0 || field(point, "checkRuns") > 0.0 || opts.hours.is_none()
         })
         .collect();
     let cycles = array(prs::cycles(

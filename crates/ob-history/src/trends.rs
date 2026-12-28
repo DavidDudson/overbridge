@@ -156,6 +156,7 @@ fn merged_prs<'a>(
     (from, now): (f64, f64),
 ) -> Vec<Merged<'a>> {
     all.iter()
+        .filter(|(ws, _)| !ws.starts_with("review-"))
         .filter_map(|(ws, part)| Some(prs::merged(&part.prs, deps.links.get(ws)?)))
         .flatten()
         .filter(|pr| pr.at >= from && pr.at <= now)

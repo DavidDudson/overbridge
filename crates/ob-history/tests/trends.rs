@@ -153,9 +153,13 @@ fn a_pr_linked_from_two_workspaces_counts_once_with_their_runs_summed() -> anyho
     let runs = vec![check(2.0 * DAY, "app", 1, 0), check(2.0 * DAY, "app", 1, 0)];
     let got = trends_with(
         "7d",
-        &[("a", runs), ("b", vec![check(DAY, "app", 1, 0)])],
+        &[
+            ("a", runs),
+            ("b", vec![check(DAY, "app", 1, 0)]),
+            ("review-app-1", vec![check(DAY, "app", 1, 0)]),
+        ],
         &[],
-        &json!({"a": links, "b": links}),
+        &json!({"a": links, "b": links, "review-app-1": links}),
     )?;
 
     assert_eq!(

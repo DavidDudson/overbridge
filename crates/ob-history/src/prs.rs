@@ -216,7 +216,7 @@ fn attribute(cands: &[Cand<'_>], facts: &Facts) -> Vec<Acc> {
     accs
 }
 
-/// The check runs one merged PR took in one workspace.
+/// A merged PR's check runs: one workspace's share, or the sum over all of them.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Merged<'a> {
     /// The overbridge repo name, else the PR's `owner/name`.
