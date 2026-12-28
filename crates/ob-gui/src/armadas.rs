@@ -11,14 +11,14 @@ use crate::workspace_card::one_line;
 
 /// What a head's menu offers and whether it pauses; none once every item landed.
 pub(crate) fn pause_entry(head: &ArmadaHead) -> Option<(&'static str, bool)> {
-    (!head.finished()).then_some(if head.paused {
+    (head.paused || !head.finished()).then_some(if head.paused {
         ("Resume", false)
     } else {
         ("Pause", true)
     })
 }
 
-/// `head`'s name with whether choosing it pauses, for one that can be.
+/// `head`'s name with whether choosing it pauses, none if it takes neither.
 pub(crate) fn pause_entry_of(head: &ArmadaHead) -> Option<(&str, bool)> {
     pause_entry(head).map(|(_, pause)| (head.name.as_str(), pause))
 }
@@ -311,7 +311,8 @@ mod tests {
 
         assert_eq!(pause_entry(&head(false, 0)), Some(("Pause", true)));
         assert_eq!(pause_entry(&head(true, 1)), Some(("Resume", false)));
-        assert_eq!(pause_entry(&head(true, 2)), None);
+        assert_eq!(pause_entry(&head(true, 2)), Some(("Resume", false)));
+        assert_eq!(pause_entry(&head(false, 2)), None);
     }
 
     #[test]

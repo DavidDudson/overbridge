@@ -2894,12 +2894,15 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_tab_call(Tab::Armada, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
+        self.post_reply(Reply::of(tab, &call), call, cx);
+    }
+
+    fn post_reply(&self, reply: Reply, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
-        let reply = Reply::of(tab, &call);
         let saved_levels = call.action == Action::LevelMapping;
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -2919,6 +2922,13 @@ impl Shell {
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
+            // asked from outside the pane, whose own note may not be drawn
+            Reply::Paused => {
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+                self.tabs.posted(Tab::Armada, result);
+            }
             Reply::Looped => self.tabs.work().looped(result),
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound(tab) => self.tabs.binding_ran(tab, result),
@@ -6790,6 +6800,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
+    Paused,
     Review(String),
     Bound(Tab),
     Looped,
