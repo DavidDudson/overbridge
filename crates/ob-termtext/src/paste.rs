@@ -23,6 +23,7 @@ pub enum Chunk {
 pub struct Paste {
     held: Vec<u8>,
     pasting: bool,
+    muted: bool,
 }
 
 fn find(bytes: &[u8], marker: &[u8]) -> Option<usize> {
@@ -56,7 +57,7 @@ impl Paste {
         let data = [held, bytes].concat();
         let mut rest = data.as_slice();
         let mut pasting = self.pasting;
-        let mut out: Vec<Chunk> = escaped
+        let mut out: Vec<Chunk> = (escaped && !self.muted)
             .then(|| typed(&self.held))
             .flatten()
             .into_iter()
@@ -90,6 +91,7 @@ impl Paste {
             Self {
                 held: held.to_vec(),
                 pasting,
+                muted: false,
             },
         )
     }
@@ -107,7 +109,18 @@ impl Paste {
             return (Vec::new(), self);
         }
 
-        (self.held, Self::default())
+        let typed = if self.muted { Vec::new() } else { self.held };
+
+        (typed, Self::default())
+    }
+
+    /// For input read while a job ran: a held head still completes a paste marker, but never becomes keys.
+    #[must_use]
+    pub fn mute(self) -> Self {
+        Self {
+            muted: true,
+            ..self
+        }
     }
 }
 
@@ -123,4 +136,29 @@ pub fn one_line(pasted: &str) -> String {
         })
         .filter(|&letter| !is_unsafe_code(letter))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_muted_head_is_never_released_but_still_completes_a_marker() {
+        let muted = || Paste::default().feed(b"\x1b").1.mute();
+
+        assert_eq!(
+            (
+                muted().idle().0,
+                muted().feed(b"q").0,
+                muted().feed(b"[200~y\x1b[201~").0
+            ),
+            (
+                Vec::new(),
+                vec![Chunk::Keys(b"q".to_vec())],
+                vec![Chunk::Paste("y".to_owned())]
+            )
+        );
+    }
 }

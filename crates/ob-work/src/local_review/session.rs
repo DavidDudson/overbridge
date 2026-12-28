@@ -54,9 +54,9 @@ fn keys(bytes: &[u8]) -> Vec<Input> {
     decode(&String::from_utf8_lossy(bytes))
 }
 
-/// The inputs of one read, each paste whole; an empty read releases a half-read paste marker.
-fn read_inputs(paste: Paste, bytes: &[u8]) -> (Vec<Input>, Paste) {
-    if bytes.is_empty() {
+/// The inputs of one read, each paste whole; once `expired`, an empty read releases a half-read paste marker.
+fn read_inputs(paste: Paste, bytes: &[u8], expired: bool) -> (Vec<Input>, Paste) {
+    if bytes.is_empty() && expired {
         let (typed, next) = paste.idle();
 
         return (keys(&typed), next);
@@ -80,7 +80,7 @@ fn drain(mut paste: Paste, term: &mut dyn Terminal) -> Paste {
         paste = paste.feed(&bytes).1;
     }
 
-    paste
+    paste.mute()
 }
 
 /// Run `pane` on `term` until the list is quit or the input ends.
@@ -88,22 +88,30 @@ pub(super) fn run<H: Host>(pane: &mut Pane<H>, term: &mut dyn Terminal) {
     let mut last = String::new();
     let mut loaded = Instant::now();
     let mut paste = Paste::default();
+    let mut marker_due = Instant::now();
 
     pane.reload();
     draw(pane, term, &mut last);
 
     loop {
         let wait = if paste.holds_keys() {
-            MARKER_WAIT
+            marker_due
+                .saturating_duration_since(Instant::now())
+                .max(Duration::from_millis(1))
         } else {
             REFRESH
         };
         let Some(bytes) = term.read(wait) else {
             return;
         };
-        let (inputs, next) = read_inputs(paste, &bytes);
+        let (inputs, next) = read_inputs(paste, &bytes, Instant::now() >= marker_due);
 
         paste = next;
+        if !bytes.is_empty() {
+            marker_due = Instant::now()
+                .checked_add(MARKER_WAIT)
+                .unwrap_or_else(Instant::now);
+        }
         for input in inputs {
             if pane.quits(&input) {
                 return;

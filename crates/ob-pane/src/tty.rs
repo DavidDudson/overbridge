@@ -16,7 +16,7 @@ use crate::screen::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 
 const FRAME_MS: i64 = 100;
 /// How long a half-read paste marker waits for its rest before it counts as typed.
-const MARKER_MS: i64 = 100;
+const MARKER_WAIT: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
@@ -237,7 +237,7 @@ fn drain(mut paste: Paste) -> Paste {
         }
     }
 
-    paste
+    paste.mute()
 }
 
 /// Throws away what is waiting on stdin. A pane that drops pastes has to read it, to see where a paste ends.
@@ -356,6 +356,8 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
     let mut due = after(period(pane, tick_ms));
 
     let mut paste = Paste::default();
+    // when a held paste marker head counts as typed; an early timeout, such as a resize, must not release it
+    let mut marker_due = after(Duration::ZERO);
 
     write_out(ENTER_SCREEN);
     if pane.drops_pastes() {
@@ -369,14 +371,14 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
         let (wait_ms, on_timeout) = next_due(left(due), pane.animated());
 
         let wait_ms = if paste.holds_keys() {
-            wait_ms.min(MARKER_MS)
+            wait_ms.min(left(marker_due))
         } else {
             wait_ms
         };
 
         match wait_input(wait_ms, wakes) {
             Wait::Gone => break,
-            Wait::Tick if paste.holds_keys() => {
+            Wait::Tick if paste.holds_keys() && Instant::now() >= marker_due => {
                 if release(pane, &mut last, &mut paste) == Flow::Quit {
                     break;
                 }
@@ -393,6 +395,7 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
             Wait::Input(bytes) => {
                 let (flow, every) = on_bytes(pane, &mut last, &mut paste, &bytes, tick_ms);
                 due = after(every);
+                marker_due = after(MARKER_WAIT);
 
                 if flow == Flow::Quit {
                     break;

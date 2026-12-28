@@ -280,6 +280,7 @@ impl Terminal for Scripted {
 #[case::approve_key_in_the_review(&[b"\r".as_slice(), b"\x1b[200~y\x1b[201~"])]
 #[case::cut_between_reads(&[b"\r".as_slice(), b"\x1b[200~n\r", b"y\x1b[20", b"1~"])]
 #[case::start_marker_cut(&[b"\r".as_slice(), b"\x1b[20", b"0~y\x1b[201~"])]
+#[case::a_resize_inside_the_start_marker(&[b"\r".as_slice(), b"\x1b[20", b"", b"0~y\x1b[201~"])]
 #[case::opening_and_approving_from_the_list(&[b"\x1b[200~\ry\x1b[201~".as_slice()])]
 #[case::clearing_from_the_list(&[b"\x1b[200~d\x1b[201~".as_slice()])]
 fn a_paste_never_acts_in_the_local_review(#[case] reads: &[&'static [u8]]) {
