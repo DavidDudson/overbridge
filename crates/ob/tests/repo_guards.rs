@@ -729,7 +729,13 @@ fn the_plugin_skills_lint_clean() {
         &mut err,
     );
 
-    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out));
+    assert_eq!(
+        code,
+        0,
+        "{}{}",
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&err)
+    );
 }
 
 fn needs(results: &[(&str, &str)]) -> String {
