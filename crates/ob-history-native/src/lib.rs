@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 use serde_json::Value;
 
-use ob_history::deps::{Claim, Deps};
+use ob_history::deps::{Claim, Deps, Zone};
 use ob_history::ordered::Ordered;
 pub use ob_history::perf::Parts;
 use ob_history::prices::Prices;
@@ -369,6 +369,7 @@ fn fold_held(
         claims: claims(meta).unwrap_or_default(),
         work_types: settings.work_types,
         listed: listed(meta),
+        zone: Some(Zone(std::env::var("TZ").ok())),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
@@ -635,6 +636,7 @@ fn answer(
         claims,
         work_types: settings.work_types.clone(),
         listed: listed(meta),
+        zone: None,
     };
     let env = Env {
         meta,

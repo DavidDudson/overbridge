@@ -11,10 +11,11 @@ use gpui::{
 use gpui_component::text::TextView;
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{FinishedPane, LinkTarget, link_target, step_state};
-use ob_proto::gui::{FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
+use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
+use crate::check_icon::check_icon;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -100,6 +101,52 @@ fn link(id: String, link: &FinishedLink, theme: &Theme) -> gpui::AnyElement {
         .into_any_element()
 }
 
+/// The step's checks, each layer under its name.
+fn checks(found: &[FinishedCheck], theme: &Theme) -> Option<Div> {
+    let rows = found
+        .chunk_by(|one, next| one.layer == next.layer)
+        .flat_map(|layer| {
+            let head = layer
+                .first()
+                .and_then(|first| first.layer.clone())
+                .map(|name| ink(Token::InkBright, name, theme));
+
+            head.into_iter()
+                .chain(layer.iter().map(|one| check_row(one, theme)))
+        });
+
+    (!found.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(f32::from(space::S4)))
+            .children(
+                rows.enumerate()
+                    .map(|(at, row)| row.id(("finished-check", at))),
+            )
+    })
+}
+
+fn check_row(check: &FinishedCheck, theme: &Theme) -> Div {
+    let said = format!("{}: {}", check.command, check.detail);
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S6)))
+        .child(check_icon(
+            &check.command,
+            size::CHECK_ICON,
+            step_list::check_token(if check.passed {
+                StepResult::Passed
+            } else {
+                StepResult::Failed
+            }),
+            theme,
+        ))
+        .child(ink(Token::Ink, said, theme).flex_1().min_w_0())
+}
+
 fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
     let (mark, word) = step_state(step.state);
     // a step with no state says so even when it has a reason
@@ -160,6 +207,7 @@ fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
                 .gap(px(f32::from(space::S4)))
                 .pl(px(f32::from(space::S16)))
                 .children(body)
+                .children(checks(&step.checks, theme))
                 .children(images)
                 .children(links),
         )

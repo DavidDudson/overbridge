@@ -184,4 +184,46 @@ mod tests {
             "1234"
         );
     }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_stopped_subagents_cost_is_read_back() {
+        let meta = tempfile::tempdir().unwrap();
+        let transcript = meta.path().join("a.jsonl");
+        fs::write(
+            &transcript,
+            concat!(
+                r#"{"type":"assistant","message":{"id":"m1","model":"claude-x","usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":11}}}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+
+        let line = subagent_record(transcript.to_str().unwrap(), "a1", Some("Explore"), 9)
+            .unwrap()
+            .to_string();
+        let Ok(ob_history::record::Record::Subagent(row)) = serde_json::from_str(&line) else {
+            panic!("not read as a subagent record");
+        };
+        let tokens = row.usage.tokens;
+
+        assert_eq!(
+            (row.at, row.agent.as_str(), row.atype.as_deref()),
+            (9.0, "a1", Some("Explore"))
+        );
+        assert_eq!(
+            [
+                tokens.input,
+                tokens.output,
+                tokens.cache_read,
+                tokens.cache_create,
+                tokens.calls
+            ],
+            [3.0, 5.0, 7.0, 11.0, 1.0]
+        );
+        assert_eq!(row.usage.models.get("claude-x"), Some(&1.0));
+    }
 }

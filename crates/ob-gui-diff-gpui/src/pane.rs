@@ -21,7 +21,7 @@ use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Segment, Tone, hidden_view, index_tag, item_view, named_hunk,
+    Cell, HiddenFile, RowView, Segment, Tone, annotated, hidden_view, index_tag, item_view,
     risk_view, row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::{Job, Mail, Syntax};
@@ -384,6 +384,7 @@ impl DiffPane {
             everything: self.state.everything(),
             relaxed: self.state.relaxed(),
             threads_hidden: self.state.threads_hidden(),
+            item_names: self.state.item_names(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -1661,15 +1662,8 @@ impl DiffPane {
                     Row::Risk { risk, .. } => risk_view(&self.state, risk),
                     Row::Item { file, item } => item_view(&self.state, file, item),
                     Row::Thread { thread, part, .. } => thread_view(&self.state, thread, part),
-                    Row::Hunk { id, .. } => row_view(
-                        self.state.files(),
-                        self.state.findings(),
-                        row,
-                        mode,
-                        (&mut self.cache, &mut self.syntax),
-                    )
-                    .map(|view| named_hunk(&self.state, id, view)),
-                    Row::File { .. }
+                    Row::Hunk { .. }
+                    | Row::File { .. }
                     | Row::Note { .. }
                     | Row::Loose { .. }
                     | Row::Context { .. }
@@ -1681,7 +1675,8 @@ impl DiffPane {
                         row,
                         mode,
                         (&mut self.cache, &mut self.syntax),
-                    ),
+                    )
+                    .map(|view| annotated(&self.state, row, view)),
                     Row::Gap { id, from, lines } => Some(RowView::Gap {
                         lines,
                         why: self.state.gap_reason(id, from, lines),
@@ -1793,12 +1788,22 @@ impl DiffPane {
             .into_any_element()
     }
 
+    /// Off a thread the reply key reloads, where there is a worktree to reread.
+    fn reply_or_reload(&self, command: Command) -> Command {
+        if command == Command::Reply && !self.read_only && !self.state.on_thread() {
+            Command::Reload
+        } else {
+            command
+        }
+    }
+
     /// What a command does, whether a key or a click asked for it.
     fn run(&mut self, command: Command) -> KeyOutcome {
         if command == Command::Files {
             self.open_list();
             return KeyOutcome::Consumed;
         }
+        let command = self.reply_or_reload(command);
         if matches!(command, Command::Reply | Command::ResolveThread) {
             if !self.state.on_thread() {
                 return KeyOutcome::Ignored;
@@ -1985,6 +1990,17 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn the_reply_key_off_a_thread_reloads_a_worktree_diff_only() {
+        use ob_gui_api::Modifiers;
+
+        let mut read_only = threaded();
+        let mut worktree = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+
+        assert_eq!(press(&mut read_only, "r", Modifiers::NONE), []);
+        assert_eq!(press(&mut worktree, "r", Modifiers::NONE), [Effect::Reload]);
     }
 
     #[test]
@@ -2919,6 +2935,7 @@ Binary files a/i.png and b/i.png differ
             relaxed: false,
             threads_hidden: true,
             follow: true,
+            item_names: false,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(

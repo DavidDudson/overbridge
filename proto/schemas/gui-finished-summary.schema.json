@@ -1,5 +1,33 @@
 {
   "$defs": {
+    "FinishedCheck": {
+      "description": "A local check of a finished workspace and how it last ended.",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "detail": {
+          "description": "The outcome in words, such as `passed, 3 run(s)`.",
+          "type": "string"
+        },
+        "layer": {
+          "description": "Set when the work had several layers.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "command",
+        "passed",
+        "detail"
+      ],
+      "type": "object"
+    },
     "FinishedLink": {
       "description": "Something shown elsewhere: a published artifact, a pull request or a retained file.",
       "properties": {
@@ -22,6 +50,13 @@
         "body": {
           "description": "The step's outcome, templated from the record; empty when it has nothing to add.",
           "type": "string"
+        },
+        "checks": {
+          "description": "The checks step's local checks, layer by layer.",
+          "items": {
+            "$ref": "#/$defs/FinishedCheck"
+          },
+          "type": "array"
         },
         "images": {
           "description": "Retained screenshots, as absolute paths.",

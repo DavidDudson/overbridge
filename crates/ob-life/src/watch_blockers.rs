@@ -12,7 +12,7 @@ use ob_proto::state::{State, Workspace};
 use ob_time::iso_text;
 use ob_watch::{
     BlockEffect, BlockReads, BlockVerdict, MarkWait, block_actions, marks_waiting, pr_blocked,
-    stale_marks,
+    stale_marks, waiting,
 };
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
 use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::said;
+use crate::watch_waits::{tell_ends, tell_gone};
 
 /// Whether `record` is being removed, as the tick counts it.
 fn removing(now_ms: u64) -> impl Fn(&Workspace) -> bool + Copy {
@@ -103,12 +104,12 @@ fn waiting_marks<'state>(
     marks_waiting(state, slug_of, gone)
 }
 
-/// Read what the blocked workspaces and marks wait on, one call per repo.
+/// Read what the blocked workspaces, waits and marks wait on, one call per repo.
 fn reads_of(
     ctx: &Ctx<'_>,
     state: &State,
     marks: &[MarkWait<'_>],
-    gone: impl Fn(&Workspace) -> bool,
+    gone: impl Fn(&Workspace) -> bool + Copy,
 ) -> BlockReads {
     let mut wanted: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
 
@@ -117,6 +118,16 @@ fn reads_of(
             .entry(on.slug.to_lowercase())
             .or_default()
             .insert(on.pr);
+    }
+
+    for (slug, number) in waiting(state, gone)
+        .flat_map(|(_ws, waits)| waits)
+        .filter_map(|wait| wait.slug.as_ref().zip(wait.number))
+    {
+        wanted
+            .entry(slug.to_lowercase())
+            .or_default()
+            .insert(number);
     }
 
     for wait in marks {
@@ -169,7 +180,8 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let reads = reads_of(ctx, &state, &marks, gone);
 
     let log = journal(ctx);
-    let mut acted = false;
+    let mut acted = tell_ends(ctx, &state, gone, &reads);
+    acted |= tell_gone(ctx, &state, gone);
 
     for (ws, why) in stale_marks(&marks, &reads) {
         match drop_mark(ctx, &ws, &state) {

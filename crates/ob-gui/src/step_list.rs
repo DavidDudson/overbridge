@@ -9,7 +9,7 @@ use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{CiMark, StepCheck, StepList, StepMark, StepResult, StepRow, Theme, Token};
 use ob_gui_views::CheckIcon;
 
-use crate::check_icon::worded;
+use crate::check_icon::hovered;
 use crate::ci_view;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
@@ -124,7 +124,7 @@ fn icon_of(check: &StepCheck) -> CheckIcon {
     }
 }
 
-const fn check_token(result: StepResult) -> Token {
+pub(crate) const fn check_token(result: StepResult) -> Token {
     match result {
         StepResult::Passed => Token::StatusDone,
         StepResult::Failed => Token::StatusFailed,
@@ -141,7 +141,7 @@ fn checks(step: &StepRow, theme: &Theme) -> Option<Div> {
             .flex_none()
             .gap(px(f32::from(space::S2)))
             .children(shown.into_iter().enumerate().map(|(at, check)| {
-                div().id(("step-check", at)).child(worded(
+                div().id(("step-check", at)).child(hovered(
                     icon_of(check),
                     size::CHECK_ICON_SMALLEST,
                     check_token(check.result),

@@ -18,7 +18,8 @@ const PERMANENT: [&str; 5] = [
 ];
 
 /// Words of a start failure that may pass on its own.
-const TRANSIENT: [&str; 19] = [
+const TRANSIENT: [&str; 20] = [
+    "the server did not answer",
     "could not read from ",
     "rate limit",
     "could not resolve host",
@@ -185,6 +186,11 @@ mod tests {
         "Permission denied (publickey). Could not read from remote repository.",
         Status::Stalled,
         None
+    )]
+    #[case::server_down(
+        "could not start w1's agent: the server did not answer",
+        Status::Pending,
+        Some(61_000)
     )]
     #[case::no_session("no tmux session to start its agent in", Status::Pending, Some(61_000))]
     #[case::not_found("1: not found in github", Status::Stalled, None)]

@@ -15,7 +15,6 @@ use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::status_bar;
 use crate::tabs::Tab;
-use gpui::Focusable as _;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
 use ob_gui_api::Header;
 use ob_gui_views::ActionCall;
@@ -24,7 +23,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::popover_host;
-use super::{APP_LIMIT, Cover, Fold, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -43,8 +42,11 @@ pub(super) fn header_entries(this: &Shell) -> Vec<HeaderEntry> {
     let header = header(this);
     let focused = this.controller.panel_workspace().is_some();
 
+    let no_apps = apps_refusal(this).is_some();
+
     HeaderAction::ALL
         .into_iter()
+        .filter(|action| !(no_apps && *action == HeaderAction::Apps))
         .map(|action| HeaderEntry {
             action,
             reason: if focused {
@@ -95,10 +97,24 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
 }
 
 fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option<&'static str> {
+    if action == HeaderAction::Apps
+        && let Some(reason) = apps_refusal(this)
+    {
+        return Some(reason);
+    }
     action.blocked(header, merge_refusal(this)).or_else(|| {
         let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
         (action == HeaderAction::FailedLog && down).then_some(DOWN)
     })
+}
+
+/// None with no workspace open, which every header action already refuses.
+pub(super) fn apps_refusal(this: &Shell) -> Option<&'static str> {
+    let workspace = this.controller.panel_workspace()?;
+
+    this.header
+        .apps
+        .refusal(workspace, this.daemon.as_ref().is_none_or(Daemon::is_down))
 }
 
 fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
@@ -258,26 +274,8 @@ fn merge_done(
     cx.notify();
 }
 
-fn toggle_fold(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    this.context.fold = this.context.fold.toggled();
-    if this.context.fold == Fold::Open {
-        return;
-    }
-    let typing = this.context.filter.focus_handle(cx).is_focused(window);
-    this.focus_top(false);
-    if typing {
-        this.leave_panel(window, cx);
-    }
-}
-
-pub(super) fn header_press(
-    this: &mut Shell,
-    press: Press,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) {
+pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, Shell>) {
     match press {
-        Press::Collapse => toggle_fold(this, window, cx),
         Press::Toggle => header_action(this, HeaderAction::Details, cx),
         Press::Merge => header_action(this, HeaderAction::Merge, cx),
         Press::FailedLog => header_action(this, HeaderAction::FailedLog, cx),
@@ -396,9 +394,9 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     let workspace = this.controller.workspaces().focused()?;
     let top = this.top.as_ref().filter(|top| top.host.ws() == workspace)?;
     let shell = cx.weak_entity();
-    let on_press: OnPress = Rc::new(move |press, window, cx| {
+    let on_press: OnPress = Rc::new(move |press, _, cx| {
         shell
-            .update(cx, |shell, cx| header_press(shell, press, window, cx))
+            .update(cx, |shell, cx| header_press(shell, press, cx))
             .unwrap_or_default();
     });
 
@@ -432,12 +430,12 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         open: top.details_open,
         graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
-        collapsed: this.context.fold == Fold::Folded,
         fallback: Some(&fallback),
         merge,
         failed_log,
         log: top.log.as_ref(),
         apps: AppsBar {
+            offered: apps_refusal(this).is_none(),
             menu: &menu,
             uses: uses.as_deref(),
             open: this.header.apps.is_open(workspace),

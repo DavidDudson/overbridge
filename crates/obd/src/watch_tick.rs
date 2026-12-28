@@ -133,7 +133,7 @@ pub trait WatchAgents {
     fn agent(&self, ws: &str) -> AgentInfo;
     /// No uncommitted, stashed or unpushed work.
     fn clean(&self, ws: &str) -> bool;
-    /// Whether the workspace has its agent pane open.
+    /// Whether the workspace has its agent up: its pane, or with no tmux its server session.
     fn has_agent_pane(&self, ws: &str) -> bool;
     /// Results were just delivered to `ws` for checks it waits on.
     fn waits_on_checks(&self, ws: &str) -> bool;
@@ -694,6 +694,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
             if !actionable(&*self.port, item)
                 || self.port.focused().as_deref() == Some(ws)
                 || self.port.waits_on_checks(ws)
+                // removal would drop what it registered to be woken by
+                || item.is_some_and(|item| item.waits.is_some())
                 || entries.iter().any(|err| {
                     is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })

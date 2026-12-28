@@ -158,6 +158,7 @@ impl Actions {
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry
+                | Action::ArmadaFocus
                 | Action::LoopStart
                 | Action::LoopStop
         );
@@ -414,6 +415,8 @@ mod tests {
             Action::ArmadaResume,
             Action::ArmadaPause,
             Action::ArmadaRetry,
+            Action::ArmadaFocus,
+            Action::ArmadaFocus,
             Action::LoopStop,
             Action::LoopStart,
             Action::LoopStop,
@@ -425,12 +428,12 @@ mod tests {
 
         let sent = posted.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
-        assert_eq!(results, [const { Ok(()) }; 7]);
+        assert_eq!(results, [const { Ok(()) }; 9]);
         let keys: std::collections::BTreeSet<String> = sent
             .iter()
             .map(|body| body["idempotencyKey"].to_string())
             .collect();
-        assert_eq!(keys.len(), 7);
+        assert_eq!(keys.len(), 9);
     }
 
     #[test]

@@ -65,7 +65,7 @@ fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
     assert_eq!(work_host::post_refresh(Some(&daemon), None, true), Ok(()));
     assert_eq!(
         server.join().expect("server").first().map(String::as_str),
-        Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        Some("POST /refresh/worklist?force=1 HTTP/1.1")
     );
     assert_eq!(
         work_host::post_refresh(None, None, true),
@@ -144,6 +144,9 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 
 const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
 
+/// One file the analysis hides whole.
+const CHURN_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n","notes":{"files":[{"path":"a.txt","hidden":true,"reason":"generated","hunks":[]}],"counts":{"files":1,"filesToRead":0,"lines":2,"linesToRead":0,"hidden":[]}}}]}"#;
+
 fn work_shell(
     cx: &mut TestAppContext,
     sock: Option<PathBuf>,
@@ -195,7 +198,7 @@ fn work_card() -> Card {
 }
 
 #[gpui::test]
-fn the_filter_key_types_into_the_field_and_alt_t_unfolds_the_panel(cx: &mut TestAppContext) {
+fn alt_t_hands_the_keys_to_the_row_under_the_header_and_back(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut made = None;
@@ -222,55 +225,62 @@ fn the_filter_key_types_into_the_field_and_alt_t_unfolds_the_panel(cx: &mut Test
     });
     let shell = made.expect("a shell");
     cx.run_until_parked();
-    let mut after = |keys: &str| {
+    let mut focused = |keys: &str| {
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
-        cx.update(|window, cx| {
-            let shell = shell.read(cx);
-            (
-                shell.context.filter.focus_handle(cx).is_focused(window),
-                shell.context.filter.read(cx).value().to_string(),
-                shell.top.as_ref().map(|top| top.host.filter().to_owned()),
-            )
-        })
+        shell.read_with(cx, |shell, _| shell.top_focused)
     };
-    let typed = |focused, text: &str| (focused, text.to_owned(), Some(text.to_owned()));
 
-    assert_eq!(after("alt-t /"), typed(true, ""));
-    assert_eq!(after("a b"), typed(true, "ab"));
-    assert_eq!(after("escape"), typed(false, "ab"));
-    assert_eq!(
-        after("escape"),
-        typed(false, "ab"),
-        "first closes the diff panel"
-    );
-    assert_eq!(after("escape"), typed(false, ""));
+    assert!(focused("alt-t"));
+    assert!(!focused("alt-t"));
+}
 
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            shell.click_top(Click::Sort(ob_gui_views::Sort::Priority), window, cx);
-        });
+#[gpui::test]
+fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
     });
+    let shell = made.expect("a shell");
     cx.run_until_parked();
-    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
-
-    cx.simulate_keystrokes("/");
-    cx.update(|window, cx| {
+    let empty = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
-            header_host::header_press(shell, Press::Collapse, window, cx);
+            let (commands, _) = std::sync::mpsc::channel();
+            shell.top.as_mut().expect("a header").host = TopHost::new("work", Some(commands));
+            cx.notify();
         });
-    });
-    cx.run_until_parked();
-    assert!(cx.update(|window, cx| {
-        let shell = shell.read(cx);
-        shell.context.fold == Fold::Folded
-            && !shell.top_focused
-            && !shell.context.filter.focus_handle(cx).is_focused(window)
-    }));
+        cx.run_until_parked();
+    };
     cx.simulate_keystrokes("alt-t");
-    assert!(shell.read_with(cx, |shell, _| {
-        shell.context.fold == Fold::Open && shell.top_focused
-    }));
+    cx.run_until_parked();
+
+    empty(cx);
+    let kept = shell.read_with(cx, |shell, _| shell.top_focused);
+    cx.simulate_keystrokes("alt-t");
+    cx.run_until_parked();
+    let taken = shell.read_with(cx, |shell, _| shell.top_focused);
+
+    assert_eq!((kept, taken), (false, false));
 }
 
 #[gpui::test]
@@ -395,9 +405,29 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_screen_header_has_a_menu_only_once_its_controls_stop_fitting(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Audit, window, cx));
+    });
+
+    let row = [1600.0, 700.0].map(|width| {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+        let header = cx.debug_bounds("view-header").expect("a header");
+        (
+            f32::from(header.size.height),
+            cx.debug_bounds("view-more").is_some(),
+        )
+    });
+
+    assert_eq!(row, [(40.0, false), (40.0, true)]);
+}
+
+#[gpui::test]
 fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
-    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     // The divider dragged all the way leaves the column its minimum.
     cx.update(|_, cx| {
@@ -410,22 +440,22 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
 
     let width = shell.update(cx, |shell, _| shell.diff_column.px);
     let header = cx.debug_bounds("view-header").expect("a header");
-    let more = cx.debug_bounds("diff-more").expect("a menu button");
+    let more = cx.debug_bounds("view-more").expect("a menu button");
     assert_eq!(
         (
             width,
             f32::from(header.size.height),
             cx.debug_bounds("diff-scope").is_some(),
-            cx.debug_bounds("diff-view").is_some(),
+            cx.debug_bounds("diff-churn").is_some(),
             more.right() <= header.right(),
         ),
         (320.0, 40.0, true, false, true)
     );
 
-    // The view switch moved into the menu: its second entry is Everything.
+    // Churn moved into the menu as its first entry.
     cx.simulate_click(more.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    cx.simulate_keystrokes("down down enter");
+    cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
     let shown = shell.update(cx, |shell, _| {
         let pane = shell.diffs.get("work").expect("a pane");
@@ -1060,10 +1090,10 @@ fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mu
 fn pinning_the_ci_graph_closes_the_header_details(cx: &mut TestAppContext) {
     let (shell, cx) = work_shell(cx, None);
 
-    let open = cx.update(|window, cx| {
+    let open = cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
             shell.top.as_mut().expect("a header").details_open = true;
-            header_host::header_press(shell, Press::PinChecks, window, cx);
+            header_host::header_press(shell, Press::PinChecks, cx);
             shell.top.as_ref().expect("a header").details_open
         })
     });
@@ -2298,19 +2328,10 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
 }
 
 #[test]
-fn what_focus_leaves_out_is_counted_in_files_and_lines() {
-    assert_eq!(
-        [hidden_label(1, 1), hidden_label(0, 4)],
-        ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
-    );
-}
-
-#[test]
 fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
-    let cases: [(Overlay, &[Field], bool); 10] = [
+    let cases: [(Overlay, &[Field], bool); 9] = [
         (Overlay::None, &[], false),
         (Overlay::None, &[Field::Popup], true),
-        (Overlay::None, &[Field::Filter], true),
         (Overlay::Composer, &[], true),
         (Overlay::Review, &[], false),
         (Overlay::Review, &[Field::Note], true),

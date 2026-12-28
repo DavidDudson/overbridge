@@ -17,12 +17,13 @@ mod need;
 mod nudge;
 mod tick;
 mod trigger;
+mod waits;
 mod wake;
 
 pub use blocker::{
-    BlockAction, BlockEffect, BlockRead, BlockReads, BlockVerdict, PrBlockDecision, block_actions,
-    describe_blocker, parse_pr_blocker, pr_block_refusal, pr_block_verdict, pr_blocked,
-    pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
+    BlockAction, BlockEffect, BlockRead, BlockReads, BlockVerdict, GoneBlock, PrBlockDecision,
+    block_actions, describe_blocker, gone_blocks, parse_pr_blocker, pr_block_refusal,
+    pr_block_verdict, pr_blocked, pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
 pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
@@ -51,5 +52,9 @@ pub use tick::{
 pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
     manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
+};
+pub use waits::{
+    MainBranch, WAIT_FORMS, WaitEnd, WaitReads, WaitVerdict, describe_wait, parse_wait, wait_ends,
+    wait_verdict, waiting,
 };
 pub use wake::{calls_for_wake, thaws, thaws_any};

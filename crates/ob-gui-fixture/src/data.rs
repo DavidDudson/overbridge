@@ -634,9 +634,22 @@ fn serve_workspaces(views: &Views, table: &mut Table) {
         put(format!("/view/menu/{ws}"), &menu);
         put(
             format!("/view/diff/{ws}"),
-            &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
+            &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}]}),
         );
     }
+}
+
+/// The sample diff's one changed function, so the item list and hunk names have something to show.
+fn item_notes() -> Value {
+    json!({
+        "files": [{
+            "path": "src/planner/retry.rs",
+            "hidden": false,
+            "hunks": [{"blocks": [{}], "item": "fetch_with_retry"}],
+            "items": [{"status": "changed", "name": "fetch_with_retry", "start": 18, "end": 25}],
+        }],
+        "counts": {"files": 1, "filesToRead": 1, "lines": 4, "linesToRead": 4, "hidden": []},
+    })
 }
 
 /// Each workspace's diff again, with the changed file's text in its notes.
@@ -736,7 +749,12 @@ fn failing(status: u16, message: &str) -> Table {
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
-        Scenario::Full | Scenario::Finished | Scenario::Audit | Scenario::Changelog => {}
+        Scenario::Full
+        | Scenario::Finished
+        | Scenario::Audit
+        | Scenario::Changelog
+        | Scenario::Checks
+        | Scenario::Perf => {}
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);

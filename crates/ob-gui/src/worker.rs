@@ -115,8 +115,8 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         |ws| {
             vec![
                 ViewKey::Top(ws.to_owned()),
-                ViewKey::Worklist,
                 ViewKey::Turns(ws.to_owned()),
+                ViewKey::Apps,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
             ]
@@ -337,7 +337,7 @@ impl Worker {
         let gone = Cell::new(false);
         let opened = Cell::new(false);
         let link = Stream {
-            headers: "",
+            headers: &[],
             idle: STREAM_IDLE,
             cut: Some(&self.cut),
         };
@@ -897,9 +897,9 @@ mod tests {
         assert_eq!(
             server.join().expect("server"),
             [
-                "POST /button/press/w1/app/check HTTP/1.0",
-                "POST /button/press/w1/app/nope HTTP/1.0",
-                "POST /button/press/w1/app/odd HTTP/1.0",
+                "POST /button/press/w1/app/check HTTP/1.1",
+                "POST /button/press/w1/app/nope HTTP/1.1",
+                "POST /button/press/w1/app/odd HTTP/1.1",
             ]
         );
     }

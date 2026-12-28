@@ -14,7 +14,8 @@
       {
         "check": "Ran the tests",
         "result": "41 passed",
-        "ok": true
+        "ok": true,
+        "command": "cargo test -p app"
       },
       {
         "check": "Covered a failed commit",

@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
+use ob_ws::{LaunchRole, ORCHESTRATOR_LAUNCH_PROMPT};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -86,9 +86,10 @@ async fn workspace_body(
     root: &Path,
     (ws, encoded): (&str, &str),
     id: &str,
-    extra: &[String],
+    ask: &Ask,
 ) -> Result<Value, Reply> {
-    let start = spawn_run::supervised_start(root, encoded).await?;
+    let start = spawn_run::supervised_start(root, encoded, ask.role()).await?;
+    let extra = ask.extra();
 
     Ok(json!({
         "id": id,
@@ -123,6 +124,9 @@ pub(crate) struct Ask {
     prompt: String,
     #[serde(default)]
     resume: bool,
+    /// A finished check or message started it, so it takes the `check-wake` launch settings.
+    #[serde(default, rename = "checkWake")]
+    check_wake: bool,
 }
 
 impl Ask {
@@ -133,6 +137,14 @@ impl Ask {
         }
 
         serde_json::from_slice(body)
+    }
+
+    const fn role(&self) -> LaunchRole {
+        if self.check_wake {
+            LaunchRole::CheckWake
+        } else {
+            LaunchRole::Implementer
+        }
     }
 
     /// The arguments of the first start, as the tmux pane passes them.
@@ -155,7 +167,7 @@ pub(crate) async fn answer(
     body: &[u8],
 ) -> Reply {
     let Ok(ask) = Ask::parse(body) else {
-        return failure(400, "body must be {prompt?, resume?}");
+        return failure(400, "body must be {prompt?, resume?, checkWake?}");
     };
     let Some(name) = spawn_run::decode(encoded) else {
         return failure(400, "bad workspace name");
@@ -178,7 +190,7 @@ pub(crate) async fn answer(
     let built = if name.starts_with('@') {
         tab_body(&view.root, (&name, encoded), &id).await
     } else {
-        workspace_body(&view.root, (&name, encoded), &id, &ask.extra()).await
+        workspace_body(&view.root, (&name, encoded), &id, &ask).await
     };
     let body = match built {
         Ok(body) => beside_a_pane(&view.root, &name, body),
@@ -265,7 +277,7 @@ mod tests {
         )
         .expect("state");
 
-        let body = workspace_body(dir.path(), ("w1", "w1"), "agent-w1", &[])
+        let body = workspace_body(dir.path(), ("w1", "w1"), "agent-w1", &Ask::default())
             .await
             .map_err(|reply| reply.body)
             .expect("a launch");

@@ -36,7 +36,7 @@ fn stream(sock: &Path, waker: &Waker, key: &str) {
     let mut backoff = Backoff::new(RECONNECT.0, RECONNECT.1);
     let mut feed = Feed::new();
     let link = Settings {
-        headers: "",
+        headers: &[],
         idle: STREAM_IDLE,
         cut: None,
     };

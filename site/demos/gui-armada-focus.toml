@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: the focus item drawn lime with a target icon and the word focus, on the graph, in the table and in the sidebar, with buttons to move or clear it."
+width = 1280
+height = 720
+video = "gui-armada-focus-03e0e102.mp4"
+video_sha256 = "03e0e1028f428acbe83a138a370d7e7371df694a1c2dc40c9305ec958196859a"
+poster = "gui-armada-focus-80475ebb.png"
+poster_sha256 = "80475ebb801d0f188c1f2c5078036fd05b57643559da233ef7a9a9a61ea39a8e"

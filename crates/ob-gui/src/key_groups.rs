@@ -69,7 +69,8 @@ const WORK: &[Row] = &[
     row(&["+", "=", "-"], "Zoom the graph"),
     row(&["0"], "Fit the graph"),
     row(&["t"], "Switch the graph between tasks and epics"),
-    row(&["g"], "Show the next initiative"),
+    row(&["g"], "First row, or the graph's next initiative"),
+    row(&["G"], "Last row"),
     row(&["z"], "Fold or reopen the group"),
     row(&["Z"], "Fold or unfold all groups"),
     row(&["/"], "Filter"),
@@ -86,12 +87,15 @@ const WORK: &[Row] = &[
 const REVIEWS: &[Row] = &[
     DOWN,
     UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
+    row(&["p"], "Show or hide item names"),
     row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
@@ -134,7 +138,8 @@ const PERF: &[Row] = &[
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
-    row(&["b"], "By workspace or repo"),
+    row(&["b"], "By workspace or repo; split the trends by repo"),
+    row(&["p"], "Trends: turns per PR or per workspace"),
     row(&["K"], "Move the check up"),
     row(&["J"], "Move the check down"),
     row(&["T"], "Move the check to the top"),
@@ -170,6 +175,8 @@ const CHECKS: &[Row] = &[
 const REQUESTS: &[Row] = &[
     DOWN,
     UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
@@ -214,15 +221,7 @@ const PROPOSALS: &[Row] = &[
     CLOSE,
 ];
 const TOP: &[Row] = &[
-    DOWN,
-    UP,
-    row(&["g"], "First row"),
-    row(&["G"], "Last row"),
-    row(&["enter"], "Open the selection"),
-    row(&["/"], "Filter"),
-    row(&["s"], "Sort"),
     row(&["r"], "Refresh"),
-    row(&["escape", "h", "left"], "Clear the filter"),
     row(
         &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
         "Press a button",
@@ -231,6 +230,8 @@ const TOP: &[Row] = &[
 const TURNS: &[Row] = &[
     DOWN,
     UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
     row(&[" "], "Show or hide its files"),
@@ -256,7 +257,8 @@ const DIFF: &[Row] = &[
     row(&["l"], "File list; enter jumps, esc closes"),
     row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["h"], "Show or hide the PR's review threads"),
-    row(&["r"], "Reply to the thread under the cursor"),
+    row(&["p"], "Show or hide item names"),
+    row(&["r"], "Reply to the thread under the cursor, else refresh"),
     row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
@@ -657,6 +659,7 @@ mod tests {
             .into_iter()
             .chain(taken(false, showing(PerfView::Checks)))
             .chain(taken(false, showing(PerfView::Commands)))
+            .chain(taken(false, showing(PerfView::Trends)))
             .chain(["y", "n"].map(str::to_owned))
             .collect()
     }
@@ -681,7 +684,8 @@ mod tests {
                         || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
                         || (key.name == "b" && key.modifiers == Modifiers::NONE)
-                        || (key.name == "h" && key.modifiers == Modifiers::NONE)
+                        || (matches!(key.name.as_str(), "h" | "p")
+                            && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (

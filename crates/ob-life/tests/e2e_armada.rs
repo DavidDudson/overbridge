@@ -3,9 +3,11 @@
 
 mod common;
 mod exe;
+mod fake_obd;
 mod tmux;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive, drive_with as drive_opts, world};
+use fake_obd::FakeObd;
 use ob_automation::{AutomationSection, Log, Outcome, Query};
 use pretty_assertions::assert_eq;
 use std::process::Command;
@@ -55,7 +57,11 @@ fn github(world: &World, repository: &str) -> Res<()> {
     )?;
     exe::write(
         &world.root.join("bin/gh"),
-        format!("#!/bin/sh\nexec cat '{}'\n", reply.display()),
+        // shell builtins only: a test trims PATH down to folders with no tmux
+        format!(
+            "#!/bin/sh\nwhile IFS= read -r line || [ -n \"$line\" ]; do printf '%s\\n' \"$line\"; done <'{}'\n",
+            reply.display()
+        ),
     )?;
 
     Ok(())
@@ -138,6 +144,41 @@ fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
     let status = run(&world, &server, &["status", "epic"])?;
     assert!(status.out.contains("app#5  pending"), "{}", status.out);
     assert!(status.out.contains("no tmux session"), "{}", status.out);
+
+    Ok(())
+}
+
+#[test]
+fn with_no_tmux_a_tick_starts_the_item_on_the_server() -> Res<()> {
+    let server = Server::start("armada-no-tmux");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    let obd = FakeObd::serving(&[])?;
+    let root = world.root.to_string_lossy().into_owned();
+    let own = format!("{root}/fake-ob");
+    let tools: Vec<String> = std::env::var("PATH")?
+        .split(':')
+        .filter(|folder| !std::path::Path::new(folder).join("tmux").exists())
+        .map(str::to_owned)
+        .collect();
+    let path = format!("{root}/bin:{}", tools.join(":"));
+
+    let ran = drive_opts(
+        &world,
+        None,
+        &args(&["armada", "tick", "epic"]),
+        &server.client_with("ob", false, None),
+        Opts {
+            extra: &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )?;
+
+    assert_eq!(started(&world), "app 5\n", "{} {}", ran.out, ran.err);
+    // the item's own `start` asks the server, never the tick
+    assert_eq!(obd.typed(), Vec::<(String, String)>::new());
 
     Ok(())
 }

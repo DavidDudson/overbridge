@@ -1,0 +1,7 @@
+description = "The full diff on sample data. Item names, off at first, are turned on and off again."
+width = 1280
+height = 720
+video = "gui-diff-item-names-81d1587e.mp4"
+video_sha256 = "81d1587e699f5f5d56b2a03251ba87c58f86118e970a21f27f3cca9eb6bfbb1d"
+poster = "gui-diff-item-names-c1591d73.png"
+poster_sha256 = "c1591d73b99a9f17816f51cf320cd220c7280c55b9a40da73d7769bd7a12f637"

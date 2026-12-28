@@ -17,7 +17,7 @@ const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRe
 pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> {
     let by_number = numbers.iter().map(|number| {
         format!(
-            "i{number}:issueOrPullRequest(number:{number}){{__typename ...on Issue{{number state stateReason}} ...on PullRequest{{{PR}}}}}"
+            "i{number}:issueOrPullRequest(number:{number}){{__typename ...on Issue{{number state stateReason closedByPullRequestsReferences(first:10,includeClosedPrs:true){{nodes{{number state}}}}}} ...on PullRequest{{{PR}}}}}"
         )
     });
     let by_branch = branches.iter().enumerate().map(|(index, branch)| {

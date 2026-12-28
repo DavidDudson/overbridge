@@ -2,6 +2,8 @@
 
 use ob_gui_api::Token;
 
+use crate::check_icon::CheckIcon;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Silenced,
@@ -9,6 +11,8 @@ pub enum Mark {
     Removed,
     AddedWord,
     RemovedWord,
+    /// The icon of a local check, in the span's token.
+    Check(CheckIcon),
     /// A failure: the window lists it in its error log and leaves its line empty.
     Fault,
 }
@@ -93,6 +97,15 @@ pub(crate) fn step(cursor: usize, delta: isize, len: usize) -> usize {
     let last = len.saturating_sub(1);
 
     cursor.saturating_add_signed(delta).min(last)
+}
+
+/// How far `g` and `G` move: [`step`] stops at the ends.
+pub(crate) fn jump(name: &str) -> Option<isize> {
+    match name {
+        "g" => Some(isize::MIN),
+        "G" => Some(isize::MAX),
+        _other => None,
+    }
 }
 
 /// Above the last good model.

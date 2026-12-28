@@ -25,6 +25,8 @@ use crate::add::{get_repo, scaffold};
 use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
+use crate::gui::gui_flag;
+use crate::layout::repos_table;
 use crate::layout::tab_spec;
 use crate::names;
 use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
@@ -35,6 +37,8 @@ use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
+use crate::up::BUILTIN_GUI_DEFAULT;
+use crate::watch_deliver::can_open;
 
 mod many;
 mod stack;
@@ -394,6 +398,18 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
+/// Refuses a start that could bring up no agent, before it claims anything. The window can host one when it is the
+/// default.
+fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
+    if can_open(ctx) || gui_flag(&repos_table(ctx)?, "default", BUILTIN_GUI_DEFAULT)? {
+        return Ok(());
+    }
+
+    Err(Failure::say(
+        "no tmux session to start its agent in. Run `overbridge up --fresh`",
+    ))
+}
+
 /// Creates a workspace holding `repo` on `branch` with a background tab, or shows the tab of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
@@ -403,6 +419,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         layers,
         ..
     } = *at;
+    require_session(ctx)?;
     let (name, branch, existing) = claim_name(ctx, at)?;
     let (name, branch) = (name.as_str(), branch.as_str());
 
@@ -541,6 +558,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
         let agent = agent_for(ctx, &holder, flags.agent)?;
 
         require_plugins(ctx, &agent)?;
+        require_session(ctx)?;
         log(ctx, &format!("{id} is in {holder}"));
         show_tab(ctx, &holder, prompts.prompt, prompts.default)?;
         drop(writeln!(ctx.out, "{holder}"));

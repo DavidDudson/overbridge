@@ -26,6 +26,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
+| `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox` | any |
 | `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus` | orchestrator |
 | `mcp__overbridge__armada_ls` | `overbridge armada ls` | none | any |
 | `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
@@ -131,7 +132,6 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |
 | `mcp__overbridge__review_answer` | `overbridge review answer` | `id`, `?body` | workspace |
-| `mcp__overbridge__review_summary` | `overbridge review summary` | `?body` | workspace |
 | `mcp__overbridge__review_summary` | `overbridge review summary` | `?body` | workspace |
 | `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?comments`, `?fresh` | any |
 | `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |

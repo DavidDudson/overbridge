@@ -35,6 +35,7 @@ mod perf_pane;
 mod perf_procs;
 mod perf_runs;
 mod perf_sessions;
+mod perf_trends;
 mod perf_usage;
 mod proposal_diff;
 mod proposal_notes;
@@ -97,6 +98,7 @@ pub use perf_narrow::{Toolbar, chip_label};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};
 pub use perf_sessions::SessionsBy;
+pub use perf_trends::TrendRow;
 pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
@@ -112,7 +114,7 @@ pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
     tone_of,
 };
-pub use top_pane::{ButtonView, Extent, Intent, LineView, TicketView, TopPane, TopView};
+pub use top_pane::{ButtonView, Intent, LineView, TopPane, TopView};
 pub use turns::{OpenDiff, Row as TurnRow, Shut, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use usage_chips::{

@@ -6,6 +6,7 @@
 #   reference/manual.md         docs/manual.md
 #   reference/keys.md           crates/ob-life/tests/fixtures/key-owners.json
 #   reference/gui-keys.md       crates/ob-gui/tests/fixtures/gui-keys.json
+#   reference/environment.md    crates/ob-cli/tests/golden/env-vars.md  (rendered from crates/ob-cli/src/env_vars.rs)
 #   reference/skills.md         the front matter of plugin*/skills/*/SKILL.md
 #   guides/stats-export.md      docs/stats-export.md
 #   changelog/*.md              changelog/*.md, stamped by changelog-pages.sh
@@ -104,6 +105,12 @@ head_of() { # title weight source
     (.rows | map("| \(.[0] | code) | \(.[1] | gsub("\\|"; "\\|")) |") | join("\n")) + "\n"
   ' "$root/crates/ob-gui/tests/fixtures/gui-keys.json"
 } > "$out/reference/gui-keys.md"
+
+# Environment: the page the registry in code renders, frozen by its test.
+{
+  head_of "Environment" 9 "crates/ob-cli/src/env_vars.rs"
+  cat "$root/crates/ob-cli/tests/golden/env-vars.md"
+} > "$out/reference/environment.md"
 
 # Skills: each plugin's skills, named and described by their front matter.
 skill_rows() { # folder plugin-name

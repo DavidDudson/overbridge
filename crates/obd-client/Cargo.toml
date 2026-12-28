@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-action = { path = "../ob-action" }
+ob-daemon-http = { path = "../ob-daemon-http" }
 ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-fs = { path = "../ob-fs" }
 ob-spawn = { path = "../ob-spawn" }

@@ -103,6 +103,7 @@ pub fn verdict_for(
     let workspace = input.workspace;
     let kept = is_orchestration_tab(input.ws)
         || workspace.iceboxed.is_some()
+        || workspace.waits.is_some()
         || is_removing(workspace, input.now, alive)
         || error_holds(workspace, input.now)
         || !single_claim(workspace)
@@ -123,6 +124,7 @@ fn off_limits(ws: &str, workspace: &Workspace, now: u64, alive: &impl Fn(u64) ->
         || workspace.review.is_some()
         || workspace.admin.is_some()
         || workspace.iceboxed.is_some()
+        || workspace.waits.is_some()
         || is_removing(workspace, now, alive)
 }
 
@@ -422,6 +424,7 @@ pub fn record_marks(
     for (ws, workspace) in &mut state.workspaces {
         let off = is_orchestration_tab(ws)
             || workspace.iceboxed.is_some()
+            || workspace.waits.is_some()
             || workspace.review.is_some()
             || workspace.admin.is_some();
         let removal = removals.iter().find(|removal| removal.ws == *ws);
@@ -545,6 +548,7 @@ mod tests {
 
     #[rstest]
     #[case::iceboxed(json!({ "iceboxed": { "since": "x" } }))]
+    #[case::waiting(json!({ "waits": [{ "kind": "after", "since": "x", "at": 1 }] }))]
     #[case::removing(json!({ "removing": { "since": "2027-01-15T08:00:00Z", "pid": 9 } }))]
     fn skipped_workspaces_are_kept(#[case] over: Value) {
         let workspace = ws(over);

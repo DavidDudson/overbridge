@@ -498,7 +498,7 @@ impl ReviewDiff {
             return (true, None);
         }
         if !self.full() {
-            if key.name == "h"
+            if matches!(key.name.as_str(), "h" | "p")
                 && key.modifiers == Modifiers::NONE
                 && let Some(pane) = &mut self.pane
             {
@@ -619,6 +619,7 @@ impl ReviewDiff {
                 | Effect::Send(_)
                 | Effect::Turn(_)
                 | Effect::Follow
+                | Effect::Reload
                 | Effect::Edit { .. } => copied,
                 Effect::ThreadReply {
                     thread,
@@ -903,6 +904,20 @@ mod tests {
         let hidden = pane.state().layout().len();
 
         assert_eq!((shown - hidden, pane.state().threads_hidden()), (6, true));
+    }
+
+    #[test]
+    fn p_shows_item_names_while_the_diff_is_beside_the_list() {
+        let mut diff = ReviewDiff::default();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+
+        diff.key(&Key {
+            name: "p".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+
+        let on = diff.pane().map(|pane| pane.state().item_names());
+        assert_eq!(on, Some(true));
     }
 
     #[test]

@@ -22,6 +22,7 @@ paths:
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.
+- Add a wait condition as one `WaitKind` variant, its form in `parse_wait` and its arm in `wait_verdict` (`crates/ob-watch/src/waits.rs`). Refuse one already met; end a workspace's waits with one inbox event, then clear them all.
 - Drop a `blocked:` cleanup mark only when its reason says nothing but the `#n`s it waits on (`cleanup_mark.rs`) and each was read as closed or merged.
 
 - Size every steady `gh` read for 20+ sessions on one 5,000-point GraphQL budget.
@@ -44,4 +45,5 @@ paths:
 - Read gh-stack catalogs only through `ob-stacks`. An unreadable catalog is a `StackError` so a claim never fails open.
 - Widen a claim to every layer of its stack with `cover`.
 - Pick a branch's holder as the first workspace in name order whose claim overlaps.
+- With no tmux installed the tick runs without a session, and a live supervisor pid stands for the agent pane (`MuxFacts::agent_up`), the workspace the window shows counts as focused, and the review pass is off.
 - Send each `deliver` and `nudge` effect with its `causes`; each cause opens or reopens its task. An effect without `causes` opens none.

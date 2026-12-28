@@ -187,6 +187,7 @@ impl AppsMenu {
                     let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
                     self.apps = Some(apps);
                     self.unreadable = false;
+                    self.close_unoffered();
                     changed
                 }
                 Err(_) => !std::mem::replace(&mut self.unreadable, true),
@@ -231,6 +232,14 @@ impl AppsMenu {
         }
     }
 
+    fn close_unoffered(&mut self) {
+        if let Some(ws) = &self.open_for
+            && self.refusal(ws, false).is_some()
+        {
+            self.open_for = None;
+        }
+    }
+
     pub(crate) fn toggle(&mut self, ws: &str) -> bool {
         let open = !self.is_open(ws);
         self.open_for = open.then(|| ws.to_owned());
@@ -251,11 +260,27 @@ impl AppsMenu {
     }
 
     pub(crate) fn note(&self, menu: &Menu) -> Option<&'static str> {
-        if self.apps.is_none() {
-            Some(if self.unreadable { UNREADABLE } else { READING })
+        if self.unreadable {
+            Some(UNREADABLE)
+        } else if self.apps.is_none() {
+            Some(READING)
         } else {
             (menu.rows.is_empty() && menu.problems.is_empty()).then_some(NOTHING)
         }
+    }
+
+    /// Why Apps has nothing to offer `ws`: none while it has an app, or why apps cannot be read.
+    pub(crate) fn refusal(&self, ws: &str, down: bool) -> Option<&'static str> {
+        if self.unreadable || down {
+            return None;
+        }
+        let Some(apps) = &self.apps else {
+            return Some(READING);
+        };
+        let offered = apps.rows.iter().any(|app| app.workspace == ws)
+            || apps.problems.iter().any(|problem| problem.workspace == ws);
+
+        (!offered).then_some(NOTHING)
     }
 
     pub(crate) const fn hover(&mut self, over: bool) {
@@ -290,6 +315,51 @@ impl AppsMenu {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn apps_is_offered_for_an_app_or_an_unreadable_view_only() {
+        let read = |body: &str| {
+            let mut menu = AppsMenu::default();
+            menu.apply(&ViewKey::Apps, &Ok(body.to_owned()));
+            menu
+        };
+        let none = r#"{"rows":[],"problems":[]}"#;
+        let problem = r#"{"rows":[],"problems":[{"owner":"w1","workspace":"w1","repo":"api","reason":"bad"}]}"#;
+
+        for (menu, ws, refusal) in [
+            (AppsMenu::default(), "w1", Some(READING)),
+            (read(none), "w1", Some(NOTHING)),
+            (read(APPS), "w1", None),
+            (read(APPS), "other", Some(NOTHING)),
+            (read(problem), "w1", None),
+            (read("not json"), "w1", None),
+        ] {
+            assert_eq!(menu.refusal(ws, false), refusal, "{ws}: {menu:?}");
+        }
+        assert_eq!(read(none).refusal("w1", true), None);
+    }
+
+    #[test]
+    fn a_failed_read_says_so_over_the_last_good_one() {
+        let mut menu = loaded();
+
+        menu.apply(&ViewKey::Apps, &Ok("not json".to_owned()));
+
+        assert_eq!(menu.note(&menu.menu("other")), Some(UNREADABLE));
+    }
+
+    #[test]
+    fn a_read_that_drops_the_last_app_closes_the_open_menu() {
+        let mut menu = loaded();
+        menu.toggle("w1");
+
+        menu.apply(
+            &ViewKey::Apps,
+            &Ok(r#"{"rows":[],"problems":[]}"#.to_owned()),
+        );
+
+        assert!(!menu.is_shown());
+    }
 
     use super::*;
 

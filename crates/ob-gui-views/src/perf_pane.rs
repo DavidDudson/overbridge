@@ -21,6 +21,7 @@ use crate::perf_narrow::{
 use crate::perf_procs::ProcTree;
 use crate::perf_runs::{self, Slow};
 use crate::perf_sessions::SessionsBy;
+use crate::perf_trends::{self, TrendRow, TurnsPer};
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -42,6 +43,7 @@ pub enum PerfView {
     Reclaimed,
     Idle,
     Machine,
+    Trends,
     Procs,
     Checks,
     QueueHours,
@@ -71,6 +73,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Sessions, "Sessions"),
             row(PerfView::Stages, "Lifecycle stages"),
             row(PerfView::Cycles, "Cycle time"),
+            row(PerfView::Trends, "Trends"),
             row(PerfView::Prs, "PRs"),
         ],
     ),
@@ -184,6 +187,8 @@ pub struct PerfPane {
     findings: usize,
     section: usize,
     by: SessionsBy,
+    trends_by_repo: bool,
+    turns_per: TurnsPer,
     narrow: Narrow,
     focus_filter: bool,
     tables: BTreeMap<(PerfView, usize), TableState>,
@@ -294,6 +299,66 @@ impl PerfPane {
             self.clear_filters();
         }
         self.by = by;
+    }
+
+    fn regroup(&mut self) {
+        match self.view {
+            PerfView::Sessions => self.group_sessions(self.by.other()),
+            PerfView::Trends => self.split_trends(!self.trends_by_repo),
+            PerfView::Dashboard
+            | PerfView::Stages
+            | PerfView::Cycles
+            | PerfView::Prs
+            | PerfView::Usage
+            | PerfView::Tokens
+            | PerfView::Skills
+            | PerfView::Reclaimed
+            | PerfView::Idle
+            | PerfView::Machine
+            | PerfView::Procs
+            | PerfView::Checks
+            | PerfView::QueueHours
+            | PerfView::CheckRuns
+            | PerfView::Commands
+            | PerfView::Calls
+            | PerfView::Denials
+            | PerfView::Errors
+            | PerfView::Findings => {}
+        }
+    }
+
+    #[must_use]
+    pub const fn trends_by_repo(&self) -> bool {
+        self.trends_by_repo
+    }
+
+    pub const fn split_trends(&mut self, by_repo: bool) {
+        self.trends_by_repo = by_repo;
+        self.hovered = None;
+    }
+
+    #[must_use]
+    pub const fn turns_per_workspace(&self) -> bool {
+        matches!(self.turns_per, TurnsPer::Workspace)
+    }
+
+    pub const fn pick_turns_per(&mut self, workspace: bool) {
+        self.turns_per = if workspace {
+            TurnsPer::Workspace
+        } else {
+            TurnsPer::Pr
+        };
+        self.hovered = None;
+    }
+
+    #[must_use]
+    pub fn trends(&self) -> Option<Vec<TrendRow>> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Trends)
+            .and_then(|perf| {
+                perf_trends::panel(perf, self.trends_by_repo, self.turns_per, self.hovered)
+            })
     }
 
     pub fn set_filter(&mut self, query: &str) {
@@ -412,6 +477,7 @@ impl PerfPane {
             | PerfView::Sessions
             | PerfView::Usage
             | PerfView::Machine
+            | PerfView::Trends
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
@@ -492,6 +558,7 @@ impl PerfPane {
                 PerfView::Usage => perf_usage::columns(self.perf.model()),
                 PerfView::Dashboard
                 | PerfView::Machine
+                | PerfView::Trends
                 | PerfView::Procs
                 | PerfView::Checks
                 | PerfView::Commands
@@ -700,6 +767,14 @@ impl PerfPane {
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
         let empty = self.empty_note(waiting, &out);
         out.extend(empty.map(|text| ViewLine::plain(text, Token::InkMuted)));
+        let history_start = self
+            .perf
+            .model()
+            .filter(|_| self.view == PerfView::Trends)
+            .and_then(|perf| perf.trends.as_ref()?.history_start.as_deref());
+        out.extend(history_start.map(|start| {
+            ViewLine::plain(format!("Retained history starts {start}"), Token::InkMuted)
+        }));
         out.extend(self.cut().then(|| {
             ViewLine::plain(
                 format!("First {MAX_ROWS} rows by default order; sorting stays within them"),
@@ -743,6 +818,7 @@ impl PerfPane {
             PerfView::Idle => perf.dashboard.idle.len(),
             PerfView::Dashboard
             | PerfView::Machine
+            | PerfView::Trends
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
@@ -771,11 +847,8 @@ impl PerfPane {
             return none
                 .then_some("No samples yet. The server records every perf.usage-interval-seconds");
         }
-        if self.view == PerfView::Machine {
-            let none = self.perf.model()?.machine.is_none() && errors.is_empty();
-            return none.then_some(
-                "No machine samples in this window. The server records every perf.usage-interval-seconds",
-            );
+        if matches!(self.view, PerfView::Machine | PerfView::Trends) {
+            return self.graph_empty_note(errors);
         }
         if self.view == PerfView::Dashboard {
             if waiting {
@@ -797,6 +870,20 @@ impl PerfPane {
             return None;
         }
         self.table()?.rows.is_empty().then(|| self.by.empty())
+    }
+
+    fn graph_empty_note(&self, errors: &[ViewLine]) -> Option<&'static str> {
+        let perf = self.perf.model()?;
+        let (empty, note) = if self.view == PerfView::Trends {
+            (self.trends().is_none(), "Nothing to graph in this window")
+        } else {
+            (
+                perf.machine.is_none(),
+                "No machine samples in this window. The server records every perf.usage-interval-seconds",
+            )
+        };
+
+        (empty && errors.is_empty()).then_some(note)
     }
 
     #[must_use]
@@ -967,10 +1054,9 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 }
             }
             "r" => self.reload(),
-            "b" => {
-                if self.view == PerfView::Sessions {
-                    self.group_sessions(self.by.other());
-                }
+            "b" => self.regroup(),
+            "p" if self.view == PerfView::Trends => {
+                self.pick_turns_per(!self.turns_per_workspace());
             }
             "tab" if self.view == PerfView::Calls => {
                 self.narrow.cycle(chips_of(self.view, self.by));
@@ -1075,7 +1161,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..21 {
+        for _ in 0..22 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1087,6 +1173,7 @@ mod tests {
                 "Sessions",
                 "Lifecycle stages",
                 "Cycle time",
+                "Trends",
                 "PRs",
                 "Usage",
                 "Tokens",
@@ -1148,6 +1235,45 @@ mod tests {
             notes
                 .last()
                 .is_some_and(|note| note.starts_with("No machine samples in this window"))
+        );
+    }
+
+    #[test]
+    fn the_trends_view_says_where_history_starts_and_when_nothing_ended() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Trends);
+        let key = ViewKey::Perf(pane.window());
+        let notes =
+            |pane: &PerfPane| -> Vec<String> { pane.notes().iter().map(ViewLine::text).collect() };
+
+        pane.refresh(&Canned(PERF.to_owned()), &key);
+        let drawn = (notes(&pane), pane.trends().map(|rows| rows.len()));
+        press(&mut pane, "b");
+        let split = pane.trends().and_then(|rows| rows[0].repo.clone());
+        let mut filtered: Perf = serde_json::from_str(PERF).unwrap();
+        if let Some(trends) = filtered.trends.as_mut() {
+            trends.series.clear();
+            trends
+                .turns
+                .retain(|series| series.per == ob_proto::gui::perf::PerfTurnsPer::Pr);
+        }
+        pane.refresh(&Canned(serde_json::to_string(&filtered).unwrap()), &key);
+        press(&mut pane, "p");
+        assert!(notes(&pane).contains(&"Nothing to graph in this window".to_owned()));
+        let mut bare: Perf = serde_json::from_str(PERF).unwrap();
+        bare.trends = None;
+        pane.refresh(&Canned(serde_json::to_string(&bare).unwrap()), &key);
+
+        assert_eq!(
+            (drawn, split.as_deref(), notes(&pane)),
+            (
+                (
+                    vec!["Retained history starts 2026-12-20".to_owned()],
+                    Some(1)
+                ),
+                Some("alpha"),
+                vec!["Nothing to graph in this window".to_owned()]
+            )
         );
     }
 

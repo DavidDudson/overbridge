@@ -7,7 +7,7 @@ use ob_fs::outcome::{
     Benchmark, Check, CheckResult, Disposition, End, EndStep, Layer, Outcome, Receipt,
 };
 use ob_proto::gui::{
-    Finished, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    Finished, FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -64,6 +64,12 @@ fn plain(text: &str) -> String {
             out.push(found);
             out
         })
+}
+
+fn drawn_as_is(text: &str) -> String {
+    text.chars()
+        .map(|found| if found.is_control() { ' ' } else { found })
+        .collect()
 }
 
 fn ended(record: &Outcome) -> String {
@@ -131,6 +137,7 @@ struct Body {
     lines: Vec<String>,
     images: Vec<String>,
     links: Vec<FinishedLink>,
+    checks: Vec<FinishedCheck>,
 }
 
 const fn result(last: CheckResult) -> &'static str {
@@ -141,7 +148,7 @@ const fn result(last: CheckResult) -> &'static str {
     }
 }
 
-fn check_line(check: &Check) -> String {
+fn finished_check(check: &Check) -> FinishedCheck {
     let took = check.run_ms.map_or_else(String::new, |ms| {
         format!(", last took {}.{} s", ms / 1000, ms % 1000 / 100)
     });
@@ -155,12 +162,16 @@ fn check_line(check: &Check) -> String {
         ""
     };
 
-    format!(
-        "- {}: {}, {} run(s){took}{reused}{last_reused}",
-        plain(&check.command),
-        result(check.last),
-        check.runs
-    )
+    FinishedCheck {
+        layer: None,
+        command: drawn_as_is(&check.command),
+        passed: matches!(check.last, CheckResult::Passed),
+        detail: format!(
+            "{}, {} run(s){took}{reused}{last_reused}",
+            result(check.last),
+            check.runs
+        ),
+    }
 }
 
 fn median(runs: &[f64]) -> Option<f64> {
@@ -270,8 +281,8 @@ fn section(input: &Input, key: StepKey, layer: &Layer) -> Option<Body> {
 
     match key {
         StepKey::Checks => body
-            .lines
-            .extend(layer.checks.as_ref()?.iter().map(check_line)),
+            .checks
+            .extend(layer.checks.as_ref()?.iter().map(finished_check)),
         StepKey::Baseline | StepKey::Benchmark => {
             let held = layer.benchmarks.as_ref()?;
 
@@ -405,12 +416,18 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         let Some(found) = section(input, key, layer) else {
             continue;
         };
-        if layered {
+        // a check carries its layer itself, as it is drawn apart from the body
+        if layered && key != StepKey::Checks {
             all.lines.push(format!("\n**{}**\n", plain(name)));
         }
         all.lines.extend(found.lines);
         all.images.extend(found.images);
         all.links.extend(found.links);
+        all.checks
+            .extend(found.checks.into_iter().map(|check| FinishedCheck {
+                layer: layered.then(|| drawn_as_is(name)),
+                ..check
+            }));
     }
     if key == StepKey::FollowUps {
         let ids = input.record.end.iter().flat_map(|end| &end.follow_ups);
@@ -418,7 +435,11 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         all.lines.extend(ids.map(|id| format!("- {}", plain(id))));
     }
     // a step that was never owed has nothing to miss
-    if all.lines.is_empty() && has_section(key) && state != Some(StepStatus::NotNeeded) {
+    if all.lines.is_empty()
+        && all.checks.is_empty()
+        && has_section(key)
+        && state != Some(StepStatus::NotNeeded)
+    {
         all.lines.push("Not recorded.".to_owned());
     }
 
@@ -430,6 +451,7 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         body: all.lines.join("\n"),
         images: all.images,
         links: all.links,
+        checks: all.checks,
     }
 }
 
@@ -461,7 +483,44 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::shown;
+    use super::{Input, shown, summary};
+
+    #[test]
+    fn a_check_names_its_layer_only_when_there_are_several() {
+        let check = serde_json::json!({
+            "command": "cargo test a_b.rs", "runs": 1, "reused": 0, "last": "killed", "lastReused": false, "at": 1
+        });
+        let layer = serde_json::json!({
+            "repo": "app", "branch": "a", "updatedAt": 1, "checks": [check]
+        });
+        let shown = |layers: serde_json::Value| {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "ws": "w", "meta": "/m", "record": { "layers": layers }
+            }))
+            .expect("an input");
+
+            summary(&input)
+                .steps
+                .into_iter()
+                .flat_map(|step| step.checks)
+                .map(|check| (check.layer, check.command))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            (
+                shown(serde_json::json!({ "app@fix_a": layer })),
+                shown(serde_json::json!({ "app@fix_a": layer, "app@fix_b": layer }))
+            ),
+            (
+                vec![(None, "cargo test a_b.rs".to_owned())],
+                vec![
+                    (Some("app@fix_a".to_owned()), "cargo test a_b.rs".to_owned()),
+                    (Some("app@fix_b".to_owned()), "cargo test a_b.rs".to_owned())
+                ]
+            )
+        );
+    }
 
     #[rstest]
     #[case::image("a.md", "![x](u) !![y](v)", "[x](u) [y](v)")]

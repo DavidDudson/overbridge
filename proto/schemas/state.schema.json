@@ -754,6 +754,82 @@
       ],
       "type": "string"
     },
+    "Wait": {
+      "additionalProperties": true,
+      "description": "One condition a workspace waits for; the first one met wakes it. `slug` and `number` name a PR or issue,\n`repo` a registered repo. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/WaitKind"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "percent": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "since": {
+          "description": "ISO time it was registered.",
+          "type": "string"
+        },
+        "slug": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "since"
+      ],
+      "type": "object"
+    },
+    "WaitKind": {
+      "examples": [
+        "pr-merged",
+        "pr-broken",
+        "pr-passes",
+        "after",
+        "issue-pr",
+        "issue-merged",
+        "issue-closed",
+        "main-passes",
+        "cpu-below"
+      ],
+      "type": "string"
+    },
     "WatchEntry": {
       "additionalProperties": true,
       "description": "A PR overbridge watches after its workspace finished.",
@@ -1108,6 +1184,15 @@
             "$ref": "#/$defs/Task"
           },
           "type": "array"
+        },
+        "waits": {
+          "items": {
+            "$ref": "#/$defs/Wait"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [

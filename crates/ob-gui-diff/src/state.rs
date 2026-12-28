@@ -17,6 +17,7 @@ use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
+    why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
@@ -80,6 +81,10 @@ enum On {
 }
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each view setting is independent, on or off"
+)]
 pub struct DiffState {
     /// As drawn: a file focused by function has its hunks padded with unchanged lines.
     files: Vec<FileDiff>,
@@ -93,6 +98,8 @@ pub struct DiffState {
     focus: Vec<Option<FileFocus>>,
     mask: Vec<Shown>,
     opened: BTreeSet<(String, usize)>,
+    churn_files: Vec<usize>,
+    churn_hunks: BTreeSet<HunkId>,
     everything: bool,
     relaxed: bool,
     layout: Layout,
@@ -108,6 +115,7 @@ pub struct DiffState {
     threads: Threads,
     toggled_threads: HashSet<String>,
     threads_hidden: bool,
+    item_names: bool,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -130,6 +138,8 @@ impl DiffState {
             focus: Vec::new(),
             mask: Vec::new(),
             opened: BTreeSet::new(),
+            churn_files: Vec::new(),
+            churn_hunks: BTreeSet::new(),
             everything: false,
             relaxed: false,
             layout,
@@ -143,6 +153,7 @@ impl DiffState {
             threads: Threads::default(),
             toggled_threads: HashSet::new(),
             threads_hidden: false,
+            item_names: false,
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
@@ -175,6 +186,7 @@ impl DiffState {
         next.repos = repos;
         next.threads.clone_from(&self.threads);
         next.threads_hidden = self.threads_hidden;
+        next.item_names = self.item_names;
         next.columns = self.columns;
         next.toggled_threads.clone_from(&self.toggled_threads);
         next.set_findings(self.findings.clone(), 1);
@@ -536,10 +548,25 @@ impl DiffState {
 
     /// The cursor stays on its line or file.
     pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
-        let now = (self.everything, self.relaxed, self.threads_hidden);
-        let next = (prefs.everything, prefs.relaxed, prefs.threads_hidden);
+        let now = (
+            self.everything,
+            self.relaxed,
+            self.threads_hidden,
+            self.item_names,
+        );
+        let next = (
+            prefs.everything,
+            prefs.relaxed,
+            prefs.threads_hidden,
+            prefs.item_names,
+        );
         if next != now {
-            (self.everything, self.relaxed, self.threads_hidden) = next;
+            (
+                self.everything,
+                self.relaxed,
+                self.threads_hidden,
+                self.item_names,
+            ) = next;
             self.relayout(height);
         }
     }
@@ -562,6 +589,40 @@ impl DiffState {
     pub fn is_open(&self, file: usize) -> bool {
         self.open_key(file)
             .is_some_and(|key| self.opened.contains(&key))
+    }
+
+    /// Files hidden whole plus hunks with hidden changes, in either view.
+    #[must_use]
+    pub fn churn(&self) -> usize {
+        self.churn_files
+            .len()
+            .saturating_add(self.churn_hunks.len())
+    }
+
+    /// Why `file` is hidden whole, while everything is drawn.
+    #[must_use]
+    pub fn file_churn(&self, file: usize) -> Option<String> {
+        if !self.everything || !self.churn_files.contains(&file) {
+            return None;
+        }
+        let note = &self.focus.get(file)?.as_ref()?.note;
+        Some(why_hidden(note))
+    }
+
+    /// Why changes in a hunk are hidden, while everything is drawn.
+    #[must_use]
+    pub fn hunk_churn(&self, id: HunkId) -> Option<String> {
+        if !self.everything || !self.churn_hunks.contains(&id) {
+            return None;
+        }
+        let note = self.focus.get(id.file)?.as_ref()?.note.hunks.get(id.hunk)?;
+        let reasons: BTreeSet<&str> = note
+            .blocks
+            .iter()
+            .filter_map(|block| block.reason.as_ref())
+            .map(|reason| reason.as_str())
+            .collect();
+        Some(reasons.into_iter().collect::<Vec<_>>().join(", "))
     }
 
     #[must_use]
@@ -948,6 +1009,17 @@ impl DiffState {
 
     pub fn toggle_threads(&mut self, height: usize) {
         self.threads_hidden = !self.threads_hidden;
+        self.relayout(height);
+    }
+
+    #[must_use]
+    pub const fn item_names(&self) -> bool {
+        self.item_names
+    }
+
+    /// The cursor stays on its line or file.
+    pub fn toggle_item_names(&mut self, height: usize) {
+        self.item_names = !self.item_names;
         self.relayout(height);
     }
 
@@ -1456,6 +1528,14 @@ impl DiffState {
             }
         }
         let listed = self.hidden_files(&mask);
+        self.churn_files.clone_from(&listed);
+        self.churn_hunks = self
+            .files
+            .iter()
+            .enumerate()
+            .flat_map(|(file, diff)| (0..diff.hunks.len()).map(move |hunk| HunkId { file, hunk }))
+            .filter(|&id| hides_change(&self.files, &mask, id))
+            .collect();
         for (file, shown) in mask.iter_mut().enumerate() {
             if self.is_open(file)
                 && let Some(plain) = plain.get(file)
@@ -1472,7 +1552,10 @@ impl DiffState {
         let items: Vec<usize> = self
             .focus
             .iter()
-            .map(|focus| focus.as_ref().map_or(0, |focus| focus.note.items.len()))
+            .map(|focus| {
+                let listed = focus.as_ref().filter(|_| self.item_names);
+                listed.map_or(0, |focus| focus.note.items.len())
+            })
             .collect();
         let extras = Extras {
             items: &items,
@@ -1778,6 +1861,13 @@ diff --git a/b.rs b/b.rs
             relaxed_context: 3,
         };
         diff.set_focus(vec![Some(focus), None], 20);
+        let rows_off = diff.layout().len();
+        diff.toggle_item_names(20);
+        assert_eq!(
+            diff.layout().len(),
+            rows_off + 2,
+            "listed only once asked for"
+        );
 
         // Rows 1 and 2 are the two items, under the file header at row 0.
         let got: Vec<Option<(usize, Option<usize>)>> = [1, 2]
@@ -1815,6 +1905,7 @@ diff --git a/b.rs b/b.rs
             relaxed_context: 3,
         };
         diff.set_focus(vec![Some(focus)], 20);
+        diff.toggle_item_names(20);
         diff.pick_row(1, 20);
 
         assert!(diff.goto_item(20));
