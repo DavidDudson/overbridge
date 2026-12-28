@@ -193,7 +193,7 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let top = tmp.path().canonicalize()?;
         std::fs::create_dir_all(top.join("b/c"))?;
-        std::fs::create_dir(top.join("b/ws"))?;
+        std::fs::create_dir_all(top.join("b/ws"))?;
         std::os::unix::fs::symlink(top.join("b/c"), top.join("link"))?;
 
         let env = env_of(&[("OVERBRIDGE_ROOT", "link/../ws")], &top.to_string_lossy());
