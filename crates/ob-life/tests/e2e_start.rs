@@ -6,6 +6,7 @@ mod tmux;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use serde_json::{Value, json};
 use tmux::{Server, args};
 
@@ -92,14 +93,20 @@ fn active(server: &Server) -> String {
         .to_owned()
 }
 
-#[test]
-fn a_start_with_no_session_is_refused_and_claims_nothing() -> Res<()> {
+#[rstest]
+#[case::no_window("", 1, false)]
+#[case::window_by_default("[gui]\ndefault = true\n", 0, true)]
+fn a_start_with_no_session_needs_the_window_to_be_the_default(
+    #[case] gui: &str,
+    #[case] code: i32,
+    #[case] claimed: bool,
+) -> Res<()> {
     let server = Server::start("start-headless");
     let world = world("start")?;
+    let repos = world.root.join("repos.toml");
+    std::fs::write(&repos, std::fs::read_to_string(&repos)? + gui)?;
     let root = world.root.to_string_lossy().into_owned();
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
-    let before = state(&world)?;
-
     let ran = drive(
         &world,
         None,
@@ -108,10 +115,12 @@ fn a_start_with_no_session_is_refused_and_claims_nothing() -> Res<()> {
         &[("PATH", path.as_str())],
     )?;
 
-    assert_eq!(ran.code, 1, "{}", ran.err);
-    assert!(ran.err.contains("no tmux session"), "{}", ran.err);
-    assert_eq!(state(&world)?, before);
-    assert!(!world.root.join("gh-app-5").exists());
+    assert_eq!(ran.code, code, "{}", ran.err);
+    assert_eq!(world.root.join("gh-app-5").exists(), claimed);
+    assert_eq!(
+        state(&world)?["workspaces"]["gh-app-5"].is_object(),
+        claimed
+    );
 
     Ok(())
 }

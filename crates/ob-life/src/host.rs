@@ -10,16 +10,21 @@ pub(crate) fn session_name(var: &dyn Fn(&str) -> Option<String>) -> String {
     var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned())
 }
 
-/// Whether a process can add tabs to the session: it runs in one, or it may act from `outside` and the session
-/// `exists`. The daemon has no pane of its own, so it always may.
+/// Whether a process can add tabs to the session: it runs in a pane, or the daemon started it and the session
+/// `exists`. A command that acts from `outside` needs only that the session `exists`.
 fn reaches_session(
     var: &dyn Fn(&str) -> Option<String>,
     outside: bool,
     exists: &dyn Fn() -> bool,
 ) -> bool {
-    var("TMUX").is_some_and(|value| !value.is_empty())
-        || ((outside || var("OVERBRIDGE_CALLER").is_some_and(|caller| caller == "daemon"))
-            && exists())
+    let in_pane = || var("TMUX").is_some_and(|value| !value.is_empty());
+    let daemon = || var("OVERBRIDGE_CALLER").is_some_and(|caller| caller == "daemon");
+
+    if outside {
+        exists()
+    } else {
+        in_pane() || (daemon() && exists())
+    }
 }
 
 /// The tmux client for the process whose variables `var` reads.
@@ -62,6 +67,7 @@ mod tests {
     #[case::plain_terminal(&[], false, true, false)]
     #[case::from_outside_with_a_session(&[], true, true, true)]
     #[case::from_outside_without_one(&[], true, false, false)]
+    #[case::from_another_tmux_without_one(&[("TMUX", "/s,1,0")], true, false, false)]
     fn a_session_is_reached_from_a_pane_or_by_the_daemon(
         #[case] env: &[(&str, &str)],
         #[case] outside: bool,

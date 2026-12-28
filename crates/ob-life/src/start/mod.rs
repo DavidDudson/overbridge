@@ -25,6 +25,9 @@ use crate::add::{get_repo, scaffold};
 use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
+use crate::gui::gui_flag;
+use crate::layout::repos_table;
+use crate::up::BUILTIN_GUI_DEFAULT;
 use crate::layout::tab_spec;
 use crate::names;
 use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
@@ -394,9 +397,10 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
-/// Refuses a start that could open no tab, before it claims anything.
+/// Refuses a start that could open no tab, before it claims anything, unless the window is the default and can
+/// host the agent.
 fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
-    if ctx.mux.in_session() {
+    if ctx.mux.in_session() || gui_flag(&repos_table(ctx)?, "default", BUILTIN_GUI_DEFAULT)? {
         return Ok(());
     }
 

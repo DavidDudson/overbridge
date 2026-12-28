@@ -399,7 +399,6 @@ fn start_item(
     (item, base): (&Item, Option<Base>),
 ) -> Result<String, Failure> {
     let key = item.key();
-    // with no session the start would claim a workspace, open no tab and report success
     let started = if ctx.mux.in_session() {
         start_child(ctx, armada, item, base.as_ref())
     } else if ctx.mux.session_exists(ctx.mux.session_name()) {
