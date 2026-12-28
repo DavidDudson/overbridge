@@ -69,12 +69,13 @@ const CYCLES: [Column; 6] = [
     number("To merge"),
 ];
 
-const PRS: [Column; 13] = [
+const PRS: [Column; 14] = [
     text("PR"),
     text("Workspace"),
     text("State"),
     number("Turns"),
     number("Cost"),
+    number("Runs"),
     number("Reruns"),
     number("Loops"),
     number("Commits after open"),
@@ -400,6 +401,7 @@ fn pr_row(row: &PerfPr) -> Row {
             name(&row.state),
             count(row.turns),
             money(row.cost_usd.map(Figure::get)),
+            count(row.check_runs),
             count(row.check_reruns),
             maybe_count(row.loops),
             maybe_count(row.commits_after_open),

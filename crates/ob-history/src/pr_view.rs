@@ -31,13 +31,14 @@ pub(crate) fn pr_lines(rows: &[Value]) -> Vec<String> {
                 .and_then(Value::as_f64)
                 .map_or_else(|| "n/a".to_owned(), js_str);
             format!(
-                "{}#{} {} {}: {} turns, cost {cost}{}, reruns {}, commits after open {after_open}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
+                "{}#{} {} {}: {} turns, cost {cost}{}, check runs {}, reruns {}, commits after open {after_open}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
                 text(path, "repo"),
                 js_str(field(path, "number")),
                 pad_end(text(path, "state"), 6),
                 text(path, "ws"),
                 js_str(field(path, "turns")),
                 if unpriced > 0.0 { format!(" (+{} unpriced)", js_str(unpriced)) } else { String::new() },
+                js_str(field(path, "checkRuns")),
                 js_str(field(path, "checkReruns")),
                 span(path, "openToGreenMs"),
                 span(path, "greenToMergeMs"),

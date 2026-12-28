@@ -11,7 +11,7 @@ use crate::deps::Deps;
 use crate::loops::{self, FIX_STAGES};
 use crate::num::{num, to_i64};
 use crate::parts::WsPart;
-use crate::prs::{self, MergedPr};
+use crate::prs::{self, MergedPr, PrRuns};
 use crate::reach::Life;
 use crate::stages::STAGE_ORDER;
 
@@ -19,6 +19,14 @@ use crate::stages::STAGE_ORDER;
 const METRICS: [Metric; 2] = [("run", |run, _| run), ("queue", |_, queued| queued)];
 
 type Metric = (&'static str, fn(f64, f64) -> f64);
+
+const PR_METRICS: [PrMetric; 3] = [
+    ("runs", |pr| pr.runs),
+    ("failed", |pr| pr.failed),
+    ("reruns", |pr| pr.reruns),
+];
+
+type PrMetric = (&'static str, fn(&PrRuns<'_>) -> f64);
 
 /// Each ended workspace's end and its check totals.
 struct Ended<'a> {
@@ -184,27 +192,19 @@ fn put_turns(map: &mut Map<String, Value>, key: &str, value: Option<f64>) {
     }
 }
 
-/// The turns series of `per` over every repo, or one.
-fn turns_series(
-    per: &str,
+/// One series of counts over `(at, value)` points, named by `key`.
+fn count_series(
+    (key, name): (&str, &str),
     repo: Option<&str>,
-    took: &[Took<'_>],
+    points: &[(f64, f64)],
     Window {
         range,
         size,
         offset,
     }: Window<'_>,
-) -> Option<Value> {
-    let points: Vec<(f64, f64)> = took
-        .iter()
-        .filter(|one| repo.is_none() || one.repo == repo)
-        .map(|one| (one.at, one.turns))
-        .collect();
-    if points.is_empty() {
-        return None;
-    }
+) -> Value {
     let values: Vec<f64> = points.iter().map(|(_, value)| *value).collect();
-    let rows = buckets::buckets(&points, range, size, offset)
+    let rows = buckets::buckets(points, range, size, offset)
         .into_iter()
         .map(|bucket| {
             let mut row = Map::new();
@@ -217,7 +217,7 @@ fn turns_series(
         })
         .collect();
     let mut series = Map::new();
-    series.insert("per".to_owned(), Value::from(per));
+    series.insert(key.to_owned(), Value::from(name));
     if let Some(repo) = repo {
         series.insert("repo".to_owned(), Value::from(repo));
     }
@@ -225,7 +225,23 @@ fn turns_series(
     series.insert("count".to_owned(), Value::from(values.len()));
     series.insert("buckets".to_owned(), Value::Array(rows));
 
-    Some(Value::Object(series))
+    Value::Object(series)
+}
+
+/// The turns series of `per` over every repo, or one.
+fn turns_series(
+    per: &str,
+    repo: Option<&str>,
+    took: &[Took<'_>],
+    window: Window<'_>,
+) -> Option<Value> {
+    let points: Vec<(f64, f64)> = took
+        .iter()
+        .filter(|one| repo.is_none() || one.repo == repo)
+        .map(|one| (one.at, one.turns))
+        .collect();
+
+    (!points.is_empty()).then(|| count_series(("per", per), repo, &points, window))
 }
 
 /// Turns per merged PR, over every repo then per repo, and per ended workspace. A workspace's turns have no repo.
@@ -397,6 +413,52 @@ fn loop_view(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> 
         .collect()
 }
 
+/// The PRs merged in the window, one each however many workspaces link it.
+fn run_prs<'a>(
+    all: &'a [(String, Arc<WsPart>)],
+    deps: &'a Deps,
+    (from, now): (f64, f64),
+) -> Vec<PrRuns<'a>> {
+    all.iter()
+        .filter(|(ws, _)| !ws.starts_with("review-"))
+        .filter_map(|(ws, part)| Some(prs::merged_runs(&part.prs, deps.links.get(ws)?)))
+        .flatten()
+        .filter(|pr| pr.at >= from && pr.at <= now)
+        .fold(BTreeMap::new(), |mut found, pr| {
+            found
+                .entry(pr.key)
+                .and_modify(|sum: &mut PrRuns<'_>| {
+                    sum.runs += pr.runs;
+                    sum.failed += pr.failed;
+                    sum.reruns += pr.reruns;
+                })
+                .or_insert(pr);
+            found
+        })
+        .into_values()
+        .collect()
+}
+
+/// Each per-PR metric over every repo, then per repo; none when nothing merged.
+fn pr_series(merged: &[PrRuns<'_>], window: Window<'_>) -> Vec<Value> {
+    let repos: BTreeSet<&str> = merged.iter().map(|pr| pr.repo).collect();
+
+    (!merged.is_empty())
+        .then(|| std::iter::once(None).chain(repos.into_iter().map(Some)))
+        .into_iter()
+        .flatten()
+        .flat_map(|repo| PR_METRICS.into_iter().map(move |metric| (metric, repo)))
+        .map(|((name, pick), repo)| {
+            let points: Vec<(f64, f64)> = merged
+                .iter()
+                .filter(|pr| repo.is_none_or(|repo| pr.repo == repo))
+                .map(|pr| (pr.at, pick(pr)))
+                .collect();
+            count_series(("metric", name), repo, &points, window)
+        })
+        .collect()
+}
+
 /// The trends of the window from `since`: none for all time. A workspace `deps` lists has not ended.
 pub(crate) fn view(
     all: &[(String, Arc<WsPart>)],
@@ -456,5 +518,9 @@ pub(crate) fn view(
         "turns".to_owned(),
         Value::Array(turns(all, deps, merged, window)),
     );
+    let prs = pr_series(&run_prs(all, deps, (from, now)), window);
+    if !prs.is_empty() {
+        view.insert("prs".to_owned(), Value::Array(prs));
+    }
     Value::Object(view)
 }
