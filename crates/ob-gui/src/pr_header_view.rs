@@ -11,6 +11,7 @@ use crate::apps_menu::{Menu, Row};
 use crate::apps_menu_view::{self, Panel};
 use crate::ci_view;
 use crate::controls::button::Button;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -29,7 +30,10 @@ pub(crate) enum Press {
     Toggle,
     Close,
     OverDetails(bool),
-    OverChecks,
+    OverChecks(bool),
+    /// A click on the CI mark, which pins its job graph.
+    PinChecks,
+    OverChecksPanel(bool),
     CloseChecks,
     Merge,
     FailedLog,
@@ -190,18 +194,21 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
         return Some(Tooltip::new("pr-checks-tip", words, mark, theme).into_any_element());
     }
     let over = Rc::clone(on_press);
+    let pin = Rc::clone(on_press);
 
     Some(
         div()
             .id("pr-checks-hover")
+            .clickable(theme)
+            .on_click(move |_, window, cx| {
+                pin(Press::PinChecks, window, cx);
+            })
             .flex()
             .flex_none()
             .h_full()
             .items_center()
             .on_hover(move |entered, window, cx| {
-                if *entered {
-                    over(Press::OverChecks, window, cx);
-                }
+                over(Press::OverChecks(*entered), window, cx);
             })
             .child(mark)
             .into_any_element(),
@@ -422,6 +429,7 @@ pub(crate) fn header(
         .map(|(pr, checks, now)| {
             let words = pr_header::checks_text(pr).map(|(words, _)| words);
             let close = Rc::clone(on_press);
+            let over = Rc::clone(on_press);
             deferred(
                 div()
                     .absolute()
@@ -429,7 +437,11 @@ pub(crate) fn header(
                     .right(px(f32::from(space::S8)))
                     .child(
                         surface(div(), theme, radius::POPUP)
+                            .id("pr-checks-panel")
                             .occlude()
+                            .on_hover(move |entered, window, cx| {
+                                over(Press::OverChecksPanel(*entered), window, cx);
+                            })
                             .on_mouse_down_out(move |_, window, cx| {
                                 close(Press::CloseChecks, window, cx);
                             })

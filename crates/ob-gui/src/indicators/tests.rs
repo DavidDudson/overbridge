@@ -4,7 +4,7 @@ use ob_proto::gui::{Inbox, TaskStatus};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-use super::{Body, Held, Kind, Line, Mark, Peek, Watch, body, indicators};
+use super::{Body, Held, Kind, Line, Mark, Watch, body, indicators};
 
 #[test]
 fn each_indicator_takes_its_mark_and_count_from_the_face() {
@@ -48,34 +48,6 @@ fn each_indicator_takes_its_mark_and_count_from_the_face() {
 
         assert_eq!(got, want, "{tallies:?}");
     }
-}
-
-#[test]
-fn a_hovered_popover_stays_while_the_pointer_moves_into_it() {
-    let over = Peek::default().over_button(Kind::Tasks, true);
-    let inside = over.over_button(Kind::Tasks, false).over_panel(true);
-
-    assert_eq!(inside.open(), Some(Kind::Tasks));
-    assert_eq!(inside.over_panel(false).open(), None);
-}
-
-#[test]
-fn entering_the_next_button_before_leaving_the_last_keeps_the_next() {
-    let peek = Peek::default()
-        .over_button(Kind::Inbox, true)
-        .over_button(Kind::Tasks, true)
-        .over_button(Kind::Inbox, false);
-
-    assert_eq!(peek.open(), Some(Kind::Tasks));
-}
-
-#[test]
-fn a_press_pins_a_popover_until_pressed_again_or_outside() {
-    let pinned = Peek::default().pressed(Kind::Inbox);
-
-    assert_eq!(pinned.open(), Some(Kind::Inbox));
-    assert_eq!(pinned.pressed(Kind::Inbox).open(), None);
-    assert_eq!(pinned.pressed_outside().open(), None);
 }
 
 fn line(mark: Mark, title: &str, note: Option<&str>) -> Line {
@@ -181,23 +153,21 @@ fn criteria_are_open_skipped_with_a_note_or_met() {
 
 #[test]
 fn a_reply_shows_only_in_its_own_workspace() {
-    let mut watch = Watch::default().changed("w1", |peek| peek.pressed(Kind::Inbox));
+    let mut watch = Watch::default().retarget("w1");
 
-    assert_eq!(watch.wanted(), Some(ViewKey::Inbox("w1".to_owned())));
+    assert_eq!(watch.wanted(Kind::Inbox), ViewKey::Inbox("w1".to_owned()));
     assert!(!watch.read(&ViewKey::Inbox("w2".to_owned()), &Ok("{}".to_owned())));
     assert!(watch.read(
         &ViewKey::Inbox("w1".to_owned()),
         &Ok(r#"{"ws":"w1","events":[]}"#.to_owned())
     ));
+    let nothing = Body::Empty("Nothing has been sent to this agent.");
+    assert_eq!(watch.shown("w1", Kind::Inbox), Some((Kind::Inbox, nothing)));
+    assert_eq!(watch.shown("w2", Kind::Inbox), None);
     assert_eq!(
-        watch.shown("w1"),
-        Some((
-            Kind::Inbox,
-            Body::Empty("Nothing has been sent to this agent.")
-        ))
+        watch.retarget("w2").shown("w2", Kind::Inbox),
+        Some((Kind::Inbox, Body::Loading))
     );
-    assert_eq!(watch.shown("w2"), None);
-    assert_eq!(watch.changed("w2", |peek| peek).wanted(), None);
 }
 
 #[test]

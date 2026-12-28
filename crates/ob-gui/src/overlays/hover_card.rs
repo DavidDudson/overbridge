@@ -412,7 +412,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
                 .children(look.indicators.map(|one| indicators_view::mark(one, theme))),
         );
 
-    surface(div(), theme, radius::PANE)
+    surface(div(), theme, radius::POPUP)
         .flex()
         .flex_col()
         .w(px(width(&look.graphs)))
