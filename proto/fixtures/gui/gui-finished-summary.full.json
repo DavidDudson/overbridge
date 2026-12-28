@@ -39,9 +39,16 @@
       "key": "checks",
       "label": "checks",
       "state": "done",
-      "body": "- cargo test -p app: passed, 3 run(s), last took 1.2 s, reused 1 time(s)",
+      "body": "",
       "images": [],
-      "links": []
+      "links": [],
+      "checks": [
+        {
+          "command": "cargo test -p app",
+          "passed": true,
+          "detail": "passed, 3 run(s), last took 1.2 s, reused 1 time(s)"
+        }
+      ]
     },
     {
       "key": "captures",

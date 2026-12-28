@@ -615,6 +615,18 @@ pub struct FinishedSummary {
     pub steps: Vec<FinishedStep>,
 }
 
+/// A local check of a finished workspace and how it last ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedCheck {
+    /// Set when the work had several layers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
+    pub command: String,
+    pub passed: bool,
+    /// The outcome in words, such as `passed, 3 run(s)`.
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FinishedStep {
     pub key: String,
@@ -629,6 +641,9 @@ pub struct FinishedStep {
     /// Retained screenshots, as absolute paths.
     pub images: Vec<String>,
     pub links: Vec<FinishedLink>,
+    /// The checks step's local checks, layer by layer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<FinishedCheck>,
 }
 
 /// Something shown elsewhere: a published artifact, a pull request or a retained file.
@@ -2379,6 +2394,9 @@ pub struct HeldCheck {
     pub check: String,
     pub result: String,
     pub ok: bool,
+    /// The local check command that was run, when one was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

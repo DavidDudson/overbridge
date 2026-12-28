@@ -73,6 +73,16 @@ fn clean_step(step: &FinishedStep) -> FinishedStep {
                 target: link.target.clone(),
             })
             .collect(),
+        checks: step
+            .checks
+            .iter()
+            .map(|check| ob_proto::gui::FinishedCheck {
+                layer: check.layer.as_deref().map(plain),
+                command: plain(&check.command),
+                passed: check.passed,
+                detail: plain(&check.detail),
+            })
+            .collect(),
         ..step.clone()
     }
 }

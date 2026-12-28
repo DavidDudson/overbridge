@@ -7,7 +7,7 @@ use ob_fs::outcome::{
     Benchmark, Check, CheckResult, Disposition, End, EndStep, Layer, Outcome, Receipt,
 };
 use ob_proto::gui::{
-    Finished, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    Finished, FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -131,6 +131,7 @@ struct Body {
     lines: Vec<String>,
     images: Vec<String>,
     links: Vec<FinishedLink>,
+    checks: Vec<FinishedCheck>,
 }
 
 const fn result(last: CheckResult) -> &'static str {
@@ -141,7 +142,7 @@ const fn result(last: CheckResult) -> &'static str {
     }
 }
 
-fn check_line(check: &Check) -> String {
+fn finished_check(check: &Check) -> FinishedCheck {
     let took = check.run_ms.map_or_else(String::new, |ms| {
         format!(", last took {}.{} s", ms / 1000, ms % 1000 / 100)
     });
@@ -155,12 +156,16 @@ fn check_line(check: &Check) -> String {
         ""
     };
 
-    format!(
-        "- {}: {}, {} run(s){took}{reused}{last_reused}",
-        plain(&check.command),
-        result(check.last),
-        check.runs
-    )
+    FinishedCheck {
+        layer: None,
+        command: plain(&check.command),
+        passed: matches!(check.last, CheckResult::Passed),
+        detail: format!(
+            "{}, {} run(s){took}{reused}{last_reused}",
+            result(check.last),
+            check.runs
+        ),
+    }
 }
 
 fn median(runs: &[f64]) -> Option<f64> {
@@ -270,8 +275,8 @@ fn section(input: &Input, key: StepKey, layer: &Layer) -> Option<Body> {
 
     match key {
         StepKey::Checks => body
-            .lines
-            .extend(layer.checks.as_ref()?.iter().map(check_line)),
+            .checks
+            .extend(layer.checks.as_ref()?.iter().map(finished_check)),
         StepKey::Baseline | StepKey::Benchmark => {
             let held = layer.benchmarks.as_ref()?;
 
@@ -405,12 +410,18 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         let Some(found) = section(input, key, layer) else {
             continue;
         };
-        if layered {
+        // a check carries its layer itself, as it is drawn apart from the body
+        if layered && key != StepKey::Checks {
             all.lines.push(format!("\n**{}**\n", plain(name)));
         }
         all.lines.extend(found.lines);
         all.images.extend(found.images);
         all.links.extend(found.links);
+        all.checks
+            .extend(found.checks.into_iter().map(|check| FinishedCheck {
+                layer: layered.then(|| plain(name)),
+                ..check
+            }));
     }
     if key == StepKey::FollowUps {
         let ids = input.record.end.iter().flat_map(|end| &end.follow_ups);
@@ -418,7 +429,11 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         all.lines.extend(ids.map(|id| format!("- {}", plain(id))));
     }
     // a step that was never owed has nothing to miss
-    if all.lines.is_empty() && has_section(key) && state != Some(StepStatus::NotNeeded) {
+    if all.lines.is_empty()
+        && all.checks.is_empty()
+        && has_section(key)
+        && state != Some(StepStatus::NotNeeded)
+    {
         all.lines.push("Not recorded.".to_owned());
     }
 
@@ -430,6 +445,7 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         body: all.lines.join("\n"),
         images: all.images,
         links: all.links,
+        checks: all.checks,
     }
 }
 

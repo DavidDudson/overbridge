@@ -64,6 +64,7 @@ pub struct Check {
     pub check: String,
     pub result: String,
     pub ok: bool,
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +191,7 @@ pub fn checks_of(object: &Map<String, Value>) -> Vec<Check> {
             check: text(entry, "check"),
             result: text(entry, "result"),
             ok: entry.get("ok") == Some(&Value::Bool(true)),
+            command: Some(text(entry, "command")).filter(|command| !command.is_empty()),
         })
         .filter(|found| !found.check.is_empty())
         .collect()
@@ -232,7 +234,13 @@ pub fn held_text(held: &Held) -> Option<String> {
         let checked: Vec<Value> = held
             .checked
             .iter()
-            .map(|one| json!({ "check": one.check, "result": one.result, "ok": one.ok }))
+            .map(|one| {
+                let mut entry = json!({ "check": one.check, "result": one.result, "ok": one.ok });
+                if let (Some(command), Some(fields)) = (&one.command, entry.as_object_mut()) {
+                    fields.insert("command".to_owned(), json!(command));
+                }
+                entry
+            })
             .collect();
         file.insert("checked".to_owned(), Value::Array(checked));
     }
