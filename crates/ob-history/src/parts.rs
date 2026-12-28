@@ -35,6 +35,9 @@ pub(crate) struct WsPart {
     pub(crate) prs: prs::Facts,
     pub(crate) panels: Vec<reviews::Panel>,
     pub(crate) last_turn: Option<f64>,
+    /// The times of the oldest and newest record.
+    pub(crate) first_at: Option<f64>,
+    pub(crate) last_at: Option<f64>,
 }
 
 /// The time of the newest prompt or stop in `records`.
@@ -76,6 +79,8 @@ impl WsPart {
     fn new(ws: &str, records: Vec<Record>, prices: Option<&Prices>, now: f64) -> Self {
         let dated: Vec<&Record> = records.iter().filter(|rec| rec.at() >= 0.0).collect();
         let summary = summary::fold(&dated, prices);
+        let first_at = dated.iter().map(|rec| rec.at()).reduce(f64::min);
+        let last_at = dated.iter().map(|rec| rec.at()).reduce(f64::max);
         let mut strings = Interner::default();
         let calls = calls::Held::new(ws, &dated, now, &mut strings);
         let prs = prs::facts(&dated, prices);
@@ -106,6 +111,8 @@ impl WsPart {
             prs,
             panels,
             last_turn,
+            first_at,
+            last_at,
         }
     }
 }

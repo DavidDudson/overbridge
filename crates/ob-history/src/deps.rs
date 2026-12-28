@@ -39,4 +39,25 @@ pub struct Deps {
     /// `perf.work-types`: the labels that name each work type, for `--by type`.
     #[serde(rename = "workTypes", default)]
     pub work_types: Labels,
+    /// Every workspace in `state.json`: one with history and not named here has ended.
+    #[serde(default)]
+    pub live: Vec<String>,
+    /// The machine's time zone. Without one, local time is `utc_offset_minutes` from UTC all year.
+    #[serde(skip)]
+    pub zone: Option<Zone>,
+}
+
+/// A time zone as `TZ` names it, the system's own without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zone(pub Option<String>);
+
+impl Deps {
+    /// The local UTC offset in minutes at `at`.
+    #[must_use]
+    pub fn offset_at(&self, at: f64) -> f64 {
+        self.zone.as_ref().map_or(self.utc_offset_minutes, |zone| {
+            let at = u64::try_from(crate::num::to_i64(at)).unwrap_or(0);
+            f64::from(ob_time::offset_minutes(zone.0.as_deref(), at))
+        })
+    }
 }

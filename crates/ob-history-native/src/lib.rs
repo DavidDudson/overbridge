@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 use serde_json::Value;
 
-use ob_history::deps::{Claim, Deps};
+use ob_history::deps::{Claim, Deps, Zone};
 use ob_history::ordered::Ordered;
 pub use ob_history::perf::Parts;
 use ob_history::prices::Prices;
@@ -230,6 +230,21 @@ fn claims(meta: &Path) -> Option<Vec<Claim>> {
     )
 }
 
+/// The workspaces in `state.json`, none when it cannot be read.
+fn live(meta: &Path) -> Vec<String> {
+    std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<State>(&text).ok())
+        .map(|state| {
+            state
+                .workspaces
+                .iter()
+                .map(|(ws, _)| ws.to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `max-parallel` of the first claimed repo whose worktree exists.
 fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     let state: State =
@@ -354,6 +369,8 @@ fn fold_held(
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
         work_types: settings.work_types,
+        live: live(meta),
+        zone: Some(Zone(std::env::var("TZ").ok())),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
@@ -619,6 +636,8 @@ fn answer(
         idle_days: settings.idle_days,
         claims,
         work_types: settings.work_types.clone(),
+        live: Vec::new(),
+        zone: None,
     };
     let env = Env {
         meta,
