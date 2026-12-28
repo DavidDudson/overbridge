@@ -51,5 +51,6 @@ paths:
 - List what is running in the status bar from `GET /view/components`; `versions.rs` words it and leaves the PTY holders out. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
 - Never pop up a toast. What needs the user is listed only in `needed.rs` (agents, then PRs to merge, then reviews), which the title bar button, its panel and Alt-Space read; a new kind is an item there. Leave stuck workspaces out of it (the sidebar lists them).
 
+- Let a command outside tmux move the window only through `ob_fs::gui_focus` and the `focus` event (`focus_host.rs`). A stub window neither records nor takes an ask.
 - Open a workspace from a left click (card, rail plate, needs-you panel row) through `Shell::go_to`. A button inside a clickable surface stops propagation.
 - Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.
