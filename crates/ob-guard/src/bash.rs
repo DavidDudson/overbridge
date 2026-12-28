@@ -18,7 +18,7 @@ use crate::gh_issue::GhIssue;
 use crate::refusals::{
     CI_WAIT_REASON, check_wait_refusal, runner_refusal, runs_check, title_refusal, wrapper_refusal,
 };
-use crate::rules::{BASH_RULES, GH_WRITES, REVIEW_BLOCK};
+use crate::rules::{BARE_UP, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
@@ -132,6 +132,9 @@ fn shell_reason(
 
     if let Some((_, reason)) = BASH_RULES.iter().find(|(rule, _)| is_match(rule, &view)) {
         return block(reason.clone());
+    }
+    if ctx.next_major && is_match(&BARE_UP, &view) {
+        return block("a bare `overbridge` is `up`, which is for the user, not a workspace Claude".to_owned());
     }
 
     let calls = command_invocations(cmd);

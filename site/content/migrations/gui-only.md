@@ -13,12 +13,17 @@ You use overbridge in tmux, over SSH, or on a machine with no desktop. SSH and h
 
 ## Steps
 
-Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check that `overbridge gui` opens it. Then:
+Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check that `overbridge gui` opens it. Close the running tmux session, and run `overbridge server restart` so the server sees the change. Then:
 
 - Start with `overbridge` or `overbridge up`. Both start your agents on the server and open the window. `up --fresh` is refused.
 - Use the window for what the terminal panes did. `sidebar`, `top`, `worklist`, `prs`, `reviews`, `perf`, `requests`, `explore`, `turns`, `layout`, `widths`, `keys`, `claude` and the diff and review panes are refused.
 - `[gui] enabled` and `[gui] default` in `repos.toml` are ignored.
 - The `@explore` tab's agent is not started.
+
+Not yet available without tmux, even when it is installed:
+
+- `block` and `icebox --wait-inbox` are refused, since nothing would wake a paused agent. Armada items that are blocked keep their agent running.
+- The watch opens no review environments.
 
 ## Check
 
@@ -26,4 +31,4 @@ With `OVERBRIDGE_NEXT=1`, run `overbridge`. The window opens. `overbridge sideba
 
 ## Go back
 
-Unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release. Then run `overbridge up`.
+Unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release. Then run `overbridge server restart` and `overbridge up`.

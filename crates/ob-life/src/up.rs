@@ -1,5 +1,5 @@
-//! `overbridge up [--fresh]` starts or attaches to the tmux session; `overbridge up <name>` adds one workspace's tab
-//! from inside it.
+//! `overbridge up` opens the window, or starts or attaches to the tmux session; `overbridge up <name>` adds one
+//! workspace's tab from inside it.
 //!
 //! From the next major release a bare `up` starts the agents on the server and opens the GUI, and never tmux. Before it,
 //! a bare `up` opens the GUI when `[gui] default` says so and it can run. Else it scaffolds every workspace that
@@ -69,7 +69,7 @@ fn choose(interface: Interface, launch: Launch) -> Choice {
     }
 }
 
-/// Open the GUI window when `[gui] default` asks for it: its exit code, or none to start tmux.
+/// Open the GUI window when it is the only interface or the default: its exit code, or none to start tmux.
 fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
     let table = repos_table(ctx)?;
     let launched = resolve(ctx, &table)?;

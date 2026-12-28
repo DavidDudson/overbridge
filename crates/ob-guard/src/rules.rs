@@ -124,6 +124,14 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
 });
 
 /// A review environment's agent may not run any `gh` but a read, a `gh api` that writes, or `git push`.
+/// What the next major release also refuses: a bare `overbridge` is `up` then.
+pub(crate) static BARE_UP: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        concat!(cmd!(), r"(?:overbridge|ws)[ \t]*(?=$|[;&|)\n\x60])"),
+        "",
+    )
+});
+
 pub(crate) static GH_WRITES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     vec![
         re(concat!(r"\bgh\s+(?!", gh_reads!(), ")"), ""),
@@ -146,6 +154,16 @@ mod tests {
         let view = ob_shellview::shell_view(cmd);
 
         BASH_RULES.iter().any(|(rule, _)| is_match(rule, &view))
+    }
+
+    #[rstest]
+    #[case::bare("overbridge", true)]
+    #[case::alias_in_a_list("ws; ls", true)]
+    #[case::by_path("./bin/overbridge && true", true)]
+    #[case::with_a_command("overbridge status", false)]
+    #[case::an_argument("rg overbridge", false)]
+    fn a_bare_overbridge_reads_as_up(#[case] cmd: &str, #[case] bare: bool) {
+        assert_eq!(is_match(&BARE_UP, &ob_shellview::shell_view(cmd)), bare, "{cmd}");
     }
 
     #[rstest]
