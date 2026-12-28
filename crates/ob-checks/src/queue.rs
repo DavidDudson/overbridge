@@ -269,15 +269,16 @@ pub struct ChecksView<'a> {
     pub sort: Option<SortState>,
 }
 
-/// `~3m05s`, with a trailing `?` when it is taken from similar commands, or `?` alone when nothing
-/// like the command has finished in its repo.
+/// `~3m05s`, `?3m05s` when it is taken from similar commands, or `?` alone when nothing like the
+/// command has finished in its repo.
 fn est_text(eta: Option<Eta>) -> String {
     eta.and_then(|eta| Some((eta.run_ms?, eta.similar)))
         .map_or_else(
             || "?".to_owned(),
             |(ms, similar)| {
-                let mark = if similar { "?" } else { "" };
-                format!("~{}{mark}", format_duration(ms))
+                // one mark either way, so the column keeps its width
+                let mark = if similar { "?" } else { "~" };
+                format!("{mark}{}", format_duration(ms))
             },
         )
 }

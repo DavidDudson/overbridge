@@ -133,6 +133,9 @@ pub fn close_key(command: &str) -> String {
             .or_else(|| word.strip_prefix("-p").filter(|name| !name.is_empty()))
         {
             kept.extend(["-p", name]);
+        } else if let Some(("--target" | "--targets", task)) = word.split_once('=') {
+            // which task runs, not how it runs
+            kept.push(task);
         } else if !word.starts_with('-') {
             kept.push(word);
         }
@@ -373,6 +376,7 @@ mod tests {
     #[case("env A=1 cargo test -p x --locked -- --nocapture", "cargo test -p x")]
     #[case("cargo test --package=x", "cargo test -p x")]
     #[case("cargo test -px", "cargo test -p x")]
+    #[case("nx run-many --target=lint -p a", "nx run-many lint -p a")]
     #[case("vitest run src/a.spec.ts --coverage", "vitest run src/a.spec.ts")]
     fn close_commands_share_a_key(#[case] command: &str, #[case] expected: &str) {
         assert_eq!(close_key(command), expected);
