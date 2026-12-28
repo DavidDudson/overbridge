@@ -5,6 +5,7 @@
       "mode": "pr",
       "paused": false,
       "focus": "overbridge#9",
+      "priority": 1,
       "items": [
         {
           "key": "overbridge#7",

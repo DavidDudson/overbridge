@@ -138,6 +138,7 @@ fn ticket(index: usize) -> WorkRow {
         links: Vec::new(),
         guesses: Vec::new(),
         priority: u8::try_from(index % 4).ok(),
+        place: None,
         kind: None,
         updated_at: String::new(),
         owner: None,

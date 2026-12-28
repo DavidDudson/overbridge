@@ -20,6 +20,8 @@ pub struct Stored {
     #[serde(default)]
     at_once: Option<u32>,
     #[serde(default)]
+    priority: Option<u32>,
+    #[serde(default)]
     items: Vec<StoredItem>,
 }
 
@@ -117,6 +119,7 @@ pub fn armadas(input: Input) -> Armadas {
                 paused: stored.paused,
                 focus: stored.focus,
                 at_once: stored.at_once,
+                priority: stored.priority,
                 items: stored
                     .items
                     .into_iter()

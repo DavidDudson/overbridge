@@ -1,5 +1,6 @@
 //! In `ob_worklist::rank` pick-up order.
 
+use ob_fs::armada_priority::class_of;
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::{Ranking, WorkDecor, WorkRow, Worklist};
@@ -73,6 +74,16 @@ pub fn worklist(input: Input) -> Worklist {
     } = input;
     let mut decor = facts.decor.unwrap_or_default();
     let mut waiting = frees(&cache.rows, &waits);
+    let places: std::collections::BTreeMap<_, u32> = cache
+        .rows
+        .iter()
+        .zip(&facts.classes)
+        .filter_map(|(row, class)| {
+            let place = class_of(class.as_ref()?.rank).saturating_add(1);
+
+            Some((key_of(row), u32::try_from(place).ok()?))
+        })
+        .collect();
     let rows = ranked(&cache.rows, facts.classes)
         .into_iter()
         .map(|ranked| {
@@ -81,6 +92,7 @@ pub fn worklist(input: Input) -> Worklist {
             let key = key_of(&ranked.row);
 
             WorkRow {
+                place: places.get(&key).copied(),
                 frees: waiting.remove(&key),
                 decor: decor.rows.remove(&key),
                 ranking: Some(Ranking {

@@ -57,6 +57,8 @@ It orders armada starts and thaws, the check queue, CPU priority, memory pressur
 
 Your tickets are never rewritten.
 
+The window's Armada screen shows the armada's priority in its header, with Raise and Lower buttons. Each card shows the effective value of its ticket: `1.2` is armada priority 1, ticket class 2.
+
 ## Pause and resume
 
 `overbridge armada pause <name>` starts and thaws nothing more. Running workspaces carry on.
