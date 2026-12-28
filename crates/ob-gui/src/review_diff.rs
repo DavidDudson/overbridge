@@ -619,6 +619,7 @@ impl ReviewDiff {
                 | Effect::Send(_)
                 | Effect::Turn(_)
                 | Effect::Follow
+                | Effect::Reload
                 | Effect::Edit { .. } => copied,
                 Effect::ThreadReply {
                     thread,

@@ -135,6 +135,8 @@ pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
     let step = |label: &'static str, command| picks(Item::new(label), on_pick, command);
     let history = (!pane.is_read_only()).then(|| {
         [
+            step("Refresh", Command::Reload),
+            Entry::Separator,
             step("Older turn", Command::OlderTurn),
             step("Newer turn", Command::NewerTurn),
             step("Older edit", Command::OlderEdit),

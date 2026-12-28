@@ -1787,12 +1787,22 @@ impl DiffPane {
             .into_any_element()
     }
 
+    /// Off a thread the reply key reloads, where there is a worktree to reread.
+    fn reply_or_reload(&self, command: Command) -> Command {
+        if command == Command::Reply && !self.read_only && !self.state.on_thread() {
+            Command::Reload
+        } else {
+            command
+        }
+    }
+
     /// What a command does, whether a key or a click asked for it.
     fn run(&mut self, command: Command) -> KeyOutcome {
         if command == Command::Files {
             self.open_list();
             return KeyOutcome::Consumed;
         }
+        let command = self.reply_or_reload(command);
         if matches!(command, Command::Reply | Command::ResolveThread) {
             if !self.state.on_thread() {
                 return KeyOutcome::Ignored;
@@ -1979,6 +1989,17 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn the_reply_key_off_a_thread_reloads_a_worktree_diff_only() {
+        use ob_gui_api::Modifiers;
+
+        let mut read_only = threaded();
+        let mut worktree = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+
+        assert_eq!(press(&mut read_only, "r", Modifiers::NONE), []);
+        assert_eq!(press(&mut worktree, "r", Modifiers::NONE), [Effect::Reload]);
     }
 
     #[test]

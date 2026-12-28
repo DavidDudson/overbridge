@@ -49,7 +49,7 @@ On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hov
 
 ## Diff header
 
-The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads and folds. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread and follow choices stay after a restart.
+The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads and folds. What a narrow column cannot fit is in its ⋯ menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread and follow choices stay after a restart.
 
 {{<demo name="gui-diff-header" />}}
 
