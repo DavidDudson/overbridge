@@ -7,4 +7,5 @@ date = 2026-12-28
 group = "changed"
 breaking = true
 docs = "migrations/armada-pause.md"
+media = "demos/cli-armada-pause-5ff3c02f.mp4"
 +++
