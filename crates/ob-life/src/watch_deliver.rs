@@ -1,4 +1,4 @@
-//! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane or tab (last conversation) or a recreated
+//! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane, tab or server session (last conversation) or a recreated
 //! workspace on the PR's branch.
 
 use ob_fs::inbox::Notice;
@@ -239,7 +239,7 @@ fn hand_to_server(
     }
 }
 
-/// Tell the live agent of `ws` `prompt`, or bring its tab or agent pane back; what was done.
+/// Tell the live agent of `ws` `prompt`, or bring it back in its tab, pane or server session; what was done.
 pub(crate) fn deliver_to(
     ctx: &mut Ctx<'_>,
     ws: &str,

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_mux::{Exec, Mux, MuxPane, exec};
+use ob_pty::supervise::read_launcher;
 use serde_json::Value;
 
 use crate::mux_run::session_mux;
@@ -144,6 +145,15 @@ pub(crate) struct MuxFacts {
 }
 
 impl MuxFacts {
+    /// Whether `ws` has an agent up: its pane, or with no tmux a live supervisor.
+    pub(crate) fn agent_up(&self, meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> bool {
+        if self.headless {
+            return read_launcher(meta, ws).is_some_and(|launcher| alive(launcher.pid));
+        }
+
+        self.has_agent_pane(ws)
+    }
+
     /// True outside a session, where panes cannot be read; else `ws` has a tab with a live
     /// `<ws> · claude` pane.
     #[must_use]
@@ -180,17 +190,26 @@ pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
     let installed = ob_launch::on_path("tmux", &|name| std::env::var(name).ok()).is_some();
 
-    facts_of_machine(installed, || session_mux(meta).map(|mux| mux_facts(&mux)))
+    facts_of_machine(
+        installed,
+        || ob_fs::gui_focus::shown(meta).flatten(),
+        || session_mux(meta).map(|mux| mux_facts(&mux)),
+    )
 }
 
-/// With no tmux a recorded session is stale, so it is not read.
-fn facts_of_machine(installed: bool, session: impl FnOnce() -> Option<MuxFacts>) -> MuxFacts {
+/// With no tmux a recorded session is stale, so it is not read, and the workspace in view is the window's.
+fn facts_of_machine(
+    installed: bool,
+    shown: impl FnOnce() -> Option<String>,
+    session: impl FnOnce() -> Option<MuxFacts>,
+) -> MuxFacts {
     if installed {
         return session().unwrap_or_default();
     }
 
     MuxFacts {
         headless: true,
+        focused: shown(),
         ..MuxFacts::default()
     }
 }
@@ -439,11 +458,14 @@ mod tests {
             })
         };
         let read = |installed| {
-            let facts = facts_of_machine(installed, recorded);
-            (facts.in_session, facts.headless)
+            let facts = facts_of_machine(installed, || Some("w1".to_owned()), recorded);
+            (facts.in_session, facts.headless, facts.focused)
         };
 
-        assert_eq!([read(true), read(false)], [(true, false), (false, true)]);
+        assert_eq!(
+            [read(true), read(false)],
+            [(true, false, None), (false, true, Some("w1".to_owned()))]
+        );
     }
 
     #[test]

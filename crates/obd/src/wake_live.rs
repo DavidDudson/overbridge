@@ -120,7 +120,7 @@ impl WakeWorld for Live {
     }
 
     fn pane_open(&self, ws: &str) -> bool {
-        self.mux.has_agent_pane(ws)
+        self.mux.agent_up(&self.meta, ws, &|pid| pid_alive(pid))
     }
 
     fn focused(&self) -> Option<String> {
@@ -128,7 +128,7 @@ impl WakeWorld for Live {
     }
 
     fn in_session(&self) -> bool {
-        self.mux.in_session
+        self.mux.in_session || self.mux.headless
     }
 }
 

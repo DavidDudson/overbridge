@@ -37,7 +37,7 @@ use crate::usage_pass::live_session;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{MuxFacts, claims_from_state, git_clean, live_mux_facts, system_git};
+use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -45,7 +45,6 @@ use crate::watch_tick::{
     WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
-use ob_pty::supervise::read_launcher;
 
 /// How long the snapshot, a read or a one-line effect may run.
 const READ_MS: u64 = 60_000;
@@ -176,15 +175,6 @@ pub(crate) struct Facts {
     stacks: BTreeMap<String, StackFacts>,
 }
 
-/// Whether `ws` has an agent up: its pane, or with no tmux a live supervisor.
-fn agent_up(mux: &MuxFacts, meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> bool {
-    if mux.headless {
-        return read_launcher(meta, ws).is_some_and(|launcher| alive(launcher.pid));
-    }
-
-    mux.has_agent_pane(ws)
-}
-
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
 /// repo list, or a cache that needs a workspace state lacks, is an error, so the beat fails.
 fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
@@ -211,7 +201,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
             json!({
                 "agent": agent_facts(meta, ws, now, &alive),
                 "cache": cache,
-                "hasAgentPane": agent_up(&mux, meta, ws, &alive),
+                "hasAgentPane": mux.agent_up(meta, ws, &alive),
                 "waitsOnChecks": wakes_on && pending_wakes(meta, ws) > 0,
                 "proposals": open_proposals(meta, ws),
             }),
@@ -225,7 +215,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     Ok(json!({
         "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
         "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
-        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)),
+        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)) && !mux.headless,
         "wakesOn": wakes_on,
         "inSession": mux.in_session,
         "headless": mux.headless,
@@ -917,6 +907,7 @@ impl WatchTimer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::watch_host::MuxFacts;
     use pretty_assertions::assert_eq;
 
     fn rt() -> tokio::runtime::Runtime {
@@ -1042,9 +1033,9 @@ mod tests {
 
         assert_eq!(
             [
-                agent_up(&mux, meta, "ws1", &|pid| pid == 7),
-                agent_up(&mux, meta, "ws1", &|_pid| false),
-                agent_up(&mux, meta, "ws2", &|_pid| true),
+                mux.agent_up(meta, "ws1", &|pid| pid == 7),
+                mux.agent_up(meta, "ws1", &|_pid| false),
+                mux.agent_up(meta, "ws2", &|_pid| true),
             ],
             [true, false, false]
         );
