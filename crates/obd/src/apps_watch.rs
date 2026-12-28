@@ -158,7 +158,8 @@ fn logs_of<'a>(root: &Path, keys: impl Iterator<Item = &'a Key>) -> Logs {
 
 type Configs = BTreeMap<PathBuf, (u64, Option<SystemTime>)>;
 
-/// The files that declare apps: the root `config.yml` and each checkout's `overbridge.yml`.
+/// The files that declare apps: the root `config.yml`, the repo registry that picks an owner's
+/// layer, and each checkout's `overbridge.yml`.
 fn configs_of(root: &Path) -> Configs {
     let claimed = workspaces(&meta_dir(root))
         .unwrap_or_default()
@@ -178,7 +179,8 @@ fn configs_of(root: &Path) -> Configs {
         .into_iter()
         .map(|repo| root.join(EXPLORE).join(repo));
 
-    std::iter::once(root.join("config.yml"))
+    [root.join("config.yml"), root.join("repos.toml")]
+        .into_iter()
         .chain(claimed.chain(explore).map(|dir| dir.join("overbridge.yml")))
         .filter_map(|path| {
             let file = std::fs::metadata(&path).ok()?;

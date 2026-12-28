@@ -187,6 +187,7 @@ impl AppsMenu {
                     let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
                     self.apps = Some(apps);
                     self.unreadable = false;
+                    self.close_unoffered();
                     changed
                 }
                 Err(_) => !std::mem::replace(&mut self.unreadable, true),
@@ -228,6 +229,14 @@ impl AppsMenu {
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Checks => false,
+        }
+    }
+
+    fn close_unoffered(&mut self) {
+        if let Some(ws) = &self.open_for
+            && self.refusal(ws).is_some()
+        {
+            self.open_for = None;
         }
     }
 
@@ -326,6 +335,16 @@ mod tests {
         ] {
             assert_eq!(menu.refusal(ws), refusal, "{ws}: {menu:?}");
         }
+    }
+
+    #[test]
+    fn a_read_that_drops_the_last_app_closes_the_open_menu() {
+        let mut menu = loaded();
+        menu.toggle("w1");
+
+        menu.apply(&ViewKey::Apps, &Ok(r#"{"rows":[],"problems":[]}"#.to_owned()));
+
+        assert!(!menu.is_shown());
     }
 
     use super::*;
