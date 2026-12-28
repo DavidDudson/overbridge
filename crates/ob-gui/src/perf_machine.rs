@@ -9,7 +9,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{perf_graph, size, space, text},
 };
-use ob_gui_views::{Bar, Graph, Level, MachinePanel, TrendRow};
+use ob_gui_views::{Bar, Graph, LegendEntry, Level, MachinePanel, ReachPanel, TrendRow};
 
 use crate::fonts::Typeset as _;
 use crate::resource_icon::resource_label;
@@ -173,7 +173,7 @@ pub(crate) fn graph(
                 .items_end()
                 .gap(px(f32::from(space::S8)))
                 .child(
-                    resource_label(found.resource, found.name, theme)
+                    resource_label(found.resource, found.name.clone(), theme)
                         .flex_1()
                         .text_color(paint(Token::InkBright)),
                 )
@@ -233,9 +233,83 @@ pub(crate) fn graph(
         .into_any_element()
 }
 
+/// One group of stacked graphs: its swatch, name and hovered value.
+pub(crate) fn legend_entry(entry: &LegendEntry, theme: &Theme) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .child(div().size(px(f32::from(space::S8))).bg(paint(entry.token)))
+        .child(entry.label.clone())
+        .children(
+            entry
+                .value
+                .clone()
+                .map(|value| div().text_color(paint(Token::InkBright)).child(value)),
+        )
+        .into_any_element()
+}
+
 pub(crate) type OnHover = Rc<dyn Fn(usize, usize, bool, &mut Window, &mut App)>;
 
-pub(crate) fn trends(rows: &[TrendRow], theme: &Theme, on_hover: &OnHover) -> AnyElement {
+/// The stage toggles, then the graphs they leave shown, two to a row.
+fn reach(
+    (chips, panel): (Vec<AnyElement>, ReachPanel),
+    theme: &Theme,
+    on_hover: &OnHover,
+) -> AnyElement {
+    let ink = rgb(theme.color(Token::InkBright).hex());
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(px(f32::from(space::S8)))
+        .child(
+            div()
+                .typeset(text::HEADING)
+                .text_color(ink)
+                .child("Time to reach each stage"),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(f32::from(space::S4)))
+                .children(chips),
+        )
+        .children(
+            panel
+                .graphs
+                .chunks(PER_ROW)
+                .enumerate()
+                .map(|(row_at, row)| {
+                    let start = panel.first.saturating_add(row_at.saturating_mul(PER_ROW));
+
+                    div().flex().gap(px(f32::from(space::S12))).children(
+                        row.iter().enumerate().map(|(column, found)| {
+                            graph(
+                                start.saturating_add(column),
+                                found,
+                                size::PERF_GRAPH,
+                                theme,
+                                on_hover,
+                            )
+                        }),
+                    )
+                }),
+        )
+        .into_any_element()
+}
+
+pub(crate) fn trends(
+    rows: &[TrendRow],
+    reached: Option<(Vec<AnyElement>, ReachPanel)>,
+    theme: &Theme,
+    on_hover: &OnHover,
+) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let starts = rows.iter().scan(0_usize, |next, row| {
         let start = *next;
@@ -264,18 +338,31 @@ pub(crate) fn trends(rows: &[TrendRow], theme: &Theme, on_hover: &OnHover) -> An
                         .text_color(paint(Token::InkBright))
                         .child(repo)
                 }))
-                .child(div().flex().gap(px(f32::from(space::S12))).children(
-                    row.graphs.iter().enumerate().map(|(column, found)| {
-                        graph(
-                            start.saturating_add(column),
-                            found,
-                            size::PERF_GRAPH,
-                            theme,
-                            on_hover,
-                        )
-                    }),
-                ))
+                .children(row.graphs.chunks(2).enumerate().map(|(line, pair)| {
+                    let first = start.saturating_add(line.saturating_mul(2));
+
+                    div().flex().gap(px(f32::from(space::S12))).children(
+                        pair.iter().enumerate().map(move |(column, found)| {
+                            graph(
+                                first.saturating_add(column),
+                                found,
+                                size::PERF_GRAPH,
+                                theme,
+                                on_hover,
+                            )
+                        }),
+                    )
+                }))
+                .children((!row.legend.is_empty()).then(|| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(f32::from(space::S12)))
+                        .text_color(paint(Token::InkMuted))
+                        .children(row.legend.iter().map(|entry| legend_entry(entry, theme)))
+                }))
         }))
+        .children(reached.map(|reached| reach(reached, theme, on_hover)))
         .into_any_element()
 }
 

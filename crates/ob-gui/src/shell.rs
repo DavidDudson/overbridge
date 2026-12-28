@@ -2135,7 +2135,15 @@ impl Shell {
         );
         let place = running_panel(f32::from(viewport.width), sizes.sidebar);
 
-        running_view::screen(&self.running, down, place, &self.theme, &on_intent).into_any_element()
+        let header = running_view::header(&self.running, down, &self.theme, &on_intent);
+        let screen = running_view::screen(&self.running, down, place, &self.theme, &on_intent);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header_row::draw(self, "running", header, 0.0, cx))
+            .child(screen)
+            .into_any_element()
     }
 
     fn run_running(
@@ -4130,11 +4138,8 @@ impl Shell {
                 }
             }
         };
-        let content = if self.chat.enabled && self.thread.has_thread() {
-            self.with_switch(shown, content, cx)
-        } else {
-            content
-        };
+        let switch =
+            (self.chat.enabled && self.thread.has_thread()).then(|| self.thread_switch(shown, cx));
 
         let button = more_host::picker_button(self, ORCHESTRATOR, cx);
         let panel = more_host::picker_panel(self, ORCHESTRATOR, cx);
@@ -4150,7 +4155,20 @@ impl Shell {
                 .into_any_element()
         });
 
-        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts, picker)
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .children(switch)
+            .children(picker)
+            .into_any_element();
+        orchestrator::screen(
+            &self.theme,
+            content,
+            keyboard,
+            &self.thread.facts,
+            Some(tools),
+        )
     }
 
     fn settings_of(&self, ws: &str) -> Option<&AgentSettings> {
@@ -4161,20 +4179,15 @@ impl Shell {
         }
     }
 
-    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+    /// Between the thread and the terminal, in the pane's header.
+    fn thread_switch(&self, shown: bool, cx: &Context<'_, Self>) -> Button {
         let label = if shown { "Terminal" } else { "Thread" };
-        let switch = Button::new("orchestrator-switch", label, &self.theme)
+        Button::new("orchestrator-switch", label, &self.theme)
             .variant(Variant::Ghost)
+            .in_bar()
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.switch_thread(shown, window, cx);
-            }));
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(div().flex().justify_end().child(switch))
-            .child(div().flex_1().min_h_0().child(content))
-            .into_any_element()
+            }))
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -4327,10 +4340,15 @@ impl Shell {
 
     /// The width of the side that draws the diff.
     fn diff_width(&self, workspace: &str) -> f32 {
+        self.side_width(workspace, Content::Diff)
+    }
+
+    /// The width of the side that draws `content`.
+    fn side_width(&self, workspace: &str, content: Content) -> f32 {
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
-        match self.diff_column.sides.side_of(Content::Diff) {
+        match self.diff_column.sides.side_of(content) {
             Some(Side::Left) if beside => whole - self.diff_column.px,
             _ if beside => self.diff_column.px,
             _ => whole,
@@ -6466,7 +6484,7 @@ impl Shell {
                 .flex_none()
                 .border_t_1()
                 .border_color(edge)
-                .child(header_row::draw(self, "top", row, cx)),
+                .child(header_row::draw(self, "top", row, 0.0, cx)),
         )
     }
 

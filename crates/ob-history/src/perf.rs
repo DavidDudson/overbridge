@@ -152,7 +152,11 @@ fn pr_sources<'a>(
             let facts = if bounds.all_time {
                 Cow::Borrowed(&part.prs)
             } else {
-                Cow::Owned(prs::facts(&weight.records, deps.prices.as_ref()))
+                // a window's records hold no stages, so its loops come from the part
+                Cow::Owned(
+                    prs::facts(&weight.records, deps.prices.as_ref())
+                        .with_loops(part.prs.loops.clone()),
+                )
             };
             Some(PrSource {
                 ws,

@@ -771,7 +771,9 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Audit
         | Scenario::Changelog
         | Scenario::Checks
-        | Scenario::Perf => {}
+        | Scenario::Perf
+        | Scenario::Work
+        | Scenario::Running => {}
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);
