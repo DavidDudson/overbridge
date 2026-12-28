@@ -144,7 +144,7 @@ jobs:
       - run: just gui-smoke
         timeout-minutes: 10
 
-  # Every compile-only gate in one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
+  # The non-GUI compile gates share one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
   # macOS-only compile or lint error fails its own PR without a macOS runner.
   rs-lint:
     name: rust / lint

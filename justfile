@@ -198,7 +198,7 @@ rs-arch:
 rs-fixture:
     bash xtask/fixtures/run.sh
 
-# Every Rust gate in one go: the local loop. CI runs each as its own job.
+# Every Rust gate in one go: the local loop. CI runs them as jobs or job steps.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
 
 # One version: every declared version equals `[workspace.package]` in Cargo.toml. Pass built binaries (a Nix result's `bin/ob`) to check what they report.
