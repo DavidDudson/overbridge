@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::Env;
+use rustix::process::{Pid, Signal, kill_process};
 
 use crate::audited::{Audit, Mode700 as _, bound_workspace, fail, real_path, repos_of, words_of};
 use crate::registry::Failed;
@@ -68,7 +69,7 @@ fn git_in(bare: &Path, args: &[&str]) -> GitRun {
         Ok(child) => child,
         Err(why) => return failed(why.to_string()),
     };
-    let pid = child.id();
+    let pid = Pid::from_child(&child);
     let (sender, receiver) = std::sync::mpsc::channel();
 
     std::thread::spawn(move || match sender.send(child.wait_with_output()) {
@@ -83,9 +84,8 @@ fn git_in(bare: &Path, args: &[&str]) -> GitRun {
         },
         Ok(Err(why)) => failed(why.to_string()),
         Err(_) => {
-            match Command::new("kill").arg(pid.to_string()).status() {
-                Ok(_) | Err(_) => {}
-            }
+            // a git that already ended is the goal
+            kill_process(pid, Signal::TERM).unwrap_or_default();
             failed("timed out".to_owned())
         }
     }
