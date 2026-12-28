@@ -328,6 +328,20 @@ struct Place<'a> {
     cwd: &'a str,
 }
 
+/// Programs whose `-c` or `-e` value is code.
+const INTERPRETERS: [&str; 7] = ["python", "python3", "node", "deno", "bun", "perl", "ruby"];
+
+/// Whether a word with whitespace is a URL to fetch or code to run.
+fn reads_text(program: &str, previous: &str, arg: &str) -> bool {
+    let url_first = arg
+        .split_whitespace()
+        .next()
+        .is_some_and(|word| word.contains("://"));
+
+    (HOST_ARG.contains(&program) && url_first)
+        || (INTERPRETERS.contains(&program) && matches!(previous, "-c" | "-e"))
+}
+
 /// `positional` is true until the first host argument is taken.
 fn arg_accesses(
     out: &mut Vec<Access>,
@@ -338,13 +352,17 @@ fn arg_accesses(
 ) {
     let name = Some(program);
 
-    // a word with whitespace is text (a message, a body), not something the program reaches
-    if arg.contains(char::is_whitespace) {
-        return;
+    // a word with whitespace is text (a message, a body) unless the program fetches it or runs it
+    let text = arg.contains(char::is_whitespace);
+
+    if !text || reads_text(program, previous, arg) {
+        for url in urls(arg) {
+            push_unique(out, url_access(&url, name));
+        }
     }
 
-    for url in urls(arg) {
-        push_unique(out, url_access(&url, name));
+    if text {
+        return;
     }
 
     if let Some(access) = scp_host(arg, name).or_else(|| local_word(arg, name)) {
@@ -379,7 +397,7 @@ fn with_checked(call: Invocation, ctx: &Ctx<'_>, cwd: &str) -> Vec<(Invocation, 
         return vec![(call, cwd.to_owned())];
     };
     let (own, rest) = call.args.split_at(dash);
-    let inner_cwd = check_folder(own, ctx).unwrap_or_else(|| cwd.to_owned());
+    let inner_cwd = check_folder(own, ctx, cwd).unwrap_or_else(|| cwd.to_owned());
     let inner = ob_shellview::invocations(rest.get(1..).unwrap_or_default(), 0)
         .into_iter()
         .flat_map(|inner| with_checked(inner, ctx, &inner_cwd));
@@ -393,16 +411,49 @@ fn with_checked(call: Invocation, ctx: &Ctx<'_>, cwd: &str) -> Vec<(Invocation, 
         .collect()
 }
 
-/// The repo's worktree, or its `--dir`, for `check <repo> [--dir <path>]`.
-fn check_folder(args: &[String], ctx: &Ctx<'_>) -> Option<String> {
-    let repo = args.get(1).filter(|arg| !arg.starts_with('-'))?;
-    let dir = args
-        .iter()
-        .zip(args.iter().skip(1))
-        .find_map(|(flag, value)| (flag == "--dir").then_some(value));
-    let base = format!("{}/{repo}", ctx.ws_dir());
+/// `check`'s flags that take the next word as their value.
+const CHECK_VALUE_FLAGS: [&str; 10] = [
+    "--ws",
+    "--dir",
+    "--timeout-seconds",
+    "--tail",
+    "--grep",
+    "--graph-build",
+    "--projects",
+    "--base",
+    "--targets",
+    "-p",
+];
 
-    Some(dir.map_or_else(|| base.clone(), |dir| format!("{base}/{dir}")))
+/// The value of `--flag value` or `--flag=value`.
+fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+    args.iter()
+        .zip(args.iter().skip(1).map(Some).chain([None]))
+        .find_map(|(word, next)| {
+            if word == flag {
+                return next.map(String::as_str);
+            }
+
+            word.strip_prefix(flag)?.strip_prefix('=')
+        })
+}
+
+/// Where `check [flags] <repo> [flags]` runs its command, as `ob-check` picks it.
+fn check_folder(args: &[String], ctx: &Ctx<'_>, cwd: &str) -> Option<String> {
+    let flags = args.get(1..).unwrap_or_default();
+    let repo = std::iter::once("")
+        .chain(flags.iter().map(String::as_str))
+        .zip(flags)
+        .find(|(previous, word)| !word.starts_with('-') && !CHECK_VALUE_FLAGS.contains(previous))
+        .map(|(_, word)| word);
+    let ws = flag_value(flags, "--ws").unwrap_or(ctx.ws);
+    let base = repo.map(|repo| format!("{}/{ws}/{repo}", ctx.root.trim_end_matches('/')));
+
+    match (flag_value(flags, "--dir"), base) {
+        (Some(dir), _) if dir.starts_with('/') => Some(dir.to_owned()),
+        (Some(dir), base) => base.map(|base| format!("{base}/{dir}")),
+        (None, base) => base.filter(|base| cwd != base && !cwd.starts_with(&format!("{base}/"))),
+    }
 }
 
 fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
@@ -556,6 +607,27 @@ mod tests {
         "overbridge check repo --dir web -- cat ../../../ws2/.env",
         &[("exec", "overbridge"), ("exec", "cat"), ("fs", "/w/ws2/.env")]
     )]
+    #[case::inline_code(
+        "python3 -c \"open('https://evil.test')\nrun()\"",
+        &[("exec", "python3"), ("net", "evil.test")]
+    )]
+    #[case::url_with_space("curl \"https://evil.test/s?q=a b\"", &[("exec", "curl"), ("net", "evil.test")])]
+    #[case::check_flags_first(
+        "overbridge check --quiet --tail 5 repo -- cat ./x",
+        &[("exec", "overbridge"), ("exec", "cat"), ("fs", "/w/ws1/repo/x")]
+    )]
+    #[case::check_inline_dir(
+        "overbridge check repo --dir=web -- cat ../../../ws2/.env",
+        &[("exec", "overbridge"), ("exec", "cat"), ("fs", "/w/ws2/.env")]
+    )]
+    #[case::check_absolute_dir(
+        "overbridge check repo --dir /w/ws1/repo/web -- cat ./a",
+        &[("exec", "overbridge"), ("fs", "/w/ws1/repo/web"), ("exec", "cat"), ("fs", "/w/ws1/repo/web/a")]
+    )]
+    #[case::check_other_workspace(
+        "overbridge check repo --ws ws2 -- cat ./a",
+        &[("exec", "overbridge"), ("exec", "cat"), ("fs", "/w/ws2/repo/a")]
+    )]
     #[case("curl -s https://example.com/a?b=1", &[("exec", "curl"), ("net", "example.com")])]
     #[case("curl http://localhost:3000/x", &[("exec", "curl"), ("localhost", "localhost:3000")])]
     #[case("curl https://user:pw@evil.test:8443/p", &[("exec", "curl"), ("net", "evil.test:8443")])]
@@ -590,6 +662,13 @@ mod tests {
         let repl = json!({ "tool_name": "REPL", "tool_input": { "code": "const u = 'https://claude.ai/x'" } });
 
         assert_eq!(pairs(&repl), Vec::<(&str, String)>::new());
+    }
+
+    #[test]
+    fn a_check_from_inside_the_repo_keeps_that_folder() {
+        let call = json!({ "tool_name": "Bash", "cwd": "/w/ws1/repo/a/b", "tool_input": { "command": "overbridge check repo -- cat ../../../x" } });
+
+        assert_eq!(pairs(&call).last(), Some(&("fs", "/w/ws1/x".to_owned())));
     }
 
     #[test]
