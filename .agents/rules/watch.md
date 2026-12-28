@@ -10,6 +10,8 @@ paths:
   - "crates/ob-stacks/**"
 ---
 
+- Let delivery push with no agent only through `sync-main --auto` under `watch.auto-sync`: a conflict-only task, no agent running, the worktree on the PR's branch, and a time limit under obd's delivery limit that kills the whole process group.
+- Start a conflict-only reopen on a fresh conversation while `watch.fresh-conflict-session` is on; every other reopen continues the last one.
 - Keep the watch rules pure over injected facts. Put I/O in the `watch_*.rs` files of obd and ob-life.
 - Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
 - Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.
