@@ -1,0 +1,42 @@
+{
+  "checks": [
+    {
+      "id": "000001790000000000-101.json",
+      "check": "cargo test -p ob-checks",
+      "repo": "app",
+      "queuedAtMs": 1790000000000,
+      "runningSinceMs": 1790000030000,
+      "estimateMs": 90000,
+      "similar": false,
+      "doneAtMs": 1790000120000
+    },
+    {
+      "id": "000001790000010000-102.json",
+      "check": "cargo clippy -p ob-checks --all-targets",
+      "repo": "app",
+      "queuedAtMs": 1790000010000,
+      "estimateMs": 40000,
+      "similar": true,
+      "startAtMs": 1790000120000,
+      "doneAtMs": 1790000160000
+    }
+  ],
+  "recent": [
+    {
+      "check": "cargo test -p ob-proto",
+      "repo": "app",
+      "endedAtMs": 1789999900000,
+      "waitedMs": 12000,
+      "ranMs": 45000,
+      "outcome": "passed"
+    },
+    {
+      "check": "just rust-budget",
+      "repo": "app",
+      "endedAtMs": 1789999000000,
+      "waitedMs": 0,
+      "ranMs": 8000,
+      "outcome": "failed"
+    }
+  ]
+}

@@ -90,7 +90,7 @@ fn queue_row(row: &CheckRow, columns: &[Column<CheckRow>], now: i64) -> ChecksRo
     }
 }
 
-const fn wire_outcome(outcome: Outcome) -> CheckOutcome {
+pub(crate) const fn wire_outcome(outcome: Outcome) -> CheckOutcome {
     match outcome {
         Outcome::Passed => CheckOutcome::Passed,
         Outcome::Failed => CheckOutcome::Failed,
