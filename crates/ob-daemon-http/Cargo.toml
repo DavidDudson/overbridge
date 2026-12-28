@@ -1,0 +1,21 @@
+[package]
+name = "ob-daemon-http"
+description = "The HTTP/1.1 transport to obd's unix socket: bounded connect, request writing, reply framing, buffered and streaming bodies."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
