@@ -587,7 +587,7 @@
           },
           {
             "name": "armada_pause",
-            "description": "Start and thaw nothing more for an armada.",
+            "description": "Start and thaw nothing more for an armada. From the next major, also freeze its running work.",
             "inputSchema": {
               "type": "object",
               "properties": {
