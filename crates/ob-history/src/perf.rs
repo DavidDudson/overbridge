@@ -309,12 +309,9 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
     put(
         &mut view,
         "trends",
-        trends::view(
-            all,
-            deps,
-            ((!all_time).then_some(since), now),
-            &|at| deps.offset_at(at),
-        ),
+        trends::view(all, deps, ((!all_time).then_some(since), now), &|at| {
+            deps.offset_at(at)
+        }),
     );
     Value::Object(view)
 }
