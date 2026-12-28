@@ -694,6 +694,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
             if !actionable(&*self.port, item)
                 || self.port.focused().as_deref() == Some(ws)
                 || self.port.waits_on_checks(ws)
+                // removal would drop what it registered to be woken by
+                || item.is_some_and(|item| item.waits.is_some())
                 || entries.iter().any(|err| {
                     is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })

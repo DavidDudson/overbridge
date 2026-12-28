@@ -24,7 +24,7 @@ use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
 use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::said;
-use crate::watch_waits::tell_ends;
+use crate::watch_waits::{tell_ends, tell_gone};
 
 /// Whether `record` is being removed, as the tick counts it.
 fn removing(now_ms: u64) -> impl Fn(&Workspace) -> bool + Copy {
@@ -181,6 +181,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 
     let log = journal(ctx);
     let mut acted = tell_ends(ctx, &state, gone, &reads);
+    acted |= tell_gone(ctx, &state, gone);
 
     for (ws, why) in stale_marks(&marks, &reads) {
         match drop_mark(ctx, &ws, &state) {

@@ -230,8 +230,16 @@ pub(crate) fn thaw_in(
     restore_worktrees(ctx, ws, record, &dropped)?;
     with_state(ctx, |_ctx, state| {
         let record = workspace(state, ws)?;
+        // an automatic pause is not the end of what the agent waits for
+        let asked = record
+            .get("iceboxed")
+            .and_then(|mark| mark.get("reason")?.as_str())
+            .is_none_or(|reason| matches!(reason, "frozen" | "blocked"));
         record.shift_remove("iceboxed");
-        record.shift_remove("waits");
+
+        if asked {
+            record.shift_remove("waits");
+        }
 
         Ok(())
     })?;
