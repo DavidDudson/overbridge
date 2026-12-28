@@ -1799,12 +1799,13 @@ impl DiffPane {
             self.open_list();
             return KeyOutcome::Consumed;
         }
+        // Off a thread the reply key reloads, where there is a worktree to reread.
+        let command = match command {
+            Command::Reply if !self.read_only && !self.state.on_thread() => Command::Reload,
+            asked => asked,
+        };
         if matches!(command, Command::Reply | Command::ResolveThread) {
             if !self.state.on_thread() {
-                // Off a thread the reply key reloads, where there is a worktree to reread.
-                if command == Command::Reply && !self.read_only {
-                    return self.run(Command::Reload);
-                }
                 return KeyOutcome::Ignored;
             }
             self.ask_thread(command);
