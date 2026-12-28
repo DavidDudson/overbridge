@@ -5036,7 +5036,7 @@ dependencies = [
 
 [[package]]
 name = "ob"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -5094,7 +5094,7 @@ dependencies = [
 
 [[package]]
 name = "ob-action"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-proto",
  "pretty_assertions",
@@ -5107,7 +5107,7 @@ dependencies = [
 
 [[package]]
 name = "ob-analytics"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-proto",
  "pretty_assertions",
@@ -5120,7 +5120,7 @@ dependencies = [
 
 [[package]]
 name = "ob-apps"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "pretty_assertions",
@@ -5133,7 +5133,7 @@ dependencies = [
 
 [[package]]
 name = "ob-argv"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "thiserror 2.0.21",
@@ -5141,7 +5141,7 @@ dependencies = [
 
 [[package]]
 name = "ob-armada"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-section",
  "pretty_assertions",
@@ -5152,7 +5152,7 @@ dependencies = [
 
 [[package]]
 name = "ob-automation"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-ids",
@@ -5169,7 +5169,7 @@ dependencies = [
 
 [[package]]
 name = "ob-bindings"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-termtext",
@@ -5179,7 +5179,7 @@ dependencies = [
 
 [[package]]
 name = "ob-bindings-run"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-config",
@@ -5195,7 +5195,7 @@ dependencies = [
 
 [[package]]
 name = "ob-browser"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-gui-api",
@@ -5210,7 +5210,7 @@ dependencies = [
 
 [[package]]
 name = "ob-cache"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "indexmap",
  "pretty_assertions",
@@ -5219,11 +5219,11 @@ dependencies = [
 
 [[package]]
 name = "ob-channel"
-version = "0.1.0-dev"
+version = "2026.12.69"
 
 [[package]]
 name = "ob-check"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-checkq",
  "ob-cli",
@@ -5254,7 +5254,7 @@ dependencies = [
 
 [[package]]
 name = "ob-checkq"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-proc",
@@ -5276,7 +5276,7 @@ dependencies = [
 
 [[package]]
 name = "ob-checks"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "num-traits",
  "ob-checkq",
@@ -5296,7 +5296,7 @@ dependencies = [
 
 [[package]]
 name = "ob-cli"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "ob-argv",
@@ -5328,7 +5328,7 @@ dependencies = [
 
 [[package]]
 name = "ob-comments"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-glob",
  "ob-shellview",
@@ -5337,7 +5337,7 @@ dependencies = [
 
 [[package]]
 name = "ob-config"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "granit-parser 3.1.0",
  "ob-channel",
@@ -5360,7 +5360,7 @@ dependencies = [
 
 [[package]]
 name = "ob-daemon-http"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "rstest",
@@ -5370,7 +5370,7 @@ dependencies = [
 
 [[package]]
 name = "ob-daemon-proto"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-proto",
  "rstest",
@@ -5380,7 +5380,7 @@ dependencies = [
 
 [[package]]
 name = "ob-decor"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-termtext",
  "pretty_assertions",
@@ -5389,7 +5389,7 @@ dependencies = [
 
 [[package]]
 name = "ob-devshell"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -5401,7 +5401,7 @@ dependencies = [
 
 [[package]]
 name = "ob-diff"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "indexmap",
  "ob-glob",
@@ -5413,7 +5413,7 @@ dependencies = [
 
 [[package]]
 name = "ob-diffview"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-diff",
  "ob-proto",
@@ -5423,7 +5423,7 @@ dependencies = [
 
 [[package]]
 name = "ob-explore"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-apps",
  "ob-cli",
@@ -5440,7 +5440,7 @@ dependencies = [
 
 [[package]]
 name = "ob-feed"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-daemon-http",
  "ob-proto",
@@ -5452,7 +5452,7 @@ dependencies = [
 
 [[package]]
 name = "ob-findings"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-shellview",
@@ -5465,7 +5465,7 @@ dependencies = [
 
 [[package]]
 name = "ob-finish"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-git",
  "ob-state",
@@ -5475,7 +5475,7 @@ dependencies = [
 
 [[package]]
 name = "ob-frame"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "thiserror 2.0.21",
@@ -5483,7 +5483,7 @@ dependencies = [
 
 [[package]]
 name = "ob-fs"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "hmac",
  "pretty_assertions",
@@ -5498,7 +5498,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gh"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
@@ -5524,7 +5524,7 @@ dependencies = [
 
 [[package]]
 name = "ob-git"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "gix",
  "ob-meter",
@@ -5538,7 +5538,7 @@ dependencies = [
 
 [[package]]
 name = "ob-glob"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "globset",
  "pretty_assertions",
@@ -5547,7 +5547,7 @@ dependencies = [
 
 [[package]]
 name = "ob-guard"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -5565,7 +5565,7 @@ dependencies = [
 
 [[package]]
 name = "ob-guardprop"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "getrandom 0.4.4",
  "ob-config",
@@ -5582,7 +5582,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "async-channel",
  "gpui",
@@ -5623,7 +5623,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-api"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "nucleo-matcher",
  "pretty_assertions",
@@ -5631,7 +5631,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-chat"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-diff",
  "ob-gui-api",
@@ -5646,7 +5646,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-diff"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-action",
  "ob-diff",
@@ -5661,7 +5661,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-diff-gpui"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "gpui",
  "ob-action",
@@ -5686,7 +5686,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-fixture"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "serde_json",
@@ -5694,7 +5694,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-views"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-action",
  "ob-diffview",
@@ -5717,7 +5717,7 @@ dependencies = [
 
 [[package]]
 name = "ob-history"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -5741,7 +5741,7 @@ dependencies = [
 
 [[package]]
 name = "ob-history-native"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -5758,7 +5758,7 @@ dependencies = [
 
 [[package]]
 name = "ob-hook"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "assert_cmd",
  "ob-automation",
@@ -5788,7 +5788,7 @@ dependencies = [
 
 [[package]]
 name = "ob-ids"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-testkit",
  "pretty_assertions",
@@ -5798,7 +5798,7 @@ dependencies = [
 
 [[package]]
 name = "ob-inbox"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-history",
@@ -5815,7 +5815,7 @@ dependencies = [
 
 [[package]]
 name = "ob-items"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-units",
  "pretty_assertions",
@@ -5827,7 +5827,7 @@ dependencies = [
 
 [[package]]
 name = "ob-job"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-meter",
@@ -5840,7 +5840,7 @@ dependencies = [
 
 [[package]]
 name = "ob-launch"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-cli",
  "ob-config",
@@ -5862,7 +5862,7 @@ dependencies = [
 
 [[package]]
 name = "ob-life"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-action",
  "ob-apps",
@@ -5915,7 +5915,7 @@ dependencies = [
 
 [[package]]
 name = "ob-localreview"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -5931,7 +5931,7 @@ dependencies = [
 
 [[package]]
 name = "ob-lsp"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-section",
  "ob-units",
@@ -5945,7 +5945,7 @@ dependencies = [
 
 [[package]]
 name = "ob-mcp"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "assert_cmd",
  "getrandom 0.4.4",
@@ -5974,7 +5974,7 @@ dependencies = [
 
 [[package]]
 name = "ob-meter"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "rstest",
@@ -5983,7 +5983,7 @@ dependencies = [
 
 [[package]]
 name = "ob-migrate"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "pretty_assertions",
@@ -5998,7 +5998,7 @@ dependencies = [
 
 [[package]]
 name = "ob-mods"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -6015,7 +6015,7 @@ dependencies = [
 
 [[package]]
 name = "ob-mux"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-meter",
@@ -6033,7 +6033,7 @@ dependencies = [
 
 [[package]]
 name = "ob-pane"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-termtext",
  "pretty_assertions",
@@ -6042,7 +6042,7 @@ dependencies = [
 
 [[package]]
 name = "ob-perf"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "num-traits",
  "ob-history",
@@ -6059,7 +6059,7 @@ dependencies = [
 
 [[package]]
 name = "ob-perf-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-checks",
  "ob-history",
@@ -6074,7 +6074,7 @@ dependencies = [
 
 [[package]]
 name = "ob-prlist"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "pretty_assertions",
@@ -6087,7 +6087,7 @@ dependencies = [
 
 [[package]]
 name = "ob-proc"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-channel",
  "ob-fs",
@@ -6101,7 +6101,7 @@ dependencies = [
 
 [[package]]
 name = "ob-propose"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-comments",
  "ob-config",
@@ -6122,7 +6122,7 @@ dependencies = [
 
 [[package]]
 name = "ob-propose-ui"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-propose",
  "ob-termtext",
@@ -6137,7 +6137,7 @@ dependencies = [
 
 [[package]]
 name = "ob-proto"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-testkit",
  "pretty_assertions",
@@ -6150,7 +6150,7 @@ dependencies = [
 
 [[package]]
 name = "ob-prs-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-decor",
@@ -6166,7 +6166,7 @@ dependencies = [
 
 [[package]]
 name = "ob-prs-run"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-cli",
@@ -6195,7 +6195,7 @@ dependencies = [
 
 [[package]]
 name = "ob-pty"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-frame",
@@ -6213,7 +6213,7 @@ dependencies = [
 
 [[package]]
 name = "ob-recommend"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-glob",
  "pretty_assertions",
@@ -6224,7 +6224,7 @@ dependencies = [
 
 [[package]]
 name = "ob-release"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-section",
  "ob-time",
@@ -6238,7 +6238,7 @@ dependencies = [
 
 [[package]]
 name = "ob-request"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "getrandom 0.4.4",
  "ob-fs",
@@ -6252,7 +6252,7 @@ dependencies = [
 
 [[package]]
 name = "ob-request-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "getrandom 0.4.4",
  "ob-argv",
@@ -6279,7 +6279,7 @@ dependencies = [
 
 [[package]]
 name = "ob-request-policy"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "serde_json",
@@ -6287,7 +6287,7 @@ dependencies = [
 
 [[package]]
 name = "ob-sandbox"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-glob",
  "ob-section",
@@ -6303,7 +6303,7 @@ dependencies = [
 
 [[package]]
 name = "ob-section"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-units",
  "schemars",
@@ -6314,7 +6314,7 @@ dependencies = [
 
 [[package]]
 name = "ob-shellview"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "regress",
@@ -6328,7 +6328,7 @@ dependencies = [
 
 [[package]]
 name = "ob-sidebar"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-cli",
  "ob-decor",
@@ -6345,7 +6345,7 @@ dependencies = [
 
 [[package]]
 name = "ob-sidebar-run"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-checkq",
@@ -6384,7 +6384,7 @@ dependencies = [
 
 [[package]]
 name = "ob-smoke"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -6404,7 +6404,7 @@ dependencies = [
 
 [[package]]
 name = "ob-spawn"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "rstest",
@@ -6412,7 +6412,7 @@ dependencies = [
 
 [[package]]
 name = "ob-stack"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-section",
  "pretty_assertions",
@@ -6424,7 +6424,7 @@ dependencies = [
 
 [[package]]
 name = "ob-stacks"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-proto",
  "ob-spawn",
@@ -6439,7 +6439,7 @@ dependencies = [
 
 [[package]]
 name = "ob-state"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-section",
  "pretty_assertions",
@@ -6450,7 +6450,7 @@ dependencies = [
 
 [[package]]
 name = "ob-sweep"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-gh",
  "ob-proc",
@@ -6466,14 +6466,14 @@ dependencies = [
 
 [[package]]
 name = "ob-table"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "rstest",
 ]
 
 [[package]]
 name = "ob-task"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-proto",
  "pretty_assertions",
@@ -6485,7 +6485,7 @@ dependencies = [
 
 [[package]]
 name = "ob-terminal"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "alacritty_terminal",
  "ob-frame",
@@ -6496,7 +6496,7 @@ dependencies = [
 
 [[package]]
 name = "ob-terminal-gpui"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "async-channel",
  "gpui",
@@ -6507,7 +6507,7 @@ dependencies = [
 
 [[package]]
 name = "ob-termtext"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "serde_json",
@@ -6515,7 +6515,7 @@ dependencies = [
 
 [[package]]
 name = "ob-testkit"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "serde_json",
@@ -6525,7 +6525,7 @@ dependencies = [
 
 [[package]]
 name = "ob-time"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "rstest",
@@ -6533,7 +6533,7 @@ dependencies = [
 
 [[package]]
 name = "ob-top-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-pane",
  "ob-termtext",
@@ -6544,7 +6544,7 @@ dependencies = [
 
 [[package]]
 name = "ob-top-run"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-apps",
  "ob-cli",
@@ -6567,7 +6567,7 @@ dependencies = [
 
 [[package]]
 name = "ob-turn"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-history",
@@ -6581,7 +6581,7 @@ dependencies = [
 
 [[package]]
 name = "ob-units"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-testkit",
  "rstest",
@@ -6593,7 +6593,7 @@ dependencies = [
 
 [[package]]
 name = "ob-view"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-apps",
  "ob-armada",
@@ -6629,7 +6629,7 @@ dependencies = [
 
 [[package]]
 name = "ob-watch"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-fs",
  "ob-gh",
@@ -6648,7 +6648,7 @@ dependencies = [
 
 [[package]]
 name = "ob-work"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "ob-action",
@@ -6706,7 +6706,7 @@ dependencies = [
 
 [[package]]
 name = "ob-worklist"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "jiff 1.1.1",
  "ob-ids",
@@ -6721,7 +6721,7 @@ dependencies = [
 
 [[package]]
 name = "ob-worklist-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-decor",
@@ -6735,7 +6735,7 @@ dependencies = [
 
 [[package]]
 name = "ob-worklist-run"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-bindings",
  "ob-bindings-run",
@@ -6754,7 +6754,7 @@ dependencies = [
 
 [[package]]
 name = "ob-ws"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-config",
  "ob-fs",
@@ -6775,7 +6775,7 @@ dependencies = [
 
 [[package]]
 name = "obd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -6859,7 +6859,7 @@ dependencies = [
 
 [[package]]
 name = "obd-client"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-action",
  "ob-daemon-http",
@@ -6877,7 +6877,7 @@ dependencies = [
 
 [[package]]
 name = "obd-cmd"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "ob-cli",
  "ob-fs",
@@ -11207,7 +11207,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-dev"
+version = "2026.12.69"
 dependencies = [
  "pretty_assertions",
  "proc-macro2",
