@@ -37,7 +37,7 @@ use crate::usage_pass::live_session;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
+use crate::watch_host::{MuxFacts, claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -175,6 +175,11 @@ pub(crate) struct Facts {
     stacks: BTreeMap<String, StackFacts>,
 }
 
+/// Review environments open in a tmux tab, so with no tmux the pass stays off.
+fn reviews_on(cfg: &Value, mux: &MuxFacts) -> bool {
+    cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)) && !mux.headless
+}
+
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
 /// repo list, or a cache that needs a workspace state lacks, is an error, so the beat fails.
 fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
@@ -215,7 +220,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     Ok(json!({
         "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
         "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
-        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)) && !mux.headless,
+        "reviewsOn": reviews_on(cfg, &mux),
         "wakesOn": wakes_on,
         "inSession": mux.in_session,
         "headless": mux.headless,
@@ -907,7 +912,6 @@ impl WatchTimer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::watch_host::MuxFacts;
     use pretty_assertions::assert_eq;
 
     fn rt() -> tokio::runtime::Runtime {
@@ -998,6 +1002,22 @@ mod tests {
 
         assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn review_opens_stay_off_with_no_tmux() {
+        let cfg = json!({ "reviewEnv": { "enabled": true } });
+        let on = |headless| {
+            reviews_on(
+                &cfg,
+                &MuxFacts {
+                    headless,
+                    ..MuxFacts::default()
+                },
+            )
+        };
+
+        assert_eq!([on(false), on(true)], [true, false]);
     }
 
     #[test]

@@ -225,3 +225,25 @@ pub(crate) fn run(
 
     report
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn with_no_tmux_results_are_deliverable_and_no_pane_is_open_until_an_agent_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let world = Live {
+            meta: dir.path().to_path_buf(),
+            mux: MuxFacts {
+                headless: true,
+                ..MuxFacts::default()
+            },
+            now_ms: 0.0,
+            tickets: Vec::new(),
+        };
+
+        assert_eq!((world.in_session(), world.pane_open("w1")), (true, false));
+    }
+}
