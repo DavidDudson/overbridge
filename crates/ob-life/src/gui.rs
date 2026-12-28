@@ -91,7 +91,8 @@ pub(crate) fn which(path: &str, name: &str) -> Option<String> {
 
 /// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` on `PATH`, as `[gui] enabled` allows.
 pub(crate) fn resolve(ctx: &Ctx<'_>, table: &Table) -> Result<Launch, Failure> {
-    let enabled = gui_flag(table, "enabled", false)?;
+    // from the next major release there is no other interface, so `[gui] enabled` turns nothing off
+    let enabled = ob_proc::next_major() || gui_flag(table, "enabled", false)?;
     let bin = (ctx.var)("OVERBRIDGE_GUI_BIN")
         .filter(|path| !path.is_empty())
         .or_else(|| beside_self((ctx.var)("OVERBRIDGE_SELF").as_deref(), "ob-gui"))

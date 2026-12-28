@@ -154,6 +154,47 @@ pub fn is_mcp(args: &[OsString]) -> bool {
     matches!(args, [word] if word == "mcp")
 }
 
+/// What a command line does before it is routed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Front {
+    /// Route it as written.
+    Run,
+    /// A bare `overbridge`: run `up`, which opens the window.
+    Window,
+    /// A terminal pane, which the window replaces: refuse it.
+    Pane,
+}
+
+/// From the next major release the window is the only interface: a bare `overbridge` opens it and no pane runs.
+#[must_use]
+pub fn front(args: &[OsString], next_major: bool) -> Front {
+    if !next_major {
+        return Front::Run;
+    }
+    let words: Vec<&str> = args
+        .iter()
+        .map(|arg| arg.to_str().unwrap_or_default())
+        .collect();
+
+    match words.as_slice() {
+        [] => Front::Window,
+        [
+            "claude" | "keys" | "layout" | "local-review-pane" | "sidebar" | "turns" | "widths",
+            ..,
+        ]
+        | [
+            "explore" | "perf" | "prs" | "requests" | "reviews" | "top" | "worklist" | "propose-ui",
+        ]
+        | ["diff", "pane" | "viewer", ..]
+        | ["explore", "panel", ..]
+        | ["top", "press", ..] => Front::Pane,
+        ["top", flag, ..] if flag.starts_with("--ws") => Front::Pane,
+        // `decide` is how the window answers a proposal
+        ["propose-ui", word, ..] if *word != "decide" => Front::Pane,
+        _ => Front::Run,
+    }
+}
+
 /// Whether `OVERBRIDGE_NO_SERVER` leaves this pane without a server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Server {
@@ -186,6 +227,36 @@ mod tests {
 
     fn args(words: &[&str]) -> Vec<OsString> {
         words.iter().map(OsString::from).collect()
+    }
+
+    #[rstest]
+    #[case::bare(&[], Front::Window)]
+    #[case::sidebar(&["sidebar"], Front::Pane)]
+    #[case::worklist_pane(&["worklist"], Front::Pane)]
+    #[case::worklist_text(&["worklist", "show"], Front::Run)]
+    #[case::prs_pane(&["prs"], Front::Pane)]
+    #[case::prs_act(&["prs", "act", "merge"], Front::Run)]
+    #[case::reviews_refresh(&["reviews", "refresh"], Front::Run)]
+    #[case::top_pane(&["top"], Front::Pane)]
+    #[case::top_of_a_workspace(&["top", "--ws", "w1"], Front::Pane)]
+    #[case::top_press(&["top", "press", "a"], Front::Pane)]
+    #[case::top_refresh(&["top", "refresh", "--ws", "w1"], Front::Run)]
+    #[case::top_run(&["top", "run", "deploy"], Front::Run)]
+    #[case::diff_pane(&["diff", "pane", "--ws", "w1"], Front::Pane)]
+    #[case::diff_stats(&["diff", "--stats"], Front::Run)]
+    #[case::layout_fit(&["layout", "fit", "%1", "9"], Front::Pane)]
+    #[case::explore_list(&["explore"], Front::Pane)]
+    #[case::explore_sync(&["explore", "sync", "api"], Front::Run)]
+    #[case::proposal_pane(&["propose-ui", "--ws", "w1"], Front::Pane)]
+    #[case::proposal_decision(&["propose-ui", "decide", "3"], Front::Run)]
+    #[case::requests_pane(&["requests"], Front::Pane)]
+    #[case::a_request(&["request", "ls"], Front::Run)]
+    #[case::up(&["up"], Front::Run)]
+    fn the_next_major_runs_no_pane(#[case] words: &[&str], #[case] want: Front) {
+        assert_eq!(
+            [front(&args(words), true), front(&args(words), false)],
+            [want, Front::Run]
+        );
     }
 
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];

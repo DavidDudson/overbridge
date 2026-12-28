@@ -1372,7 +1372,7 @@ The guard blocks every `gh` write in a review environment.
 
 #### Window (GUI)
 
-`overbridge gui` opens `ob-gui` once `[gui] enabled = true` in `repos.toml`:
+On the next major release the window is the only interface: `overbridge` and `up` open it, tmux is not used and the pane commands are refused ([guide](../site/content/migrations/gui-only.md)). Until then `overbridge gui` opens `ob-gui` once `[gui] enabled = true` in `repos.toml`:
 
 ```toml
 [gui]
