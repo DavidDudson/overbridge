@@ -459,7 +459,8 @@ fn review_header(
         .filter(|_| beside)
         .unwrap_or(0.0);
     let header = this.reviews.diff.pane().map(|pane| {
-        let mut controls = diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
+        let mut controls =
+            diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
         controls.extend(span);
         ViewHeader {
             controls,

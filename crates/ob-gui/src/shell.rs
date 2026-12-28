@@ -148,8 +148,6 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
-#[path = "diff_header.rs"]
-mod diff_header;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
@@ -158,6 +156,8 @@ mod artifacts_host;
 mod changelog_host;
 #[path = "chords_host.rs"]
 mod chords_host;
+#[path = "diff_header.rs"]
+mod diff_header;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -4454,7 +4454,12 @@ impl Shell {
         let pane = self.diffs.get(workspace)?;
         let mut controls = vec![scope];
         let menu = diff_header::menu_entries(pane, &on_pick);
-        controls.extend(diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick));
+        controls.extend(diff_header::view_controls(
+            "diff-layout",
+            pane,
+            &self.theme,
+            &on_pick,
+        ));
         let header = ViewHeader {
             controls,
             menu,
