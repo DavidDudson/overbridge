@@ -76,7 +76,11 @@ pub fn queue_model(rows: &[CheckRow], now_ms: i64) -> CheckQueue {
                 repo: strip_control(&ticket.repo),
                 ws: strip_control(&ticket.ws),
                 elapsed_ms: u64::try_from(now_ms.saturating_sub(since)).unwrap_or(0),
-                estimate_ms: row.eta.and_then(|eta| eta.run_ms),
+                // this model has no mark for a borrowed estimate, so it carries only the command's own
+                estimate_ms: row
+                    .eta
+                    .filter(|eta| !eta.similar)
+                    .and_then(|eta| eta.run_ms),
             }
         })
         .collect();

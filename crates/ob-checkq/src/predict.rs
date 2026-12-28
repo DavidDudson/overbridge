@@ -90,8 +90,9 @@ fn band(load: u64) -> usize {
     BAND_TOPS.iter().take_while(|top| load >= **top).count()
 }
 
-/// How much longer than its command's median a run takes in each load band, in thousandths.
-fn load_factors(samples: &Samples) -> [u64; 4] {
+/// How much longer than its command's median a run takes in each load band, in thousandths; none
+/// for a band with too few runs to tell.
+fn load_factors(samples: &Samples) -> [Option<u64>; 4] {
     let ratios: Vec<(usize, u64)> = samples
         .values()
         .filter(|runs| runs.len() >= MIN_FITTED)
@@ -110,11 +111,7 @@ fn load_factors(samples: &Samples) -> [u64; 4] {
             .map(|(_, ratio)| *ratio)
             .collect();
 
-        if found.len() < MIN_BAND {
-            UNIT
-        } else {
-            median(&found).max(1)
-        }
+        (found.len() >= MIN_BAND).then(|| median(&found).max(1))
     })
 }
 
@@ -131,6 +128,11 @@ pub fn close_key(command: &str) -> String {
     while let Some(word) = words.next() {
         if matches!(word, "-p" | "--package") {
             kept.extend(words.next().into_iter().flat_map(|name| ["-p", name]));
+        } else if let Some(name) = word
+            .strip_prefix("--package=")
+            .or_else(|| word.strip_prefix("-p").filter(|name| !name.is_empty()))
+        {
+            kept.extend(["-p", name]);
         } else if !word.starts_with('-') {
             kept.push(word);
         }
@@ -156,7 +158,7 @@ fn head_key(command: &str) -> String {
 pub struct Predictor {
     runs: Store,
     samples: Samples,
-    factors: [u64; 4],
+    factors: [Option<u64>; 4],
     load: Option<u64>,
 }
 
@@ -187,29 +189,41 @@ impl Predictor {
         &self.runs
     }
 
-    fn factor(&self, load: u64) -> u64 {
-        self.factors.get(band(load)).copied().unwrap_or(UNIT).max(1)
+    fn factor(&self, load: u64) -> Option<u64> {
+        self.factors.get(band(load)).copied().flatten()
+    }
+
+    /// A run's time moved from the load it started under to the load now. Unchanged within one
+    /// band, or when either band's factor is unknown: half a correction could point the wrong way.
+    fn moved(&self, (run_ms, from): Sample, to: u64) -> u64 {
+        match (self.factor(from), self.factor(to)) {
+            (Some(from), Some(to)) => over(
+                over(run_ms.saturating_mul(UNIT), from).saturating_mul(to),
+                UNIT,
+            ),
+            _ => run_ms,
+        }
     }
 
     /// The median of the command's sampled runs, each moved from its own load to the load now.
     fn scaled(&self, key: &str) -> Option<u64> {
-        let now = self.factor(self.load?);
+        let now = self.load?;
         let runs = self.samples.get(key)?;
         let recent: Vec<u64> = runs
             .iter()
             .skip(runs.len().saturating_sub(RECENT))
-            .map(|run| over(run.0.saturating_mul(UNIT), self.factor(run.1)))
+            .map(|run| self.moved(*run, now))
             .collect();
 
-        (recent.len() >= MIN_SAMPLES).then(|| over(median(&recent).saturating_mul(now), UNIT))
+        (recent.len() >= MIN_SAMPLES).then(|| median(&recent))
     }
 
-    fn exact(&self, repo: &str, redacted_command: &str) -> Option<u64> {
+    fn exact(&self, repo: &str, redacted_command: &str, scale: bool) -> Option<u64> {
         // a command at the redaction cap cannot be told from another
         recorded_for(&self.runs, repo, redacted_command)?;
         let key = store_key(repo, redacted_command);
 
-        self.scaled(&key).or_else(|| {
+        scale.then(|| self.scaled(&key)).flatten().or_else(|| {
             let runs = self.runs.get(&key)?;
 
             Some(median(
@@ -240,7 +254,18 @@ impl Predictor {
     /// The expected run time of the (redacted) command in `repo`; none when nothing like it ran.
     #[must_use]
     pub fn predict(&self, repo: &str, redacted_command: &str) -> Option<Prediction> {
-        if let Some(run_ms) = self.exact(repo, redacted_command) {
+        self.find(repo, redacted_command, true)
+    }
+
+    /// [`Self::predict`] for a run already going: its own work is in the load now, so its time is
+    /// not moved to that load.
+    #[must_use]
+    pub fn predict_running(&self, repo: &str, redacted_command: &str) -> Option<Prediction> {
+        self.find(repo, redacted_command, false)
+    }
+
+    fn find(&self, repo: &str, redacted_command: &str, scale: bool) -> Option<Prediction> {
+        if let Some(run_ms) = self.exact(repo, redacted_command, scale) {
             return Some(Prediction {
                 run_ms,
                 similar: false,
@@ -322,6 +347,18 @@ mod tests {
     }
 
     #[test]
+    fn a_running_check_keeps_its_time_on_a_busy_machine() {
+        let predictor = Predictor::new(runs(&[("build", &[2_000])]), loaded(), Some(200));
+
+        assert_eq!(
+            predictor
+                .predict_running("r", "build")
+                .map(|found| found.run_ms),
+            Some(2_000)
+        );
+    }
+
+    #[test]
     fn only_the_newest_runs_count() {
         let old = [[9_000; 10], [1_000; 10]].concat();
         let predictor = Predictor::new(runs(&[("build", &old)]), Samples::new(), None);
@@ -334,6 +371,8 @@ mod tests {
 
     #[rstest]
     #[case("env A=1 cargo test -p x --locked -- --nocapture", "cargo test -p x")]
+    #[case("cargo test --package=x", "cargo test -p x")]
+    #[case("cargo test -px", "cargo test -p x")]
     #[case("vitest run src/a.spec.ts --coverage", "vitest run src/a.spec.ts")]
     fn close_commands_share_a_key(#[case] command: &str, #[case] expected: &str) {
         assert_eq!(close_key(command), expected);

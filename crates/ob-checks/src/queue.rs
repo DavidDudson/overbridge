@@ -73,8 +73,15 @@ pub fn queue_estimates(
 ) -> QueueEstimates {
     let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
     let slots = eta_slots(running.len(), max_parallel);
-    let own_run =
-        |ticket: &Ticket| predictor.predict(&ticket.repo, &redact_command(&ticket.command));
+    let own_run = |ticket: &Ticket| {
+        let command = redact_command(&ticket.command);
+
+        if ticket.is_running() {
+            predictor.predict_running(&ticket.repo, &command)
+        } else {
+            predictor.predict(&ticket.repo, &command)
+        }
+    };
     let guessed_run = |ticket: &Ticket| {
         own_run(ticket).or_else(|| {
             typical_run_ms(predictor.runs(), &ticket.repo).map(|run_ms| Prediction {
@@ -262,10 +269,17 @@ pub struct ChecksView<'a> {
     pub sort: Option<SortState>,
 }
 
-/// `~3m05s`, or `?` when the exact command has never finished in its repo.
+/// `~3m05s`, with a trailing `?` when it is taken from similar commands, or `?` alone when nothing
+/// like the command has finished in its repo.
 fn est_text(eta: Option<Eta>) -> String {
-    eta.and_then(|eta| eta.run_ms)
-        .map_or_else(|| "?".to_owned(), |ms| format!("~{}", format_duration(ms)))
+    eta.and_then(|eta| Some((eta.run_ms?, eta.similar)))
+        .map_or_else(
+            || "?".to_owned(),
+            |(ms, similar)| {
+                let mark = if similar { "?" } else { "" };
+                format!("~{}{mark}", format_duration(ms))
+            },
+        )
 }
 
 /// A running check's time left, or a waiting one's start; blank when it cannot be known.

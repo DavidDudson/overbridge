@@ -207,7 +207,13 @@ pub fn queue_etas(
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
     queue_etas_with(live, slots, now_ms, &|item| {
-        predictor.predict(&item.repo, &redact(&item.command))
+        let command = redact(&item.command);
+
+        if item.is_running() {
+            predictor.predict_running(&item.repo, &command)
+        } else {
+            predictor.predict(&item.repo, &command)
+        }
     })
 }
 
