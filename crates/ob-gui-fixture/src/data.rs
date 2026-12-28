@@ -242,11 +242,22 @@ fn ticket_views(views: &mut Views) {
         && second.get("status") == Some(&json!("running"))
     {
         set(second, "pr", json!(13));
-        set(
-            second,
-            "prUrl",
-            json!("https://github.com/acme/overbridge/pull/13"),
-        );
+    }
+    for item in views
+        .armadas
+        .pointer_mut("/armadas")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(|armada| armada.get_mut("items")?.as_array_mut())
+        .flatten()
+    {
+        if let Some(number) = item.get("pr").and_then(Value::as_u64)
+            && item.get("prUrl").is_none()
+        {
+            let url = format!("https://github.com/acme/overbridge/pull/{number}");
+            set(item, "prUrl", json!(url));
+        }
     }
     let items: Vec<Value> = rows(&views.armadas, "armadas")
         .iter()
@@ -1047,6 +1058,12 @@ mod tests {
             assert_eq!(card["group"] == "iceboxed", frozen);
             assert_eq!(card["hold"]["gone"] == true, frozen);
             assert_eq!(card["state"]["progress"]["steps"]["total"], 11);
+            let pulls = body(&table, "/view/prs/prs");
+            assert!(
+                pulls["rows"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().all(|row| row["url"].is_string()))
+            );
         }
     }
 
