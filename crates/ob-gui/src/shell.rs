@@ -1594,6 +1594,7 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
+            checks: crate::local_checks::Held::new(&ws),
             log: None,
             link,
             _listen: listen,
@@ -3254,6 +3255,10 @@ impl Shell {
             Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks | ViewKey::Bindings), body) => {
                 self.tab_read(&key, body, cx);
                 false
+            }
+            Event::Read(key @ ViewKey::WsChecks(_), body) => {
+                (self.top.as_mut().or(self.parked.as_mut()))
+                    .is_some_and(|top| top.checks.read(&key, &body))
             }
             Event::Read(ViewKey::Worklist, body) => {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);

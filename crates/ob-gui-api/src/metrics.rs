@@ -93,6 +93,8 @@ values! {
     HOVER_CARD = 378,
     INDICATOR_POPOVER = 432,
     INDICATOR_POPOVER_HEIGHT = 480,
+    CHECKS_POPOVER = 720,
+    CHECKS_CELL = 112,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     /// One step of the card's step meter.

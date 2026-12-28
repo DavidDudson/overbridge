@@ -24,6 +24,7 @@ pub(crate) struct TopState {
     pub(crate) details_open: bool,
     pub(crate) over_details: bool,
     pub(crate) indicators: Watch,
+    pub(crate) checks: crate::local_checks::Held,
     pub(crate) log: Option<PrLog>,
     pub(crate) link: Option<Link>,
     pub(crate) _listen: Option<Task<()>>,

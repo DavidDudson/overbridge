@@ -7,6 +7,7 @@ use crate::chords::under_agent;
 use crate::daemon::Daemon;
 use crate::indicators;
 use crate::indicators_view;
+use crate::local_checks_view;
 use crate::overlays::popover::{Input, Target};
 use crate::palette_model::{self, HeaderEntry};
 use crate::pr_header::{self, HeaderAction};
@@ -93,6 +94,10 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
         HeaderAction::Merge => merge_press(this, &header, cx),
         HeaderAction::FailedLog => show_log(this, &header, cx),
         HeaderAction::Apps => toggle_apps(this, cx),
+        HeaderAction::Checks => {
+            close_panels(this);
+            popover_host::feed(this, Input::Press(Target::LocalChecks), cx);
+        }
     }
 }
 
@@ -101,6 +106,9 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
         && let Some(reason) = apps_refusal(this)
     {
         return Some(reason);
+    }
+    if action == HeaderAction::Checks && this.top.as_ref().is_none_or(|top| top.checks.is_empty()) {
+        return Some("No checks are running or queued");
     }
     action.blocked(header, merge_refusal(this)).or_else(|| {
         let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
@@ -319,6 +327,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::App(row) => press_app(this, &row, cx),
         Press::AppLog(row) => show_app_log(this, &row, cx),
         Press::Indicator(act) => peek_indicator(this, act, cx),
+        Press::LocalChecks(act) => peek_checks(this, act, cx),
     }
     cx.notify();
 }
@@ -377,6 +386,19 @@ fn close_panels(this: &mut Shell) {
     this.header.apps.close_from_outside();
 }
 
+fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, Shell>) {
+    let input = match act {
+        local_checks_view::Act::Press => {
+            close_panels(this);
+            Input::Press(Target::LocalChecks)
+        }
+        local_checks_view::Act::OverButton(over) => Input::Over(Target::LocalChecks, over),
+        local_checks_view::Act::OverPanel(over) => Input::OverPanel(over),
+        local_checks_view::Act::PressedOutside => Input::PressedOutside,
+    };
+    popover_host::feed(this, input, cx);
+}
+
 fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
     let input = match act {
         indicators_view::Act::Press(kind) => {
@@ -425,7 +447,11 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         Some(Target::Indicator(kind)) => top.indicators.shown(workspace, *kind),
         _ => None,
     };
+    let strip = (!top.checks.is_empty()).then(|| top.checks.strip());
+    let table = (this.popover.open() == Some(&Target::LocalChecks))
+        .then(|| top.checks.table(status_bar::epoch_ms()));
     let bar = Bar {
+        checks: strip.as_ref().map(|strip| (strip, table.as_ref())),
         indicators: indicators::indicators(&face),
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         open: top.details_open,
