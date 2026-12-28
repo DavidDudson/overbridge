@@ -166,6 +166,8 @@ mod diff_header;
 mod focus_host;
 #[path = "header_host.rs"]
 mod header_host;
+#[path = "header_row.rs"]
+mod header_row;
 #[path = "layout_switch.rs"]
 mod layout_switch;
 #[path = "list_search.rs"]
@@ -186,6 +188,7 @@ mod split_view;
 mod work_host;
 use diff_header::DiffHeader;
 use header_host::HeaderHost;
+use header_row::HeaderRow;
 use more_host::MoreHost;
 use popover_host::PopoverHost;
 use reviews_host::ReviewsHost;
@@ -498,6 +501,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     diff_header: DiffHeader,
+    header_row: HeaderRow,
     heading: AgentHeading,
     popover: PopoverHost,
     pub(crate) thread: OrchestratorThread,
@@ -636,6 +640,7 @@ impl Shell {
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             diff_header: DiffHeader::new(saved.view),
+            header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
             thread: OrchestratorThread::default(),
@@ -2309,10 +2314,16 @@ impl Shell {
                 .unwrap_or_default();
         });
 
+        let pane = self.tabs.audit_shown();
+        let header = ViewHeader {
+            controls: audit_view::controls(pane, &self.theme, &on_act),
+            ..ViewHeader::default()
+        };
         audit_view::screen(
-            self.tabs.audit_shown(),
+            pane,
             &self.pane_scrolls.audit,
             &self.theme,
+            header_row::draw(self, "audit", header, cx),
             &on_act,
         )
         .into_any_element()
@@ -4346,7 +4357,7 @@ impl Shell {
 
     /// The width of the side that draws the diff.
     fn diff_width(&self, workspace: &str) -> f32 {
-        let whole = self.diff_header.pane_width;
+        let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
         match self.diff_column.sides.side_of(Content::Diff) {
@@ -4473,7 +4484,7 @@ impl Shell {
             end,
         }
         .draw(&self.theme, width, |entries| {
-            diff_header::more(self, workspace, entries, cx)
+            header_row::more(self, workspace, entries, cx)
         });
         Some((header, body))
     }
@@ -6202,7 +6213,7 @@ impl Shell {
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
-        self.diff_header.pane_width = f32::from(viewport.width) - sizes.sidebar;
+        self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
