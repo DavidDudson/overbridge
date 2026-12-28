@@ -88,7 +88,7 @@ fn call_of(out: Outbound) -> ActionCall {
         Outbound::Type { ws, text } => send_call(&ws, &text),
         Outbound::Thaw { ws, prompt } => thaw_prompt_call(&ws, &prompt),
         Outbound::Approve { ws, since } => review_approve_call(&ws, &since),
-        Outbound::Clear { ws } => local_review_clear_call(&ws),
+        Outbound::Clear { ws, since } => local_review_clear_call(&ws, &since),
     }
 }
 
@@ -509,5 +509,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0]["action"], "local-review-clear");
+        assert_eq!(sent[0]["args"]["workspace"], "ws1");
+        assert!(sent[0]["args"]["since"].is_string());
     }
 }

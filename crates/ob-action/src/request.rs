@@ -1217,10 +1217,11 @@ fn add_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Ref
     Ok(())
 }
 
-/// `local-review clear --ws <ws>`.
+/// `local-review clear --ws <ws> --since <since>`, refused once the mark is newer than the one shown.
 fn clear_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace"])?;
+    only(args, &["workspace", "since"])?;
     line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    line.extend(["--since".to_owned(), word(args, "since")?.to_owned()]);
 
     Ok(())
 }
@@ -1650,7 +1651,7 @@ mod tests {
     #[case("add", json!({"workspace": "w1", "repo": "web"}), &["add", "web", "--ws", "w1"])]
     #[case("admin-start", json!({}), &["admin", "start"])]
     #[case("admin-start", json!({"name": "ops", "repos": ["api", "web"]}), &["admin", "start", "ops", "-r", "api", "-r", "web"])]
-    #[case("local-review-clear", json!({"workspace": "w1"}), &["local-review", "clear", "--ws", "w1"])]
+    #[case("local-review-clear", json!({"workspace": "w1", "since": "t1"}), &["local-review", "clear", "--ws", "w1", "--since", "t1"])]
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("relaunch", json!({"workspace": "w1"}), &["relaunch", "w1", "--keep-launch"])]
@@ -1912,7 +1913,8 @@ mod tests {
     #[case("block", json!({"workspace": "w1", "on": "w2"}), 403)]
     #[case("add", json!({"workspace": "w1", "repo": "web"}), 403)]
     #[case("admin-start", json!({}), 403)]
-    #[case("local-review-clear", json!({"workspace": "w1"}), 403)]
+    #[case("local-review-clear", json!({"workspace": "w1"}), 400)]
+    #[case("local-review-clear", json!({"workspace": "w1", "since": "t1"}), 403)]
     fn a_bad_or_unsigned_workspace_decision_is_refused(
         #[case] action: &str,
         #[case] args: Value,

@@ -442,8 +442,11 @@ pub fn admin_start_call(name: &str, repos: &str) -> ActionCall {
 }
 
 #[must_use]
-pub fn local_review_clear_call(workspace: &str) -> ActionCall {
-    ActionCall::new(Action::LocalReviewClear, [("workspace", workspace.into())])
+pub fn local_review_clear_call(workspace: &str, since: &str) -> ActionCall {
+    ActionCall::new(
+        Action::LocalReviewClear,
+        [("workspace", workspace.into()), ("since", since.into())],
+    )
 }
 
 /// Restarts the agent on its handoff.
@@ -531,7 +534,7 @@ mod tests {
             add_repo_call("w1", "web"),
             admin_start_call("", ""),
             admin_start_call("ops", " api  web "),
-            local_review_clear_call("w1"),
+            local_review_clear_call("w1", "2026-12-01T10:00:00Z"),
         ];
 
         let lines: Vec<_> = calls
@@ -550,7 +553,7 @@ mod tests {
                 "add web --ws w1",
                 "admin start",
                 "admin start ops -r api -r web",
-                "local-review clear --ws w1",
+                "local-review clear --ws w1 --since 2026-12-01T10:00:00Z",
             ]
         );
     }

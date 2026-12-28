@@ -38,6 +38,7 @@ pub enum Outbound {
     /// `local-review clear`.
     Clear {
         ws: String,
+        since: String,
     },
     /// `review-approve` to obd: the row leaves every frontend's list until its mark is made again.
     Approve {
@@ -105,8 +106,10 @@ impl ReviewList {
 
     #[must_use]
     pub fn drop_selected(&self) -> Option<Outbound> {
+        let row = self.current()?;
         Some(Outbound::Clear {
-            ws: self.current()?.ws.clone(),
+            ws: row.ws.clone(),
+            since: row.since.clone(),
         })
     }
 
@@ -253,7 +256,10 @@ mod tests {
         );
         assert_eq!(
             list.drop_selected(),
-            Some(Outbound::Clear { ws: "b".to_owned() })
+            Some(Outbound::Clear {
+                ws: "b".to_owned(),
+                since: "t".to_owned()
+            })
         );
         assert_eq!(
             list.approve(),

@@ -201,18 +201,7 @@ impl Host for Real<'_> {
             Job::Thaw(ws) => child(&["thaw", ws]),
             Job::Approved { ws, since } => child(&["review", "approve", ws, since]),
             Job::Clear(ws) => {
-                let env = ob_localreview::Env {
-                    root: &self.env.root,
-                    meta: &self.env.meta(),
-                    name: self.env.name.as_deref(),
-                    now_ms: self.now(),
-                    alive: ob_fs::liveness::pid_alive,
-                };
-                let argv: Vec<String> = ["local-review", "clear", "--ws", ws]
-                    .iter()
-                    .map(|word| (*word).to_owned())
-                    .collect();
-                let reply = ob_localreview::run(&argv, &env);
+                let reply = clear_mark(self.env, self.now(), &["--ws", ws]);
 
                 if reply.code == 0 {
                     String::new()
@@ -251,6 +240,34 @@ impl Host for Real<'_> {
     fn now_ms(&self) -> i64 {
         i64::try_from(self.now()).unwrap_or(i64::MAX)
     }
+}
+
+fn clear_mark(env: &Env, now_ms: u64, flags: &[&str]) -> ob_localreview::Reply {
+    let argv: Vec<String> = ["local-review", "clear"]
+        .iter()
+        .chain(flags)
+        .map(|word| (*word).to_owned())
+        .collect();
+
+    ob_localreview::run(
+        &argv,
+        &ob_localreview::Env {
+            root: &env.root,
+            meta: &env.meta(),
+            name: env.name.as_deref(),
+            now_ms,
+            alive: ob_fs::liveness::pid_alive,
+        },
+    )
+}
+
+/// Run `local-review clear`, which the GUI's drop control starts.
+pub(crate) fn clear(env: &Env, flags: &[&str], io: &mut Io<'_>) -> Exit {
+    let reply = clear_mark(env, io.now_ms, flags);
+    drop(io.out.write_all(reply.stdout.as_bytes()));
+    drop(io.err.write_all(reply.stderr.as_bytes()));
+
+    Exit::Code(reply.code)
 }
 
 /// Run `local-review-pane`.

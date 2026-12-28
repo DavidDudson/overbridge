@@ -696,6 +696,9 @@ fn every_route_has_a_golden_case() {
             "widths",
             // `local-review-pane` is a terminal pane: its frames are replayed from tests/golden/local-review.json by src/local_review/golden_tests.rs
             "local-review-pane",
+            // `local-review clear` is pinned by `local_review_clear_drops_only_the_mark_that_was_shown` below
+            "local-review",
+            "clear",
             "scratch-tree",
             "pr",
             "checks",
@@ -843,6 +846,49 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
     );
 
     Ok((exit, String::from_utf8(out)?, String::from_utf8(err)?))
+}
+
+#[test]
+fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
+    let (_dir, env) = silence_world()?;
+    let state = env.meta().join("state.json");
+    std::fs::create_dir_all(env.meta())?;
+    std::fs::write(
+        &state,
+        r#"{"version":1,"workspaces":{"w":{"localReview":{"summary":"done","at":"t2"}}}}"#,
+    )?;
+    let clear = |since: &str| -> Res<(Exit, String)> {
+        let words = ["local-review", "clear", "--ws", "w", "--since", since].map(str::to_owned);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = ob_work::run_with(
+            &env,
+            &words,
+            &ob_work::NoServer,
+            &mut Io {
+                now_ms: 1_797_425_304_901,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        Ok((exit, String::from_utf8(err)?))
+    };
+
+    assert_eq!(
+        clear("t1")?,
+        (
+            Exit::Code(1),
+            "overbridge: w has a newer mark: read the list again\n".to_owned()
+        )
+    );
+    assert!(std::fs::read_to_string(&state)?.contains("localReview"));
+    assert_eq!(
+        clear("t2")?,
+        (Exit::Code(0), "w is no longer awaiting local review\n".to_owned())
+    );
+    assert!(!std::fs::read_to_string(&state)?.contains("localReview"));
+
+    Ok(())
 }
 
 #[test]

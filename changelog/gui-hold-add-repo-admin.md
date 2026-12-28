@@ -6,4 +6,5 @@ date = 2026-12-29
 [extra]
 group = "added"
 docs = "docs/guides/gui.md"
+media = "demos/gui-hold-add-repo-admin-bfb0e8ae.mp4"
 +++

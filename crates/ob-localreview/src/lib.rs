@@ -1,6 +1,6 @@
 //! The `local-review ready|risk|status|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
 //!
-//! No CLI subcommand; the MCP server calls [`run`].
+//! The MCP server calls [`run`] in process; the only CLI subcommand is `local-review clear`, which the GUI starts.
 
 mod failure;
 mod listed;
@@ -69,6 +69,7 @@ impl Reply {
 #[derive(Debug, Default)]
 struct Flags<'text> {
     ws: Option<&'text str>,
+    since: Option<&'text str>,
     summary: Option<&'text str>,
     request: RiskRequest<'text>,
 }
@@ -91,7 +92,10 @@ fn parse_flags(words: &[String]) -> Result<Flags<'_>, Failure> {
                 .map_or((body, None), |(key, value)| (key, Some(value))),
             None => return Err(USAGE.into()),
         };
-        let known = matches!(name, "ws" | "summary" | "file" | "lines" | "why" | "repo");
+        let known = matches!(
+            name,
+            "ws" | "since" | "summary" | "file" | "lines" | "why" | "repo"
+        );
 
         if !known {
             return Err(format!(
@@ -109,6 +113,7 @@ fn parse_flags(words: &[String]) -> Result<Flags<'_>, Failure> {
         };
         let slot = match name {
             "ws" => &mut flags.ws,
+            "since" => &mut flags.since,
             "summary" => &mut flags.summary,
             "file" => &mut flags.request.file,
             "lines" => &mut flags.request.lines,
@@ -141,7 +146,7 @@ pub(crate) fn run_with(argv: &[String], env: &Env<'_>, git: &impl GitRead) -> Re
                 mark::risk(env, git, parsed.ws, &parsed.request).map(|line| Reply::done(&line))
             }
             "status" => mark::status(env, git, parsed.ws).map(|line| Reply::said(&line)),
-            "clear" => mark::clear(env, parsed.ws).map(|line| Reply::done(&line)),
+            "clear" => mark::clear(env, parsed.ws, parsed.since).map(|line| Reply::done(&line)),
             _ => Err(USAGE.into()),
         }),
         None => Err(USAGE.into()),
