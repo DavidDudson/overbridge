@@ -86,7 +86,7 @@ struct RootPerRepo {
 impl Section for RootPerRepo {
     const NAME: &'static str = "per-repo";
     const RELOAD: Reload = Reload::Hot;
-    const SCOPE: Scope = Scope::PerRepo;
+    const SCOPE: Scope = Scope::RootPerRepo;
 }
 
 #[test]

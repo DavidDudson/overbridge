@@ -44,7 +44,7 @@ impl Source {
         match scope {
             Scope::Repo => true,
             Scope::Root => matches!(self, Self::Default | Self::Root | Self::Env(_)),
-            Scope::PerRepo => !matches!(self, Self::RepoFile),
+            Scope::RootPerRepo => !matches!(self, Self::RepoFile),
         }
     }
 }

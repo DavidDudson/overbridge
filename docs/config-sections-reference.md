@@ -204,7 +204,7 @@ Reload: hot. Set from: the root config.yml only.
 
 The `release:` section.
 
-Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
+Reload: hot. Set from: the root config.yml only, for every repo or one of them.
 
 | key | type | default | description |
 |---|---|---|---|

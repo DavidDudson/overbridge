@@ -70,7 +70,7 @@ impl Default for ReleaseSection {
 impl Section for ReleaseSection {
     const NAME: &'static str = "release";
     const RELOAD: Reload = Reload::Hot;
-    const SCOPE: Scope = Scope::PerRepo;
+    const SCOPE: Scope = Scope::RootPerRepo;
 }
 
 #[cfg(test)]

@@ -25,7 +25,7 @@ pub enum Scope {
     /// Root `config.yml` (top level, `owners`, `repos`) and a repo's `overbridge.yml`.
     Repo,
     /// Only the root `config.yml`, per repo too (top level, `owners`, `repos`): a repo file never sets it.
-    PerRepo,
+    RootPerRepo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
