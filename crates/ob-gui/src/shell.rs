@@ -162,6 +162,8 @@ mod changelog_host;
 mod chords_host;
 #[path = "diff_header.rs"]
 mod diff_header;
+#[path = "focus_host.rs"]
+mod focus_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -514,6 +516,7 @@ pub(crate) struct Shell {
     work: WorkHost,
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
+    focus_channel: focus_host::FocusChannel,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -590,6 +593,7 @@ impl Shell {
         let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
+        let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
@@ -658,6 +662,7 @@ impl Shell {
             edit_request: None,
             diff_error: None,
             agent_starts: agent_start::AgentStarts::default(),
+            focus_channel,
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -3309,6 +3314,7 @@ impl Shell {
                 false
             }
             Event::ServerOlder(older) => lines_view::set_server_older(older),
+            Event::Focus => self.focus_channel.read(),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -7248,6 +7254,14 @@ impl Render for Shell {
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
         popover_host::prune(self, cx);
+        if let Some(ws) = self.focus_channel.take() {
+            cx.defer_in(window, move |shell, window, cx| {
+                shell.go_to(&ws, window, cx);
+                window.activate_window();
+            });
+        }
+        self.focus_channel
+            .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

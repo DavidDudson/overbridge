@@ -107,6 +107,7 @@ mod watch_local_review;
 mod watch_prs;
 mod watch_review;
 mod watch_wake;
+mod window;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,

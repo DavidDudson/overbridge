@@ -67,6 +67,8 @@ The Work screen suggests the tickets with nothing in the way. **Loop** on a sugg
 
 An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket. None of these needs tmux.
 
+With no tmux installed, `overbridge go <n>|<name>` and `overbridge next` move the open window.
+
 ## Needs you
 
 The bell in the title bar counts what waits on you: agents, pull requests to merge and reviews asked of you. Click it for the list, or press `Alt-Space` to open each in turn. It lights while the list has items and flashes when one arrives.

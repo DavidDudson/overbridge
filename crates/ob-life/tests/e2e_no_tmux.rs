@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use fake_obd::FakeObd;
+use ob_fs::gui_focus;
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -80,16 +81,19 @@ fn with_tmux(world: &World, obd: &FakeObd, words: &[&str]) -> Res<Ran> {
 }
 
 #[test]
-fn with_tmux_installed_a_plain_shell_leaves_the_server_alone() -> Res<()> {
+fn with_tmux_installed_a_plain_shell_leaves_the_server_and_the_window_alone() -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
+    let meta = world.root.join(".overbridge");
 
     let made = with_tmux(&world, &obd, &["new", "fresh"])?;
+    gui_focus::show(&meta, None)?;
+    with_tmux(&world, &obd, &["go", "fresh"])?;
     let iced = with_tmux(&world, &obd, &["icebox", "fresh"])?;
 
     assert_eq!(
-        (made.code, iced.code, obd.typed()),
-        (0, 0, Vec::new()),
+        (made.code, iced.code, obd.typed(), gui_focus::asked(&meta)),
+        (0, 0, Vec::new(), None),
         "{}",
         iced.err
     );
@@ -158,6 +162,30 @@ fn a_workspace_goes_from_creation_to_removal_on_the_server() -> Res<()> {
             reap,
             ensure(r#"{"prompt":"/read-handoff","resume":true}"#),
         ]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn go_moves_the_open_window_and_says_when_none_is() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+    let meta = world.root.join(".overbridge");
+    run(&world, &obd, &["new", "fresh"])?;
+
+    let closed = run(&world, &obd, &["go", "fresh"])?;
+    gui_focus::show(&meta, None)?;
+    let open = run(&world, &obd, &["go", "fresh"])?;
+
+    assert_eq!(
+        (closed.code, open.code, open.out.as_str()),
+        (1, 0, "→ fresh")
+    );
+    assert!(closed.err.ends_with("no GUI is open"), "{}", closed.err);
+    assert_eq!(
+        gui_focus::asked(&meta).map(|ask| ask.ws),
+        Some("fresh".to_owned())
     );
 
     Ok(())
