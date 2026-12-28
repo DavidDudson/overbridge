@@ -14,7 +14,8 @@ use crate::tty::Terminal;
 use crate::tty::input::{Input, decode};
 use crate::tty::style::{Color, ESC, bold, cell, clip_ansi, colorize, dim, inverse};
 
-const LEGEND: &str = "j/k scroll  space/b page  n/p artifact  enter open/fold  w this ws/all  r refresh  q close";
+const LEGEND: &str =
+    "j/k scroll  space/b page  n/p artifact  enter open/fold  w this ws/all  r refresh  q close";
 const EMPTY: &str = "nothing yet: plans, handoffs, reviews and registered content show here";
 
 /// How long the loop waits for a key before it looks at the terminal's size again.
@@ -100,7 +101,10 @@ fn head_row(line: ArtifactLine, width: usize, selected: bool) -> String {
         return String::new();
     };
     let mark = if open { '▾' } else { '▸' };
-    let row = clip_ansi(&bold(&format!("{mark} {} ({count})", category.label())), width);
+    let row = clip_ansi(
+        &bold(&format!("{mark} {} ({count})", category.label())),
+        width,
+    );
 
     if selected { inverse(&row) } else { row }
 }
@@ -328,7 +332,9 @@ impl Viewer<'_> {
         let first = self.lines.is_empty();
         self.lines = lines_of(&self.list, &self.flipped);
 
-        let target = keep.clone().or_else(|| wanted.map(|wanted| wanted.id.clone()));
+        let target = keep
+            .clone()
+            .or_else(|| wanted.map(|wanted| wanted.id.clone()));
         let at = |id: Option<&String>| {
             (0..count_of(self.lines.len())).find(|&line| {
                 artifact_at(&self.list, &self.lines, line)

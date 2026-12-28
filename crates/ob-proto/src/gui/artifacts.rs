@@ -109,8 +109,11 @@ pub fn artifact_lines(
                 open,
             });
 
-            head.into_iter()
-                .chain(rows.into_iter().filter(move |_| open).map(ArtifactLine::Row))
+            head.into_iter().chain(
+                rows.into_iter()
+                    .filter(move |_| open)
+                    .map(ArtifactLine::Row),
+            )
         })
         .collect()
 }

@@ -64,8 +64,8 @@ impl Manifest<'_> {
 
             format!("# {title}{}{notes}", named.unwrap_or_default())
         });
-        let at = fs::metadata(file.as_deref().unwrap_or(&self.path))
-            .map_or(0.0, |meta| mtime_ms(&meta));
+        let at =
+            fs::metadata(file.as_deref().unwrap_or(&self.path)).map_or(0.0, |meta| mtime_ms(&meta));
 
         Artifact {
             id: id_of(&format!("{} {key}", self.path.display())),

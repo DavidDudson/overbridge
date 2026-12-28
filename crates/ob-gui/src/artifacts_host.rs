@@ -5,8 +5,8 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
-use ob_gui_api::{Theme, Token};
 use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
@@ -393,7 +393,12 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
                     title
                 };
                 let shown = picked == Some((&row.ws, &row.id));
-                Some((title, TabAct::Pick(row.ws.clone(), row.id.clone()), shown, true))
+                Some((
+                    title,
+                    TabAct::Pick(row.ws.clone(), row.id.clone()),
+                    shown,
+                    true,
+                ))
             }
             // an open category the user came for needs no tab of its own
             ArtifactLine::Head {
@@ -514,7 +519,10 @@ fn document(shell: &Shell) -> AnyElement {
             })
             .into_any_element()
     };
-    let media = row.path.as_deref().and_then(|path| media(path, &shell.theme));
+    let media = row
+        .path
+        .as_deref()
+        .and_then(|path| media(path, &shell.theme));
 
     div()
         .id("artifact-document")
