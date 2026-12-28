@@ -504,7 +504,7 @@
         "tag-pattern": { "type": "string" },
         "ask-before-production": { "type": "boolean" },
         "released-when": { "enum": ["tagged", "published", "deployed"] },
-        "stale-after": { "type": "string" }
+        "stale-after": { "type": "string", "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$" }
       }
     },
     "binding-table": {
