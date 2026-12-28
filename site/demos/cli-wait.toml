@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge wait registers a time condition for a workspace and overbridge status shows what it waits on."
+width = 1280
+height = 720
+video = "cli-wait-b0720760.mp4"
+video_sha256 = "b0720760fc71ce340adedb2db1b286e1e83e2f0ca8150579533826a569c4780e"
+poster = "cli-wait-f2c54b7c.png"
+poster_sha256 = "f2c54b7c2c529dca17596885b8f38287e00d6c45118cd3131ecd9c4e956e5524"

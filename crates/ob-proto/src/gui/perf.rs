@@ -721,7 +721,7 @@ wire_enum! {
     }
 }
 
-/// Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.
+/// Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrends {
@@ -735,6 +735,9 @@ pub struct PerfTrends {
     /// The time to first reach each lifecycle stage, in lifecycle order.
     #[serde(default)]
     pub reach: Vec<PerfTrendReach>,
+    /// Turns per merged PR over every repo then per repo, and per ended workspace.
+    #[serde(default)]
+    pub turns: Vec<PerfTurnTrend>,
 }
 
 /// One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.
@@ -747,6 +750,42 @@ pub struct PerfTrendReach {
     pub mean_ms: Option<Figure>,
     pub count: i64,
     pub buckets: Vec<PerfTrendBucket>,
+}
+
+wire_enum! {
+    /// What one point of a turns series counts.
+    PerfTurnsPer {
+        Pr => "pr",
+        Workspace => "workspace",
+    }
+}
+
+/// Turns per merged PR or ended workspace, bucket by bucket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTurnTrend {
+    pub per: PerfTurnsPer,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every PR or workspace of the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTurnBucket>,
+}
+
+/// The PRs merged or workspaces ended in one bucket of local time; no mean or median when none were.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTurnBucket {
+    pub start_ms: Figure,
+    /// Its start in local time: a date, with the time when shorter than a day.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<Figure>,
+    pub count: i64,
 }
 
 /// One metric's buckets, over every repo or one.

@@ -107,6 +107,8 @@ values! {
     ITEM_WORKSPACE = 96,
     ITEM_PR = 48,
     ITEM_RETRY = 72,
+    /// The item table's Focus button.
+    ITEM_FOCUS = 80,
     /// The pane's step list, past which it scrolls.
     STEP_LIST = 220,
     STATE_PLATE = 28,

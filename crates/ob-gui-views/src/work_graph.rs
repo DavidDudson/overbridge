@@ -51,6 +51,8 @@ pub struct GraphNode {
     pub bar: Vec<Token>,
     pub faded: bool,
     pub selected: bool,
+    /// The item an armada finishes first: lime, and marked "focus".
+    pub focus: bool,
     pub left: f32,
     pub top: f32,
 }
@@ -302,6 +304,7 @@ fn node(list: &Worklist, row: &Row<'_>, place: (f32, f32), selected: bool) -> Gr
         bar: Vec::new(),
         faded: matches!(work.status, WorkStatus::Done),
         selected,
+        focus: false,
         left: place.0,
         top: place.1,
     }
@@ -323,6 +326,7 @@ fn finished_node(blocker: &FinishedBlocker, place: (f32, f32)) -> GraphNode {
         bar: Vec::new(),
         faded: true,
         selected: false,
+        focus: false,
         left: place.0,
         top: place.1,
     }

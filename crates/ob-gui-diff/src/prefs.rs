@@ -9,4 +9,6 @@ pub struct DiffPrefs {
     pub relaxed: bool,
     pub threads_hidden: bool,
     pub follow: bool,
+    /// List each file's changed items and name hunks by them.
+    pub item_names: bool,
 }

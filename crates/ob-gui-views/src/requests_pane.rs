@@ -581,6 +581,8 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
         match name.as_str() {
             "j" | "down" => self.move_cursor(1),
             "k" | "up" => self.move_cursor(-1),
+            "g" => self.move_cursor(isize::MIN),
+            "G" => self.move_cursor(isize::MAX),
             "a" => {
                 self.choose(Choice::Approve { workspace: false });
             }
@@ -695,6 +697,18 @@ mod tests {
             Some(request_approve_call("abcdef123456", "d1", true))
         );
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn g_and_shift_g_take_the_first_and_last_request() {
+        let rows = vec![row("aaaa", "d1"), row("bbbb", "d2"), row("cccc", "d3")];
+        let mut pane = pane_with(rows, false);
+
+        press(&mut pane, &["G"]);
+        let last = pane.cursor();
+        press(&mut pane, &["g"]);
+
+        assert_eq!((last, pane.cursor()), (2, 0));
     }
 
     #[test]

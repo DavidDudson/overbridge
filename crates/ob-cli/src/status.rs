@@ -197,6 +197,7 @@ impl Row {
                     if proposals == 1 { "" } else { "s" }
                 )
             }),
+            self.json.get("waits").map(status_facts::waits_line),
             self.flag("dirty").then(|| "dirty".to_owned()),
             from,
         ];
@@ -550,6 +551,9 @@ fn tail(
     }
     if let Some(cause) = &facts.marked {
         job.insert("markedForRemoval".to_owned(), cause.as_str().into());
+    }
+    if let Some(waits) = &facts.waits {
+        job.insert("waits".to_owned(), waits.clone());
     }
     job.insert("removing".to_owned(), facts.removing.into());
     job.insert("proposals".to_owned(), facts.proposals.into());

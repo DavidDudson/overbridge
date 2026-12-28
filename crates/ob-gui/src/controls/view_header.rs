@@ -1,19 +1,23 @@
 //! The one-row header of a view: controls in the order they matter, with those that do not fit moved
 //! into the menu behind its last button.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, ParentElement as _, Styled as _, div, px, rgb,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window, div, px, rgb,
 };
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
-use crate::overlays::context_menu::Entry;
+use crate::controls::segmented_control::SegmentedControl;
+use crate::overlays::context_menu::{Entry, Item};
 
 /// Wider than the label face draws on average, so a control judged to fit is never cut.
 const CHAR: f32 = 7.5;
 /// Padding and border round a button's or a segment's label.
 const BUTTON_PAD: f32 = 24.0;
-const SEGMENT_PAD: f32 = 20.0;
+const SEGMENT_PAD: f32 = 24.0;
 
 fn label_width(label: &str) -> f32 {
     CHAR * f32::from(u16::try_from(label.chars().count()).unwrap_or(u16::MAX))
@@ -50,6 +54,38 @@ pub(crate) struct Control {
     pub(crate) entries: Vec<Entry>,
 }
 
+pub(crate) type OnChoice = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+impl Control {
+    /// A segmented control in the row, and its choices as entries in the menu.
+    pub(crate) fn choice(
+        id: &'static str,
+        labels: &[&'static str],
+        selected: usize,
+        theme: &Theme,
+        on_select: &OnChoice,
+    ) -> Self {
+        let entries = labels
+            .iter()
+            .enumerate()
+            .map(|(at, label)| {
+                let pick = Rc::clone(on_select);
+                let item = Item::new(*label).checked(at == selected);
+                Entry::Item(item.on_click(move |window, cx| pick(at, window, cx)))
+            })
+            .collect();
+        let select = Rc::clone(on_select);
+        let switch = SegmentedControl::new(id, labels.iter().copied(), selected, theme)
+            .in_bar()
+            .on_select(move |at, window, cx| select(at, window, cx));
+        Self {
+            width: segments_width(labels),
+            inline: switch.into_any_element(),
+            entries,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ViewHeader {
     pub(crate) controls: Vec<Control>,
@@ -64,7 +100,7 @@ pub(crate) struct ViewHeader {
 }
 
 impl ViewHeader {
-    /// `more` draws the menu button over the entries it opens.
+    /// `more` draws the menu button over the entries it opens, and is not called with none.
     pub(crate) fn draw(
         self,
         theme: &Theme,
@@ -103,6 +139,8 @@ impl ViewHeader {
             .whitespace_nowrap()
             .px(px(gap))
             .h(px(f32::from(size::PANE_HEADER)))
+            .border_b_1()
+            .border_color(rgb(theme.color(Token::Line).hex()))
             // The controls give way first, so a width judged short never pushes the menu off the row.
             .child(
                 div()
@@ -131,7 +169,7 @@ impl ViewHeader {
                     .into_iter()
                     .map(|(_, element)| div().flex_none().mr(px(gap)).child(element)),
             )
-            .child(more(entries))
+            .children((!entries.is_empty()).then(|| more(entries)))
     }
 }
 

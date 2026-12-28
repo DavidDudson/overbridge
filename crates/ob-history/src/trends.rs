@@ -1,14 +1,16 @@
-//! Figures per workspace over time, for workspaces that have ended.
+//! Figures over time, for workspaces that have ended and PRs that merged.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use num_traits::ToPrimitive as _;
 use serde_json::{Map, Value};
 
 use crate::buckets::{self, Offset, Size};
 use crate::deps::Deps;
 use crate::num::{num, to_i64};
 use crate::parts::WsPart;
+use crate::prs::MergedPr;
 use crate::reach::Life;
 use crate::stages::STAGE_ORDER;
 
@@ -164,10 +166,115 @@ fn one_series(
     Value::Object(series)
 }
 
+/// One thing that took turns, placed where it finished.
+struct Took<'a> {
+    at: f64,
+    repo: Option<&'a str>,
+    turns: f64,
+}
+
+fn tenths(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+fn put_turns(map: &mut Map<String, Value>, key: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        map.insert(key.to_owned(), num(tenths(value)));
+    }
+}
+
+/// The turns series of `per` over every repo, or one.
+fn turns_series(
+    per: &str,
+    repo: Option<&str>,
+    took: &[Took<'_>],
+    Window {
+        range,
+        size,
+        offset,
+    }: Window<'_>,
+) -> Option<Value> {
+    let points: Vec<(f64, f64)> = took
+        .iter()
+        .filter(|one| repo.is_none() || one.repo == repo)
+        .map(|one| (one.at, one.turns))
+        .collect();
+    if points.is_empty() {
+        return None;
+    }
+    let values: Vec<f64> = points.iter().map(|(_, value)| *value).collect();
+    let rows = buckets::buckets(&points, range, size, offset)
+        .into_iter()
+        .map(|bucket| {
+            let mut row = Map::new();
+            row.insert("startMs".to_owned(), num(bucket.start_ms));
+            row.insert("label".to_owned(), Value::from(label(bucket.wall_ms, size)));
+            put_turns(&mut row, "mean", bucket.mean);
+            put_turns(&mut row, "median", bucket.median);
+            row.insert("count".to_owned(), Value::from(bucket.count));
+            Value::Object(row)
+        })
+        .collect();
+    let mut series = Map::new();
+    series.insert("per".to_owned(), Value::from(per));
+    if let Some(repo) = repo {
+        series.insert("repo".to_owned(), Value::from(repo));
+    }
+    put_turns(&mut series, "mean", buckets::mean(&values));
+    series.insert("count".to_owned(), Value::from(values.len()));
+    series.insert("buckets".to_owned(), Value::Array(rows));
+
+    Some(Value::Object(series))
+}
+
+/// Turns per merged PR, over every repo then per repo, and per ended workspace. A workspace's turns have no repo.
+fn turns(
+    all: &[(String, Arc<WsPart>)],
+    deps: &Deps,
+    merged: &[MergedPr<'_>],
+    window: Window<'_>,
+) -> Vec<Value> {
+    let (from, now) = window.range;
+    let within = |at: f64| at >= from && at <= now;
+    let prs: Vec<Took<'_>> = merged
+        .iter()
+        .filter(|pr| within(pr.at))
+        .map(|pr| Took {
+            at: pr.at,
+            repo: Some(pr.repo),
+            turns: pr.turns,
+        })
+        .collect();
+    let workspaces: Vec<Took<'_>> = all
+        .iter()
+        .filter(|(ws, _)| !deps.lists(ws))
+        .filter_map(|(_, part)| {
+            let turns = part
+                .prs
+                .turn_count()
+                .to_f64()
+                .filter(|turns| *turns > 0.0)?;
+            Some(Took {
+                at: part.last_at.filter(|at| within(*at))?,
+                repo: None,
+                turns,
+            })
+        })
+        .collect();
+    let repos: BTreeSet<&str> = prs.iter().filter_map(|one| one.repo).collect();
+
+    std::iter::once(None)
+        .chain(repos.into_iter().map(Some))
+        .filter_map(|repo| turns_series("pr", repo, &prs, window))
+        .chain(turns_series("workspace", None, &workspaces, window))
+        .collect()
+}
+
 /// The trends of the window from `since`: none for all time. A workspace `deps` lists has not ended.
 pub(crate) fn view(
     all: &[(String, Arc<WsPart>)],
     deps: &Deps,
+    merged: &[MergedPr<'_>],
     (since, now): (Option<f64>, f64),
     offset: &Offset<'_>,
 ) -> Value {
@@ -183,15 +290,15 @@ pub(crate) fn view(
         .filter_map(|(_, part)| Ended::of(part))
         .filter(|ws| ws.at >= from && ws.at <= now)
         .collect();
+    let repos: BTreeSet<&str> = ended
+        .iter()
+        .flat_map(|ws| ws.repos.keys().copied())
+        .collect();
     let window = Window {
         range: (from, now),
         size,
         offset,
     };
-    let repos: BTreeSet<&str> = ended
-        .iter()
-        .flat_map(|ws| ws.repos.keys().copied())
-        .collect();
     let series = (!ended.is_empty())
         .then(|| std::iter::once(None).chain(repos.into_iter().map(Some)))
         .into_iter()
@@ -214,5 +321,9 @@ pub(crate) fn view(
     if !reach.is_empty() {
         view.insert("reach".to_owned(), Value::Array(reach));
     }
+    view.insert(
+        "turns".to_owned(),
+        Value::Array(turns(all, deps, merged, window)),
+    );
     Value::Object(view)
 }
