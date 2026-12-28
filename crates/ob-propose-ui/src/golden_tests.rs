@@ -95,7 +95,7 @@ fn decoded_input_equals_typescript() {
             .map(|input| match input {
                 Input::Key(key) => json!({"kind": "key", "key": key}),
                 Input::Wheel(lines) => json!({"kind": "wheel", "lines": lines}),
-                Input::Other => Value::Null,
+                Input::Paste(_) | Input::Other => Value::Null,
             })
             .collect();
         let want: Vec<Value> = case["out"]
