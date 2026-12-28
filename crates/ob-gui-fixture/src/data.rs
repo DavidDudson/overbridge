@@ -957,6 +957,8 @@ mod tests {
                 "/view/artifacts",
                 "/view/artifacts/ws1",
                 "/view/artifacts/ws1/1a2b3c4d",
+                "/view/artifacts/ws1/7c2e9a10",
+                "/view/artifacts/ws1/b41d07e3",
                 "/view/artifacts/ws1/check-1789999000000-9f1c",
                 "/view/artifacts/ws2",
                 "/view/automation",

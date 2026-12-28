@@ -1190,10 +1190,10 @@ The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessio
 
 | Command | Does |
 | --- | --- |
-| `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | plans, handoffs, reviews, checks, test plans, PR bodies, scratch |
+| `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | evidence, plans, designs, handoffs, reviews, checks, test plans, PR bodies, scratch |
 | `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's) |
 | `overbridge artifacts add --kind pr-body\|test-plan\|plan\|scratch [--title t] [file\|-]` | register content |
-| `overbridge artifacts viewer [--ws name\|--all]` | overlay (sidebar `A`): `j`/`k`, space/`b`, `n`/`p`, `w` all, `r`, `q` |
+| `overbridge artifacts viewer [--ws name\|--all]` | overlay (sidebar `A`): `j`/`k`, space/`b`, `n`/`p`, Enter opens or folds a category, `w` all, `r`, `q` |
 
 ### Workspace steps
 
