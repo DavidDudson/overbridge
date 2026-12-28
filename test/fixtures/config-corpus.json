@@ -56337,5 +56337,224 @@
     "expect": {
       "err": "config.yml:\n  watch.auto-sync: expected true or false\n  watch.session.wat: unknown key, did you mean 'wait'?\n  watch.session.conflict: expected fresh, resume or auto\n  watch.session.ci: expected fresh, resume or auto"
     }
+  },
+  {
+    "name": "watch session keeps everything but auto",
+    "kind": "root",
+    "yaml": "watch:\n  session: { conflict: fresh, ci: resume, review: auto }\n",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ]
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 47821,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          },
+          "session": {
+            "conflict": "fresh",
+            "ci": "resume"
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        }
+      }
+    }
   }
 ]
