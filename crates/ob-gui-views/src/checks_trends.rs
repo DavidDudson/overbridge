@@ -189,7 +189,7 @@ fn histogram(found: &Spread, hovered: Hovered) -> Graph {
     let shown = picked.and_then(|at| found.bins.get(at));
 
     Graph {
-        name: "Spread",
+        name: "Spread".into(),
         resource: None,
         latest: format!("{} runs", shown.map_or(total, |bin| u64::from(bin.runs))),
         ago: shown.map(|bin| bin.label.clone()),
@@ -205,6 +205,7 @@ fn histogram(found: &Spread, hovered: Hovered) -> Graph {
         top: highest.to_string(),
         levels: Vec::new(),
         runs: Vec::new(),
+        median: Vec::new(),
         split: true,
         bars: found
             .bins
@@ -346,6 +347,7 @@ fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Grap
         top: show(top),
         levels: Vec::new(),
         runs: if split { Vec::new() } else { runs(series, top) },
+        median: Vec::new(),
         split,
         bars: stacked(plot, top),
     }

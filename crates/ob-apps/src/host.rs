@@ -1,10 +1,12 @@
 //! The machine an app runs on: [`Procs`], [`Probe`], [`Shell`], [`Pace`] and the real [`System`].
 
 use std::io::{Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs as _};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
+
+use url::{Position, Url};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ready {
@@ -190,26 +192,27 @@ fn open_log_append(log: &Path) -> Option<std::fs::File> {
     std::fs::OpenOptions::new().append(true).open(log).ok()
 }
 
+/// `url` as a plain HTTP page. An empty port (no port known to fill in) is no page, where [`Url`] would read 80.
+fn http_page(url: &str) -> Option<Url> {
+    let authority = url.strip_prefix("http://")?.split(['/', '?', '#']).next()?;
+
+    (!authority.ends_with(':'))
+        .then(|| Url::parse(url).ok())
+        .flatten()
+}
+
 /// Any status within a second counts.
 fn http_answers(url: &str) -> bool {
     if url.starts_with("https://") {
         return https_answers(url);
     }
-    let Some(rest) = url.strip_prefix("http://") else {
+    let Some(page) = http_page(url) else {
         return false;
     };
-    let (authority, path) = rest
-        .split_once('/')
-        .map_or((rest, ""), |(first, part)| (first, part));
-    let target = if authority.contains(':') {
-        authority.to_owned()
-    } else {
-        format!("{authority}:80")
-    };
-    let Some(addr) = target
-        .to_socket_addrs()
+    let Some(addr) = page
+        .socket_addrs(|| None)
         .ok()
-        .and_then(|mut first| first.next())
+        .and_then(|found| found.first().copied())
     else {
         return false;
     };
@@ -220,7 +223,9 @@ fn http_answers(url: &str) -> bool {
 
     stream.set_read_timeout(second).unwrap_or_default();
     stream.set_write_timeout(second).unwrap_or_default();
-    let request = format!("GET /{path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+    let authority = &page[Position::BeforeHost..Position::AfterPort];
+    let path = &page[Position::BeforePath..Position::AfterQuery];
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
 
     stream.write_all(request.as_bytes()).is_ok() && {
         let mut first = [0_u8; 1];
@@ -256,4 +261,26 @@ pub fn with_port(text: &str, port: Option<u16>) -> String {
         ["{", "port}"].concat().as_str(),
         &port.map_or_default(|part| part.to_string()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ready_url_with_no_port_to_fill_in_names_no_page() {
+        let cases = [
+            ("http://localhost:3000/up", Some(Some(3000))),
+            ("http://localhost/up", Some(Some(80))),
+            ("http://localhost:/up", None),
+            ("http://localhost:", None),
+            ("ftp://localhost/up", None),
+        ];
+
+        for (url, port) in cases {
+            let found = http_page(url).map(|page| page.port_or_known_default());
+
+            assert_eq!(found, port, "{url}");
+        }
+    }
 }

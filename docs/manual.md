@@ -95,7 +95,7 @@ When the owning agent is at rest, the watch also sends one inbox message listing
 ### Saving CI
 
 - A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, `W` in `@prs` or your own request ends the hold.
-- A conflict that reopens an agent starts a new conversation (`watch.fresh-conflict-session`, default on). With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
+- `watch.session` sets what a reopened agent starts on, `fresh` or `resume`, for each of `conflict` (default fresh), `ci`, `review` and `wait` (default resume). With several causes, any `resume` wins. With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
 - With `watch.skip-main-red` (default on), a PR whose failing checks are all red on the default branch gets no CI trigger or nudge about them. One workspace per repo is routed to fix the default branch (`pr status` shows it as `mainFix`), and the others are told to leave it alone. Checks match by name.
 - With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. `r` in `@prs` reads in full.
 
@@ -263,7 +263,7 @@ A role takes effect when an agent starts. `overbridge model`, `relaunch -- --eff
 | `overbridge rm <name>` | remove a workspace, or an orphan (refuses unsaved work or extra files without `--force`) |
 | `overbridge rm <name> --local` | print what exists only on this machine, with a digest |
 | `overbridge rm <name> --backup <digest>` | push that to `backup/<name>/<sha>` branches, then remove. Refused for orchestration, admin, review and iceboxed workspaces |
-| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Tool `cleanup_mark` |
+| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Removal saves the scratch folder's reports (`.md`, `.html`, `.pdf`, `.csv`, `.txt`, `.json`) to `.overbridge/outputs/<ws>`. Tool `cleanup_mark` |
 | `overbridge branches prune [--repo <name>] [--dry-run]` | delete local branches that are merged, closed or fully on a remote; keeps claimed, stacked, checked-out, default, open-PR and unpushed ones |
 | `branches prune --remote [--delete] [--keep <glob>]... [--grace-days <n>]` | report remote branches of merged PRs (grace 7 days), delete only with `--delete` |
 
@@ -529,8 +529,8 @@ Needs Claude Code, `git`, `gh` and `tmux` on PATH, and a [Nerd Font](https://www
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) has `overbridge-vX.Y.Z-<target>.tar.gz` with a `.sha256`, for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`.
 
-1. Unpack it and keep the folder whole: `ob`, `obd` and `ob-hook` sit beside `share/overbridge` (plugins and bundled mods).
-2. Link `ob` as `overbridge` from a `PATH` folder.
+1. Unpack it and keep the folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge` (plugins and bundled mods).
+2. Link `ob` as `overbridge`, and `ob-gui`, from a `PATH` folder.
 3. Set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
 Verify with `gh attestation verify <archive> --repo DavidDudson/overbridge`.
@@ -554,7 +554,7 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 
 ### Nix
 
-`packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+`packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 
@@ -887,7 +887,7 @@ repos:
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
 | `tmux-conf` | your tmux file, [sourced last](#tmux) |
 | `skill-extensions`, `persona-dirs` | skills and personas |
-| `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
+| `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
 | `request` | [requests](#requests) |
 | `guard` | [guard additions](#guard-additions) |

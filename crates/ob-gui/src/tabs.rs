@@ -104,7 +104,11 @@ impl Tab {
             Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
-            Self::Armada => vec![ViewKey::Armadas],
+            Self::Armada => vec![
+                ViewKey::Armadas,
+                ViewKey::Worklist,
+                ViewKey::Prs(PrKind::Prs),
+            ],
             Self::Repos => vec![ViewKey::Repos],
             Self::Changelog => vec![ViewKey::Releases],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
@@ -388,20 +392,24 @@ impl Tabs {
                 self.perf.refresh(&fetch, key) || checks
             }
             ViewKey::Worklist | ViewKey::WorklistScope(_) => {
-                *key == self.work.view_key() && self.work.refresh(&fetch)
+                let cards = self.armada.refresh_source(&fetch, key);
+                (*key == self.work.view_key() && self.work.refresh(&fetch)) || cards
             }
             ViewKey::Bindings => {
                 let work = self.work.refresh_bindings(&fetch);
                 self.prs.refresh_bindings(&fetch) || work
             }
-            ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
+            ViewKey::Prs(kind) => {
+                let cards = self.armada.refresh_source(&fetch, key);
+                self.prs.refresh(&fetch, *kind) || cards
+            }
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
             ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
+            ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
-            ViewKey::Sidebar
-            | ViewKey::Repos
+            ViewKey::Repos
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components

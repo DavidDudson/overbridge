@@ -274,6 +274,8 @@ pub struct PerfPr {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<Figure>,
     pub unpriced_turns: Figure,
+    #[serde(default)]
+    pub check_runs: Figure,
     pub check_reruns: Figure,
     /// Feedback loops: entries into a fix stage; none when no stage was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -724,6 +726,15 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// What is counted per merged PR.
+    PerfPrMetric {
+        Runs => "runs",
+        Failed => "failed",
+        Reruns => "reruns",
+    }
+}
+
 /// Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -744,6 +755,37 @@ pub struct PerfTrends {
     /// Turns per merged PR over every repo then per repo, and per ended workspace.
     #[serde(default)]
     pub turns: Vec<PerfTurnTrend>,
+    /// Each per-PR count over every repo, then per repo; none when no PR merged in the window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<PerfPrTrend>,
+}
+
+/// One per-PR metric's buckets, over every repo or one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPrTrend {
+    pub metric: PerfPrMetric,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every PR merged in the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfPrTrendBucket>,
+}
+
+/// The PRs merged in one bucket of local time; no mean or median when none did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPrTrendBucket {
+    pub start_ms: Figure,
+    /// Its start in local time: a date, with the time when shorter than a day.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<Figure>,
+    pub count: i64,
 }
 
 /// One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.

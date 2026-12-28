@@ -10,7 +10,7 @@
 - **A guard around every agent.** A PreToolUse hook blocks file access in other workspaces, writes outside the workspace, raw branch switching and admin commands. It fails closed.
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
-- **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A conflict starts on a fresh conversation (`watch.fresh-conflict-session`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
+- **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake for a conflict alone starts a fresh conversation and any other resumes the last one (`watch.session`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
 - **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused.
 
@@ -32,7 +32,7 @@ You need Claude Code, `git`, `gh` and `tmux` on your PATH, and a Nerd Font in yo
 nix profile install github:DavidDudson/overbridge   # home-manager: homeManagerModules.default, see docs/manual.md
 ```
 
-Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and link its `ob` as `overbridge` from a folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
+Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and link its `ob` as `overbridge`, and its `ob-gui`, from a folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
 
 ## Releases
 

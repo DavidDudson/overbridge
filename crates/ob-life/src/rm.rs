@@ -23,7 +23,7 @@ use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::names;
-use crate::rm_folder::{Folder, remove_folder, untrust_claude};
+use crate::rm_folder::{Folder, remove_folder, save_reports, untrust_claude};
 use crate::rm_orphan::remove_orphan;
 use crate::rm_sessions::reap_sessions;
 use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
@@ -296,6 +296,8 @@ fn remove_listed(
     if let Guard::Backed(verify) = plan.guard {
         verify()?;
     }
+    let forced = matches!(plan.guard, Guard::Force);
+    save_reports(&env.meta(), ws, forced, &mut *io.err)?;
     remove_worktrees(plan, &claims, stopped)?;
     cull_after_rm(
         plan,

@@ -100,7 +100,7 @@ Stage each file as you finish. Then run `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` t
 
 ## 3. Verify, commit, push
 
-CI runs the tests. Locally, only prove the resolution builds: after a `conflict`, run the repo's typecheck (`mcp__overbridge__config_get {"key": "commands.typecheck"}`; unset means none) scoped to the projects of the files you resolved, as one `overbridge check <repo> -- <command>`. Run a test only for behaviour you had to combine by hand. A `merged` or `rebased` result with a `replayed` list needs the same typecheck: a recorded resolution can be wrong. Without one, it needs no local check.
+CI runs the tests. Locally, only prove the resolution builds: after a `conflict`, run the repo's typecheck (`mcp__overbridge__config_get {"key": "commands.typecheck"}`; unset means none) scoped to the projects of the files you resolved, as one `overbridge check <repo> -- <command>`. Run a test only for behaviour you had to combine by hand. A `replayed` or `hooked` list in any result needs the same typecheck, over those files' projects too: a recorded or hook-made resolution can be wrong. A `merged` or `rebased` result with neither needs no local check.
 
 - Exit 124 is the hard time limit: split it into smaller, tighter-scoped checks.
 - Exit 137 is a CPU stall: report it, do not retry in a loop.
