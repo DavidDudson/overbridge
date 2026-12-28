@@ -194,6 +194,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_hidden_header_action_loses_its_row_alone() {
+        let rows = |groups: Vec<Group>| groups.iter().map(|group| group.rows.len()).sum::<usize>();
+        let all = rows(groups(Place::List, Some("space")));
+        let apps = crate::pr_header::HeaderAction::Apps.id();
+
+        let left = without(groups(Place::List, Some("space")), Some(apps));
+
+        assert_eq!(all - rows(left), 1);
+    }
+
+    #[test]
     fn every_group_lands_in_a_column_and_the_first_leads() {
         let columns = columns(groups(Place::Diff, None));
 
