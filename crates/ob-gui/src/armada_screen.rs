@@ -12,6 +12,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind};
 
+use crate::actions;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -19,6 +20,7 @@ use crate::controls::view_header::{Control, OnPress, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::work_graph::{OnInput, controls, work_graph};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,6 +305,22 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         .into_any_element()
 }
 
+/// A header button, off while the server is down.
+fn action(id: &'static str, label: &'static str, send: ArmadaInput, ctx: &Ctx<'_>) -> Control {
+    let on = Rc::clone(ctx.on);
+    let press: OnPress = Rc::new(move |window, cx| on(send.clone(), window, cx));
+    let mut control = Control::button(id, label.to_owned(), None, ctx.theme, &press);
+    if ctx.down {
+        control.inline = Button::new(id, label, ctx.theme)
+            .variant(Variant::Ghost)
+            .in_bar()
+            .disabled(true)
+            .into_any_element();
+        control.entries = vec![Entry::Item(Item::new(label).disabled(actions::DOWN))];
+    }
+    control
+}
+
 /// The name, then what is done to the armada and its graph.
 fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     let theme = ctx.theme;
@@ -311,24 +329,15 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
         inline: ink(Token::InkBright, detail.name.clone(), theme)
             .typeset(text::LABEL_STRONG)
             .into_any_element(),
-        entries: Vec::new(),
+        entries: vec![Entry::Header(detail.name.clone().into())],
     };
     let pause = (!detail.finished).then(|| {
-        let on = Rc::clone(ctx.on);
-        let press: OnPress = Rc::new(move |window, cx| on(ArmadaInput::TogglePause, window, cx));
         let label = if detail.paused { "Resume" } else { "Pause" };
-        Control::button("armada-pause", label.to_owned(), None, theme, &press)
+        action("armada-pause", label, ArmadaInput::TogglePause, ctx)
     });
     let clear = detail.focused.then(|| {
-        let on = Rc::clone(ctx.on);
-        let press: OnPress = Rc::new(move |window, cx| on(ArmadaInput::ClearFocus, window, cx));
-        Control::button(
-            "armada-clear-focus",
-            "Clear focus".to_owned(),
-            None,
-            theme,
-            &press,
-        )
+        let send = ArmadaInput::ClearFocus;
+        action("armada-clear-focus", "Clear focus", send, ctx)
     });
     let lime = if detail.focused {
         " \u{b7} lime: the focus item"

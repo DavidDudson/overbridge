@@ -295,6 +295,12 @@ fn pick(shell: &mut Shell, index: usize, cx: &mut Context<'_, Shell>) {
     cx.notify();
 }
 
+fn pick_found(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
+    if let Some(index) = shell.artifacts.model.position(ws, id) {
+        pick(shell, index, cx);
+    }
+}
+
 /// A tab per artifact, listed in the menu when the tabs do not fit.
 fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let model = &shell.artifacts.model;
@@ -315,12 +321,15 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     }
     let entries = titles
         .iter()
+        .zip(model.rows())
         .enumerate()
-        .map(|(index, title)| {
+        .map(|(index, (title, row))| {
             let weak = cx.weak_entity();
+            let (ws, id) = (row.ws.clone(), row.id.clone());
             let item = Item::new(title.clone()).checked(index == model.index());
+            // the list can reorder while the menu is open
             Entry::Item(item.on_click(move |_, cx| {
-                let _gone = weak.update(cx, |shell, cx| pick(shell, index, cx));
+                let _gone = weak.update(cx, |shell, cx| pick_found(shell, &ws, &id, cx));
             }))
         })
         .collect();
