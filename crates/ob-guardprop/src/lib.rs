@@ -5,6 +5,7 @@ mod caller;
 mod decide;
 mod env;
 mod failure;
+mod open;
 mod patch;
 mod source;
 mod store;
@@ -19,6 +20,7 @@ use crate::view::{describe, line};
 
 pub use crate::caller::{Caller, caller};
 pub use crate::env::{Env, Reply};
+pub use crate::open::{Open, open};
 pub use crate::store::random_id;
 
 /// The words `ob` runs in Rust: the terminal forms of the served words.

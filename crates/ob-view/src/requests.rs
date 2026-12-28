@@ -3,7 +3,7 @@
 
 use std::cmp::Reverse;
 
-use ob_proto::gui::{DecidedRow, RequestOutcome, RequestRow, Requests};
+use ob_proto::gui::{DecidedRow, RequestOutcome, RequestRow, Requests, RuleRow};
 use ob_request::shown;
 use serde::Deserialize;
 
@@ -15,6 +15,9 @@ pub struct Input {
     pub rows: Vec<RequestRow>,
     #[serde(default)]
     pub history: Vec<History>,
+    /// Open root config changes; obd reads them.
+    #[serde(default)]
+    pub rules: Vec<RuleRow>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -76,6 +79,7 @@ pub fn requests(input: Input) -> Requests {
     Requests {
         rows: input.rows,
         decided: rows,
+        rules: input.rules,
     }
 }
 
@@ -112,6 +116,7 @@ mod tests {
                 ws: "ws1".to_owned(),
                 events,
             }],
+            rules: Vec::new(),
         });
 
         assert_eq!(

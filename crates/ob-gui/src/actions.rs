@@ -141,6 +141,8 @@ impl Actions {
         let repeats = !matches!(
             action,
             Action::ProposalDecide
+                | Action::ProposalApply
+                | Action::ProposalReject
                 | Action::ShipRequest
                 | Action::PrMerge
                 | Action::PrAuto
@@ -456,6 +458,39 @@ mod tests {
             .collect();
         assert_eq!(keys.len(), 3);
         assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
+    }
+
+    #[test]
+    fn a_rule_change_can_be_rejected_after_a_failed_apply() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-rule-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let call = |action| ActionCall {
+            action,
+            args: [("id", "ab12"), ("digest", "d1")]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), Value::from(value)))
+                .collect(),
+        };
+        let presses = [
+            Action::ProposalApply,
+            Action::ProposalApply,
+            Action::ProposalReject,
+        ]
+        .map(call);
+
+        let mut gui = window(&dir, &daemon);
+        let results = presses.map(|press| gui.post(&press));
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [const { Ok(()) }; 3]);
+        let keys: std::collections::BTreeSet<String> = sent
+            .iter()
+            .map(|body| body["idempotencyKey"].to_string())
+            .collect();
+        assert_eq!(keys.len(), 3);
     }
 
     #[test]

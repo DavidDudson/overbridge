@@ -761,7 +761,11 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         })
         .collect();
 
-    model(&requests::requests(requests::Input { rows, history }))
+    model(&requests::requests(requests::Input {
+        rows,
+        history,
+        rules: Vec::new(),
+    }))
 }
 
 fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {

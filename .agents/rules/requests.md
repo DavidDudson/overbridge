@@ -23,6 +23,7 @@ paths:
 - `request.prompts` (root-only, default off) adds the `permission-gate` hook. Approving a `kind: "permission"` request allows once and runs nothing.
 - The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
+- Draw open root config changes (`guard propose`) in the requests panel after the requests. obd joins them into `GET /view/requests` (`ob-view` may not read `ob-guardprop`), and a decision names the diff's digest. Offer Apply only for a change that can be written.
 - Show each proposal's target folder (`dir`) in the review header, so the user sees where an approval applies.
 - Send a proposal's line notes in `proposal-decide`'s `note` as one string that names each file line. Approve and deny take it too, and the review result lists theirs under `notes`.
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.

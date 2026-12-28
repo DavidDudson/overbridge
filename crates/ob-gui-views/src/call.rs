@@ -473,6 +473,10 @@ pub(crate) fn request_deny_call(id: &str, digest: &str) -> ActionCall {
     )
 }
 
+pub(crate) fn proposal_call(action: Action, id: &str, digest: &str) -> ActionCall {
+    ActionCall::new(action, [("id", id.into()), ("digest", digest.into())])
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
