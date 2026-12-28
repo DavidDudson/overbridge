@@ -5,16 +5,14 @@
 //! for the coverage table, never an empty clean result. A missing plan or unreadable config fails before the
 //! CLI starts: `overbridge: <message>`, exit 1.
 
-use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt as _;
-use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use ob_cli::Env;
-use rustix::process::{Pid, Signal, kill_process_group};
+use ob_spawn::Group;
 use serde_json::{Value, json};
 
 use super::coderabbit::{
@@ -232,66 +230,27 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
         .write_all(text.as_bytes())
 }
 
-fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<String> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-
-        if let Some(mut open) = pipe {
-            drop(open.read_to_end(&mut bytes));
-        }
-
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
-}
-
-/// Run `argv` in `dir` in its own process group, killed with all it started after `limit`.
+/// Run `argv` in `dir` in its own process group, killed with all it started once it ends or runs past `limit`.
 pub(super) fn exec_in(dir: &Path, argv: &[String], limit: Duration) -> Result<Exec, String> {
     let (program, rest) = argv.split_first().ok_or_else(|| "no program".to_owned())?;
-    let mut child = Command::new(program)
-        .args(rest)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
+    let mut command = Command::new(program);
+    command.args(rest).current_dir(dir);
+    let done = ob_spawn::run(&mut command, &[], limit, Group::Swept)
         .map_err(|fault| fault.to_string())?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let start = Instant::now();
-    let mut timed_out = false;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(done)) => break Some(done),
-            Ok(None) if start.elapsed() < limit => thread::park_timeout(Duration::from_millis(5)),
-            _ => {
-                timed_out = true;
-                drop(child.kill());
-
-                break child.wait().ok();
-            }
-        }
-    };
-
-    // a grandchild that outlives the CLI must not hold the pipes open; a group that is already gone is the goal
-    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
-        kill_process_group(group, Signal::KILL).unwrap_or_default();
-    }
-    let exit = status.map_or(-1, |done| {
-        done.code().map_or_else(
-            || {
-                done.signal()
-                    .map_or(-1, |signal| 128_i64.saturating_add(i64::from(signal)))
-            },
-            i64::from,
-        )
-    });
+    let exit = done.status.code().map_or_else(
+        || {
+            done.status
+                .signal()
+                .map_or(-1, |signal| 128_i64.saturating_add(i64::from(signal)))
+        },
+        i64::from,
+    );
 
     Ok(Exec {
         exit,
-        timed_out,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        timed_out: done.timed_out,
+        stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&done.stderr).into_owned(),
     })
 }
 
