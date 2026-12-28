@@ -14,7 +14,8 @@ You set `OVERBRIDGE_NO_SERVER` and you have `decorators` in the root `config.yml
 ## Steps
 
 1. Unset `OVERBRIDGE_NO_SERVER` in your shell profile.
-2. Restart your sidebars.
+2. Set any variable a decorator command needs in the same shell, then run `overbridge server restart`.
+3. Restart your sidebars.
 
 ## Check
 
@@ -27,4 +28,4 @@ The server is running, and each card decorator has a recent run.
 
 ## Go back
 
-Unset `OVERBRIDGE_NEXT`, or move from a nightly build back to a stable release. An open sidebar runs the card decorators again while the server is off.
+Set `OVERBRIDGE_NO_SERVER` again, unset `OVERBRIDGE_NEXT` (or move from a nightly build back to a stable release), and restart your sidebars in that shell. An open sidebar runs the card decorators again.
