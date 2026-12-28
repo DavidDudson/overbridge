@@ -1,7 +1,7 @@
 //! A just-enough HTTP/1.1 client for the server's unix socket: one request, `connection: close`, read to the end.
 
 use std::fmt::Write as _;
-use std::io::{Read as _, Write as _};
+use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -78,13 +78,18 @@ pub(crate) fn request(sock: &Path, call: &Call<'_>, timeout: Duration) -> Option
         write_by(&mut stream, right.as_bytes(), deadline, timeout)?;
     }
 
+    parse(&read_by(&mut stream, deadline, timeout)?)
+}
+
+fn read_by(stream: &mut UnixStream, deadline: Instant, timeout: Duration) -> Option<Vec<u8>> {
     let mut raw = Vec::new();
     let mut buf = [0_u8; 8192];
     loop {
         let left = deadline.checked_duration_since(Instant::now())?;
-        stream
-            .set_read_timeout(Some(left.min(timeout).max(Duration::from_millis(1))))
-            .ok()?;
+        match stream.set_read_timeout(Some(left.min(timeout).max(Duration::from_millis(1)))) {
+            Err(err) if err.kind() != ErrorKind::InvalidInput => return None,
+            Ok(()) | Err(_) => {}
+        }
         match stream.read(&mut buf) {
             Ok(0) => break,
             Ok(count) => {
@@ -96,7 +101,7 @@ pub(crate) fn request(sock: &Path, call: &Call<'_>, timeout: Duration) -> Option
             Err(_) => return None,
         }
     }
-    parse(&raw)
+    Some(raw)
 }
 
 /// The most one write call is given, so the deadline is looked at between pieces.
@@ -119,7 +124,7 @@ fn write_by(
         match stream.write(bytes.get(..bytes.len().min(WRITE_CHUNK))?) {
             Ok(0) => return None,
             Ok(count) => bytes = bytes.get(count..)?,
-            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) if err.kind() == ErrorKind::Interrupted => {}
             Err(_) => return None,
         }
     }
@@ -299,6 +304,20 @@ mod tests {
             .prefix("oh")
             .tempdir_in("/tmp")
             .unwrap()
+    }
+
+    #[test]
+    fn a_reply_from_a_peer_that_already_closed_is_read_whole() {
+        let (mut ours, mut peer) = UnixStream::pair().unwrap();
+        let sent = "x".repeat(3 * 8192);
+        peer.set_nonblocking(true).unwrap();
+        let count = peer.write(sent.as_bytes()).unwrap();
+        drop(peer);
+
+        let limit = Duration::from_millis(500);
+        let got = read_by(&mut ours, deadline_after(limit), limit);
+
+        assert_eq!(got.map(|raw| raw.len()), Some(count));
     }
 
     #[test]
