@@ -86,4 +86,5 @@ automation.max-size: 16MiB  # default
 release.tag-pattern: v*  # default
 release.ask-before-production: true  # default
 release.released-when: published  # default
+release.production-environment: production  # default
 release.stale-after: 7d  # default

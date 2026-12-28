@@ -14,6 +14,8 @@
   "ArmadaStatus": [],
   "Armadas": ["armadas"],
   "Repo": ["repo", "state"],
+  "RepoRelease": [],
+  "Unreleased": ["at", "pr", "title", "url"],
   "Repos": ["repos"],
   "RepoState": [],
   "ArtifactKind": [],

@@ -1513,6 +1513,11 @@
           ],
           "default": "published"
         },
+        "production-environment": {
+          "description": "The deployment environment that `released-when: deployed` reads.",
+          "type": "string",
+          "default": "production"
+        },
         "stale-after": {
           "description": "How long a merged change may stay unreleased before it is flagged.",
           "type": "string",

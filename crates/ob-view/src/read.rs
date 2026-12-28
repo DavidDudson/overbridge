@@ -428,6 +428,9 @@ fn repos_view(meta: &Path, now: u64) -> repos::Input {
     repos::Input {
         registry: meta.parent().map_or_else(BTreeMap::new, registry),
         mains: mains_in(meta),
+        releases: fs::read_to_string(meta.join("unreleased.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
         now,
     }
 }

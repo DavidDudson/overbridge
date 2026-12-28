@@ -72,6 +72,7 @@ repos:
       tag-pattern: "v*"
       ask-before-production: true
       released-when: published   # tagged, published or deployed
+      production-environment: production   # the deployments "deployed" reads
       stale-after: 7d
 ```
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{MainCi, MainCiState, Repo, RepoState, Repos};
+use ob_proto::gui::{MainCi, MainCiState, Repo, RepoRelease, RepoState, Repos, Unreleased};
 use serde::Deserialize;
 
 use crate::sidebar::{MAINS_FRESH_MS, MainsIn};
@@ -13,7 +13,50 @@ pub struct Input {
     pub registry: BTreeMap<String, Option<String>>,
     #[serde(default)]
     pub mains: Option<MainsIn>,
+    #[serde(default)]
+    pub releases: Option<ReleasesIn>,
     pub now: u64,
+}
+
+/// `<meta>/unreleased.json`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleasesIn {
+    pub at: u64,
+    pub repos: Vec<ReleaseIn>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseIn {
+    pub repo: String,
+    pub stale_after_ms: u64,
+    #[serde(flatten)]
+    pub read: RepoRelease,
+}
+
+/// An old read says nothing about what is out, so only the fact that the repo releases stays.
+fn release_of(repo: &str, releases: Option<&ReleasesIn>, now: u64) -> Option<RepoRelease> {
+    let read = releases?;
+    let row = read.repos.iter().find(|row| row.repo == repo)?;
+
+    if now.saturating_sub(read.at) > MAINS_FRESH_MS {
+        return Some(RepoRelease::default());
+    }
+
+    let flagged = |merges: &[Unreleased]| {
+        merges
+            .iter()
+            .map(|merge| Unreleased {
+                stale: now.saturating_sub(merge.at) > row.stale_after_ms,
+                ..merge.clone()
+            })
+            .collect()
+    };
+
+    Some(RepoRelease {
+        pending: row.read.pending.as_deref().map(flagged),
+        ..row.read.clone()
+    })
 }
 
 /// A repo that was not read says why, so it never passes for a green one.
@@ -46,7 +89,14 @@ pub fn repos(input: Input) -> Repos {
                     (Some(_), Some(Some((main, at)))) => read_of(main, at),
                 };
 
-                Repo { repo, state, main }
+                let release = release_of(&repo, input.releases.as_ref(), input.now);
+
+                Repo {
+                    repo,
+                    state,
+                    main,
+                    release,
+                }
             })
             .collect(),
     }
@@ -65,4 +115,37 @@ fn read_of(main: &MainCi, at: u64) -> (RepoState, Option<MainCi>) {
     };
 
     (state, Some(main))
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::{ReleasesIn, release_of};
+
+    #[test]
+    fn a_merge_past_the_limit_is_stale_and_an_old_read_says_nothing() {
+        let merge = |pr, at| json!({ "pr": pr, "title": "t", "url": "u", "at": at });
+        let read: ReleasesIn = serde_json::from_value(json!({
+            "at": 1_000_000,
+            "repos": [{
+                "repo": "app",
+                "staleAfterMs": 500,
+                "latest": "v1",
+                "pending": [merge(1, 999_499), merge(2, 999_500)],
+            }],
+        }))
+        .unwrap();
+        let stale = |now| {
+            release_of("app", Some(&read), now)
+                .and_then(|release| release.pending)
+                .map(|merges| merges.iter().map(|merge| merge.stale).collect::<Vec<_>>())
+        };
+
+        assert_eq!(
+            (stale(1_000_000), stale(2_800_001)),
+            (Some(vec![true, false]), None)
+        );
+    }
 }

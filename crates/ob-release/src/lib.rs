@@ -3,6 +3,8 @@
 //! The root `config.yml` sets it, for every repo or under `repos.<name>`; a repo file never does, since these facts
 //! decide what overbridge reads and asks of GitHub. Without `start`, a repo has no release information.
 
+pub mod read;
+
 use ob_section::{Reload, Scope, Section};
 use ob_units::{Duration, Millis};
 use schemars::JsonSchema;
@@ -50,6 +52,8 @@ pub struct ReleaseSection {
     pub ask_before_production: bool,
     /// When a change counts as released.
     pub released_when: ReleasedWhen,
+    /// The deployment environment that `released-when: deployed` reads.
+    pub production_environment: String,
     /// How long a merged change may stay unreleased before it is flagged.
     pub stale_after: Duration,
 }
@@ -62,6 +66,7 @@ impl Default for ReleaseSection {
             tag_pattern: "v*".to_owned(),
             ask_before_production: true,
             released_when: ReleasedWhen::Published,
+            production_environment: "production".to_owned(),
             stale_after: Duration::from(Millis::from(STALE_AFTER_MS)),
         }
     }
