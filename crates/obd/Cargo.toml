@@ -79,6 +79,7 @@ ob-sidebar = { path = "../ob-sidebar" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
+ob-release = { path = "../ob-release" }
 ob-watch = { path = "../ob-watch" }
 ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }

@@ -261,14 +261,27 @@ impl Port<'_> {
     }
 
     fn refresh_main_ci(&self) {
-        let Some(slugs) = self
+        let Some((root, slugs)) = self
             .run
             .meta
             .parent()
-            .and_then(|root| repo_slugs(root).ok())
+            .and_then(|root| Some((root, repo_slugs(root).ok()?)))
         else {
             return;
         };
+
+        let released =
+            crate::unreleased::refresh(root, &self.run.meta, epoch_ms(), &slugs, |query| {
+                self.graphql(query)
+            });
+        if let Some(answered) = released {
+            let why = if answered {
+                "read what each repo has not released"
+            } else {
+                "the release read failed, so it shows as not known"
+            };
+            self.record(&Note::idle(("watch", "unreleased"), why));
+        }
 
         let read =
             crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {

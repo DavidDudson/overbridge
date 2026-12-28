@@ -3,6 +3,8 @@
 //! The root `config.yml` sets it, for every repo or under `repos.<name>`; a repo file never does, since these facts
 //! decide what overbridge reads and asks of GitHub. Without `start`, a repo has no release information.
 
+pub mod read;
+
 use ob_section::{Reload, Scope, Section};
 use ob_units::{Duration, Millis};
 use schemars::JsonSchema;

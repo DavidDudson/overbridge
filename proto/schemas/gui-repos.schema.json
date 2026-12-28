@@ -190,6 +190,17 @@
           ],
           "description": "Present only for a state that was read."
         },
+        "release": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepoRelease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present for a repo whose `release` config says how it releases."
+        },
         "repo": {
           "type": "string"
         },
@@ -203,6 +214,40 @@
       ],
       "type": "object"
     },
+    "RepoRelease": {
+      "description": "What a repo has released and what is merged and not out.",
+      "properties": {
+        "last": {
+          "description": "What the latest release added.",
+          "items": {
+            "$ref": "#/$defs/Unreleased"
+          },
+          "type": "array"
+        },
+        "latest": {
+          "description": "The latest release's name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "more": {
+          "description": "`pending` holds only the newest of them.",
+          "type": "boolean"
+        },
+        "pending": {
+          "description": "Merged and not released, newest first; absent when it is not known.",
+          "items": {
+            "$ref": "#/$defs/Unreleased"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RepoState": {
       "examples": [
         "passing",
@@ -214,6 +259,51 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "Unreleased": {
+      "description": "A merged PR in a release, or waiting for one.",
+      "properties": {
+        "at": {
+          "description": "When it merged, in epoch milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stale": {
+          "description": "Waiting longer than the repo's `release.stale-after`.",
+          "type": "boolean"
+        },
+        "ticket": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr",
+        "title",
+        "url",
+        "at"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

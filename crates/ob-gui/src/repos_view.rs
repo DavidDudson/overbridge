@@ -17,7 +17,7 @@ use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
-use crate::{sidebar, status_bar};
+use crate::{repos_release, sidebar, status_bar};
 
 pub(crate) type OnPick = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
@@ -294,6 +294,11 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
         .children(
             broke_words(row).map(|words| ink(Token::InkMuted, words, theme).w_full().truncate()),
         )
+        .children(row.release.as_ref().map(|release| {
+            let words = repos_release::row_words(release, now);
+
+            ink(Token::Ink, words, theme).w_full().truncate()
+        }))
         .id(id)
         .debug_selector(move || selector.to_string())
         .clickable(theme)
@@ -348,6 +353,7 @@ fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
                 .failed_run
                 .map(|url| failed_button(&row.repo, url, theme)),
         )
+        .children(repos_release::grouped(row, now, theme))
 }
 
 pub(crate) fn screen(
@@ -376,6 +382,11 @@ pub(crate) fn screen(
         (None, Some(repos)) => repos
             .iter()
             .map(|row| table_row(row, now, theme, on_pick).into_any_element())
+            .chain(
+                repos_release::waiting(repos, now, theme)
+                    .into_iter()
+                    .map(IntoElement::into_any_element),
+            )
             .collect(),
         (Some(picked), Some(repos)) => vec![
             repos
