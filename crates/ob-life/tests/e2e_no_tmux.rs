@@ -81,16 +81,19 @@ fn with_tmux(world: &World, obd: &FakeObd, words: &[&str]) -> Res<Ran> {
 }
 
 #[test]
-fn with_tmux_installed_a_plain_shell_leaves_the_server_alone() -> Res<()> {
+fn with_tmux_installed_a_plain_shell_leaves_the_server_and_the_window_alone() -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
+    let meta = world.root.join(".overbridge");
 
     let made = with_tmux(&world, &obd, &["new", "fresh"])?;
+    gui_focus::show(&meta, None)?;
+    with_tmux(&world, &obd, &["go", "fresh"])?;
     let iced = with_tmux(&world, &obd, &["icebox", "fresh"])?;
 
     assert_eq!(
-        (made.code, iced.code, obd.typed()),
-        (0, 0, Vec::new()),
+        (made.code, iced.code, obd.typed(), gui_focus::asked(&meta)),
+        (0, 0, Vec::new(), None),
         "{}",
         iced.err
     );
