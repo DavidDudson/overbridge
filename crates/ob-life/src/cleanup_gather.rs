@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_proto::state::TASK_BRANCH_PREFIX;
 use ob_stacks::{encode_component, head_pulls, landed};
 use serde_json::Value;
 
@@ -15,9 +16,6 @@ use crate::names;
 
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
-
-/// The branch prefix of work started with no item.
-const TASK_BRANCH_PREFIX: &str = "task/";
 
 /// What the scan asks the forge, the tracker and the repo's git config.
 pub(crate) trait RemoteDeps {
