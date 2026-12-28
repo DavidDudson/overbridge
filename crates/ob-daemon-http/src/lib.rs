@@ -1,4 +1,4 @@
-//! HTTP/1.1 over obd's unix socket, std-only and blocking: one request per connection, `connection: close`.
+//! HTTP/1.1 over obd's unix socket, blocking, with no async runtime: one request per connection, `connection: close`.
 //!
 //! [`exchange`] answers a call whole under [`Limits`]. A caller that streams composes [`connect`], [`send`] and
 //! [`receive`] and reads the [`Body`] as it arrives.
