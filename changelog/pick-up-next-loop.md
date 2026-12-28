@@ -6,5 +6,5 @@ date = 2026-12-28
 [extra]
 group = "added"
 docs = "docs/guides/armada.md"
-media = "demos/pick-up-next-loop"
+media = "demos/pick-up-next-loop-0ad6b87b.mp4"
 +++
