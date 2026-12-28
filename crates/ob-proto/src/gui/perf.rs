@@ -732,9 +732,24 @@ pub struct PerfTrends {
     pub history_start: Option<String>,
     /// Each metric over every repo, then per repo.
     pub series: Vec<PerfTrend>,
+    /// The time to first reach each lifecycle stage, in lifecycle order.
+    #[serde(default)]
+    pub reach: Vec<PerfTrendReach>,
     /// Turns per merged PR over every repo then per repo, and per ended workspace.
     #[serde(default)]
     pub turns: Vec<PerfTurnTrend>,
+}
+
+/// One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTrendReach {
+    pub stage: String,
+    /// The mean over every workspace of the window that entered the stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_ms: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTrendBucket>,
 }
 
 wire_enum! {

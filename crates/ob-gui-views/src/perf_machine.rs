@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use ob_gui_api::metrics::{size, text};
 use ob_gui_api::{Resource, Token};
 use ob_proto::gui::Figure;
@@ -25,7 +27,7 @@ pub struct Bar {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Graph {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub resource: Option<Resource>,
     pub latest: String,
     pub ago: Option<String>,
@@ -158,7 +160,7 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
     let steps = series.len().saturating_sub(1).max(1) as f32;
 
     Graph {
-        name,
+        name: name.into(),
         resource: match graph {
             PerfGraph::Cpu => Some(Resource::Cpu),
             PerfGraph::Memory | PerfGraph::Pressure => Some(Resource::Memory),
@@ -402,7 +404,7 @@ mod tests {
 
     #[test]
     fn each_graph_reads_the_last_sample_and_the_window_figures() {
-        let shown: Vec<(&str, String, String)> = panel(&perf(), None)
+        let shown: Vec<(Cow<'static, str>, String, String)> = panel(&perf(), None)
             .unwrap()
             .graphs
             .into_iter()
@@ -412,15 +414,19 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("CPU", "2%".to_owned(), "avg 1%  p95 2%  max 3%".to_owned()),
                 (
-                    "Memory",
+                    "CPU".into(),
+                    "2%".to_owned(),
+                    "avg 1%  p95 2%  max 3%".to_owned()
+                ),
+                (
+                    "Memory".into(),
                     "3%".to_owned(),
                     "avg 40%  p95 50%  max 60%".to_owned()
                 ),
-                ("Load", "0.5".to_owned(), "No data".to_owned()),
+                ("Load".into(), "0.5".to_owned(), "No data".to_owned()),
                 (
-                    "Memory pressure",
+                    "Memory pressure".into(),
                     "0%".to_owned(),
                     "highest average 0%".to_owned()
                 ),
@@ -555,20 +561,20 @@ mod tests {
 
     #[test]
     fn a_readable_gpu_gets_its_own_graph_and_none_gets_no_graph() {
-        let names = |perf: &Perf| -> Vec<(&str, Option<Resource>)> {
+        let names = |perf: &Perf| -> Vec<(Cow<'static, str>, Option<Resource>)> {
             let graphs = panel(perf, None).unwrap().graphs;
             graphs
                 .iter()
-                .map(|graph| (graph.name, graph.resource))
+                .map(|graph| (graph.name.clone(), graph.resource))
                 .collect()
         };
         let mut read = perf();
         let machine = read.machine.as_mut().unwrap();
         machine.gpu_stat = Some(machine.mem_used_pct);
 
-        assert_eq!(names(&read)[2], ("GPU", Some(Resource::Gpu)));
+        assert_eq!(names(&read)[2], ("GPU".into(), Some(Resource::Gpu)));
         assert_eq!(names(&read).len(), 5);
-        assert!(!names(&perf()).iter().any(|(name, _)| *name == "GPU"));
+        assert!(!names(&perf()).iter().any(|(name, _)| name == "GPU"));
     }
 
     #[test]
