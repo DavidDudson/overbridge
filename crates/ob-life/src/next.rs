@@ -13,6 +13,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::opening::sidebar_pane;
 use crate::order::{pid_alive, sidebar_tabs};
+use crate::window::{self, Window};
 
 /// A subagent marker older than this is a leak and no longer counts as running.
 const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
@@ -242,10 +243,22 @@ pub(crate) fn landing_tab(
 
 /// Arguments are ignored.
 pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    let tabs = attention_tabs(ctx)?;
+    let window = window::of(ctx)?;
+    let mut tabs = attention_tabs(ctx)?;
+    let current = match &window {
+        Window::Tabs => ctx.mux.current_tab(),
+        Window::Gui(shown) => {
+            tabs.retain(|(tab, _state)| window::is_workspace(tab));
+            shown.clone()
+        }
+    };
 
-    match pick(&tabs, ctx.mux.current_tab().as_deref()) {
+    match pick(&tabs, current.as_deref()) {
         None => drop(writeln!(ctx.out, "nothing waiting")),
+        Some(target) if matches!(window, Window::Gui(_)) => {
+            window::ask(ctx, &target)?;
+            drop(writeln!(ctx.out, "→ {target}"));
+        }
         Some(target) => {
             // the switch result is discarded: the target is printed even when the switch fails
             let pane = sidebar_pane(ctx, &target);

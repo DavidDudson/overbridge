@@ -379,6 +379,17 @@ pub(crate) fn loop_stop_call() -> ActionCall {
     ActionCall::new(Action::LoopStop, [])
 }
 
+/// An empty `repo` makes the workspace with none.
+#[must_use]
+pub fn new_call(name: &str, repo: &str) -> ActionCall {
+    let repo = (!repo.is_empty()).then(|| ("repo", repo.into()));
+
+    ActionCall::new(
+        Action::New,
+        std::iter::once(("name", name.into())).chain(repo),
+    )
+}
+
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::Icebox, [("workspace", workspace.into())])

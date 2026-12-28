@@ -10,4 +10,5 @@ weight = 5
 - `overbridge server status` shows the client and server versions, pid, uptime, the server's executable (flagged when its file was replaced on disk), cache hits and misses, and the last error. `GET /v1/hello` answers the same identity before any version check.
 - `server stop` and `server restart` stop and restart it.
 - An agent it starts for the window restarts when it exits, without tmux too, and `overbridge relaunch` works on it. A workspace's agent resumes its conversation; `@root` and `@explore` start a new one.
+- With no tmux installed, `start`, `new`, `tab`, `thaw` and `up` start each workspace's agent on the server instead of a tab, and `icebox` and `rm` stop it. `icebox --wait-inbox` and `block` are refused, and an iceboxed workspace starts no agent until thawed: nothing would wake a paused agent. Watch the agents with `overbridge gui`.
 - A client of another version falls back for that call, and a newer client makes the server restart itself after an upgrade.

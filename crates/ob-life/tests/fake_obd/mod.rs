@@ -60,16 +60,14 @@ fn answer(stream: UnixStream, known: &[String], log: &Mutex<Vec<(String, String)
 }
 
 impl FakeObd {
-    pub(crate) fn start(sessions: &[&str]) -> std::io::Result<Self> {
+    /// Answer 200 to exactly these paths.
+    pub(crate) fn serving(paths: &[&str]) -> std::io::Result<Self> {
+        let known: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
         let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
         let sock = PathBuf::from(format!("/tmp/ob-fo-{}-{serial}.sock", std::process::id()));
         drop(std::fs::remove_file(&sock));
         let listener = UnixListener::bind(&sock)?;
         let typed = Arc::new(Mutex::new(Vec::new()));
-        let known: Vec<String> = sessions
-            .iter()
-            .map(|id| format!("/session/{id}/input"))
-            .collect();
         let log = Arc::clone(&typed);
 
         std::thread::spawn(move || {
