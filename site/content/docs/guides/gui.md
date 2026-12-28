@@ -53,6 +53,12 @@ The diff header switches what is compared and the layout. **Churn** shows how ma
 
 {{<demo name="gui-diff-header" />}}
 
+## Refused checks
+
+A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
+
+{{<demo name="gui-refused-checks" />}}
+
 ## Checks, Perf and Running
 
 - **Checks** has Queue, Check runs, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.

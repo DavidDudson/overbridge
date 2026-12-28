@@ -407,7 +407,7 @@ fn group_row(number: u64, row: Row) -> Value {
         .flat_map(|cell| std::iter::repeat_n(cell, if cell == "pending" { 10 } else { 3 }))
         .collect();
 
-    let steps = (group == "waiting-on-checks").then(refused_steps);
+    let steps = (group == "waiting-for-input").then(refused_steps);
 
     json!({
         "ws": group,
