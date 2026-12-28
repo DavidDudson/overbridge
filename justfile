@@ -153,16 +153,16 @@ gui-bench scenario="bench" idle_seconds="10" rounds="3":
     cargo build --release -p ob-pty --example session_host
     .github/scripts/gui-bench.sh target/release/ob-gui {{scenario}} {{idle_seconds}} {{rounds}}
 
-# The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
+# The goldens: five scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
 gui-golden:
     cargo build -p ob-gui
-    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
+    for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
 
 gui-golden-bless:
     cargo build -p ob-gui
     mkdir -p test/gui-golden
-    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
+    for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
 
 gui-test:
     cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci

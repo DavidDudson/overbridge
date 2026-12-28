@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: each ticket card lists its repo, workspace, agent state, steps and pull request with CI, review and merge state."
+width = 1280
+height = 720
+video = "gui-armada-cards-62a334c8.mp4"
+video_sha256 = "62a334c89762be3213e3a953960e9ea3b67b7625ba042a8c4f4dd738e04e8b0c"
+poster = "gui-armada-cards-7bd7e77c.png"
+poster_sha256 = "7bd7e77ced53f977307df6700f3207dc0e5ce986e6c617fd28a9eb1fb1095758"

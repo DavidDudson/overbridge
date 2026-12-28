@@ -614,7 +614,12 @@ impl WorklistPane {
 
         let shown = self.shown(list);
         if !self.epic_level() {
-            return Some(work_graph::graph(list, &shown, self.cursor));
+            return Some(work_graph::graph(
+                list,
+                &shown,
+                self.cursor,
+                self.looping.members(),
+            ));
         }
 
         Some(epic_graph::graph(
