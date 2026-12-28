@@ -120,7 +120,7 @@ impl WakeWorld for Live {
     }
 
     fn pane_open(&self, ws: &str) -> bool {
-        self.mux.has_agent_pane(ws)
+        self.mux.agent_up(&self.meta, ws, &|pid| pid_alive(pid))
     }
 
     fn focused(&self) -> Option<String> {
@@ -128,7 +128,7 @@ impl WakeWorld for Live {
     }
 
     fn in_session(&self) -> bool {
-        self.mux.in_session
+        self.mux.in_session || self.mux.headless
     }
 }
 
@@ -224,4 +224,26 @@ pub(crate) fn run(
         .for_each(|line| tracing::warn!("watch: {line}"));
 
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn with_no_tmux_results_are_deliverable_and_no_pane_is_open_until_an_agent_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let world = Live {
+            meta: dir.path().to_path_buf(),
+            mux: MuxFacts {
+                headless: true,
+                ..MuxFacts::default()
+            },
+            now_ms: 0.0,
+            tickets: Vec::new(),
+        };
+
+        assert_eq!((world.in_session(), world.pane_open("w1")), (true, false));
+    }
 }

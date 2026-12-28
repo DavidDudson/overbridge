@@ -13,7 +13,7 @@ use ob_work::{ItemNames, NameFault, branch_stamp};
 
 use super::{
     GIT_LIMIT, Name, Opened, Prompts, committed_config, fetch_once, git_ok, log, open_workspace,
-    project_management, require_plugins, show_tab,
+    project_management, require_plugins, require_session, show_tab,
 };
 use crate::Ctx;
 use crate::add::get_repo;
@@ -208,6 +208,7 @@ fn join(
     let agent = agent_for(ctx, holder, flags.agent)?;
 
     require_plugins(ctx, &agent)?;
+    require_session(ctx)?;
     log(ctx, &format!("{bottom_id} is in {holder}"));
     show_tab(ctx, holder, flags.prompt, None)?;
     drop(writeln!(ctx.out, "{holder}"));

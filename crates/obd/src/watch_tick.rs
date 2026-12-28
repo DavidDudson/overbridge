@@ -133,7 +133,7 @@ pub trait WatchAgents {
     fn agent(&self, ws: &str) -> AgentInfo;
     /// No uncommitted, stashed or unpushed work.
     fn clean(&self, ws: &str) -> bool;
-    /// Whether the workspace has its agent pane open.
+    /// Whether the workspace has its agent up: its pane, or with no tmux its server session.
     fn has_agent_pane(&self, ws: &str) -> bool;
     /// Results were just delivered to `ws` for checks it waits on.
     fn waits_on_checks(&self, ws: &str) -> bool;

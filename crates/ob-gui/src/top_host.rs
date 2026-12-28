@@ -180,6 +180,7 @@ impl TopHost {
             | Event::Stale(_)
             | Event::ChecksStale { .. }
             | Event::AppLogs
+            | Event::Focus
             | Event::ServerOlder(_) => false,
         }
     }

@@ -49,7 +49,7 @@ On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hov
 
 ## Diff header
 
-The diff header switches what is compared, Focused or Everything, context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread, follow and item name choices stay after a restart.
+The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. The view, context, thread, follow and item name choices stay after a restart.
 
 {{<demo name="gui-diff-header" />}}
 
@@ -62,6 +62,12 @@ The diff header switches what is compared, Focused or Everything, context lines,
 ## Pick up next
 
 The Work screen suggests the tickets with nothing in the way. **Loop** on a suggestion, or **Loop through all**, queues them as a [loop](@/docs/guides/armada.md) that runs one to three at once. The panel shows what is running, left, waiting on you, blocked or stalled, and **Stop after these** starts no more.
+
+## Starting work
+
+An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket. None of these needs tmux.
+
+With no tmux installed, `overbridge go <n>|<name>` and `overbridge next` move the open window.
 
 ## Needs you
 

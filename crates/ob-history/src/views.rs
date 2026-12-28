@@ -222,7 +222,11 @@ fn rows(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Vec<Row> {
                 ws: ws.clone(),
                 summary: summary::fold(&within, env.prices),
                 stages: array(stages::to_json(&stages::per_workspace(
-                    records, env.now, since, env.prices,
+                    records,
+                    env.now,
+                    since,
+                    env.prices,
+                    env.deps.is_none_or(|deps| deps.lists(ws)),
                 ))),
                 denials,
             }
@@ -353,7 +357,7 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
             }
         })
         .collect();
-    let window = opts.hours.map(|head| head * 3_600_000.0);
+    let window = opts.hours.map(ob_time::span::hours_ms);
     let rows = jobs::rows(&runs, window);
     let mut out = Printed::default();
     if opts.json {
@@ -479,7 +483,10 @@ fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
 fn by_reviews(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
     let panels = reviews::panels_since(all, env.prices, since);
     let days = opts.hours.map_or(30.0, |head| {
-        crate::num::round_js(head * 3_600_000.0 / 86_400_000.0)
+        crate::num::round_js(ob_time::span::days_between(
+            0.0,
+            ob_time::span::hours_ms(head),
+        ))
     });
     let mut out = Printed::default();
     lines(
@@ -513,7 +520,7 @@ pub fn review_stats(
         || perf::read_all(&Files(meta), "history", 0.0),
         |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
     )?;
-    let since = window.days.mul_add(-86_400_000.0, window.now);
+    let since = ob_time::span::days_before(window.now, window.days);
     let mut panels = reviews::panels_since(&all, prices, since);
 
     if let Some(repo) = window.repo {
@@ -849,7 +856,7 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     let since = opts
         .hours
-        .map_or(0.0, |head| (-head).mul_add(3_600_000.0, env.now));
+        .map_or(0.0, |head| ob_time::span::hours_before(env.now, head));
     if by == Some("gh") {
         return Ok(Ran::Printed(by_gh(opts, env, since)));
     }

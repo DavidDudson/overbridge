@@ -1,7 +1,6 @@
 exit 0
 adding app to gh-app-7-stack
 gh-app-7-stack/app → 7-rules-item
-gh-app-7-stack has no tab outside tmux. Run `overbridge up` to open it
 --- out
 gh-app-7-stack
 --- state

@@ -17,6 +17,7 @@ use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
+    why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
@@ -97,6 +98,8 @@ pub struct DiffState {
     focus: Vec<Option<FileFocus>>,
     mask: Vec<Shown>,
     opened: BTreeSet<(String, usize)>,
+    churn_files: Vec<usize>,
+    churn_hunks: BTreeSet<HunkId>,
     everything: bool,
     relaxed: bool,
     layout: Layout,
@@ -135,6 +138,8 @@ impl DiffState {
             focus: Vec::new(),
             mask: Vec::new(),
             opened: BTreeSet::new(),
+            churn_files: Vec::new(),
+            churn_hunks: BTreeSet::new(),
             everything: false,
             relaxed: false,
             layout,
@@ -584,6 +589,40 @@ impl DiffState {
     pub fn is_open(&self, file: usize) -> bool {
         self.open_key(file)
             .is_some_and(|key| self.opened.contains(&key))
+    }
+
+    /// Files hidden whole plus hunks with hidden changes, in either view.
+    #[must_use]
+    pub fn churn(&self) -> usize {
+        self.churn_files
+            .len()
+            .saturating_add(self.churn_hunks.len())
+    }
+
+    /// Why `file` is hidden whole, while everything is drawn.
+    #[must_use]
+    pub fn file_churn(&self, file: usize) -> Option<String> {
+        if !self.everything || !self.churn_files.contains(&file) {
+            return None;
+        }
+        let note = &self.focus.get(file)?.as_ref()?.note;
+        Some(why_hidden(note))
+    }
+
+    /// Why changes in a hunk are hidden, while everything is drawn.
+    #[must_use]
+    pub fn hunk_churn(&self, id: HunkId) -> Option<String> {
+        if !self.everything || !self.churn_hunks.contains(&id) {
+            return None;
+        }
+        let note = self.focus.get(id.file)?.as_ref()?.note.hunks.get(id.hunk)?;
+        let reasons: BTreeSet<&str> = note
+            .blocks
+            .iter()
+            .filter_map(|block| block.reason.as_ref())
+            .map(|reason| reason.as_str())
+            .collect();
+        Some(reasons.into_iter().collect::<Vec<_>>().join(", "))
     }
 
     #[must_use]
@@ -1489,6 +1528,14 @@ impl DiffState {
             }
         }
         let listed = self.hidden_files(&mask);
+        self.churn_files.clone_from(&listed);
+        self.churn_hunks = self
+            .files
+            .iter()
+            .enumerate()
+            .flat_map(|(file, diff)| (0..diff.hunks.len()).map(move |hunk| HunkId { file, hunk }))
+            .filter(|&id| hides_change(&self.files, &mask, id))
+            .collect();
         for (file, shown) in mask.iter_mut().enumerate() {
             if self.is_open(file)
                 && let Some(plain) = plain.get(file)

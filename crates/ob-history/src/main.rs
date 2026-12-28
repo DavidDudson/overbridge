@@ -144,7 +144,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     if options.by.as_deref() == Some("hooks") && !options.idle {
         let since = options
             .hours
-            .map_or(0.0, |head| (-head).mul_add(3_600_000.0, now));
+            .map_or(0.0, |head| ob_time::span::hours_before(now, head));
         let text = ob_history::hooks::report(
             &ob_history::store::Files(&meta),
             options.ws.as_deref(),
@@ -157,7 +157,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     if options.by.as_deref() == Some("lsp") && !options.idle {
         let since = options
             .hours
-            .map_or(0.0, |head| (-head).mul_add(3_600_000.0, now));
+            .map_or(0.0, |head| ob_time::span::hours_before(now, head));
         let text = ob_history::lsp::report(
             &meta,
             &ob_history::store::Files(&meta),

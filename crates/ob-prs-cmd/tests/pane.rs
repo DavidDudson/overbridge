@@ -315,3 +315,60 @@ fn a_refresh_that_failed_shows_its_error() {
 
     assert!(screen(&pane).contains("error: boom"));
 }
+
+#[test]
+fn a_pane_is_animated_only_while_something_it_draws_moves() {
+    let still = json!({"group": "direct"});
+    let cases = [
+        ("nothing", json!({}), still.clone(), false),
+        (
+            "pending checks",
+            json!({}),
+            json!({"group": "direct", "ci": "pending"}),
+            true,
+        ),
+        (
+            "a conflict",
+            json!({"mergeable": "CONFLICTING"}),
+            still,
+            true,
+        ),
+    ];
+
+    for (name, prs, reviews, want) in cases {
+        let pane = PrPane::new(
+            Fake {
+                prs: vec![row("o/r", 1, &prs)],
+                reviews: vec![row("o/q", 7, &reviews)],
+                ..fake()
+            },
+            Table::Prs,
+        );
+
+        assert_eq!(pane.animated(), want, "{name}");
+    }
+}
+
+#[test]
+fn a_running_refresh_is_animated() {
+    let mut pane = PrPane::new(fake(), Table::Prs);
+
+    assert!(!pane.animated());
+    press(&mut pane, &["r"]);
+    assert!(pane.animated());
+}
+
+#[test]
+fn the_checklist_over_pending_checks_is_not_animated() {
+    let mut pane = PrPane::new(
+        Fake {
+            reviews: vec![row("o/q", 7, &json!({"group": "direct", "ci": "pending"}))],
+            ..fake()
+        },
+        Table::Reviews,
+    );
+
+    assert!(pane.animated());
+    press(&mut pane, &["P"]);
+    assert!(!pane.animated());
+}

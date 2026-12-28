@@ -134,8 +134,8 @@ pub trait Logs: Sync + std::fmt::Debug {
     }
 
     /// At least every line stamped at or after `since_ms`, in file order; older ones may come too, so
-    /// filter what must not count. An implementation that drops older lines keeps every `stage` record,
-    /// the last turn and session boundaries and the oldest line.
+    /// filter what must not count. An implementation that drops older lines keeps every `stage` and
+    /// `removed` record, the last turn and session boundaries and the oldest line.
     fn lines_since(&self, dir: &str, ws: &str, _since_ms: i64) -> Vec<u8> {
         self.lines(dir, ws)
     }

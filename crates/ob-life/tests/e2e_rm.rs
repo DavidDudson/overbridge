@@ -174,7 +174,15 @@ fn uncommitted_work_stops_the_removal_until_it_is_forced() -> Res<()> {
         "the refused removal kept the file"
     );
 
+    let history = world.root.join(".overbridge/history");
+    std::fs::create_dir_all(&history)?;
+    std::fs::write(history.join("w1.jsonl"), "")?;
+
     let forced = run(&server, &world, &["rm", "-f", "w1"])?;
+    assert!(
+        std::fs::read_to_string(history.join("w1.jsonl"))?.contains(r#""kind":"removed""#),
+        "the removal ends the lifecycle timing"
+    );
 
     assert_eq!(forced.code, 0, "{}", forced.err);
     assert!(

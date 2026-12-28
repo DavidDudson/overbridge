@@ -1,6 +1,6 @@
 default: check
 
-# CI jobs call the recipes below. `check` leaves out the GUI, docs-site and Nix jobs (`rs-check` has the GUI gates, `docs-check` the site).
+# CI jobs call the recipes below. `check` leaves out the GUI, docs-site, macOS clippy and Nix jobs (`rs-check` has the GUI gates, `docs-check` the site).
 check: lint lint-skills lint-config version-check test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # The config contract and the mod specs. The Rust suite is `rs-test`.
@@ -75,6 +75,10 @@ rs-fmt-fix:
 
 rs-clippy:
     cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci -- -D warnings
+
+# rs-clippy for macOS, from any host: zig compiles the C dependencies. Needs the aarch64-apple-darwin target, zig and cargo-zigbuild.
+rs-clippy-mac:
+    cargo-zigbuild clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci --target aarch64-apple-darwin -- -D warnings
 
 rs-doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --no-deps --document-private-items --locked --profile ci

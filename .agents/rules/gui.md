@@ -11,7 +11,7 @@ paths:
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
-- A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`. It also needs coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
+- A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-clippy-mac`, `rs-doc` and `rs-deny` recipes in `justfile`. It also needs coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
@@ -26,4 +26,4 @@ paths:
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
 - A GPU state that leaves the window black is refused before the window opens (`gpu_check.rs`), with the reason and the way out. A forced Vulkan driver (`VK_DRIVER_FILES`) skips the refusal.
 - Report a GUI failure with `log::warn!` or `log::error!`, never a bare stderr write: `gui_log.rs` keeps them in `<meta>/logs`, which `overbridge logs` lists. Put no prompt or terminal text in a message.
-- Show a failure only behind the status bar's error icon: the side panel and panes draw none. Push an event's failure with `Shell::report`; hand one that stands while drawn to `lines_view::fault`. Keep `notice` for hints.
+- Show a failure only behind the status bar's error icon: the side panel and panes draw none, except that an agent pane whose start failed says why. Push an event's failure with `Shell::report`; hand one that stands while drawn to `lines_view::fault`. Keep `notice` for hints.

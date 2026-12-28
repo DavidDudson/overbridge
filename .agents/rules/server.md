@@ -61,7 +61,7 @@ paths:
 - Keep the merge decision pure in `automerge.rs`: only a claimed or watched PR, and only through `prs act automerge`, which re-checks it live and never walks a stack.
 - Read a top refresh's PRs from `/pr-checks?prs=` (one call a repo) and its work item from `/gh/read`, with `gh` only when no server answers or the batch cut a PR short; a 502 keeps the old rows. Drop a repo's batch on `/gh/invalidate`.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
-- Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
+- Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes, ready checks and the config files that declare apps every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
 - Publish `thread` from `thread_run.rs` by a 1 s stat of the `@root` transcript, which lives outside `<meta>`, only while `gui-chat.enabled`.
 - Sample app usage only when `GET /view/apps-usage` is read, and publish `apps-usage` from `apps_watch.rs` only for 6 s after a read. No reader, no sampling.
 - Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst. Publish `checks:history` and the `artifacts` keys at most once per 2 s, holding a later change until then.
@@ -72,7 +72,8 @@ paths:
 - Never restart an agent whose workspace is being removed. Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
 - Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Keep a supervised agent down after `/session/<id>/signal`, however it exits: `claude` handles SIGTERM and exits with a code. Only a relaunch request starts it again.
-- Supervise every session `agent_ensure` starts, with the body the tmux pane sends for a workspace's agent.
+- Supervise every session `agent_ensure` starts, with the body the tmux pane sends for a workspace's agent. Its optional `{prompt, resume}` body becomes that launch's first arguments; answer `started: false`, sending nothing, when the session already runs.
+- With no tmux, a lifecycle command ensures or reaps the workspace's session where it would open or close its tab. A watch delivery and `inbox-wake` ensure the session too, telling one already running through its inbox; `up` also ensures `@root` and `@explore`. Ask for the `check-wake` launch settings with the ensure body's `checkWake`.
 - A `fresh` supervisor (`@root`, `@explore`) starts a new session whenever one ends, with the restart backoff; only a stop keeps it down. When a relaunched orchestrator exits at once, or its launch cannot be built, undo the stored orchestrator choice, record why, and start it once on the previous one.
 - A `/exit` in a `fresh` session still counts as ended for good for relaunch requests and the orchestrator undo. Each new `@root` session reads its launch settings again.
 - Keep a supervised agent down while its workspace is iceboxed, and leave an agent whose launcher pid is alive to that supervisor.

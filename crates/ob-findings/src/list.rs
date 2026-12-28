@@ -14,8 +14,6 @@ use serde_json::Value;
 
 const DEFAULT_DAYS: f64 = 30.0;
 
-const DAY_MS: f64 = 86_400_000.0;
-
 fn days_of(words: &Words) -> Result<f64, Failure> {
     let days = words.days.as_deref().map_or(DEFAULT_DAYS, to_number);
 
@@ -45,7 +43,7 @@ fn read(words: &Words, store: &Store, now_ms: f64, days: f64) -> Folded {
         .as_deref()
         .filter(|name| !name.is_empty())
         .map_or_else(|| store.read_all(), |name| store.read(name));
-    let mut folded = resolve(records, days.mul_add(-DAY_MS, now_ms));
+    let mut folded = resolve(records, ob_time::span::days_before(now_ms, days));
     let repo = words.repo.as_deref().filter(|name| !name.is_empty());
     let source = words.source.as_deref().filter(|name| !name.is_empty());
 

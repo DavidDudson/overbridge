@@ -1,7 +1,6 @@
 exit 0
 adding app to spike
 spike/app → task/spike
-spike has no tab outside tmux. Run `overbridge up` to open it
 --- out
 spike
 --- state

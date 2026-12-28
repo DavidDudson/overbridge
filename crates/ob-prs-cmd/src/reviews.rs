@@ -4,6 +4,7 @@
 
 use ob_decor::{FieldColumn, field_columns, painted_tail, plain_cell, title_cell};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse};
+use ob_time::SignedDuration;
 
 use crate::anim::{alternate, spinner};
 use crate::prs_view::{Line, scroll_lines};
@@ -237,7 +238,8 @@ fn cell(text: impl Into<String>, color: Color) -> Cell {
 }
 
 fn age_color(iso: &str, now_ms: i64) -> Color {
-    let days = parse_iso_ms(iso).map(|at| now_ms.saturating_sub(at) / 86_400_000);
+    let days = parse_iso_ms(iso)
+        .map(|at| SignedDuration::from_millis(now_ms.saturating_sub(at)).as_hours() / 24);
 
     match days {
         None | Some(..=0) => Color::Green,
