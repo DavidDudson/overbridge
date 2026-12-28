@@ -983,6 +983,9 @@ pub struct MainCi {
     /// The head commit's page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The head commit's subject.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
     /// Epoch ms the checks were read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
@@ -991,6 +994,23 @@ pub struct MainCi {
     /// Checks past the first page, which were not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread: Option<u64>,
+    /// How the newest commits ended, the head first; empty when the history was not read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<MainCheckResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broke: Option<BreakingMerge>,
+}
+
+/// The merge a red default branch broke on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BreakingMerge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// Merges since, not counting the one that broke it.
+    pub on_top: u64,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
@@ -2191,6 +2211,70 @@ pub struct Armada {
     #[serde(rename = "atOnce", default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<u32>,
     pub items: Vec<ArmadaItem>,
+}
+
+wire_enum! {
+    RepoState {
+        Passing => "passing",
+        Failing => "failing",
+        Running => "running",
+        NoCi => "noCi",
+        NoGithub => "noGithub",
+        NotRead => "notRead",
+    }
+}
+
+/// A registered repo and its default branch's last CI read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Repo {
+    pub repo: String,
+    pub state: RepoState,
+    /// Present only for a state that was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<MainCi>,
+    /// Present for a repo whose `release` config says how it releases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<RepoRelease>,
+}
+
+/// What a repo has released and what is merged and not out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoRelease {
+    /// The latest release's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    /// Merged and not released, newest first; absent when it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<Vec<Unreleased>>,
+    /// What the latest release added.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last: Vec<Unreleased>,
+    /// `pending` holds only the newest of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+}
+
+/// A merged PR in a release, or waiting for one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Unreleased {
+    pub pr: u64,
+    pub title: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When it merged, in epoch milliseconds.
+    pub at: u64,
+    /// Waiting longer than the repo's `release.stale-after`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+}
+
+/// `GET /view/repos`: every registered repo, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Repos {
+    pub repos: Vec<Repo>,
 }
 
 /// `GET /view/armadas`: every armada, by name.

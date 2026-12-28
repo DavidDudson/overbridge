@@ -17,9 +17,21 @@ The default Nix package, Homebrew and the release archives do not include `ob-gu
 
 ## Screens
 
-The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
+The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
+
+The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
+
+## Repos
+
+The list on the left has **All repos** and every registered repo, with the state of its default branch and how many of its apps are running. **All repos** shows each one's branch, head commit, subject and when it was read, with **Open the failed run** on a failing one. Click a repo in the list or the table for its own page. A repo's main CI in the status bar, and `g` on one of its apps on Running, open that page too.
+
+Each repo also shows how its last 16 commits on the default branch ended, oldest first. A red one with a pass among those commits says **Broken since #N by X** and how many merges landed on top. A history that could not be read draws nothing.
+
+A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. A repo where every merge releases needs `released-when: deployed`. When the releases cannot be read, the screen says **not known**, never that everything is out.
+
+A repo that was not read never shows as passing. It says **No GitHub repository** (its URL is not on GitHub), **No CI** (the last read found no checks) or **Not read** (no current read).
 
 ## Panes
 

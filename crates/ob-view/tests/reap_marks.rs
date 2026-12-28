@@ -1,11 +1,10 @@
-//! The reap marks the keep tick publishes, read by every sidebar.
+//! The reap marks the keep tick publishes.
 
 #[cfg(test)]
 mod cases {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use ob_sidebar::Reaped;
-    use ob_sidebar_run::read_reap_marks;
+    use ob_view::reaper::{Reaped, read_reap_marks};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 

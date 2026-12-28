@@ -1,0 +1,7 @@
+description = "The Repos screen on sample data: every registered repo with its default branch CI, then one repo page opened from the Running screen."
+width = 1280
+height = 720
+video = "gui-repos-cb68b6f6.mp4"
+video_sha256 = "cb68b6f69eddffd52ccff43bd8e15c0af9d896107b2249f09b623fef5e28be6c"
+poster = "gui-repos-bebacb35.png"
+poster_sha256 = "bebacb35b35fc83316c0a1bc2a2ea459d72c58520ef78e1fd2a6c55659c6c57a"

@@ -1,7 +1,7 @@
 //! `overbridge decorators ls | refresh [id]`: the root config's decorators' last output, and a request to run
 //! them on the next poll.
 //!
-//! `run` is `decorators_run` (the detached run the sidebar and list panes start). This crate words every
+//! `run` is `decorators_run` (the detached run obd and the list panes start). This crate words every
 //! failure.
 
 use ob_cli::Env;

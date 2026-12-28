@@ -240,3 +240,20 @@ automation:
   max-age: "30d"
   # The most the log holds on disk. A quarter is for no-op scans, the rest for actions.
   max-size: "16MiB"
+
+# The `release:` section.
+release:
+  # How a release starts; unset shows no release information.
+  start: null
+  # The workflow file that releases, such as `release.yml`.
+  workflow: null
+  # The tags that are releases, `*` matching any text.
+  tag-pattern: "v*"
+  # Whether a person approves before a change reaches production.
+  ask-before-production: true
+  # When a change counts as released.
+  released-when: "published"
+  # The deployment environment that `released-when: deployed` reads.
+  production-environment: "production"
+  # How long a merged change may stay unreleased before it is flagged.
+  stale-after: "7d"

@@ -12,7 +12,6 @@ use ob_mux::view;
 use ob_pane::{Flow, Input, Pane, Size, run as run_terminal};
 use ob_spawn::wait_within;
 
-use crate::apps::stop_explore_apps;
 use crate::panes::{
     EXPLORE_TAB, Host, apps_to_stop, close_explore_panes, explore_dir, open_panel_repo, show_panel,
 };
@@ -68,6 +67,7 @@ enum Checkout {
 
 struct List<'a> {
     host: Host<'a>,
+    stop_apps: crate::StopApps,
     meta: PathBuf,
     repos: Vec<String>,
     selected: usize,
@@ -142,7 +142,7 @@ impl List<'_> {
             Checkout::Ready(note) => note,
         };
         let stopped =
-            apps_to_stop(before, repo).and_then(|stale| stop_explore_apps(self.host.root, &stale));
+            apps_to_stop(before, repo).and_then(|stale| (self.stop_apps)(self.host.root, &stale));
 
         show_panel(repo, &self.host).or(stopped).or(note)
     }
@@ -256,13 +256,19 @@ impl Pane for List<'_> {
 }
 
 /// A terminal that cannot go raw is not a terminal.
-pub(crate) fn run(env: &Env, host: Host<'_>, err: &mut dyn std::io::Write) -> i32 {
+pub(crate) fn run(
+    env: &Env,
+    host: Host<'_>,
+    stop_apps: crate::StopApps,
+    err: &mut dyn std::io::Write,
+) -> i32 {
     let meta = env.meta();
     let repos = repo_names(env.root.as_path());
     let open = open_panel_repo(&host.mux.list_panes());
     let selected = initial_selection(&repos, open.as_deref());
     let mut list = List {
         host,
+        stop_apps,
         meta,
         repos,
         selected,

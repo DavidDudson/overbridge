@@ -76,7 +76,7 @@ const KEYS: [(Action, &[&str]); 32] = [
 ];
 
 /// What the workspace list supports, in legend order.
-pub const WORKSPACE_LIST: [Action; 20] = [
+pub const WORKSPACE_LIST: [Action; 21] = [
     Action::Down,
     Action::Up,
     Action::Top,
@@ -96,6 +96,7 @@ pub const WORKSPACE_LIST: [Action; 20] = [
     Action::Source,
     Action::View,
     Action::Group,
+    Action::Filter,
     Action::Quit,
 ];
 

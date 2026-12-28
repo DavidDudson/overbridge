@@ -25,7 +25,8 @@ paths:
 - Drop a `blocked:` cleanup mark only when its reason says nothing but the `#n`s it waits on (`cleanup_mark.rs`) and each was read as closed or merged.
 
 - Size every steady `gh` read for 20+ sessions on one 5,000-point GraphQL budget.
-- Read default-branch CI for the GUI and `ci main` only in the tick (`main_ci.rs`): every registered GitHub repo, one GraphQL query, at most once per 5 minutes, into `<meta>/main-ci.json` (`repos`: claimed, the only ones the GUI draws; `others`: the rest). Views read that file and never call `gh`.
+- Read default-branch CI for the GUI and `ci main` only in the tick (`main_ci.rs`): every registered GitHub repo, one GraphQL query, at most once per 5 minutes, into `<meta>/main-ci.json` (`repos`: claimed, the only ones the sidebar draws; `others`: the rest; `bare`: repos whose head has no check). Ask for the commit history in that same query, never one per repo, and keep it out of the watch's red-check query. Name a breaking merge only with a pass older than it. `/view/repos` draws them all and says no CI only for a `bare` one. Views read that file and never call `gh`.
+- Read what is merged and not released only in the tick (`unreleased.rs`): the repos with a `release.start`, one GraphQL query, at most once per 5 minutes, into `<meta>/unreleased.json`. A repo the read cannot judge keeps no `pending` list, so no view can say everything is out.
 - Refresh the `@prs` lists through the server (`POST /refresh/prlist/<kind>`) so the rate-limit pause applies.
 - Run the one-point probe before a full list read. Read in full only when the probe count changed or the rows are `FULL_MAX_AGE_MS` old.
 - Poll CI with `overbridge pr checks`, never `gh pr checks`. Keep skills on it.

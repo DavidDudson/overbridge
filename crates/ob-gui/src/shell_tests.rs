@@ -964,6 +964,78 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
     assert_eq!(held, ([(true, true), (false, false)], true));
 }
 
+#[gpui::test]
+fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let rows = listed(&[
+        ("alpha", "idle"),
+        ("bravo-one", "idle"),
+        ("bravo-two", "idle"),
+    ]);
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(&rows, cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let found = |shell: &Shell| {
+        let list = shell.controller.workspaces();
+        let shown: Vec<String> = list.shown().map(|card| card.ws.clone()).collect();
+
+        (shown, list.selected().map(|card| card.ws.clone()))
+    };
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("brv");
+    cx.run_until_parked();
+    let typed = shell.update(cx, |shell, _| found(shell));
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let (moved, peeked) = shell.update(cx, |shell, _| {
+        let peeked = shell.controller.peek(true).map(str::to_owned);
+
+        (found(shell).1, peeked)
+    });
+    assert_eq!(peeked.as_deref(), Some("bravo-two"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let (cleared, value) = shell.update(cx, |shell, cx| {
+        (
+            found(shell).0.len(),
+            shell.search.field.read(cx).value().to_string(),
+        )
+    });
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("two");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let opened = shell.update(cx, |shell, _| shown_ws(shell));
+
+    assert_eq!(
+        typed,
+        (
+            vec!["bravo-one".to_owned(), "bravo-two".to_owned()],
+            Some("bravo-one".to_owned())
+        )
+    );
+    assert_eq!(
+        (moved.as_deref(), cleared, value.as_str(), opened.as_deref()),
+        (Some("bravo-two"), 3, "", Some("bravo-two"))
+    );
+
+    let kept = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            window.blur(cx);
+            shell.press_in_list("/", window, cx);
+
+            shell.search.typing(window, cx)
+        })
+    });
+    assert!(kept);
+}
+
 /// Own workspaces in this order, each with its attention group.
 fn listed(rows: &[(&str, &str)]) -> String {
     let rows: Vec<_> = rows
@@ -1661,7 +1733,9 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
 fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     let apps = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+    let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
     shell.update_in(cx, |shell, window, cx| {
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         shell.toggle_tab(Tab::Running, window, cx);
         assert!(shell.running.model.apply(&Ok(apps.to_owned())));
     });
@@ -1671,9 +1745,9 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
     cx.run_until_parked();
 
     let (open, marked) = shell.update(cx, |shell, _| {
-        (shell.open_tab(), shell.repos.marked.clone())
+        (shell.open_tab(), shell.repos.picked.clone())
     });
-    let listed = cx.debug_bounds("repos-web").is_some();
+    let listed = cx.debug_bounds("repos-page-web").is_some();
     assert_eq!(
         (open, marked.as_deref(), listed),
         (Some(Tab::Repos), Some("web"), true)
@@ -1681,21 +1755,23 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn main_ci_in_the_status_bar_opens_the_repos_screen(cx: &mut TestAppContext) {
+fn main_ci_in_the_status_bar_opens_its_repos_page(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
-        let one = r#"{"workspaces":[],"mains":[{"repo":"app","state":"failing"}]}"#;
+        let one = r#"{"workspaces":[],"mains":[{"repo":"api","state":"failing"}]}"#;
         shell.controller.apply_sidebar(one).expect("reads");
+        let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         cx.notify();
     });
     cx.run_until_parked();
-    let main = cx.debug_bounds("status-main-app").expect("main CI");
+    let main = cx.debug_bounds("status-main-api").expect("main CI");
 
     cx.simulate_click(main.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
     let open = shell.update(cx, |shell, _| shell.open_tab());
-    let listed = cx.debug_bounds("repos-app").is_some();
+    let listed = cx.debug_bounds("repos-page-api").is_some();
     assert_eq!((open, listed), (Some(Tab::Repos), true));
 }
 

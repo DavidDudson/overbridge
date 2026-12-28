@@ -1,7 +1,7 @@
 //! Wakes the pane between timer ticks: the server's change stream and the state file.
 //!
 //! Each source calls a [`Waker`]; wakes during a tick make one more tick. A wake never replaces the
-//! timer: the poll also runs the reaper, reopens orchestration tabs and starts the sweep fallback, which no event announces.
+//! timer: ages, the check queue and the tool calls move with no event to announce them.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};

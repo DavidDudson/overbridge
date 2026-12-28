@@ -1,5 +1,7 @@
 //! The argv of a supervised agent, split where its supervisor changes it.
 
+use std::path::PathBuf;
+
 use ob_ws::LaunchRole;
 
 use crate::Failure;
@@ -17,6 +19,42 @@ pub struct Supervised {
     pub tail: Vec<String>,
     /// Added over the env the agent already has.
     pub env: Vars,
+}
+
+/// The first start of a workspace's agent under a supervisor: `head + tail` is its argv.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupervisedStart {
+    pub head: Vec<String>,
+    pub tail: Vec<String>,
+    pub cwd: PathBuf,
+    /// The whole env the invocation adds.
+    pub env: Vars,
+    /// The env names the launch settings set.
+    pub launch_env: Vec<String>,
+}
+
+/// Starts as the tmux pane does, behind the agent's lock.
+///
+/// # Errors
+/// As [`invoke`], or a wrapper hid the agent's arguments.
+pub fn supervised_start(
+    site: &mut Site<'_>,
+    ws: &str,
+    process_env: &Vars,
+) -> Result<SupervisedStart, Failure> {
+    let extra = [EXTRA_MARKER.to_owned()];
+    let built = invoke(site, ws, LaunchRole::Implementer, &extra, process_env)?;
+    let argv = locked(&own_command(site.var), ws, &built.cmd);
+    let (head, tail) = split_marker(&argv)
+        .ok_or_else(|| Failure::say("the launch command hides the agent's arguments".to_owned()))?;
+
+    Ok(SupervisedStart {
+        head,
+        tail,
+        cwd: built.cwd,
+        env: built.env,
+        launch_env: built.launch_env,
+    })
 }
 
 /// None when a wrapper hid the marker.
@@ -42,19 +80,18 @@ pub fn supervised(
     if ws == "@root" {
         return orchestrator(site, ws, process_env);
     }
-    let role = LaunchRole::Implementer;
-    let extra = [EXTRA_MARKER.to_owned()];
-    let built = invoke(site, ws, role, &extra, process_env)?;
-    let argv = locked(&own_command(site.var), ws, &built.cmd);
-    let (head, tail) = split_marker(&argv)
-        .ok_or_else(|| Failure::say("the launch command hides the agent's arguments".to_owned()))?;
-    let env = built
+    let start = supervised_start(site, ws, process_env)?;
+    let env = start
         .env
         .into_iter()
-        .filter(|(name, _)| built.launch_env.contains(name))
+        .filter(|(name, _)| start.launch_env.contains(name))
         .collect();
 
-    Ok(Supervised { head, tail, env })
+    Ok(Supervised {
+        head: start.head,
+        tail: start.tail,
+        env,
+    })
 }
 
 fn orchestrator(site: &mut Site<'_>, tab: &str, process_env: &Vars) -> Result<Supervised, Failure> {

@@ -195,7 +195,7 @@ Workspaces
   overbridge task ls [--json] | status [--json]
                                         every task; or what is left or blocked, and ACs met, skipped and open
   overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error. refresh requests
-                                        a run on the next sidebar poll (call it from your overbridge-<name>
+                                        a run on the next card poll (call it from your overbridge-<name>
                                         command after it changes what its decorator prints)
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice). apply runs a pass now (the server

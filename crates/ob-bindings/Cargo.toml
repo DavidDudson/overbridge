@@ -11,7 +11,6 @@ publish.workspace = true
 
 [dependencies]
 ob-config = { path = "../ob-config" }
-ob-pane = { path = "../ob-pane" }
 ob-termtext = { path = "../ob-termtext" }
 serde_json.workspace = true
 

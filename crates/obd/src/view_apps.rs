@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::reap_run::holds_workspace;
 
 /// The workspace key of the Explore checkouts, a folder of the root.
-pub(crate) const EXPLORE: &str = "@explore";
+pub(crate) const EXPLORE: &str = ob_apps::EXPLORE_TAB;
 /// How long the branch of a `when: feature-branch` checkout may take to read.
 const GIT_LIMIT: Duration = Duration::from_secs(10);
 

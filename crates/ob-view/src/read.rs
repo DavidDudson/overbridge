@@ -25,8 +25,8 @@ use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
-    proposals, prs, reading, releases, requests, script, state as card, steps, tasks, top, turns,
-    worklist,
+    proposals, prs, reading, releases, repos, requests, script, state as card, steps, tasks, top,
+    turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -412,6 +412,31 @@ fn armadas_view(meta: &Path) -> armadas::Input {
 
 /// By repo name, from the registry. A missing or misshapen one gives no PR links.
 fn repo_slugs(root: &Path) -> BTreeMap<String, String> {
+    registry(root)
+        .into_iter()
+        .filter_map(|(name, slug)| Some((name, slug?)))
+        .collect()
+}
+
+fn mains_in(meta: &Path) -> Option<sidebar::MainsIn> {
+    fs::read_to_string(meta.join("main-ci.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+}
+
+fn repos_view(meta: &Path, now: u64) -> repos::Input {
+    repos::Input {
+        registry: meta.parent().map_or_else(BTreeMap::new, registry),
+        mains: mains_in(meta),
+        releases: fs::read_to_string(meta.join("unreleased.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
+        now,
+    }
+}
+
+/// Every registered repo, with its GitHub slug when its URL names one.
+fn registry(root: &Path) -> BTreeMap<String, Option<String>> {
     let table: toml::Table = fs::read_to_string(root.join("repos.toml"))
         .ok()
         .and_then(|text| text.parse().ok())
@@ -422,11 +447,14 @@ fn repo_slugs(root: &Path) -> BTreeMap<String, String> {
         .and_then(toml::Value::as_table)
         .into_iter()
         .flatten()
-        .filter_map(|(name, entry)| {
-            let url = entry.get("url")?.as_str()?;
-            let slug = url.parse::<GithubRepo>().ok()?;
+        .map(|(name, entry)| {
+            let slug = entry
+                .get("url")
+                .and_then(toml::Value::as_str)
+                .and_then(|url| url.parse::<GithubRepo>().ok())
+                .map(|slug| slug.to_string());
 
-            Some((name.clone(), slug.to_string()))
+            (name.clone(), slug)
         })
         .collect()
 }
@@ -1080,9 +1108,7 @@ fn sidebar_view(
             .and_then(|text| serde_json::from_str(&text).ok()),
         working_hours: settings.working_hours.clone(),
         offset_min: settings.offset_min,
-        mains: fs::read_to_string(meta.join("main-ci.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok()),
+        mains: mains_in(meta),
         now: probe.now_ms,
         // obd or the `ob view` CLI; all crates share the workspace version.
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),
@@ -1353,6 +1379,7 @@ pub fn view_with(
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
+        ("repos", None) => model(&repos::repos(repos_view(meta, probe.now_ms))),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;

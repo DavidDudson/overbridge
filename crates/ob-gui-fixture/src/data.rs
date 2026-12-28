@@ -73,6 +73,7 @@ const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.
 const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-requests.empty.json");
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
+const REPOS: &str = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
 const ARMADAS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.empty.json");
 const ARMADA_RUNNING: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.full.json");
 const ARMADA_BLOCKED: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.blocked.json");
@@ -106,6 +107,7 @@ struct Views {
     finished: Value,
     automation: Value,
     releases: Value,
+    repos: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -131,6 +133,7 @@ fn full() -> Views {
         finished: load(FINISHED),
         automation: load(AUTOMATION),
         releases: load(RELEASES),
+        repos: load(REPOS),
     }
 }
 
@@ -148,6 +151,7 @@ fn empty() -> Views {
         finished: json!({ "rows": [] }),
         automation: json!({ "rows": [], "workspaces": [], "actions": [] }),
         releases: json!({ "releases": [] }),
+        repos: json!({ "repos": [] }),
         ..full()
     }
 }
@@ -533,6 +537,7 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/releases".to_owned(), &views.releases);
     put("/view/finished".to_owned(), &views.finished);
+    put("/view/repos".to_owned(), &views.repos);
     for row in rows(&views.finished, "rows") {
         let Some(ws) = row.get("ws").and_then(Value::as_str) else {
             continue;
@@ -656,6 +661,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/requests",
         "/view/proposals",
         "/view/armadas",
+        "/view/repos",
         "/view/review",
         "/view/apps",
         "/view/procs",
@@ -842,6 +848,7 @@ mod tests {
                 "/view/prs/prs",
                 "/view/prs/reviews",
                 "/view/releases",
+                "/view/repos",
                 "/view/requests",
                 "/view/review",
                 "/view/sidebar",
@@ -937,8 +944,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 32]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 32]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 33]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 33]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

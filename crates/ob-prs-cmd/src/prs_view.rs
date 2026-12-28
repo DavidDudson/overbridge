@@ -10,7 +10,9 @@ use ob_termtext::{
 
 use crate::row::PrRow;
 use crate::stacks::{own_row, prs_in, stack_prefix, with_layers, without_layers};
-use crate::stage::{PrAction, Stage, mergeability, needs_me, next_of, sections_of, stage_of};
+use crate::stage::{
+    PrAction, Stage, StageLooks as _, mergeability, needs_me, next_of, sections_of, stage_of,
+};
 use crate::time::age;
 use crate::ui::{ViewState, Watch, WatchEntry, WatchMark, WsCell};
 

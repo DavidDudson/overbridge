@@ -48,14 +48,10 @@ working-hours:
             [
                 DecoratorSpec {
                     id: "rank".to_owned(),
-                    timeout_seconds: 20,
-                    refresh_seconds: 60,
                     groups: vec!["beta".to_owned(), "alpha".to_owned()]
                 },
                 DecoratorSpec {
                     id: "both".to_owned(),
-                    timeout_seconds: 10,
-                    refresh_seconds: 5,
                     groups: Vec::new()
                 }
             ]

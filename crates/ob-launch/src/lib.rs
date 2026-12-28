@@ -30,4 +30,6 @@ pub use state::{
     Record, agent_of, describe, js_key_order, read_state_value, read_workspace, repo_names,
     workspaces_of,
 };
-pub use supervised::{EXTRA_MARKER, Supervised, split_marker, supervised};
+pub use supervised::{
+    EXTRA_MARKER, Supervised, SupervisedStart, split_marker, supervised, supervised_start,
+};

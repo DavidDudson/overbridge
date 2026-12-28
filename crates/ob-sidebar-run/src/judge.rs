@@ -11,8 +11,6 @@ use ob_sidebar::{
 type Cards<'a> = dyn FnMut() -> Result<BTreeMap<String, StateCard>, HostError> + 'a;
 /// None when git cannot read them.
 type Facts<'a> = dyn Fn(&str) -> Option<FinishFacts> + 'a;
-/// Records a moved stage.
-type Noted<'a> = dyn FnMut(&str, &Progress) + 'a;
 
 pub struct Reads<'a> {
     /// From obd's reaper at its last keep tick; display only.
@@ -21,7 +19,6 @@ pub struct Reads<'a> {
     pub facts: Box<Facts<'a>>,
     /// Epoch milliseconds.
     pub now_ms: Box<dyn Fn() -> f64 + 'a>,
-    pub noted: Box<Noted<'a>>,
     /// The Orchestrator's tab: the orchestration tab with an agent and no pane.
     pub orchestrator: Box<dyn Fn(&str) -> bool + 'a>,
 }
@@ -69,12 +66,8 @@ impl Judge for RootJudge<'_> {
         (self.reads.cards)()
     }
 
-    fn progress(&mut self, tab: &str, card: &StateCard) -> Option<Progress> {
-        let found = progress_of_card(card)?;
-
-        (self.reads.noted)(tab, &found);
-
-        Some(found)
+    fn progress(&mut self, _tab: &str, card: &StateCard) -> Option<Progress> {
+        progress_of_card(card)
     }
 
     fn is_orchestrator(&self, tab: &str) -> bool {

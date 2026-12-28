@@ -1,8 +1,4 @@
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Input {
-    Key(String),
-    Click { col: usize, row: usize },
-}
+pub use ob_termtext::Input;
 
 const SEQUENCES: [(&str, &str); 7] = [
     ("\u{1b}[A", "up"),

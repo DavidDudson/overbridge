@@ -88,6 +88,7 @@
       ["f", "Focus \"Needs you\""],
       ["v", "Compact cards"],
       ["b", "Group by decorator"],
+      ["/", "Filter"],
       ["q", "Quit"],
       ["h", "Back through the tabs visited"],
       ["l", "Forward through the tabs visited"],

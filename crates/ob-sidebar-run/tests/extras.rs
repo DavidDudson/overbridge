@@ -5,16 +5,15 @@ mod cases {
     use std::collections::BTreeMap;
 
     use ob_sidebar::{DecorRecord, Entry, Extras as _, Section};
-    use ob_sidebar_run::{Around, RootExtras};
+    use ob_sidebar_run::{Around, RootExtras, decorator_records};
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
     fn around(ids: Vec<String>) -> Around<'static> {
         Around {
             decorators: Box::new(move || ids.clone()),
-            tick: Box::new(|_ids, rows| {
-                let named: Vec<String> = rows.iter().map(|row| row.name.clone()).collect();
-                let record: DecorRecord = serde_json::from_value(json!({ "rows": { "w": { "sort": 2.0, "group": "Team" } }, "error": format!("saw {}", named.join(",")) })).expect("record");
+            records: Box::new(|_ids| {
+                let record: DecorRecord = serde_json::from_value(json!({ "rows": { "w": { "sort": 2.0, "group": "Team" } }, "error": "timed out" })).expect("record");
 
                 BTreeMap::from([("rank".to_owned(), record)])
             }),
@@ -83,7 +82,20 @@ mod cases {
                 .find(|card| card.tab == "@orch")
                 .is_some_and(|card| card.decor.is_none())
         );
-        assert_eq!(done.error, Some("decorator rank: saw w".to_owned()));
+        assert_eq!(done.error, Some("decorator rank: timed out".to_owned()));
+    }
+
+    #[test]
+    fn records_are_the_readable_files_of_the_named_decorators() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        std::fs::write(dir.path().join("rank.json"), r#"{ "error": "boom" }"#).expect("write");
+        std::fs::write(dir.path().join("torn.json"), "{").expect("write");
+        std::fs::write(dir.path().join("other.json"), "{}").expect("write");
+
+        let read = decorator_records(dir.path(), &["rank", "torn", "gone"].map(str::to_owned));
+
+        assert_eq!(read.keys().collect::<Vec<_>>(), ["rank"]);
     }
 
     #[test]

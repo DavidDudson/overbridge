@@ -917,6 +917,7 @@ repos:
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
+| `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
 | `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `sidebar-run` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
@@ -972,7 +973,7 @@ Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRI
 
 ### Decorators
 
-Root `decorators` add your facts to sidebar cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
+Root `decorators` add your facts to sidebar cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without a sidebar open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` an open sidebar runs them and records stage history until the next major release; then neither happens. A nightly build, or `OVERBRIDGE_NEXT=1`, stops both now. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
 
 | Field | Default | Meaning |
 | --- | --- | --- |

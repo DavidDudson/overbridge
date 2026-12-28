@@ -1,0 +1,75 @@
+{
+  "repos": [
+    {
+      "repo": "api",
+      "state": "failing",
+      "main": {
+        "repo": "api",
+        "state": "failing",
+        "branch": "main",
+        "head": "4bc95f7afdeadbeef",
+        "url": "https://github.com/acme/api/commit/4bc95f7",
+        "headline": "feat: add the export route",
+        "history": ["failed", "failed", "passed", "passed", "skipped", "passed"],
+        "broke": { "pr": 41, "author": "sam", "onTop": 1 },
+        "at": 1700000000000,
+        "checks": [
+          {
+            "name": "test",
+            "workflow": "ci",
+            "result": "failed",
+            "url": "https://github.com/acme/api/actions/runs/1/job/2"
+          }
+        ]
+      },
+      "release": {
+        "latest": "v1.4.0",
+        "pending": [
+          { "pr": 41, "title": "feat: add the export route", "url": "https://github.com/acme/api/pull/41", "ticket": "12", "by": "sam", "at": 1699900000000 },
+          { "pr": 38, "title": "chore: tidy the logs", "url": "https://github.com/acme/api/pull/38", "by": "alex", "at": 1699000000000, "stale": true }
+        ],
+        "last": [
+          { "pr": 35, "title": "fix: retry a dropped upload", "url": "https://github.com/acme/api/pull/35", "ticket": "9", "by": "sam", "at": 1698000000000 }
+        ]
+      }
+    },
+    {
+      "repo": "docs",
+      "state": "noCi"
+    },
+    {
+      "repo": "site",
+      "state": "noGithub"
+    },
+    {
+      "repo": "tool",
+      "state": "running",
+      "main": {
+        "repo": "tool",
+        "state": "running",
+        "branch": "trunk",
+        "head": "1234567890abcdef",
+        "headline": "chore: bump the toolchain",
+        "at": 1700000000000
+      },
+      "release": {}
+    },
+    {
+      "repo": "web",
+      "state": "passing",
+      "main": {
+        "repo": "web",
+        "state": "passing",
+        "branch": "main",
+        "head": "9a1c2e3f00000000",
+        "url": "https://github.com/acme/web/commit/9a1c2e3",
+        "headline": "fix: keep the header in view",
+        "at": 1700000000000
+      },
+      "release": {
+        "latest": "v2.0.1",
+        "pending": []
+      }
+    }
+  ]
+}

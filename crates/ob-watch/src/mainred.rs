@@ -16,7 +16,10 @@ use crate::facts::{
 
 const BEFORE_OWNER: &str = r#":repository(owner:""#;
 const BEFORE_NAME: &str = r#"",name:""#;
-const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
+const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}"#;
+/// The newest commits of the branch, the head first, with only what tells how each ended.
+const HISTORY: &str = " history(first:16){nodes{oid parents(first:1){nodes{oid}} associatedPullRequests(first:1){nodes{number author{login}}} statusCheckRollup{state contexts(first:50){totalCount nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}";
+const AFTER_HISTORY: &str = "}}}}";
 
 /// Why a reply could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -57,6 +60,10 @@ fn alias(index: usize) -> String {
 /// The query for the default branch's latest checks of each of `slugs`; a slug that is not `owner/name` is left out.
 #[must_use]
 pub fn main_red_query(slugs: &[String]) -> String {
+    query(slugs, "")
+}
+
+fn query(slugs: &[String], history: &str) -> String {
     let repos = slugs
         .iter()
         .filter(|slug| is_slug(slug))
@@ -64,7 +71,7 @@ pub fn main_red_query(slugs: &[String]) -> String {
         .map(|(index, slug)| {
             let (owner, name) = slug.split_once('/').unwrap_or_default();
             format!(
-                "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{AFTER_NAME}",
+                "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{AFTER_NAME}{history}{AFTER_HISTORY}",
                 alias(index)
             )
         })
@@ -111,6 +118,18 @@ pub struct MainCheck {
     pub url: Option<String>,
 }
 
+/// The merge a red branch broke on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreakingMerge {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// Merges since, not counting the one that broke it.
+    pub on_top: u64,
+}
+
 /// A default branch's head and its checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MainRead {
@@ -131,6 +150,11 @@ pub struct MainRead {
     /// Checks past the first page, which were not read.
     #[serde(skip_serializing_if = "is_zero")]
     pub unread: u64,
+    /// How the newest commits ended, the head first; empty when the history was not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<CheckResult>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broke: Option<BreakingMerge>,
 }
 
 #[expect(
@@ -185,6 +209,146 @@ struct Rollup {
     failing: Vec<String>,
     muted: bool,
     checks: Vec<MainCheck>,
+    history: Vec<Past>,
+}
+
+/// The checks a rollup lists.
+fn nodes_of(rollup: &Value) -> Vec<&Value> {
+    rollup
+        .pointer("/contexts/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|node| node.is_object())
+        .collect()
+}
+
+fn contexts_of(nodes: &[&Value]) -> Vec<CheckContext> {
+    nodes
+        .iter()
+        .map(|node| CheckContext {
+            name: text(node, "name"),
+            context: text(node, "context"),
+            status: text(node, "status"),
+            conclusion: text(node, "conclusion"),
+            state: text(node, "state"),
+        })
+        .collect()
+}
+
+/// A review bot alone never makes a commit red.
+fn status_of(state: Option<&str>, failing: &[String], muted: bool) -> MainStatus {
+    match state {
+        _ if !failing.is_empty() => MainStatus::Failing,
+        Some("PENDING" | "EXPECTED") => MainStatus::Running,
+        Some("FAILURE" | "ERROR") if !muted => MainStatus::Failing,
+        _ => MainStatus::Passing,
+    }
+}
+
+/// One commit of the branch's history.
+struct Past {
+    result: CheckResult,
+    pr: Option<u64>,
+    author: Option<String>,
+}
+
+/// A pass only when the list shows one, a failure only when a check failed rather than was cancelled.
+fn result_of_commit(rollup: &Value) -> CheckResult {
+    let nodes = nodes_of(rollup);
+    let contexts = contexts_of(&nodes);
+    let status = status_of(
+        text(rollup, "state").as_deref(),
+        &failing_checks(&contexts),
+        rabbit_failed(&contexts),
+    );
+    let cut = rollup
+        .pointer("/contexts/totalCount")
+        .and_then(Value::as_u64)
+        .is_some_and(|total| total > u64::try_from(nodes.len()).unwrap_or(u64::MAX));
+    let cancelled = |node: &&Value| text(node, "conclusion").as_deref() == Some("CANCELLED");
+    let only_cancelled = !cut
+        && nodes.iter().any(cancelled)
+        && !nodes
+            .iter()
+            .any(|node| !cancelled(node) && result_of(node) == CheckResult::Failed);
+    let none_passed = !nodes.is_empty()
+        && !nodes.iter().any(|node| {
+            result_of(node) == CheckResult::Passed
+                && !text(node, "name")
+                    .or_else(|| text(node, "context"))
+                    .is_some_and(|name| is_rabbit_check(&name))
+        });
+
+    match status {
+        MainStatus::Running => CheckResult::Running,
+        MainStatus::Failing if only_cancelled => CheckResult::Skipped,
+        MainStatus::Failing => CheckResult::Failed,
+        MainStatus::Passing
+            if none_passed
+                || (cut
+                    && matches!(text(rollup, "state").as_deref(), Some("FAILURE" | "ERROR"))) =>
+        {
+            CheckResult::Skipped
+        }
+        MainStatus::Passing => CheckResult::Passed,
+    }
+}
+
+/// The head and each first parent after it, so a merged branch's own commits are left out.
+fn first_parents<'reply>(
+    commits: impl Iterator<Item = &'reply Value>,
+) -> impl Iterator<Item = &'reply Value> {
+    commits
+        .scan(None::<String>, |next, commit| {
+            let on_line = next.is_none() || text(commit, "oid") == *next;
+            if on_line {
+                *next = commit
+                    .pointer("/parents/nodes/0/oid")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            Some(on_line.then_some(commit))
+        })
+        .flatten()
+}
+
+fn past_of(commit: &Value) -> Past {
+    let result = commit
+        .get("statusCheckRollup")
+        .filter(|rollup| rollup.is_object())
+        .map_or(CheckResult::Skipped, result_of_commit);
+    let pr = commit.pointer("/associatedPullRequests/nodes/0");
+
+    Past {
+        result,
+        pr: pr.and_then(|pr| pr.get("number")?.as_u64()),
+        author: pr.and_then(|pr| pr.pointer("/author/login")?.as_str().map(str::to_owned)),
+    }
+}
+
+/// The oldest failure since the last pass. None without a pass to bound it, so a longer break blames no merge.
+fn broke(history: &[Past]) -> Option<BreakingMerge> {
+    let passed = history
+        .iter()
+        .position(|past| past.result == CheckResult::Passed)?;
+    let (index, breaking) = history
+        .iter()
+        .take(passed)
+        .enumerate()
+        .rfind(|(_, past)| past.result == CheckResult::Failed)?;
+    let above = || history.iter().take(index);
+    let merged: BTreeSet<u64> = above()
+        .filter_map(|past| past.pr)
+        .filter(|pr| Some(*pr) != breaking.pr)
+        .collect();
+    let direct = above().filter(|past| past.pr.is_none()).count();
+
+    Some(BreakingMerge {
+        pr: breaking.pr,
+        author: breaking.author.clone(),
+        on_top: u64::try_from(merged.len().saturating_add(direct)).unwrap_or(u64::MAX),
+    })
 }
 
 fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
@@ -206,24 +370,14 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
             let rollup = target
                 .get("statusCheckRollup")
                 .filter(|reference| reference.is_object())?;
-            let nodes: Vec<&Value> = rollup
-                .get("contexts")
-                .and_then(|ctx| ctx.get("nodes"))
+            let nodes = nodes_of(rollup);
+            let contexts = contexts_of(&nodes);
+            let commits = target
+                .pointer("/history/nodes")
                 .and_then(Value::as_array)
                 .into_iter()
-                .flatten()
-                .filter(|node| node.is_object())
-                .collect();
-            let contexts: Vec<CheckContext> = nodes
-                .iter()
-                .map(|node| CheckContext {
-                    name: text(node, "name"),
-                    context: text(node, "context"),
-                    status: text(node, "status"),
-                    conclusion: text(node, "conclusion"),
-                    state: text(node, "state"),
-                })
-                .collect();
+                .flatten();
+            let history: Vec<Past> = first_parents(commits).map(past_of).collect();
             Some(Rollup {
                 slug: slug.clone(),
                 branch,
@@ -248,6 +402,7 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 state: text(rollup, "state"),
                 failing: failing_checks(&contexts),
                 muted: rabbit_failed(&contexts),
+                history,
             })
         })
         .collect())
@@ -290,6 +445,25 @@ pub fn read_main_red(
     parse_main_red(&out, &wanted).unwrap_or_default()
 }
 
+/// The slugs of a reply whose default branch head has no check.
+#[must_use]
+pub fn without_checks(out: &str, slugs: &[String]) -> BTreeSet<String> {
+    let body: Value = serde_json::from_str(out).unwrap_or_default();
+
+    wanted(slugs)
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| {
+            body.pointer(&format!(
+                "/data/{}/defaultBranchRef/target/statusCheckRollup",
+                alias(*index)
+            ))
+            .is_some_and(Value::is_null)
+        })
+        .map(|(_, slug)| slug.to_owned())
+        .collect()
+}
+
 pub fn read_main_status(
     slugs: &[String],
     run: impl FnOnce(&str) -> String,
@@ -298,19 +472,14 @@ pub fn read_main_status(
     if wanted.is_empty() {
         return Some(BTreeMap::new());
     }
-    let out = run(&main_red_query(&wanted));
+    let out = run(&query(&wanted, HISTORY));
     let found = rollups(&out, &wanted).ok()?;
 
     Some(
         found
             .into_iter()
             .map(|found| {
-                let status = match found.state.as_deref() {
-                    _ if !found.failing.is_empty() => MainStatus::Failing,
-                    Some("PENDING" | "EXPECTED") => MainStatus::Running,
-                    Some("FAILURE" | "ERROR") if !found.muted => MainStatus::Failing,
-                    _ => MainStatus::Passing,
-                };
+                let status = status_of(found.state.as_deref(), &found.failing, found.muted);
 
                 let read = MainRead {
                     state: status,
@@ -321,6 +490,8 @@ pub fn read_main_status(
                     pr: found.pr,
                     checks: found.checks,
                     unread: found.unread,
+                    broke: broke(&found.history),
+                    history: found.history.iter().map(|past| past.result).collect(),
                 };
 
                 (found.slug, read)
@@ -397,6 +568,8 @@ mod tests {
             head: Some("abc123".to_owned()),
             url: Some("https://github.com/o/a/commit/abc123".to_owned()),
             unread: 0,
+            history: vec![],
+            broke: None,
             checks: vec![
                 MainCheck {
                     workflow: Some("ci".to_owned()),
@@ -415,6 +588,126 @@ mod tests {
             ],
         };
         assert_eq!(got, Some(BTreeMap::from([("o/a".to_owned(), want)])));
+    }
+
+    #[test]
+    fn only_a_head_that_answered_with_no_rollup_is_without_checks() {
+        let head =
+            |rollup: Value| json!({"defaultBranchRef": {"target": {"statusCheckRollup": rollup}}});
+        let reply = json!({"data": {"r0": head(Value::Null), "r1": head(json!({})), "r2": null}});
+
+        let got = without_checks(&reply.to_string(), &slugs(&["o/a", "o/b", "o/c"]));
+
+        assert_eq!(got, BTreeSet::from(["o/a".to_owned()]));
+    }
+
+    fn commit(state: &str, pr: u64) -> Value {
+        json!({
+            "associatedPullRequests": {"nodes": [{"number": pr, "author": {"login": "sam"}}]},
+            "statusCheckRollup": match state {
+                "" => Value::Null,
+                rollup => json!({"state": rollup, "contexts": {"nodes": []}}),
+            },
+        })
+    }
+
+    fn broken(pr: u64, on_top: u64) -> BreakingMerge {
+        BreakingMerge {
+            pr: Some(pr),
+            author: Some("sam".to_owned()),
+            on_top,
+        }
+    }
+
+    #[rstest]
+    #[case::green(&[("SUCCESS", 2), ("FAILURE", 1)], None)]
+    #[case::red_head(&[("FAILURE", 2), ("SUCCESS", 1)], Some((2, 0)))]
+    #[case::merges_on_top(&[("FAILURE", 4), ("", 3), ("ERROR", 2), ("SUCCESS", 1)], Some((2, 2)))]
+    #[case::still_red_while_running(&[("PENDING", 3), ("FAILURE", 2), ("SUCCESS", 1)], Some((2, 1)))]
+    #[case::no_pass_in_reach(&[("FAILURE", 2), ("FAILURE", 1)], None)]
+    #[case::unreadable(&[], None)]
+    fn history_names_the_merge_that_broke_it(
+        #[case] commits: &[(&str, u64)],
+        #[case] want: Option<(u64, u64)>,
+    ) {
+        let nodes: Vec<Value> = commits
+            .iter()
+            .map(|(state, pr)| commit(state, *pr))
+            .collect();
+        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {
+            "statusCheckRollup": {"state": "FAILURE"},
+            "history": {"nodes": nodes},
+        }}}}});
+
+        let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string())
+            .and_then(|mut read| read.remove("o/a"))
+            .map(|read| (read.history.len(), read.broke));
+
+        let want = want.map(|(pr, on_top)| broken(pr, on_top));
+        assert_eq!(got, Some((commits.len(), want)));
+    }
+
+    fn run_of(state: &str, total: u64, checks: &[(&str, &str)]) -> Value {
+        let nodes: Vec<Value> = checks
+            .iter()
+            .map(|(name, conclusion)| json!({"name": name, "status": "COMPLETED", "conclusion": conclusion}))
+            .collect();
+
+        json!({"statusCheckRollup": {"state": state, "contexts": {"totalCount": total, "nodes": nodes}}})
+    }
+
+    fn history_of(nodes: &[Value]) -> Vec<CheckResult> {
+        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {
+            "statusCheckRollup": {"state": "SUCCESS"},
+            "history": {"nodes": nodes},
+        }}}}});
+
+        read_main_status(&slugs(&["o/a"]), |_| reply.to_string())
+            .and_then(|mut read| read.remove("o/a"))
+            .map_or_default(|read| read.history)
+    }
+
+    #[rstest]
+    #[case::cancelled_only(run_of("FAILURE", 1, &[("test", "CANCELLED")]), CheckResult::Skipped)]
+    #[case::cancelled_and_failed(run_of("FAILURE", 2, &[("test", "CANCELLED"), ("lint", "FAILURE")]), CheckResult::Failed)]
+    #[case::cancelled_and_failed_bot(run_of("FAILURE", 2, &[("test", "CANCELLED"), ("CodeRabbit", "FAILURE")]), CheckResult::Skipped)]
+    #[case::cancelled_in_a_cut_list(run_of("FAILURE", 90, &[("test", "CANCELLED")]), CheckResult::Failed)]
+    #[case::all_skipped(run_of("SUCCESS", 1, &[("test", "SKIPPED")]), CheckResult::Skipped)]
+    #[case::muted_bot(run_of("FAILURE", 2, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Passed)]
+    #[case::muted_bot_cut_list(run_of("FAILURE", 90, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Skipped)]
+    fn a_commit_is_dotted_by_what_its_checks_show(
+        #[case] commit: Value,
+        #[case] want: CheckResult,
+    ) {
+        assert_eq!(history_of(&[commit]), [want]);
+    }
+
+    #[test]
+    fn a_merged_branchs_own_commits_are_left_out_of_the_history() {
+        let at = |oid: &str, parent: &str, state: &str| {
+            json!({"oid": oid, "parents": {"nodes": [{"oid": parent}]},
+                "statusCheckRollup": {"state": state}})
+        };
+
+        let got = history_of(&[
+            at("merge", "base", "FAILURE"),
+            at("branch-tip", "base", "PENDING"),
+            at("base", "root", "SUCCESS"),
+        ]);
+
+        assert_eq!(got, [CheckResult::Failed, CheckResult::Passed]);
+    }
+
+    #[test]
+    fn every_repo_and_its_history_are_asked_for_in_one_query() {
+        let mut asked = Vec::new();
+
+        read_main_status(&slugs(&["o/a", "o/b"]), |query| {
+            asked.push(query.matches("history(first:16)").count());
+            String::new()
+        });
+
+        assert_eq!(asked, [2]);
     }
 
     #[test]

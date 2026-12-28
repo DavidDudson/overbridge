@@ -1,0 +1,70 @@
+{
+  "registry": {
+    "api": "acme/api",
+    "docs": "acme/docs",
+    "site": null,
+    "tool": "acme/tool",
+    "web": "acme/web"
+  },
+  "mains": {
+    "at": 1700000000000,
+    "repos": [
+      {
+        "repo": "api",
+        "state": "failing",
+        "branch": "main",
+        "head": "4bc95f7afdeadbeef",
+        "headline": "feat: add the export route",
+        "history": ["failed", "failed", "passed", "passed", "skipped", "passed"],
+        "broke": { "pr": 41, "author": "sam", "onTop": 1 },
+        "url": "https://github.com/acme/api/commit/4bc95f7",
+        "checks": [
+          {
+            "name": "test",
+            "workflow": "ci",
+            "result": "failed",
+            "url": "https://github.com/acme/api/actions/runs/1/job/2"
+          }
+        ]
+      }
+    ],
+    "others": [
+      {
+        "repo": "web",
+        "state": "passing",
+        "branch": "main",
+        "head": "9a1c2e3f00000000",
+        "headline": "fix: keep the header in view",
+        "url": "https://github.com/acme/web/commit/9a1c2e3"
+      },
+      {
+        "repo": "tool",
+        "state": "running",
+        "branch": "trunk",
+        "head": "1234567890abcdef",
+        "headline": "chore: bump the toolchain"
+      }
+    ],
+    "bare": ["docs"]
+  },
+  "releases": {
+    "at": 1700000000000,
+    "repos": [
+      {
+        "repo": "api",
+        "staleAfterMs": 604800000,
+        "latest": "v1.4.0",
+        "pending": [
+          { "pr": 41, "title": "feat: add the export route", "url": "https://github.com/acme/api/pull/41", "ticket": "12", "by": "sam", "at": 1699900000000 },
+          { "pr": 38, "title": "chore: tidy the logs", "url": "https://github.com/acme/api/pull/38", "by": "alex", "at": 1699000000000 }
+        ],
+        "last": [
+          { "pr": 35, "title": "fix: retry a dropped upload", "url": "https://github.com/acme/api/pull/35", "ticket": "9", "by": "sam", "at": 1698000000000 }
+        ]
+      },
+      { "repo": "tool", "staleAfterMs": 604800000 },
+      { "repo": "web", "staleAfterMs": 604800000, "latest": "v2.0.1", "pending": [] }
+    ]
+  },
+  "now": 1700000180000
+}

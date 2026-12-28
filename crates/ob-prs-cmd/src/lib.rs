@@ -44,8 +44,8 @@ pub use stacks::{
     with_layers, without_layers,
 };
 pub use stage::{
-    PrAction, STAGES, Stage, StageLook, actions_of, mergeability, needs_me, next_of, sections_of,
-    stage_of,
+    PrAction, STAGES, Stage, StageLook, StageLooks, actions_of, mergeability, needs_me, next_of,
+    sections_of, stage_of,
 };
 pub use time::{age, parse_iso_ms};
 pub use ui::{ViewState, Watch, WatchEntry, WatchMark, WsCell};

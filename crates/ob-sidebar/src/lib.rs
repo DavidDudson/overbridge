@@ -35,7 +35,6 @@ mod progress;
 mod prompt;
 mod read;
 mod reap;
-mod reap_marks;
 mod screen;
 mod scroll;
 mod sidecars;
@@ -57,9 +56,7 @@ pub use cleanmark::{
     HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review,
     ref_sha,
 };
-pub use decor::{
-    Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor,
-};
+pub use decor::{DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
 pub use entries::{EntrySource, OrchestrationTab, entries, orchestration_card, with_receipt};
 pub use entry::{
     Badge, BarCell, Checks, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack,
@@ -90,6 +87,8 @@ pub use motion::{Motion, Pace, animate};
 pub use ob_state::{FinishFacts, Finisher, finish_of};
 pub use ob_state::{Gauge, Headline, card_id, gauge_of, sidebar_label};
 pub use ob_state::{Limit, Limits};
+pub use ob_view::cache_shape::top_cache_fault;
+pub use ob_view::reaper::{Reaped, read_reap_marks};
 pub use order::{Record, workspace_order};
 pub use pane::{ActionHost, BindingHost, Chunk, Pane, PaneHost, Scene, TabHost, ViewHost};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};
@@ -97,8 +96,7 @@ pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiti
 pub use progress::{cell_of, progress_of_card};
 pub use prompt::{PromptStep, prompt_chunk, prompt_input};
 pub use read::{parse_limits, recently_finished};
-pub use reap::{HostError, Reaped};
-pub use reap_marks::read_reap_marks;
+pub use reap::HostError;
 pub use screen::{Faults, Paint, Screen, footer_to_draw};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
 pub use sidecars::{asleep_workspaces, pending_proposals, stuck_workspaces};
@@ -109,5 +107,5 @@ pub use text::{
     BadgedRow, StatusLine, Tint, badged_row, bar_text, duration_text, state_text, status_for,
     wrap_text,
 };
-pub use topcache::{FileText, read_top_cache, top_cache_fault};
+pub use topcache::{FileText, read_top_cache};
 pub use views::{Layout, next_grouping, next_sort, offered_grouping, offered_sort};

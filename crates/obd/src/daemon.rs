@@ -25,8 +25,10 @@ use crate::files::{
     self, Hold, HoldTracker, hold_of, inode_of, meta_dir, read_pid, socket_path, take_pid_file,
 };
 use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
+use crate::pane_run::PaneHandle;
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{self, BuildId};
+use crate::view_run::ViewHandle;
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -255,6 +257,9 @@ impl Daemon {
         }
         if !over && let Some(analytics) = self.core.analytics() {
             analytics.tick();
+        }
+        if !over {
+            pane_tick(&self.core);
         }
 
         over
@@ -1098,6 +1103,46 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
         Some(restore) => crate::view_run::with_restore(answered, &restore),
         None => answered,
     })
+}
+
+/// Start a turn of the sidebar's duties, unless one still runs.
+fn pane_tick(core: &Arc<Core>) {
+    let Some(pane) = core.pane().filter(|pane| pane.begin()).cloned() else {
+        return;
+    };
+    let core = Arc::clone(core);
+
+    tokio::spawn(async move {
+        pane_turn(&core, &pane).await;
+        pane.done();
+    });
+}
+
+/// One turn of the duties with no daemon, for a sidebar whose server is off.
+pub async fn pane_once(id: BuildId, root: &Path) {
+    let core = Core::new(id, std::process::id(), Instant::now(), None);
+
+    core.set_view(ViewHandle::new(root));
+    pane_turn(
+        &core,
+        &PaneHandle::new(root, &crate::export_run::ob_program()),
+    )
+    .await;
+}
+
+/// The duties over the view a sidebar pane reads, so both see the same cards.
+async fn pane_turn(core: &Core, pane: &PaneHandle) {
+    let view = cached_view(core, "sidebar", None)
+        .await
+        .filter(|reply| reply.status == 200)
+        .and_then(|reply| serde_json::from_str::<ob_proto::gui::Sidebar>(&reply.body).ok());
+    let Some(view) = view else {
+        return;
+    };
+    let pane = pane.clone();
+
+    let _turn =
+        tokio::task::spawn_blocking(move || crate::meter::tally("pane", || pane.run(&view))).await;
 }
 
 async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {

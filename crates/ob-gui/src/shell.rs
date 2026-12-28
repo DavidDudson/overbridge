@@ -174,6 +174,8 @@ mod changelog_host;
 mod header_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
+#[path = "list_search.rs"]
+mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "panel_host.rs"]
@@ -509,6 +511,7 @@ pub(crate) struct Shell {
     tabs: Tabs,
     changelog: changelog_host::State,
     work: WorkHost,
+    search: list_search::ListSearch,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -597,6 +600,7 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
+            search: list_search::ListSearch::new(window, cx),
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
@@ -1918,7 +1922,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
-        self.repos.marked = None;
+        self.repos.picked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
@@ -2230,6 +2234,7 @@ impl Shell {
             (ViewKey::Armadas, Ok(text)) => self.controller.apply_armadas(text),
             _ => false,
         };
+        let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
@@ -2240,7 +2245,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads {
+        if changed || suggested || apps || heads || repos {
             cx.notify();
         }
     }
@@ -2351,16 +2356,50 @@ impl Shell {
         cx.notify();
     }
 
+    /// Returns whether to redraw.
+    fn repos_read(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+        if *key != ViewKey::Repos {
+            return false;
+        }
+        self.repos.apply(body).unwrap_or_else(|why| {
+            self.report(why);
+            false
+        })
+    }
+
+    /// Reads a tab again only while it is open. Returns false: the read itself redraws.
+    fn reread_open(&self, tab: Tab, cx: &Context<'_, Self>) -> bool {
+        if self.open_tab() == Some(tab) {
+            self.read_tab(tab, cx);
+        }
+        false
+    }
+
+    fn repos_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_pick: repos_view::OnPick = Rc::new(move |repo, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.repos.pick(repo);
+                cx.notify();
+            });
+        });
+
+        repos_view::screen(
+            &self.repos,
+            &self.running.model.running_by_repo(),
+            &self.theme,
+            &on_pick,
+        )
+        .into_any_element()
+    }
+
     fn go_to_repo(&mut self, repo: String, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Repos) else {
             return;
         };
         self.show_screen(row, window, cx);
-        let mains = &self.controller.workspaces().server().mains;
-        self.repos
-            .scroll
-            .scroll_to_item(repos_view::row_of(mains, &repo));
-        self.repos.marked = Some(repo);
+        self.repos.pick(Some(repo));
+        cx.notify();
     }
 
     fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -3230,18 +3269,10 @@ impl Shell {
                 }
                 false
             }
-            Event::Stale(ViewKey::Automation(_)) => {
-                self.reread_stale_tab(Tab::Audit, cx);
-                false
-            }
-            Event::Stale(ViewKey::Releases) => {
-                self.reread_stale_tab(Tab::Changelog, cx);
-                false
-            }
-            Event::Stale(ViewKey::Finished) => {
-                self.reread_stale_tab(Tab::Finished, cx);
-                false
-            }
+            Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
+            Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
+            Event::Stale(ViewKey::Repos) => self.reread_open(Tab::Repos, cx),
+            Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
             Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
                 if self.open_tab() == Some(Tab::Finished)
                     && self.tabs.finished_shown().view_keys().contains(&key)
@@ -3264,12 +3295,6 @@ impl Shell {
         }
 
         None
-    }
-
-    fn reread_stale_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
-        if self.open_tab() == Some(tab) {
-            self.read_tab(tab, cx);
-        }
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -3490,6 +3515,13 @@ impl Shell {
             let shell = cx.entity().downgrade();
             move |screen, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.show(screen, window, cx));
+            }
+        })
+        .on_repo({
+            let shell = cx.entity().downgrade();
+            move |repo, window, cx| {
+                let repo = repo.to_owned();
+                let _gone = shell.update(cx, |shell, cx| shell.go_to_repo(repo, window, cx));
             }
         })
     }
@@ -3907,7 +3939,11 @@ impl Shell {
             window,
             cx,
         );
-        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+        if !from_list
+            && !self.search.typing(window, cx)
+            && self.controller.prompt().is_none()
+            && !self.controller.awaiting_confirm()
+        {
             self.focus_pane(window, cx);
         }
     }
@@ -4042,12 +4078,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
-            Overlay::Tab(Tab::Repos) => {
-                let mains = &self.controller.workspaces().server().mains;
-                return Some(
-                    repos_view::screen(mains, &self.repos, &self.theme).into_any_element(),
-                );
-            }
+            Overlay::Tab(Tab::Repos) => return Some(self.repos_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -5253,6 +5284,7 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => more_host::open_more(self, window, cx),
+            Outcome::Search => self.search.focus(window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5545,6 +5577,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
+            || list_search::search_key(self, keystroke, window, cx)
     }
 
     /// Escape leaves the field and keeps its text, as it does when the pane takes the keys.
@@ -6063,7 +6096,7 @@ impl Shell {
             Dialog::Closed
         };
         more_host::drop_hidden_picker(self);
-        if self.reported && !self.list_has_keyboard(window) {
+        if self.reported && !self.list_has_keyboard(window) && !self.search.typing(window, cx) {
             self.controller.stop_peeking();
         }
         if !self.reported {
@@ -6263,9 +6296,12 @@ impl Shell {
 
     /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
-        if self.controller.peek(true).is_none() {
-            return;
+        if self.controller.peek(true).is_some() {
+            self.scroll_to_cursor();
         }
+    }
+
+    fn scroll_to_cursor(&self) {
         let cursor = self
             .controller
             .workspaces()
@@ -6282,7 +6318,7 @@ impl Shell {
 
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let keyboard = self.list_has_keyboard(window);
+        let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
         let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
         let view = workspace_list::View {
@@ -6481,6 +6517,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(self.search.row(width, &self.theme))
             .children(self.list_status())
             .child(
                 div()
