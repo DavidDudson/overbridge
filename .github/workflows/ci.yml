@@ -293,7 +293,7 @@ jobs:
 
   # Linux nix only: the installed packages and the test check, one job each. No Nix cache: the Actions cache rate limit
   # disables it. fmt and clippy run above. Runs on PRs that touch flake.nix, flake.lock or rust-toolchain.toml, and on
-  # every main push. aarch64-darwin runs nightly.
+  # every main push. aarch64-darwin runs nightly. An edit to these jobs alone is first exercised on main.
   nix-linux:
     name: rust / nix ${{ matrix.leg }} (${{ matrix.system }})
     needs: changes

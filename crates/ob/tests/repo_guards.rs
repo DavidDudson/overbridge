@@ -492,6 +492,8 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
 #[case::rust_source(&["crates/ob-work/src/lib.rs"], ["true", "false", "false"])]
 #[case::crate_manifest_skips_nix(&["crates/ob/Cargo.toml"], ["true", "false", "false"])]
 #[case::lockfile_skips_nix(&["Cargo.lock"], ["true", "false", "true"])]
+#[case::root_manifest_skips_nix(&["Cargo.toml"], ["true", "false", "true"])]
+#[case::gui_linked_manifest_skips_nix(&["crates/ob-proto/Cargo.toml"], ["true", "false", "true"])]
 #[case::flake_reaches_nix(&["flake.nix"], ["true", "true", "true"])]
 #[case::flake_lock_reaches_nix(&["flake.lock"], ["true", "true", "true"])]
 #[case::toolchain_reaches_nix(&["rust-toolchain.toml"], ["true", "true", "true"])]
