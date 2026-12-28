@@ -6295,7 +6295,6 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
- "ob-decor",
  "ob-feed",
  "ob-finish",
  "ob-fs",

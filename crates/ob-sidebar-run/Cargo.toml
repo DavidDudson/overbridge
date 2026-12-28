@@ -14,7 +14,6 @@ ob-bindings = { path = "../ob-bindings" }
 ob-cli = { path = "../ob-cli" }
 ob-checkq = { path = "../ob-checkq" }
 ob-config = { path = "../ob-config" }
-ob-decor = { path = "../ob-decor" }
 ob-feed = { path = "../ob-feed" }
 ob-finish = { path = "../ob-finish" }
 ob-fs = { path = "../ob-fs" }
