@@ -1,20 +1,39 @@
 //! `overbridge sync-main [--merge | --rebase]`: the clean path of `merge-main`.
 //!
 //! Refuses what the skill refuses, fetches the default branch itself, then merges (or rebases, behind a backup
-//! branch), leaving the first conflict for the skill to resolve by intent. Never pushes. One JSON line; exit 0
-//! when current, merged or rebased, else 1.
+//! branch). Conflicts that recorded resolutions or `hooks.sync-conflict` settle are committed; the rest stay in place
+//! with a capped conflict packet for the skill. `--auto` (the watch) merges and pushes only a sync that needs nobody.
+//! One JSON line; exit 0 when current, merged or rebased, else 1.
 
 use std::path::Path;
 
 use ob_cli::Env;
 use ob_cli::stack::{containing, read_stacks};
 use ob_config::{ConfigError, RootLayers};
+use ob_ws::{Hook, HookContext, Sinks, Site};
 use serde_json::{Map, Value};
 
 use crate::git::{Out, run_out};
 use crate::{Exit, Io};
 
-const USAGE: &str = "usage: overbridge sync-main [--merge | --rebase] [--check]";
+const USAGE: &str = "usage: overbridge sync-main [--merge | --rebase] [--check | --auto]";
+
+/// Set on every merge and rebase: replay recorded resolutions, stage them, and show the base in markers.
+const RERERE: [&str; 6] = [
+    "-c",
+    "rerere.enabled=true",
+    "-c",
+    "rerere.autoupdate=true",
+    "-c",
+    "merge.conflictStyle=zdiff3",
+];
+/// Bytes of conflict hunks in one result, and in one file of it.
+const PACKET_BYTES: usize = 12_000;
+const FILE_BYTES: usize = 4_000;
+/// Unchanged lines kept around each conflict hunk.
+const CONTEXT_LINES: usize = 3;
+/// Commit subjects listed per side of a conflicted file.
+const SUBJECTS: &str = "-5";
 
 /// Git in one folder, and the two facts about the branch that are not git's.
 pub(crate) trait Repo {
@@ -23,6 +42,10 @@ pub(crate) trait Repo {
     fn stack_layers(&self, branch: &str) -> usize;
     /// Whether a merge or rebase is already in progress.
     fn in_progress(&self) -> bool;
+    /// Lets the configured `sync-conflict` commands resolve and stage what they can.
+    fn resolve_conflicts(&self) {}
+    /// The text of a conflicted file; none when it is gone or not text.
+    fn read(&self, path: &str) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +75,151 @@ impl Status {
 pub(crate) struct Ask {
     rebase: bool,
     configured_rebase: bool,
-    check: bool,
+    run: Run,
+}
+
+/// What a sync does once it has fetched.
+#[derive(Debug, Clone, Copy, Default)]
+enum Run {
+    #[default]
+    Apply,
+    Check,
+    Auto,
+}
+
+/// One unmerged file: what each side did to it, and its conflict hunks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Conflicted {
+    path: String,
+    /// git's two-letter unmerged code, such as `UU` or `DU`.
+    code: String,
+    branch: Vec<String>,
+    base: Vec<String>,
+    hunks: Option<String>,
+    truncated: bool,
+}
+
+impl Conflicted {
+    fn json(&self) -> Value {
+        let mut out = Map::new();
+
+        out.insert("path".to_owned(), self.path.clone().into());
+        out.insert("code".to_owned(), self.code.clone().into());
+        out.insert("branch".to_owned(), self.branch.clone().into());
+        out.insert("base".to_owned(), self.base.clone().into());
+
+        if let Some(hunks) = &self.hunks {
+            out.insert("hunks".to_owned(), hunks.clone().into());
+        }
+
+        if self.truncated {
+            out.insert("truncated".to_owned(), true.into());
+        }
+
+        Value::Object(out)
+    }
+}
+
+/// The conflict blocks of `text` with a few lines around each, every run headed by its first line number.
+fn hunks(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut wanted: Vec<(usize, usize)> = Vec::new();
+    let mut open = None;
+
+    for (at, line) in lines.iter().enumerate() {
+        if line.starts_with("<<<<<<< ") {
+            open = Some(at);
+        }
+
+        if line.starts_with(">>>>>>> ")
+            && let Some(from) = open.take()
+        {
+            let from = from.saturating_sub(CONTEXT_LINES);
+            let to = at.saturating_add(CONTEXT_LINES + 1).min(lines.len());
+
+            match wanted.last_mut() {
+                Some(last) if from <= last.1 => last.1 = to,
+                _ => wanted.push((from, to)),
+            }
+        }
+    }
+
+    wanted
+        .into_iter()
+        .filter_map(|(from, to)| {
+            let block = lines.get(from..to)?.join("\n");
+
+            Some(format!("@@ line {}\n{block}\n", from.saturating_add(1)))
+        })
+        .collect()
+}
+
+/// `text` cut at a character boundary to at most `limit` bytes, and whether it was cut.
+fn cut(mut text: String, limit: usize) -> (String, bool) {
+    if text.len() <= limit {
+        return (text, false);
+    }
+    text.truncate(text.floor_char_boundary(limit));
+
+    (text, true)
+}
+
+fn subjects(repo: &dyn Repo, range: &str, path: &str) -> Vec<String> {
+    let log = repo.git(&["log", SUBJECTS, "--format=%h %s", range, "--", path]);
+
+    log.stdout
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The packet of `files`: `tip` is the branch before the sync, so it reads the same in a merge and a rebase.
+fn packet(repo: &dyn Repo, files: &[String], tip: &str, origin: &str) -> Vec<Conflicted> {
+    let status = repo.git(&["status", "--porcelain", "--untracked-files=no"]);
+    let mut left = PACKET_BYTES;
+
+    files
+        .iter()
+        .map(|path| {
+            let code = status
+                .stdout
+                .lines()
+                .find(|line| line.get(3..) == Some(path.as_str()))
+                .and_then(|line| line.get(..2))
+                .unwrap_or("UU");
+            let found = repo
+                .read(path)
+                .map(|text| hunks(&text))
+                .filter(|found| !found.is_empty())
+                .map(|found| cut(found, FILE_BYTES.min(left)));
+
+            left = left.saturating_sub(found.as_ref().map_or(0, |(text, _)| text.len()));
+
+            Conflicted {
+                path: path.clone(),
+                code: code.to_owned(),
+                branch: subjects(repo, &format!("{origin}..{tip}"), path),
+                base: subjects(repo, &format!("{tip}..{origin}"), path),
+                truncated: found.as_ref().is_some_and(|(_, cut)| *cut),
+                hunks: found.map(|(text, _)| text),
+            }
+        })
+        .collect()
+}
+
+/// The paths git says it resolved from a recorded resolution.
+fn replayed(out: &Out) -> Vec<String> {
+    out.stdout
+        .lines()
+        .chain(out.stderr.lines())
+        .filter_map(|line| {
+            line.strip_prefix("Staged '")
+                .or_else(|| line.strip_prefix("Resolved '"))?
+                .strip_suffix("' using previous resolution.")
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -191,6 +358,9 @@ pub(crate) struct Sync {
     behind: Option<u64>,
     backup: Option<String>,
     files: Option<Vec<String>>,
+    replayed: Vec<String>,
+    conflicts: Vec<Conflicted>,
+    pushed: bool,
     facts: Facts,
 }
 
@@ -203,6 +373,9 @@ impl Sync {
             behind: None,
             backup: None,
             files: None,
+            replayed: Vec::new(),
+            conflicts: Vec::new(),
+            pushed: false,
             facts: Facts::default(),
         }
     }
@@ -239,7 +412,21 @@ impl Sync {
         if let Some(files) = &self.files {
             out.insert("files".to_owned(), files.clone().into());
         }
+
+        if !self.replayed.is_empty() {
+            out.insert("replayed".to_owned(), self.replayed.clone().into());
+        }
+
+        if self.pushed {
+            out.insert("pushed".to_owned(), true.into());
+        }
         self.facts.write(&mut out);
+
+        if !self.conflicts.is_empty() {
+            let conflicts: Vec<Value> = self.conflicts.iter().map(Conflicted::json).collect();
+
+            out.insert("conflicts".to_owned(), conflicts.into());
+        }
 
         Value::Object(out)
     }
@@ -300,10 +487,10 @@ pub(crate) fn sync(repo: &dyn Repo, default_branch: &str, ask: Ask) -> Sync {
         .parse()
         .unwrap_or(0);
     let facts = facts(repo, &branch, &origin, ask.configured_rebase);
-    let status = match (ask.check, behind) {
-        (true, _) => Some(Status::Checked),
-        (false, 0) => Some(Status::Current),
-        (false, _) => None,
+    let status = match (ask.run, behind) {
+        (Run::Check, _) => Some(Status::Checked),
+        (_, 0) => Some(Status::Current),
+        _ => None,
     };
 
     if let Some(status) = status {
@@ -314,9 +501,52 @@ pub(crate) fn sync(repo: &dyn Repo, default_branch: &str, ask: Ask) -> Sync {
         };
     }
 
-    Sync {
-        facts,
-        ..apply(repo, default_branch, &branch, behind, ask.rebase)
+    if !matches!(ask.run, Run::Auto) {
+        return Sync {
+            facts,
+            ..apply(repo, default_branch, &branch, behind, ask.rebase)
+        };
+    }
+
+    unattended(repo, default_branch, &branch, behind, facts)
+}
+
+/// A merge and push that needs nobody, or the branch left exactly as it was.
+fn unattended(
+    repo: &dyn Repo,
+    default_branch: &str,
+    branch: &str,
+    behind: u64,
+    facts: Facts,
+) -> Sync {
+    let tip = repo.git(&["rev-parse", "HEAD"]).stdout;
+    let refuse = |reason: &str| Sync::refused(default_branch, reason.to_owned(), Some(behind));
+
+    // a push would publish commits nobody has pushed yet
+    if facts.remote_tip.as_deref() != Some(tip.as_str()) {
+        return refuse("the branch differs from its copy on origin");
+    }
+    let done = apply(repo, default_branch, branch, behind, false);
+
+    match done.status {
+        Status::Merged if repo.git(&["push", "origin", branch]).ok => Sync {
+            pushed: true,
+            facts,
+            ..done
+        },
+        Status::Merged => {
+            repo.git(&["reset", "--keep", &tip]);
+
+            refuse("the push was rejected")
+        }
+        Status::Conflict => {
+            repo.git(&["merge", "--abort"]);
+
+            Sync { facts, ..done }
+        }
+        Status::Checked | Status::Current | Status::Rebased | Status::Refused => {
+            Sync { facts, ..done }
+        }
     }
 }
 
@@ -333,7 +563,9 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
             default_branch,
         )
     };
-    let result = if rebase {
+    let tip = repo.git(&["rev-parse", "HEAD"]).stdout;
+    let run = |args: &[&str]| repo.git(&[RERERE.as_slice(), args].concat());
+    let mut result = if rebase {
         let backup = format!("{branch}-pre-rebase-backup");
         let saved = repo.git(&["branch", "-f", &backup, "HEAD"]);
 
@@ -346,46 +578,105 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
             );
         }
         done.backup = Some(backup);
-        repo.git(&["-c", "rerere.enabled=true", "rebase", &origin])
+        run(&["rebase", &origin])
     } else {
-        repo.git(&["-c", "rerere.enabled=true", "merge", "--no-edit", &origin])
+        run(&["merge", "--no-edit", &origin])
     };
 
-    if result.ok {
-        return done;
+    while !result.ok {
+        let settled = replayed(&result);
+        let mut files = unmerged(repo);
+
+        if !files.is_empty() && !rebase {
+            repo.resolve_conflicts();
+            files = unmerged(repo);
+        }
+        let stopped = repo.in_progress();
+
+        done.replayed.extend(settled);
+
+        if !files.is_empty() {
+            done.status = Status::Conflict;
+            done.conflicts = packet(repo, &files, &tip, &origin);
+            done.files = Some(files);
+
+            return done;
+        }
+
+        // a failure that stopped nothing is not a conflict (a hook, a lock): surface git's own words
+        if !stopped {
+            return Sync::refused(default_branch, said(&result), Some(behind));
+        }
+        // everything is resolved and staged: finish the commit, which may stop again in a rebase
+        result = if rebase {
+            run(&["-c", "core.editor=true", "rebase", "--continue"])
+        } else {
+            run(&["commit", "--no-edit"])
+        };
+
+        if !result.ok && unmerged(repo).is_empty() {
+            return Sync::refused(default_branch, said(&result), Some(behind));
+        }
     }
-    let files: Vec<String> = repo
-        .git(&["diff", "--name-only", "--diff-filter=U"])
+
+    done
+}
+
+fn unmerged(repo: &dyn Repo) -> Vec<String> {
+    repo.git(&["diff", "--name-only", "--diff-filter=U"])
         .stdout
         .split('\n')
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
-        .collect();
+        .collect()
+}
 
-    // a failure with nothing unmerged is not a conflict (a hook, a lock): surface git's own words
-    if files.is_empty() {
-        let why = [result.stderr.as_str(), result.stdout.as_str()]
-            .into_iter()
-            .find(|text| !text.is_empty())
-            .unwrap_or("git failed");
-
-        return Sync::refused(default_branch, why.to_owned(), Some(behind));
-    }
-
-    Sync {
-        status: Status::Conflict,
-        files: Some(files),
-        ..done
-    }
+/// git's own words for a failure.
+fn said(out: &Out) -> String {
+    [out.stderr.as_str(), out.stdout.as_str()]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or("git failed")
+        .to_owned()
 }
 
 struct Worktree<'a> {
     dir: &'a Path,
     git_dir: String,
     layers: Vec<String>,
+    env: &'a Env,
+    repo: Option<String>,
 }
 
 impl Repo for Worktree<'_> {
+    fn resolve_conflicts(&self) {
+        let Some(repo) = &self.repo else { return };
+        let site = Site {
+            root: &self.env.root,
+            worktree: self.dir,
+            own: "overbridge",
+        };
+        let context = HookContext {
+            ws: self.env.name.as_deref().unwrap_or_default(),
+            repo,
+            branch: None,
+            pr: None,
+        };
+        // the result is JSON on stdout, so everything a hook says goes to stderr
+        let (mut log, mut err) = (std::io::stderr(), std::io::stderr());
+        let mut sinks = Sinks {
+            log: &mut log,
+            err: &mut err,
+        };
+
+        // a hook that fails leaves its files unmerged, which the result reports
+        ob_ws::run(&site, Hook::SyncConflict, &context, &mut sinks);
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.join(path)).ok()
+    }
+
     fn git(&self, args: &[&str]) -> Out {
         run_out(self.dir, args)
     }
@@ -446,10 +737,11 @@ fn configured_rebase(
 /// `sync-main` with its arguments after the command word.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let check = args.contains(&"--check");
+    let auto = args.contains(&"--auto");
     let words: Vec<&str> = args
         .iter()
         .copied()
-        .filter(|arg| *arg != "--check")
+        .filter(|arg| *arg != "--check" && *arg != "--auto")
         .collect();
     let asked_rebase = match words.as_slice() {
         [] => None,
@@ -497,6 +789,8 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         dir,
         git_dir,
         layers,
+        env,
+        repo: repo_name.clone(),
     };
     let owner_of = |layers: &RootLayers| {
         repo_name
@@ -512,8 +806,16 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let ask = Ask {
         rebase,
         configured_rebase,
-        check,
+        run: match (check, auto) {
+            (true, _) => Run::Check,
+            (false, true) => Run::Auto,
+            (false, false) => Run::Apply,
+        },
     };
+
+    if auto && rebase {
+        return refuse(io, "--auto only merges; sync.strategy is rebase");
+    }
     let result = sync(&tree, &base_branch, ask);
 
     writeln!(io.out, "{}", result.json()).unwrap_or_default();
@@ -560,6 +862,8 @@ mod tests {
         work: std::path::PathBuf,
         other: std::path::PathBuf,
         layers: usize,
+        /// Stands in for `hooks.sync-conflict`: the text it writes over a conflicted `shared.txt`.
+        hook: Option<&'static str>,
     }
 
     impl World {
@@ -592,6 +896,7 @@ mod tests {
                 work,
                 other,
                 layers,
+                hook: None,
             }
         }
 
@@ -604,7 +909,7 @@ mod tests {
             let ask = Ask {
                 rebase,
                 configured_rebase: rebase,
-                check: false,
+                run: Run::Apply,
             };
 
             sync(self, "main", ask).json()
@@ -614,7 +919,16 @@ mod tests {
             let ask = Ask {
                 rebase: true,
                 configured_rebase: true,
-                check: true,
+                run: Run::Check,
+            };
+
+            sync(self, "main", ask).json()
+        }
+
+        fn auto(&self) -> Value {
+            let ask = Ask {
+                run: Run::Auto,
+                ..Ask::default()
             };
 
             sync(self, "main", ask).json()
@@ -634,6 +948,17 @@ mod tests {
 
         fn stack_layers(&self, _: &str) -> usize {
             self.layers
+        }
+
+        fn read(&self, path: &str) -> Option<String> {
+            std::fs::read_to_string(self.work.join(path)).ok()
+        }
+
+        fn resolve_conflicts(&self) {
+            if let Some(text) = self.hook {
+                std::fs::write(self.work.join("shared.txt"), text).unwrap();
+                git(&self.work, &["add", "shared.txt"]);
+            }
         }
 
         fn in_progress(&self) -> bool {
@@ -739,11 +1064,31 @@ mod tests {
         commit(&world.work, "shared.txt", "mine\n");
         world.land("shared.txt", "theirs\n");
 
+        let mut found = world.sync(false);
+        let conflicts = found.as_object_mut().unwrap().remove("conflicts").unwrap();
+
         assert_eq!(
-            world.sync(false),
+            found,
             json(
                 r#"{"status":"conflict","defaultBranch":"main","behind":1,"files":["shared.txt"],"onlyMine":true,"staleBase":false,"safeToForce":false}"#
             )
+        );
+        assert_eq!(conflicts[0]["code"], "AA");
+        let hunks = conflicts[0]["hunks"].as_str().unwrap();
+
+        assert!(
+            hunks.starts_with("@@ line 1\n<<<<<<< HEAD\nmine\n||||||| "),
+            "{hunks}"
+        );
+        assert!(
+            hunks.ends_with("\n=======\ntheirs\n>>>>>>> origin/main\n"),
+            "{hunks}"
+        );
+        assert!(
+            conflicts[0]["base"][0]
+                .as_str()
+                .unwrap()
+                .ends_with(" shared.txt")
         );
         assert_eq!(
             world.sync(false),
@@ -759,11 +1104,78 @@ mod tests {
         commit(&world.work, "shared.txt", "mine\n");
         world.land("shared.txt", "theirs\n");
 
+        let mut found = world.sync(true);
+        found.as_object_mut().unwrap().remove("conflicts");
+
         assert_eq!(
-            world.sync(true),
+            found,
             json(
                 r#"{"status":"conflict","defaultBranch":"main","behind":1,"backup":"feat/x-pre-rebase-backup","files":["shared.txt"],"onlyMine":true,"staleBase":false,"safeToForce":true}"#
             )
+        );
+    }
+
+    #[test]
+    fn a_resolution_recorded_once_is_replayed_and_committed() {
+        let world = World::new(0);
+        commit(&world.work, "shared.txt", "mine\n");
+        world.land("shared.txt", "theirs\n");
+        let before = world.git(&["rev-parse", "HEAD"]).stdout;
+        world.sync(false);
+        commit(&world.work, "shared.txt", "both\n");
+        world.git(&["reset", "--hard", &before]);
+
+        let found = world.sync(false);
+
+        assert_eq!(
+            (found["status"].clone(), found["replayed"].clone()),
+            (Value::from("merged"), json(r#"["shared.txt"]"#))
+        );
+        assert_eq!(world.read("shared.txt").unwrap(), "both\n");
+        assert!(!world.in_progress());
+    }
+
+    #[test]
+    fn auto_pushes_a_clean_merge_and_undoes_a_conflict() {
+        let clean = World::new(0);
+        git(&clean.work, &["push", "-q", "origin", "feat/x"]);
+        clean.land("theirs.txt", "theirs\n");
+        let stuck = World::new(0);
+        commit(&stuck.work, "shared.txt", "mine\n");
+        git(&stuck.work, &["push", "-q", "origin", "feat/x"]);
+        stuck.land("shared.txt", "theirs\n");
+        let before = stuck.git(&["rev-parse", "HEAD"]).stdout;
+
+        assert_eq!(clean.auto()["pushed"], true);
+        assert_eq!(
+            clean.git(&["rev-parse", "origin/feat/x"]).stdout,
+            clean.git(&["rev-parse", "HEAD"]).stdout
+        );
+        assert_eq!(stuck.auto()["status"], "conflict");
+        assert_eq!(stuck.git(&["rev-parse", "HEAD"]).stdout, before);
+        assert!(!stuck.in_progress());
+    }
+
+    #[test]
+    fn what_the_conflict_hook_stages_is_committed() {
+        let mut world = World::new(0);
+        world.hook = Some("regenerated\n");
+        commit(&world.work, "shared.txt", "mine\n");
+        world.land("shared.txt", "theirs\n");
+
+        assert_eq!(world.sync(false)["status"], "merged");
+        assert_eq!(world.read("shared.txt").unwrap(), "regenerated\n");
+        assert!(!world.in_progress());
+    }
+
+    #[test]
+    fn auto_never_publishes_unpushed_commits() {
+        let world = World::new(0);
+        world.land("theirs.txt", "theirs\n");
+
+        assert_eq!(
+            world.auto()["reason"],
+            "the branch differs from its copy on origin"
         );
     }
 

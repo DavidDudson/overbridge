@@ -57,11 +57,12 @@ It prints JSON and never pushes. It refuses (exit 1, `status: "refused"`, with a
 - A merge or rebase already in progress.
 - A branch in a stack.
 
-Otherwise it enables `rerere` and fetches the default branch on its own. (A multi-ref fetch aborts when any ref is gone, and leaves `origin/<default>` stale without saying so.) Then:
+Otherwise it fetches the default branch on its own. (A multi-ref fetch aborts when any ref is gone, and leaves `origin/<default>` stale without saying so.) Then:
 
 - `current`: nothing new on the default branch. Say so and stop.
-- `merged` / `rebased`: clean. Go to step 3.
-- `conflict` (exit 1): it stopped at the first conflict and left it in place, with the unmerged `files`. Go to step 2. A rebase stops at each conflicting commit: resolve it, then run `git rebase --continue`.
+- `merged` / `rebased`: done, already committed. Go to step 3.
+  - `replayed` lists files that a recorded resolution settled. Do not reopen them.
+- `conflict` (exit 1): it stopped at the first conflict and left it in place, with the unresolved `files` and one `conflicts` entry each. Go to step 2. A rebase stops at each conflicting commit: resolve it, then run `git rebase --continue`.
 
 **Rebase only, branch built on a merged branch.** `staleBase: true` means the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. Rebase only your own commits, before any rebasing `sync-main`:
 
@@ -75,14 +76,14 @@ This path drops commits from the branch, so it is never pushed unasked: show the
 
 ## 2. Resolve conflicts by intent
 
-```sh
-git status | rg -i 'unmerged|both modified|deleted by|added by'
-git checkout --conflict=diff3 -- <path>         # markers with the base shown; only rewrites the file
-git log --oneline $(git merge-base HEAD origin/<default>)..origin/<default> -- <path>   # what the default branch did
-git diff $(git merge-base HEAD origin/<default>) HEAD -- <path>                          # what this branch did
-```
+Work from the packet. Each `conflicts` entry has:
+- `code`: git's unmerged code (`UU` both modified, `AA` added by both, `UD`/`DU` deleted on one side).
+- `branch` and `base`: the commit subjects that touched the file on this branch and on the default branch. They say what each side meant.
+- `hunks`: the conflict blocks with the common ancestor, each headed by its line number. `truncated` means there are more.
 
-Understand both sides before editing. In a merge, `--ours` is this branch and `--theirs` the default branch. In a rebase it is the reverse: `--ours` is the default branch and `--theirs` your commit being replayed. `git rebase --show-current-patch` shows that commit. In a rebase, resolve for that commit's intent, not the whole branch.
+Edit the hunks in place: read only the lines at those numbers. Read more only when `truncated`, there are no hunks, or the two subjects do not explain a hunk; then `git show <sha> -- <path>` for that one commit. Do not read whole files, diff the whole branch, or run `git checkout --conflict`: it throws away what was already resolved.
+
+In a merge, the first block (`HEAD`) is this branch. In a rebase it is the reverse: `HEAD` is the default branch. There, resolve for the replayed commit's intent (`git rebase --show-current-patch`), not the whole branch.
 
 | Conflict | Usual resolution |
 |---|---|
@@ -97,7 +98,7 @@ Stage each file as you finish. Then run `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` t
 
 ## 3. Verify, commit, push
 
-Run the repo's checks on what changed (`mcp__overbridge__config_get {"key": "commands.typecheck"}`, `commands.test`; unset means none). Run each through `overbridge check <repo> -- <command>`.
+CI runs the tests. Locally, only prove the resolution builds: after a `conflict`, run the repo's typecheck (`mcp__overbridge__config_get {"key": "commands.typecheck"}`; unset means none) scoped to the projects of the files you resolved, as one `overbridge check <repo> -- <command>`. Run a test only for behaviour you had to combine by hand. A `merged` or `rebased` result with nothing for you to resolve needs no local check.
 
 - Exit 124 is the hard time limit: split it into smaller, tighter-scoped checks.
 - Exit 137 is a CPU stall: report it, do not retry in a loop.

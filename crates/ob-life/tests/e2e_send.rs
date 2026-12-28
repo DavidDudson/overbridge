@@ -341,3 +341,67 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_conflict_that_auto_syncs_wakes_no_agent() -> Res<()> {
+    let server = Server::start("auto-sync");
+    open_agent_pane(&server, "other")?;
+    let world = world("send")?;
+    let worktree = world.root.join("w3/app");
+    std::fs::create_dir_all(&worktree)?;
+    set_repo(&world.root)?;
+    std::fs::write(world.root.join("config.yml"), "watch:\n  auto-sync: true\n")?;
+    // stands in for `sync-main --auto`, which sync_main.rs tests against real git
+    let ran_in = world.root.join("ran");
+    let stub = world.root.join("stub");
+    std::fs::write(
+        &stub,
+        format!(
+            "echo \"$(pwd) $*\" > {}\necho '{{\"status\":\"merged\",\"pushed\":true}}'\n",
+            ran_in.display()
+        ),
+    )?;
+    let own = format!("sh {}", stub.display());
+    let input = r#"{"entry":{"repo":"app","slug":"o/r","branch":"feat/w","pr":7,"ws":"w3","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"/merge-main","causes":[{"kind":"conflict","repo":"o/r","pr":7}]}"#;
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "deliver"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[("OVERBRIDGE_SELF", &own)],
+            stdin: input,
+            ..Opts::default()
+        },
+    )?;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str()),
+        (0, r#"{"ok":true,"value":"merged w3 with no agent"}"#)
+    );
+    assert_eq!(
+        std::fs::read_to_string(ran_in)?,
+        format!("{} sync-main --auto\n", worktree.display())
+    );
+    // nothing was ever sent, so the inbox file does not exist
+    assert!(!world.root.join(".overbridge/inbox/w3.json").exists());
+
+    Ok(())
+}
+
+/// Give `w3` the repo `app` on `feat/w`.
+fn set_repo(root: &Path) -> Res<()> {
+    let state_file = root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    set_at(
+        &mut state,
+        &["workspaces", "w3", "repos", "app", "branch"],
+        "feat/w".into(),
+    );
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+
+    Ok(())
+}
