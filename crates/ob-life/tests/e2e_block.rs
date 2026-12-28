@@ -4,6 +4,7 @@
 //! never thaw is refused with nothing changed. `--on-pr` reads the PR with a `gh` on the test's `PATH`.
 
 mod common;
+mod exe;
 mod tmux;
 
 use common::{Ran, Res, World, drive, world};
@@ -389,8 +390,17 @@ fn a_thaw_from_an_inbox_pause_keeps_the_waits() -> Res<()> {
     );
     let world = world("go")?;
     pushed(&world)?;
-    let (_bin, path) = fake_gh("OPEN", "PENDING")?;
-    let run = |words: &[&str]| run_as(&server, &world, words, &[("PATH", &path)]);
+    let (bin, path) = fake_gh("OPEN", "PENDING")?;
+    // The thawed tab runs overbridge itself, which a test sandbox has no `ob` on `PATH` for.
+    let own = bin.path().join("ob");
+    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
+    let own = own.to_string_lossy().into_owned();
+    let vars = [
+        ("PATH", path.as_str()),
+        ("OVERBRIDGE_SELF", own.as_str()),
+        ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+    ];
+    let run = |words: &[&str]| run_as(&server, &world, words, &vars);
 
     for words in [
         &["wait", "w2", "--until", "after:1d"][..],
