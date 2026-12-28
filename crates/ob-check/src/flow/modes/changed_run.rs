@@ -128,8 +128,7 @@ impl Deps for Runner<'_> {
         });
 
         drop(std::fs::remove_file(&file));
-        let queued =
-            code == 75 && (self.direct || wake.as_ref().is_some_and(|found| found.queued.get()));
+        let queued = code == 75 && wake.as_ref().is_some_and(|found| found.queued.get());
 
         if queued {
             self.detached.set(true);

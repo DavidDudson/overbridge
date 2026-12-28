@@ -374,6 +374,9 @@ pub(super) fn detach(
     if !woken {
         log(&detached_message(&plan.command));
     }
+    if let Some(run) = agent.run {
+        run.queued.set(true);
+    }
 
     true
 }
