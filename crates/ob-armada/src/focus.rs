@@ -110,6 +110,7 @@ mod tests {
             max_parallel: 4,
             open: usize::MAX,
             now_ms: 0,
+            freezes: false,
             repo: &repo,
         };
 
@@ -130,6 +131,7 @@ mod tests {
             max_parallel: 4,
             open: usize::MAX,
             now_ms: 0,
+            freezes: false,
             repo: &repo,
         };
         let mut fleet = focused("3", &[("1", status)]);

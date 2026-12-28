@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge armada pause pauses an armada of two items, and overbridge armada status shows it paused until it is resumed."
+width = 1280
+height = 720
+video = "cli-armada-pause-5ff3c02f.mp4"
+video_sha256 = "5ff3c02fb3e8bee4a8a8778413950d452abbaa9d55c861f260acc1beecf6ba0d"
+poster = "cli-armada-pause-bb5400ee.png"
+poster_sha256 = "bb5400eedc3f60614d0d02595481e4de6424a7bf3bd32dab5905e9d33c17b365"

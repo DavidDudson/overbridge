@@ -73,6 +73,7 @@ open_enum! {
         LocalReview => "local review",
         CheckWait => "check-wait",
         InboxWait => "inbox-wait",
+        ArmadaPaused => "armada-paused",
     }
 }
 

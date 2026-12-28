@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 
 use ob_armada::{
-    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Stacking, Status, chain,
-    check, focus_stuck, refill,
+    Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Shelf, Stacking, Status,
+    chain, check, focus_stuck, refill,
 };
 use ob_section::Section as _;
 use serde::Deserialize;
@@ -22,6 +22,7 @@ use crate::new::valid_name;
 mod blocked;
 mod landing;
 mod read;
+pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
@@ -159,6 +160,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         name: name.to_owned(),
         mode,
         paused: false,
+        pauses: 0,
         focus: None,
         at_once: None,
         items: items_of(listed)?,
@@ -282,6 +284,7 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
         max_parallel: usize::MAX,
         open: usize::MAX,
         now_ms: ctx.now_ms,
+        freezes: false,
         repo: &repo,
     };
 
@@ -487,6 +490,9 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
         let key = key_of(armada, word)?;
 
         match armada.item_mut(&key) {
+            Some(item) if item.shelf == Some(Shelf::Frozen) => Err(Failure::say(format!(
+                "{key} is frozen by a pause: resume {name} first"
+            ))),
             Some(item)
                 if item.status == Status::Stalled
                     || (item.status == Status::Pending && item.retry_at.is_some()) =>
@@ -505,7 +511,7 @@ fn pause(ctx: &mut Ctx<'_>, name: &str, paused: bool) -> Result<(), Failure> {
     edit(ctx, name, |armada| {
         let now = if paused { "paused" } else { "running" };
 
-        armada.paused = paused;
+        armada.set_paused(paused);
 
         Ok(format!("{} is {now}", armada.name))
     })

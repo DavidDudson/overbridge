@@ -73,6 +73,18 @@ pub enum Linked {
     Failed,
 }
 
+/// Where a pause stands with an item's workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Shelf {
+    /// Asked to wrap up, at this time in ms since the epoch.
+    Asked(u64),
+    /// Frozen by the pause, so a resume thaws it.
+    Frozen,
+    /// Thawed by hand during the pause, so it is left alone.
+    Woken,
+}
+
 /// The blocker branch an item was built on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Base {
@@ -105,6 +117,8 @@ pub struct Item {
     /// Its workspace waits on the user or is iceboxed.
     #[serde(skip_serializing_if = "is_default")]
     pub waiting: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shelf: Option<Shelf>,
     /// Times its agent reported a block, which tells one thaw message from the next.
     pub blocks: u32,
     /// The closed PR a retry gave up on.
@@ -154,6 +168,7 @@ impl Item {
         self.held = false;
         self.frozen = false;
         self.waiting = false;
+        self.shelf = None;
     }
 }
 
@@ -164,6 +179,9 @@ pub struct Armada {
     pub name: String,
     pub mode: Mode,
     pub paused: bool,
+    /// Times it was paused, which tells one pause's messages from the next's.
+    #[serde(skip_serializing_if = "is_default")]
+    pub pauses: u32,
     /// The key of the item to finish first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
@@ -195,6 +213,17 @@ impl Armada {
             (Some(only), None) => Some(only.key()),
             (Some(_), Some(_)) | (None, _) => None,
         }
+    }
+
+    /// Pause or resume. A new pause asks every agent again.
+    pub fn set_paused(&mut self, paused: bool) {
+        if paused && !self.paused {
+            self.pauses = self.pauses.saturating_add(1);
+            for item in &mut self.items {
+                item.shelf = item.shelf.filter(|shelf| *shelf == Shelf::Frozen);
+            }
+        }
+        self.paused = paused;
     }
 
     /// Every item landed.

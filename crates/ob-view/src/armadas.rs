@@ -251,6 +251,7 @@ mod tests {
             name: "night".to_owned(),
             mode: ob_armada::Mode::Pr,
             paused: true,
+            pauses: 0,
             focus: Some("app#9".to_owned()),
             at_once: Some(2),
             items: vec![ob_armada::Item {

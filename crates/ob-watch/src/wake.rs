@@ -9,7 +9,8 @@ use ob_time::parse_utc;
 pub const fn thaws(reason: &IceboxReason, class: WakeClass) -> bool {
     match reason {
         // a person froze it, or a newer build did for a reason this one cannot judge
-        IceboxReason::Frozen | IceboxReason::Unrecognized(_) => false,
+        // only the armada's resume thaws an armada-paused one
+        IceboxReason::Frozen | IceboxReason::ArmadaPaused | IceboxReason::Unrecognized(_) => false,
         // its own checks finishing do not clear what it is blocked on
         IceboxReason::Blocked => matches!(class, WakeClass::Task),
         IceboxReason::Paused
@@ -29,6 +30,7 @@ pub fn thaws_any(ice: &Iceboxed, waiting: &[Waiting]) -> bool {
             parse_utc(&ice.since).unwrap_or(0)
         }
         IceboxReason::Frozen
+        | IceboxReason::ArmadaPaused
         | IceboxReason::CheckWait
         | IceboxReason::InboxWait
         | IceboxReason::Unrecognized(_) => 0,
@@ -72,6 +74,7 @@ mod tests {
     #[case::local_review(IceboxReason::LocalReview, [true, true, false])]
     #[case::check_wait(IceboxReason::CheckWait, [true, true, false])]
     #[case::inbox_wait(IceboxReason::InboxWait, [true, true, false])]
+    #[case::armada_paused(IceboxReason::ArmadaPaused, [false, false, false])]
     #[case::newer(IceboxReason::Unrecognized("later".to_owned()), [false, false, false])]
     fn each_reason_thaws_for_its_events(#[case] reason: IceboxReason, #[case] expected: [bool; 3]) {
         let got = ["check-result", "ci-failure", "info"].map(|category| {
