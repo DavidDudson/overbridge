@@ -537,8 +537,7 @@ fn group_of(stage: &str) -> Option<&'static str> {
 fn stage_lines(
     ws: &str,
     all: &[&Record],
-    now: f64,
-    since: f64,
+    (now, since): (f64, f64),
     prices: Option<&Prices>,
     listed: bool,
 ) -> Vec<Value> {
@@ -991,7 +990,13 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
         lines.extend(review_lines(ws.ws, records, prices));
         let whole: Vec<&Record> = ws.all.iter().collect();
         let listed = input.listed.is_none_or(|names| names.contains(ws.ws));
-        lines.extend(stage_lines(ws.ws, &whole, input.now, from, prices, listed));
+        lines.extend(stage_lines(
+            ws.ws,
+            &whole,
+            (input.now, from),
+            prices,
+            listed,
+        ));
     }
 
     let within: Vec<WsRecords<'_>> = windows

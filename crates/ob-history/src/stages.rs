@@ -707,12 +707,7 @@ fn facts(sorted: &[&Record], prices: Option<&Prices>) -> Facts {
 }
 
 /// Each span (cut to the window from `since`) with what it cost.
-fn span_stats<'a>(
-    history: &Marks<'a>,
-    facts: &Facts,
-    now: f64,
-    since: f64,
-) -> Vec<SpanStats<'a>> {
+fn span_stats<'a>(history: &Marks<'a>, facts: &Facts, now: f64, since: f64) -> Vec<SpanStats<'a>> {
     let mut out = Vec::new();
     for whole in stage_spans(history, now) {
         if whole.end <= since {
@@ -942,7 +937,10 @@ mod tests {
                 .map(|item| (item.stage, item.stats.wall_ms))
                 .collect();
 
-        let got: Vec<(&str, f64)> = walls.iter().map(|(s, ms)| (s.as_str(), *ms)).collect();
+        let got: Vec<(&str, f64)> = walls
+            .iter()
+            .map(|(stage, ms)| (stage.as_str(), *ms))
+            .collect();
         assert_eq!(got, want);
     }
 

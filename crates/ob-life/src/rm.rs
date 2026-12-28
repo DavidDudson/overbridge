@@ -425,7 +425,10 @@ fn note_removed(env: &Env, ws: &str, err: &mut dyn Write) {
     let record = serde_json::json!({ "kind": "removed", "at": at });
 
     if let Err(fault) = store::append_record(&file, &record) {
-        drop(writeln!(err, "{ws}: cannot end its lifecycle timing: {fault}"));
+        drop(writeln!(
+            err,
+            "{ws}: cannot end its lifecycle timing: {fault}"
+        ));
     }
 }
 
