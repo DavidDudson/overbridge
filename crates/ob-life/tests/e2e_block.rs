@@ -312,3 +312,108 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
 
     Ok(())
 }
+
+fn inbox(world: &World, ws: &str) -> Res<String> {
+    Ok(std::fs::read_to_string(
+        world.root.join(format!(".overbridge/inbox/{ws}.json")),
+    )?)
+}
+
+fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
+    let ran = run_as(
+        server,
+        world,
+        &["watch", "effect", "blockers"],
+        &[("PATH", path)],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
+#[test]
+fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<()> {
+    let server = Server::start("wait-pr");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_running_bin, running) = fake_gh("OPEN", "PENDING")?;
+    let (_passed_bin, passed) = fake_gh("OPEN", "SUCCESS")?;
+    let words = [
+        "wait",
+        "w2",
+        "--until",
+        "pr-passes:acme/app#4",
+        "--until",
+        "after:1d",
+        "--icebox",
+    ];
+
+    let registered = run_as(&server, &world, &words, &[("PATH", &running)])?;
+    let record = state(&world)?["workspaces"]["w2"].clone();
+
+    assert_eq!(registered.code, 0, "{}", registered.err);
+    assert_eq!(record["iceboxed"]["reason"], "blocked");
+    assert_eq!(record["waits"].as_array().map(Vec::len), Some(2));
+    assert_eq!(windows(&server), ["@root"]);
+
+    tick(&server, &world, &running)?;
+    assert_eq!(state(&world)?["workspaces"]["w2"]["waits"], record["waits"]);
+
+    tick(&server, &world, &passed)?;
+    let events = inbox(&world, "w2")?;
+
+    assert!(
+        events.contains("What you waited for happened: CI passed on acme/app#4."),
+        "{events}"
+    );
+    assert_eq!(state(&world)?["workspaces"]["w2"]["waits"], Value::Null);
+
+    Ok(())
+}
+
+#[test]
+fn a_wait_already_met_or_impossible_is_refused_with_nothing_changed() -> Res<()> {
+    let server = Server::start("wait-refused");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+    let before = state(&world)?;
+    let (_passed_bin, passed) = fake_gh("OPEN", "SUCCESS")?;
+    let (_closed_bin, closed) = fake_gh("CLOSED", "SUCCESS")?;
+    let ask = |until: &str, path: &str| {
+        run_as(
+            &server,
+            &world,
+            &["wait", "w2", "--until", until],
+            &[("PATH", path)],
+        )
+    };
+
+    let met = ask("pr-passes:acme/app#4", &passed)?;
+    let gone = ask("pr-merged:acme/app#4", &closed)?;
+
+    assert_eq!(
+        (met.code, met.err.as_str()),
+        (
+            1,
+            "overbridge: nothing to wait for: CI passed on acme/app#4"
+        )
+    );
+    assert_eq!(
+        (gone.code, gone.err.as_str()),
+        (
+            1,
+            "overbridge: it can never happen: acme/app#4 was closed without merging"
+        )
+    );
+    assert_eq!(state(&world)?, before);
+
+    Ok(())
+}

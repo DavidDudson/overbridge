@@ -1,0 +1,88 @@
+//! The blockers pass for waits: one inbox event and task per workspace whose waits ended, then the waits are
+//! cleared.
+
+use ob_automation::Note;
+use ob_fs::SystemPace;
+use ob_fs::inbox::Once;
+use ob_inbox::{Raise, push_once, raise};
+use ob_proto::state::{State, TaskKind, Workspace};
+use ob_watch::{BlockReads, WaitEnd, wait_ends};
+use serde_json::json;
+
+use crate::Ctx;
+use crate::failure::Failure;
+use crate::journal;
+use crate::state::{with_state, workspace};
+use crate::watch_fault::said;
+
+/// Write the event and task, then drop the waits unless newer ones replaced them.
+fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
+    let ws = end.ws.as_str();
+    let summary = if end.met {
+        "your wait is over"
+    } else {
+        "your wait can no longer end"
+    };
+    let body = end.prompt();
+    let once = Once {
+        id: &end.id,
+        category: "wait",
+        priority: 2,
+        summary,
+        body: &body,
+    };
+
+    if !push_once(&ctx.env.meta(), ws, &once, &SystemPace) {
+        return Err(Failure::say(format!("could not write {ws}'s inbox")));
+    }
+    let task = Raise {
+        source: end.id.clone(),
+        kind: TaskKind::Impl,
+        title: format!("continue after the wait: {}", end.why),
+    };
+
+    if let Err(why) = raise(&ctx.env.meta(), ws, &[task], &SystemPace) {
+        drop(writeln!(ctx.err, "{ws}: task not written: {why}"));
+    }
+    let judged = json!(end.waits);
+
+    with_state(ctx, |_ctx, state| {
+        let record = workspace(state, ws)?;
+
+        if record.get("waits") == Some(&judged) {
+            record.shift_remove("waits");
+        }
+
+        Ok(())
+    })
+}
+
+/// Whether anything was told. One workspace's failure never stops the rest.
+pub(crate) fn tell_ends(
+    ctx: &mut Ctx<'_>,
+    state: &State,
+    removing: impl Fn(&Workspace) -> bool,
+    reads: &BlockReads,
+) -> bool {
+    let log = journal(ctx);
+
+    wait_ends(state, removing, reads, ctx.now_ms)
+        .iter()
+        .fold(false, |acted, end| {
+            let ws = end.ws.as_str();
+
+            match tell(ctx, end) {
+                Ok(()) => {
+                    log.note(&Note::done(("watch", "wait"), &end.why).ws(ws));
+                    drop(writeln!(ctx.err, "{ws}: wait ended: {}", end.why));
+                    true
+                }
+                Err(fault) => {
+                    let why = format!("failed: {}", said(fault));
+                    drop(writeln!(ctx.err, "{ws}: wait {why}"));
+                    log.note(&Note::idle(("watch", "blockers"), &why).ws(ws));
+                    acted
+                }
+            }
+        })
+}

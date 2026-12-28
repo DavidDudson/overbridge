@@ -16,6 +16,7 @@ mcp__overbridge__task_status [workspace]        overbridge task status
 mcp__overbridge__start [any]                    overbridge start
 mcp__overbridge__send [orchestrator]            overbridge send
 mcp__overbridge__block [any]                    overbridge block
+mcp__overbridge__wait [any]                     overbridge wait
 mcp__overbridge__armada_create [orchestrator]   overbridge armada create
 mcp__overbridge__armada_ls [any]                overbridge armada ls
 mcp__overbridge__armada_status [any]            overbridge armada status

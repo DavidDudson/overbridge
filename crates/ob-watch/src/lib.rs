@@ -17,6 +17,7 @@ mod need;
 mod nudge;
 mod tick;
 mod trigger;
+mod waits;
 mod wake;
 
 pub use blocker::{
@@ -51,5 +52,8 @@ pub use tick::{
 pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
     manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
+};
+pub use waits::{
+    WAIT_FORMS, WaitEnd, WaitVerdict, describe_wait, parse_wait, wait_ends, wait_verdict, waiting,
 };
 pub use wake::{calls_for_wake, thaws, thaws_any};

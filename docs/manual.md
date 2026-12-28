@@ -155,6 +155,7 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 | Command | Unblocks when |
 | --- | --- |
+| `overbridge wait <name> --until <condition>... [--icebox]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--icebox` it freezes until then; a thaw clears the waits |
 | `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way leaves it iceboxed, shown as `blocker <ws> removed, not merged`. Refused: itself, a missing or departing blocker, a cycle |
 | `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged leaves it iceboxed. The only way to follow a PR you did not open |
 

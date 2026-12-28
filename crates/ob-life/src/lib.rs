@@ -99,6 +99,7 @@ mod tab;
 mod thaw;
 mod top_sweep;
 mod up;
+mod wait;
 mod watch_blockers;
 mod watch_cmd;
 mod watch_deliver;
@@ -106,6 +107,7 @@ mod watch_fault;
 mod watch_local_review;
 mod watch_prs;
 mod watch_review;
+mod watch_waits;
 mod watch_wake;
 mod window;
 
@@ -147,6 +149,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["next"],
     &["icebox"],
     &["block"],
+    &["wait"],
     &["armada"],
     &["relaunch"],
     &["claude"],
@@ -337,6 +340,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
         ["armada", rest @ ..] => armada::run(&mut ctx, rest),
         ["block", rest @ ..] => block::run(&mut ctx, rest),
+        ["wait", rest @ ..] => wait::run(&mut ctx, rest),
         ["relaunch", rest @ ..] => relaunch::run(&mut ctx, rest),
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
