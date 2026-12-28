@@ -185,12 +185,12 @@ pub const SET_FOR_COMMANDS: &[EnvVar] = &[
     ),
     var(
         "OVERBRIDGE_WS",
-        "buttons",
+        "`run` buttons pressed through the server",
         "the workspace name, as `OVERBRIDGE_NAME`",
     ),
     var(
         "OVERBRIDGE_PR_JSON",
-        "buttons",
+        "top panel `run` buttons and `status` commands",
         "a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`",
     ),
     var("OVERBRIDGE_PR_URL", "bindings", "the PR's URL"),
