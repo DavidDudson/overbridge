@@ -23,6 +23,8 @@ allow = [
   "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.93
+# notify 9 (obd's file watch) depends on xxhash-rust without a feature to leave it out.
+exceptions = [{ allow = ["BSL-1.0"], crate = "xxhash-rust" }]
 unused-allowed-license = "allow"
 
 [bans]

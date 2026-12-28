@@ -6772,6 +6772,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
+ "notify",
  "num-traits",
  "ob-action",
  "ob-analytics",
