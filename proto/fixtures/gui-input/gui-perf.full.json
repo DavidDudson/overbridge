@@ -226,6 +226,7 @@
             "state": "OPEN",
             "turns": 2,
             "unpricedTurns": 2,
+            "checkRuns": 4,
             "checkReruns": 0
           },
           {
@@ -235,6 +236,7 @@
             "state": "MERGED",
             "turns": 3,
             "costUsd": 1.5,
+            "checkRuns": 4,
             "checkReruns": 1,
             "commitsAfterOpen": 2,
             "openToGreenMs": 10,
@@ -918,6 +920,275 @@
                   "meanMs": 240000,
                   "medianMs": 240000,
                   "count": 4
+                }
+              ]
+            }
+          ],
+          "prs": [
+            {
+              "metric": "runs",
+              "mean": 6,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 6,
+                  "median": 5,
+                  "count": 2
+                }
+              ]
+            },
+            {
+              "metric": "failed",
+              "mean": 2,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 2,
+                  "median": 1,
+                  "count": 2
+                }
+              ]
+            },
+            {
+              "metric": "reruns",
+              "mean": 1,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 1,
+                  "median": 1,
+                  "count": 2
+                }
+              ]
+            },
+            {
+              "metric": "runs",
+              "repo": "alpha",
+              "mean": 6,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 6,
+                  "median": 5,
+                  "count": 2
+                }
+              ]
+            },
+            {
+              "metric": "failed",
+              "repo": "alpha",
+              "mean": 2,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 2,
+                  "median": 1,
+                  "count": 2
+                }
+              ]
+            },
+            {
+              "metric": "reruns",
+              "repo": "alpha",
+              "mean": 1,
+              "count": 2,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 1,
+                  "median": 1,
+                  "count": 2
                 }
               ]
             }

@@ -29,6 +29,16 @@ fn trends(
     workspaces: &[(&str, Vec<String>)],
     live: &[&str],
 ) -> anyhow::Result<Value> {
+    trends_with(window, workspaces, live, &json!({}))
+}
+
+/// [`trends`] with these workspaces' PR links.
+fn trends_with(
+    window: &str,
+    workspaces: &[(&str, Vec<String>)],
+    live: &[&str],
+    links: &Value,
+) -> anyhow::Result<Value> {
     let meta = tempfile::tempdir()?;
     fs::create_dir_all(meta.path().join("history"))?;
     for (ws, lines) in workspaces {
@@ -39,7 +49,7 @@ fn trends(
     }
     let deps: Deps = serde_json::from_value(json!({
         "prices": null, "maxParallel": null, "usageGapMs": 1, "workingHours": null,
-        "idleDays": 7, "listed": live,
+        "idleDays": 7, "listed": live, "links": links,
     }))?;
 
     let views = perf::compute(meta.path(), &deps, NOW)?;
@@ -133,6 +143,29 @@ fn counts_only_workspaces_that_ended_in_the_window(
     )?;
 
     assert_eq!(totals(&got), expected);
+    Ok(())
+}
+
+#[test]
+fn a_pr_linked_from_two_workspaces_counts_once_with_their_runs_summed() -> anyhow::Result<()> {
+    let links = json!({"repos": [{"repo": "app", "slug": "o/app", "prs": [
+        {"number": 1, "state": "merged", "mergedAt": "2025-10-08T12:00:00.000Z"}]}]});
+    let runs = vec![check(2.0 * DAY, "app", 1, 0), check(2.0 * DAY, "app", 1, 0)];
+    let got = trends_with(
+        "7d",
+        &[("a", runs), ("b", vec![check(DAY, "app", 1, 0)])],
+        &[],
+        &json!({"a": links, "b": links}),
+    )?;
+
+    assert_eq!(
+        (
+            &got["prs"][0]["metric"],
+            &got["prs"][0]["mean"],
+            &got["prs"][0]["count"]
+        ),
+        (&json!("runs"), &json!(3), &json!(1))
+    );
     Ok(())
 }
 

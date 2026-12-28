@@ -274,6 +274,8 @@ pub struct PerfPr {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<Figure>,
     pub unpriced_turns: Figure,
+    #[serde(default)]
+    pub check_runs: Figure,
     pub check_reruns: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commits_after_open: Option<Figure>,
@@ -721,7 +723,17 @@ wire_enum! {
     }
 }
 
-/// Totals per ended workspace over the window. No series means no workspace that ran a check ended in it.
+wire_enum! {
+    /// What is counted per merged PR.
+    PerfPrMetric {
+        Runs => "runs",
+        Failed => "failed",
+        Reruns => "reruns",
+    }
+}
+
+/// Totals per ended workspace and counts per merged PR over the window. No series means no workspace that ran a check ended
+/// in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrends {
@@ -732,6 +744,37 @@ pub struct PerfTrends {
     pub history_start: Option<String>,
     /// Each metric over every repo, then per repo.
     pub series: Vec<PerfTrend>,
+    /// Each per-PR metric over every repo, then per repo; none when no PR merged in the window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<PerfPrTrend>,
+}
+
+/// One per-PR metric's buckets, over every repo or one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPrTrend {
+    pub metric: PerfPrMetric,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every PR merged in the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfPrTrendBucket>,
+}
+
+/// The PRs merged in one bucket of local time; no mean or median when none did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPrTrendBucket {
+    pub start_ms: Figure,
+    /// Its start in local time: a date, with the time when shorter than a day.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<Figure>,
+    pub count: i64,
 }
 
 /// One metric's buckets, over every repo or one.

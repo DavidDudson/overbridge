@@ -861,8 +861,8 @@ impl PerfPane {
             (
                 perf.trends
                     .as_ref()
-                    .is_none_or(|trends| trends.series.is_empty()),
-                "No workspace that ran a check ended in this window",
+                    .is_none_or(|trends| trends.series.is_empty() && trends.prs.is_empty()),
+                "No workspace that ran a check ended, and no PR merged, in this window",
             )
         } else {
             (
@@ -1244,10 +1244,13 @@ mod tests {
             (
                 (
                     vec!["Retained history starts 2026-12-20".to_owned()],
-                    Some(1)
+                    Some(2)
                 ),
                 Some("alpha"),
-                vec!["No workspace that ran a check ended in this window".to_owned()]
+                vec![
+                    "No workspace that ran a check ended, and no PR merged, in this window"
+                        .to_owned()
+                ]
             )
         );
     }

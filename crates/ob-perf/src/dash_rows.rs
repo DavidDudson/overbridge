@@ -53,6 +53,7 @@ pub struct PrRow {
     pub turns: f64,
     pub cost_usd: Option<f64>,
     pub unpriced_turns: f64,
+    pub check_runs: f64,
     pub check_reruns: f64,
     pub commits_after_open: Option<f64>,
     pub open_to_green_ms: Option<f64>,
@@ -218,7 +219,7 @@ pub(crate) const RECLAIM_COLUMNS: [Column<ReclaimRow>; 6] = [
     }),
 ];
 
-pub(crate) const PR_COLUMNS: [Column<PrRow>; 7] = [
+pub(crate) const PR_COLUMNS: [Column<PrRow>; 8] = [
     column("pr", "pr", Kind::Text, |row| {
         Some(Cell::Text(format!(
             "{}#{:0>6}",
@@ -237,6 +238,9 @@ pub(crate) const PR_COLUMNS: [Column<PrRow>; 7] = [
     }),
     column("cost", "cost", Kind::Number, |row| {
         row.cost_usd.map(Cell::Float)
+    }),
+    column("runs", "runs", Kind::Number, |row| {
+        Some(Cell::Float(row.check_runs))
     }),
     column("reruns", "reruns", Kind::Number, |row| {
         Some(Cell::Float(row.check_reruns))
@@ -384,12 +388,13 @@ pub(crate) fn pr_lines(rows: &[PrRow]) -> Vec<String> {
             };
 
             format!(
-                "{}#{} {} {}: {} turns, cost {cost}{unpriced}, reruns {}, commits after open {}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
+                "{}#{} {} {}: {} turns, cost {cost}{unpriced}, check runs {}, reruns {}, commits after open {}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
                 row.repo,
                 js_str(row.number),
                 pad_end(&row.state, 6),
                 row.ws,
                 js_str(row.turns),
+                js_str(row.check_runs),
                 js_str(row.check_reruns),
                 row.commits_after_open.map_or_else(|| "n/a".to_owned(), js_str),
                 span(row.open_to_green_ms),

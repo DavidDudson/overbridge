@@ -271,6 +271,7 @@ fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Grap
         top: show(top),
         levels: Vec::new(),
         runs: if split { Vec::new() } else { runs(series, top) },
+        median: Vec::new(),
         split,
         bars: stacked(plot, top),
     }
