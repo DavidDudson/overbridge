@@ -81,7 +81,7 @@ impl Shortcuts {
     }
 
     /// Leaves out the leader row of an action the header does not offer.
-    pub(crate) fn hiding(mut self, action: Option<&'static str>) -> Self {
+    pub(crate) const fn hiding(mut self, action: Option<&'static str>) -> Self {
         self.hidden = action;
         self
     }
