@@ -915,6 +915,7 @@ repos:
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
+| `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
 | `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `sidebar-run` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.

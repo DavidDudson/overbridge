@@ -31,7 +31,7 @@ paths:
 - Make `Default for Section` the only default. An empty config stays valid. Test that `Section::default()` equals literal old values.
 - Load through `Section::load(&Json)`. Never parse YAML in a section crate. Never depend on `ob-config` from one; `ob-section` is the only edge.
 - List sections in `ob::sections::all()` (the `ob` crate); `ob-config` stays generic over `SectionInfo`.
-- Mark a section `SCOPE = Root` when it can loosen safety (guard, request policy, check limits). Only `SCOPE = Repo` may appear in a repo file or owner layer.
+- Mark a section `SCOPE = Root` when it can loosen safety (guard, request policy, check limits). Only `SCOPE = Repo` may appear in a repo file. Use `RootPerRepo` for a root-only section set per owner or repo.
 - Never add a key per language, tool, bot, host or provider. Use a list of small objects or a name-keyed map. Make security lists (allow lists, redaction patterns) extend-only.
 - Write durations and sizes with `ob_units::Duration` and `ByteSize` (`30s`, `64MiB`); reject bare numbers.
 - Name env overrides `OVERBRIDGE_<SECTION>_<KEY>`, scalars only, only for sections with `ENV = true`. Never let env override a Root safety key.

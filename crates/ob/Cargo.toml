@@ -40,6 +40,7 @@ ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
 ob-mux = { path = "../ob-mux" }
 ob-stack = { path = "../ob-stack" }
+ob-release = { path = "../ob-release" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-explore = { path = "../ob-explore" }

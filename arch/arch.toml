@@ -94,6 +94,7 @@ ob-spawn = 1
 ob-smoke = 1
 ob-stacks = 2
 ob-stack = 3
+ob-release = 3
 ob-sidebar = 4
 ob-sweep = 4
 ob-work = 4

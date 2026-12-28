@@ -1440,6 +1440,91 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "release": {
+      "additionalProperties": false,
+      "title": "ReleaseSection",
+      "description": "The `release:` section.",
+      "type": "object",
+      "properties": {
+        "start": {
+          "description": "How a release starts; unset shows no release information.",
+          "anyOf": [
+            {
+              "description": "How a release starts.",
+              "oneOf": [
+                {
+                  "description": "CI tags the default branch.",
+                  "type": "string",
+                  "const": "ci-tags"
+                },
+                {
+                  "description": "A person pushes a tag.",
+                  "type": "string",
+                  "const": "push-tag"
+                },
+                {
+                  "description": "Every merge releases.",
+                  "type": "string",
+                  "const": "every-merge"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workflow": {
+          "description": "The workflow file that releases, such as `release.yml`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag-pattern": {
+          "description": "The tags that are releases, `*` matching any text.",
+          "type": "string",
+          "default": "v*"
+        },
+        "ask-before-production": {
+          "description": "Whether a person approves before a change reaches production.",
+          "type": "boolean",
+          "default": true
+        },
+        "released-when": {
+          "description": "When a change counts as released.",
+          "oneOf": [
+            {
+              "description": "A tag holds it.",
+              "type": "string",
+              "const": "tagged"
+            },
+            {
+              "description": "A GitHub release holds it.",
+              "type": "string",
+              "const": "published"
+            },
+            {
+              "description": "A production deployment holds it.",
+              "type": "string",
+              "const": "deployed"
+            }
+          ],
+          "default": "published"
+        },
+        "stale-after": {
+          "description": "How long a merged change may stay unreleased before it is flagged.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "7d"
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "rootperrepo"
     }
   }
 }

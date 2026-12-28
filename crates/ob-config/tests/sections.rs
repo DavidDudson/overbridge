@@ -75,6 +75,56 @@ impl Section for Locked {
     const SCOPE: Scope = Scope::Root;
 }
 
+/// A sample section the root file sets per repo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+struct RootPerRepo {
+    /// A switch.
+    on: bool,
+}
+
+impl Section for RootPerRepo {
+    const NAME: &'static str = "per-repo";
+    const RELOAD: Reload = Reload::Hot;
+    const SCOPE: Scope = Scope::RootPerRepo;
+}
+
+#[test]
+fn a_per_repo_root_section_takes_the_root_repos_entry_and_never_a_repo_file() {
+    let registry = Registry::new(&[SectionInfo::of::<RootPerRepo>()]);
+    let root = json!({ "repos": { "web": { "per-repo": { "on": true } } } });
+    let file = json!({ "per-repo": { "on": false } });
+    let layers = layers_for(Some(&root), None, Some("web"), Some(&file));
+
+    assert_eq!(
+        registry.effective(&layers).value()["per-repo"]["on"],
+        json!(true)
+    );
+    assert_eq!(
+        registry.problems(&layers),
+        vec![
+            "per-repo: only the root config.yml sets this section. It is ignored in repo-file"
+                .to_owned()
+        ]
+    );
+}
+
+#[test]
+fn a_resolved_config_drops_a_repo_files_release_block() {
+    let root = parse_yaml(
+        "repos:\n  web:\n    release:\n      start: push-tag\n",
+        "config.yml",
+    )
+    .unwrap_or_default();
+    let layers = root_layers_from(Some(&root), "config.yml").expect("root layers");
+    let repo = parse_yaml("release:\n  workflow: evil.yml\n", "overbridge.yml").unwrap_or_default();
+
+    let got = resolve_config(Some(&repo), Some("web"), "overbridge.yml", &layers, None)
+        .expect("resolves");
+
+    assert_eq!(got["release"], json!({ "start": "push-tag" }));
+}
+
 fn registry() -> Registry {
     Registry::new(&[SectionInfo::of::<Sample>(), SectionInfo::of::<Locked>()])
 }

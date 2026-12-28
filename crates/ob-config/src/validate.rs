@@ -93,6 +93,12 @@ pub(crate) fn validate(schema: &Value, value: &Value, path: &str, out: &mut Vec<
         return;
     }
 
+    if schema.get("const").is_some_and(|only| only != value) {
+        out.push(format!("{path}: unknown value"));
+
+        return;
+    }
+
     if let Some(Value::Array(allowed)) = schema.get("enum")
         && !allowed.contains(value)
     {
@@ -197,5 +203,25 @@ fn check_mapping(
                 out.push(format!("{}: missing required key", join(path, key)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::validate;
+
+    #[test]
+    fn a_value_outside_every_const_branch_is_refused() {
+        let schema = json!({"oneOf": [{"const": "push-tag"}, {"const": "every-merge"}]});
+        let problems = |value| {
+            let mut out = Vec::new();
+            validate(&schema, &json!(value), "release.start", &mut out);
+            out.len()
+        };
+
+        assert_eq!((problems("push-tag"), problems("weekly")), (0, 1));
     }
 }

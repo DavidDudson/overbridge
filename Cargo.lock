@@ -5061,6 +5061,7 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-prs-run",
+ "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
  "ob-sidebar-run",
@@ -6182,6 +6183,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-release"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "ob-units",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
