@@ -217,12 +217,42 @@ impl Tabs {
         &self.changelog
     }
 
-    pub(crate) const fn prompting(&self) -> bool {
-        self.work.prompting()
+    pub(crate) const fn prompting(&self, tab: Tab) -> bool {
+        (matches!(tab, Tab::Work) && self.work.prompting())
+            || (matches!(tab, Tab::Prs) && self.prs.prompting())
+    }
+
+    pub(crate) fn prompt_key(&mut self, tab: Tab, key: &Key, typed: Option<&str>) {
+        if tab == Tab::Prs {
+            self.prs.prompt_key(key, typed);
+        } else {
+            self.work.prompt_key(key, typed);
+        }
+    }
+
+    pub(crate) fn binding_ran(&mut self, tab: Tab, result: Result<String, String>) {
+        if tab == Tab::Prs {
+            self.prs.ran(result);
+        } else {
+            self.work.ran(result);
+        }
+    }
+
+    pub(crate) fn pr_bound_keys(&self) -> Vec<(String, String)> {
+        self.prs.bound_keys()
+    }
+
+    pub(crate) fn bindings_fault(&self) -> Option<String> {
+        self.work.bindings_fault()
     }
 
     pub(crate) fn bound_keys(&self) -> Vec<(String, String)> {
         self.work.bound_keys()
+    }
+
+    /// The window chords the config adds, as (chord, label).
+    pub(crate) fn window_keys(&self) -> Vec<(String, String)> {
+        self.work.window_keys()
     }
 
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
@@ -360,7 +390,10 @@ impl Tabs {
             ViewKey::Worklist | ViewKey::WorklistScope(_) => {
                 *key == self.work.view_key() && self.work.refresh(&fetch)
             }
-            ViewKey::Bindings => self.work.refresh_bindings(&fetch),
+            ViewKey::Bindings => {
+                let work = self.work.refresh_bindings(&fetch);
+                self.prs.refresh_bindings(&fetch) || work
+            }
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),

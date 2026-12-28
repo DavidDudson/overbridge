@@ -30,6 +30,7 @@ mod cases {
             label: label.to_owned(),
             run: run.map(str::to_owned),
             send: send.map(str::to_owned),
+            press: None,
             prompt: prompt.map(str::to_owned),
             to: None,
         }

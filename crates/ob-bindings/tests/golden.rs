@@ -206,6 +206,7 @@ fn outcomes_and_texts_match() {
             label: "l".to_owned(),
             run: None,
             send: send.map(str::to_owned),
+            press: None,
             prompt: None,
             to: None,
         };

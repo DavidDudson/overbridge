@@ -1033,6 +1033,25 @@ fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn the_startup_bindings_read_arms_the_configs_chords(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let body = include_str!("../../../proto/fixtures/gui/gui-bindings.full.json");
+
+    let chords = shell.update(cx, |shell, cx| {
+        shell.on_event(Event::Read(ViewKey::Bindings, Ok(body.to_owned())), cx);
+        shell.tabs.window_keys()
+    });
+
+    assert_eq!(
+        chords,
+        [
+            ("alt-g".to_owned(), "lazy note".to_owned()),
+            ("alt-j".to_owned(), "proposals".to_owned()),
+        ]
+    );
+}
+
+#[gpui::test]
 fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");

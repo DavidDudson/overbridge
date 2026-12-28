@@ -29,6 +29,7 @@ mod sections;
 mod sections_docs;
 mod set;
 mod validate;
+mod window_keys;
 
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
@@ -49,6 +50,7 @@ pub use sections::{
 };
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
+pub use window_keys::is_window_chord;
 
 use std::path::Path;
 

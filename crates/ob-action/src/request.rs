@@ -779,18 +779,35 @@ fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Re
 fn binding_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     args.get(key)
         .and_then(Value::as_str)
-        .filter(|text| matches!(text.as_bytes(), [only] if only.is_ascii_graphic()))
-        .ok_or_else(|| refused(400, format!("args.{key} must be one key")))
+        .filter(|text| {
+            matches!(text.as_bytes(), [only] if only.is_ascii_graphic()) || is_chord(text)
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must be one key or chord")))
+}
+
+/// A window chord such as `alt-g`; the config it is looked up in decides which exist.
+fn is_chord(text: &str) -> bool {
+    ["ctrl-", "alt-", "super-"]
+        .iter()
+        .any(|modifier| text.starts_with(modifier) && text.len() > modifier.len())
+        && text.len() <= 32
+        && text.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 fn binding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(
         args,
-        &["key", "digest", "id", "url", "repo", "repos", "text"],
+        &["key", "digest", "id", "ws", "url", "repo", "repos", "text"],
     )?;
-    line.push(binding_key(args, "key")?.to_owned());
+    let key = binding_key(args, "key")?;
+    line.push(key.to_owned());
     line.push(word(args, "digest")?.to_owned());
-    line.push(word(args, "id")?.to_owned());
+    // A chord acts on the focused workspace, if any; a character key on a ticket row.
+    line.push(match (is_chord(key), args.contains_key("ws")) {
+        (true, true) => word(args, "ws")?.to_owned(),
+        (true, false) => String::new(),
+        (false, _) => word(args, "id")?.to_owned(),
+    });
     for name in ["url", "repo", "repos"] {
         line.push(if args.contains_key(name) {
             text(args, name)?.to_owned()
@@ -1562,6 +1579,8 @@ mod tests {
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
     #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "https://x.test/12", "repo": "acme/app", "text": "-v"}), &["binding-run", "N", "d1", "12", "https://x.test/12", "acme/app", "", "-v"])]
     #[case("binding-run", json!({"key": "-", "digest": "d1", "id": "12", "repos": "app,lib"}), &["binding-run", "-", "d1", "12", "", "", "app,lib"])]
+    #[case("binding-run", json!({"key": "alt-g", "digest": "d1", "ws": "w1"}), &["binding-run", "alt-g", "d1", "w1", "", "", ""])]
+    #[case("binding-run", json!({"key": "ctrl-alt-g", "digest": "d1"}), &["binding-run", "ctrl-alt-g", "d1", "", "", "", ""])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
     #[case("pr-update", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "update", "acme/app#12", "--head", "abc123"])]
