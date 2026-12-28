@@ -134,7 +134,7 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         ctx,
         ws,
         &record,
-        (role_for(&waiting), Some(REOPENED_PROMPT)),
+        (role_for(&waiting), Some(REOPENED_PROMPT), true),
     )?;
     woke(
         ctx,

@@ -13,6 +13,14 @@ pub struct NudgeConfig {
     pub thaw: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct OnConflict {
+    /// A reopened agent starts a new conversation, not the workspace's last one.
+    pub fresh_session: bool,
+    /// A branch that merges cleanly here is pushed without an agent.
+    pub auto_sync: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct WatchConfig {
     pub enabled: bool,
@@ -25,6 +33,7 @@ pub struct WatchConfig {
     pub draft_hold_hours: i64,
     /// Checks also red on the default branch do not trigger.
     pub skip_main_red: bool,
+    pub on_conflict: OnConflict,
 }
 
 impl WatchConfig {
@@ -62,6 +71,10 @@ impl WatchConfig {
                 .and_then(Value::as_i64)
                 .unwrap_or(24),
             skip_main_red: flag("skipMainRed", true),
+            on_conflict: OnConflict {
+                fresh_session: flag("freshConflictSession", true),
+                auto_sync: flag("autoSync", false),
+            },
         }
     }
 }
@@ -109,6 +122,13 @@ mod tests {
                 config.skip_main_red
             ),
             (true, 10, 30, 3, 24, true)
+        );
+        assert_eq!(
+            (
+                config.on_conflict.fresh_session,
+                config.on_conflict.auto_sync
+            ),
+            (true, false)
         );
     }
 }
