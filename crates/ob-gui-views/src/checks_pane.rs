@@ -1183,7 +1183,7 @@ mod tests {
         assert_eq!((screen.rows.len(), screen.split), (rows, Some(grouping)));
         assert_eq!(
             screen.graphs.map(|graphs| graphs.map(|graph| graph.name)),
-            Some(["Mean run", "p90 run", "Load", "Spread"])
+            Some(["Mean run", "p90 run", "Load", "Spread"].map(std::borrow::Cow::from))
         );
     }
 }
