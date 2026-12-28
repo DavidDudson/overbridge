@@ -10,6 +10,7 @@ fn a_window_reads_its_rows_the_stages_before_it_and_the_oldest() {
         r#"{"kind":"claude","at":1000,"n":"oldest"}
 {"kind":"claude","at":2000,"n":"dropped"}
 {"kind":"stage","at":3000,"stage":"plan"}
+{"kind":"removed","at":3200}
 {"kind":"claude","at":3500,"event":"UserPromptSubmit"}
 {"kind":"claude","at":4000,"event":"Stop"}
 {"kind":"claude","at":9000,"n":"inside"}
@@ -33,6 +34,7 @@ fn a_window_reads_its_rows_the_stages_before_it_and_the_oldest() {
         String::from_utf8(read).unwrap(),
         r#"{"kind":"claude","at":1000,"n":"oldest"}
 {"kind":"stage","at":3000,"stage":"plan"}
+{"kind":"removed","at":3200}
 {"kind":"claude","at":3500,"event":"UserPromptSubmit"}
 {"kind":"claude","at":4000,"event":"Stop"}
 {"kind":"claude","at":9000,"n":"inside"}

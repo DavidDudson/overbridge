@@ -482,8 +482,18 @@ fn stage_spans<'a>(history: &Marks<'a>, now: f64) -> Vec<Span<'a>> {
         });
     }
     let mut entries: HashMap<&str, usize> = HashMap::new();
+    let mut previous = f64::NEG_INFINITY;
     for (idx, mark) in marks.iter().enumerate() {
         let (stage, at) = (mark.stage.as_str(), mark.at);
+        // a removal in between starts another workspace, which has entered no stage yet
+        if history
+            .removed
+            .iter()
+            .any(|gone| (previous..=at).contains(gone))
+        {
+            entries.clear();
+        }
+        previous = at;
         let entry = entries.entry(stage).or_insert(0);
         *entry = entry.saturating_add(1);
         let end = if stage == MERGED {
@@ -942,6 +952,21 @@ mod tests {
             .map(|(stage, ms)| (stage.as_str(), *ms))
             .collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_stage_after_removal_is_not_a_re_entry() {
+        let lines = [
+            r#"{"kind":"stage","at":100,"stage":"ci"}"#,
+            r#"{"kind":"removed","at":200}"#,
+            r#"{"kind":"stage","at":300,"stage":"ci"}"#,
+        ];
+        let item = per_workspace(&records(&lines), 400.0, 0.0, None, true);
+
+        assert_eq!(
+            item.first().map(|ci| (ci.entries, ci.reentries)),
+            Some((2.0, 0.0))
+        );
     }
 
     #[test]

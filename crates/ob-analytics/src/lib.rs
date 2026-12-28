@@ -184,7 +184,7 @@ impl Store {
         read::skill_starts(&self.db, dir, ws)
     }
 
-    /// The lines at or after `since` (epoch ms), every older `stage` line, the last older turn and
+    /// The lines at or after `since` (epoch ms), every older `stage` and `removed` line, the last older turn and
     /// session boundaries and the oldest line, in the order they were stored.
     ///
     /// # Errors
