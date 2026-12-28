@@ -6,7 +6,7 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::Once;
 use ob_inbox::{Raise, push_once, raise};
 use ob_proto::state::{State, TaskKind, Workspace};
-use ob_watch::{BlockReads, WaitEnd, wait_ends, waiting};
+use ob_watch::{BlockReads, WaitEnd, gone_blocks, wait_ends, waiting};
 use serde_json::json;
 
 use crate::Ctx;
@@ -15,6 +15,24 @@ use crate::journal;
 use crate::state::{with_state, workspace};
 use crate::wait_reads::wait_reads;
 use crate::watch_fault::said;
+
+/// One event, delivered once per `id`, and the task to act on it.
+fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<(), Failure> {
+    if !push_once(&ctx.env.meta(), ws, once, &SystemPace) {
+        return Err(Failure::say(format!("could not write {ws}'s inbox")));
+    }
+    let task = Raise {
+        source: once.id.to_owned(),
+        kind: TaskKind::Impl,
+        title,
+    };
+
+    if let Err(why) = raise(&ctx.env.meta(), ws, &[task], &SystemPace) {
+        drop(writeln!(ctx.err, "{ws}: task not written: {why}"));
+    }
+
+    Ok(())
+}
 
 /// Write the event and task, then drop the waits unless newer ones replaced them.
 fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
@@ -33,18 +51,12 @@ fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
         body: &body,
     };
 
-    if !push_once(&ctx.env.meta(), ws, &once, &SystemPace) {
-        return Err(Failure::say(format!("could not write {ws}'s inbox")));
-    }
-    let task = Raise {
-        source: end.id.clone(),
-        kind: TaskKind::Impl,
-        title: format!("continue after the wait: {}", end.why),
-    };
-
-    if let Err(why) = raise(&ctx.env.meta(), ws, &[task], &SystemPace) {
-        drop(writeln!(ctx.err, "{ws}: task not written: {why}"));
-    }
+    send(
+        ctx,
+        ws,
+        &once,
+        format!("continue after the wait: {}", end.why),
+    )?;
     let judged = json!(end.waits);
 
     with_state(ctx, |_ctx, state| {
@@ -91,4 +103,43 @@ pub(crate) fn tell_ends(
                 }
             }
         })
+}
+
+/// Tell each workspace whose blocker went without merging. Whether anything was told.
+pub(crate) fn tell_gone(
+    ctx: &mut Ctx<'_>,
+    state: &State,
+    removing: impl Fn(&Workspace) -> bool,
+) -> bool {
+    let log = journal(ctx);
+
+    gone_blocks(state, removing, ctx.now_ms).fold(false, |acted, gone| {
+        let ws = gone.ws.as_str();
+        let body = gone.prompt();
+        let once = Once {
+            id: &gone.id,
+            category: "wait",
+            priority: 2,
+            summary: "your blocker can no longer merge",
+            body: &body,
+        };
+
+        match send(
+            ctx,
+            ws,
+            &once,
+            format!("continue without the blocker: {}", gone.why),
+        ) {
+            Ok(()) => {
+                log.note(&Note::done(("watch", "wait"), &gone.why).ws(ws));
+                true
+            }
+            Err(fault) => {
+                let why = format!("failed: {}", said(fault));
+                drop(writeln!(ctx.err, "{ws}: blocker event {why}"));
+                log.note(&Note::idle(("watch", "blockers"), &why).ws(ws));
+                acted
+            }
+        }
+    })
 }

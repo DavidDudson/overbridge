@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use ob_gh::GhItem;
 use ob_ids::{GithubTarget, GithubUrl};
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
+use ob_time::parse_utc;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -209,6 +210,52 @@ pub struct BlockAction {
     pub verdict: BlockVerdict,
     pub effect: BlockEffect,
     pub log: Option<String>,
+}
+
+/// A `--on` blocker reads as gone for a moment while its removal logs the merge.
+const REMOVED_GRACE_MS: u64 = 120_000;
+
+/// A blocked workspace whose blocker went without merging, to be told so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoneBlock {
+    pub ws: String,
+    /// Stable per blocker, so it is delivered once.
+    pub id: String,
+    pub why: String,
+}
+
+impl GoneBlock {
+    #[must_use]
+    pub fn prompt(&self) -> String {
+        format!(
+            "What you were blocked on can no longer happen: {}. If your work still waits on something, block on it or register it with the `wait` tool, and stop. If not, continue.",
+            self.why
+        )
+    }
+}
+
+pub fn gone_blocks(
+    state: &State,
+    removing: impl Fn(&Workspace) -> bool,
+    now_ms: u64,
+) -> impl Iterator<Item = GoneBlock> {
+    state
+        .workspaces
+        .iter()
+        .filter(move |(_, workspace)| !removing(workspace))
+        .filter_map(move |(ws, workspace)| {
+            let blocked = workspace.iceboxed.as_ref()?.blocked.as_ref()?;
+            let gone = blocked.gone.as_ref()?;
+            let settled = blocked.on_pr.is_some()
+                || parse_utc(&gone.at)
+                    .is_some_and(|at| now_ms.saturating_sub(at) >= REMOVED_GRACE_MS);
+
+            settled.then(|| GoneBlock {
+                ws: ws.clone(),
+                id: format!("gone:{}", gone.at),
+                why: gone.why.clone(),
+            })
+        })
 }
 
 /// Skips workspaces being removed or whose blocker already went.
@@ -589,5 +636,26 @@ mod tests {
         );
         assert_eq!(want("free", true).as_deref(), Some("free is being removed"));
         assert_eq!(pr_block_refusal(&state, "free", none), None);
+    }
+
+    #[rstest]
+    #[case::just_removed(60_000, 0)]
+    #[case::settled(120_000, 1)]
+    fn a_removed_workspace_blocker_is_told_once_it_settles(
+        #[case] now: u64,
+        #[case] expected: usize,
+    ) {
+        let blocked = Blocked {
+            on_pr: None,
+            gone: Some(ob_proto::state::BlockGone {
+                at: "1970-01-01T00:00:00Z".into(),
+                why: "removed".into(),
+                extra: ob_proto::Extra::new(),
+            }),
+            ..blocked_on("o/r", 1, None)
+        };
+        let state = state_with(&[("a", Some(blocked))]);
+
+        assert_eq!(gone_blocks(&state, |_| false, now).count(), expected);
     }
 }

@@ -455,3 +455,36 @@ fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_pr_blocker_closed_unmerged_reaches_the_inbox() -> Res<()> {
+    let server = Server::start("block-gone");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_open_bin, open) = fake_gh("OPEN", "SUCCESS")?;
+    let (_closed_bin, closed) = fake_gh("CLOSED", "SUCCESS")?;
+
+    let blocked = run_as(
+        &server,
+        &world,
+        &["block", "w2", "--on-pr", "acme/app#4"],
+        &[("PATH", &open)],
+    )?;
+    tick(&server, &world, &closed)?;
+    tick(&server, &world, &closed)?;
+    let events = inbox(&world, "w2")?;
+
+    assert_eq!(blocked.code, 0, "{}", blocked.err);
+    assert!(
+        events.contains("can no longer happen: acme/app#4 was closed without merging"),
+        "{events}"
+    );
+
+    Ok(())
+}

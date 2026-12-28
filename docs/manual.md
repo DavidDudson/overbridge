@@ -156,8 +156,8 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 | Command | Unblocks when |
 | --- | --- |
 | `overbridge wait <name> --until <condition>... [--icebox]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--icebox` it freezes until then; a thaw clears the waits |
-| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way leaves it iceboxed, shown as `blocker <ws> removed, not merged`. Refused: itself, a missing or departing blocker, a cycle |
-| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged leaves it iceboxed. The only way to follow a PR you did not open |
+| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it. Refused: itself, a missing or departing blocker, a cycle |
+| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it. The only way to follow a PR you did not open |
 
 Blocking refuses and writes a handoff as `icebox` does. An agent may block only its own workspace; the orchestrator any. `thaw` clears the block.
 
@@ -275,7 +275,7 @@ overbridge checkout app feat/login        # add the repo if missing, claim and s
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge release app                     # free a claim
-overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a re-bound workspace
+overbridge status --all                    # claims, PRs, stacks, waits; `from <branch>` marks a re-bound workspace
 overbridge find login                      # workspaces, claims, inbox events, requests and tasks holding every word
 overbridge item brief 12                   # one JSON document for a work item: body, comments, lineage, PRs, claims, proposed branch
 overbridge pr checks                       # the PR's checks, from the server's shared read
