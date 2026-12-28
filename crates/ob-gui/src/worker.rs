@@ -39,6 +39,8 @@ pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     Stale(ViewKey),
     AppLogs,
+    /// A command asked the window to show a workspace.
+    Focus,
     ChecksStale {
         queue: bool,
     },
@@ -263,6 +265,9 @@ impl Worker {
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
+            }
+            Update::Changed(name) if name == "focus" => {
+                self.ws.is_some() || self.tell(Event::Focus)
             }
             Update::Changed(name) if name == "checks:queue" => self.checks_stale(true),
             Update::Changed(name) if name == "checks:history" => self.checks_stale(false),
@@ -694,6 +699,7 @@ mod tests {
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),
                 Event::ServerOlder(older) => assert!(!older, "no hello, so not older"),
+                Event::Focus => panic!("nothing asked for a workspace"),
             }
         }
 

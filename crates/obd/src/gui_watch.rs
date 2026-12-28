@@ -81,6 +81,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "limits.json" | "main-ci.json" | "reclaim.json" => vec!["sidebar".to_owned()],
+        ob_fs::gui_focus::ASKED => vec!["focus".to_owned()],
         _ => Vec::new(),
     }
 }
@@ -564,6 +565,8 @@ mod tests {
     #[case("", "limits.json", &["sidebar"])]
     #[case("", "main-ci.json", &["sidebar"])]
     #[case("", "reclaim.json", &["sidebar"])]
+    #[case("", "gui-focus.json", &["focus"])]
+    #[case("", "gui-current.json", &[])]
     #[case("armada", "night.json", &["armadas", "sidebar"])]
     #[case("armada", "night.lock", &[])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
