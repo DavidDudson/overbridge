@@ -44,16 +44,22 @@ impl Line<'_> {
 }
 
 fn lines(body: &str) -> Vec<Line<'_>> {
-    let (mut fenced, mut folded) = (false, 0_usize);
+    let (mut opened, mut folded) = (None::<&str>, 0_usize);
 
     body.lines()
         .enumerate()
         .map(|(index, raw)| {
             let text = raw.trim();
-            let fence = text.starts_with("```") || text.starts_with("~~~");
+            let fence = ["```", "~~~"]
+                .into_iter()
+                .find(|mark| text.starts_with(mark));
             let receipts = text.starts_with("<!-- receipts");
-            let inside = fenced || fence;
-            fenced ^= fence;
+            let inside = opened.is_some() || fence.is_some();
+            opened = match opened {
+                Some(mark) if fence == Some(mark) => None,
+                Some(mark) => Some(mark),
+                None => fence,
+            };
 
             if !inside && (text.starts_with("<details") || receipts && text.contains(":start")) {
                 folded = folded.saturating_add(1);
@@ -694,12 +700,21 @@ mod tests {
     #[case::wrapped_code("It prints `error:\nno row; stop` on start.")]
     #[case::block_quote("> error: no row")]
     #[case::tilde_fence("~~~\nerror: x\n~~~")]
+    #[case::fence_in_tildes("~~~\n```\n~~~")]
     #[case::reference("[docs]: https://x.dev")]
     #[case::receipts("<!-- receipts:start -->\n[Diff](u): compare it: now\n<!-- receipts:end -->")]
     fn other_colons_pass(#[case] rest: &str) {
         assert_eq!(
             problems(&format!("why\n\n{rest}"), "docs"),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_backtick_line_does_not_close_a_tilde_fence() {
+        assert_eq!(
+            problems("why\n\n~~~\n```\n~~~\nThe list jumps; it is lost.", "docs").len(),
+            1
         );
     }
 
