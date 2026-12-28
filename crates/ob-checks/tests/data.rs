@@ -139,3 +139,20 @@ fn a_bad_order_file_blocks_moves_and_says_why() {
     let fault = disk.queue(100).fault.unwrap_or_default();
     assert!(fault.contains("moves are ignored"), "{fault}");
 }
+
+#[test]
+fn a_workspaces_checks_are_its_live_tickets_and_its_last_four_runs() {
+    let dir = queue();
+    let lines: Vec<String> = [100, 200, 300, 400, 500].map(|at| check(at, "t", 0)).into();
+    write(&dir.path().join("history/ws.jsonl"), &lines.join("\n"));
+    let mut disk = disk(&dir);
+
+    let own = disk.ws_checks("ws", 100);
+    let other = disk.ws_checks("other", 100);
+
+    let queued: Vec<u64> = own.checks.iter().map(|check| check.queued_at_ms).collect();
+    let ended: Vec<u64> = own.recent.iter().map(|run| run.ended_at_ms).collect();
+    assert_eq!(queued, vec![10, 20]);
+    assert_eq!(ended, vec![500, 400, 300, 200]);
+    assert_eq!((other.checks.len(), other.recent.len()), (0, 0));
+}

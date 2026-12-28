@@ -51,6 +51,8 @@ pub fn refill(held: Option<&Armada>, items: &[Item], at_once: u32) -> Armada {
         name: LOOP.to_owned(),
         mode: Mode::Pr,
         paused: false,
+        // message ids carry it, so a reused one would never be delivered
+        pauses: held.map_or(0, |armada| armada.pauses),
         focus: None,
         at_once: Some(at_once),
         items: started.into_iter().chain(queued).collect(),

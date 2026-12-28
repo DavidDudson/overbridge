@@ -55,6 +55,7 @@ ob-git = { path = "../ob-git" }
 ob-gui-chat = { path = "../ob-gui-chat" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
+ob-guardprop = { path = "../ob-guardprop" }
 ob-gh = { path = "../ob-gh" }
 ob-time = { path = "../ob-time" }
 ob-prlist = { path = "../ob-prlist" }
@@ -72,6 +73,7 @@ ob-perf = { path = "../ob-perf" }
 ob-proto = { path = "../ob-proto" }
 ob-turn = { path = "../ob-turn" }
 jiff.workspace = true
+notify.workspace = true
 ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }

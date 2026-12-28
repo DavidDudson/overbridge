@@ -1,7 +1,7 @@
 default: check
 
 # CI jobs call the recipes below. `check` leaves out the GUI, docs-site, macOS clippy and Nix jobs (`rs-check` has the GUI gates, `docs-check` the site).
-check: lint lint-skills lint-config version-check test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+check: lint lint-skills lint-config version-check test-mods rs-check-nodev rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # The config contract and the mod specs. The Rust suite is `rs-test`.
 test: lint-config test-mods
@@ -52,9 +52,10 @@ test-mods:
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
-# Each rs-* gate is one CI job behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
-rust-build:
-    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked
+# CI runs the rs-* gates as jobs or job steps behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
+# Libs and bins without dev-dependencies, so a feature only a dev-dependency turns on cannot hide a compile error.
+rs-check-nodev:
+    cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --profile ci
 
 # cargo-nextest runs one process per test and kills a hung one (.config/nextest.toml). It skips doctests; add `cargo test --doc` if a crate gains one.
 rs-test:
@@ -197,7 +198,7 @@ rs-arch:
 rs-fixture:
     bash xtask/fixtures/run.sh
 
-# Every Rust gate in one go: the local loop. CI runs each as its own job.
+# Every Rust gate in one go: the local loop. CI runs them as jobs or job steps.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
 
 # One version: every declared version equals `[workspace.package]` in Cargo.toml. Pass built binaries (a Nix result's `bin/ob`) to check what they report.

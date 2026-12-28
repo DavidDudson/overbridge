@@ -30,6 +30,10 @@ pub(crate) enum Choice {
     List(String),
     Command(Target),
     Workspace(String),
+    PauseArmada {
+        name: String,
+        pause: bool,
+    },
     Header(HeaderAction),
     More(More),
 }
@@ -61,6 +65,8 @@ pub(crate) struct State<'a> {
     pub(crate) leader: Option<&'a str>,
     /// In list order, with whether each is iceboxed.
     pub(crate) workspaces: &'a [(&'a str, bool)],
+    /// The armadas that can be paused or resumed, with whether choosing one pauses it.
+    pub(crate) armadas: &'a [(&'a str, bool)],
     pub(crate) focused: bool,
     pub(crate) cursor: Cursor,
     /// A field takes what is typed.
@@ -216,6 +222,18 @@ impl Builder {
         }
     }
 
+    fn armadas(&mut self, armadas: &[(&str, bool)], server: Server) {
+        let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
+        for &(name, pause) in armadas {
+            let id = format!("armada:{name}");
+            let verb = if pause { "Pause" } else { "Resume" };
+            let label = format!("{verb} armada {name}");
+            self.actions.push(entry(&id, &label, None, reason.clone()));
+            let name = name.to_owned();
+            self.choices.insert(id, Choice::PauseArmada { name, pause });
+        }
+    }
+
     fn new_workspace(&mut self, server: Server) {
         let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
         let id = "new-workspace".to_owned();
@@ -301,6 +319,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.new_workspace(state.server);
+    builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
     builder.commands(state.commands, None);
@@ -381,7 +400,7 @@ mod tests {
     use crate::shell::key_of;
 
     const LEADER: &str = "ctrl-space";
-    const HEADER: [HeaderEntry; 6] = [
+    const HEADER: [HeaderEntry; 7] = [
         HeaderEntry {
             action: HeaderAction::Apps,
             reason: None,
@@ -406,6 +425,10 @@ mod tests {
             action: HeaderAction::FailedLog,
             reason: None,
         },
+        HeaderEntry {
+            action: HeaderAction::Checks,
+            reason: None,
+        },
     ];
 
     static MORE: LazyLock<Vec<MoreRow>> = LazyLock::new(|| {
@@ -425,6 +448,7 @@ mod tests {
             here,
             leader: Some(LEADER),
             workspaces,
+            armadas: &[],
             focused: false,
             cursor: Cursor::Nowhere,
             typing: false,
@@ -581,6 +605,24 @@ mod tests {
     }
 
     #[test]
+    fn each_armada_offers_to_pause_or_resume() {
+        let armadas = [("night", true), ("day", false)];
+        let model = model(&State {
+            armadas: &armadas,
+            ..state(Place::Window, &[])
+        });
+
+        assert_eq!(
+            found(&model, "armada:night").label.as_ref(),
+            "Pause armada night"
+        );
+        assert_eq!(
+            found(&model, "armada:day").label.as_ref(),
+            "Resume armada day"
+        );
+    }
+
+    #[test]
     fn workspaces_are_numbered_past_the_iceboxed_ones() {
         let model = model(&state(
             Place::List,
@@ -636,7 +678,8 @@ mod tests {
                 | Choice::Header(_)
                 | Choice::More(_)
                 | Choice::NewWorkspace
-                | Choice::NewAdminWorkspace => None,
+                | Choice::NewAdminWorkspace
+                | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {
                 keystroke(key).map(|stroke| key_name(&key_of(&stroke))) != Some((*key).clone())

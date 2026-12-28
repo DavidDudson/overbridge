@@ -16,7 +16,7 @@ overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|c
 EOF
 ```
 
-It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, the dependency block and where the closing line sits.
+It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
 
 # 9. Create the PR
 

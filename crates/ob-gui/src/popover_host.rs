@@ -56,7 +56,7 @@ fn elapsed(this: &mut Shell, timer: Timer, cx: &mut Context<'_, Shell>) {
     let beneath = this.popover.popovers.awaits(timer)
         && matches!(
             this.popover.popovers.over(),
-            Some(Target::Checks | Target::Indicator(_))
+            Some(Target::Checks | Target::Indicator(_) | Target::LocalChecks)
         );
     let input = if timer.delay == Delay::Open && beneath && header_host::menu_shown(this) {
         Input::Dismiss
@@ -88,6 +88,7 @@ fn drawn(this: &Shell, target: &Target) -> bool {
             .and_then(|pr| pr.checks.as_ref())
             .is_some_and(|checks| !checks.jobs.is_empty()),
         Target::Indicator(_) => this.top.is_some(),
+        Target::LocalChecks => this.top.as_ref().is_some_and(|top| !top.checks.is_empty()),
         Target::Usage => this
             .controller
             .panel_workspace()

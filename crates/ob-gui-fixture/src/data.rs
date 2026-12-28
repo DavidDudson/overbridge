@@ -35,6 +35,7 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+const WS_CHECKS: &str = include_str!("../../../proto/fixtures/gui/gui-ws-checks.full.json");
 const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
@@ -63,6 +64,7 @@ const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
+pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
@@ -598,12 +600,13 @@ fn serve(views: &Views) -> Table {
     put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
-    put("/view/armadas".to_owned(), &views.armadas);
+    put(ARMADAS_PATH.to_owned(), &views.armadas);
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
     put("/view/tasks/ws1".to_owned(), &load(TASKS));
     put("/view/inbox/ws1".to_owned(), &load(INBOX));
+    put("/view/ws-checks/ws1".to_owned(), &load(WS_CHECKS));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
     put("/view/checks/targets".to_owned(), &load(CHECKS_TARGETS));
@@ -957,6 +960,8 @@ mod tests {
                 "/view/artifacts",
                 "/view/artifacts/ws1",
                 "/view/artifacts/ws1/1a2b3c4d",
+                "/view/artifacts/ws1/7c2e9a10",
+                "/view/artifacts/ws1/b41d07e3",
                 "/view/artifacts/ws1/check-1789999000000-9f1c",
                 "/view/artifacts/ws2",
                 "/view/automation",
@@ -1021,6 +1026,7 @@ mod tests {
                 "/view/turns/ws1",
                 "/view/turns/ws2",
                 "/view/worklist",
+                "/view/ws-checks/ws1",
             ]
         );
         assert_eq!(

@@ -398,6 +398,15 @@ pub(crate) fn deliver_to(
     Ok(done + &raise_causes(ctx, ws, causes))
 }
 
+/// Fail for a workspace a paused armada holds: nothing from the watch starts or wakes its agent.
+pub(crate) fn refuse_paused(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
+    crate::armada::shelve::holding(ctx, ws)?.map_or(Ok(()), |armada| {
+        Err(Failure::say(format!(
+            "armada {armada} is paused, so {ws} is left alone"
+        )))
+    })
+}
+
 /// Hand `prompt` to `entry`'s workspace; what was done.
 pub(crate) fn deliver(
     ctx: &mut Ctx<'_>,
@@ -412,6 +421,9 @@ pub(crate) fn deliver(
             entry.ws
         )));
     }
+
+    // unfired, so the task goes once it resumes
+    refuse_paused(ctx, &entry.ws)?;
 
     let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;
     let record = record_of(ctx, &entry.ws)?;

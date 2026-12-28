@@ -47,6 +47,10 @@ pub struct Ticket {
     pub running_since_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requeued_at_ms: Option<i64>,
 }
 
 impl Ticket {
@@ -148,10 +152,32 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
 /// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
 #[must_use]
 pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
-    overrides
-        .get(&file_name(item))
-        .copied()
-        .unwrap_or_else(|| default_key(item.rank.unwrap_or(0), item.queued_at_ms))
+    overrides.get(&file_name(item)).copied().unwrap_or_else(|| {
+        default_key(
+            item.rank.unwrap_or(0),
+            item.requeued_at_ms.unwrap_or(item.queued_at_ms),
+        )
+    })
+}
+
+#[must_use]
+pub fn lane_busy(item: &Ticket, live: &[Ticket]) -> bool {
+    item.lane.is_some()
+        && !item.is_running()
+        && live.iter().any(|other| {
+            other.pid != item.pid
+                && other.lane == item.lane
+                && (other.is_running()
+                    || (other.queued_at_ms, other.pid) < (item.queued_at_ms, item.pid))
+        })
+}
+
+#[must_use]
+pub fn lane_running(item: &Ticket, live: &[Ticket]) -> bool {
+    item.lane.is_some()
+        && live
+            .iter()
+            .any(|other| other.is_running() && other.pid != item.pid && other.lane == item.lane)
 }
 
 /// The order every process agrees on.
@@ -204,6 +230,7 @@ pub fn blockers_of<'a>(
 ) -> Vec<&'a Ticket> {
     ahead_of(me, live, cmp)
         .into_iter()
+        .filter(|item| item.is_running() || !lane_busy(item, live))
         .filter(|item| me.is_heavy() || !item.is_heavy() || item.is_running() || !held(item))
         .collect()
 }
@@ -256,6 +283,8 @@ mod tests {
             run_pid: None,
             running_since_ms: None,
             hold: None,
+            lane: None,
+            requeued_at_ms: None,
         }
     }
 

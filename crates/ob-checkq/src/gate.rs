@@ -1,7 +1,7 @@
 //! Whether a ticket may start now.
 
 use crate::estimate::Estimate;
-use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
+use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for, lane_busy};
 
 /// What holds a ticket back, or `Start`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +9,7 @@ pub enum Gate {
     Start,
     /// A ticket ahead that blocks this one has not started, so starting now would jump the queue.
     Queue,
+    Lane,
     /// `max-parallel` runs are already going.
     Parallel,
     /// `heavy-max-parallel` heavy runs are already going.
@@ -205,6 +206,10 @@ pub fn decide(
     machine: &Machine,
     overrides: &QueueOverrides,
 ) -> Gate {
+    if lane_busy(me, live) {
+        return Gate::Lane;
+    }
+
     let cmp = comparator_for(live, overrides);
 
     if !blockers_of(me, live, cmp, |item| {
@@ -320,6 +325,8 @@ mod tests {
             run_pid: running.then_some(pid.saturating_add(1000)),
             running_since_ms: running.then_some(0),
             hold: None,
+            lane: None,
+            requeued_at_ms: None,
         }
     }
 
@@ -330,6 +337,50 @@ mod tests {
         };
 
         decide(me, live, text, &at, &QueueOverrides::new())
+    }
+
+    fn laned(ticket: Ticket, lane: &str) -> Ticket {
+        Ticket {
+            lane: Some(lane.to_owned()),
+            ..ticket
+        }
+    }
+
+    #[test]
+    fn a_busy_lane_holds_its_next_ticket_and_lets_others_pass() {
+        let running = laned(item(1, 1, Kind::Running), "a");
+        let sibling = laned(item(2, 2, Kind::Waiting), "a");
+        let other = laned(item(3, 3, Kind::Waiting), "b");
+        let live = [running, sibling.clone(), other.clone()];
+        let at = |me: &Ticket| decide(me, &live, &settings(), &IDLE, &QueueOverrides::new());
+
+        assert_eq!((at(&sibling), at(&other)), (Gate::Lane, Gate::Start));
+    }
+
+    #[test]
+    fn a_lane_starts_its_waiters_first_in_whatever_their_requeue() {
+        let first = Ticket {
+            requeued_at_ms: Some(9),
+            ..laned(item(1, 1, Kind::Waiting), "a")
+        };
+        let second = laned(item(2, 2, Kind::Waiting), "a");
+        let live = [second.clone(), first.clone()];
+        let at = |me: &Ticket| decide(me, &live, &settings(), &IDLE, &QueueOverrides::new());
+
+        assert_eq!((at(&first), at(&second)), (Gate::Start, Gate::Lane));
+    }
+
+    #[test]
+    fn a_requeued_ticket_sorts_behind_one_queued_while_it_waited() {
+        let waited = Ticket {
+            requeued_at_ms: Some(5),
+            ..item(1, 1, Kind::Waiting)
+        };
+        let later = item(2, 3, Kind::Waiting);
+        let live = [waited.clone(), later.clone()];
+        let at = |me: &Ticket| decide(me, &live, &settings(), &IDLE, &QueueOverrides::new());
+
+        assert_eq!((at(&later), at(&waited)), (Gate::Start, Gate::Queue));
     }
 
     fn ranked(mut ticket: Ticket, rank: Option<u32>) -> Ticket {

@@ -23,6 +23,7 @@ use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, lsp, store};
 
+mod backfill;
 mod export_cmd;
 mod lifecycle_query;
 mod links;
@@ -187,10 +188,16 @@ fn links_of(
             Some((name.as_str(), claim))
         })
         .collect();
+    let unclaimed: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|name| claimed.iter().all(|(held, _)| held != name))
+        .collect();
     let mut read: BTreeMap<&str, Value> = claimed
         .iter()
         .map(|(name, _)| *name)
         .zip(links::read_all(&claimed, &src, now))
+        .chain(backfill::run(&unclaimed, &src, now))
         .collect();
 
     Ok(names

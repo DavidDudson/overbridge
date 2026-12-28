@@ -21,8 +21,11 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod severity;
+pub mod ws_checks;
 
-pub use artifacts::{ArtifactKind, ArtifactRow, Artifacts};
+pub use artifacts::{
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
+};
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
@@ -839,6 +842,7 @@ wire_enum! {
         LocalReview => "local review",
         CheckWait => "check-wait",
         InboxWait => "inbox-wait",
+        ArmadaPaused => "armada-paused",
         // the machine-pressure loop stopped its processes; it is not iceboxed
         Asleep => "asleep",
     }
@@ -2129,6 +2133,27 @@ pub struct Requests {
     pub rows: Vec<RequestRow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decided: Vec<DecidedRow>,
+    /// Open root config changes, oldest first. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<RuleRow>,
+}
+
+/// A proposed change to the root `config.yml` (`guard propose`). `why` is the agent's own text, never trusted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleRow {
+    pub id: String,
+    pub ws: String,
+    pub why: String,
+    pub created_at: u64,
+    /// Empty when there is no patch.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub diff: String,
+    /// Decisions name the digest of the diff they were read against.
+    pub digest: String,
+    /// Why it can only be rejected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<String>,
 }
 
 /// One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.

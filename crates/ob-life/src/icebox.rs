@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use ob_apps::{Found, Status, System, close_browsers, status_of, stop_app, stoppable_of};
 use ob_checkq::run::stop_checks_for;
 use ob_git::{CliGit, Git, GitRead as _, Tracked};
+use ob_proto::state::IceboxReason;
 use ob_ws::{ConfigError, Handoff, Reason, Row, repo_config, write as write_handoff};
 
 use crate::Ctx;
@@ -99,7 +100,8 @@ fn refuse(
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!("{ws} is already iceboxed")));
     }
-    let unsaved = if for_checks {
+    // a pause keeps the worktrees as they are, so nothing in them can be lost
+    let unsaved = if for_checks || how.reason == IceboxReason::ArmadaPaused.as_str() {
         Vec::new()
     } else {
         unsaved(&ctx.env.root, ws, repos, keeps_commits)

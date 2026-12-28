@@ -60,6 +60,8 @@ mod launch;
 mod layout;
 mod layout_file;
 mod lines_view;
+mod local_checks;
+mod local_checks_view;
 mod lucide;
 mod match_text;
 mod matches_panel;
@@ -192,6 +194,7 @@ fn report_palette_open(controller: &Controller) {
         here: Place::List,
         leader: controller.leader_name().as_deref(),
         workspaces: &[],
+        armadas: &[],
         focused: false,
         cursor: palette_model::Cursor::Nowhere,
         typing: false,

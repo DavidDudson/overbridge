@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Requests panel shows a proposed config.yml change with its diff and reason, and asks to confirm before it applies or rejects it."
+width = 1280
+height = 720
+video = "gui-config-changes-663851c2.mp4"
+video_sha256 = "663851c2deb1568ad6eaad70a3ab750f361db02451ea0931f716ac8828e3c78f"
+poster = "gui-config-changes-68c11eef.png"
+poster_sha256 = "68c11eef4d7cc67d37aab3ff58cc9fdace6deae7e38df39e904779b53dd96f53"

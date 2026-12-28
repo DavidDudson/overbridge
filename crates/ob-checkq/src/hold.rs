@@ -177,6 +177,8 @@ mod tests {
                 stamp: "tree".to_owned(),
                 pass_dir: pass_dir.to_owned(),
             }),
+            lane: None,
+            requeued_at_ms: None,
         };
         let live = [
             ticket("a", "lint", "web"),

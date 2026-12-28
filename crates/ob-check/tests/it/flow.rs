@@ -5,6 +5,7 @@ use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt as _;
 
 pub(crate) struct Outcome {
@@ -88,6 +89,39 @@ fn exit_code_passes_through_and_the_ticket_is_gone(
     assert_eq!(res.exit, Exit::Code(code));
     assert_eq!(file.tickets(), Vec::<String>::new());
     assert_eq!(res.log.last().map(String::as_str), marker);
+}
+
+#[rstest]
+#[case::split("check-split: true\n", json!([["a"], ["b"]]))]
+#[case::off("", json!([["a", "b"]]))]
+fn check_split_runs_one_check_per_package(#[case] config: &str, #[case] expected: Value) {
+    let file = Fixture::new(config);
+    let app = file.root().join("cq").join("app");
+    let manifest = |name: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n")
+    };
+
+    std::fs::write(
+        app.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"a\", \"b\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    for name in ["a", "b"] {
+        std::fs::create_dir_all(app.join(name).join("src")).unwrap();
+        std::fs::write(app.join(name).join("Cargo.toml"), manifest(name)).unwrap();
+        std::fs::write(app.join(name).join("src").join("lib.rs"), "").unwrap();
+    }
+
+    let res = file.check(&["--", "cargo", "test", "--offline", "-p", "a", "-p", "b"]);
+    let ran: Vec<Value> = file
+        .history()
+        .iter()
+        .filter(|record| record["kind"] == "check")
+        .map(|record| record["targets"].clone())
+        .collect();
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(Value::from(ran), expected);
 }
 
 #[test]
@@ -208,7 +242,7 @@ fn a_command_refused_as_too_broad_is_recorded_with_its_command() {
     file.check(&["--", "nx", "run-many", "-t", "lint"]);
 
     let text = std::fs::read_to_string(file.meta().join("progress/cq.json")).unwrap();
-    let facts: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let facts: Value = serde_json::from_str(&text).unwrap();
     let refused: Vec<_> = facts["refused"].as_object().unwrap().keys().collect();
 
     assert_eq!(refused, ["app\tnx run-many -t lint"]);
@@ -223,7 +257,7 @@ fn a_run_and_a_reused_pass_are_counted_in_the_outcome_record() {
     file.check(&["--", "sh", &script]);
 
     let text = std::fs::read_to_string(file.meta().join("outcomes/cq.json")).unwrap();
-    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let record: Value = serde_json::from_str(&text).unwrap();
     let check = &record["layers"]["app@main"]["checks"][0];
 
     assert_eq!(
@@ -271,8 +305,7 @@ fn a_reused_pass_is_recorded_on_the_progress_bar() {
     std::fs::remove_file(&facts).unwrap();
     file.check(&["--", "sh", &script]);
 
-    let recorded: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&facts).unwrap()).unwrap();
+    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(&facts).unwrap()).unwrap();
     let checks: Vec<_> = recorded["checks"].as_object().unwrap().values().collect();
 
     assert_eq!(file.runs("bar.sh.count"), 1);

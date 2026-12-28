@@ -69,6 +69,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             max_parallel: usize::MAX,
             open: usize::MAX,
             now_ms: ctx_now,
+            freezes: false,
             repo: &repo,
         };
 

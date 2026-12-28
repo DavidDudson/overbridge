@@ -1,0 +1,145 @@
+{
+  "$defs": {
+    "CheckOutcome": {
+      "examples": [
+        "passed",
+        "failed",
+        "never-ran",
+        "timed-out",
+        "stalled",
+        "killed",
+        "missing-tool",
+        "reused",
+        "replayed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "WsCheck": {
+      "description": "A running or queued check. Times are epoch ms, so a client counts them down itself.",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "doneAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "estimateMs": {
+          "description": "The usual run time; absent when no run of it or a similar command is known.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "queuedAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "runningSinceMs": {
+          "description": "Absent while it waits.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "similar": {
+          "default": false,
+          "description": "The estimate comes from similar commands.",
+          "type": "boolean"
+        },
+        "startAtMs": {
+          "description": "When a queued check should start.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "check",
+        "repo",
+        "queuedAtMs"
+      ],
+      "type": "object"
+    },
+    "WsCheckRun": {
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "endedAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckOutcome"
+        },
+        "ranMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "waitedMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "check",
+        "repo",
+        "endedAtMs",
+        "waitedMs",
+        "ranMs",
+        "outcome"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "checks": {
+      "description": "Running first, then queued in start order.",
+      "items": {
+        "$ref": "#/$defs/WsCheck"
+      },
+      "type": "array"
+    },
+    "recent": {
+      "description": "Newest first.",
+      "items": {
+        "$ref": "#/$defs/WsCheckRun"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "checks",
+    "recent"
+  ],
+  "title": "WsChecks",
+  "type": "object"
+}

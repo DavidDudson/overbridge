@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: pausing an armada from the command palette marks its head in the sidebar paused, and resuming it clears the mark."
+width = 1280
+height = 720
+video = "gui-armada-pause-faa3640d.mp4"
+video_sha256 = "faa3640da02eae838265cc786232e46c7e5e44c0b07248db75a6d3e72dc8fc1d"
+poster = "gui-armada-pause-7fb53e77.png"
+poster_sha256 = "7fb53e772481c9dae3fc39d60247e89ab0df36ec045ab6692601f7d632c4245d"

@@ -8,6 +8,7 @@ use crate::indicators::Kind;
 pub(crate) enum Target {
     Checks,
     Indicator(Kind),
+    LocalChecks,
     Usage,
     /// The sidebar card of this workspace; its popover takes no pointer.
     Card(String),

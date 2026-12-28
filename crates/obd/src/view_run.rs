@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_cli::{Env, GitCli};
 use ob_fs::liveness::pid_alive;
 use ob_prlist::Lists;
-use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
+use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, RuleRow, WorkRow};
 use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
@@ -256,9 +256,35 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
     facts
 }
 
+/// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
+fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
+    let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"))
+        .into_iter()
+        .map(|found| RuleRow {
+            id: found.id,
+            ws: found.ws,
+            why: found.why,
+            created_at: found.created_at,
+            diff: found.diff,
+            digest: found.digest,
+            blocked: found.blocked,
+        })
+        .collect();
+    let Some(fields) = model.as_object_mut().filter(|_| !rules.is_empty()) else {
+        return;
+    };
+
+    if let Ok(found) = serde_json::to_value(rules) {
+        fields.insert("rules".to_owned(), found);
+    }
+}
+
 /// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
 /// leaves it out.
 fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
+    if rest == "requests" {
+        return with_rules(root, meta, model);
+    }
     let Some(ws) = rest.strip_prefix("agent/") else {
         return;
     };
@@ -387,6 +413,12 @@ pub(crate) async fn answer(
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),
+            _ if rest.starts_with(checks_view::WS_PREFIX) => {
+                let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+
+                checks_view::workspace(&meta, &rest, now)
+                    .ok_or_else(|| ViewError::NoView(rest.clone()))
+            }
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = view_settings(&root);

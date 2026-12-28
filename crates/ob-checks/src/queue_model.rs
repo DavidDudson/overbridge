@@ -125,6 +125,8 @@ mod tests {
             run_pid,
             running_since_ms: run_pid.map(|_| 40_000),
             hold: None,
+            lane: None,
+            requeued_at_ms: None,
         }
     }
 

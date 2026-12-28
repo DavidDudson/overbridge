@@ -227,6 +227,7 @@
         "local review",
         "check-wait",
         "inbox-wait",
+        "armada-paused",
         "asleep",
         "unknown"
       ],

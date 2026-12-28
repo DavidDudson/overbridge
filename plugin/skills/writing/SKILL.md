@@ -10,6 +10,7 @@ Say the same thing plainly, with nothing extra. A longer literal sentence beats 
 ## Every text
 
 - Lead with the conclusion or the ask.
+- Don't join parts of a sentence with a colon or semicolon. Write two sentences. This covers commit bodies and review replies too. Labels, lead-ins to a list and title prefixes such as `fix:` are fine.
 - Keep a sentence only if it changes what the reader knows or does. Cut background they already have, recaps, closing summaries and offers of more help.
 - Give the number, name, path or error text instead of an adjective. "Export takes 11 minutes, down from 14", not "significantly faster".
 - One term per thing, repeated. Name who does what.
@@ -82,7 +83,7 @@ Every string an app, CLI screen or mod shows: headings, labels, buttons, tooltip
 | Toggle, setting | Names what is true when on | "Show drafts" | "Would you like to see drafts?" |
 | Tooltip | Adds what the control can't show: effect, shortcut, unit, why disabled. Otherwise none | "Needs a clean worktree" | "Click to refresh" |
 | Empty state | The fact, then an action only if one applies | "No open PRs" | "Nothing to see here yet!" |
-| Error | What failed, the cause if known, what to do. Keep the raw error text | "Push rejected: branch is behind main" | "Oops, something went wrong" |
+| Error | What failed, the cause if known, what to do. Keep the raw error text | "Push rejected. The branch is behind main" | "Oops, something went wrong" |
 | Progress | Verb in -ing form, then "…" | "Fetching…" | "Hang tight while we fetch" |
 | Confirmation | Title names the action and target. The button repeats the verb | "Delete 3 workspaces?" / "Delete" | "Are you sure?" / "OK" |
 

@@ -45,6 +45,7 @@ const TOP_KEYS: &[&str] = &[
     "check-scope",
     "check-assertions",
     "check-changed",
+    "check-split",
     "icebox",
     "browser",
     "pre-commit",
@@ -364,6 +365,7 @@ pub fn validate_config(
     hooks(&mut pred, raw, &mut config, root);
     check_scope(&mut pred, raw, &mut config, root);
     check_changed(&mut pred, raw, &mut config);
+    check_split(&mut pred, raw, &mut config);
     check_assertions(&mut pred, raw, &mut config, root);
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
@@ -552,6 +554,12 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
 
     if let Some(recipes) = full_suite {
         put_in(config, &["checkScope", "fullSuiteRecipes"], recipes.into());
+    }
+}
+
+fn check_split(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    if let Some(split) = pred.bool(raw, "check-split", "") {
+        put_in(config, &["checkSplit"], split.into());
     }
 }
 

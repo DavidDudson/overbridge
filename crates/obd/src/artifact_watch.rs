@@ -88,7 +88,7 @@ pub(crate) fn moved(old: &Folders, new: &Folders) -> Vec<String> {
 }
 
 fn read_by_the_scan(name: &str) -> bool {
-    matches!(name, "aggregate.json" | "plan.json")
+    matches!(name, "aggregate.json" | "plan.json" | "receipts.json")
         || Path::new(name)
             .extension()
             .is_some_and(|found| found == "md" || found == "txt")
@@ -162,6 +162,7 @@ mod tests {
     #[rstest]
     #[case::a_note("plan.md", false, true, false)]
     #[case::a_review("aggregate.json", false, true, false)]
+    #[case::a_receipts_manifest("receipts.json", false, true, false)]
     #[case::a_build_file("cc0x1.o", false, false, false)]
     #[case::a_new_run("run-1", true, true, true)]
     #[case::the_awaited(".overbridge", true, true, true)]

@@ -116,6 +116,10 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
     if is_removing(&record, ctx.now_ms) || record.get("admin").is_some_and(|mark| !mark.is_null()) {
         return Ok(false);
     }
+    // the pause's own messages reach a live agent without this
+    if crate::armada::shelve::holding(ctx, ws)?.is_some() {
+        return Ok(false);
+    }
     let waiting = waking(&ctx.env.meta(), ws);
 
     if let Some(mark) = record.get("iceboxed").filter(|mark| !mark.is_null()) {

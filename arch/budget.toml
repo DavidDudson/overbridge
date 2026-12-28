@@ -13,7 +13,9 @@ time-mode = "report"
 # 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
 # 291: +2 for ob-items (#2689): the Rust grammar (so far only in the GUI graph) and the TypeScript one.
 # 292: nucleo-matcher, the one fuzzy matcher behind the GUI's search fields.
-max-unique-crates = 292
+# 297: +5 for obd's file watch on notify (notify, notify-types, inotify, inotify-sys, xxhash-rust), one native
+# backend for Linux and macOS.
+max-unique-crates = 297
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).

@@ -913,7 +913,13 @@ pub fn run(
         Parse::Refuse(message) => return refused(log, &message),
     };
 
-    run_plain(env, &parsed, None, sources, log)
+    let nested = set(sources.vars, HELD_ENV) || set(sources.vars, HOLD_ENV);
+    let split = (!nested).then(|| modes::split_of(env, &parsed)).flatten();
+
+    match split {
+        Some(split) => modes::split(env, &parsed, split, sources, log),
+        None => run_plain(env, &parsed, None, sources, log),
+    }
 }
 
 fn run_plain(

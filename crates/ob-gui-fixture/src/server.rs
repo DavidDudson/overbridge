@@ -75,6 +75,34 @@ fn snapshot_frame(state: &State) -> String {
 }
 
 impl State {
+    fn announce(&mut self, key: &str) {
+        self.seq = self.seq.saturating_add(1);
+        let frame = changed_frame(key, self.seq);
+        self.streams
+            .retain(|stream| stream.send(frame.clone()).is_ok());
+    }
+
+    /// Serves armada `name` as paused or running from now on, so a press shows its result.
+    fn pause(&mut self, name: &str, pause: bool) {
+        let Some(reply) = Arc::make_mut(&mut self.table).get_mut(data::ARMADAS_PATH) else {
+            return;
+        };
+        let Ok(mut view) = serde_json::from_str::<serde_json::Value>(&reply.body) else {
+            return;
+        };
+        view.get_mut("armadas")
+            .and_then(serde_json::Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .filter(|armada| armada.get("name").and_then(serde_json::Value::as_str) == Some(name))
+            .filter_map(serde_json::Value::as_object_mut)
+            .for_each(|armada| {
+                armada.insert("paused".to_owned(), pause.into());
+            });
+        reply.body = view.to_string();
+        self.announce("armadas");
+    }
+
     /// Returns the snapshot frame under the same lock, so no change falls between the two.
     fn subscribe(&mut self, stream: mpsc::Sender<String>) -> String {
         self.streams.push(stream);
@@ -137,11 +165,7 @@ impl Server {
             .filter_map(|path| changed_key(path))
             .collect();
         for key in keys {
-            state.seq = state.seq.saturating_add(1);
-            let frame = changed_frame(&key, state.seq);
-            state
-                .streams
-                .retain(|stream| stream.send(frame.clone()).is_ok());
+            state.announce(&key);
         }
     }
 }
@@ -175,14 +199,29 @@ fn read_head(stream: &mut UnixStream) -> Option<String> {
     Some(String::from_utf8_lossy(&head).into_owned())
 }
 
-fn drain_body(stream: &mut UnixStream, head: &str) {
+fn read_body(stream: &mut UnixStream, head: &str) -> Vec<u8> {
     let length = head
         .lines()
         .filter_map(|line| line.split_once(':'))
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
         .and_then(|(_, value)| value.trim().parse::<u64>().ok())
         .unwrap_or(0);
-    let _drained = std::io::copy(&mut stream.take(length.min(MAX_BODY)), &mut std::io::sink());
+    let mut body = Vec::new();
+    let _read = stream.take(length.min(MAX_BODY)).read_to_end(&mut body);
+
+    body
+}
+
+/// The armada a posted action pauses (`true`) or resumes.
+fn paused_by(body: &[u8]) -> Option<(String, bool)> {
+    let call: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let pause = match call.get("action")?.as_str()? {
+        "armada-pause" => true,
+        "armada-resume" => false,
+        _ => return None,
+    };
+
+    Some((call.pointer("/args/name")?.as_str()?.to_owned(), pause))
 }
 
 fn respond(stream: &mut UnixStream, status: u16, body: &str) {
@@ -218,9 +257,11 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
     let Some((method, path)) = request_line(&head) else {
         return respond(&mut stream, 400, "{\"error\":\"bad request\"}");
     };
-    if method == "POST" {
-        drain_body(&mut stream, &head);
-    }
+    let posted = if method == "POST" {
+        read_body(&mut stream, &head)
+    } else {
+        Vec::new()
+    };
     match (method, path) {
         ("GET", "/events") => follow(stream, shared),
         ("GET", "/v1/hello") => respond(&mut stream, 200, HELLO_BODY),
@@ -235,6 +276,9 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             let (status, body) = table
                 .get(path)
                 .map_or((202, "{}"), |reply| (reply.status, reply.body.as_str()));
+            if let Some((name, pause)) = paused_by(&posted).filter(|_| status < 300) {
+                locked(shared).pause(&name, pause);
+            }
             respond(&mut stream, status, body);
         }
         _ => respond(&mut stream, 202, "{}"),
@@ -338,6 +382,24 @@ mod tests {
     }
 
     #[test]
+    fn a_posted_pause_shows_the_armada_paused() {
+        let sock = temp_sock("pause");
+        let _server = Server::start(&sock, Scenario::ArmadaRunning).expect("binds");
+        let body = r#"{"action":"armada-pause","args":{"name":"night"}}"#;
+        let mut stream = UnixStream::connect(&sock).expect("connects");
+        let posted = format!(
+            "POST /v1/action HTTP/1.0\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(posted.as_bytes()).expect("sends");
+        stream.read_to_string(&mut String::new()).expect("replies");
+
+        let armadas = call(&sock, "GET", "/view/armadas").expect("replies");
+
+        assert!(armadas.1.contains(r#""paused":true"#), "{}", armadas.1);
+    }
+
+    #[test]
     fn offline_drops_the_connection_without_a_reply() {
         let sock = temp_sock("offline");
         let _server = Server::start(&sock, Scenario::Offline).expect("binds");
@@ -365,7 +427,7 @@ mod tests {
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
-        while keys.len() < 48 {
+        while keys.len() < 50 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: serde_json::Value = serde_json::from_str(data).expect("json");
