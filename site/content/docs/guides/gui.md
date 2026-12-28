@@ -59,6 +59,12 @@ A check refused as too broad never runs. The Checks step on the workspace's hove
 
 {{<demo name="gui-refused-checks" />}}
 
+## Running and queued checks
+
+While a workspace has checks running or queued, the header above its agent shows one icon for each. Hover the icons, or press them to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
+
+{{<demo name="gui-header-checks" />}}
+
 ## Checks, Perf and Running
 
 - **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.

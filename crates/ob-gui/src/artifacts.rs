@@ -141,6 +141,7 @@ impl Model {
             | ViewKey::FinishedSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Releases
             | ViewKey::Repos => false,

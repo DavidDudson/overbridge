@@ -35,6 +35,7 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+const WS_CHECKS: &str = include_str!("../../../proto/fixtures/gui/gui-ws-checks.full.json");
 const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
@@ -604,6 +605,7 @@ fn serve(views: &Views) -> Table {
     put("/view/procs".to_owned(), &views.procs);
     put("/view/tasks/ws1".to_owned(), &load(TASKS));
     put("/view/inbox/ws1".to_owned(), &load(INBOX));
+    put("/view/ws-checks/ws1".to_owned(), &load(WS_CHECKS));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
     put("/view/checks/targets".to_owned(), &load(CHECKS_TARGETS));
@@ -1023,6 +1025,7 @@ mod tests {
                 "/view/turns/ws1",
                 "/view/turns/ws2",
                 "/view/worklist",
+                "/view/ws-checks/ws1",
             ]
         );
         assert_eq!(
