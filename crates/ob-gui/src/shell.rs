@@ -2323,7 +2323,7 @@ impl Shell {
             pane,
             &self.pane_scrolls.audit,
             &self.theme,
-            header_row::draw(self, "audit", header, cx),
+            header_row::draw(self, "audit", header, 0.0, cx),
             &on_act,
         )
         .into_any_element()
@@ -4060,30 +4060,38 @@ impl Shell {
 
     fn perf_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
+        let pick: perf_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let pane = self.tabs.perf_shown();
+        let header = perf_view::header(pane, &self.theme, &self.perf_widgets, &pick);
+        let inset = f32::from(size::PERF_NAV);
         perf_view::screen(
-            self.tabs.perf_shown(),
+            pane,
             &self.theme,
             &self.perf_widgets,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "perf", header, inset, cx),
+            &pick,
         )
     }
 
     fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
-
+        let pick: checks_view::OnPick = Rc::new(move |pick, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
+                .unwrap_or_default();
+        });
+        let shown = self.tabs.checks_shown().screen();
+        let header = checks_view::header(&shown, &self.theme, &pick);
         checks_view::screen(
-            &self.tabs.checks_shown().screen(),
+            &shown,
             &self.theme,
             &self.pane_scrolls.checks,
-            move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
-                    .unwrap_or_default();
-            },
+            header_row::draw(self, "checks", header, 0.0, cx),
+            &pick,
         )
     }
 
