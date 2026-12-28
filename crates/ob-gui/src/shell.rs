@@ -39,7 +39,7 @@ use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
+    TopView, TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -48,6 +48,7 @@ use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
+use crate::armadas;
 use crate::audit_view;
 use crate::bench::Usage;
 use crate::card_menu::pull_request;
@@ -2892,6 +2893,10 @@ impl Shell {
         .detach();
     }
 
+    fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
+        self.post_tab_call(Tab::Armada, armada_pause_call(name, pause), cx);
+    }
+
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
@@ -3798,10 +3803,16 @@ impl Shell {
             .map(|card| (card.ws.as_str(), card.iceboxed))
             .collect();
         let (commands, buttons) = self.controller.commands();
+        let armadas: Vec<_> = workspaces
+            .armadas()
+            .iter()
+            .filter_map(armadas::pause_entry_of)
+            .collect();
         let model = palette_model::model(&palette_model::State {
             here: self.place(),
             leader: leader.as_deref(),
             workspaces: &listed,
+            armadas: &armadas,
             focused: workspaces.focused().is_some(),
             cursor: if workspaces.on_fold() {
                 palette_model::Cursor::Fold
@@ -3883,6 +3894,7 @@ impl Shell {
             }
             Choice::Header(action) => header_host::header_action(self, action, cx),
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
+            Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -6990,6 +7002,13 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
+        pause_armada: {
+            let armada = cx.entity().downgrade();
+
+            Rc::new(move |name, pause, _, cx| {
+                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+            })
+        },
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
     }
 }

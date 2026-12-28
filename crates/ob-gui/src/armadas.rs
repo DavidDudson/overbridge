@@ -9,6 +9,20 @@ use crate::sidebar::{Arrangement, Decorations, arranged};
 use crate::state_plate::PlateState;
 use crate::workspace_card::one_line;
 
+/// What a head's menu offers and whether it pauses; none once every item landed.
+pub(crate) fn pause_entry(head: &ArmadaHead) -> Option<(&'static str, bool)> {
+    (!head.finished()).then_some(if head.paused {
+        ("Resume", false)
+    } else {
+        ("Pause", true)
+    })
+}
+
+/// `head`'s name with whether choosing it pauses, for one that can be.
+pub(crate) fn pause_entry_of(head: &ArmadaHead) -> Option<(&str, bool)> {
+    pause_entry(head).map(|(_, pause)| (head.name.as_str(), pause))
+}
+
 /// A workspace is a member of the first armada that names it in an item that has not landed.
 pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
     view.armadas
@@ -171,7 +185,7 @@ mod tests {
     use ob_gui_api::{ArmadaHead, Card};
     use ob_proto::gui::Armadas;
 
-    use super::{heads, holding, listed, needs_you, worst};
+    use super::{heads, holding, listed, needs_you, pause_entry, worst};
     use crate::sidebar::{Arrangement, Decorations, ListSort, cards};
     use crate::state_plate::PlateState;
 
@@ -284,6 +298,20 @@ mod tests {
         assert_eq!(members(Some("a")), [vec!["two".to_owned()], Vec::new()]);
         assert_eq!(members(None), [Vec::<String>::new(), Vec::new()]);
         Ok(())
+    }
+
+    #[test]
+    fn a_head_offers_to_pause_or_resume_until_it_finishes() {
+        let head = |paused, landed| ArmadaHead {
+            total: 2,
+            landed,
+            paused,
+            ..ArmadaHead::default()
+        };
+
+        assert_eq!(pause_entry(&head(false, 0)), Some(("Pause", true)));
+        assert_eq!(pause_entry(&head(true, 1)), Some(("Resume", false)));
+        assert_eq!(pause_entry(&head(true, 2)), None);
     }
 
     #[test]
