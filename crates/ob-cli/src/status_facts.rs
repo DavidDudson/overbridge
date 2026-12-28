@@ -323,7 +323,7 @@ mod tests {
     fn a_waiting_workspace_names_each_target_and_since_when() {
         let waits = serde_json::json!([
             {"kind": "pr-merged", "since": "2026-01-01T00:00:00Z", "slug": "o/r", "number": 4},
-            {"kind": "cpu-below", "since": "2026-01-01T00:00:00Z", "percent": 50, "window": 600000},
+            {"kind": "cpu-below", "since": "2026-01-01T00:00:00Z", "percent": 50, "window": 600_000},
             {"kind": "main-passes", "since": "2026-01-01T00:00:00Z", "repo": "app"}
         ]);
 
