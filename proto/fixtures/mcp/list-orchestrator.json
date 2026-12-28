@@ -331,6 +331,54 @@
             }
           },
           {
+            "name": "wait",
+            "description": "Register what a workspace waits for. An inbox event wakes it when the first condition is met or one can no longer be, and clears the rest. A condition already met is refused. An agent may register only for its own workspace.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace that waits [string, e.g. \"ws1\"]"
+                },
+                "until": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
+                },
+                "icebox": {
+                  "type": "boolean",
+                  "description": "Also freeze the workspace until a condition is met [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "armada_create",
             "description": "Record an armada: items and what each waits on. Refuses cycles, unknown ids and items another armada holds. Call only after the user agreed the list. Workspaces start on the next watch beat or armada_tick.",
             "inputSchema": {

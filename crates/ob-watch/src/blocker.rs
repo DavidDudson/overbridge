@@ -424,6 +424,7 @@ mod tests {
             cleanup: None,
             admin: None,
             review: None,
+            waits: None,
             repos: BTreeMap::new(),
             removing: None,
             remove_error: None,

@@ -229,7 +229,9 @@ pub(crate) fn thaw_in(
 
     restore_worktrees(ctx, ws, record, &dropped)?;
     with_state(ctx, |_ctx, state| {
-        workspace(state, ws)?.shift_remove("iceboxed");
+        let record = workspace(state, ws)?;
+        record.shift_remove("iceboxed");
+        record.shift_remove("waits");
 
         Ok(())
     })?;

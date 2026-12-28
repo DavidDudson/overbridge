@@ -160,6 +160,10 @@ Workspaces
                                         its tab. Keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Without a flag, reclaims nothing
+  overbridge wait <name> --until <condition>... [--icebox]
+                                        wake <name> by an inbox event when the first condition is met or can no
+                                        longer be: pr-merged:<pr>, pr-broken:<pr> (CI fails or conflicts),
+                                        pr-passes:<pr>, after:<30m|2h|1d|ISO UTC time>
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
                                         note that the blocker merged (the merged-PR sweep does this). A blocker
                                         removed unmerged is shown, not thawed: thaw <name> by hand
