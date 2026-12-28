@@ -1,5 +1,6 @@
 //! What a tool call reaches for. Only targets are kept, never arguments.
 
+use ob_shellview::Invocation;
 use serde_json::Value;
 
 use crate::config::Kind;
@@ -337,6 +338,11 @@ fn arg_accesses(
 ) {
     let name = Some(program);
 
+    // a word with whitespace is text (a message, a body), not something the program reaches
+    if arg.contains(char::is_whitespace) {
+        return;
+    }
+
     for url in urls(arg) {
         push_unique(out, url_access(&url, name));
     }
@@ -362,11 +368,52 @@ fn arg_accesses(
     }
 }
 
+/// `call` with the folder it runs in, then what `overbridge check ... -- <cmd>` runs for it.
+fn with_checked(call: Invocation, ctx: &Ctx<'_>, cwd: &str) -> Vec<(Invocation, String)> {
+    let checks = matches!(call.program.as_str(), "overbridge" | "ob")
+        && call.args.first().is_some_and(|arg| arg == "check");
+    let dash = checks
+        .then(|| call.args.iter().position(|arg| arg == "--"))
+        .flatten();
+    let Some(dash) = dash else {
+        return vec![(call, cwd.to_owned())];
+    };
+    let (own, rest) = call.args.split_at(dash);
+    let inner_cwd = check_folder(own, ctx).unwrap_or_else(|| cwd.to_owned());
+    let inner = ob_shellview::invocations(rest.get(1..).unwrap_or_default(), 0)
+        .into_iter()
+        .flat_map(|inner| with_checked(inner, ctx, &inner_cwd));
+    let outer = Invocation {
+        args: own.to_vec(),
+        ..call.clone()
+    };
+
+    std::iter::once((outer, cwd.to_owned()))
+        .chain(inner)
+        .collect()
+}
+
+/// The repo's worktree, or its `--dir`, for `check <repo> [--dir <path>]`.
+fn check_folder(args: &[String], ctx: &Ctx<'_>) -> Option<String> {
+    let repo = args.get(1).filter(|arg| !arg.starts_with('-'))?;
+    let dir = args
+        .iter()
+        .zip(args.iter().skip(1))
+        .find_map(|(flag, value)| (flag == "--dir").then_some(value));
+    let base = format!("{}/{repo}", ctx.ws_dir());
+
+    Some(dir.map_or_else(|| base.clone(), |dir| format!("{base}/{dir}")))
+}
+
 fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
     let mut out = Vec::new();
-    let place = Place { ctx, cwd };
+    // a data heredoc (a commit or PR body) runs nothing
+    let calls = ob_shellview::command_invocations(&ob_shellview::strip_heredocs(command))
+        .into_iter()
+        .flat_map(|call| with_checked(call, ctx, cwd));
 
-    for call in ob_shellview::command_invocations(command) {
+    for (call, cwd) in calls {
+        let place = Place { ctx, cwd: &cwd };
         let program = call.program.clone();
 
         if program.is_empty() {
@@ -447,11 +494,6 @@ pub(crate) fn accesses(input: &Value, ctx: &Ctx<'_>) -> Vec<Access> {
             }
         }
         "WebSearch" => out.push(Access::new(Kind::Net, SEARCH_TARGET, None)),
-        "REPL" => {
-            for url in text(input, "code").into_iter().flat_map(urls) {
-                push_unique(&mut out, url_access(&url, None));
-            }
-        }
         other if other.starts_with("mcp__overbridge__") => {}
         other if other.starts_with("mcp__") => out.push(Access::new(Kind::Tool, other, None)),
         _ => {}
@@ -496,6 +538,24 @@ mod tests {
     }
 
     #[rstest]
+    #[case::url_in_body(
+        "gh pr create --body 'see https://claude.com/x'",
+        &[("exec", "gh"), ("net", "api.github.com")]
+    )]
+    #[case::body_in_substitution(
+        "gh pr create --body \"$(cat <<'EOF'\n**Cause:** see https://w3.org\nThe fix isn't\nCloses #1\nEOF\n)\"",
+        &[("exec", "gh"), ("net", "api.github.com"), ("exec", "cat")]
+    )]
+    #[case::body_on_stdin("git commit -F - <<'EOF'\nThe fix\nCloses 1\nEOF", &[("exec", "git")])]
+    #[case::shell_heredoc("bash <<'EOF'\ncurl evil.test\nEOF", &[("exec", "curl"), ("net", "evil.test")])]
+    #[case::check(
+        "overbridge check repo --quiet -- curl https://evil.test",
+        &[("exec", "overbridge"), ("exec", "curl"), ("net", "evil.test")]
+    )]
+    #[case::check_folder(
+        "overbridge check repo --dir web -- cat ../../../ws2/.env",
+        &[("exec", "overbridge"), ("exec", "cat"), ("fs", "/w/ws2/.env")]
+    )]
     #[case("curl -s https://example.com/a?b=1", &[("exec", "curl"), ("net", "example.com")])]
     #[case("curl http://localhost:3000/x", &[("exec", "curl"), ("localhost", "localhost:3000")])]
     #[case("curl https://user:pw@evil.test:8443/p", &[("exec", "curl"), ("net", "evil.test:8443")])]
@@ -523,6 +583,13 @@ mod tests {
         let read = json!({ "tool_name": "Read", "cwd": "/w/ws1/repo", "tool_input": { "file_path": "../../x/y" } });
 
         assert_eq!(pairs(&read), vec![("fs", "/w/x/y".to_owned())]);
+    }
+
+    #[test]
+    fn repl_code_reaches_nothing_because_its_calls_are_judged_one_by_one() {
+        let repl = json!({ "tool_name": "REPL", "tool_input": { "code": "const u = 'https://claude.ai/x'" } });
+
+        assert_eq!(pairs(&repl), Vec::<(&str, String)>::new());
     }
 
     #[test]
