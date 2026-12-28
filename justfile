@@ -88,6 +88,11 @@ rs-doc:
 gui-clippy:
     cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
 
+# The window against a real obd on a throwaway root: it must draw and list the seeded workspaces. Needs a display.
+gui-smoke:
+    cargo build -p obd -p ob-gui --locked --profile ci
+    .github/scripts/gui-smoke.sh target/ci/obd target/ci/ob-gui
+
 # Develop the window against the stub daemon (no obd, repo or agent; `just gui-scenarios` lists the scenarios). Rebuilds and relaunches
 # on every change under crates/ or proto/fixtures/gui, and re-reads target/gui-dev/theme.json on save: edit its token colours
 # (`{"background": "#101010"}`) and the open window redraws. Needs cargo-watch (the dev shell has it).

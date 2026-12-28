@@ -21,7 +21,7 @@ paths:
 - Keep idle renders of the window at 30 or fewer, a focused cursor's blink aside.
 - Keep the dev recipes in step with the stub: `gui-dev`, `gui-run`, `gui-scenarios`, `gui-shot`, `gui-shots`, `gui-golden` in `justfile`, `.github/scripts/gui-shot.sh`, and `nix run .#gui-dev` in `flake.nix`. A change that moves pixels re-blesses `test/gui-golden` with `just gui-golden-bless` in the same PR and says why.
 - Develop the window against `ob-gui-fixture`, never a real obd: `OB_GUI_STUB=<scenario>` or `--demo` serves canned replies on a private socket. The palette `Scenario: <name>` entries switch it. Add a scenario as a variant of `Scenario` with its table in `crates/ob-gui-fixture/src/data.rs`; build it from `proto/fixtures/gui` so it stays a valid model. `ob-gui-fixture` stays toolkit-free and reads no clock, repo or network.
-- The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `gui / nix` runs in `nightly.yml`, never on PRs.
+- The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `rust / gui (macos)` runs when it reports `gui`: it lints and tests the GUI crates and runs `just gui-smoke` against a real obd. `gui / nix` runs in `nightly.yml`, never on PRs.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
 - A GPU state that leaves the window black is refused before the window opens (`gpu_check.rs`), with the reason and the way out. A forced Vulkan driver (`VK_DRIVER_FILES`) skips the refusal.

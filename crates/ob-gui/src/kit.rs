@@ -146,6 +146,20 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
     }
 }
 
+mod app {
+    #![expect(
+        clippy::derive_partial_eq_without_eq,
+        reason = "the action macro derives PartialEq alone"
+    )]
+    gpui::actions!(overbridge, [Quit]);
+}
+
+/// macOS sends Cmd-Q to the app, and with no menu bar nothing else answers it.
+fn bind_quit(cx: &mut App) {
+    cx.on_action(|_: &app::Quit, cx| cx.quit());
+    cx.bind_keys([KeyBinding::new("cmd-q", app::Quit, None)]);
+}
+
 /// Call once, before the window opens.
 pub(crate) fn init(theme: &Theme, cx: &mut App) {
     // At startup the library looks for its default mono family by also resolving a family no machine has, which GPUI warns about.
@@ -156,6 +170,9 @@ pub(crate) fn init(theme: &Theme, cx: &mut App) {
     cx.set_global(library);
     gpui_component::init(cx);
     cx.bind_keys(released());
+    if cfg!(target_os = "macos") {
+        bind_quit(cx);
+    }
     apply(theme, cx);
 }
 

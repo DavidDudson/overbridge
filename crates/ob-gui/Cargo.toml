@@ -21,7 +21,8 @@ gpui = "0.3.0"
 # Unstyled tabs: gpui-component's `TabBar` fixes its tabs' height below the bar's.
 gpui-base = "1.1.0"
 gpui-component = "1.1.0"
-gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+# `font-kit` is macOS's text system: without it a Mac window has no fonts.
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 jiff.workspace = true
 ob-action = { path = "../ob-action" }
 ob-browser = { path = "../ob-browser" }
