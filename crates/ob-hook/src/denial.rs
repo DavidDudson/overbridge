@@ -104,6 +104,7 @@ pub(crate) fn failure_denial(input: &Value, at: u64) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    use ob_history::record::Record;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -141,5 +142,30 @@ mod tests {
             failure_denial(&input, 9).unwrap().to_string(),
             r#"{"kind":"denial","at":9,"source":"user","tool":"Bash","rule":"user:bash","reason":"the user rejected the tool call","cls":"test"}"#
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_refusal_is_read_back() {
+        let input = json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}, "error": "The user doesn't want to proceed"});
+        let line = failure_denial(&input, 9).unwrap().to_string();
+        let Ok(Record::Denial(row)) = serde_json::from_str(&line) else {
+            panic!("not read as a denial record");
+        };
+
+        assert_eq!(row.at, 9.0);
+        assert_eq!(
+            [&row.source, &row.tool, &row.rule, &row.reason],
+            [
+                "user",
+                "Bash",
+                "user:bash",
+                "the user rejected the tool call"
+            ]
+        );
+        assert_eq!(row.cls.as_deref(), Some("test"));
     }
 }

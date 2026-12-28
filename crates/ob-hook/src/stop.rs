@@ -396,6 +396,7 @@ pub(crate) fn transcript_records(
 
 #[cfg(test)]
 mod tests {
+    use ob_history::record::Record;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -495,5 +496,97 @@ mod tests {
     #[test]
     fn a_read_of_a_gone_transcript_blocks_nothing() {
         assert_eq!(asked_in_text("/nonexistent/transcript.jsonl"), false);
+    }
+
+    /// The usage and context records of one Stop, as the views read them.
+    fn read_stop() -> (
+        Box<ob_history::record::UsageRec>,
+        ob_history::record::Context,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        let transcript = meta.path().join("t.jsonl");
+        fs::write(&transcript, concat!(
+        r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":"auto","preTokens":100}}"#,
+        "\n",
+        r#"{"type":"assistant","sessionId":"s1","message":{"id":"m1","model":"claude-x","usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":11},"content":[{"type":"tool_use","id":"t1","name":"Read"}]}}"#,
+        "\n",
+        r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}"#,
+        "\n",
+        r#"{"type":"attachment","attachment":{"type":"nested_memory","path":"/r/CLAUDE.md","content":"eight ch"}}"#,
+        "\n",
+        r#"{"type":"assistant","sessionId":"s1","message":{"id":"m2","model":"claude-x","usage":{"input_tokens":13,"output_tokens":17,"cache_read_input_tokens":19,"cache_creation_input_tokens":23},"content":[]}}"#,
+        "\n",
+    )).unwrap();
+
+        let records = transcript_records(meta.path(), "w", transcript.to_str().unwrap(), 9, None);
+        let mut read = records
+            .iter()
+            .map(|record| serde_json::from_str(&record.to_string()).unwrap());
+        let (Some(Record::Usage(usage)), Some(Record::Context(context))) =
+            (read.next(), read.next())
+        else {
+            panic!("not read as usage and context records: {records:?}");
+        };
+
+        (usage, context)
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_stops_usage_is_read_back() {
+        let (row, _) = read_stop();
+        let tokens = row.usage.tokens;
+        let note = row
+            .usage
+            .compactions
+            .iter()
+            .flatten()
+            .next()
+            .expect("a compaction");
+
+        assert_eq!(row.at, 9.0);
+        assert_eq!(
+            [
+                tokens.input,
+                tokens.output,
+                tokens.cache_read,
+                tokens.cache_create,
+                tokens.calls
+            ],
+            [16.0, 22.0, 26.0, 34.0, 2.0]
+        );
+        assert_eq!(row.usage.models.get("claude-x"), Some(&2.0));
+        assert_eq!(
+            [row.usage.last_context, row.usage.peak_context],
+            [55.0, 55.0]
+        );
+        assert_eq!(note.trigger.as_deref(), Some("auto"));
+        assert_eq!([note.before, note.after], [Some(100.0), Some(21.0)]);
+        assert_eq!(row.usage.session.as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn a_stops_context_is_read_back() {
+        let (_, row) = read_stop();
+        let call = row.calls.first().expect("a call");
+        let load = row.loads.first().expect("a load");
+
+        assert_eq!([row.start, row.end, row.added], [None, Some(72.0), None]);
+        assert_eq!(
+            (call.id.as_str(), call.tool.as_deref()),
+            ("t1", Some("Read"))
+        );
+        assert_eq!(
+            [call.before, call.after, call.added],
+            [Some(21.0), Some(55.0), Some(26.0)]
+        );
+        assert_eq!(
+            (load.kind.as_str(), load.src.as_str(), load.tokens),
+            ("nested", "/r/CLAUDE.md", 3.0)
+        );
+        assert_eq!(load.call.as_deref(), Some("t1"));
     }
 }

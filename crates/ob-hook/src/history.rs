@@ -280,6 +280,7 @@ pub(crate) fn enrich(
 
 #[cfg(test)]
 mod tests {
+    use ob_history::record::Record;
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
@@ -377,6 +378,89 @@ mod tests {
             fs::read_to_string(&before).unwrap(),
             format!("{text}{{\"n\":6}}\n"),
             "a reader of the old file never sees it cut"
+        );
+    }
+
+    fn read(input: &Value) -> ob_history::record::Claude {
+        let Ok(Record::Claude(row)) = serde_json::from_str(&line(input)) else {
+            panic!("not read as a claude record");
+        };
+        row
+    }
+
+    #[test]
+    fn a_tool_start_is_read_back() {
+        let command = "python3 -c 'import json' | wc -l; pwd";
+        let row = read(
+            &json!({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": command}}),
+        );
+        let script = row.script.as_deref().expect("a script");
+
+        assert_eq!(
+            (
+                row.at,
+                row.event.as_str(),
+                row.tool.as_deref(),
+                row.id.as_deref()
+            ),
+            (7.0, "PreToolUse", Some("Bash"), Some("t1"))
+        );
+        assert_eq!(
+            (
+                row.cls.as_deref(),
+                row.label.as_deref(),
+                row.pattern.as_deref()
+            ),
+            (
+                Some("other"),
+                Some("python3"),
+                Some("python3 -c S | wc -l ; pwd")
+            )
+        );
+        assert_eq!((row.segs, row.pipes), (Some(3.0), Some(1.0)));
+        assert_eq!(script.interp, "python3");
+    }
+
+    #[test]
+    fn a_tool_end_is_read_back() {
+        let done = read(
+            &json!({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {"stdout": "a\nb", "stderr": "no"}}),
+        );
+        let failed = read(
+            &json!({"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "false"}, "error": "exit 1"}),
+        );
+
+        assert_eq!(
+            (done.out, done.err, done.lines),
+            (Some(3.0), Some(2.0), Some(2.0))
+        );
+        assert_eq!(failed.fail.as_deref(), Some("error: other"));
+    }
+
+    #[test]
+    fn session_fields_are_read_back() {
+        let start = read(
+            &json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": "s1"}),
+        );
+        let prompt =
+            read(&json!({"hook_event_name": "UserPromptSubmit", "prompt": "overbridge watch: go"}));
+        let notice =
+            read(&json!({"hook_event_name": "Notification", "notification_type": "idle_prompt"}));
+        let compact = read(&json!({"hook_event_name": "PreCompact", "trigger": "auto"}));
+        let agent = read(
+            &json!({"hook_event_name": "SubagentStart", "agent_id": "a1", "agent_type": "Explore"}),
+        );
+
+        assert_eq!(
+            (start.session.as_deref(), start.source.as_deref()),
+            (Some("s1"), Some("startup"))
+        );
+        assert_eq!((prompt.chars, prompt.auto), (Some(20.0), Some(true)));
+        assert_eq!(notice.ntype.as_deref(), Some("idle_prompt"));
+        assert_eq!(compact.trigger.as_deref(), Some("auto"));
+        assert_eq!(
+            (agent.agent.as_deref(), agent.atype.as_deref()),
+            (Some("a1"), Some("Explore"))
         );
     }
 }
