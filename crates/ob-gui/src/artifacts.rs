@@ -1,7 +1,11 @@
 //! What the artifacts side shows: the list in scope, the artifact picked and its text.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use ob_gui_views::ViewKey;
-use ob_proto::gui::{ArtifactRow, Artifacts};
+use ob_proto::gui::{
+    ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
+};
 
 /// A workspace and an artifact id, which is unique only within it.
 type Id = (String, String);
@@ -15,10 +19,16 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
+    /// The categories turned from how they start.
+    flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
     asked: Option<(Id, String)>,
     /// None text is a read that failed, tried again after the next list read.
     text: Option<(Id, Option<String>)>,
+    /// The write time each listed file last had, kept across lists.
+    written: BTreeMap<String, Figure>,
+    /// Files written again since they were last listed, whose drawn pictures are stale.
+    rewritten: Vec<String>,
 }
 
 fn id_of(row: &ArtifactRow) -> Id {
@@ -52,6 +62,20 @@ impl Model {
         ours.then_some(listed)
     }
 
+    fn note_written(&mut self, rows: &[ArtifactRow]) {
+        for row in rows {
+            let Some(path) = &row.path else { continue };
+            let before = self.written.insert(path.clone(), row.at);
+            if before.is_some_and(|at| at != row.at) {
+                self.rewritten.push(path.clone());
+            }
+        }
+    }
+
+    pub(crate) fn take_rewritten(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.rewritten)
+    }
+
     /// True when what is shown may have changed.
     pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<&str, String>) -> bool {
         let parsed = body.and_then(|text| {
@@ -68,10 +92,11 @@ impl Model {
                 if !retry && self.rows.as_ref() == Some(&rows) {
                     return false;
                 }
+                self.note_written(rows.as_deref().unwrap_or_default());
                 self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
-                    self.picked = self.rows().first().map(id_of);
+                    self.picked = self.first();
                 }
                 true
             }
@@ -116,6 +141,7 @@ impl Model {
             | ViewKey::FinishedSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Releases
             | ViewKey::Repos => false,
@@ -155,19 +181,38 @@ impl Model {
         self.rows().iter().filter(own)
     }
 
+    /// The rows of `rows` under their category heads.
+    pub(crate) fn lines<'a>(
+        &self,
+        rows: impl Iterator<Item = &'a ArtifactRow>,
+    ) -> Vec<ArtifactLine> {
+        let kinds: Vec<_> = rows.map(|row| &row.kind).collect();
+        artifact_lines(&kinds, &self.flipped)
+    }
+
+    pub(crate) fn fold(&mut self, category: ArtifactCategory) {
+        if !self.flipped.remove(&category) {
+            self.flipped.insert(category);
+        }
+    }
+
+    /// The first artifact of an open category, else the newest.
+    fn first(&self) -> Option<Id> {
+        let open = self.lines(self.rows().iter());
+        let listed = open.into_iter().find_map(|line| match line {
+            ArtifactLine::Row(index) => self.rows().get(index),
+            ArtifactLine::Head { .. } => None,
+        });
+
+        listed.or_else(|| self.rows().first()).map(id_of)
+    }
+
     /// Picks an artifact of the workspace shown.
     pub(crate) fn pick_own(&mut self, id: &str) {
         let found = self.own().find(|row| row.id == id).map(id_of);
         if found.is_some() {
             self.picked = found;
         }
-    }
-
-    pub(crate) fn index(&self) -> usize {
-        self.picked
-            .as_ref()
-            .and_then(|(ws, id)| self.position(ws, id))
-            .unwrap_or(0)
     }
 
     pub(crate) fn position(&self, ws: &str, id: &str) -> Option<usize> {
@@ -259,9 +304,10 @@ mod tests {
         assert_eq!(asked, [ViewKey::artifact("w1", "b"), None]);
 
         model.apply(&of("w1"), Ok(&list(&[("w1", "new", 3), ("w1", "b", 2)])));
+        let read = model.wanted_text();
         assert_eq!(
-            (model.index(), model.wanted_text()),
-            (1, ViewKey::artifact("w1", "b"))
+            (model.row().map(|row| row.id.as_str()), read),
+            (Some("b"), ViewKey::artifact("w1", "b"))
         );
     }
 
@@ -276,6 +322,25 @@ mod tests {
         let found =
             [("w1", "b"), ("w2", "b"), ("w1", "gone")].map(|(ws, id)| model.position(ws, id));
         assert_eq!(found, [Some(2), None, None]);
+    }
+
+    #[test]
+    fn a_file_written_again_is_reported_once() {
+        let row = |at: u64| {
+            serde_json::json!({"artifacts": [
+                {"ws": "w1", "id": "a", "kind": "evidence", "title": "a", "source": "receipts",
+                 "path": "/w1/a.png", "at": at}
+            ]})
+            .to_string()
+        };
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&row(1)));
+        assert_eq!(model.take_rewritten(), Vec::<String>::new());
+
+        model.apply(&of("w1"), Ok(&row(2)));
+        assert_eq!(model.take_rewritten(), ["/w1/a.png"]);
+        assert_eq!(model.take_rewritten(), Vec::<String>::new());
     }
 
     #[test]
@@ -321,6 +386,37 @@ mod tests {
         model.pick(0);
 
         assert_eq!(model.wanted_text(), first);
+    }
+
+    #[test]
+    fn automation_output_is_folded_and_a_plan_is_picked_over_a_newer_check() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        let rows = serde_json::json!({"artifacts": [
+            {"ws": "w1", "id": "c", "kind": "check", "title": "c", "source": "check", "at": 2},
+            {"ws": "w1", "id": "p", "kind": "plan", "title": "p", "source": "tmp", "at": 1},
+        ]});
+        model.apply(&of("w1"), Ok(&rows.to_string()));
+        let head = |category, open| ArtifactLine::Head {
+            category,
+            count: 1,
+            open,
+        };
+
+        assert_eq!(model.row().map(|row| row.id.as_str()), Some("p"));
+        assert_eq!(
+            model.lines(model.rows().iter()),
+            [
+                head(ArtifactCategory::Plans, true),
+                ArtifactLine::Row(1),
+                head(ArtifactCategory::Checks, false),
+            ]
+        );
+        model.fold(ArtifactCategory::Checks);
+        assert_eq!(
+            model.lines(model.rows().iter()).last(),
+            Some(&ArtifactLine::Row(0))
+        );
     }
 
     #[test]

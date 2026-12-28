@@ -35,7 +35,7 @@ pub(crate) const MERGED_PAGE_SIZE: usize = 10;
 pub const MERGED_WINDOW_MS: u64 = 24 * 3_600_000;
 
 /// The fields of a PR the batched read asks for, shared with the workspace cards.
-pub const PR_FRAGMENT: &str = r"fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
+pub const PR_FRAGMENT: &str = r"fragment F on PullRequest{url title isDraft createdAt mergedAt updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}

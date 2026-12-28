@@ -7,6 +7,7 @@ use ob_proto::gui::check_queue::CheckQueue;
 use ob_proto::gui::checks::ViewName as ChecksViewName;
 
 use ob_fs::liveness::pid_alive;
+use serde_json::Value;
 
 pub(crate) const PREFIX: &str = "checks/";
 
@@ -44,6 +45,18 @@ pub(crate) fn disk(meta: &Path) -> Disk {
     )
 }
 
+pub(crate) const WS_PREFIX: &str = "ws-checks/";
+
+/// `ws-checks/<ws>`; none for a name that is not one folder.
+pub(crate) fn workspace(meta: &Path, rest: &str, now_ms: i64) -> Option<Value> {
+    let ws = rest.strip_prefix(WS_PREFIX)?;
+    let plain = !ws.is_empty() && !ws.starts_with('.') && !ws.contains(['/', '\\']);
+
+    plain
+        .then(|| disk(meta).ws_checks(ws, now_ms))
+        .and_then(|model| serde_json::to_value(model).ok())
+}
+
 fn asked(rest: &str) -> Option<(ChecksViewName, Option<&str>)> {
     let tail = rest.strip_prefix(PREFIX)?;
     let (name, window) = match tail.split_once('/') {
@@ -57,7 +70,7 @@ fn asked(rest: &str) -> Option<(ChecksViewName, Option<&str>)> {
         .then_some((view, window))
 }
 
-pub(crate) fn model(source: &mut dyn Source, rest: &str, now: i64) -> Option<serde_json::Value> {
+pub(crate) fn model(source: &mut dyn Source, rest: &str, now: i64) -> Option<Value> {
     let (view, window) = asked(rest)?;
     let built = ob_checks::gui::model_of(source, view, window, now)?;
 

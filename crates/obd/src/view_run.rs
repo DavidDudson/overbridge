@@ -387,6 +387,12 @@ pub(crate) async fn answer(
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),
+            _ if rest.starts_with(checks_view::WS_PREFIX) => {
+                let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+
+                checks_view::workspace(&meta, &rest, now)
+                    .ok_or_else(|| ViewError::NoView(rest.clone()))
+            }
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = view_settings(&root);

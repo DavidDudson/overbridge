@@ -104,23 +104,45 @@ fn top_cache(held: Option<Value>) -> Obj {
         })
 }
 
-/// Keyed by `owner/name#number`.
-fn greens(meta: &Path) -> Obj {
-    std::fs::read_to_string(meta.join("pr-green.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|value| {
-            if let Value::Object(obj) = value {
-                Some(obj)
-            } else {
-                None
+/// What obd noted from its own reads, each keyed by `owner/name#number`.
+pub(crate) struct Noted {
+    greens: Obj,
+    times: Obj,
+}
+
+pub(crate) fn noted(meta: &Path) -> Noted {
+    let read = |name: &str| {
+        std::fs::read_to_string(meta.join(name))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Obj>(&text).ok())
+            .unwrap_or_default()
+    };
+    let greens = read("pr-green.json")
+        .into_iter()
+        .filter(|(_, value)| value.as_str().is_some_and(|text| !text.is_empty()))
+        .collect();
+
+    Noted {
+        greens,
+        times: read("pr-times.json"),
+    }
+}
+
+/// A merge obd saw: the PR is merged, and keeps any time it already has.
+fn with_times(mut pr: Obj, slug: Option<&str>, times: &Obj) -> Obj {
+    let seen = slug
+        .zip(number(&pr))
+        .and_then(|(slug, num)| times.get(&key_of(slug, num))?.as_object());
+
+    if let Some(seen) = seen {
+        for (key, value) in seen {
+            if text_of(&pr, key).is_none() {
+                pr.insert(key.clone(), value.clone());
             }
-        })
-        .map_or_else(Obj::new, |obj| {
-            obj.into_iter()
-                .filter(|(_, value)| value.as_str().is_some_and(|str_val| !str_val.is_empty()))
-                .collect()
-        })
+        }
+        pr.insert("state".to_owned(), Value::from("merged"));
+    }
+    pr
 }
 
 fn status_state(status: &str) -> Option<&'static str> {
@@ -535,7 +557,7 @@ fn pr_state(state: Option<&str>, draft: bool) -> &'static str {
     }
 }
 
-fn enrich(mut pr: Obj, slug: &str, looked: &Looked, noted: &Obj, now: f64) -> Obj {
+pub(crate) fn enrich(mut pr: Obj, slug: &str, looked: &Looked, noted: &Obj, now: f64) -> Obj {
     let Some(name) = number(&pr) else {
         return pr;
     };
@@ -582,7 +604,7 @@ fn enrich(mut pr: Obj, slug: &str, looked: &Looked, noted: &Obj, now: f64) -> Ob
     pr
 }
 
-fn wants_lookup(pr: &Obj) -> bool {
+pub(crate) fn wants_lookup(pr: &Obj) -> bool {
     let state = pr.get("state").and_then(Value::as_str);
 
     state != Some("closed")
@@ -608,16 +630,18 @@ fn wanted_of(repo: &Obj) -> impl Iterator<Item = (String, u64)> {
 }
 
 /// `looked` is none when nothing may be asked; ordered by number.
-fn with_greens(
+pub(crate) fn with_greens(
     mut repo: Obj,
-    noted: &Obj,
+    noted: &Noted,
     looked: Option<&HashMap<(String, u64), Looked>>,
     now: f64,
 ) -> Value {
     let slug = repo.get("slug").and_then(Value::as_str).map(str::to_owned);
     let mut prs = Vec::new();
 
-    for mut pr in objects(Some(&Value::Object(repo.clone())), "prs") {
+    for pr in objects(Some(&Value::Object(repo.clone())), "prs") {
+        let mut pr = with_times(pr, slug.as_deref(), &noted.times);
+
         if let (Some(found), Some(text)) = (looked, slug.as_deref().filter(|text| !text.is_empty()))
             && wants_lookup(&pr)
         {
@@ -628,7 +652,7 @@ fn with_greens(
 
             // a failed lookup leaves the PR as it was
             prs.push(match read {
-                Some(read) => enrich(pr, text, read, noted, now),
+                Some(read) => enrich(pr, text, read, &noted.greens, now),
                 None => pr,
             });
             continue;
@@ -636,7 +660,7 @@ fn with_greens(
         let green = slug
             .as_deref()
             .zip(number(&pr))
-            .and_then(|(text, num)| noted.get(&key_of(text, num)));
+            .and_then(|(text, num)| noted.greens.get(&key_of(text, num)));
 
         if let Some(guard) = green
             && pr
@@ -758,7 +782,7 @@ pub(crate) fn read_all(claimed: &[(&str, Claimed<'_>)], src: &Sources<'_>, now: 
 
         lifecycle_query::read(gh, &wanted)
     });
-    let noted = greens(src.meta);
+    let noted = noted(src.meta);
 
     claimed
         .iter()
@@ -778,7 +802,7 @@ pub(crate) fn read_all(claimed: &[(&str, Claimed<'_>)], src: &Sources<'_>, now: 
 /// What was read once for every workspace.
 struct Seen<'a> {
     looked: Option<&'a HashMap<(String, u64), Looked>>,
-    noted: &'a Obj,
+    noted: &'a Noted,
     now: f64,
 }
 

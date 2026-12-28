@@ -57,6 +57,8 @@ pub struct BatchView {
     pub settled: bool,
     /// The head commit.
     pub head: Option<String>,
+    /// `{createdAt, mergedAt}` of a merged PR.
+    pub merged: Option<Value>,
 }
 
 /// A parsed reply.
@@ -309,7 +311,16 @@ fn held_of(node: Option<&Value>) -> BatchPr {
         json: view_json(found),
         settled: settled(found),
         head: str_of(found, "headRefOid").map(str::to_owned),
+        merged: merged_times(found),
     }))
+}
+
+fn merged_times(node: &Value) -> Option<Value> {
+    let merged = text(node, "mergedAt")?;
+    let mut out = Map::new();
+    put(&mut out, "createdAt", text(node, "createdAt"));
+    out.insert("mergedAt".into(), merged);
+    Some(Value::Object(out))
 }
 
 /// A reply read: each of `numbers` as held, and the call's cost.
@@ -404,6 +415,17 @@ mod tests {
 
     fn parsed() -> BatchReply {
         parse_batch(&reply(), &NUMBERS).unwrap_or_default()
+    }
+
+    #[test]
+    fn only_a_merged_pr_carries_its_times() {
+        let merged = serde_json::json!({ "createdAt": "2026-01-01T00:00:00Z", "mergedAt": "2026-01-02T00:00:00Z" });
+        let open = serde_json::json!({ "createdAt": "2026-01-01T00:00:00Z", "mergedAt": null });
+
+        assert_eq!(
+            (merged_times(&merged), merged_times(&open)),
+            (Some(merged.clone()), None)
+        );
     }
 
     #[test]

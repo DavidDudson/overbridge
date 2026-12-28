@@ -225,6 +225,7 @@ impl AppsMenu {
             | ViewKey::FinishedSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::WsChecks(_)
             | ViewKey::Thread
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)

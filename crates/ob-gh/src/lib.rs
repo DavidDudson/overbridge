@@ -27,6 +27,7 @@ mod notif;
 mod pr_batch;
 mod pr_diff;
 mod pr_green;
+mod pr_times;
 mod prlist;
 mod prlist_read;
 mod probe;
@@ -88,6 +89,7 @@ pub use pr_batch::{
 };
 pub use pr_diff::{DiffCache, open_pr_diff};
 pub use pr_green::{GREEN_FILE, record_greens};
+pub use pr_times::{TIMES_FILE, record_times};
 pub use prlist::{
     FullRead, PrListCache, PrListDeps, PrListKind, PrListService, Served, handle_refresh_prlist,
     keep_rows, refresh_prlist,

@@ -1,3 +1,5 @@
+use crate::ws::{latest_runs, ws_model};
+use ob_proto::gui::ws_checks::WsChecks;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -95,6 +97,15 @@ impl Disk {
 
     fn queue_dir(&self) -> PathBuf {
         self.meta.join("check-queue")
+    }
+
+    /// `ws`'s running and queued checks and its latest runs.
+    #[must_use]
+    pub fn ws_checks(&mut self, ws: &str, now_ms: i64) -> WsChecks {
+        let rows = self.queue(now_ms).rows;
+        let runs = latest_runs(&Files(&self.meta).lines(HISTORY, ws), ws);
+
+        ws_model(&rows, &runs, ws, now_ms)
     }
 
     fn history(&self, mut rows: WsHistory, ws: &str, since_ms: i64) -> WsHistory {

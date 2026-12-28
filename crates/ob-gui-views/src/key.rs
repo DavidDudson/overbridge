@@ -101,6 +101,8 @@ pub enum ViewKey {
     Tasks(String),
     /// A workspace's inbox, read while an indicator popover shows it.
     Inbox(String),
+    /// A workspace's running and queued checks, read while its header is shown.
+    WsChecks(String),
 }
 
 /// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
@@ -230,6 +232,7 @@ impl ViewKey {
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
             Self::Inbox(ws) => format!("/view/inbox/{ws}"),
+            Self::WsChecks(ws) => format!("/view/ws-checks/{ws}"),
         }
     }
 }
@@ -303,6 +306,7 @@ mod tests {
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     #[case::tasks(ViewKey::Tasks("w1".to_owned()), "/view/tasks/w1")]
     #[case::inbox(ViewKey::Inbox("w1".to_owned()), "/view/inbox/w1")]
+    #[case::ws_checks(ViewKey::WsChecks("w1".to_owned()), "/view/ws-checks/w1")]
     #[case::artifacts(ViewKey::Artifacts(None), "/view/artifacts")]
     #[case::artifact(ViewKey::Artifact("@root".to_owned(), "1a2b".to_owned()), "/view/artifacts/@root/1a2b")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {

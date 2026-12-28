@@ -5,10 +5,10 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
-use ob_gui_api::Token;
 use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
-use ob_proto::gui::ArtifactRow;
+use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
 use super::{PAD, Shell, header_row, split_view};
 use crate::artifacts::Model;
@@ -84,12 +84,22 @@ pub(super) fn stale(shell: &Shell, ws: Option<&str>, cx: &Context<'_, Shell>) {
 }
 
 /// True when the read changed what is on screen.
-pub(super) fn read(shell: &mut Shell, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+pub(super) fn read(
+    shell: &mut Shell,
+    key: &ViewKey,
+    body: &Result<String, FetchError>,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
     if !matches!(key, ViewKey::Artifacts(_) | ViewKey::Artifact(..)) {
         return false;
     }
     let body = body.as_deref().map_err(ToString::to_string);
-    shell.artifacts.model.apply(key, body)
+    let changed = shell.artifacts.model.apply(key, body);
+    // gpui keeps a picture loaded from a path until told to drop it
+    for path in shell.artifacts.model.take_rewritten() {
+        gpui::ImageSource::from(std::path::PathBuf::from(path)).remove_asset(cx);
+    }
+    changed
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
@@ -180,7 +190,20 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
 
 fn list(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
-    let rows = shell.artifacts.model.own().map(|row| entry(shell, row, cx));
+    let model = &shell.artifacts.model;
+    let own: Vec<&ArtifactRow> = model.own().collect();
+    let rows: Vec<AnyElement> = model
+        .lines(own.iter().copied())
+        .into_iter()
+        .filter_map(|line| match line {
+            ArtifactLine::Row(index) => own.get(index).map(|row| entry(shell, row, cx)),
+            ArtifactLine::Head {
+                category,
+                count,
+                open,
+            } => Some(head(shell, category, head_label(category, count, open), cx)),
+        })
+        .collect();
 
     surface(div(), &shell.theme, radius::POPUP)
         .id("artifacts-menu")
@@ -199,6 +222,38 @@ fn list(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             });
         })
         .children(rows)
+        .into_any_element()
+}
+
+fn head_label(category: ArtifactCategory, count: usize, open: bool) -> String {
+    let mark = if open { '▾' } else { '▸' };
+    format!("{mark} {} {count}", category.label())
+}
+
+fn head(
+    shell: &Shell,
+    category: ArtifactCategory,
+    label: String,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let weak = cx.weak_entity();
+    let selector = format!("artifact-head-{}", category.label());
+
+    div()
+        .id(gpui::SharedString::from(selector.clone()))
+        .debug_selector(move || selector)
+        .flex_none()
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .clickable(&shell.theme)
+        .on_click(move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| {
+                shell.artifacts.model.fold(category);
+                cx.notify();
+            });
+        })
+        .child(label)
         .into_any_element()
 }
 
@@ -301,44 +356,94 @@ fn pick_found(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>
     }
 }
 
-/// A tab per artifact, listed in the menu when the tabs do not fit.
+/// What a tab does when picked.
+#[derive(Clone)]
+enum TabAct {
+    Fold(ArtifactCategory),
+    /// By identity: the list can reorder while the menu is open.
+    Pick(String, String),
+}
+
+fn run_tab(shell: &mut Shell, act: &TabAct, cx: &mut Context<'_, Shell>) {
+    match act {
+        TabAct::Fold(category) => {
+            shell.artifacts.model.fold(*category);
+            cx.notify();
+        }
+        TabAct::Pick(ws, id) => pick_found(shell, ws, id, cx),
+    }
+}
+
+/// A tab per listed artifact and per folded or automated category, listed in the menu when the
+/// tabs do not fit.
 fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let model = &shell.artifacts.model;
-    let titles: Vec<String> = model
-        .rows()
-        .iter()
-        .map(|row| {
-            let title = row.title.replace(char::is_control, " ");
-            if model.all() {
-                format!("{} · {title}", row.ws)
-            } else {
-                title
+    let picked = model.row().map(|row| (&row.ws, &row.id));
+    // the flag says whether the line is a tab too; the menu lists every line
+    let lines: Vec<(String, TabAct, bool, bool)> = model
+        .lines(model.rows().iter())
+        .into_iter()
+        .filter_map(|line| match line {
+            ArtifactLine::Row(index) => {
+                let row = model.rows().get(index)?;
+                let title = row.title.replace(char::is_control, " ");
+                let title = if model.all() {
+                    format!("{} · {title}", row.ws)
+                } else {
+                    title
+                };
+                let shown = picked == Some((&row.ws, &row.id));
+                Some((
+                    title,
+                    TabAct::Pick(row.ws.clone(), row.id.clone()),
+                    shown,
+                    true,
+                ))
             }
+            // an open category the user came for needs no tab of its own
+            ArtifactLine::Head {
+                category,
+                count,
+                open,
+            } => Some((
+                head_label(category, count, open),
+                TabAct::Fold(category),
+                false,
+                !(open && category.open_at_first()),
+            )),
         })
         .collect();
-    if titles.is_empty() {
+    if lines.is_empty() {
         return None;
     }
-    let entries = titles
+    let entries = lines
         .iter()
-        .zip(model.rows())
-        .enumerate()
-        .map(|(index, (title, row))| {
+        .map(|(title, act, shown, _)| {
             let weak = cx.weak_entity();
-            let (ws, id) = (row.ws.clone(), row.id.clone());
-            let item = Item::new(title.clone()).checked(index == model.index());
-            // the list can reorder while the menu is open
+            let act = act.clone();
+            let item = Item::new(title.clone()).checked(*shown);
             Entry::Item(item.on_click(move |_, cx| {
-                let _gone = weak.update(cx, |shell, cx| pick_found(shell, &ws, &id, cx));
+                let _gone = weak.update(cx, |shell, cx| run_tab(shell, &act, cx));
             }))
         })
         .collect();
+    let tabbed: Vec<_> = lines.into_iter().filter(|(.., tab)| *tab).collect();
+    let titles: Vec<String> = tabbed.iter().map(|(title, ..)| title.clone()).collect();
     let width = segments_width(&titles);
+    let selected = tabbed
+        .iter()
+        .position(|(_, _, shown, _)| *shown)
+        .unwrap_or(usize::MAX);
+    let acts: Vec<TabAct> = tabbed.into_iter().map(|(_, act, ..)| act).collect();
     let weak = cx.weak_entity();
     let items = titles.into_iter().map(TabItem::new).collect();
-    let inline = TabStrip::new("artifact-tabs", items, model.index(), &shell.theme)
+    let inline = TabStrip::new("artifact-tabs", items, selected, &shell.theme)
         .on_select(move |index, _, cx| {
-            let _gone = weak.update(cx, |shell, cx| pick(shell, index, cx));
+            let _gone = weak.update(cx, |shell, cx| {
+                if let Some(act) = acts.get(index) {
+                    run_tab(shell, act, cx);
+                }
+            });
         })
         .into_any_element();
 
@@ -414,6 +519,10 @@ fn document(shell: &Shell) -> AnyElement {
             })
             .into_any_element()
     };
+    let media = row
+        .path
+        .as_deref()
+        .and_then(|path| media(path, &shell.theme));
 
     div()
         .id("artifact-document")
@@ -425,7 +534,34 @@ fn document(shell: &Shell) -> AnyElement {
         .typeset(text::READING)
         .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
         .child(content)
+        .children(media)
         .into_any_element()
+}
+
+/// A picture drawn under the text, or a button that plays a recording.
+fn media(path: &str, theme: &Theme) -> Option<AnyElement> {
+    let path = std::path::PathBuf::from(path);
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" => Some(
+            gpui::img(path)
+                .id("artifact-image")
+                .max_w_full()
+                .mt(px(PAD))
+                .into_any_element(),
+        ),
+        "mp4" | "webm" | "mov" => Some(
+            div()
+                .id("artifact-play")
+                .mt(px(PAD))
+                .clickable(theme)
+                .child("▶ Play recording")
+                .on_click(move |_, _, cx| cx.open_with_system(&path))
+                .into_any_element(),
+        ),
+        _ => None,
+    }
 }
 
 fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
