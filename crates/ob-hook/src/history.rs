@@ -389,8 +389,12 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
     fn a_tool_start_is_read_back() {
-        let command = "python3 -c 'import json' | wc -l; pwd";
+        let command = r#"python3 -c 'import json; json.load(open("in")); open("out", "w").write("x")' | wc -l; pwd"#;
         let row = read(
             &json!({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": command}}),
         );
@@ -419,6 +423,12 @@ mod tests {
         );
         assert_eq!((row.segs, row.pipes), (Some(3.0), Some(1.0)));
         assert_eq!(script.interp, "python3");
+        assert_eq!(script.imports, ["json"]);
+        assert_eq!(
+            [script.bytes, script.reads, script.writes],
+            [63.0, 1.0, 2.0]
+        );
+        assert_eq!(script.json, Some(true));
     }
 
     #[test]

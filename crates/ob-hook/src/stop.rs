@@ -508,7 +508,7 @@ mod tests {
         fs::write(&transcript, concat!(
         r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":"auto","preTokens":100}}"#,
         "\n",
-        r#"{"type":"assistant","sessionId":"s1","message":{"id":"m1","model":"claude-x","usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":11},"content":[{"type":"tool_use","id":"t1","name":"Read"}]}}"#,
+        r#"{"type":"assistant","sessionId":"s1","message":{"id":"m1","model":"claude-x","usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":11,"cache_creation":{"ephemeral_1h_input_tokens":2},"output_tokens_details":{"thinking_tokens":4},"server_tool_use":{"web_search_requests":1,"web_fetch_requests":6}},"content":[{"type":"tool_use","id":"t1","name":"Read"}]}}"#,
         "\n",
         r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}"#,
         "\n",
@@ -516,6 +516,8 @@ mod tests {
         "\n",
         r#"{"type":"assistant","sessionId":"s1","message":{"id":"m2","model":"claude-x","usage":{"input_tokens":13,"output_tokens":17,"cache_read_input_tokens":19,"cache_creation_input_tokens":23},"content":[]}}"#,
         "\n",
+            r#"{"type":"assistant","sessionId":"s1","isSidechain":true,"message":{"id":"m3","model":"claude-y","usage":{"input_tokens":1,"output_tokens":1},"content":[]}}"#,
+            "\n",
     )).unwrap();
 
         let records = transcript_records(meta.path(), "w", transcript.to_str().unwrap(), 9, None);
@@ -556,15 +558,41 @@ mod tests {
                 tokens.cache_create,
                 tokens.calls
             ],
-            [16.0, 22.0, 26.0, 34.0, 2.0]
+            [17.0, 23.0, 26.0, 34.0, 3.0]
         );
+        assert_eq!(
+            [
+                tokens.cache_create_1h,
+                tokens.thinking,
+                tokens.web_search,
+                tokens.web_fetch
+            ],
+            [2.0, 4.0, 1.0, 6.0]
+        );
+        assert_eq!(note.trigger.as_deref(), Some("auto"));
+        assert_eq!([note.before, note.after], [Some(100.0), Some(21.0)]);
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the reader holds whole numbers as exact floats"
+    )]
+    fn a_stops_model_split_is_read_back() {
+        let (row, _) = read_stop();
+
         assert_eq!(row.usage.models.get("claude-x"), Some(&2.0));
+        assert_eq!(row.usage.sidechain_calls, 1.0);
+        let by_model = row
+            .usage
+            .by_model
+            .as_ref()
+            .and_then(|models| models.get("claude-y"));
+        assert_eq!(by_model.map(|model| model.input), Some(1.0));
         assert_eq!(
             [row.usage.last_context, row.usage.peak_context],
             [55.0, 55.0]
         );
-        assert_eq!(note.trigger.as_deref(), Some("auto"));
-        assert_eq!([note.before, note.after], [Some(100.0), Some(21.0)]);
         assert_eq!(row.usage.session.as_deref(), Some("s1"));
     }
 
@@ -588,5 +616,29 @@ mod tests {
             ("nested", "/r/CLAUDE.md", 3.0)
         );
         assert_eq!(load.call.as_deref(), Some("t1"));
+    }
+
+    #[test]
+    fn a_later_stops_context_growth_is_read_back() {
+        let meta = tempfile::tempdir().unwrap();
+        let transcript = meta.path().join("t.jsonl");
+        let call = |id: &str, input: u32| {
+            format!(
+                "{}\n",
+                serde_json::json!({"type": "assistant", "message": {"id": id, "model": "claude-x", "usage": {"input_tokens": input, "output_tokens": 10}, "content": []}})
+            )
+        };
+        let path = transcript.to_str().unwrap();
+
+        fs::write(&transcript, call("m1", 50)).unwrap();
+        transcript_records(meta.path(), "w", path, 9, None);
+        fs::write(&transcript, call("m1", 50) + &call("m2", 90)).unwrap();
+        let records = transcript_records(meta.path(), "w", path, 10, None);
+        let context = records.last().map_or_default(ToString::to_string);
+        let Ok(Record::Context(row)) = serde_json::from_str(&context) else {
+            panic!("not read as a context record: {records:?}");
+        };
+
+        assert_eq!([row.start, row.added], [Some(60.0), Some(40.0)]);
     }
 }

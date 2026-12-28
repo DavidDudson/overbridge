@@ -204,7 +204,8 @@ mod tests {
         timer.payload(Some("PreToolUse"), Some("Bash"));
         timer.stages.push(("gate".to_owned(), 30.0));
 
-        let record = timer.finish_as(5, "guard", "block");
+        let mut record = timer.finish_as(5, "guard", "block");
+        record["ms"] = json!(40); // not the wall clock, so the stage stays the longest part
         append(meta.path(), "w", &record);
         let row: HookRecord = serde_json::from_value(record).unwrap();
         let report = ob_history::hooks::report(&Files(meta.path()), Some("w"), 0.0, true).unwrap();
