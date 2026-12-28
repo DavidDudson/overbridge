@@ -39,8 +39,17 @@
             CARGO_PROFILE = "ci";
           };
           checkArtifacts = buildDeps checkCommon;
+          # `ob`, `obd` and `ob-hook` compile in one Cargo call, the release archives' package set, so they share every crate.
+          binsCommon = common // { cargoExtraArgs = "--locked -p ob -p obd -p ob-hook"; doCheck = false; };
+          # The dependency build takes the same packages, so Cargo resolves the same features and reuses it. No `cargo check` pass:
+          # a release build reads none of its output.
+          bins = craneLib.buildPackage (binsCommon // { cargoArtifacts = buildDeps (binsCommon // { cargoCheckCommand = "true"; }); });
+          bin = name: script: pkgs.runCommand "${name}-${version}" { meta.mainProgram = name; } ''
+            install -Dm755 ${bins}/bin/${name} $out/bin/${name}
+            ${script}
+          '';
         in
-        { inherit pkgs craneLib buildDeps common cargoArtifacts checkCommon checkArtifacts; };
+        { inherit pkgs craneLib buildDeps common cargoArtifacts checkCommon checkArtifacts bin; };
     in
     {
       packages = nixpkgs.lib.genAttrs systems (s:
@@ -59,6 +68,10 @@
             buildInputs = guiNative;
             LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
           };
+          linkShare = ''
+            mkdir -p $out/share
+            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+          '';
           gui = r.craneLib.buildPackage (guiCommon // {
             cargoArtifacts = r.buildDeps guiCommon;
             doCheck = false;
@@ -82,40 +95,12 @@
         in {
         # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
-        # `ob`, the CLI.
-        ob = r.craneLib.buildPackage (r.common // {
-          inherit (r) cargoArtifacts;
-          pname = "ob";
-          cargoExtraArgs = "-p ob";
-          doCheck = false;
-          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
-          postInstall = ''
-            mkdir -p $out/share
-            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
-          '';
-          meta.mainProgram = "ob";
-        });
+        # beside the binary, so `ob` and `obd` find their own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
+        ob = r.bin "ob" linkShare;
         # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it runs `ob` (or OVERBRIDGE_SELF) for its own commands.
-        ob-hook = r.craneLib.buildPackage (r.common // {
-          inherit (r) cargoArtifacts;
-          pname = "ob-hook";
-          cargoExtraArgs = "-p ob-hook";
-          doCheck = false;
-          meta.mainProgram = "ob-hook";
-        });
+        ob-hook = r.bin "ob-hook" "";
         # `obd`, the daemon that fronts the server.
-        obd = r.craneLib.buildPackage (r.common // {
-          inherit (r) cargoArtifacts;
-          pname = "obd";
-          cargoExtraArgs = "-p obd";
-          doCheck = false;
-          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
-          postInstall = ''
-            mkdir -p $out/share
-            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
-          '';
-          meta.mainProgram = "obd";
-        });
+        obd = r.bin "obd" linkShare;
         # The plugins, schemas and mods the binaries load from share/overbridge.
         share = pkgs.stdenvNoCC.mkDerivation {
           pname = "overbridge-share"; inherit version;
