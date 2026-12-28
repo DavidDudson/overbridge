@@ -1,14 +1,13 @@
-//! Requests are HTTP/1.0, so a reply is never chunked and ends when the server closes. Everything here blocks, so it runs on a
-//! worker thread (`worker.rs`), never the window's. Every call is bounded: socket read and write timeouts cap idle time, and
-//! a reply has a maximum size.
+//! Requests go through [`ob_daemon_http`]. Everything here blocks, so it runs on a worker thread (`worker.rs`), never the
+//! window's. Every call is bounded: socket read and write timeouts cap idle time, and a reply has a maximum size.
 
-use std::io::{ErrorKind, Read as _, Write as _};
-use std::os::unix::net::UnixStream;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use ob_daemon_http::{Failure, Limits, Request, Response};
 use ob_gui_views::{Fetch, FetchError};
 use ob_proto::identity::{BuildId, resolve_id, should_replace};
 use ob_proto::wire;
@@ -44,49 +43,30 @@ fn unavailable(error: impl std::fmt::Display) -> FetchError {
     FetchError::Unavailable(error.to_string())
 }
 
-fn parse_reply(raw: &[u8]) -> Result<Raw, FetchError> {
-    let split = raw
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .ok_or_else(|| unavailable("the reply has no end of header"))?;
-    let head = String::from_utf8_lossy(raw.get(..split).unwrap_or_default());
-    let status = head
-        .lines()
-        .next()
-        .and_then(|line| line.split(' ').nth(1))
-        .and_then(|code| code.parse::<u16>().ok())
-        .ok_or_else(|| unavailable("the reply has no status"))?;
-    if head.lines().any(|line| {
-        line.to_ascii_lowercase()
-            .starts_with("transfer-encoding: chunked")
-    }) {
-        return Err(unavailable("the reply is chunked"));
-    }
-    let body = raw.get(split.saturating_add(4)..).unwrap_or_default();
-    let archived = head.lines().any(|line| {
-        line.split_once(':').is_some_and(|(name, value)| {
-            name.eq_ignore_ascii_case("content-type") && value.trim() == wire::RKYV
-        })
-    });
-    let (text, archive) = if archived {
-        (String::new(), Some(body.to_vec()))
+fn raw(response: Response) -> Raw {
+    let Response { head, body } = response;
+    let status = head.status;
+    let (text, archive) = if head
+        .header("content-type")
+        .is_some_and(|kind| kind == wire::RKYV)
+    {
+        (String::new(), Some(body))
     } else {
-        (String::from_utf8_lossy(body).into_owned(), None)
+        (String::from_utf8_lossy(&body).into_owned(), None)
     };
 
-    Ok(Raw {
+    Raw {
         reply: Reply { status, body: text },
         archive,
-    })
+    }
 }
 
-fn archive_headers(id: &BuildId) -> String {
-    id.stamp().map_or_else(String::new, |stamp| {
-        format!(
-            "accept: {}\r\n{}: {stamp}\r\n",
-            wire::RKYV,
-            wire::RKYV_BUILD_HEADER
-        )
+fn archive_headers(id: &BuildId) -> Vec<(&'static str, String)> {
+    id.stamp().map_or_else(Vec::new, |stamp| {
+        vec![
+            ("accept", wire::RKYV.to_owned()),
+            (wire::RKYV_BUILD_HEADER, stamp),
+        ]
     })
 }
 
@@ -149,34 +129,6 @@ impl Daemon {
         self.down.load(Ordering::Relaxed)
     }
 
-    fn connect(&self, idle: Option<Duration>) -> Result<UnixStream, FetchError> {
-        let stream = UnixStream::connect(&self.sock).map_err(unavailable)?;
-        stream.set_read_timeout(idle).map_err(unavailable)?;
-        stream
-            .set_write_timeout(Some(self.timeout))
-            .map_err(unavailable)?;
-
-        Ok(stream)
-    }
-
-    fn send(
-        stream: &mut UnixStream,
-        method: &str,
-        path: &str,
-        extra: &str,
-        body: &str,
-    ) -> Result<(), FetchError> {
-        let length = if method == "POST" {
-            format!("content-length: {}\r\n", body.len())
-        } else {
-            String::new()
-        };
-        let head = format!("{method} {path} HTTP/1.0\r\nhost: overbridge\r\n{extra}{length}\r\n");
-
-        stream.write_all(head.as_bytes()).map_err(unavailable)?;
-        stream.write_all(body.as_bytes()).map_err(unavailable)
-    }
-
     pub(crate) fn call(&self, method: &str, path: &str) -> Result<Reply, FetchError> {
         self.call_with(method, path, "")
     }
@@ -187,13 +139,9 @@ impl Daemon {
         path: &str,
         body: &str,
     ) -> Result<Reply, FetchError> {
-        let extra = if body.is_empty() {
-            ""
-        } else {
-            "content-type: application/json\r\n"
-        };
+        let json = (!body.is_empty()).then_some(("content-type", "application/json"));
 
-        self.exchange(method, path, extra, body)
+        self.exchange(method, path, json.as_slice(), body)
             .map(|raw| raw.reply)
     }
 
@@ -201,30 +149,35 @@ impl Daemon {
         &self,
         method: &str,
         path: &str,
-        extra: &str,
+        headers: &[(&str, &str)],
         body: &str,
     ) -> Result<Raw, FetchError> {
-        let mut stream = self.connect(Some(self.timeout))?;
-        Self::send(&mut stream, method, path, extra, body)?;
-        let mut raw = Vec::new();
-        stream
-            .take(MAX_REPLY.saturating_add(1))
-            .read_to_end(&mut raw)
-            .map_err(|error| {
-                if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-                    FetchError::Slow(path.to_owned())
-                } else {
-                    unavailable(error)
-                }
-            })?;
-        if u64::try_from(raw.len()).map_or(true, |size| size > MAX_REPLY) {
-            return Err(FetchError::TooLarge {
-                path: path.to_owned(),
-                mib: MAX_REPLY / (1024 * 1024),
-            });
-        }
+        let request = Request {
+            method,
+            path,
+            headers,
+            body: (method == "POST" || !body.is_empty()).then_some(body.as_bytes()),
+        };
+        let limits = Limits {
+            idle: self.timeout,
+            total: None,
+            max: Some(MAX_REPLY),
+        };
 
-        parse_reply(&raw)
+        ob_daemon_http::exchange(&self.sock, &request, limits)
+            .map(raw)
+            .map_err(|error| match error {
+                Failure::Receive(error)
+                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    FetchError::Slow(path.to_owned())
+                }
+                Failure::Send(error) | Failure::Receive(error) => unavailable(error),
+                Failure::TooLarge => FetchError::TooLarge {
+                    path: path.to_owned(),
+                    mib: MAX_REPLY / (1024 * 1024),
+                },
+            })
     }
 
     pub(crate) fn view<T>(&self, path: &str) -> Result<T, String>
@@ -242,8 +195,13 @@ impl Daemon {
         T::Archived: for<'a> CheckBytes<HighValidator<'a, rkyv::rancor::Error>>
             + rkyv::Deserialize<T, HighDeserializer<rkyv::rancor::Error>>,
     {
+        let headers = archive_headers(id);
+        let fields: Vec<(&str, &str)> = headers
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
         let raw = self
-            .exchange("GET", path, &archive_headers(id), "")
+            .exchange("GET", path, &fields, "")
             .map_err(|error| error.to_string())?;
         if raw.reply.status != 200 {
             return Err(failure(raw.reply).to_string());
@@ -302,7 +260,8 @@ impl Fetch for Daemon {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
 
     use ob_action::DiffView;
     use pretty_assertions::assert_eq;
@@ -362,7 +321,7 @@ mod tests {
         let seen = server.join().expect("server");
         assert_eq!(
             seen.first().map(String::as_str),
-            Some("GET /view/worklist HTTP/1.0\r\nhost: overbridge\r\n\r\n")
+            Some("GET /view/worklist HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\n\r\n")
         );
     }
 
@@ -421,7 +380,9 @@ mod tests {
         assert_eq!(daemon.post("/refresh/top/w1"), Ok(()));
         assert_eq!(
             server.join().expect("server").first().map(String::as_str),
-            Some("POST /refresh/top/w1 HTTP/1.0\r\nhost: overbridge\r\ncontent-length: 0\r\n\r\n")
+            Some(
+                "POST /refresh/top/w1 HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+            )
         );
     }
 
@@ -510,15 +471,5 @@ mod tests {
         assert_eq!(older, [Some(true), Some(false), Some(false), None]);
         server.join().expect("server");
         std::fs::remove_dir_all(&dir).expect("removes");
-    }
-
-    #[test]
-    fn a_chunked_or_headerless_reply_is_refused() {
-        for raw in [
-            "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
-            "garbage",
-        ] {
-            let _refused = parse_reply(raw.as_bytes()).unwrap_err();
-        }
     }
 }

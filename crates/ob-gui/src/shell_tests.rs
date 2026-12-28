@@ -65,7 +65,7 @@ fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
     assert_eq!(work_host::post_refresh(Some(&daemon), None, true), Ok(()));
     assert_eq!(
         server.join().expect("server").first().map(String::as_str),
-        Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        Some("POST /refresh/worklist?force=1 HTTP/1.1")
     );
     assert_eq!(
         work_host::post_refresh(None, None, true),

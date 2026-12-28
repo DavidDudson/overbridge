@@ -3,6 +3,8 @@ paths:
   - "crates/obd/src/**"
   - "crates/obd-cmd/**"
   - "crates/ob-daemon-proto/**"
+  - "crates/ob-daemon-http/**"
+  - "crates/obd-client/**"
   - "crates/ob/src/lib.rs"
   - "crates/obd/**"
   - "proto/fixtures/webhook/**"
@@ -24,6 +26,7 @@ paths:
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
 - Keep `OVERBRIDGE_NO_SERVER` honoured by every client.
+- Write requests to and read replies from obd's socket only through `ob-daemon-http`; a client keeps its own limits and error types, never its own framing. It stays std-only: the hook loads it.
 - Answer `GET /v1/hello` before every gate (version, removed worker) with the daemon's version, build time, protocol, pid, start time and executable. A client that lives long (`ob mcp`, the GUI, a sidebar) reads it with `Client::handshake` and acts on the verdict. For the GUI, `overbridge gui` and a bare `up` do so just before the window opens (`obd_client::replace_older`); the window never replaces a server. Replace an older server, refuse a newer one with a restart message, refuse any other build and leave it running. Bump `PROTOCOL` when a route's shape changes.
 - Serve rkyv only through `ob_proto::wire`, and only to a request with `Accept: application/x-rkyv` whose `x-overbridge-rkyv-build` equals this daemon's `BuildId::stamp` (version and build time); answer JSON otherwise, errors included. The version gate compares version strings alone, so never rely on it for a binary layout. Read it with `rkyv::access` (`wire::decode`), never `access_unchecked`.
 - Derive rkyv only on wire types a Rust client reads. Give such a type no `Value`, `Extra`, `flatten`, `untagged` or tagged field: it has no unknown-field handling, since both ends are one build. A `wire_enum!` keeps its `Unknown` variant; one that travels in rkyv takes the derives as attributes and lives in its own module that expects the resolver lints and re-exports its `Archived` and `Resolver` types.
