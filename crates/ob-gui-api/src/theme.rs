@@ -121,6 +121,8 @@ pub enum Token {
     /// Ready to merge.
     StageMergeable,
     StageMerged,
+    /// The item an armada finishes first: its number, title and graph node.
+    FocusItem,
     /// The CPU icon.
     ResourceCpu,
     /// The GPU icon.
@@ -158,9 +160,9 @@ pub enum Token {
 const ANSI_COUNT: u8 = 16;
 /// The groups a stacked graph colours.
 pub const SERIES_COUNT: u8 = 5;
-const TOKEN_COUNT: usize = 59;
+const TOKEN_COUNT: usize = 60;
 
-const NAMED: [(Token, &str); 38] = [
+const NAMED: [(Token, &str); 39] = [
     (Token::Deck, "deck"),
     (Token::Hull, "hull"),
     (Token::Line, "line"),
@@ -179,6 +181,7 @@ const NAMED: [(Token, &str); 38] = [
     (Token::StatusDone, "status_done"),
     (Token::StageMergeable, "stage_mergeable"),
     (Token::StageMerged, "stage_merged"),
+    (Token::FocusItem, "focus_item"),
     (Token::ResourceCpu, "resource_cpu"),
     (Token::ResourceGpu, "resource_gpu"),
     (Token::ResourceMemory, "resource_memory"),
@@ -287,6 +290,7 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x0098_bd80, // status_done
     0x0098_bd80, // stage_mergeable
     0x00c3_a6d8, // stage_merged
+    0x00b6_e35c, // focus_item
     0x004e_c9c0, // resource_cpu
     0x00e8_8bc4, // resource_gpu
     0x00a9_a1ff, // resource_memory
@@ -350,6 +354,7 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x001d_6b3c, // status_done
     0x001d_6b3c, // stage_mergeable
     0x005a_3a9e, // stage_merged
+    0x003f_6212, // focus_item
     0x0000_6a66, // resource_cpu
     0x0093_296b, // resource_gpu
     0x004a_3bb0, // resource_memory
@@ -413,6 +418,7 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x00ff_ffff, // status_done
     0x00ff_ffff, // stage_mergeable
     0x00ff_ffff, // stage_merged
+    0x00b6_ff5c, // focus_item
     0x004f_f0e0, // resource_cpu
     0x00ff_8ad8, // resource_gpu
     0x00b9_b0ff, // resource_memory
@@ -607,6 +613,7 @@ impl Theme {
                 Token::StatusDone,
                 Token::StageMergeable,
                 Token::StageMerged,
+                Token::FocusItem,
             ] {
                 checks.push(check("status", text, surface, 4.5));
             }
@@ -763,7 +770,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (82, 9, 18, 6, 4, 8, 14)
+            (85, 9, 21, 6, 4, 8, 14)
         );
     }
 

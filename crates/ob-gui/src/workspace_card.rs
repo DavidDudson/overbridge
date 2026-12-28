@@ -129,6 +129,8 @@ pub(crate) struct CardLook {
     query: Query,
     /// What it found in text no other line draws.
     elsewhere: Option<String>,
+    /// Its armada finishes this item first.
+    focus: bool,
 }
 
 /// Control characters are dropped, as a server or agent wrote the text.
@@ -233,6 +235,7 @@ impl CardLook {
             hold: None,
             query: Query::default(),
             elsewhere: None,
+            focus: false,
         }
         .held(face.hold.as_ref())
     }
@@ -298,6 +301,15 @@ impl CardLook {
             detail: "Removing\u{2026}".to_owned(),
             attaching: false,
             ..Self::attaching(card)
+        }
+    }
+
+    /// Lime number and title, and a mark that says why without the colour.
+    pub(crate) fn focused(self) -> Self {
+        Self {
+            focus: true,
+            title_ink: Token::FocusItem,
+            ..self
         }
     }
 
@@ -410,6 +422,22 @@ fn found_line(look: &CardLook, group: &SharedString, theme: &Theme) -> Option<Di
     })
 }
 
+fn focus_mark(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .typeset(text::CAPTION)
+        .text_color(ink(theme, Token::FocusItem))
+        .child(
+            Icon::new(Lucide::Target)
+                .with_size(px(f32::from(size::PRIORITY_ICON)))
+                .text_color(ink(theme, Token::FocusItem)),
+        )
+        .child("focus")
+}
+
 fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
     let row = div()
         .flex()
@@ -425,6 +453,7 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
                     &look.query,
                 )),
         )
+        .children(look.focus.then(|| focus_mark(theme)))
         .children(look.hold.map(|hold| hold_mark(hold, theme)))
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
@@ -503,6 +532,7 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .items_center()
         .gap(px(f32::from(space::S8)))
         .min_h(px(f32::from(text::CAPTION.line_height)))
+        .children(look.focus.then(|| focus_mark(theme)))
         .children(look.hold.map(|hold| hold_mark(hold, theme)))
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
@@ -552,7 +582,7 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
 }
 
 /// A second box behind it says there is more than one PR.
-fn tag_box(ws: &str, tag: Tag, query: &Query, theme: &Theme) -> AnyElement {
+fn tag_box(ws: &str, tag: Tag, token: Token, query: &Query, theme: &Theme) -> AnyElement {
     let outline = || {
         div()
             .border_1()
@@ -562,7 +592,7 @@ fn tag_box(ws: &str, tag: Tag, query: &Query, theme: &Theme) -> AnyElement {
     let label = div()
         .whitespace_nowrap()
         .typeset(text::READOUT)
-        .text_color(ink(theme, Token::InkMuted))
+        .text_color(ink(theme, token))
         .child(marked(tag.label, query));
     let Some(list) = tag.list else {
         return label.into_any_element();
@@ -597,6 +627,11 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
     let plate = look.plate;
     let attaching = look.attaching;
     let tag = look.tag.clone().filter(|_| !marks.compact);
+    let tag_ink = if look.focus {
+        Token::FocusItem
+    } else {
+        Token::InkMuted
+    };
     let query = look.query.clone();
     let body = if marks.compact {
         compact_body(ws, &look, &group, theme)
@@ -646,7 +681,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                         .gap(px(f32::from(space::S4)))
                         .min_w(px(f32::from(size::CARD_LEAD)))
                         .child(plate)
-                        .children(tag.map(|tag| tag_box(ws, tag, &query, theme))),
+                        .children(tag.map(|tag| tag_box(ws, tag, tag_ink, &query, theme))),
                 )
             }
         })
@@ -679,6 +714,15 @@ mod tests {
                 (PlateState::Stuck, expected, Token::StatusFailed)
             );
         }
+    }
+
+    #[test]
+    fn a_focus_item_is_lime_and_marked_without_the_colour() {
+        let card = workspace("idle", "Idle", Face::default());
+
+        let look = CardLook::of(&card).focused();
+
+        assert_eq!((look.focus, look.title_ink), (true, Token::FocusItem));
     }
 
     fn workspace(group: &str, block: &str, face: Face) -> Card {

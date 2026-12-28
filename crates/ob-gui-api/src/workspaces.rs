@@ -816,6 +816,14 @@ impl Workspaces {
             .map(String::as_str)
     }
 
+    /// This workspace holds the item its armada finishes first.
+    #[must_use]
+    pub fn is_focus_item(&self, ws: &str) -> bool {
+        self.armadas
+            .iter()
+            .any(|head| head.focus.as_deref() == Some(ws))
+    }
+
     /// A selection inside moves to the head, and from the head to the first card.
     pub fn toggle_fold(&mut self) {
         let head = match &self.selected {
