@@ -21,7 +21,7 @@ use crate::perf_narrow::{
 use crate::perf_procs::ProcTree;
 use crate::perf_runs::{self, Slow};
 use crate::perf_sessions::SessionsBy;
-use crate::perf_trends::{self, TrendRow};
+use crate::perf_trends::{self, TrendRow, TurnsPer};
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -188,6 +188,7 @@ pub struct PerfPane {
     section: usize,
     by: SessionsBy,
     trends_by_repo: bool,
+    turns_per: TurnsPer,
     narrow: Narrow,
     focus_filter: bool,
     tables: BTreeMap<(PerfView, usize), TableState>,
@@ -337,11 +338,27 @@ impl PerfPane {
     }
 
     #[must_use]
+    pub const fn turns_per_workspace(&self) -> bool {
+        matches!(self.turns_per, TurnsPer::Workspace)
+    }
+
+    pub const fn pick_turns_per(&mut self, workspace: bool) {
+        self.turns_per = if workspace {
+            TurnsPer::Workspace
+        } else {
+            TurnsPer::Pr
+        };
+        self.hovered = None;
+    }
+
+    #[must_use]
     pub fn trends(&self) -> Option<Vec<TrendRow>> {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Trends)
-            .and_then(|perf| perf_trends::panel(perf, self.trends_by_repo, self.hovered))
+            .and_then(|perf| {
+                perf_trends::panel(perf, self.trends_by_repo, self.turns_per, self.hovered)
+            })
     }
 
     pub fn set_filter(&mut self, query: &str) {
@@ -861,8 +878,8 @@ impl PerfPane {
             (
                 perf.trends
                     .as_ref()
-                    .is_none_or(|trends| trends.series.is_empty()),
-                "No workspace that ran a check ended in this window",
+                    .is_none_or(|trends| trends.series.is_empty() && trends.turns.is_empty()),
+                "Nothing ran a check, merged or finished in this window",
             )
         } else {
             (
@@ -1043,6 +1060,9 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             }
             "r" => self.reload(),
             "b" => self.regroup(),
+            "p" if self.view == PerfView::Trends => {
+                self.pick_turns_per(!self.turns_per_workspace());
+            }
             "tab" if self.view == PerfView::Calls => {
                 self.narrow.cycle(chips_of(self.view, self.by));
                 self.narrowed();
@@ -1247,7 +1267,7 @@ mod tests {
                     Some(1)
                 ),
                 Some("alpha"),
-                vec!["No workspace that ran a check ended in this window".to_owned()]
+                vec!["Nothing ran a check, merged or finished in this window".to_owned()]
             )
         );
     }

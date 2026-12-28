@@ -38,6 +38,7 @@ pub(crate) enum Pick {
     Findings(usize),
     Sessions(SessionsBy),
     SplitTrends(bool),
+    TurnsPer(bool),
     Problems,
     Chip(PerfChip),
     ClearFilters,
@@ -58,6 +59,7 @@ impl Pick {
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::SplitTrends(by_repo) => pane.split_trends(*by_repo),
+            Self::TurnsPer(workspace) => pane.pick_turns_per(*workspace),
             Self::Problems => pane.toggle_problems(),
             Self::Chip(chip) => pane.toggle_chip(*chip),
             Self::ClearFilters => pane.clear_filters(),
@@ -213,6 +215,29 @@ fn filters(bar: &Toolbar, field: &Entity<InputState>, theme: &Theme, pick: &OnPi
         .into_any_element()
 }
 
+/// What the turns graph counts, and whether the graphs split by repo.
+fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [SegmentedControl; 2] {
+    let turns = Rc::clone(pick);
+    let split = Rc::clone(pick);
+
+    [
+        SegmentedControl::new(
+            "perf-trends-turns",
+            ["Per PR", "Per workspace"],
+            usize::from(pane.turns_per_workspace()),
+            theme,
+        )
+        .on_select(move |index, window, cx| turns(Pick::TurnsPer(index == 1), window, cx)),
+        SegmentedControl::new(
+            "perf-trends-split",
+            ["All", "By repo"],
+            usize::from(pane.trends_by_repo()),
+            theme,
+        )
+        .on_select(move |index, window, cx| split(Pick::SplitTrends(index == 1), window, cx)),
+    ]
+}
+
 fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let view = pane.view_shown();
@@ -269,16 +294,11 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             }
         })
     });
-    let split = (view == PerfView::Trends).then(|| {
-        let pick = Rc::clone(pick);
-        SegmentedControl::new(
-            "perf-trends-split",
-            ["All", "By repo"],
-            usize::from(pane.trends_by_repo()),
-            theme,
-        )
-        .on_select(move |index, window, cx| pick(Pick::SplitTrends(index == 1), window, cx))
-    });
+    let [turns_per, split] = if view == PerfView::Trends {
+        trend_controls(pane, theme, pick).map(Some)
+    } else {
+        [None, None]
+    };
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Refresh", theme)
@@ -304,6 +324,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(grouping)
+        .children(turns_per)
         .children(split)
         .children(windows)
         .children(toggle)

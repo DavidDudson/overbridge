@@ -732,6 +732,45 @@ pub struct PerfTrends {
     pub history_start: Option<String>,
     /// Each metric over every repo, then per repo.
     pub series: Vec<PerfTrend>,
+    /// Turns per merged PR over every repo then per repo, and per ended workspace.
+    #[serde(default)]
+    pub turns: Vec<PerfTurnTrend>,
+}
+
+wire_enum! {
+    /// What one point of a turns series counts.
+    PerfTurnsPer {
+        Pr => "pr",
+        Workspace => "workspace",
+    }
+}
+
+/// Turns per merged PR or ended workspace, bucket by bucket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTurnTrend {
+    pub per: PerfTurnsPer,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every PR or workspace of the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTurnBucket>,
+}
+
+/// The PRs merged or workspaces ended in one bucket of local time; no mean or median when none were.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTurnBucket {
+    pub start_ms: Figure,
+    /// Its start in local time: a date, with the time when shorter than a day.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<Figure>,
+    pub count: i64,
 }
 
 /// One metric's buckets, over every repo or one.

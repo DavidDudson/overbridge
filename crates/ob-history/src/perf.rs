@@ -133,20 +133,41 @@ fn call_rows(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Vec<
     calls::perf_rows(&recent)
 }
 
-fn pr_rows(all: &Workspaces, within: &[WsRecords<'_>], deps: &Deps, bounds: Bounds) -> Value {
-    Value::Array(
-        all.iter()
-            .zip(within)
-            .filter_map(|((ws, part), weight)| {
-                let links = deps.links.get(ws)?;
-                let facts = if bounds.all_time {
-                    Cow::Borrowed(&part.prs)
-                } else {
-                    Cow::Owned(prs::facts(&weight.records, deps.prices.as_ref()))
-                };
-                Some(prs::rows_since(ws, &facts, links, bounds.since))
+/// A linked workspace and what the window's records add to its PRs.
+struct PrSource<'a> {
+    ws: &'a str,
+    links: &'a Value,
+    facts: Cow<'a, prs::Facts>,
+}
+
+fn pr_sources<'a>(
+    all: &'a Workspaces,
+    within: &[WsRecords<'_>],
+    deps: &'a Deps,
+    bounds: Bounds,
+) -> Vec<PrSource<'a>> {
+    all.iter()
+        .zip(within)
+        .filter_map(|((ws, part), weight)| {
+            let facts = if bounds.all_time {
+                Cow::Borrowed(&part.prs)
+            } else {
+                Cow::Owned(prs::facts(&weight.records, deps.prices.as_ref()))
+            };
+            Some(PrSource {
+                ws,
+                links: deps.links.get(ws)?,
+                facts,
             })
-            .flatten()
+        })
+        .collect()
+}
+
+fn pr_rows(sources: &[PrSource<'_>], since: f64) -> Value {
+    Value::Array(
+        sources
+            .iter()
+            .flat_map(|from| prs::rows_since(from.ws, &from.facts, from.links, since))
             .collect(),
     )
 }
@@ -273,7 +294,8 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         "calls",
         Value::Array(call_rows(all, &within, bounds)),
     );
-    put(&mut view, "prs", pr_rows(all, &within, deps, bounds));
+    let sources = pr_sources(all, &within, deps, bounds);
+    put(&mut view, "prs", pr_rows(&sources, since));
     put(
         &mut view,
         "cycles",
@@ -309,9 +331,16 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
     put(
         &mut view,
         "trends",
-        trends::view(all, deps, ((!all_time).then_some(since), now), &|at| {
-            deps.offset_at(at)
-        }),
+        trends::view(
+            all,
+            deps,
+            &sources
+                .iter()
+                .flat_map(|from| prs::merged_since(&from.facts, from.links, since))
+                .collect::<Vec<_>>(),
+            ((!all_time).then_some(since), now),
+            &|at| deps.offset_at(at),
+        ),
     );
     Value::Object(view)
 }
