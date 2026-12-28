@@ -788,6 +788,11 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     }
 }
 
+/// Whether a tick has somewhere to start agents: a tmux session, or with no tmux the server.
+const fn can_act(facts: &Facts) -> bool {
+    facts.in_session || facts.headless
+}
+
 fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let mut port = Port {
         run,
@@ -827,7 +832,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
-    if !port.facts.in_session && !port.facts.headless {
+    if !can_act(&port.facts) {
         port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(
             "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
@@ -1002,6 +1007,22 @@ mod tests {
 
         assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn a_tick_acts_in_a_session_or_with_no_tmux() {
+        let acts = |in_session, headless| {
+            can_act(&Facts {
+                in_session,
+                headless,
+                ..Facts::default()
+            })
+        };
+
+        assert_eq!(
+            [acts(true, false), acts(false, true), acts(false, false)],
+            [true, true, false]
+        );
     }
 
     #[test]
