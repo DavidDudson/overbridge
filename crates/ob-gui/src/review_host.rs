@@ -10,8 +10,8 @@ use ob_gui_diff::{
     Chunk, Effect, LineKind, Move, Outbound, ReviewPane, ReviewView, SHIP_PROMPT, chunks_of,
 };
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
-    ship_request_call, thaw_call, thaw_prompt_call,
+    ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, local_review_clear_call,
+    review_approve_call, send_call, ship_request_call, thaw_call, thaw_prompt_call,
 };
 use ob_proto::gui::{DiffView, Review};
 
@@ -82,16 +82,13 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     Ok(chunks)
 }
 
-/// A mark is cleared from a terminal: obd has no action for it.
-fn call_of(out: Outbound) -> Result<ActionCall, String> {
+fn call_of(out: Outbound) -> ActionCall {
     match out {
-        Outbound::Type { ws, text } if text == SHIP_PROMPT => Ok(ship_request_call(&ws)),
-        Outbound::Type { ws, text } => Ok(send_call(&ws, &text)),
-        Outbound::Thaw { ws, prompt } => Ok(thaw_prompt_call(&ws, &prompt)),
-        Outbound::Approve { ws, since } => Ok(review_approve_call(&ws, &since)),
-        Outbound::Clear { ws } => Err(format!(
-            "A mark is cleared from a terminal: overbridge local-review clear {ws}"
-        )),
+        Outbound::Type { ws, text } if text == SHIP_PROMPT => ship_request_call(&ws),
+        Outbound::Type { ws, text } => send_call(&ws, &text),
+        Outbound::Thaw { ws, prompt } => thaw_prompt_call(&ws, &prompt),
+        Outbound::Approve { ws, since } => review_approve_call(&ws, &since),
+        Outbound::Clear { ws, since } => local_review_clear_call(&ws, &since),
     }
 }
 
@@ -119,11 +116,11 @@ impl Job {
                 }
             }
             Effect::Run(out @ Outbound::Clear { .. }) => Done::Noted {
-                refused: call_of(out).err(),
+                refused: self.post(&call_of(out)).err(),
                 list: read_list(daemon.as_ref()),
             },
             Effect::Run(out) => {
-                let result = call_of(out).and_then(|call| self.post(&call));
+                let result = self.post(&call_of(out));
                 Done::Delivered {
                     result,
                     list: read_list(daemon.as_ref()),
@@ -499,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_mark_says_it_is_done_from_a_terminal_and_posts_nothing() {
+    fn dropping_a_mark_posts_the_clear_action() {
         let dir = PathBuf::from("/tmp").join(format!("obg-rev-host-drop-{}", std::process::id()));
         let (mut host, posted) = host_in(&dir);
 
@@ -508,15 +505,11 @@ mod tests {
             host.finish(job.run());
         }
 
-        let sent = posted.lock().expect("lock").len();
-        let shown: Vec<String> = host.lines().iter().map(ViewLine::text).collect();
+        let sent = posted.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
-        assert_eq!(sent, 0);
-        assert!(
-            shown
-                .iter()
-                .any(|line| line.contains("overbridge local-review clear ws1")),
-            "{shown:?}"
-        );
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["action"], "local-review-clear");
+        assert_eq!(sent[0]["args"]["workspace"], "ws1");
+        assert!(sent[0]["args"]["since"].is_string());
     }
 }

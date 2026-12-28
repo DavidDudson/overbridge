@@ -25,7 +25,7 @@ use ob_proto::gui::TopMenu;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::{Cover, MENU_READ, Overlay, Shell, header_host, split_view};
+use super::{Cover, MENU_READ, Overlay, Shell, act_dialogs, header_host, split_view};
 
 /// What the More menu and the model picker keep in the window.
 #[derive(Default)]
@@ -341,7 +341,10 @@ fn more_from_menu(
 ) {
     this.notice = None;
     more_action(this, ws, what, window, cx);
-    if !matches!(what, More::CleanUp | More::Model) {
+    if !matches!(
+        what,
+        More::CleanUp | More::Model | More::Hold | More::AddRepo
+    ) {
         this.focus_pane(window, cx);
     }
     cx.notify();
@@ -394,6 +397,8 @@ pub(super) fn more_action(
             let outcome = this.controller.restart_of(ws);
             this.carry_out(outcome, window, cx);
         }
+        More::Hold => act_dialogs::hold(this, ws, window, cx),
+        More::AddRepo => act_dialogs::add_repo(this, ws, window, cx),
         More::Ready => match pr_merge::draft_call(&header_host::header(this)) {
             Ok(call) => {
                 if let Err(message) = this.actions.post(&call) {

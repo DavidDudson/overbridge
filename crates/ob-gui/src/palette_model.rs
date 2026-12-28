@@ -23,6 +23,7 @@ pub(crate) const NO_WORKSPACE: &str = "no workspace is open";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Choice {
     NewWorkspace,
+    NewAdminWorkspace,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -239,6 +240,11 @@ impl Builder {
         self.actions
             .push(entry(&id, "New workspace\u{2026}", None, reason));
         self.choices.insert(id, Choice::NewWorkspace);
+        let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
+        let id = "new-admin-workspace".to_owned();
+        self.actions
+            .push(entry(&id, "New admin workspace\u{2026}", None, reason));
+        self.choices.insert(id, Choice::NewAdminWorkspace);
     }
 
     fn header(&mut self, header: &[HeaderEntry], leader: Option<&str>) {
@@ -672,6 +678,7 @@ mod tests {
                 | Choice::Header(_)
                 | Choice::More(_)
                 | Choice::NewWorkspace
+                | Choice::NewAdminWorkspace
                 | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {

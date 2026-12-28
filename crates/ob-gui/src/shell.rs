@@ -150,6 +150,8 @@ const DIFF_HEADER: u16 = size::PANE_HEADER;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
+#[path = "act_dialogs.rs"]
+mod act_dialogs;
 #[path = "agent_start.rs"]
 mod agent_start;
 #[path = "armada_host.rs"]
@@ -3904,6 +3906,7 @@ impl Shell {
             }
             Choice::Header(action) => header_host::header_action(self, action, cx),
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
+            Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {

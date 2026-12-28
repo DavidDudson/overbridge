@@ -303,11 +303,24 @@ pub(crate) fn risk(
 }
 
 /// Returns the line to print.
-pub(crate) fn clear(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
+/// `since` is the time on the row the person dropped; another one means the mark changed since.
+pub(crate) fn clear(
+    env: &Env<'_>,
+    explicit: Option<&str>,
+    since: Option<&str>,
+) -> Result<String, Failure> {
     let name = require_ws(env, explicit)?;
 
     with_state(env, |state| {
         let record = record_mut(state, &name)?;
+        let shown = record.get("iceboxed").map_or_else(
+            || record.get("localReview").and_then(|mark| mark.get("at")),
+            |icebox| icebox.get("since"),
+        );
+
+        if since.is_some_and(|since| shown.and_then(Value::as_str) != Some(since)) {
+            return Err(format!("{name} has a newer mark: read the list again").into());
+        }
         record.shift_remove("localReview");
 
         if let Some(Value::Object(icebox)) = record.get_mut("iceboxed")
