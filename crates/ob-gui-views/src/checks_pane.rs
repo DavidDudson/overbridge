@@ -1182,7 +1182,9 @@ mod tests {
 
         assert_eq!((screen.rows.len(), screen.split), (rows, Some(grouping)));
         assert_eq!(
-            screen.graphs.map(|graphs| graphs.map(|graph| graph.name.into_owned())),
+            screen
+                .graphs
+                .map(|graphs| graphs.map(|graph| graph.name.into_owned())),
             Some(["Mean run", "p90 run", "Load", "Spread"].map(str::to_owned))
         );
     }
