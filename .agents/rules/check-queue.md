@@ -21,6 +21,7 @@ paths:
 - Never let `check --changed` plan a `check-scope.full-suite-recipes` recipe for a Cargo target under `enforce`: narrow to the reached packages. Keep the full run when the changes or packages cannot be listed.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
+- Under `check-split`, give a cargo ticket its worktree as `lane`: one runs per lane, a held sibling blocks no one and takes its place again when the lane frees. Split only a command whose per-package parts run the same tests (`crates/ob-check/src/changed/cargo.rs`).
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format compatible with tickets an earlier build wrote.

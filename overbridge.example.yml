@@ -91,6 +91,7 @@ shell: direnv exec .
 #     test: cargo test {packages}
 #   reach:                    # a file outside every package reaches these; an unmatched one runs the whole suite, or only the reached packages if that is a full-suite recipe under enforce
 #     "docs/**": [docs-tool]
+check-split: false
 # check-defer:                # refused while a task of the workspace's list is still to start (--force runs it)
 #   - cargo clippy
 # What your own recipes check, when the program and recipe name don't say. A key is the command's leading words or a
