@@ -125,8 +125,8 @@ mod tests {
         assert_eq!(
             server.join().expect("server")[..2],
             [
-                "POST /agent/ensure/w1 HTTP/1.0",
-                "POST /agent/ensure/w1 HTTP/1.0"
+                "POST /agent/ensure/w1 HTTP/1.1",
+                "POST /agent/ensure/w1 HTTP/1.1"
             ]
         );
         std::fs::remove_dir_all(&dir).expect("cleans up");

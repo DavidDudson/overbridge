@@ -90,6 +90,7 @@ fn pick(window: &Value, view: &str) -> Value {
 #[case("usage")]
 #[case("machine")]
 #[case("limits")]
+#[case("trends")]
 fn the_view_matches_typescript(#[case] view: &str) -> anyhow::Result<()> {
     let (got, want) = load()?;
     for label in LABELS {

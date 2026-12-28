@@ -10,6 +10,7 @@ paths:
   - "proto/fixtures/hook/**"
   - "proto/fixtures/orchestrator/**"
   - "crates/obd-client/**"
+  - "crates/ob-daemon-http/**"
   - "crates/ob-daemon-proto/**"
   - "crates/ob-hook/src/agent_gate.rs"
   - "crates/ob-hook/tests/agent_gate.rs"

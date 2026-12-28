@@ -669,9 +669,9 @@ mod tests {
                 false,
                 Scope::Uncommitted,
                 [
-                    "GET /view/diff/work?scope=branch HTTP/1.0",
-                    "GET /view/diff/work?scope=branch HTTP/1.0",
-                    "GET /view/diff/work?scope=uncommitted HTTP/1.0",
+                    "GET /view/diff/work?scope=branch HTTP/1.1",
+                    "GET /view/diff/work?scope=branch HTTP/1.1",
+                    "GET /view/diff/work?scope=uncommitted HTTP/1.1",
                 ]
                 .map(str::to_owned)
                 .to_vec()
@@ -772,7 +772,7 @@ mod tests {
             (shown, asked.as_deref()),
             (
                 Ok(()),
-                Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.0")
+                Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.1")
             )
         );
     }

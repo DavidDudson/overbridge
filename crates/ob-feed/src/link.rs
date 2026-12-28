@@ -2,12 +2,14 @@
 //!
 //! Blocking, no runtime: a frontend runs it on its own thread and reconnects after `Backoff::wait` when it returns.
 
-use std::io::{self, BufRead, BufReader, Read, Write as _};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+
+use ob_daemon_http::{Body, Request, connect, receive, send};
 
 use crate::feed::{Feed, Update};
 use crate::frame::Frames;
@@ -90,37 +92,28 @@ impl Cut {
     }
 }
 
-/// `headers` is more header lines, each ending in `\r\n` (the version headers).
-#[must_use]
-pub fn request(feed: &Feed, headers: &str) -> String {
-    let resume = feed
-        .resume_id()
-        .map_or_else(String::new, |id| format!("last-event-id: {id}\r\n"));
+fn request(to: &mut impl Write, feed: &Feed, headers: &[(&str, &str)]) -> io::Result<()> {
+    let resume = feed.resume_id().map(|id| id.to_string());
+    let fields: Vec<(&str, &str)> = std::iter::once(("accept", "text/event-stream"))
+        .chain(headers.iter().copied())
+        .chain(resume.as_deref().map(|id| ("last-event-id", id)))
+        .collect();
 
-    format!(
-        "GET /events HTTP/1.1\r\nhost: obd\r\naccept: text/event-stream\r\n{headers}{resume}\r\n"
+    send(
+        to,
+        &Request {
+            method: "GET",
+            path: "/events",
+            headers: &fields,
+            body: None,
+        },
     )
-}
-
-/// Only a 200 opens the stream.
-fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
-    let mut status = String::new();
-    reader.read_line(&mut status)?;
-    if status.split(' ').nth(1) != Some("200") {
-        return Err(io::Error::other(format!("events: {}", status.trim_end())));
-    }
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 || line.trim_end().is_empty() {
-            return Ok(());
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Settings<'a> {
-    /// Each ends in `\r\n`.
-    pub headers: &'a str,
+    /// More headers to send (the version headers).
+    pub headers: &'a [(&'a str, &'a str)],
     /// The daemon sends a heartbeat every 15 s, so a few times that; past it the stream is broken.
     pub idle: Duration,
     /// Ends the stream early from another thread.
@@ -138,7 +131,7 @@ pub fn follow(
     opened: &mut dyn FnMut(),
     on_update: &mut dyn FnMut(Update),
 ) -> io::Result<()> {
-    let stream = UnixStream::connect(sock)?;
+    let stream = connect(sock, link.idle)?;
     if let Some(cut) = link.cut {
         cut.hold(&stream)?;
     }
@@ -158,12 +151,21 @@ fn read_stream(
     on_update: &mut dyn FnMut(Update),
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(link.idle))?;
-    stream.write_all(request(feed, link.headers).as_bytes())?;
-    let mut reader = BufReader::new(stream);
-    read_header(&mut reader)?;
+    request(&mut stream, feed, link.headers)?;
+    let mut body = open(BufReader::new(stream))?;
     opened();
 
-    pump(&mut reader, feed, on_update)
+    pump(&mut body, feed, on_update)
+}
+
+/// Only a 200 opens the stream.
+fn open<Source: BufRead>(source: Source) -> io::Result<Body<Source>> {
+    let (head, body) = receive(source)?;
+    if head.status != 200 {
+        return Err(io::Error::other(format!("events: {}", head.status)));
+    }
+
+    Ok(body)
 }
 
 /// # Errors
@@ -206,10 +208,15 @@ mod tests {
 
     #[test]
     fn the_request_resumes_only_when_the_feed_can() {
+        let sent = |feed: &Feed| {
+            let mut out = Vec::new();
+            request(&mut out, feed, &[("x-v", "1")]).unwrap();
+            String::from_utf8(out).unwrap()
+        };
         let mut feed = Feed::new();
         assert_eq!(
-            request(&feed, "x-v: 1\r\n"),
-            "GET /events HTTP/1.1\r\nhost: obd\r\naccept: text/event-stream\r\nx-v: 1\r\n\r\n"
+            sent(&feed),
+            "GET /events HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\naccept: text/event-stream\r\nx-v: 1\r\n\r\n"
         );
 
         pump(
@@ -218,13 +225,19 @@ mod tests {
             &mut |_| {},
         )
         .unwrap();
-        assert!(request(&feed, "").contains("last-event-id: 5\r\n\r\n"));
+        assert!(sent(&feed).contains("last-event-id: 5\r\n\r\n"));
     }
 
     #[test]
     fn only_a_200_opens_the_stream() {
-        read_header(&mut b"HTTP/1.1 200 OK\r\nx: y\r\n\r\nbody".as_slice()).unwrap();
-        let err = read_header(&mut b"HTTP/1.1 409 Conflict\r\n\r\n".as_slice()).unwrap_err();
-        assert_eq!(err.to_string(), "events: HTTP/1.1 409 Conflict");
+        let mut body = String::new();
+        open(b"HTTP/1.1 200 OK\r\nx: y\r\n\r\nbody".as_slice())
+            .unwrap()
+            .read_to_string(&mut body)
+            .unwrap();
+        assert_eq!(body, "body");
+
+        let err = open(b"HTTP/1.1 409 Conflict\r\n\r\n".as_slice()).unwrap_err();
+        assert_eq!(err.to_string(), "events: 409");
     }
 }

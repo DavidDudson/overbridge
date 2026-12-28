@@ -99,6 +99,15 @@ pub(crate) fn step(cursor: usize, delta: isize, len: usize) -> usize {
     cursor.saturating_add_signed(delta).min(last)
 }
 
+/// How far `g` and `G` move: [`step`] stops at the ends.
+pub(crate) fn jump(name: &str) -> Option<isize> {
+    match name {
+        "g" => Some(isize::MIN),
+        "G" => Some(isize::MAX),
+        _other => None,
+    }
+}
+
 /// Above the last good model.
 pub(crate) fn error_line(error: &str) -> ViewLine {
     let flat: String = error.chars().filter(|ch| !ch.is_control()).collect();

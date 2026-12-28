@@ -738,6 +738,8 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
         match key_name(key).as_str() {
             "down" | "j" => self.move_cursor(1),
             "up" | "k" => self.move_cursor(-1),
+            "g" => self.move_cursor(isize::MIN),
+            "G" => self.move_cursor(isize::MAX),
             "right" | "l" => self.set_open(true),
             "left" | "h" => self.set_open(false),
             " " => self.toggle_open(),
@@ -1049,6 +1051,8 @@ mod tests {
 
     #[rstest]
     #[case::up_at_the_top(&["up", "up"], NOW)]
+    #[case::last(&["G"], "        x.rs +3 -1")]
+    #[case::first(&["G", "g"], NOW)]
     #[case::down_past_the_end(&["right", "down", "down", "down", "down", "j"], "        x.rs +3 -1")]
     fn the_cursor_stays_on_a_row(#[case] keys: &[&str], #[case] want: &str) {
         let mut pane = loaded();
