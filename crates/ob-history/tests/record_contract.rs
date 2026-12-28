@@ -192,6 +192,7 @@ fn check() {
             }),
             mode: Some(CheckRunMode::Changed),
             detached: Some(true),
+            load_percent: Some(number(13)),
             extra: Extra::new(),
         },
         Check

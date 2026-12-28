@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use ob_checkq::estimate::{Store, read_estimates};
+use ob_checkq::predict::Predictor;
 use ob_checkq::ticket::{
     QueueOverrides, Ticket, comparator_for, file_name, read_overrides, read_tickets, split_queue,
 };
@@ -36,20 +36,20 @@ pub fn live_queue<S: std::hash::BuildHasher>(
     let overrides = read_overrides(dir);
     let (live, _) = split_queue(read_tickets(dir, &overrides), |pid| alive.contains(&pid));
 
-    queue_of(live, overrides, &read_estimates(meta), now_ms)
+    queue_of(live, overrides, &Predictor::read(meta), now_ms)
 }
 
 fn queue_of(
     mut live: Vec<Ticket>,
     overrides: QueueOverrides,
-    store: &Store,
+    predictor: &Predictor,
     now_ms: i64,
 ) -> LiveQueue {
     let cmp = comparator_for(&live, &overrides);
     live.sort_by(|left, right| cmp.compare(left, right));
     let (running, waiting): (Vec<Ticket>, Vec<Ticket>) =
         live.into_iter().partition(Ticket::is_running);
-    let estimates = queue_estimates(&running, &waiting, store, now_ms, None);
+    let estimates = queue_estimates(&running, &waiting, predictor, now_ms, None);
 
     LiveQueue {
         rows: check_rows(&running, &waiting, &overrides, &estimates),
@@ -76,7 +76,11 @@ pub fn queue_model(rows: &[CheckRow], now_ms: i64) -> CheckQueue {
                 repo: strip_control(&ticket.repo),
                 ws: strip_control(&ticket.ws),
                 elapsed_ms: u64::try_from(now_ms.saturating_sub(since)).unwrap_or(0),
-                estimate_ms: row.eta.and_then(|eta| eta.run_ms),
+                // this model has no mark for a borrowed estimate, so it carries only the command's own
+                estimate_ms: row
+                    .eta
+                    .filter(|eta| !eta.similar)
+                    .and_then(|eta| eta.run_ms),
             }
         })
         .collect();
@@ -131,7 +135,7 @@ mod tests {
             ticket(3, 30_000, None),
         ];
 
-        queue_of(live, QueueOverrides::new(), &Store::new(), NOW)
+        queue_of(live, QueueOverrides::new(), &Predictor::default(), NOW)
     }
 
     #[test]
@@ -181,7 +185,7 @@ mod tests {
             ticket(2, 20_000, None),
         ];
 
-        let rows = queue_of(live, QueueOverrides::new(), &Store::new(), NOW).rows;
+        let rows = queue_of(live, QueueOverrides::new(), &Predictor::default(), NOW).rows;
 
         let pids: Vec<i64> = rows.iter().map(|row| row.ticket.pid).collect();
         assert_eq!(pids, [2, 1]);
@@ -196,7 +200,7 @@ mod tests {
             },
             ticket(2, 20_000, None),
         ];
-        let queue = queue_of(live, QueueOverrides::new(), &Store::new(), NOW);
+        let queue = queue_of(live, QueueOverrides::new(), &Predictor::default(), NOW);
 
         let moved = moved_by_id(&queue, "000000000020000-2.json", Move::Up);
 
