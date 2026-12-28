@@ -252,6 +252,10 @@ impl Controller {
         self.column_shown() != Column::List
     }
 
+    pub(crate) const fn screen(&self) -> Screen {
+        self.screen
+    }
+
     /// Reviews with no review workspace has no column.
     pub(crate) fn column_shown(&self) -> Column {
         if self.screen == Screen::Reviews && self.review_count() == 0 {

@@ -103,7 +103,7 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
         "alt-i" if !state.setup.chat => (false, "chat is off (gui-chat.enabled)"),
         "alt-e" if !state.setup.editor => (false, "OB_GUI_EDIT is not set"),
         "alt-t" | "alt-n" | "alt-s" | "alt-d" | "alt-shift-d" | "alt-a" | "alt-z" | "alt-x"
-        | "ctrl-alt-c" | "alt-i" | "alt-e" => (state.focused, NO_WORKSPACE),
+        | "ctrl-alt-c" | "alt-i" | "alt-e" | "alt-o" => (state.focused, NO_WORKSPACE),
         NUMBERED => (false, "no workspaces"),
         "alt-." | "alt-," => (
             state.workspaces.iter().any(|(_, iceboxed)| !iceboxed),

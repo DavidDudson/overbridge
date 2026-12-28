@@ -6569,6 +6569,7 @@ dependencies = [
  "ob-stacks",
  "ob-state",
  "ob-task",
+ "ob-termtext",
  "ob-testkit",
  "ob-time",
  "ob-turn",

@@ -25,6 +25,7 @@ ob-stacks = { path = "../ob-stacks" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
+ob-termtext = { path = "../ob-termtext" }
 ob-units = { path = "../ob-units" }
 ob-turn = { path = "../ob-turn" }
 ob-worklist = { path = "../ob-worklist" }

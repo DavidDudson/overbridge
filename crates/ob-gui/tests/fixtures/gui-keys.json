@@ -63,7 +63,8 @@
       ["Alt-L", "Local review"],
       ["Alt-P", "Proposals"],
       ["Alt-R", "Requests"],
-      ["Alt-M", "Perf"]
+      ["Alt-M", "Perf"],
+      ["Alt-O", "Artifacts"]
     ]
   },
   {

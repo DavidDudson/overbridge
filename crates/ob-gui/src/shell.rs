@@ -51,10 +51,10 @@ use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_composer,
-    is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests, is_toggle_review,
-    is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt, tab_move,
-    under_agent,
+    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
+    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
+    tab_move, under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
@@ -168,6 +168,8 @@ fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
 }
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "artifacts_host.rs"]
+mod artifacts_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
 #[path = "header_host.rs"]
@@ -502,6 +504,7 @@ pub(crate) struct Shell {
     panel: PanelScroll,
     overlay: Overlay,
     header: HeaderHost,
+    artifacts: artifacts_host::ArtifactsHost,
     heading: AgentHeading,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
@@ -634,6 +637,7 @@ impl Shell {
             reviews,
             overlay: Overlay::None,
             header: HeaderHost::default(),
+            artifacts: artifacts_host::ArtifactsHost::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
@@ -2092,7 +2096,8 @@ impl Shell {
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
-        if self.tabs.gates.finish(key) && (peeked || self.tabs.wants(key, self.open_tab())) {
+        let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
+        if self.tabs.gates.finish(key) && (peeked || wanted) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -2236,6 +2241,7 @@ impl Shell {
         };
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
+        let artifacts = artifacts_host::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2245,7 +2251,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads || repos {
+        if changed || suggested || apps || heads || repos || artifacts {
             cx.notify();
         }
     }
@@ -2616,6 +2622,7 @@ impl Shell {
             .flex_none()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
+            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -3279,6 +3286,10 @@ impl Shell {
                 {
                     self.read_view(key, cx);
                 }
+                false
+            }
+            Event::Stale(ViewKey::Artifacts(ws)) => {
+                artifacts_host::stale(self, ws.as_deref(), cx);
                 false
             }
             Event::Stale(key) => {
@@ -5112,6 +5123,8 @@ impl Shell {
             self.open_editor(window, cx);
         } else if is_resume(event) {
             self.resume_in_shell(window, cx);
+        } else if is_toggle_artifacts(event) {
+            artifacts_host::chord(self, window, cx);
         } else {
             return false;
         }
@@ -7135,6 +7148,7 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        artifacts_host::sync(self, cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
