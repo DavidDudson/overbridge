@@ -3,14 +3,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_gui_api::metrics::graph::{MARGIN, NODE_H, NODE_W};
+use ob_gui_api::metrics::graph::{MARGIN, NODE_W, node_height};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
-use ob_proto::gui::{Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas};
+use ob_proto::gui::{
+    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, Prs, Sidebar, Worklist,
+};
 
+use crate::armada_card::Sources;
 use crate::call::{ActionCall, armada_focus_call, armada_pause_call, armada_retry_call};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
-use crate::key::{ViewKey, plain};
+use crate::key::{PrKind, ViewKey, plain};
 use crate::lines::Span;
 use crate::lists::Goto;
 use crate::slot::Slot;
@@ -73,7 +76,7 @@ pub struct ArmadaDetail {
     pub focused: bool,
 }
 
-const fn landed(item: &ArmadaItem) -> bool {
+pub(crate) const fn landed(item: &ArmadaItem) -> bool {
     matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped)
 }
 
@@ -106,7 +109,7 @@ fn waits(item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) -> Vec<String>
         .collect()
 }
 
-fn state(item: &ArmadaItem) -> Span {
+pub(crate) fn state(item: &ArmadaItem) -> Span {
     let (word, token) = match item.status {
         ArmadaStatus::Merged => ("Merged", Token::StageMerged),
         ArmadaStatus::Dropped => ("Dropped", Token::InkMuted),
@@ -245,7 +248,7 @@ fn heading(armada: &Armada) -> String {
 }
 
 /// Left to right in the order items can land; an edge is marked once its blocker has.
-fn graph(armada: &Armada) -> WorkGraph {
+fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
     let at: BTreeMap<&str, usize> = armada
         .items
         .iter()
@@ -276,37 +279,36 @@ fn graph(armada: &Armada) -> WorkGraph {
         })
         .filter(|edge| seen.insert((edge.from, edge.to)))
         .collect();
-    let size = (NODE_W, NODE_H);
+    let cards: Vec<_> = armada
+        .items
+        .iter()
+        .map(|item| {
+            let workspace = item.workspace.as_deref().filter(|_| !landed(item));
+
+            sources.facts(item, workspace, &waits(item, &by_key))
+        })
+        .collect();
+    // the tallest card sets every node's height
+    let rows = cards.iter().map(Vec::len).max().unwrap_or_default();
+    let size = (NODE_W, node_height(rows));
     let nodes: Vec<GraphNode> = armada
         .items
         .iter()
         .zip(places(&edges, armada.items.len(), size))
-        .map(|(item, (left, top))| {
-            let waits = waits(item, &by_key);
-            let state = match (item.status, waits.as_slice()) {
-                (ArmadaStatus::Pending, [only]) => {
-                    Span::new(format!("Waits on {only}"), Token::InkMuted)
-                }
-                (ArmadaStatus::Pending, [_, _, ..]) => {
-                    Span::new(format!("Waits on {}", waits.len()), Token::InkMuted)
-                }
-                _ => state(item),
-            };
-
-            GraphNode {
-                id: number(&item.id),
-                title: plain(&item.title),
-                state,
-                priority: None,
-                facts: Vec::new(),
-                progress: None,
-                bar: Vec::new(),
-                faded: landed(item),
-                selected: false,
-                focus: is_focus(armada, item),
-                left,
-                top,
-            }
+        .zip(cards)
+        .map(|((item, (left, top)), facts)| GraphNode {
+            id: number(&item.id),
+            title: plain(&item.title),
+            state: state(item),
+            priority: sources.priority(item),
+            facts,
+            progress: None,
+            bar: Vec::new(),
+            faded: landed(item),
+            selected: false,
+            focus: is_focus(armada, item),
+            left,
+            top,
         })
         .collect();
     let far = |along: fn(&GraphNode) -> f32, extent: f32| {
@@ -326,6 +328,10 @@ fn graph(armada: &Armada) -> WorkGraph {
 #[derive(Debug, Default)]
 pub struct ArmadaPane {
     view: Slot<Armadas>,
+    /// The views the cards are joined from.
+    sidebar: Slot<Sidebar>,
+    prs: Slot<Prs>,
+    work: Slot<Worklist>,
     selected: Option<String>,
     show_landed: bool,
     graph_view: GraphView,
@@ -347,6 +353,20 @@ impl ArmadaPane {
         }
 
         changed
+    }
+
+    /// Takes a read of a view the cards are joined from. Returns whether a card changed.
+    pub fn refresh_source(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
+        let before = self.graph();
+        if *key == ViewKey::Sidebar {
+            self.sidebar.refresh(fetch, key);
+        } else if *key == ViewKey::Prs(PrKind::Prs) {
+            self.prs.refresh(fetch, key);
+        } else if *key == ViewKey::Worklist {
+            self.work.refresh(fetch, key);
+        }
+
+        before != self.graph()
     }
 
     fn armadas(&self) -> impl Iterator<Item = &Armada> {
@@ -451,7 +471,10 @@ impl ArmadaPane {
 
     #[must_use]
     pub fn graph(&self) -> Option<WorkGraph> {
-        self.picked().map(graph)
+        let armada = self.picked()?;
+        let sources = Sources::new(self.sidebar.model(), self.prs.model(), self.work.model());
+
+        Some(graph(armada, &sources))
     }
 
     #[must_use]
@@ -684,7 +707,70 @@ mod tests {
         );
         assert!(graph.nodes[0].left < graph.nodes[1].left);
         assert!(graph.nodes[1].left < graph.nodes[3].left);
-        assert_eq!(graph.nodes[3].state.text, "Waits on 2");
+        assert_eq!(graph.nodes[3].state.text, "Waiting");
+        assert_eq!(
+            facts(&graph.nodes[3]),
+            [
+                ("Repo", "app"),
+                ("Workspace", "ws4"),
+                ("PR", "#104"),
+                ("Waits on", "#2, #3")
+            ]
+        );
+    }
+
+    fn facts(node: &GraphNode) -> Vec<(&str, &str)> {
+        node.facts
+            .iter()
+            .map(|(label, value)| (*label, value.text.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_card_joins_the_other_views_and_leaves_out_what_none_has() {
+        let mut pane = pane();
+        let sidebar = json!({"workspaces": [{"ws": "ws3", "agent": {"state": "waiting"}, "repos": [],
+            "iceboxed": false, "blocked": false, "state": {"chips": [], "pending": [],
+                "headline": {"key": "pending.plan", "class": "pending", "glyph": "g", "color": "c", "text": "plan approval"},
+                "progress": {"cells": [], "current": "ci", "mergeable": false, "closed": false, "text": "ci", "bar": [],
+                    "steps": {"headline": "6 of 11 · ci", "done": 6, "total": 11, "list": []}}}}]});
+        let prs = json!({"kind": "prs", "at": 0, "rows": [{"repo": "app", "number": 103, "title": "t", "url": "u",
+            "author": "a", "draft": false, "updatedAt": "", "ci": "failure", "decision": "APPROVED"}]});
+        let list = json!({"at": 0, "notes": [], "rows": [{"repo": "app", "id": "3", "title": "t", "url": "",
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "", "priority": 1}]});
+        for (key, body) in [
+            (ViewKey::Sidebar, sidebar),
+            (ViewKey::Prs(PrKind::Prs), prs),
+            (ViewKey::Worklist, list),
+        ] {
+            assert!(
+                pane.refresh_source(&Body(body.to_string()), &key),
+                "{key:?}"
+            );
+        }
+
+        let graph = pane.graph().expect("picked");
+
+        assert_eq!(
+            facts(&graph.nodes[2]),
+            [
+                ("Repo", "app"),
+                ("Workspace", "ws3"),
+                ("Agent", "plan approval"),
+                ("Steps", "6 of 11 · ci"),
+                ("PR", "#103"),
+                ("CI", "Failing"),
+                ("Review", "Approved"),
+                ("Merge", "Checks failing"),
+            ]
+        );
+        let priorities: Vec<_> = graph
+            .nodes
+            .iter()
+            .map(|node| node.priority.as_ref().map(|span| span.text.as_str()))
+            .collect();
+        assert_eq!(priorities, [None, None, Some("P1"), None]);
+        assert_eq!(facts(&graph.nodes[0]), [("Repo", "app"), ("PR", "#101")]);
     }
 
     #[test]
