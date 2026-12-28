@@ -600,7 +600,6 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
-        let list = listening_link(&launch.settings, cx);
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -618,7 +617,7 @@ impl Shell {
             components: None,
             running: RunningScreen::default(),
             repos: ReposScreen::default(),
-            list,
+            list: listening_link(&launch.settings, cx),
             started: launch.started,
             stub: launch.stub,
             cover: Cover::None,
