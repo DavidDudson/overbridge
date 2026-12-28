@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, bench"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, bench"
         );
     }
 }

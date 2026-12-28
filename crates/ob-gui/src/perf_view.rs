@@ -144,7 +144,7 @@ fn field_control(field: &Entity<InputState>, theme: &Theme) -> Control {
         width: f32::from(size::PERF_NAV),
         inline: div()
             .w(px(f32::from(size::PERF_NAV)))
-            .child(TextField::new(field, "Filter rows", theme))
+            .child(TextField::new(field, "Filter rows", theme).bare())
             .into_any_element(),
         entries: Vec::new(),
     }
