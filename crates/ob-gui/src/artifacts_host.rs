@@ -84,12 +84,22 @@ pub(super) fn stale(shell: &Shell, ws: Option<&str>, cx: &Context<'_, Shell>) {
 }
 
 /// True when the read changed what is on screen.
-pub(super) fn read(shell: &mut Shell, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+pub(super) fn read(
+    shell: &mut Shell,
+    key: &ViewKey,
+    body: &Result<String, FetchError>,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
     if !matches!(key, ViewKey::Artifacts(_) | ViewKey::Artifact(..)) {
         return false;
     }
     let body = body.as_deref().map_err(ToString::to_string);
-    shell.artifacts.model.apply(key, body)
+    let changed = shell.artifacts.model.apply(key, body);
+    // gpui keeps a picture loaded from a path until told to drop it
+    for path in shell.artifacts.model.take_rewritten() {
+        gpui::ImageSource::from(std::path::PathBuf::from(path)).remove_asset(cx);
+    }
+    changed
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {

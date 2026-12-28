@@ -312,12 +312,12 @@ impl Viewer<'_> {
 
         self.list = scan_artifacts(self.dirs, if self.state.all { None } else { self.ws });
 
-        let wanted = match (self.start_id, &keep) {
-            (Some(wanted), None) => self.list.iter().find(|artifact| {
+        // `--id` holds for the first load only
+        let wanted = self.start_id.take().and_then(|wanted| {
+            self.list.iter().find(|artifact| {
                 artifact.id == wanted || format!("{}:{}", artifact.ws, artifact.id) == wanted
-            }),
-            _ => None,
-        };
+            })
+        });
         // an artifact asked for by id shows even from a folded category
         if let Some(wanted) = wanted {
             let category = ArtifactCategory::of(&kind(wanted.kind));
@@ -325,6 +325,7 @@ impl Viewer<'_> {
                 self.flipped.insert(category);
             }
         }
+        let first = self.lines.is_empty();
         self.lines = lines_of(&self.list, &self.flipped);
 
         let target = keep.clone().or_else(|| wanted.map(|wanted| wanted.id.clone()));
@@ -335,8 +336,9 @@ impl Viewer<'_> {
             })
         };
         let found = target.as_ref().and_then(|id| at(Some(id)));
-        // on a head, or a list that lost the artifact: the line stays, else the first artifact
-        let fallback = if keep.is_none() {
+        // on a head, or a list that lost the artifact: the line stays; a fresh list starts on
+        // its first artifact
+        let fallback = if first {
             at(None).unwrap_or(0)
         } else {
             self.state
@@ -437,7 +439,11 @@ pub(super) fn run_viewer(
 
             match action {
                 Action::Quit => return,
-                Action::Reload | Action::Scope => viewer.reload(size.0),
+                Action::Reload => viewer.reload(size.0),
+                Action::Scope => {
+                    viewer.lines.clear();
+                    viewer.reload(size.0);
+                }
                 Action::Fold => viewer.fold(size.0),
                 Action::None if picked => viewer.render(size.0),
                 Action::None => {}

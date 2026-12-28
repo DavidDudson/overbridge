@@ -215,6 +215,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_session_folder_is_watched_before_it_has_a_scratchpad() {
+        let root = tempfile::tempdir().unwrap();
+        let session = root.path().join(".overbridge/tmp/w1/claude-1/s/9");
+        fs::create_dir_all(&session).unwrap();
+        let dirs = Dirs {
+            root: root.path(),
+            claude: None,
+            now_ms: 0.0,
+        };
+
+        let folders = dirs.folders("w1");
+
+        assert!(folders.contains(&session));
+        assert!(folders.contains(&root.path().join(".overbridge/tmp/w1/claude-1/s")));
+    }
+
+    #[test]
     fn a_scratchpads_manifests_list_their_files_and_nothing_outside_the_workspace() {
         let root = tempfile::tempdir().unwrap();
         let pad = root

@@ -1,9 +1,11 @@
 //! What the artifacts side shows: the list in scope, the artifact picked and its text.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_views::ViewKey;
-use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, artifact_lines};
+use ob_proto::gui::{
+    ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
+};
 
 /// A workspace and an artifact id, which is unique only within it.
 type Id = (String, String);
@@ -23,6 +25,10 @@ pub(crate) struct Model {
     asked: Option<(Id, String)>,
     /// None text is a read that failed, tried again after the next list read.
     text: Option<(Id, Option<String>)>,
+    /// The write time each listed file last had, kept across lists.
+    written: BTreeMap<String, Figure>,
+    /// Files written again since they were last listed, whose drawn pictures are stale.
+    rewritten: Vec<String>,
 }
 
 fn id_of(row: &ArtifactRow) -> Id {
@@ -56,6 +62,20 @@ impl Model {
         ours.then_some(listed)
     }
 
+    fn note_written(&mut self, rows: &[ArtifactRow]) {
+        for row in rows {
+            let Some(path) = &row.path else { continue };
+            let before = self.written.insert(path.clone(), row.at);
+            if before.is_some_and(|at| at != row.at) {
+                self.rewritten.push(path.clone());
+            }
+        }
+    }
+
+    pub(crate) fn take_rewritten(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.rewritten)
+    }
+
     /// True when what is shown may have changed.
     pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<&str, String>) -> bool {
         let parsed = body.and_then(|text| {
@@ -72,6 +92,7 @@ impl Model {
                 if !retry && self.rows.as_ref() == Some(&rows) {
                     return false;
                 }
+                self.note_written(rows.as_deref().unwrap_or_default());
                 self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
@@ -300,6 +321,25 @@ mod tests {
         let found =
             [("w1", "b"), ("w2", "b"), ("w1", "gone")].map(|(ws, id)| model.position(ws, id));
         assert_eq!(found, [Some(2), None, None]);
+    }
+
+    #[test]
+    fn a_file_written_again_is_reported_once() {
+        let row = |at: u64| {
+            serde_json::json!({"artifacts": [
+                {"ws": "w1", "id": "a", "kind": "evidence", "title": "a", "source": "receipts",
+                 "path": "/w1/a.png", "at": at}
+            ]})
+            .to_string()
+        };
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&row(1)));
+        assert_eq!(model.take_rewritten(), Vec::<String>::new());
+
+        model.apply(&of("w1"), Ok(&row(2)));
+        assert_eq!(model.take_rewritten(), ["/w1/a.png"]);
+        assert_eq!(model.take_rewritten(), Vec::<String>::new());
     }
 
     #[test]

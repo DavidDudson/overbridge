@@ -2220,7 +2220,7 @@ impl Shell {
         };
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
-        let artifacts = artifacts_host::read(self, key, &body);
+        let artifacts = artifacts_host::read(self, key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }

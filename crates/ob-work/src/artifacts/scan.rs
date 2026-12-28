@@ -94,6 +94,14 @@ pub(super) struct Dirs<'a> {
     pub now_ms: f64,
 }
 
+fn children(dir: &Path) -> Vec<PathBuf> {
+    entries(dir)
+        .into_iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_dir())
+        .collect()
+}
+
 impl Dirs<'_> {
     fn meta(&self) -> PathBuf {
         self.root.join(".overbridge")
@@ -115,22 +123,25 @@ impl Dirs<'_> {
     /// folders, and the agent's scratchpads under it (`claude-<uid>/s/<session>/scratchpad`).
     pub(super) fn scratch_dirs(&self, ws: &str) -> Vec<PathBuf> {
         let tmp = self.tmp(ws);
-        let children = |dir: &Path| -> Vec<PathBuf> {
-            entries(dir)
-                .into_iter()
-                .map(|name| dir.join(name))
-                .filter(|path| path.is_dir())
-                .collect()
-        };
         let runs = children(&tmp);
-        let pads: Vec<PathBuf> = runs
-            .iter()
-            .flat_map(|run| children(&run.join("s")))
+        let pads: Vec<PathBuf> = self
+            .session_dirs(ws)
+            .into_iter()
             .map(|session| session.join("scratchpad"))
             .filter(|path| path.is_dir())
             .collect();
 
         std::iter::once(tmp).chain(runs).chain(pads).collect()
+    }
+
+    /// Each run's `s` folder and the session folders in it, where a later scratchpad appears.
+    fn session_dirs(&self, ws: &str) -> Vec<PathBuf> {
+        children(&self.tmp(ws))
+            .into_iter()
+            .map(|run| run.join("s"))
+            .filter(|path| path.is_dir())
+            .flat_map(|all| std::iter::once(all.clone()).chain(children(&all)))
+            .collect()
     }
 
     /// The folders a manifest's files may sit in: the workspace's and its scratch folder.
@@ -143,6 +154,7 @@ impl Dirs<'_> {
         let mut dirs = vec![self.handoffs(ws), self.registered(ws)];
         dirs.extend(self.plan_dirs(ws));
         dirs.extend(self.scratch_dirs(ws));
+        dirs.extend(self.session_dirs(ws));
 
         dirs
     }

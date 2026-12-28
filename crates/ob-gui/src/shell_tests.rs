@@ -923,7 +923,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
             {"ws":"work","id":"a","kind":"plan","title":"Plan","source":"tmp","at":2},
             {"ws":"work","id":"b","kind":"review","title":"Review","source":"tmp","at":1}]}"#;
         let key = ViewKey::Artifacts(Some("work".to_owned()));
-        artifacts_host::read(shell, &key, &Ok(rows.to_owned()));
+        artifacts_host::read(shell, &key, &Ok(rows.to_owned()), cx);
         cx.notify();
     });
     cx.run_until_parked();
