@@ -165,7 +165,11 @@ fn core(all: &[Line<'_>]) -> Vec<String> {
 }
 
 fn is_bullet(line: &Line<'_>) -> bool {
-    line.open() && line.text.starts_with("- ") && !is_checkbox(line.text)
+    line.open()
+        && ["- ", "* ", "+ "]
+            .iter()
+            .any(|mark| line.text.starts_with(mark))
+        && !is_checkbox(line.text)
 }
 
 // A dependency upgrade lists every mandatory migration as a bullet.
@@ -173,7 +177,7 @@ fn too_many(all: &[Line<'_>], kind: &str) -> Option<String> {
     all.iter()
         .filter(|line| is_bullet(line) && !line.text.starts_with("- **Flag "))
         .nth(MAX_BULLETS)
-        .filter(|_| !matches!(kind, "dependencies" | "deps"))
+        .filter(|_| !matches!(kind, "dependencies" | "deps") && dependencies_at(all).is_none())
         .map(|line| at(line, &format!("at most {MAX_BULLETS} bullets")))
 }
 
@@ -192,7 +196,7 @@ fn longest_sentence(text: &str) -> usize {
     one_word_code
         .concat()
         .split_whitespace()
-        .filter(|word| *word != "-")
+        .filter(|word| !matches!(*word, "-" | "*" | "+"))
         .fold((0_usize, 0_usize), |(longest, run), word| {
             let run = run.saturating_add(1);
 
@@ -201,29 +205,44 @@ fn longest_sentence(text: &str) -> usize {
         .0
 }
 
-fn is_why(line: &Line<'_>) -> bool {
-    !line.fenced
-        && !line.text.starts_with(['-', '*', '#', '<', '!', '['])
+fn is_prose(line: &Line<'_>) -> bool {
+    line.open()
+        && !line.text.is_empty()
+        && !line.text.starts_with(['|', '!', '#', '<'])
         && !is_closing_line(line.text)
+}
+
+fn starts_block(line: &Line<'_>) -> bool {
+    is_bullet(line) || line.text.starts_with("**")
+}
+
+fn joined(lines: &[&Line<'_>]) -> String {
+    let text: Vec<&str> = lines.iter().map(|line| line.text).collect();
+
+    text.join(" ")
 }
 
 fn long_sentences(all: &[Line<'_>]) -> Vec<String> {
     let why: Vec<&Line<'_>> = all
         .iter()
-        .skip_while(|line| line.text.is_empty())
-        .take_while(|line| is_why(line))
+        .take_while(|line| !starts_block(line) && !line.text.starts_with("<details"))
         .collect();
     let paragraphs = why
-        .split(|line| line.text.is_empty())
-        .filter_map(|paragraph| {
-            let text: Vec<&str> = paragraph.iter().map(|line| line.text).collect();
-
-            paragraph.first().map(|line| (*line, text.join(" ")))
-        });
+        .split(|line| !is_prose(line))
+        .filter_map(|paragraph| paragraph.first().map(|line| (*line, joined(paragraph))));
     let bullets = all
         .iter()
-        .filter(|line| is_bullet(line))
-        .map(|line| (line, line.text.to_owned()));
+        .enumerate()
+        .filter(|(_, line)| is_bullet(line))
+        .map(|(index, line)| {
+            let wrapped = all
+                .iter()
+                .skip(index.saturating_add(1))
+                .take_while(|next| is_prose(next) && !starts_block(next));
+            let whole: Vec<&Line<'_>> = std::iter::once(line).chain(wrapped).collect();
+
+            (line, joined(&whole))
+        });
 
     paragraphs
         .chain(bullets)
@@ -510,12 +529,31 @@ mod tests {
     #[rstest]
     #[case::prose_only("fix", "The list jumps to the top.\n\nCloses #1\n")]
     #[case::flag_is_not_counted("feat", "why\n\n- a\n- b\n- c\n- **Flag `k`:** off\n")]
+    #[case::table_is_not_prose(
+        "docs",
+        "why\n\n| a | b c d e f g h i j k l m n o p q r s t u v w x y z |\n"
+    )]
+    #[case::upgrade_typed_chore(
+        "chore",
+        "why\n\n- a\n- b\n- c\n- d\n\n<details>\n<summary>Dependencies: upgraded</summary>\n\nx\n\n</details>\n"
+    )]
     #[case::migrations(
         "dependencies",
         "why\n\n- a\n- b\n- c\n- d\n\n<details>\n<summary>Dependencies: upgraded</summary>\n\nx\n\n</details>\n"
     )]
     fn a_short_or_exempt_body_passes(#[case] kind: &str, #[case] body: &str) {
         assert_eq!(problems(body, kind), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case::wrapped_bullet("why\n\n- LONG\n  LONG")]
+    #[case::star_bullet("why\n\n* LONG LONG")]
+    #[case::link_opens_the_why("[#1](url) LONG LONG")]
+    #[case::after_a_fence("why\n\n```\nerr\n```\n\nLONG LONG")]
+    fn a_long_sentence_is_found(#[case] shape: &str) {
+        let body = shape.replace("LONG", &"w ".repeat(14));
+
+        assert_eq!(problems(&body, "docs").len(), 1);
     }
 
     #[rstest]

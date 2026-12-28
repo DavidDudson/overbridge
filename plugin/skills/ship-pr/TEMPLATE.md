@@ -22,7 +22,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - **Write for the reviewer.** Say why and what changed. No account of how the work went, nothing addressed to the author.
 - **Sound like a person.** Write it as you would tell a teammate. Two plain sentences beat one packed one. Prefer the literal phrase to the neat one ("compare the lines by eye", not "takes a side-by-side hunt"). Cut balanced contrasts ("A, not B", "which hold a slot, and waits, which do not").
 - Use "I" for a judgement call, such as where to look first or why one option was picked.
-- **Small PRs are prose.** A `docs`, `chore`, `test` or `ci` PR, or a diff under about 50 changed lines, gets one to three plain sentences: no bullets, no `Cause` or `Unchanged` line.
+- **Small PRs are prose.** A `docs`, `chore`, `test` or `ci` PR, or a diff under about 50 changed lines, gets one to three plain sentences: no change bullets, no `Cause` or `Unchanged` line. A Flag line and an upgrade's mandatory migrations still apply.
 - No sentence in the why or a bullet is over 25 words.
 - **The diff covers how.** No file list or code walkthrough.
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
