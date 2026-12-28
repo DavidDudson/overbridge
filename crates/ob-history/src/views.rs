@@ -222,7 +222,11 @@ fn rows(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Vec<Row> {
                 ws: ws.clone(),
                 summary: summary::fold(&within, env.prices),
                 stages: array(stages::to_json(&stages::per_workspace(
-                    records, env.now, since, env.prices,
+                    records,
+                    env.now,
+                    since,
+                    env.prices,
+                    env.deps.is_none_or(|deps| deps.lists(ws)),
                 ))),
                 denials,
             }

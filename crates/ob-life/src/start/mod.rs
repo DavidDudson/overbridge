@@ -38,6 +38,7 @@ use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
 use crate::up::BUILTIN_GUI_DEFAULT;
+use crate::watch_deliver::can_open;
 
 mod many;
 mod stack;
@@ -397,10 +398,10 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
-/// Refuses a start that could open no tab, before it claims anything, unless the window is the default and can
-/// host the agent.
+/// Refuses a start that could bring up no agent, before it claims anything. The window can host one when it is the
+/// default.
 fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
-    if ctx.mux.in_session() || gui_flag(&repos_table(ctx)?, "default", BUILTIN_GUI_DEFAULT)? {
+    if can_open(ctx) || gui_flag(&repos_table(ctx)?, "default", BUILTIN_GUI_DEFAULT)? {
         return Ok(());
     }
 

@@ -612,13 +612,23 @@ async fn lsp(
 
 /// `POST /agent/ensure/<ws>`: start the session of a workspace's agent or an orchestration tab, or
 /// find it running. Its own task, so a client that goes away does not stop the start.
-async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
-    let (core, name) = (Arc::clone(core), path.to_owned());
+async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let (core, name) = (Arc::clone(core), req.uri().path().to_owned());
+    let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "body too large" }),
+        ));
+    };
     let answered = tokio::spawn(async move {
         let encoded = crate::agent_run::named(&name)?;
         core.sessions()?.restored().await;
 
-        Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded).await)
+        Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded, &bytes).await)
     })
     .await
     .ok()
@@ -824,7 +834,7 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
     if matches!(route, Route::Action) {
         action(core, req).await
     } else if matches!(route, Route::AgentEnsure) {
-        agent_ensure(core, req.uri().path()).await
+        agent_ensure(core, req).await
     } else {
         diff_view(core, &req).await
     }

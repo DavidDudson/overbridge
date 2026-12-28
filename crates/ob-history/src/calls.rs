@@ -186,6 +186,7 @@ impl CallFold {
             Record::Context(context) => context.calls.iter().for_each(|call| self.context(call)),
             Record::Claude(row) => self.event(ws, tool, row),
             Record::Stage(_)
+            | Record::Removed(_)
             | Record::Tasks(_)
             | Record::Turn(_)
             | Record::Reclaim(_)

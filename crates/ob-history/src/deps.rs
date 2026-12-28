@@ -1,5 +1,7 @@
 //! What the views read besides history, handed over by the caller as one JSON file (config and links are the caller's).
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -39,4 +41,14 @@ pub struct Deps {
     /// `perf.work-types`: the labels that name each work type, for `--by type`.
     #[serde(rename = "workTypes", default)]
     pub work_types: Labels,
+    /// The workspaces `state.json` lists; absent when the caller cannot tell, which counts every one as listed.
+    #[serde(default)]
+    pub listed: Option<BTreeSet<String>>,
+}
+
+impl Deps {
+    #[must_use]
+    pub fn lists(&self, ws: &str) -> bool {
+        self.listed.as_ref().is_none_or(|names| names.contains(ws))
+    }
 }

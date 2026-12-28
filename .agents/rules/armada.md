@@ -13,7 +13,7 @@ paths:
 - While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move: stalled, blocked, or its workspace waiting on the user or iceboxed. An open PR awaiting review still counts as moving. Never stop a running workspace for it.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
-- Start an item only when a tmux session can take its tab.
+- Start an item only when a tmux session can take its tab, or with no tmux the server can run its agent.
 - Retry a start that failed for a passing reason with backoff (`ob-armada/src/retry.rs`); stall only one that cannot pass.
 - Tell the orchestrator's inbox of a stuck item that others wait on.
 - Keep a gh-stack chain linear: one workspace a ticket, joined with `gh stack link`.

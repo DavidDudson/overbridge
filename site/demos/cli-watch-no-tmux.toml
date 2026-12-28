@@ -1,0 +1,7 @@
+description = "In a terminal on a machine with no tmux, a workspace's agent exits, the watch delivers a failing-CI task, and the agent starts again on the server with that task."
+width = 1280
+height = 720
+video = "cli-watch-no-tmux-8d1dfc4e.mp4"
+video_sha256 = "8d1dfc4e1b3ebf74336fb167f182bb6f40d292c637ac93ba6bd1227e6b0ccf34"
+poster = "cli-watch-no-tmux-dcd43d5b.png"
+poster_sha256 = "dcd43d5bf6f80a278c74a9c258a293952d266b00589cd3bb2603ec1940410928"

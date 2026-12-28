@@ -10,7 +10,9 @@ use ob_bindings::{
 use ob_decor::ListDecor;
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_proto::gui::WorkRow;
-use ob_worklist::{Class, FROZEN_CHROME, FrozenRow, FrozenView, Ranked, rank, render_frozen};
+use ob_worklist::{
+    Class, FROZEN_CHROME, FrozenRow, FrozenView, Ranked, rank, render_frozen, work_animated,
+};
 
 use crate::{Effect, ListView, Tickets, render_detail, render_list};
 
@@ -42,7 +44,7 @@ pub trait Source {
     fn read(&mut self) -> Cache;
     /// From its repos' config, or none.
     fn class_of(&self, row: &WorkRow) -> Option<Class>;
-    fn now_ms(&mut self) -> i64;
+    fn now_ms(&self) -> i64;
     /// Oldest first.
     ///
     /// # Errors
@@ -457,7 +459,7 @@ impl<H: Host> Pane for Worklist<H> {
                 message,
                 notes: &self.cache.notes,
                 filter: &state.filter,
-                now_ms: self.cache.at,
+                now_ms: self.host.now_ms(),
                 silenced: &self.cache.silenced,
                 bound: &bound,
                 sort: state.sort,
@@ -518,6 +520,12 @@ impl<H: Host> Pane for Worklist<H> {
             }
             None => {}
         }
+    }
+
+    fn animated(&self) -> bool {
+        self.frozen.is_none()
+            && self.state.detail.is_none()
+            && work_animated(&self.state.visible(&self.ranked))
     }
 
     fn tick(&mut self) {

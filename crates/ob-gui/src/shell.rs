@@ -150,6 +150,8 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
+#[path = "agent_start.rs"]
+mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
@@ -160,6 +162,8 @@ mod changelog_host;
 mod chords_host;
 #[path = "diff_header.rs"]
 mod diff_header;
+#[path = "focus_host.rs"]
+mod focus_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -168,6 +172,8 @@ mod layout_switch;
 mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
+#[path = "new_workspace.rs"]
+mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "popover_host.rs"]
@@ -509,6 +515,8 @@ pub(crate) struct Shell {
     changelog: changelog_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
+    agent_starts: agent_start::AgentStarts,
+    focus_channel: focus_host::FocusChannel,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -585,6 +593,7 @@ impl Shell {
         let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
+        let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
@@ -652,6 +661,8 @@ impl Shell {
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
+            agent_starts: agent_start::AgentStarts::default(),
+            focus_channel,
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -2692,6 +2703,7 @@ impl Shell {
                 &self.tabs.window_keys(),
                 self.tabs.bindings_fault().as_deref(),
             ))
+            .hiding(header_host::apps_refusal(self).map(|_| pr_header::HeaderAction::Apps.id()))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
@@ -3303,6 +3315,7 @@ impl Shell {
                 false
             }
             Event::ServerOlder(older) => lines_view::set_server_older(older),
+            Event::Focus => self.focus_channel.read(),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -3888,6 +3901,7 @@ impl Shell {
                 self.carry_out(outcome, window, cx);
             }
             Choice::Header(action) => header_host::header_action(self, action, cx),
+            Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5095,8 +5109,17 @@ impl Shell {
             Ok(view) => view,
             Err(message) => {
                 lines_view::fault(&format!("{workspace}: {message}"));
-                self.unavailable("Terminal unavailable")
+                self.no_terminal(workspace, &id, cx)
             }
+        }
+    }
+
+    /// An agent pane with a server to ask offers to start its agent.
+    fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        if self.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
+            agent_start::empty_pane(self, ws, cx)
+        } else {
+            self.unavailable("Terminal unavailable")
         }
     }
 
@@ -6594,7 +6617,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("New workspace <repo> <id>: {line}_"))
+                .child(format!("Start work item <repo> <id>: {line}_"))
         })
     }
 
@@ -7232,6 +7255,14 @@ impl Render for Shell {
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
         popover_host::prune(self, cx);
+        if let Some(ws) = self.focus_channel.take() {
+            cx.defer_in(window, move |shell, window, cx| {
+                shell.go_to(&ws, window, cx);
+                window.activate_window();
+            });
+        }
+        self.focus_channel
+            .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

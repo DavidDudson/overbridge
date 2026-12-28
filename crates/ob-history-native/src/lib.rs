@@ -7,7 +7,7 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -230,6 +230,20 @@ fn claims(meta: &Path) -> Option<Vec<Claim>> {
     )
 }
 
+/// The names `state.json` lists; none when it cannot be read.
+fn listed(meta: &Path) -> Option<BTreeSet<String>> {
+    let state: State =
+        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+
+    Some(
+        state
+            .workspaces
+            .iter()
+            .map(|(ws, _)| ws.to_owned())
+            .collect(),
+    )
+}
+
 /// `max-parallel` of the first claimed repo whose worktree exists.
 fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     let state: State =
@@ -354,6 +368,7 @@ fn fold_held(
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
         work_types: settings.work_types,
+        listed: listed(meta),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
@@ -619,6 +634,7 @@ fn answer(
         idle_days: settings.idle_days,
         claims,
         work_types: settings.work_types.clone(),
+        listed: listed(meta),
     };
     let env = Env {
         meta,

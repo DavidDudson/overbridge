@@ -2,6 +2,7 @@
 //! retarget. Each step is recorded as soon as it is done, so a pass cut short repeats nothing.
 
 use crate::journal;
+use crate::watch_deliver::can_open;
 use ob_automation::Note;
 use ob_fs::inbox::holds;
 use ob_ids::GithubRepo;
@@ -399,7 +400,7 @@ fn start_item(
     (item, base): (&Item, Option<Base>),
 ) -> Result<String, Failure> {
     let key = item.key();
-    let started = if ctx.mux.in_session() {
+    let started = if can_open(ctx) {
         start_child(ctx, armada, item, base.as_ref())
     } else if ctx.mux.session_exists(ctx.mux.session_name()) {
         // the session is up, only this caller is outside it: not a failed start

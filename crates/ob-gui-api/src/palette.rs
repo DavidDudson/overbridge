@@ -44,7 +44,7 @@ const fn title_of(action: Action) -> &'static str {
         Action::PrevTable => "Previous table",
         Action::View => "Compact cards",
         Action::Source => "Focus \"Needs you\"",
-        Action::New => "New workspace",
+        Action::New => "Start work item",
         Action::Open => "Open in the browser",
         Action::Silence => "Silence or un-silence PR",
         Action::Delete => "Kill workspace",

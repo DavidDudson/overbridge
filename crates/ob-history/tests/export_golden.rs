@@ -96,6 +96,7 @@ fn export_text(
         since,
         generator: Some("overbridge test"),
         full_commands,
+        listed: None,
         usage: Some((&series, deps.usage_gap_ms)),
         errors: Some(&errors),
     });
@@ -168,6 +169,7 @@ fn a_reused_check_exports_as_other_with_its_outcome() -> anyhow::Result<()> {
         now: NOW,
         since: None,
         generator: None,
+        listed: None,
         full_commands: false,
         usage: None,
         errors: None,

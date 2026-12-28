@@ -72,7 +72,7 @@ pub(crate) fn skill_starts(
     )
 }
 
-/// Each arm walks the `(dir, ws, ts)` index, the stages their own. Activity ends in the turn and
+/// Each arm walks the `(dir, ws, ts)` index, the stages and removals their own. Activity ends in the turn and
 /// session boundaries, so `tail` searches only the newest older rows, once for all three.
 pub(crate) fn window(
     db: &Connection,
@@ -94,7 +94,7 @@ pub(crate) fn window(
             SELECT rowid FROM record WHERE dir = ?1 AND ws = ?2 AND ts >= CAST(?3 / 1000 AS INTEGER)
             UNION ALL
             SELECT rowid FROM record
-                WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER) AND kind = 'stage'
+                WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER) AND kind IN ('stage', 'removed')
             UNION ALL
             SELECT rowid FROM (
                 SELECT rowid FROM record WHERE dir = ?1 AND ws = ?2 ORDER BY ts LIMIT 1

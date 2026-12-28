@@ -8,20 +8,22 @@
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
+use ob_fs::{Pace as _, SystemPace};
+
 use ob_mux::conf::conf;
 use ob_proc::model::{PROC_ENV_NAMES, ProcInfo};
 use ob_proc::{ProcCache, Procs};
+use ob_ws::LaunchRole;
 
-use crate::Ctx;
 use crate::add::scaffold;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::gui::{GUI_DISABLED, GUI_MISSING, Launch, gui_flag, open_window, resolve};
+use crate::gui::{GUI_DISABLED, GUI_MISSING, Launch, gui_flag, open_window, resolve, which};
 use crate::host::session_name;
 use crate::keys::PRESS_KEYS;
 use crate::layout::{own_command, plan, repos_table, tabbed};
 use crate::opening::log;
-use crate::tab;
+use crate::{Ctx, SocketApi, session_agent, tab};
 
 const USAGE: &str = "usage: overbridge up [--fresh] | overbridge up <name>";
 
@@ -168,6 +170,44 @@ fn write_file(path: &Path, text: &str) -> Result<(), Failure> {
         .map_err(|fault| Failure::say(format!("could not write {}: {fault}", path.display())))
 }
 
+/// The server, when it holds the agents because no tmux is installed.
+pub(crate) fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
+    let path = (ctx.var)("PATH").unwrap_or_default();
+
+    ctx.obd.filter(|_| which(&path, "tmux").is_none())
+}
+
+const ORCHESTRATION_AGENTS: [&str; 2] = ["@root", "@explore"];
+
+/// `up` with no tmux: each workspace that would get a tab gets its agent on the server, resuming its conversation.
+fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
+    let tabs = tabbed(ctx)?;
+    let pause = |delay| SystemPace.pause(delay);
+    let mut code = 0;
+
+    for (name, _start) in &tabs {
+        scaffold(ctx, name)?;
+    }
+    // the orchestration tabs that run an agent; obd keeps them up once started
+    let agents = ORCHESTRATION_AGENTS
+        .into_iter()
+        .chain(tabs.iter().map(|(name, _start)| name.as_str()));
+
+    for name in agents {
+        let plain = (None, true, LaunchRole::Implementer);
+        if let Err(why) = session_agent::ensure(api, &pause, name, plain) {
+            log(ctx, &format!("could not start the agent of {name}: {why}"));
+            code = 1;
+        }
+    }
+    drop(writeln!(
+        ctx.out,
+        "tmux is not installed, so the agents run on the server. Watch them with `overbridge gui`"
+    ));
+
+    Ok(code)
+}
+
 /// Start the session, or attach to the one that runs: the exit code of the tmux that took the terminal.
 fn start(ctx: &mut Ctx<'_>, fresh: bool) -> Result<i32, Failure> {
     if ctx.mux.in_session() {
@@ -258,11 +298,14 @@ fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
                 return Ok(code);
             }
 
-            start(ctx, fresh)
+            match headless(ctx) {
+                Some(api) => start_sessions(ctx, api),
+                None => start(ctx, fresh),
+            }
         }
         [name] if !fresh => {
             // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-            if !ctx.mux.in_session() {
+            if !ctx.mux.in_session() && headless(ctx).is_none() {
                 return Err(Failure::say(
                     "overbridge up <name> adds a tab to the running session, so run it inside tmux. `overbridge up` starts one",
                 ));

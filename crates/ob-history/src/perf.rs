@@ -245,7 +245,7 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         .collect();
     let tallies: Vec<Vec<stages::StageTally>> = all
         .iter()
-        .map(|(_, part)| part.timeline.tallies(now, since))
+        .map(|(ws, part)| part.timeline.tallies(now, since, deps.lists(ws)))
         .collect();
     let workspaces: Vec<Value> = within
         .iter()

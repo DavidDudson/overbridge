@@ -2,11 +2,13 @@
 //!
 //! The launch is the spawn spec of `GET /ws/<ws>/spawn/agent` (`@root` and `@explore` too, percent-encoded), run in the session host
 //! under `agent-<ws>`, or `orchestration-<tab>` for a tab. Every session is supervised: a workspace's agent resumes its
-//! conversation when it exits, and a tab starts a fresh one. An answer is `{"id": "<session id>"}`.
+//! conversation when it exits, and a tab starts a fresh one. A workspace's body may name a first `prompt` and
+//! `resume`. An answer is `{"id": "<session id>", "started": <bool>}`.
 
 use std::path::Path;
 
-use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
+use ob_ws::{LaunchRole, ORCHESTRATOR_LAUNCH_PROMPT};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -84,8 +86,10 @@ async fn workspace_body(
     root: &Path,
     (ws, encoded): (&str, &str),
     id: &str,
+    ask: &Ask,
 ) -> Result<Value, Reply> {
-    let start = spawn_run::supervised_start(root, encoded).await?;
+    let start = spawn_run::supervised_start(root, encoded, ask.role()).await?;
+    let extra = ask.extra();
 
     Ok(json!({
         "id": id,
@@ -95,6 +99,7 @@ async fn workspace_body(
             "ws": ws,
             "meta": meta_dir(root),
             "head": start.head,
+            "extra": extra,
             "tail": start.tail,
             "launchEnv": start.launch_env,
         },
@@ -112,8 +117,58 @@ fn beside_a_pane(root: &Path, name: &str, mut body: Value) -> Value {
     body
 }
 
-/// Ensure the session of `encoded` (what `named` gave) runs, and answer its id.
-pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded: &str) -> Reply {
+/// What a start of a workspace's agent is asked to do. A tab takes neither.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct Ask {
+    #[serde(default)]
+    prompt: String,
+    #[serde(default)]
+    resume: bool,
+    /// A finished check or message started it, so it takes the `check-wake` launch settings.
+    #[serde(default, rename = "checkWake")]
+    check_wake: bool,
+}
+
+impl Ask {
+    /// An empty body asks for a plain start.
+    fn parse(body: &[u8]) -> Result<Self, serde_json::Error> {
+        if body.is_empty() {
+            return Ok(Self::default());
+        }
+
+        serde_json::from_slice(body)
+    }
+
+    const fn role(&self) -> LaunchRole {
+        if self.check_wake {
+            LaunchRole::CheckWake
+        } else {
+            LaunchRole::Implementer
+        }
+    }
+
+    /// The arguments of the first start, as the tmux pane passes them.
+    fn extra(&self) -> Vec<String> {
+        let resume = self.resume.then(|| "--continue".to_owned());
+        let prompt = (!self.prompt.is_empty()).then(|| ["--".to_owned(), self.prompt.clone()]);
+
+        resume
+            .into_iter()
+            .chain(prompt.into_iter().flatten())
+            .collect()
+    }
+}
+
+/// Ensure the session of `encoded` (what `named` gave) runs, and answer its id and whether this call started it.
+pub(crate) async fn answer(
+    sessions: &SessionHandle,
+    view: &ViewHandle,
+    encoded: &str,
+    body: &[u8],
+) -> Reply {
+    let Ok(ask) = Ask::parse(body) else {
+        return failure(400, "body must be {prompt?, resume?, checkWake?}");
+    };
     let Some(name) = spawn_run::decode(encoded) else {
         return failure(400, "bad workspace name");
     };
@@ -124,12 +179,18 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
     }
     // a supervised session that is between two starts is not replaced
     if sessions.running(&id) || sessions.watched(&id) {
-        return Reply::json(200, &json!({ "id": id }));
+        return Reply::json(200, &json!({ "id": id, "started": false }));
+    }
+    if !name.starts_with('@') && session_run::iceboxed(&meta_dir(&view.root), &name) {
+        return failure(
+            409,
+            &format!("{name} is iceboxed. Thaw it to start its agent"),
+        );
     }
     let built = if name.starts_with('@') {
         tab_body(&view.root, (&name, encoded), &id).await
     } else {
-        workspace_body(&view.root, (&name, encoded), &id).await
+        workspace_body(&view.root, (&name, encoded), &id, &ask).await
     };
     let body = match built {
         Ok(body) => beside_a_pane(&view.root, &name, body),
@@ -141,7 +202,7 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
 
     // a second ensure that lost the race finds the session the first one started
     if started.status == 200 || sessions.running(&id) {
-        Reply::json(200, &json!({ "id": id }))
+        Reply::json(200, &json!({ "id": id, "started": started.status == 200 }))
     } else {
         started
     }
@@ -150,6 +211,30 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ask_becomes_the_first_arguments() {
+        let extra = |body: &str| Ask::parse(body.as_bytes()).map(|ask| ask.extra()).ok();
+
+        assert_eq!(
+            [
+                extra(""),
+                extra(r#"{"resume":true}"#),
+                extra(r#"{"prompt":"/loop-item 1","resume":true}"#),
+                extra("nope"),
+            ],
+            [
+                Some(vec![]),
+                Some(vec!["--continue".to_owned()]),
+                Some(
+                    ["--continue", "--", "/loop-item 1"]
+                        .map(str::to_owned)
+                        .to_vec()
+                ),
+                None,
+            ]
+        );
+    }
 
     #[test]
     fn only_the_ensure_path_names_a_session() {
@@ -192,7 +277,7 @@ mod tests {
         )
         .expect("state");
 
-        let body = workspace_body(dir.path(), ("w1", "w1"), "agent-w1")
+        let body = workspace_body(dir.path(), ("w1", "w1"), "agent-w1", &Ask::default())
             .await
             .map_err(|reply| reply.body)
             .expect("a launch");
