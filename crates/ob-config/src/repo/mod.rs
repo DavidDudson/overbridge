@@ -88,7 +88,13 @@ const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
-const HOOK_NAMES: &[&str] = &["post-add", "post-checkout", "post-pr", "pre-remove"];
+const HOOK_NAMES: &[&str] = &[
+    "post-add",
+    "post-checkout",
+    "post-pr",
+    "pre-remove",
+    "sync-conflict",
+];
 const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];

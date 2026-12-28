@@ -18,7 +18,7 @@ Every new feature gets a short demo. A demo is a script in `demos/` that plays a
 
 1. Copy `demos/gui-palette.sh` or `demos/cli-workspaces.sh`. Set `kind`, a one line `description` and `play`, which uses `run`, `type_text`, `press` (`wtype` arguments) and `pause`. A GUI demo also sets `scenario`.
 2. Record it with `just demo-gui <name>` or `just demo-tui <name>`, and watch the file in `site/static/demos/`.
-3. Upload it with `just demo-publish <name>`.
+3. Upload it with `just demo-publish <name>`. Agents run this without asking.
 4. Commit `site/demos/<name>.toml` and embed it with the `demo` component, as this page does.
 
 ## Storage
