@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The slash key focuses the search field, typing opens the folded groups and marks what matched, the arrows move through the matches and Escape restores the folds."
+width = 1280
+height = 720
+video = "gui-workspace-search-11317176.mp4"
+video_sha256 = "1131717693c0a51e30453c0cec0ea9e76864317a3c939195f6b448282c990849"
+poster = "gui-workspace-search-86f14d07.png"
+poster_sha256 = "86f14d0717dcbfa64448e270568732c7282db495cdef77208481d905bcfbf302"

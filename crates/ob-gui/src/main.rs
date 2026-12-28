@@ -60,6 +60,7 @@ mod layout;
 mod layout_file;
 mod lines_view;
 mod lucide;
+mod match_text;
 mod matches_panel;
 mod more_menu;
 mod needed;

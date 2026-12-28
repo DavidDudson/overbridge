@@ -174,6 +174,8 @@ mod changelog_host;
 mod header_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
+#[path = "list_search.rs"]
+mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "panel_host.rs"]
@@ -509,6 +511,7 @@ pub(crate) struct Shell {
     tabs: Tabs,
     changelog: changelog_host::State,
     work: WorkHost,
+    search: list_search::ListSearch,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -597,6 +600,7 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
+            search: list_search::ListSearch::new(window, cx),
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
@@ -3930,7 +3934,11 @@ impl Shell {
             window,
             cx,
         );
-        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+        if !from_list
+            && !self.search.typing(window, cx)
+            && self.controller.prompt().is_none()
+            && !self.controller.awaiting_confirm()
+        {
             self.focus_pane(window, cx);
         }
     }
@@ -5271,6 +5279,7 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => more_host::open_more(self, window, cx),
+            Outcome::Search => self.search.focus(window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5563,6 +5572,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
+            || list_search::search_key(self, keystroke, window, cx)
     }
 
     /// Escape leaves the field and keeps its text, as it does when the pane takes the keys.
@@ -6081,7 +6091,7 @@ impl Shell {
             Dialog::Closed
         };
         more_host::drop_hidden_picker(self);
-        if self.reported && !self.list_has_keyboard(window) {
+        if self.reported && !self.list_has_keyboard(window) && !self.search.typing(window, cx) {
             self.controller.stop_peeking();
         }
         if !self.reported {
@@ -6281,9 +6291,12 @@ impl Shell {
 
     /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
-        if self.controller.peek(true).is_none() {
-            return;
+        if self.controller.peek(true).is_some() {
+            self.scroll_to_cursor();
         }
+    }
+
+    fn scroll_to_cursor(&self) {
         let cursor = self
             .controller
             .workspaces()
@@ -6300,7 +6313,7 @@ impl Shell {
 
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let keyboard = self.list_has_keyboard(window);
+        let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
         let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
         let view = workspace_list::View {
@@ -6499,6 +6512,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(self.search.row(width, &self.theme))
             .children(self.list_status())
             .child(
                 div()

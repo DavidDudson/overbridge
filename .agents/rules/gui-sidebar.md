@@ -12,6 +12,9 @@ paths:
   - "crates/ob-gui/src/overlays/hover_card.rs"
   - "crates/ob-gui/src/top_view.rs"
   - "crates/ob-gui/src/workspace_list.rs"
+  - "crates/ob-gui/src/list_search.rs"
+  - "crates/ob-gui/src/match_text.rs"
+  - "crates/ob-gui-api/src/fuzzy.rs"
   - "crates/ob-gui/src/card_menu.rs"
   - "crates/ob-gui/src/agent_card.rs"
   - "crates/ob-gui/src/context_ring.rs"
@@ -42,3 +45,5 @@ paths:
 - A click on a head shows that armada on the Armada screen, unfolding it; a click on the head of the armada shown folds it. An unfinished armada starts open and a finished one folded; a fold lasts for the window session. A head is a stop only when folded or with no workspace listed. Alt-1..9 count down the drawn order, folded armadas included.
 - On the collapsed rail, draw one flag plate per armada in its worst state (stalled, then its most urgent workspace), then a rule, then the plates of the workspaces outside armadas. A click on a flag plate opens the armada's first workspace, and the plate takes the selected ground while one of its workspaces is focused.
 - Draw the workspace of a stalled armada item with the failed plate and "Stalled: <why>". A hovered card stays under its armada head until the pointer leaves it.
+- A search of the workspace list (`Workspaces::search`) changes only what is listed: every section draws open without changing its fold, and tabs, counts, numbers and the rail ignore it. A new searchable field is an entry in `Card::searched`.
+- Give a list's search field the matcher `ob_gui_api::Query` and mark what it found with `match_text::marked`. A match in text a card does not draw gets its own line.
