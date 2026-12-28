@@ -1014,6 +1014,10 @@
         "checkReruns": {
           "type": "number"
         },
+        "checkRuns": {
+          "default": 0,
+          "type": "number"
+        },
         "commitsAfterOpen": {
           "type": [
             "number",
@@ -1090,6 +1094,86 @@
         "turns",
         "unpricedTurns",
         "checkReruns"
+      ],
+      "type": "object"
+    },
+    "PerfPrMetric": {
+      "examples": [
+        "runs",
+        "failed",
+        "reruns",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "PerfPrTrend": {
+      "description": "One per-PR metric's buckets, over every repo or one.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfPrTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "mean": {
+          "description": "The mean over every PR merged in the window.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "$ref": "#/$defs/PerfPrMetric"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "metric",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
+    "PerfPrTrendBucket": {
+      "description": "The PRs merged in one bucket of local time; no mean or median when none did.",
+      "properties": {
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its start in local time: a date, with the time when shorter than a day.",
+          "type": "string"
+        },
+        "mean": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "median": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "startMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "startMs",
+        "label",
+        "count"
       ],
       "type": "object"
     },
@@ -1821,6 +1905,13 @@
           "description": "Feedback loops: per merged PR, per finished workspace, then per merged PR of each repo.",
           "items": {
             "$ref": "#/$defs/PerfLoopTrend"
+          },
+          "type": "array"
+        },
+        "prs": {
+          "description": "Each per-PR count over every repo, then per repo; none when no PR merged in the window.",
+          "items": {
+            "$ref": "#/$defs/PerfPrTrend"
           },
           "type": "array"
         },

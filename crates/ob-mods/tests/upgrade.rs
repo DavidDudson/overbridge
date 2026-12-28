@@ -28,7 +28,13 @@ fn put(path: &Path, text: &str) {
 
 /// An archive folder's contents, each file holding `text`.
 fn lay_out(dir: &Path, text: &str) {
-    for part in ["ob", "obd", "ob-hook", "share/overbridge/mods/.keep"] {
+    for part in [
+        "ob",
+        "obd",
+        "ob-hook",
+        "ob-gui",
+        "share/overbridge/mods/.keep",
+    ] {
         put(&dir.join(part), text);
     }
     put(
@@ -57,6 +63,9 @@ impl Runner for Fake {
                 let name = archive.file_name().unwrap().to_str().unwrap();
                 let into = Path::new(&cmd[4]).join(name.strip_suffix(".tar.gz").unwrap());
                 lay_out(&into, "new");
+                if name.contains("-v0.") {
+                    fs::remove_file(into.join("ob-gui")).unwrap();
+                }
             }
             ("brew", _) if joined.contains("--versions") => {
                 "overbridge 2.0.0\n".clone_into(&mut stdout);
@@ -194,7 +203,33 @@ fn an_archive_install_is_replaced_and_the_new_binary_migrates() {
         cli_runs(&seen, "<base>/app/ob "),
         ["migrate", "mods ls", "config check CONFIG"]
     );
-    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 4);
+    assert_eq!(fs::read_to_string(case.at("app/ob-gui")).unwrap(), "new");
+    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 5);
+}
+
+#[test]
+fn an_install_without_the_window_gets_it_at_the_same_version() {
+    let case = Case {
+        version: "2.0.0",
+        ..Case::new("app/ob")
+    };
+    fs::remove_file(case.at("app/ob-gui")).unwrap();
+
+    let seen = case.upgrade(&[]);
+
+    assert_eq!(seen.code, 0, "{}", seen.said);
+    assert_eq!(fs::read_to_string(case.at("app/ob-gui")).unwrap(), "new");
+}
+
+#[test]
+fn a_downgrade_to_a_release_without_the_window_removes_it() {
+    let case = Case::new("app/ob");
+
+    let seen = case.upgrade(&["0.9.0"]);
+
+    assert_eq!(seen.code, 0, "{}", seen.said);
+    assert!(!case.at("app/ob-gui").exists(), "{}", seen.said);
+    assert_eq!(case.parts(), ["new", "new", "new", "new"]);
 }
 
 #[test]
@@ -209,7 +244,7 @@ fn a_wrong_checksum_installs_nothing() {
     assert_eq!(seen.code, 1);
     assert!(seen.said.contains("published sha256"), "{}", seen.said);
     assert_eq!(case.parts(), ["old", "old", "old", "old"]);
-    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 4);
+    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 5);
 }
 
 #[test]

@@ -203,6 +203,7 @@ fn armada(views: &mut Views, fixture: &str) {
             continue;
         };
         set(card, "armada", member.clone());
+        set(card, "state", card_state(*held));
         set(card, "iceboxed", json!(held));
         set(card, "blocked", json!(held));
         if *held {
@@ -217,6 +218,65 @@ fn armada(views: &mut Views, fixture: &str) {
         }
     }
     set(&mut views.sidebar, "workspaces", Value::Array(cards));
+    ticket_views(views);
+}
+
+/// What a member's armada card says of its agent and steps.
+fn card_state(held: bool) -> Value {
+    let (class, text) = if held {
+        ("waiting", "blocked")
+    } else {
+        ("running", "working")
+    };
+
+    json!({"chips": [], "pending": [],
+        "headline": {"key": class, "class": class, "glyph": "", "color": "", "text": text},
+        "progress": {"cells": [], "current": "ci", "mergeable": false, "closed": false, "text": "ci", "bar": [],
+            "steps": {"headline": "8 of 11 · ci", "done": 8, "total": 11, "list": []}}})
+}
+
+/// A ticket and a PR for the armada's items, so their cards carry a priority and a PR's state. The second item gets a
+/// PR of its own while it runs.
+fn ticket_views(views: &mut Views) {
+    if let Some(second) = views.armadas.pointer_mut("/armadas/0/items/1")
+        && second.get("status") == Some(&json!("running"))
+    {
+        set(second, "pr", json!(13));
+    }
+    for item in views
+        .armadas
+        .pointer_mut("/armadas")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(|armada| armada.get_mut("items")?.as_array_mut())
+        .flatten()
+    {
+        if let Some(number) = item.get("pr").and_then(Value::as_u64)
+            && item.get("prUrl").is_none()
+        {
+            let url = format!("https://github.com/acme/overbridge/pull/{number}");
+            set(item, "prUrl", json!(url));
+        }
+    }
+    let items: Vec<Value> = rows(&views.armadas, "armadas")
+        .iter()
+        .flat_map(|armada| rows(armada, "items"))
+        .collect();
+    let tickets = items.iter().map(|item| {
+        json!({"repo": item.get("repo"), "id": item.get("id"), "title": item.get("title"), "url": "",
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "2026-01-04T00:00:00Z", "priority": 1})
+    });
+    let pulls = items.iter().filter(|item| item.get("pr").is_some()).map(|item| {
+        json!({"repo": "acme/overbridge", "number": item.get("pr"), "title": item.get("title"), "url": item.get("prUrl"),
+            "author": "dev", "draft": false, "updatedAt": "2026-01-04T00:00:00Z", "ci": "failure",
+            "decision": "CHANGES_REQUESTED", "mergeable": "MERGEABLE"})
+    });
+    let work = rows(&views.worklist, "rows").into_iter().chain(tickets);
+    let prs = rows(&views.prs, "rows").into_iter().chain(pulls);
+    let (work, prs) = (work.collect(), prs.collect());
+    set(&mut views.worklist, "rows", Value::Array(work));
+    set(&mut views.prs, "rows", Value::Array(prs));
 }
 
 fn held_review() -> Value {
@@ -999,6 +1059,13 @@ mod tests {
             assert_eq!(card["blocked"] == true, frozen);
             assert_eq!(card["group"] == "iceboxed", frozen);
             assert_eq!(card["hold"]["gone"] == true, frozen);
+            assert_eq!(card["state"]["progress"]["steps"]["total"], 11);
+            let pulls = body(&table, "/view/prs/prs");
+            assert!(
+                pulls["rows"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().all(|row| row["url"].is_string()))
+            );
         }
     }
 

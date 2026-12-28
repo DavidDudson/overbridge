@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
-    Perf, PerfLoopPer, PerfLoopTrend, PerfTrend, PerfTrendBucket, PerfTrendMetric, PerfTurnTrend,
-    PerfTurnsPer,
+    Perf, PerfLoopPer, PerfLoopTrend, PerfPrMetric, PerfPrTrend, PerfTrend, PerfTrendBucket,
+    PerfTrendMetric, PerfTurnTrend, PerfTurnsPer,
 };
 
 use crate::checks_trends::LegendEntry;
@@ -105,6 +105,7 @@ enum Source<'a> {
     Check(&'a PerfTrend),
     Turns(&'a PerfTurnTrend),
     Loops(&'a PerfLoopTrend),
+    Prs(&'a PerfPrTrend),
 }
 
 impl<'a> Source<'a> {
@@ -113,6 +114,7 @@ impl<'a> Source<'a> {
             Self::Check(series) => series.repo.as_deref(),
             Self::Turns(series) => series.repo.as_deref(),
             Self::Loops(series) => series.repo.as_deref(),
+            Self::Prs(series) => series.repo.as_deref(),
         }
     }
 
@@ -121,6 +123,7 @@ impl<'a> Source<'a> {
             Self::Check(series) => series.buckets.len(),
             Self::Turns(series) => series.buckets.len(),
             Self::Loops(series) => series.buckets.len(),
+            Self::Prs(series) => series.buckets.len(),
         }
     }
 }
@@ -131,7 +134,7 @@ fn legend(plots: &[(Source<'_>, Option<usize>)]) -> Vec<LegendEntry> {
         .any(|(plot, _)| matches!(plot, Source::Loops(_)));
     let hovered = plots.iter().find_map(|(plot, picked)| match plot {
         Source::Loops(series) => series.buckets.get((*picked)?),
-        Source::Check(_) | Source::Turns(_) => None,
+        Source::Check(_) | Source::Turns(_) | Source::Prs(_) => None,
     });
 
     KINDS
@@ -168,6 +171,7 @@ pub(crate) fn panel(
         .map(Source::Check)
         .chain(turns)
         .chain(found.loops.iter().map(Source::Loops))
+        .chain(found.prs.iter().map(Source::Prs))
         .filter(|source| source.repo().is_some() == by_repo)
         .collect();
     shown.sort_by_key(|source| source.repo());
@@ -192,6 +196,7 @@ pub(crate) fn panel(
                     Source::Check(series) => check_graph(series, &found.bucket, *picked),
                     Source::Turns(series) => turns_graph(series, &found.bucket, *picked),
                     Source::Loops(series) => loop_graph(series, &found.bucket, *picked),
+                    Source::Prs(series) => pr_graph(series, &found.bucket, *picked),
                 })
                 .collect(),
             legend: legend(row),
@@ -274,6 +279,7 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str, picked: Option<usize>) -> Gr
         top: loops(top),
         levels: Vec::new(),
         runs: Vec::new(),
+        median: Vec::new(),
         split: true,
         bars,
     }
@@ -363,6 +369,7 @@ impl Plot<'_> {
             top: duration(top),
             levels: Vec::new(),
             runs: runs(&means, top),
+            median: Vec::new(),
             split: false,
             bars: Vec::new(),
         }
@@ -400,6 +407,48 @@ fn turns_graph(series: &PerfTurnTrend, bucket: &str, picked: Option<usize>) -> G
         top: tenths(top),
         levels: Vec::new(),
         runs: runs(&means, top),
+        median: Vec::new(),
+        split: false,
+        bars: Vec::new(),
+    }
+}
+
+fn pr_graph(series: &PerfPrTrend, bucket: &str, picked: Option<usize>) -> Graph {
+    let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean).collect();
+    let medians: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.median).collect();
+    let highest: Vec<Option<Figure>> = means.iter().chain(&medians).copied().collect();
+    let (top, _) = plot(&highest, None);
+    let (_, cursor) = plot(&means, picked);
+    let hovered = picked.and_then(|sample| series.buckets.get(sample));
+    let name = match series.metric {
+        PerfPrMetric::Failed => "Failed runs per PR",
+        PerfPrMetric::Reruns => "Reruns per PR",
+        PerfPrMetric::Runs | PerfPrMetric::Unknown => "Check runs per PR",
+    };
+
+    Graph {
+        name: name.into(),
+        resource: None,
+        latest: amount(hovered.map_or(series.mean, |one| one.mean)),
+        ago: hovered.map(|one| {
+            format!(
+                "{}  \u{b7}  median {}  \u{b7}  {}",
+                one.label,
+                amount(one.median),
+                merged_prs(one.count)
+            )
+        }),
+        cursor,
+        samples: series.buckets.len(),
+        summary: format!(
+            "mean {}  {}  per {bucket}",
+            amount(series.mean),
+            merged_prs(series.count)
+        ),
+        top: tenths(top),
+        levels: Vec::new(),
+        runs: runs(&means, top),
+        median: runs(&medians, top),
         split: false,
         bars: Vec::new(),
     }
@@ -447,6 +496,9 @@ mod tests {
             if repo.is_none() {
                 names.push("Loops per finished workspace");
             }
+            if repo != Some("beta") {
+                names.extend(["Check runs per PR", "Failed runs per PR", "Reruns per PR"]);
+            }
             names
         };
         assert_eq!(
@@ -455,6 +507,25 @@ mod tests {
                 .iter()
                 .map(|repo| (*repo, names(*repo)))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_hovered_pr_bucket_reads_its_median_and_merged_prs() {
+        let rows = panel(&perf(), false, TurnsPer::Pr, Some((5, 6))).unwrap();
+        let graph = &rows[0].graphs[5];
+
+        assert_eq!(
+            (
+                graph.latest.as_str(),
+                graph.ago.as_deref(),
+                graph.median.len()
+            ),
+            (
+                "6",
+                Some("2026-12-26  \u{b7}  median 5  \u{b7}  2 merged PRs"),
+                1
+            )
         );
     }
 

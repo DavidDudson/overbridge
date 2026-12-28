@@ -1,0 +1,7 @@
+description = "Perf trends on sample data: check runs, failed runs and reruns per merged PR, mean and median, together and by repo."
+width = 1280
+height = 720
+video = "gui-trends-prs-173475e2.mp4"
+video_sha256 = "173475e2405b7192066cbba9aa8efaa6d1894e80c4e5ead2986d8dc547db40a8"
+poster = "gui-trends-prs-559bd8d5.png"
+poster_sha256 = "559bd8d5b8d1457ba909d16d13cc0949d58b9086e1f7e6546127190e8617c317"
