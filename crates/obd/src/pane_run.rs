@@ -55,8 +55,8 @@ impl PaneHandle {
         self.busy.store(false, Ordering::SeqCst);
     }
 
-    /// One turn over the server's sidebar `view`.
-    pub(crate) fn run(&self, view: &Sidebar) {
+    /// One turn over the server's sidebar `view`; `held` names the workspaces whose `top` data it had.
+    pub(crate) fn run(&self, view: &Sidebar, held: &BTreeSet<String>) {
         let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
 
         // an unreadable state hides no one, so it runs nothing
@@ -78,7 +78,7 @@ impl PaneHandle {
 
         for row in live {
             if let Some(progress) = row.state.as_ref().and_then(progress_of_card) {
-                notes.note(&row.ws, &progress);
+                notes.note(&row.ws, &progress, held.contains(&row.ws));
             }
         }
         drop(notes);

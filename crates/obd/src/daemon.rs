@@ -1142,6 +1142,8 @@ pub async fn pane_once(id: BuildId, root: &Path) {
 
 /// The duties over the view a sidebar pane reads, so both see the same cards.
 async fn pane_turn(core: &Core, pane: &PaneHandle) {
+    // taken before the view, which may then hold more than this names, never less
+    let held = core.tops().all().into_keys().collect();
     let view = cached_view(core, "sidebar", None)
         .await
         .filter(|reply| reply.status == 200)
@@ -1152,7 +1154,8 @@ async fn pane_turn(core: &Core, pane: &PaneHandle) {
     let pane = pane.clone();
 
     let _turn =
-        tokio::task::spawn_blocking(move || crate::meter::tally("pane", || pane.run(&view))).await;
+        tokio::task::spawn_blocking(move || crate::meter::tally("pane", || pane.run(&view, &held)))
+            .await;
 }
 
 async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {

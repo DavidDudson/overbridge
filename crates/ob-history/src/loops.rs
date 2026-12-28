@@ -8,7 +8,8 @@ use crate::record::Record;
 pub(crate) const FIX_STAGES: [&str; 5] =
     ["check-fix", "review-fix", "ci-fix", "ai-fix", "human-fix"];
 
-/// Back in a fix stage sooner than this is the same loop: the recorded stage flickers TODO(3284): drop the window.
+/// Back in a fix stage sooner than this is the same loop: history recorded by several
+/// disagreeing writers flickers.
 const SAME_LOOP_MS: f64 = 30_000.0;
 
 /// One loop: when it began, and its place in [`FIX_STAGES`].
