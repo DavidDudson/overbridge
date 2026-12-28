@@ -258,8 +258,9 @@ impl TurnsPane {
             self.rebuild();
         }
         if !want_open {
-            let row = (0..self.index.len())
-                .find(|&row| matches!(self.row(row), Some(Row::Turn { turn, .. }) if turn.at == at));
+            let row = (0..self.index.len()).find(
+                |&row| matches!(self.row(row), Some(Row::Turn { turn, .. }) if turn.at == at),
+            );
             self.cursor = row.unwrap_or(self.cursor);
         }
     }
@@ -429,7 +430,10 @@ impl TurnsPane {
             .collect();
         if index.is_empty() {
             if self.slot.error().is_none() {
-                items.push(Item::Ready(ViewLine::plain("No turns yet", Token::InkMuted)));
+                items.push(Item::Ready(ViewLine::plain(
+                    "No turns yet",
+                    Token::InkMuted,
+                )));
             }
         } else {
             items.push(Item::Header);

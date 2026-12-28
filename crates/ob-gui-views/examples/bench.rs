@@ -198,7 +198,11 @@ fn main() -> Result<(), std::io::Error> {
     });
     // What the window does for one frame: size the list, follow the cursor and draw the rows on screen.
     let turns_ms = p50(|| {
-        std::hint::black_box((turns.line_count(), turns.selected_line(), turns.lines_in(0..SCREEN)));
+        std::hint::black_box((
+            turns.line_count(),
+            turns.selected_line(),
+            turns.lines_in(0..SCREEN),
+        ));
     });
     writeln!(
         out,
