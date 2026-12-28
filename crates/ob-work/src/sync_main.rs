@@ -566,7 +566,7 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
         )
     };
     let tip = repo.git(&["rev-parse", "HEAD"]).stdout;
-    let run = |args: &[&str]| repo.git(&[RERERE.as_slice(), args].concat());
+    let git = |args: &[&str]| repo.git(&[RERERE.as_slice(), args].concat());
     let mut result = if rebase {
         let backup = format!("{branch}-pre-rebase-backup");
         let saved = repo.git(&["branch", "-f", &backup, "HEAD"]);
@@ -580,9 +580,9 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
             );
         }
         done.backup = Some(backup);
-        run(&["rebase", &origin])
+        git(&["rebase", &origin])
     } else {
-        run(&["merge", "--no-edit", &origin])
+        git(&["merge", "--no-edit", &origin])
     };
 
     while !result.ok {
@@ -620,9 +620,9 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
         }
         // everything is resolved and staged: finish the commit, which may stop again in a rebase
         result = if rebase {
-            run(&["-c", "core.editor=true", "rebase", "--continue"])
+            git(&["-c", "core.editor=true", "rebase", "--continue"])
         } else {
-            run(&["commit", "--no-edit"])
+            git(&["commit", "--no-edit"])
         };
 
         if !result.ok && unmerged(repo).is_empty() {
