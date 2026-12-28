@@ -49,18 +49,17 @@ impl Sessions {
         let set = watch.get("session").unwrap_or(&Value::Null);
         let count =
             |key: &str, default: u64| watch.get(key).and_then(Value::as_u64).unwrap_or(default);
-        let of = |key: &str, default: Session| match set.get(key).and_then(Value::as_str) {
+        let of = |key: &str| match set.get(key).and_then(Value::as_str) {
             Some("fresh") => Session::Fresh,
             Some("resume") => Session::Resume,
-            Some("auto") => Session::Auto,
-            _ => default,
+            _ => Session::Auto,
         };
 
         Self {
-            conflict: of("conflict", Session::Fresh),
-            ci: of("ci", Session::Resume),
-            review: of("review", Session::Resume),
-            wait: of("wait", Session::Resume),
+            conflict: of("conflict"),
+            ci: of("ci"),
+            review: of("review"),
+            wait: of("wait"),
             cold: LastSession {
                 idle_minutes: count("autoIdleMinutes", 60),
                 context_tokens: count("autoContextTokens", 100_000),
@@ -194,9 +193,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::conflict("{}", &[CauseKind::Conflict], false)]
-    #[case::conflict_and_ci("{}", &[CauseKind::Conflict, CauseKind::Ci], true)]
-    #[case::review("{}", &[CauseKind::Review], true)]
+    #[case::unset("{}", &[CauseKind::Conflict, CauseKind::Ci, CauseKind::Review], false)]
+    #[case::conflict_and_ci(r#"{"ci":"resume"}"#, &[CauseKind::Conflict, CauseKind::Ci], true)]
     #[case::retarget("{}", &[CauseKind::Retarget], true)]
     #[case::no_cause("{}", &[], true)]
     #[case::fresh_ci(r#"{"ci":"fresh"}"#, &[CauseKind::Conflict, CauseKind::Ci], false)]
@@ -217,7 +215,15 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(config.sessions.resumes(&causes, None), resumes);
+        let cold_and_large = LastSession {
+            idle_minutes: 60,
+            context_tokens: 100_000,
+        };
+
+        assert_eq!(
+            config.sessions.resumes(&causes, Some(cold_and_large)),
+            resumes
+        );
     }
 
     #[test]
@@ -236,6 +242,7 @@ mod tests {
         });
 
         assert_eq!(kept, [true, true, false]);
+        assert!(config.sessions.keeps(Session::Auto, None));
     }
 
     #[test]
@@ -256,10 +263,10 @@ mod tests {
         assert_eq!(
             config.sessions,
             Sessions {
-                conflict: Session::Fresh,
-                ci: Session::Resume,
-                review: Session::Resume,
-                wait: Session::Resume,
+                conflict: Session::Auto,
+                ci: Session::Auto,
+                review: Session::Auto,
+                wait: Session::Auto,
                 cold: LastSession {
                     idle_minutes: 60,
                     context_tokens: 100_000,

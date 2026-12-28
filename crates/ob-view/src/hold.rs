@@ -87,6 +87,7 @@ fn iced(ws: &str, iceboxed: &IceboxIn, holds: &Holds) -> Hold {
         HoldReason::Frozen
         | HoldReason::LocalReview
         | HoldReason::InboxWait
+        | HoldReason::ArmadaPaused
         | HoldReason::Asleep
         | HoldReason::Unknown => hold,
     }

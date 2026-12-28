@@ -94,6 +94,8 @@ fn ticket(command: &str, kind: Kind) -> Ticket {
             stamp: "s".to_owned(),
             pass_dir: "p".to_owned(),
         }),
+        lane: None,
+        requeued_at_ms: None,
     }
 }
 

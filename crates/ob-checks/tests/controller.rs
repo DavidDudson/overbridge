@@ -21,6 +21,8 @@ fn ticket(pid: i64, command: &str) -> Ticket {
         run_pid: None,
         running_since_ms: None,
         hold: None,
+        lane: None,
+        requeued_at_ms: None,
     }
 }
 

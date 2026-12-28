@@ -8,6 +8,7 @@ pub(crate) fn armada(mode: Mode, items: &[(&str, &[&str])]) -> Armada {
         name: "fleet".to_owned(),
         mode,
         paused: false,
+        pauses: 0,
         focus: None,
         at_once: None,
         items: items

@@ -194,6 +194,7 @@ fn report_palette_open(controller: &Controller) {
         here: Place::List,
         leader: controller.leader_name().as_deref(),
         workspaces: &[],
+        armadas: &[],
         focused: false,
         cursor: palette_model::Cursor::Nowhere,
         typing: false,

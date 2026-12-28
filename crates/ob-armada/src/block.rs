@@ -117,6 +117,7 @@ mod tests {
             max_parallel: 4,
             open: usize::MAX,
             now_ms: 0,
+            freezes: false,
             repo: &repo,
         };
 

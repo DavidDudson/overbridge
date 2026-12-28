@@ -193,6 +193,7 @@
   "ReviewRow": ["claims", "iceboxed", "risks", "since", "summary", "ws"],
   "ReviewerState": [],
   "Risk": ["file", "repo", "why"],
+  "RuleRow": ["createdAt", "digest", "id", "why", "ws"],
   "Row": ["cells", "failed", "key", "retried", "running", "sort", "tone"],
   "RowAgent": ["state"],
   "RowArmada": ["item", "name"],

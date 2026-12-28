@@ -8,10 +8,11 @@ use gpui::{
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
+use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::{Group, REVIEWS};
 
+use crate::actions;
 use crate::armada_view;
 use crate::armadas;
 use crate::card_menu::{choices, pull_request};
@@ -31,6 +32,7 @@ use crate::workspace_card::{self, CardLook, Marks};
 type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 pub(crate) type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
+type PauseArmada = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -42,6 +44,8 @@ pub(crate) struct Pointer {
     /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
     pub(crate) choose: Choose,
+    /// `true` pauses the armada, `false` resumes it.
+    pub(crate) pause_armada: PauseArmada,
     pub(crate) listed: Listed,
     pub(crate) server: Server,
 }
@@ -63,6 +67,23 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
             item = item.destructive();
         }
         entries.push(Entry::Item(item));
+    }
+
+    entries
+}
+
+fn armada_menu(head: &ArmadaHead, pointer: &Pointer) -> Vec<Entry> {
+    let mut entries = vec![Entry::Header(SharedString::from(head.name.clone()))];
+
+    if let Some((label, pause)) = armadas::pause_entry(head) {
+        let choose = Rc::clone(&pointer.pause_armada);
+        let name = head.name.clone();
+        let item = Item::new(label).on_click(move |window, cx| choose(&name, pause, window, cx));
+        entries.push(Entry::Item(if pointer.server == Server::Disconnected {
+            item.disabled(actions::DOWN)
+        } else {
+            item
+        }));
     }
 
     entries
@@ -271,9 +292,10 @@ pub(crate) fn list(
                 let face = armada_view::head(head, open, needs_you, theme)
                     .on_click(move |_, window, cx| toggle(&name, window, cx));
 
-                ring(face, selected && keyboard, theme)
-                    .flex_none()
-                    .into_any_element()
+                let row = ring(face, selected && keyboard, theme).flex_none();
+                let id = SharedString::from(format!("armada-menu-{}", head.name));
+
+                ContextMenu::new(id, row, armada_menu(head, pointer), theme).into_any_element()
             }
             Row::Head {
                 block,

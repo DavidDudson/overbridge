@@ -8,7 +8,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::inbox_wake;
 use crate::send::tell;
 use crate::state::read_workspace;
-use crate::watch_deliver::{deliver, deliver_to, notice_of, raise_causes};
+use crate::watch_deliver::{deliver, deliver_to, notice_of, raise_causes, refuse_paused};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
 use ob_fs::inbox::Notice;
@@ -53,6 +53,9 @@ fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
 
 /// Begin the removal of `ws`: the refusal when there is one, else null.
 fn remove(ctx: &Ctx<'_>, session: &dyn Session, ws: &str) -> Value {
+    if let Err(held) = refuse_paused(ctx, ws) {
+        return Value::String(held.to_string());
+    }
     remove_because(ctx, session, ws, "watching").map_or(Value::Null, Value::String)
 }
 
@@ -108,9 +111,13 @@ fn effect(
                 .map(Value::Bool)
                 .map_err(said)
         }
-        "wake-deliver" => deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?, &[])
-            .map(Value::String)
-            .map_err(said),
+        "wake-deliver" => {
+            refuse_paused(ctx, ws).map_err(said)?;
+
+            deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?, &[])
+                .map(Value::String)
+                .map_err(said)
+        }
         "wake-icebox" => {
             let record = read_workspace(ctx, ws).map_err(said)?;
 
@@ -131,6 +138,7 @@ fn effect(
             Ok(Value::Bool(true))
         }
         "nudge" => {
+            refuse_paused(ctx, ws).map_err(said)?;
             let record = read_workspace(ctx, ws).map_err(said)?;
             let causes = causes(input)?;
 

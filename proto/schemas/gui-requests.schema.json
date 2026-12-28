@@ -229,6 +229,48 @@
       ],
       "type": "string"
     },
+    "RuleRow": {
+      "description": "A proposed change to the root `config.yml` (`guard propose`). `why` is the agent's own text, never trusted.",
+      "properties": {
+        "blocked": {
+          "description": "Why it can only be rejected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "diff": {
+          "description": "Empty when there is no patch.",
+          "type": "string"
+        },
+        "digest": {
+          "description": "Decisions name the digest of the diff they were read against.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ws",
+        "why",
+        "createdAt",
+        "digest"
+      ],
+      "type": "object"
+    },
     "ScriptLine": {
       "properties": {
         "outside": {
@@ -257,6 +299,13 @@
     "rows": {
       "items": {
         "$ref": "#/$defs/RequestRow"
+      },
+      "type": "array"
+    },
+    "rules": {
+      "description": "Open root config changes, oldest first. Absent from an older server.",
+      "items": {
+        "$ref": "#/$defs/RuleRow"
       },
       "type": "array"
     }

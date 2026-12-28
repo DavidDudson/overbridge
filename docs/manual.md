@@ -95,7 +95,7 @@ When the owning agent is at rest, the watch also sends one inbox message listing
 ### Saving CI
 
 - A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, `W` in `@prs` or your own request ends the hold.
-- `watch.session` sets what a reopened agent starts on, `fresh`, `resume` or `auto`, for each of `conflict` (default fresh), `ci`, `review` and `wait` (default resume). `auto` starts fresh only when the last conversation has been idle for `watch.auto-idle-minutes` (default 60) and holds `watch.auto-context-tokens` (default 100000), where resuming would re-read it all uncached; it reads Claude transcripts, and resumes where it finds none. With several causes, any that resumes wins. With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
+- `watch.session` sets what a reopened agent starts on, `fresh`, `resume` or `auto`, for each of `conflict`, `ci`, `review` and `wait` (default `auto` for all four). `auto` starts fresh only when the last conversation has been idle for `watch.auto-idle-minutes` (default 60) and holds `watch.auto-context-tokens` (default 100000), where resuming would re-read it all uncached; it reads Claude transcripts, and resumes where it finds none. With several causes, any that resumes wins. With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
 - With `watch.skip-main-red` (default on), a PR whose failing checks are all red on the default branch gets no CI trigger or nudge about them. One workspace per repo is routed to fix the default branch (`pr status` shows it as `mainFix`), and the others are told to leave it alone. Checks match by name.
 - With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. `r` in `@prs` reads in full.
 
@@ -746,6 +746,7 @@ defaults:
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
 - `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite). Where `commands.<target>` runs a `check-scope.full-suite-recipes` recipe under `enforce`, `--changed` never runs it for a `cargo` target: it covers the reached packages with their dependents, or only those the changed files sit in or map to when that would be all of them, and leaves the rest to CI.
+- `check-split` (in `overbridge.yml`, `false`): `cargo test`, `clippy` or `nextest run` naming several packages runs as one check per package, one at a time, so other checks get a turn between them. A command with a name filter, a target selector such as `--test`, a filterset or test-harness arguments stays one check. `--changed` gives each directly changed package its own check and their dependents one. Only one cargo check per worktree runs at a time.
 - `check-defer` (in `overbridge.yml`): command prefixes such as `cargo clippy` that `check` refuses while the task list has an implementation task not yet started. `--force` runs one anyway.
 - `check-assertions` (root only): `mode` (`warn` default, `fail`, `off`) and `helpers`.
 - **Pre-commit.** When `pre-commit.run` is set, or the hook only runs lint-staged (12.5.0+) or is a pre-commit framework hook, agent commits skip it and it runs once before each push. Other hooks always run; your own commits are unaffected. `pre-commit.skip: false` turns it off.
@@ -800,6 +801,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-split` | `false` | see [Check queue](#check-queue) |
 | `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
 | `check-queue.max-load-percent` | `300` | start another only under this 1-minute load per core |
@@ -1117,6 +1119,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | `guard_draft` tool (`id`, diff) | admin or proposing workspace | attach the diff |
 | `overbridge guard ls`, `show <id>` | anyone | list and view (`guard_ls`, `guard_show`) |
 | `overbridge guard apply <id>` or `reject <id>` | you, outside Claude | decide |
+| Requests panel in the GUI (Alt-R) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
 A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.

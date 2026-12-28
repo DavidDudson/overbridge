@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use ob_guardprop::{Env, run, shown_digest};
+use ob_guardprop::{Env, open, run, shown_digest};
 use pretty_assertions::assert_eq;
 
 type Res<Item> = Result<Item, Box<dyn Error>>;
@@ -109,6 +109,29 @@ fn an_agent_cannot_decide_even_with_the_digest() -> Res<()> {
 
     assert_eq!(code, 77);
     assert_eq!(fs::read_to_string(dir.path().join("config.yml"))?, BEFORE);
+
+    Ok(())
+}
+
+#[test]
+fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    world(dir.path())?;
+    let (meta, config) = (dir.path().join("meta"), dir.path().join("config.yml"));
+
+    let listed = open(&meta, &config);
+    let [found] = listed.as_slice() else {
+        return Err("one open proposal".into());
+    };
+
+    assert_eq!(
+        (found.why.as_str(), found.blocked.as_deref()),
+        ("allow docs reads", None)
+    );
+    assert!(found.diff.contains("+    - /srv/more"), "{}", found.diff);
+    let (code, _text) = call(dir.path(), false, &["apply-shown", ID, &found.digest])?;
+    assert_eq!(code, 0);
+    assert_eq!(open(&meta, &config), []);
 
     Ok(())
 }
