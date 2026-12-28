@@ -1,4 +1,4 @@
-//! What `go` and `next` move: tmux tabs, or the window when the terminal is outside tmux.
+//! What `go` and `next` move: tmux tabs, or the window when there is no tmux.
 
 use ob_fs::gui_focus;
 
@@ -13,17 +13,13 @@ pub(crate) enum Window {
 }
 
 pub(crate) fn of(ctx: &Ctx<'_>) -> Result<Window, Failure> {
-    if ctx.mux.in_session() {
+    if ctx.mux.in_session() || headless(ctx).is_none() {
         return Ok(Window::Tabs);
     }
-    if let Some(shown) = gui_focus::shown(&ctx.env.meta()) {
-        return Ok(Window::Gui(shown));
-    }
-    if headless(ctx).is_some() {
-        return Err(Failure::say("no GUI is open"));
-    }
 
-    Ok(Window::Tabs)
+    gui_focus::shown(&ctx.env.meta())
+        .map(Window::Gui)
+        .ok_or_else(|| Failure::say("no GUI is open"))
 }
 
 /// The window has workspaces only, no orchestration tabs.

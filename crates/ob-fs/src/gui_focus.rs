@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::liveness::pid_alive;
 use crate::{FsError, write_json};
@@ -11,12 +12,6 @@ const SHOWN: &str = "gui-current.json";
 
 /// The file `obd` watches for the window.
 pub const ASKED: &str = "gui-focus.json";
-
-#[derive(Debug, Serialize, Deserialize)]
-struct Shown {
-    pid: u32,
-    ws: Option<String>,
-}
 
 /// A workspace a command asked the window to show, and when, so one ask is told from the next.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,25 +24,37 @@ fn read<Item: for<'de> Deserialize<'de>>(path: &Path) -> Option<Item> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
+/// Each open window's workspace, by pid, the last one to change at the end.
+fn windows(meta: &Path) -> Map<String, Value> {
+    read(&meta.join(SHOWN)).unwrap_or_default()
+}
+
+fn alive(pid: &str) -> bool {
+    pid.parse().is_ok_and(pid_alive)
+}
+
 /// Records that the window of this process shows `ws`.
 ///
 /// # Errors
 /// When the file cannot be written.
 pub fn show(meta: &Path, ws: Option<&str>) -> Result<(), FsError> {
-    let shown = Shown {
-        pid: std::process::id(),
-        ws: ws.map(str::to_owned),
-    };
+    let own = std::process::id().to_string();
+    let mut open = windows(meta);
 
-    write_json(&meta.join(SHOWN), &shown)
+    open.retain(|pid, _| *pid != own && alive(pid));
+    open.insert(own, ws.map_or(Value::Null, Value::from));
+
+    write_json(&meta.join(SHOWN), &open)
 }
 
-/// What the open window shows; None when no window is open.
+/// What the window that changed last shows; None when no window is open.
 #[must_use]
 pub fn shown(meta: &Path) -> Option<Option<String>> {
-    read::<Shown>(&meta.join(SHOWN))
-        .filter(|found| pid_alive(found.pid))
-        .map(|found| found.ws)
+    windows(meta)
+        .iter()
+        .rev()
+        .find(|(pid, _)| alive(pid))
+        .map(|(_, ws)| ws.as_str().map(str::to_owned))
 }
 
 /// # Errors
@@ -81,7 +88,7 @@ mod tests {
         show(meta, Some("w1")).expect("shown");
         ask(meta, "w2", 7).expect("asked");
         let live = (shown(meta), asked(meta));
-        std::fs::write(meta.join("gui-current.json"), r#"{"pid":0,"ws":"w1"}"#).expect("write");
+        std::fs::write(meta.join("gui-current.json"), r#"{"0":"w1"}"#).expect("write");
 
         assert_eq!(
             (before, live, shown(meta)),
@@ -97,5 +104,16 @@ mod tests {
                 None
             )
         );
+    }
+
+    #[test]
+    fn closing_the_window_that_changed_last_leaves_the_other_one_shown() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let meta = dir.path();
+        let both = format!(r#"{{"{}":"w1","0":"w2"}}"#, std::process::id());
+
+        std::fs::write(meta.join("gui-current.json"), both).expect("write");
+
+        assert_eq!(shown(meta), Some(Some("w1".to_owned())));
     }
 }
