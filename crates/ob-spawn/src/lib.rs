@@ -235,11 +235,11 @@ pub fn run(
     let status = if let Some(status) = exited {
         status
     } else {
-        if group == Group::Shared {
-            drop(child.kill());
-        } else {
+        if group != Group::Shared {
             kill_group(child.id());
         }
+        // the group kill spawns a program, which can fail, and the wait below has no limit
+        drop(child.kill());
         child.wait()?
     };
 
