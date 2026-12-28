@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Checks tab's By command view lists each command's run time percentiles, grouped exactly, by close command and by target."
+width = 1280
+height = 720
+video = "gui-checks-commands-956fb4e1.mp4"
+video_sha256 = "956fb4e14c4edb963391e6c95f786e154d351bde86d4240af7d7d82322a0aec3"
+poster = "gui-checks-commands-61e1408b.png"
+poster_sha256 = "61e1408ba13c9157a850ffdc6c5b7c58cbca87edd059ad180a04624b42ac9d17"

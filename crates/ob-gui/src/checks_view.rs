@@ -27,7 +27,6 @@ use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
 
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
-const SPLITS: [&str; 2] = ["By kind", "By workspace"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ChecksPick {
@@ -200,7 +199,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     });
     let split = shown.split.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Split);
-        Control::choice("checks-split", &SPLITS, selected, theme, &on_select)
+        Control::choice("checks-split", shown.splits, selected, theme, &on_select)
     });
 
     ViewHeader {
