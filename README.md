@@ -50,7 +50,7 @@ Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manua
 
 ## Contributing
 
-`just check` runs the local gates; CI adds the GUI, docs-site and Nix jobs. `just docs` builds the docs site. See the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/).
+`just check` runs the local gates; CI adds the GUI, docs-site, macOS clippy and Nix jobs. `just docs` builds the docs site. See the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/).
 
 ## Licence
 
