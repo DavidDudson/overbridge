@@ -1,5 +1,6 @@
 //! Where the root, the current workspace and the working folder come from.
 
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 /// The process context a command runs in.
@@ -16,13 +17,15 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// An empty root is the working folder and an empty name is no name. None only when there is no `HOME` to default the root from.
+    /// A relative root is under `cwd`, an empty root or name is unset. None only when there is no root and no `HOME`.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
-        let root = match get("OVERBRIDGE_ROOT") {
-            Some(row) => absolute(&cwd, Path::new(&row)),
-            None => Path::new(&get("HOME")?).join("workspaces"),
-        };
-        let root = std::fs::canonicalize(&root).unwrap_or(root);
+        let env_root = get("OVERBRIDGE_ROOT")
+            .filter(|root| !root.is_empty())
+            .map(|root| absolute(&cwd, Path::new(&root)));
+        let root = ob_fs::find_root(
+            env_root.as_deref().map(Path::as_os_str),
+            get("HOME").as_deref().map(OsStr::new),
+        )?;
 
         let name = match get("OVERBRIDGE_NAME") {
             Some(count) if !count.is_empty() => Some(count),
@@ -169,15 +172,19 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_root_is_the_working_folder_and_an_empty_name_is_none() {
+    fn an_empty_root_is_workspaces_under_home_and_an_empty_name_is_none() {
         let env = env_of(
-            &[("OVERBRIDGE_ROOT", ""), ("OVERBRIDGE_NAME", "")],
-            "/nonexistent/ws/ENG-2",
+            &[
+                ("OVERBRIDGE_ROOT", ""),
+                ("OVERBRIDGE_NAME", ""),
+                ("HOME", "/nonexistent/home"),
+            ],
+            "/nonexistent/elsewhere",
         );
 
         assert_eq!(
             env.map(|env| (env.root, env.name)),
-            Some((PathBuf::from("/nonexistent/ws/ENG-2"), None))
+            Some((PathBuf::from("/nonexistent/home/workspaces"), None))
         );
     }
 

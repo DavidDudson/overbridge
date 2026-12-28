@@ -1,5 +1,6 @@
 //! What the guard reads about the world it runs in.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -19,12 +20,7 @@ impl<Func: Fn(&str) -> Option<String>> Vars for Func {
 
 /// `OVERBRIDGE_ROOT` or `~/workspaces`, symlinks resolved when it exists.
 pub(crate) fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
-    let dir = vars
-        .get("OVERBRIDGE_ROOT")
-        .map_or_else(|| home.join("workspaces"), PathBuf::from);
-    let dir = resolve(&std::env::current_dir().unwrap_or_default(), &dir);
-
-    std::fs::canonicalize(&dir).unwrap_or(dir)
+    ob_fs::resolve_root(vars.get("OVERBRIDGE_ROOT").as_deref().map(OsStr::new), home)
 }
 
 /// Hidden folders are no workspace.
