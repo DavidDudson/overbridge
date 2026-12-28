@@ -537,8 +537,9 @@ mod tests {
                 core.keep().is_some(),
                 core.wake().is_some(),
                 core.analytics().is_some(),
+                core.pane().is_some(),
             ),
-            (true, true, true, true, true, true)
+            (true, true, true, true, true, true, true)
         );
     }
 }
