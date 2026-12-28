@@ -414,7 +414,7 @@ persona-dirs:
 | Command | Does |
 | --- | --- |
 | `overbridge ship prepare` | `ship-pr`'s state as JSON: branch, claim, stack, item, ahead, PR, `dirty`, `own`, `approvals`, `preCommit`, `watch` |
-| `overbridge sync-main [--merge\|--rebase]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes. `--check` only reports. Recorded resolutions (`rerere`) are replayed and committed; what is left comes with its conflict hunks and each side's commit subjects. `--auto` merges and pushes only a sync that needs nobody |
+| `overbridge sync-main [--merge\|--rebase] [--check\|--auto]` | merge or rebase the default branch (`sync.strategy`; stacks rebase, with a `<branch>-pre-rebase-backup` ref). Refuses a dirty tree, the default branch, a detached HEAD or a stack. Stops at the first conflict; never pushes unless `--auto`. `--check` only reports. Recorded resolutions (`rerere`) are replayed and committed; what is left comes with its conflict hunks and each side's commit subjects. `--auto` merges and pushes only a sync that needs nobody |
 | `overbridge stack verify [--fix] [--below a,b]` | check that pushing a stack's lower branches drops no origin commit |
 | `overbridge stack policy [--layers <branch>:<lines>:<files>[:independent],... --trunk <branch>]` | the repo's `stack:` rules, and a PR plan (exit 1 when `max-depth` refuses) |
 | `overbridge pr request-reviews [repo] [--pr n]` | ask Copilot, and CodeRabbit on an unanswered draft |

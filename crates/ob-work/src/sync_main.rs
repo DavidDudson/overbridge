@@ -43,7 +43,9 @@ pub(crate) trait Repo {
     /// Whether a merge or rebase is already in progress.
     fn in_progress(&self) -> bool;
     /// Lets the configured `sync-conflict` commands resolve and stage what they can.
-    fn resolve_conflicts(&self) {}
+    fn resolve_conflicts(&self) -> bool {
+        true
+    }
     /// The text of a conflicted file; none when it is gone or not text.
     fn read(&self, path: &str) -> Option<String>;
 }
@@ -539,14 +541,14 @@ fn unattended(
 
             refuse("the push was rejected")
         }
-        Status::Conflict => {
-            repo.git(&["merge", "--abort"]);
+        Status::Conflict | Status::Refused => {
+            if repo.in_progress() {
+                repo.git(&["merge", "--abort"]);
+            }
 
             Sync { facts, ..done }
         }
-        Status::Checked | Status::Current | Status::Rebased | Status::Refused => {
-            Sync { facts, ..done }
-        }
+        Status::Checked | Status::Current | Status::Rebased => Sync { facts, ..done },
     }
 }
 
@@ -587,8 +589,11 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
         let settled = replayed(&result);
         let mut files = unmerged(repo);
 
+        let conflicted = !files.is_empty() || !settled.is_empty();
+        let mut hook_passed = true;
+
         if !files.is_empty() && !rebase {
-            repo.resolve_conflicts();
+            hook_passed = repo.resolve_conflicts();
             files = unmerged(repo);
         }
         let stopped = repo.in_progress();
@@ -603,9 +608,15 @@ fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebas
             return done;
         }
 
-        // a failure that stopped nothing is not a conflict (a hook, a lock): surface git's own words
-        if !stopped {
+        // a failure with no conflict is a hook or a lock: committing here would skip pre-merge-commit
+        if !stopped || !conflicted {
             return Sync::refused(default_branch, said(&result), Some(behind));
+        }
+        // a failed hook may have staged half its work
+        if !hook_passed {
+            let reason = "the sync-conflict hook failed; check what it staged before committing";
+
+            return Sync::refused(default_branch, reason.to_owned(), Some(behind));
         }
         // everything is resolved and staged: finish the commit, which may stop again in a rebase
         result = if rebase {
@@ -649,8 +660,8 @@ struct Worktree<'a> {
 }
 
 impl Repo for Worktree<'_> {
-    fn resolve_conflicts(&self) {
-        let Some(repo) = &self.repo else { return };
+    fn resolve_conflicts(&self) -> bool {
+        let Some(repo) = &self.repo else { return true };
         let site = Site {
             root: &self.env.root,
             worktree: self.dir,
@@ -669,8 +680,7 @@ impl Repo for Worktree<'_> {
             err: &mut err,
         };
 
-        // a hook that fails leaves its files unmerged, which the result reports
-        ob_ws::run(&site, Hook::SyncConflict, &context, &mut sinks);
+        ob_ws::run(&site, Hook::SyncConflict, &context, &mut sinks).ok
     }
 
     fn read(&self, path: &str) -> Option<String> {
@@ -864,6 +874,7 @@ mod tests {
         layers: usize,
         /// Stands in for `hooks.sync-conflict`: the text it writes over a conflicted `shared.txt`.
         hook: Option<&'static str>,
+        hook_fails: bool,
     }
 
     impl World {
@@ -897,6 +908,7 @@ mod tests {
                 other,
                 layers,
                 hook: None,
+                hook_fails: false,
             }
         }
 
@@ -954,11 +966,13 @@ mod tests {
             std::fs::read_to_string(self.work.join(path)).ok()
         }
 
-        fn resolve_conflicts(&self) {
+        fn resolve_conflicts(&self) -> bool {
             if let Some(text) = self.hook {
                 std::fs::write(self.work.join("shared.txt"), text).unwrap();
                 git(&self.work, &["add", "shared.txt"]);
             }
+
+            !self.hook_fails
         }
 
         fn in_progress(&self) -> bool {
@@ -1166,6 +1180,18 @@ mod tests {
         assert_eq!(world.sync(false)["status"], "merged");
         assert_eq!(world.read("shared.txt").unwrap(), "regenerated\n");
         assert!(!world.in_progress());
+    }
+
+    #[test]
+    fn a_hook_that_fails_after_staging_commits_nothing() {
+        let mut world = World::new(0);
+        world.hook = Some("half done\n");
+        world.hook_fails = true;
+        commit(&world.work, "shared.txt", "mine\n");
+        world.land("shared.txt", "theirs\n");
+
+        assert_eq!(world.sync(false)["status"], "refused");
+        assert!(world.in_progress());
     }
 
     #[test]

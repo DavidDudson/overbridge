@@ -3,6 +3,7 @@
 //! new conversation (`watch.fresh-conflict-session`).
 
 use std::process::Command;
+use std::time::Duration;
 
 use ob_automation::Note;
 use ob_fs::inbox::Notice;
@@ -30,6 +31,9 @@ use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
 use crate::{RemoveError, RemoveIo, SessionApi};
+
+/// Under the five minutes obd gives a delivery, so a slow sync dies before the retry starts.
+const AUTO_SYNC_LIMIT: Duration = Duration::from_mins(4);
 
 type Record = serde_json::Map<String, Value>;
 
@@ -66,6 +70,13 @@ fn resumes(ctx: &Ctx<'_>, causes: &[Cause]) -> Result<bool, Failure> {
 
 /// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
 fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
+    let dir = ctx.env.root.join(&entry.ws).join(&entry.repo);
+    let head = ob_git::git_text(&dir, &["rev-parse", "--abbrev-ref", "HEAD"], GIT_LIMIT);
+
+    // the worktree may have moved to another claimed branch since the PR was recorded
+    if head.as_deref() != Some(entry.branch.as_str()) {
+        return false;
+    }
     let own = own_command(ctx);
     let Some((program, words)) = own.split_first() else {
         return false;
@@ -74,10 +85,10 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
     command
         .args(words)
         .args(["sync-main", "--auto"])
-        .current_dir(ctx.env.root.join(&entry.ws).join(&entry.repo))
+        .current_dir(&dir)
         .env("OVERBRIDGE_ROOT", &ctx.env.root)
         .env("OVERBRIDGE_NAME", &entry.ws);
-    let pushed = ob_spawn::capture(&mut command, GIT_LIMIT)
+    let pushed = ob_spawn::capture_group(&mut command, AUTO_SYNC_LIMIT)
         .ok()
         .filter(|ran| ran.success)
         .and_then(|ran| serde_json::from_str::<Value>(&ran.stdout).ok())

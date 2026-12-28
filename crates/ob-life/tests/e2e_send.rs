@@ -349,6 +349,26 @@ fn a_conflict_that_auto_syncs_wakes_no_agent() -> Res<()> {
     let world = world("send")?;
     let worktree = world.root.join("w3/app");
     std::fs::create_dir_all(&worktree)?;
+
+    for words in [
+        &["init", "-q", "-b", "feat/w"][..],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "c",
+            "--allow-empty",
+        ],
+    ] {
+        let ran = std::process::Command::new("git")
+            .args(words)
+            .current_dir(&worktree)
+            .status()?;
+        assert!(ran.success(), "git {words:?}");
+    }
     set_repo(&world.root)?;
     std::fs::write(world.root.join("config.yml"), "watch:\n  auto-sync: true\n")?;
     // stands in for `sync-main --auto`, which sync_main.rs tests against real git

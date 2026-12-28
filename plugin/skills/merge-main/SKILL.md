@@ -64,6 +64,8 @@ Otherwise it fetches the default branch on its own. (A multi-ref fetch aborts wh
   - `replayed` lists files that a recorded resolution settled. Do not reopen them.
 - `conflict` (exit 1): it stopped at the first conflict and left it in place, with the unresolved `files` and one `conflicts` entry each. Go to step 2. A rebase stops at each conflicting commit: resolve it, then run `git rebase --continue`.
 
+   A later stop of the same rebase carries no packet. List its files with `git diff --name-only --diff-filter=U`, find the hunks with `rg -n '^(<<<<<<<|=======|>>>>>>>)' <path>` and read the replayed commit with `git rebase --show-current-patch`.
+
 **Rebase only, branch built on a merged branch.** `staleBase: true` means the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. Rebase only your own commits, before any rebasing `sync-main`:
 
 ```sh
@@ -98,7 +100,7 @@ Stage each file as you finish. Then run `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` t
 
 ## 3. Verify, commit, push
 
-CI runs the tests. Locally, only prove the resolution builds: after a `conflict`, run the repo's typecheck (`mcp__overbridge__config_get {"key": "commands.typecheck"}`; unset means none) scoped to the projects of the files you resolved, as one `overbridge check <repo> -- <command>`. Run a test only for behaviour you had to combine by hand. A `merged` or `rebased` result with nothing for you to resolve needs no local check.
+CI runs the tests. Locally, only prove the resolution builds: after a `conflict`, run the repo's typecheck (`mcp__overbridge__config_get {"key": "commands.typecheck"}`; unset means none) scoped to the projects of the files you resolved, as one `overbridge check <repo> -- <command>`. Run a test only for behaviour you had to combine by hand. A `merged` or `rebased` result with a `replayed` list needs the same typecheck: a recorded resolution can be wrong. Without one, it needs no local check.
 
 - Exit 124 is the hard time limit: split it into smaller, tighter-scoped checks.
 - Exit 137 is a CPU stall: report it, do not retry in a loop.
