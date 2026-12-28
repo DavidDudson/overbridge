@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use ob_fs::write_atomic_mode;
+use ob_fs::{LockPolicy, StateLock, SystemPace, write_atomic_mode};
 use serde_json::{Map, Value};
 
 /// The file's name under the meta dir.
@@ -18,6 +18,17 @@ pub fn record_times<'a>(
     repo: &str,
     prs: impl IntoIterator<Item = (u64, &'a Value)>,
 ) -> usize {
+    if file
+        .parent()
+        .is_some_and(|dir| std::fs::create_dir_all(dir).is_err())
+    {
+        return 0;
+    }
+    // held until the rename: two repos' batches finish at once, and the later write must not drop the earlier
+    let lock = file.with_extension("lock");
+    let Ok(_held) = StateLock::acquire(&lock, LockPolicy::default(), &SystemPace) else {
+        return 0;
+    };
     let mut known = std::fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
@@ -31,11 +42,7 @@ pub fn record_times<'a>(
     }
     let added = known.len().saturating_sub(before);
 
-    if added == 0
-        || file
-            .parent()
-            .is_some_and(|dir| std::fs::create_dir_all(dir).is_err())
-    {
+    if added == 0 {
         return 0;
     }
     let bytes = serde_json::to_vec(&Value::Object(known)).unwrap_or_default();

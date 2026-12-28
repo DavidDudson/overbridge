@@ -10,8 +10,8 @@ use ob_history::num::num;
 use crate::lifecycle_query;
 use crate::links::{self, Sources};
 
-/// PRs one online export asks about: a few queries, so a backlog drains over hours within the rate limit.
-const PER_EXPORT: usize = 100;
+/// PRs one online export asks about: one query, so the export stays well inside its time limit and saves its progress.
+const PER_EXPORT: usize = 25;
 
 /// How long a PR asked about waits to be asked again, so one that cannot be read never starves the rest.
 const RETRY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
