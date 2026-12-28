@@ -45,7 +45,7 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Artifacts
 
-On Fleet, `Alt-O` or the **Artifacts** title bar button shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Each artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts.
+On Fleet, `Alt-O` or the **Artifacts** title bar button shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Each artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
 
 ## Checks, Perf and Running
 

@@ -108,6 +108,15 @@ impl Sides {
         }
     }
 
+    /// What a side takes back when the content that replaced `before` closes, never what the other side shows.
+    pub(crate) fn restored(self, before: Option<Content>) -> Content {
+        before
+            .into_iter()
+            .chain([Content::Diff, Content::Claude])
+            .find(|&content| !self.shows(content))
+            .unwrap_or(Content::Shell)
+    }
+
     /// The one side left beside a side panel: Claude's, else the one that is not the diff.
     pub(crate) fn beside_panel(self) -> Side {
         let not_diff = if self.left == Content::Diff {
@@ -202,6 +211,16 @@ mod tests {
 
     const fn sides(left: Content, right: Content) -> Sides {
         Sides { left, right }
+    }
+
+    #[test]
+    fn a_closed_side_never_takes_what_the_other_side_shows() {
+        let shown = sides(Diff, Content::Artifacts);
+
+        assert_eq!(
+            [Some(Diff), Some(Shell), None].map(|before| shown.restored(before)),
+            [Claude, Shell, Claude]
+        );
     }
 
     #[test]

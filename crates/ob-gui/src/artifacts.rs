@@ -10,14 +10,15 @@ type Id = (String, String);
 pub(crate) struct Model {
     ws: Option<String>,
     all: bool,
-    source: bool,
+    as_source: bool,
     listed: Option<ViewKey>,
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
     /// The artifact last asked for and the write time it had then.
     asked: Option<(Id, String)>,
-    text: Option<(Id, String)>,
+    /// None text is a read that failed, tried again after the next list read.
+    text: Option<(Id, Option<String>)>,
 }
 
 fn id_of(row: &ArtifactRow) -> Id {
@@ -58,7 +59,16 @@ impl Model {
         });
         match key {
             ViewKey::Artifacts(_) if self.listed.as_ref() == Some(key) => {
-                self.rows = Some(parsed.map(|read| read.artifacts));
+                let rows = parsed.map(|read| read.artifacts);
+                let retry = self.failed_text();
+                if retry {
+                    self.asked = None;
+                    self.text = None;
+                }
+                if !retry && self.rows.as_ref() == Some(&rows) {
+                    return false;
+                }
+                self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
                     self.picked = self.rows().first().map(id_of);
@@ -68,15 +78,13 @@ impl Model {
             ViewKey::Artifact(ws, id) => {
                 let asked = (ws.clone(), id.clone());
                 if self.picked.as_ref() != Some(&asked) {
+                    self.asked = None;
                     return false;
                 }
                 let text = parsed
                     .ok()
                     .and_then(|read| read.artifacts.into_iter().find_map(|row| row.text));
-                if text.is_none() {
-                    self.asked = None;
-                }
-                self.text = text.map(|text| (asked, text));
+                self.text = Some((asked, text));
                 true
             }
             ViewKey::Sidebar
@@ -163,7 +171,14 @@ impl Model {
         self.text
             .as_ref()
             .filter(|(id, _)| Some(id) == self.picked.as_ref())
-            .map(|(_, text)| text.as_str())
+            .and_then(|(_, text)| text.as_deref())
+    }
+
+    /// True when the picked artifact's text could not be read.
+    pub(crate) fn failed_text(&self) -> bool {
+        self.text
+            .as_ref()
+            .is_some_and(|(id, text)| Some(id) == self.picked.as_ref() && text.is_none())
     }
 
     pub(crate) fn pick(&mut self, index: usize) {
@@ -180,12 +195,12 @@ impl Model {
         self.all = all;
     }
 
-    pub(crate) const fn source(&self) -> bool {
-        self.source
+    pub(crate) const fn as_source(&self) -> bool {
+        self.as_source
     }
 
-    pub(crate) const fn set_source(&mut self, source: bool) {
-        self.source = source;
+    pub(crate) const fn set_as_source(&mut self, as_source: bool) {
+        self.as_source = as_source;
     }
 }
 
@@ -245,6 +260,39 @@ mod tests {
         let other = ViewKey::Artifact("w1".to_owned(), "z".to_owned());
         assert!(!model.apply(&other, Ok(&list(&[("w1", "z", 1)]))));
         assert_eq!((model.count(), model.text()), (1, None));
+    }
+
+    #[test]
+    fn a_failed_text_is_asked_for_again_only_after_a_list_read() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        let rows = list(&[("w1", "a", 1)]);
+        model.apply(&of("w1"), Ok(&rows));
+        let key = ViewKey::Artifact("w1".to_owned(), "a".to_owned());
+        assert_eq!(model.wanted_text(), Some(key.clone()));
+
+        model.apply(&key, Err("gone".to_owned()));
+        assert_eq!((model.failed_text(), model.wanted_text()), (true, None));
+
+        assert!(model.apply(&of("w1"), Ok(&rows)));
+        assert_eq!(model.wanted_text(), Some(key));
+        assert!(!model.apply(&of("w1"), Ok(&rows)));
+    }
+
+    #[test]
+    fn a_text_dropped_after_the_pick_moved_is_asked_for_again() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1), ("w1", "b", 1)])));
+        let first = model.wanted_text();
+        model.pick(1);
+        model.apply(
+            &ViewKey::Artifact("w1".to_owned(), "a".to_owned()),
+            Err("late".to_owned()),
+        );
+        model.pick(0);
+
+        assert_eq!(model.wanted_text(), first);
     }
 
     #[test]

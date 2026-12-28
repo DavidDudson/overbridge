@@ -241,11 +241,19 @@ fn agent_views(meta: &Path) -> Vec<String> {
         .collect()
 }
 
+fn hold(keys: &mut Vec<String>, key: String) {
+    if !keys.contains(&key) {
+        keys.push(key);
+    }
+}
+
 /// Keys waiting to publish: each once, `BATCH` after the first of a burst.
 #[derive(Debug, Default)]
 struct KeyBatch {
     held: Vec<String>,
     due: Option<Instant>,
+    /// Keys a busy agent's history writes make stale, published together.
+    slow: Vec<String>,
     history_due: Option<Instant>,
     history_sent: Option<Instant>,
 }
@@ -254,15 +262,16 @@ impl KeyBatch {
     /// Hold `keys` (a key already held stays once).
     fn add(&mut self, keys: Vec<String>, now: Instant) {
         for key in keys {
-            if key == HISTORY_KEY {
+            if key == HISTORY_KEY || key.split(':').next() == Some("artifacts") {
+                hold(&mut self.slow, key);
                 let spaced = self
                     .history_sent
                     .and_then(|sent| sent.checked_add(HISTORY_GAP));
                 self.history_due = self
                     .history_due
                     .or_else(|| now.checked_add(BATCH).max(spaced));
-            } else if !self.held.contains(&key) {
-                self.held.push(key);
+            } else {
+                hold(&mut self.held, key);
             }
         }
         if self.due.is_none() && !self.held.is_empty() {
@@ -292,7 +301,7 @@ impl KeyBatch {
         if self.history_due.is_some_and(|due| now >= due) {
             self.history_due = None;
             self.history_sent = Some(now);
-            keys.push(HISTORY_KEY.to_owned());
+            keys.append(&mut self.slow);
         }
 
         keys
@@ -865,6 +874,21 @@ mod tests {
         assert_eq!(batch.take_due(at(2049)), Vec::<String>::new());
         assert_eq!(batch.take_due(at(2050)), history());
         assert_eq!(batch.wait(at(2050)), None);
+    }
+
+    #[test]
+    fn artifact_keys_wait_out_the_history_gap() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let keys = || vec!["artifacts:w1".to_owned(), "artifacts".to_owned()];
+        let mut batch = KeyBatch::default();
+
+        batch.add(keys(), start);
+        assert_eq!(batch.take_due(at(50)), keys());
+
+        batch.add(keys(), at(100));
+        assert_eq!(batch.take_due(at(150)), Vec::<String>::new());
+        assert_eq!(batch.take_due(at(2050)), keys());
     }
 
     #[test]

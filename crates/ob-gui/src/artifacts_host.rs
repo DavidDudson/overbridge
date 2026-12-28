@@ -74,7 +74,7 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     };
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (side, shell.artifacts.replaced.unwrap_or(Content::Diff)),
+        (Some(side), _) => (side, sides.restored(shell.artifacts.replaced)),
         (None, Some(side)) => (side, Content::Artifacts),
         (None, None) => (sides.beside_agent(), Content::Artifacts),
     };
@@ -141,7 +141,7 @@ fn act(
 
 fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
-    let (all, source) = (model.all(), model.source());
+    let (all, source) = (model.all(), model.as_source());
     let scope = if all {
         "All workspaces"
     } else {
@@ -186,7 +186,7 @@ fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             form,
             shell,
             move |shell, _, _| {
-                shell.artifacts.model.set_source(!source);
+                shell.artifacts.model.set_as_source(!source);
             },
         ))
         .children(edit)
@@ -233,10 +233,20 @@ fn muted(shell: &Shell, what: &'static str) -> gpui::Div {
 fn document(shell: &Shell) -> AnyElement {
     let model = &shell.artifacts.model;
     let Some((row, body)) = model.row().zip(model.text()) else {
-        return muted(shell, "Loading artifact").into_any_element();
+        let why = if model.failed_text() {
+            "Artifact unavailable"
+        } else {
+            "Loading artifact"
+        };
+        return muted(shell, why).into_any_element();
     };
     let body = body.to_owned();
-    let content = if model.source() {
+    // plain text would lose its line breaks as markdown
+    let kind = row.path.as_deref().map(std::path::Path::new);
+    let plain = kind
+        .and_then(std::path::Path::extension)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+    let content = if model.as_source() || plain {
         div()
             .font_family(fonts::MONO)
             .child(body)
