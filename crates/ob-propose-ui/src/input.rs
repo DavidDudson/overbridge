@@ -16,8 +16,6 @@ pub(crate) enum Input {
 
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
-/// The shortest head of `PASTE_START` that no typed key is.
-const PASTE_HEAD: usize = 3;
 
 /// What a read left unfinished: an open paste, or the head of its start marker.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -38,7 +36,7 @@ fn keys(bytes: &[u8]) -> Vec<Input> {
 
 /// How many trailing bytes may be the start of a paste marker the next read finishes.
 fn split_marker(bytes: &[u8]) -> usize {
-    (PASTE_HEAD..PASTE_START.len())
+    (1..PASTE_START.len())
         .find(|&length| {
             PASTE_START
                 .get(..length)
@@ -50,10 +48,17 @@ fn split_marker(bytes: &[u8]) -> usize {
 /// Decodes one read, keeping each bracketed paste whole however the reads cut it.
 #[must_use]
 pub(crate) fn feed(pending: &Pending, bytes: &[u8]) -> (Vec<Input>, Pending) {
-    let data = [pending.held.as_slice(), bytes].concat();
+    // An escape the next read does not continue was the Escape key.
+    let escaped = !pending.pasting && pending.held == b"\x1b" && !bytes.starts_with(b"[");
+    let held: &[u8] = if escaped { &[] } else { &pending.held };
+    let data = [held, bytes].concat();
     let mut rest = data.as_slice();
     let mut pasting = pending.pasting;
-    let mut out = Vec::new();
+    let mut out = if escaped {
+        keys(&pending.held)
+    } else {
+        Vec::new()
+    };
 
     loop {
         let marker = if pasting { PASTE_END } else { PASTE_START };
@@ -72,10 +77,10 @@ pub(crate) fn feed(pending: &Pending, bytes: &[u8]) -> (Vec<Input>, Pending) {
     let held = if pasting {
         rest
     } else {
-        let (typed, head) = rest.split_at(rest.len().saturating_sub(split_marker(rest)));
+        let (typed, cut) = rest.split_at(rest.len().saturating_sub(split_marker(rest)));
 
         out.extend(keys(typed));
-        head
+        cut
     };
 
     (
@@ -180,4 +185,38 @@ pub(crate) fn decode(data: &str) -> Vec<Input> {
     }
 
     out
+}
+
+/// Releases a held marker head as typed keys once no more input follows it. An open paste stays held.
+#[must_use]
+pub(crate) fn idle(pending: Pending) -> (Vec<Input>, Pending) {
+    if pending.pasting {
+        return (Vec::new(), pending);
+    }
+
+    (keys(&pending.held), Pending::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_lone_escape_is_the_escape_key_once_nothing_continues_it() {
+        let escape = Input::Key("escape".to_owned());
+        let (first, pending) = feed(&Pending::default(), b"\x1b");
+        let (idled, _) = idle(pending.clone());
+        let (followed, _) = feed(&pending, b"q");
+
+        assert_eq!(
+            [first, idled, followed],
+            [
+                vec![],
+                vec![escape.clone()],
+                vec![escape, Input::Key("q".to_owned())]
+            ]
+        );
+    }
 }

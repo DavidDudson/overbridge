@@ -101,13 +101,13 @@ fn printable(key: &str) -> bool {
 /// A note is one line, so a paste's line breaks and tabs become spaces.
 fn one_line(pasted: &str) -> String {
     pasted
-        .split(['\r', '\n'])
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('\t', " ")
+        .replace("\r\n", "\n")
         .chars()
-        .filter(|letter| !letter.is_control())
+        .map(|letter| match letter {
+            '\r' | '\n' | '\t' => ' ',
+            other => other,
+        })
+        .filter(|&letter| !is_unsafe(letter))
         .collect()
 }
 

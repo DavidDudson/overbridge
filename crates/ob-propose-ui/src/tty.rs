@@ -9,7 +9,7 @@ use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetat
 
 use crate::editor::open_editor;
 use crate::error::DecideError;
-use crate::input::{Input, Pending, feed};
+use crate::input::{Input, Pending, feed, idle};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen, settle, step};
 
@@ -295,7 +295,18 @@ pub fn review_pane(pane: &Pane<'_>) {
     loop {
         match wait_input() {
             Wait::Gone => break,
-            Wait::Tick => state = settle(state, &read_batch(pane.meta, pane.ws)),
+            Wait::Tick => {
+                let (inputs, next) = idle(pending);
+
+                pending = next;
+                state = settle(state, &read_batch(pane.meta, pane.ws));
+                if matches!(
+                    handle_all(pane, &edit, &mut state, &mut last, &inputs),
+                    Flow::Close
+                ) {
+                    break;
+                }
+            }
             Wait::Input(bytes) => {
                 let (inputs, next) = feed(&pending, &bytes);
 
@@ -436,6 +447,18 @@ mod tests {
     #[case::a_key_after_the_paste(
         &[b"\x1b[200~n\x1b[201~y".as_slice()],
         &[Action::Approve]
+    )]
+    #[case::start_marker_cut_early(
+        &[b"\x1b".as_slice(), b"[200~y\x1b[201~".as_slice()],
+        &[]
+    )]
+    #[case::start_marker_cut_after_the_bracket(
+        &[b"\x1b[".as_slice(), b"200~y\x1b[201~".as_slice()],
+        &[]
+    )]
+    #[case::line_breaks_at_the_ends_and_bidi(
+        &[b"c\x1b[200~\nfoo\xe2\x80\xae\n\x1b[201~bar\r".as_slice()],
+        &[Action::Change("foo bar".to_owned())]
     )]
     #[case::into_a_note(
         &[b"c\x1b[200~first\r\ny\tn".as_slice(), b"\x1b[201~".as_slice(), b"\r".as_slice()],
