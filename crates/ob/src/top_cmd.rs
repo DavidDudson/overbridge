@@ -77,7 +77,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
         .collect::<Option<_>>()?;
     let env = Env::from_process()?;
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
+    let mux = ob_life::tmux(&var, None, &[]);
     let own = super::self_command();
     let remove = |ws: &str| super::begin_removal(&env, &mux, &own, ws, None);
     let limit = std::time::Duration::from_secs(5);

@@ -93,6 +93,30 @@ fn active(server: &Server) -> String {
 }
 
 #[test]
+fn a_start_with_no_session_is_refused_and_claims_nothing() -> Res<()> {
+    let server = Server::start("start-headless");
+    let world = world("start")?;
+    let root = world.root.to_string_lossy().into_owned();
+    let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+    let before = state(&world)?;
+
+    let ran = drive(
+        &world,
+        None,
+        &args(&["start", "app", "5"]),
+        &server.client_with("ob", false, None),
+        &[("PATH", path.as_str())],
+    )?;
+
+    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert!(ran.err.contains("no tmux session"), "{}", ran.err);
+    assert_eq!(state(&world)?, before);
+    assert!(!world.root.join("gh-app-5").exists());
+
+    Ok(())
+}
+
+#[test]
 fn a_new_item_gets_a_workspace_a_claimed_branch_and_a_background_tab() -> Res<()> {
     let server = Server::start("start-new");
     session(&server)?;

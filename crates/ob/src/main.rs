@@ -438,6 +438,7 @@ fn life_local(
     let mux = ob_life::tmux(
         &|key| std::env::var(key).ok(),
         Some(&env.meta().join("tmux.conf")),
+        words,
     );
     let obd = obd_api();
     let host = obd
@@ -702,7 +703,7 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
         return Some(1);
     };
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
+    let mux = ob_life::tmux(&var, None, &[]);
 
     Some(ob_prs_run::run(
         env,
@@ -729,7 +730,7 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
+    let mux = ob_life::tmux(&var, None, &[]);
     let own = self_command();
     let mut stderr = std::io::stderr();
 
@@ -853,7 +854,7 @@ fn perf(args: &[std::ffi::OsString]) -> Handled {
         ),
         checks: ob_checks::Disk::new(meta.clone(), Box::new(owner_alive)),
         meta,
-        mux: Box::new(ob_life::tmux(&var, None)),
+        mux: Box::new(ob_life::tmux(&var, None, &[])),
         local: ob_perf_cmd::Local::default(),
     };
 
@@ -879,7 +880,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
+    let mux = ob_life::tmux(&var, None, &[]);
     let own = self_command();
     let mut stderr = std::io::stderr();
     let remove = |ws: &str| begin_removal(&env, &mux, &own, ws, Some("kill"));
@@ -1113,7 +1114,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
+    let mux = ob_life::tmux(&var, None, &[]);
     let own = std::env::var("OVERBRIDGE_SELF")
         .ok()
         .filter(|own| !own.is_empty())

@@ -394,6 +394,17 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
+/// Refuses a start that could open no tab, before it claims anything.
+fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
+    if ctx.mux.in_session() {
+        return Ok(());
+    }
+
+    Err(Failure::say(
+        "no tmux session to start its agent in. Run `overbridge up --fresh`",
+    ))
+}
+
 /// Creates a workspace holding `repo` on `branch` with a background tab, or shows the tab of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
@@ -403,6 +414,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         layers,
         ..
     } = *at;
+    require_session(ctx)?;
     let (name, branch, existing) = claim_name(ctx, at)?;
     let (name, branch) = (name.as_str(), branch.as_str());
 
@@ -541,6 +553,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
         let agent = agent_for(ctx, &holder, flags.agent)?;
 
         require_plugins(ctx, &agent)?;
+        require_session(ctx)?;
         log(ctx, &format!("{id} is in {holder}"));
         show_tab(ctx, &holder, prompts.prompt, prompts.default)?;
         drop(writeln!(ctx.out, "{holder}"));
