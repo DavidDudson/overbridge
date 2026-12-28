@@ -21,6 +21,7 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod severity;
+pub mod ws_checks;
 
 pub use artifacts::{
     ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
