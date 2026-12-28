@@ -117,6 +117,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Top(ws.to_owned()),
                 ViewKey::Worklist,
                 ViewKey::Turns(ws.to_owned()),
+                ViewKey::Apps,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
             ]

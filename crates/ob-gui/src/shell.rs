@@ -2703,6 +2703,7 @@ impl Shell {
                 &self.tabs.window_keys(),
                 self.tabs.bindings_fault().as_deref(),
             ))
+            .hiding(header_host::apps_refusal(self).map(|_| pr_header::HeaderAction::Apps.id()))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
