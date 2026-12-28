@@ -3,9 +3,10 @@
 #![cfg(test)]
 
 use ob_state::{
-    Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress,
-    ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Segment, Stage,
-    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells, segments,
+    Cell, CheckOutcome, CheckResult, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord,
+    PrStatus, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName,
+    ReviewerState, Segment, Stage, StageGroup, StepNotes, bar, bar_text, least_advanced,
+    progress_of, raw_cells, segments,
 };
 use pretty_assertions::assert_eq;
 
@@ -996,6 +997,55 @@ fn the_graphical_bar_groups_its_segments() {
             [StageGroup::Land; 3].as_slice(),
         ]
         .concat()
+    );
+}
+
+#[test]
+fn a_refusal_is_listed_until_a_later_pass_of_its_family_in_its_repo() {
+    let refused = |checks: LocalFacts| LocalFacts {
+        refused: [("app\tnx run-many -t lint".to_owned(), T0)].into(),
+        ..checks
+    };
+    let narrower = "app\tnx run-many -t lint -p web";
+    let cases = [
+        ("alone", checks(&[]), true),
+        (
+            "earlier pass",
+            checks(&[(narrower, Some(T0_MINUS_1), None)]),
+            true,
+        ),
+        (
+            "later failure",
+            checks(&[(narrower, None, Some(T0_PLUS_1))]),
+            true,
+        ),
+        (
+            "another repo",
+            checks(&[("web\tnx run-many -t lint -p web", Some(T0_PLUS_1), None)]),
+            true,
+        ),
+        (
+            "another family",
+            checks(&[("app\tnx test web", Some(T0_PLUS_1), None)]),
+            true,
+        ),
+        (
+            "later pass",
+            checks(&[(narrower, Some(T0_PLUS_1), None)]),
+            false,
+        ),
+    ];
+    for (name, local, listed) in cases {
+        let notes = StepNotes::of(&refused(local));
+        let found = notes
+            .checks
+            .iter()
+            .any(|check| check.result == CheckResult::Refused);
+        assert_eq!(found, listed, "{name}");
+    }
+    assert_eq!(
+        cell_of(&with_local(refused(checks(&[]))), Stage::Check),
+        Cell::Pending
     );
 }
 

@@ -408,6 +408,8 @@ fn group_row(number: u64, row: Row) -> Value {
         .flat_map(|cell| std::iter::repeat_n(cell, if cell == "pending" { 10 } else { 3 }))
         .collect();
 
+    let steps = (group == "waiting-for-input").then(refused_steps);
+
     json!({
         "ws": group,
         "agent": {"state": agent, "since": since},
@@ -432,8 +434,23 @@ fn group_row(number: u64, row: Row) -> Value {
                 "closed": false,
                 "text": "check",
                 "bar": [],
+                "steps": steps,
             },
         },
+    })
+}
+
+fn refused_steps() -> Value {
+    json!({
+        "headline": "1 of 3 · checks", "done": 1, "total": 3, "current": "checks",
+        "list": [
+            {"key": "implement", "label": "implement", "state": "done"},
+            {"key": "checks", "label": "checks", "state": "running", "checks": [
+                {"command": "cargo clippy -p app", "passed": true},
+                {"command": "cargo test --workspace", "passed": false, "refused": true},
+            ]},
+            {"key": "ci", "label": "CI", "state": "pending"},
+        ],
     })
 }
 

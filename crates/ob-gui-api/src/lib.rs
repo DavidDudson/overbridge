@@ -32,7 +32,7 @@ pub use layout::{Layout, LayoutError};
 pub use palette::{Command, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use resource::Resource;
-pub use steps::{StepCheck, StepList, StepMark, StepRow};
+pub use steps::{StepCheck, StepList, StepMark, StepResult, StepRow};
 pub use theme::{ContrastCheck, Rgb, SERIES_COUNT, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
     Activity, Card, CheckResult, Ci, Claim, ContextUse, Face, LastTurn, LimitRisk, LimitWindow,

@@ -2,7 +2,6 @@
 //!
 //! Missing or misshapen files say nothing, field by field, so the bar draws from the rest.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -69,17 +68,20 @@ fn local_facts(meta: &Path, ws: &str) -> LocalFacts {
     let Some(raw) = read_json(&meta.join("progress").join(format!("{ws}.json"))) else {
         return LocalFacts::default();
     };
-    let checks = if number(&raw, "v") == Some(LOCAL_FACTS_VERSION) {
-        raw.get("checks")
+    let current = number(&raw, "v") == Some(LOCAL_FACTS_VERSION);
+    let section = |name: &str| {
+        raw.get(name)
             .and_then(Value::as_object)
-            .map_or_else(BTreeMap::new, |each| {
-                each.iter()
-                    .filter_map(|(key, value)| Some((key.clone(), outcome(value)?)))
-                    .collect()
-            })
-    } else {
-        BTreeMap::new()
+            .filter(|_| current)
+            .into_iter()
+            .flatten()
     };
+    let checks = section("checks")
+        .filter_map(|(key, value)| Some((key.clone(), outcome(value)?)))
+        .collect();
+    let refused = section("refused")
+        .filter_map(|(key, value)| Some((key.clone(), value.as_u64()?)))
+        .collect();
     let review = raw.get("review").and_then(|each| {
         Some(ReviewFacts {
             at: number(each, "at")?,
@@ -91,6 +93,7 @@ fn local_facts(meta: &Path, ws: &str) -> LocalFacts {
 
     LocalFacts {
         checks,
+        refused,
         review,
         marked_at: number(&raw, "markedAt"),
     }

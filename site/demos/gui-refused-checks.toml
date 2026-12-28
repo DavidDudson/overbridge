@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The hover card of a sample workspace lists a check refused as too broad on its Checks step."
+width = 1280
+height = 720
+video = "gui-refused-checks-6fb64978.mp4"
+video_sha256 = "6fb64978e002ab8a20418fc36cc84f2ed05c35579187ea613305fbd13aae3333"
+poster = "gui-refused-checks-5f5dda55.png"
+poster_sha256 = "5f5dda558e3ef2d82e46e52f0448d54dce942d13e99b3759ddab8d574c2b323f"

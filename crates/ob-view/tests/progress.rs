@@ -218,7 +218,7 @@ fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
             "app\tcargo test -p a": {"failAt": 2},
             "app\tcargo clippy": {"failAt": 1},
             "web\tcargo test -p a": {"okAt": 1}
-        }}),
+        }, "refused": {"app\tcargo test --workspace": 3}}),
     )?;
 
     let got = progress_of(meta, None)?;
@@ -231,6 +231,7 @@ fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
         checks,
         Some(json!([
             {"command": "cargo test -p a", "passed": false},
+            {"command": "cargo test --workspace", "passed": false, "refused": true},
             {"command": "cargo clippy -p a", "passed": true}
         ]))
     );

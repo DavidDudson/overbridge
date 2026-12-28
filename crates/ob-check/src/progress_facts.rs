@@ -1,10 +1,10 @@
-//! A finished check's outcome (`okAt` or `failAt`) in the workspace's progress facts.
+//! A check's outcome (`okAt` or `failAt`) or its refusal (`refused`) in the workspace's progress facts.
 
 use std::convert::Infallible;
 use std::path::Path;
 
 use ob_fs::{LockPolicy, SystemPace, update_json};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The version the readers (`ob-state`, `ob-view`, `ob-work`) accept.
 const FACTS_VERSION: u64 = 2;
@@ -14,24 +14,24 @@ pub(crate) fn check_key(repo: &str, redacted_command: &str) -> String {
     format!("{repo}\t{redacted_command}")
 }
 
-/// `facts` with the run's `okAt` (passed) or `failAt` (failed) set, the check's other outcome and the other facts kept.
-fn with_outcome(facts: &mut Value, key: String, passed: bool, at_ms: u64) {
+/// The map under `name` in versioned `facts`, made when missing or not a map.
+fn section<'a>(facts: &'a mut Value, name: &str) -> Option<&'a mut Map<String, Value>> {
     if !facts.is_object() {
         *facts = json!({});
     }
-    let Some(root) = facts.as_object_mut() else {
-        return;
-    };
+    let root = facts.as_object_mut()?;
     root.insert("v".to_owned(), json!(FACTS_VERSION));
-    let checks = root
-        .entry("checks")
-        .and_modify(|found| {
-            if !found.is_object() {
-                *found = json!({});
-            }
-        })
-        .or_insert_with(|| json!({}));
-    let Some(checks) = checks.as_object_mut() else {
+    let found = root.entry(name).or_insert_with(|| json!({}));
+    if !found.is_object() {
+        *found = json!({});
+    }
+
+    found.as_object_mut()
+}
+
+/// `facts` with the run's `okAt` (passed) or `failAt` (failed) set, the check's other outcome and the other facts kept.
+fn with_outcome(facts: &mut Value, key: String, passed: bool, at_ms: u64) {
+    let Some(checks) = section(facts, "checks") else {
         return;
     };
     let slot = checks.entry(key).or_insert_with(|| json!({}));
@@ -46,8 +46,26 @@ fn with_outcome(facts: &mut Value, key: String, passed: bool, at_ms: u64) {
     }
 }
 
-/// Record a run (its `check_key`) into `ws`'s facts under the writers' lock. Best effort: the bar is a view and the exit code never depends on it.
+/// `facts` with the command refused as too broad at `at_ms`.
+fn with_refusal(facts: &mut Value, key: String, at_ms: u64) {
+    if let Some(refused) = section(facts, "refused") {
+        refused.insert(key, json!(at_ms));
+    }
+}
+
+/// Record a run (its `check_key`) into `ws`'s facts.
 pub(crate) fn record_outcome(meta: &Path, ws: &str, key: String, passed: bool, at_ms: u64) {
+    update(meta, ws, |facts| with_outcome(facts, key, passed, at_ms));
+}
+
+/// Record a refused command (its `check_key`) into `ws`'s facts.
+pub(crate) fn record_refusal(meta: &Path, ws: &str, key: String, at_ms: u64) {
+    update(meta, ws, |facts| with_refusal(facts, key, at_ms));
+}
+
+/// Change `ws`'s facts under the writers' lock. Best effort: the bar is a view and the exit code never depends on it.
+fn update(meta: &Path, ws: &str, change: impl FnOnce(&mut Value)) {
+    let mut change = Some(change);
     let folder = meta.join("progress");
     if std::fs::create_dir_all(&folder).is_err() {
         return;
@@ -61,7 +79,9 @@ pub(crate) fn record_outcome(meta: &Path, ws: &str, key: String, passed: bool, a
         &SystemPace,
         || json!({}),
         |facts: &mut Value| -> Result<(), Infallible> {
-            with_outcome(facts, key, passed, at_ms);
+            if let Some(change) = change.take() {
+                change(facts);
+            }
 
             Ok(())
         },
@@ -92,6 +112,18 @@ mod tests {
         with_outcome(&mut before, check_key("r", "just check"), passed, 9);
 
         assert_eq!(before, want);
+    }
+
+    #[test]
+    fn a_refusal_is_kept_apart_from_the_runs() {
+        let mut facts = json!({"v": 2, "checks": {"r\tjust check": {"okAt": 1}}, "refused": "x"});
+
+        with_refusal(&mut facts, check_key("r", "nx run-many -t lint"), 9);
+
+        assert_eq!(
+            facts,
+            json!({"v": 2, "checks": {"r\tjust check": {"okAt": 1}}, "refused": {"r\tnx run-many -t lint": 9}})
+        );
     }
 
     #[test]
