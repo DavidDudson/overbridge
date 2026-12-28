@@ -3,21 +3,10 @@
 use serde_json::Value;
 
 use crate::num::js_str;
+use crate::report::ago;
 use crate::report::{cut, field, format_tokens, format_usd, pad_end, pad_start, text};
 use crate::repos::locale_compare;
 use crate::summary::{SkillCost, Summary};
-
-/// Minutes, hours or days since `ms` ago, as the error table prints it.
-pub(crate) fn ago_text(ms: f64) -> String {
-    let minutes = (ms / 60_000.0).floor().max(0.0);
-    if minutes < 60.0 {
-        format!("{}m", js_str(minutes))
-    } else if minutes < 1440.0 {
-        format!("{}h", js_str((minutes / 60.0).floor()))
-    } else {
-        format!("{}d", js_str((minutes / 1440.0).floor()))
-    }
-}
 
 /// One table row of `--by errors`: component, count, workspaces, last seen, message.
 fn error_line(row: &Value, now: f64) -> String {
@@ -32,7 +21,7 @@ fn error_line(row: &Value, now: f64) -> String {
         pad_end(&component, 16),
         pad_start(&format!("{}x", js_str(field(row, "count"))), 7),
         pad_start(&format!("{workspaces} ws"), 6),
-        pad_start(&ago_text(now - field(row, "lastAt")), 3),
+        pad_start(&ago(now - field(row, "lastAt")), 3),
         message
     )
 }

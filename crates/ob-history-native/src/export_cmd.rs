@@ -239,7 +239,9 @@ pub(crate) fn serve_export(
         prices: settings.prices.as_ref(),
         max_parallel: max_parallel(root, meta),
         now,
-        since: flags.hours.map(|hunk| hunk.mul_add(-3_600_000.0, now)),
+        since: flags
+            .hours
+            .map(|hunk| ob_time::span::hours_before(now, hunk)),
         generator: Some(generator),
         full_commands: flags.full_commands,
         usage: Some((&series, gap)),

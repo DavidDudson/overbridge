@@ -188,12 +188,14 @@ fn clean(text: &str) -> String {
 }
 
 fn age(secs: u64) -> String {
-    match secs {
-        0..60 => "just now".to_owned(),
-        60..3600 => format!("{}m ago", secs / 60),
-        3600..86400 => format!("{}h ago", secs / 3600),
-        _ => format!("{}d ago", secs / 86400),
+    if secs < 60 {
+        return "just now".to_owned();
     }
+
+    format!(
+        "{} ago",
+        ob_time::age::SECONDS.unsigned_ms(secs.saturating_mul(1_000))
+    )
 }
 
 fn listed(runs: Vec<(&'static str, Vec<Line>)>, empty: &'static str) -> Body {

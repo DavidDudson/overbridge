@@ -14,7 +14,6 @@ use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::requests::{Choice, Inbox, Refusal, Seen, is_permission, waits};
 use crate::slot::Slot;
-use ob_units::{Millis, ShortAge};
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
@@ -57,7 +56,7 @@ pub struct RequestSections {
 fn age_clock(at_ms: u64, now_ms: u64) -> String {
     format!(
         "{} ago",
-        ShortAge::from(Millis::from(now_ms.saturating_sub(at_ms)))
+        ob_time::age::SHORT.unsigned_ms(now_ms.saturating_sub(at_ms))
     )
 }
 
@@ -125,11 +124,14 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
     if row.status == RequestStatus::Manual {
         return "manual".to_owned();
     }
-    let left = Millis::from(row.expires_at.saturating_sub(now_ms));
+    let left = row.expires_at.saturating_sub(now_ms);
     let mut text = if now_ms >= row.expires_at {
         "expired".to_owned()
     } else {
-        format!("pending, expires in {}", ShortAge::from(left))
+        format!(
+            "pending, expires in {}",
+            ob_time::age::SHORT.unsigned_ms(left)
+        )
     };
 
     if let Some(timeout) = row.timeout_ms.filter(|_| !is_permission(row)) {

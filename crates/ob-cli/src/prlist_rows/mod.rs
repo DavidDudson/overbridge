@@ -93,7 +93,11 @@ pub fn search_query(orgs: &[String]) -> String {
 
 /// What you merged since the day before `now`.
 fn merged_query(orgs: &[String], now: i64) -> Option<String> {
-    let since = iso(now.saturating_sub(24 * 3_600_000))?;
+    let since = iso(now.saturating_sub(
+        ob_time::SignedDuration::from_hours(24)
+            .as_secs()
+            .saturating_mul(1000),
+    ))?;
     let mut words = vec![
         "is:pr".to_owned(),
         "is:merged".into(),

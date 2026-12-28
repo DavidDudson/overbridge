@@ -42,6 +42,7 @@ ob-terminal-gpui = { path = "../ob-terminal-gpui" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
+ob-time = { path = "../ob-time" }
 ob-units = { path = "../ob-units" }
 rkyv.workspace = true
 serde.workspace = true

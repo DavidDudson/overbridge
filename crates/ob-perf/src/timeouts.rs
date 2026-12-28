@@ -135,23 +135,8 @@ fn secs(millis: Option<f64>) -> String {
     )
 }
 
-/// Non-negative operands; a half rounds up.
-const fn rounded(numerator: i64, divisor: i64) -> i64 {
-    numerator
-        .saturating_add(divisor.div_euclid(2))
-        .div_euclid(divisor)
-}
-
 fn ago(ms: i64) -> String {
-    let minutes = rounded(ms.max(0), 60_000);
-
-    if minutes < 60 {
-        format!("{minutes}m")
-    } else if minutes < 1440 {
-        format!("{}h", rounded(minutes, 60))
-    } else {
-        format!("{}d", rounded(minutes, 1440))
-    }
+    ob_time::age::NEAREST_MINUTES.ms(ms)
 }
 
 fn command_width(inner: usize) -> usize {
