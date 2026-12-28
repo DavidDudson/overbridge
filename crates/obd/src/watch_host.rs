@@ -135,6 +135,8 @@ pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct MuxFacts {
     pub in_session: bool,
+    /// No tmux is installed, so agents run in obd's sessions.
+    pub headless: bool,
     /// The focused tab; none outside a session or when the multiplexer cannot say.
     pub focused: Option<String>,
     pub tabs: Vec<String>,
@@ -166,6 +168,7 @@ pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 
     MuxFacts {
         in_session: true,
+        headless: false,
         focused: mux.current_tab(),
         tabs: mux.tabs(),
         panes: mux.list_panes(),
@@ -175,7 +178,21 @@ pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 /// The facts of the session recorded under `meta`; outside any session when none is.
 #[must_use]
 pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
-    session_mux(meta).map_or_else(MuxFacts::default, |msg| mux_facts(&msg))
+    let installed = ob_launch::on_path("tmux", &|name| std::env::var(name).ok()).is_some();
+
+    facts_of_machine(installed, || session_mux(meta).map(|mux| mux_facts(&mux)))
+}
+
+/// With no tmux a recorded session is stale, so it is not read.
+fn facts_of_machine(installed: bool, session: impl FnOnce() -> Option<MuxFacts>) -> MuxFacts {
+    if installed {
+        return session().unwrap_or_default();
+    }
+
+    MuxFacts {
+        headless: true,
+        ..MuxFacts::default()
+    }
 }
 
 #[cfg(test)]
@@ -414,9 +431,25 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_with_no_tmux_ignores_a_recorded_session() {
+        let recorded = || {
+            Some(MuxFacts {
+                in_session: true,
+                ..MuxFacts::default()
+            })
+        };
+        let read = |installed| {
+            let facts = facts_of_machine(installed, recorded);
+            (facts.in_session, facts.headless)
+        };
+
+        assert_eq!([read(true), read(false)], [(true, false), (false, true)]);
+    }
+
+    #[test]
     fn no_recorded_session_reads_as_outside() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(live_mux_facts(dir.path()), MuxFacts::default());
+        assert_eq!(live_mux_facts(dir.path()).tabs, Vec::<String>::new());
     }
 }

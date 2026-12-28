@@ -37,7 +37,7 @@ use crate::usage_pass::live_session;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
+use crate::watch_host::{MuxFacts, claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -45,6 +45,7 @@ use crate::watch_tick::{
     WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
+use ob_pty::supervise::read_launcher;
 
 /// How long the snapshot, a read or a one-line effect may run.
 const READ_MS: u64 = 60_000;
@@ -167,10 +168,21 @@ pub(crate) struct Facts {
     github_orgs: Vec<String>,
     reviews_on: bool,
     in_session: bool,
+    #[serde(default)]
+    headless: bool,
     focused: Option<String>,
     workspaces: BTreeMap<String, WsFacts>,
     repos: BTreeMap<String, Option<String>>,
     stacks: BTreeMap<String, StackFacts>,
+}
+
+/// Whether `ws` has an agent up: its pane, or with no tmux a live supervisor.
+fn agent_up(mux: &MuxFacts, meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> bool {
+    if mux.headless {
+        return read_launcher(meta, ws).is_some_and(|launcher| alive(launcher.pid));
+    }
+
+    mux.has_agent_pane(ws)
 }
 
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
@@ -199,7 +211,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
             json!({
                 "agent": agent_facts(meta, ws, now, &alive),
                 "cache": cache,
-                "hasAgentPane": mux.has_agent_pane(ws),
+                "hasAgentPane": agent_up(&mux, meta, ws, &alive),
                 "waitsOnChecks": wakes_on && pending_wakes(meta, ws) > 0,
                 "proposals": open_proposals(meta, ws),
             }),
@@ -216,6 +228,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
         "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)),
         "wakesOn": wakes_on,
         "inSession": mux.in_session,
+        "headless": mux.headless,
         "focused": mux.focused,
         "workspaces": workspaces,
         "repos": repo_slugs(root)?,
@@ -814,7 +827,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
-    if !port.facts.in_session {
+    if !port.facts.in_session && !port.facts.headless {
         port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(
             "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
@@ -989,6 +1002,31 @@ mod tests {
 
         assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn with_no_tmux_only_a_live_supervisor_counts_as_an_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent").join("ws1.launcher.json"),
+            r#"{"pid":7,"child":7}"#,
+        )
+        .unwrap();
+        let mux = MuxFacts {
+            headless: true,
+            ..MuxFacts::default()
+        };
+
+        assert_eq!(
+            [
+                agent_up(&mux, meta, "ws1", &|pid| pid == 7),
+                agent_up(&mux, meta, "ws1", &|_pid| false),
+                agent_up(&mux, meta, "ws2", &|_pid| true),
+            ],
+            [true, false, false]
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use ob_ws::LaunchRole;
 use serde_json::{Value, json};
 
 use crate::hosted::{Reply, SessionApi};
@@ -21,10 +22,14 @@ pub(crate) fn ensure(
     api: &dyn SessionApi,
     pause: &dyn Fn(Duration),
     ws: &str,
-    (prompt, resume): (Option<&str>, bool),
+    (prompt, resume, role): (Option<&str>, bool, LaunchRole),
 ) -> Result<Ensured, String> {
     let path = format!("/agent/ensure/{ws}");
-    let body = json!({ "prompt": prompt.unwrap_or_default(), "resume": resume }).to_string();
+    let mut body = json!({ "prompt": prompt.unwrap_or_default(), "resume": resume });
+    if let (LaunchRole::CheckWake, Some(fields)) = (role, body.as_object_mut()) {
+        fields.insert("checkWake".to_owned(), Value::Bool(true));
+    }
+    let body = body.to_string();
     let ask = || api.call("POST", &path, Some(body.as_bytes()));
     let answered = |reply: &Option<Reply>| reply.as_ref().is_some_and(|reply| reply.status != 404);
 
@@ -68,6 +73,7 @@ mod tests {
     use std::cell::RefCell;
     use std::io::Read;
 
+    use ob_ws::LaunchRole;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -101,6 +107,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_check_wake_asks_for_its_own_launch_settings() {
+        let api = Scripted {
+            replies: RefCell::new(vec![Some((200, "{}"))]),
+            sent: RefCell::default(),
+        };
+
+        let got = ensure(
+            &api,
+            &|_delay| (),
+            "w1",
+            (None, true, LaunchRole::CheckWake),
+        );
+
+        assert_eq!(
+            (got, api.sent.borrow().first().map(String::as_str)),
+            (
+                Ok(Ensured::Started),
+                Some(r#"POST /agent/ensure/w1 {"prompt":"","resume":true,"checkWake":true}"#)
+            )
+        );
+    }
+
     #[rstest]
     #[case::started(vec![Some((200, r#"{"started":true}"#))], Ok(Ensured::Started), 1)]
     #[case::running(vec![Some((200, r#"{"started":false}"#))], Ok(Ensured::Running), 1)]
@@ -129,7 +158,12 @@ mod tests {
             sent: RefCell::default(),
         };
 
-        let got = ensure(&api, &|_delay| (), "w1", (Some("go"), false));
+        let got = ensure(
+            &api,
+            &|_delay| (),
+            "w1",
+            (Some("go"), false, LaunchRole::Implementer),
+        );
 
         assert_eq!((got, api.sent.borrow().len()), (want, calls));
         assert_eq!(

@@ -1,8 +1,8 @@
 //! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane or tab (last conversation) or a recreated
 //! workspace on the PR's branch.
 
-use ob_fs::SystemPace;
 use ob_fs::inbox::Notice;
+use ob_fs::{Pace as _, SystemPace};
 use ob_inbox::{Raise, raise};
 use ob_mux::TabFocus;
 use ob_proto::state::TaskKind;
@@ -19,10 +19,13 @@ use crate::failure::Failure;
 use crate::layout::{agent_dir, own_command};
 use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
+use crate::relaunch::agent_running;
 use crate::rm::remove_workspace;
 use crate::send::tell;
+use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
-use crate::{RemoveError, RemoveIo};
+use crate::up::headless;
+use crate::{RemoveError, RemoveIo, SessionApi};
 
 type Record = serde_json::Map<String, Value>;
 
@@ -94,7 +97,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
             err: &mut *ctx.err,
             mux: ctx.mux,
             var: ctx.var,
-            obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+            obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
         };
 
         // the add's or checkout's own failure is the one to report
@@ -208,6 +211,34 @@ pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> String 
         .map_or_else(String::new, |why| format!("; tasks not written: {why}"))
 }
 
+/// Whether an agent can be brought up: in a tmux session, or on the server where there is no tmux.
+pub(crate) fn can_open(ctx: &Ctx<'_>) -> bool {
+    ctx.mux.in_session() || headless(ctx).is_some()
+}
+
+/// Start the agent of `ws` on the server on `prompt`; one already running is told through its inbox.
+fn hand_to_server(
+    ctx: &Ctx<'_>,
+    api: &dyn SessionApi,
+    (ws, role): (&str, LaunchRole),
+    prompt: &str,
+    causes: &[Cause],
+) -> Result<String, Failure> {
+    let pause = |delay| SystemPace.pause(delay);
+    let ensured = session_agent::ensure(api, &pause, ws, (Some(prompt), true, role))
+        .map_err(|why| Failure::say(format!("could not start {ws}'s agent: {why}")))?;
+    let missed = raise_causes(ctx, ws, causes);
+
+    match ensured {
+        Ensured::Started => Ok(format!("reopened {ws}'s agent{missed}")),
+        Ensured::Running => {
+            tell(ctx, ws, notice_of(causes), prompt)?;
+
+            Ok(format!("sent the task to {ws}'s agent{missed}"))
+        }
+    }
+}
+
 /// Tell the live agent of `ws` `prompt`, or bring its tab or agent pane back; what was done.
 pub(crate) fn deliver_to(
     ctx: &mut Ctx<'_>,
@@ -216,7 +247,7 @@ pub(crate) fn deliver_to(
     prompt: &str,
     causes: &[Cause],
 ) -> Result<String, Failure> {
-    if !ctx.mux.in_session() {
+    if !can_open(ctx) {
         return Err(Failure::say(format!("no tmux session to open {ws} in")));
     }
     let record =
@@ -229,7 +260,13 @@ pub(crate) fn deliver_to(
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
-    if ctx.mux.tabs().iter().any(|tab| tab == ws) && has_agent_pane(ctx, ws) {
+    let server = headless(ctx).filter(|_| !ctx.mux.in_session());
+    let listening = if server.is_some() {
+        agent_running(ctx, ws)
+    } else {
+        ctx.mux.tabs().iter().any(|tab| tab == ws) && has_agent_pane(ctx, ws)
+    };
+    if listening {
         let missed = raise_causes(ctx, ws, causes);
         tell(ctx, ws, notice_of(causes), prompt)?;
 
@@ -239,6 +276,9 @@ pub(crate) fn deliver_to(
         ));
     }
 
+    if let Some(api) = server {
+        return hand_to_server(ctx, api, (ws, role), prompt, causes);
+    }
     let done = reopen(ctx, ws, &record, (role, Some(prompt)))?;
 
     Ok(done + &raise_causes(ctx, ws, causes))
@@ -252,7 +292,7 @@ pub(crate) fn deliver(
     causes: &[Cause],
 ) -> Result<String, Failure> {
     // outside a session a tab opens nothing and still says ok, so the task would be lost
-    if !ctx.mux.in_session() {
+    if !can_open(ctx) {
         return Err(Failure::say(format!(
             "no tmux session to open {} in",
             entry.ws
