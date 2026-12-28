@@ -1,6 +1,7 @@
 //! On-disk primitives for files several processes, older releases included, write at once.
 //! The files stay byte-compatible with what those releases wrote.
 
+pub mod armada_priority;
 mod atomic;
 pub mod capacity;
 mod cast;

@@ -163,6 +163,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         pauses: 0,
         focus: None,
         at_once: None,
+        priority: None,
         items: items_of(listed)?,
     };
     let focus = parsed
@@ -286,6 +287,7 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
         now_ms: ctx.now_ms,
         freezes: false,
         repo: &repo,
+        class: &|_| 0,
     };
 
     Ok(focus_stuck(armada, limits).map(|why| {
