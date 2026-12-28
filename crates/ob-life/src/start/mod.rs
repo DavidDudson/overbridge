@@ -27,7 +27,6 @@ use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
 use crate::gui::gui_flag;
 use crate::layout::repos_table;
-use crate::up::BUILTIN_GUI_DEFAULT;
 use crate::layout::tab_spec;
 use crate::names;
 use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
@@ -38,6 +37,7 @@ use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
+use crate::up::BUILTIN_GUI_DEFAULT;
 
 mod many;
 mod stack;
