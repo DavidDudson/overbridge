@@ -150,6 +150,8 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
+#[path = "agent_start.rs"]
+mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
@@ -168,6 +170,8 @@ mod layout_switch;
 mod list_search;
 #[path = "more_host.rs"]
 mod more_host;
+#[path = "new_workspace.rs"]
+mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "popover_host.rs"]
@@ -509,6 +513,7 @@ pub(crate) struct Shell {
     changelog: changelog_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
+    agent_starts: agent_start::AgentStarts,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -652,6 +657,7 @@ impl Shell {
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
+            agent_starts: agent_start::AgentStarts::default(),
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -3888,6 +3894,7 @@ impl Shell {
                 self.carry_out(outcome, window, cx);
             }
             Choice::Header(action) => header_host::header_action(self, action, cx),
+            Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
                     more_host::more_action(self, &ws, &what, window, cx);
@@ -5095,8 +5102,17 @@ impl Shell {
             Ok(view) => view,
             Err(message) => {
                 lines_view::fault(&format!("{workspace}: {message}"));
-                self.unavailable("Terminal unavailable")
+                self.no_terminal(workspace, &id, cx)
             }
+        }
+    }
+
+    /// An agent pane with a server to ask offers to start its agent.
+    fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        if self.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
+            agent_start::empty_pane(self, ws, cx)
+        } else {
+            self.unavailable("Terminal unavailable")
         }
     }
 
@@ -6594,7 +6610,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("New workspace <repo> <id>: {line}_"))
+                .child(format!("Start work item <repo> <id>: {line}_"))
         })
     }
 
