@@ -1793,17 +1793,22 @@ impl DiffPane {
             .into_any_element()
     }
 
+    /// Off a thread the reply key reloads, where there is a worktree to reread.
+    fn reply_or_reload(&self, command: Command) -> Command {
+        if command == Command::Reply && !self.read_only && !self.state.on_thread() {
+            Command::Reload
+        } else {
+            command
+        }
+    }
+
     /// What a command does, whether a key or a click asked for it.
     fn run(&mut self, command: Command) -> KeyOutcome {
         if command == Command::Files {
             self.open_list();
             return KeyOutcome::Consumed;
         }
-        // Off a thread the reply key reloads, where there is a worktree to reread.
-        let command = match command {
-            Command::Reply if !self.read_only && !self.state.on_thread() => Command::Reload,
-            asked => asked,
-        };
+        let command = self.reply_or_reload(command);
         if matches!(command, Command::Reply | Command::ResolveThread) {
             if !self.state.on_thread() {
                 return KeyOutcome::Ignored;
