@@ -320,14 +320,19 @@ fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'
             })
             .unwrap_or_default();
         });
+    let counts = format!("+{} \u{2212}{}", open.added, open.removed);
     let header = ViewHeader {
         controls: vec![layout],
-        hint: Some(format!(
-            "{} +{} \u{2212}{}",
-            open.title, open.added, open.removed
-        )),
+        hint: Some(open.title.clone()),
         keep_hint: true,
         end: vec![
+            (
+                button_width(&counts),
+                div()
+                    .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                    .child(counts.clone())
+                    .into_any_element(),
+            ),
             (
                 button_width(&closes) + f32::from(size::ICON),
                 countdown.into_any_element(),
