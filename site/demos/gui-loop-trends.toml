@@ -1,7 +1,7 @@
 description = "Feedback loops on sample data: loops per merged PR and per finished workspace, stacked by fix stage, and each PR's total."
 width = 1280
 height = 720
-video = "gui-loop-trends-492778ad.mp4"
-video_sha256 = "492778addb6eadf9098c1a9c5e09f99960b594bb70ccbd13de8262b9d6b93956"
-poster = "gui-loop-trends-29777a2f.png"
-poster_sha256 = "29777a2f2b1ec06438477f876d570bec02d25bf1e4f544e840588b23bf56365a"
+video = "gui-loop-trends-705a596c.mp4"
+video_sha256 = "705a596c50d76bc8822a644122e4a4818f094de95ae55297f24f529dd683de5d"
+poster = "gui-loop-trends-4837b32a.png"
+poster_sha256 = "4837b32a650f00dd1332c26a794e1d08d16374dbb61c5cdbbba0e8484a8bb54c"
