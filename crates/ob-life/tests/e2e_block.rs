@@ -332,19 +332,6 @@ fn inbox(world: &World, ws: &str) -> Res<String> {
     )?)
 }
 
-fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
-    let ran = run_as(
-        server,
-        world,
-        &["watch", "effect", "blockers"],
-        &[("PATH", path)],
-    )?;
-
-    assert_eq!(ran.code, 0, "{}", ran.err);
-
-    Ok(())
-}
-
 #[test]
 fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<()> {
     let server = Server::start("wait-pr");
