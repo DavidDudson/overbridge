@@ -40,7 +40,7 @@
           };
           checkArtifacts = buildDeps checkCommon;
           # `ob`, `obd` and `ob-hook` compile in one Cargo call, the release archives' package set, so they share every crate.
-          binsCommon = common // { cargoExtraArgs = "--locked -p ob -p obd -p ob-hook"; doCheck = false; };
+          binsCommon = common // { pname = "overbridge-bins"; cargoExtraArgs = "--locked -p ob -p obd -p ob-hook"; doCheck = false; };
           # The dependency build takes the same packages, so Cargo resolves the same features and reuses it. No `cargo check` pass:
           # a release build reads none of its output.
           bins = craneLib.buildPackage (binsCommon // { cargoArtifacts = buildDeps (binsCommon // { cargoCheckCommand = "true"; }); });
