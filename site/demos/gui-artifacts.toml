@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data. Pressing Alt-O shows the workspace artifacts beside the agent, one tab each."
 width = 1280
 height = 720
-video = "gui-artifacts-3d504358.mp4"
-video_sha256 = "3d50435845ddadca094dfb0e40ebcb61c79b9cdc14a2acf0ae36c582415428f6"
-poster = "gui-artifacts-02c10f8d.png"
-poster_sha256 = "02c10f8d79cdaf42b885d05d4c3ffb5acb6ef28e99c6f3dea8896fa8572ee47f"
+video = "gui-artifacts-c0c4d6e9.mp4"
+video_sha256 = "c0c4d6e9717d6961e673c22006c5ce42e4a69aab322691253eb7cc8ad58177ba"
+poster = "gui-artifacts-dfe43621.png"
+poster_sha256 = "dfe4362135ee220450eda23ea37ec8230849edccd75ebf1250246eae47c7b78c"
