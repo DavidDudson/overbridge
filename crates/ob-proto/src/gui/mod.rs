@@ -568,6 +568,9 @@ pub struct StateStep {
 pub struct StepCheck {
     pub command: String,
     pub passed: bool,
+    /// Refused as too broad, so nothing ran; `passed` is false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
 }
 
 /// The steps this kind of work owes and how far along it is.

@@ -493,6 +493,10 @@
         },
         "passed": {
           "type": "boolean"
+        },
+        "refused": {
+          "description": "Refused as too broad, so nothing ran; `passed` is false.",
+          "type": "boolean"
         }
       },
       "required": [

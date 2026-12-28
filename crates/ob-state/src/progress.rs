@@ -301,6 +301,9 @@ pub struct ReviewFacts {
 #[serde(default, rename_all = "camelCase")]
 pub struct LocalFacts {
     pub checks: BTreeMap<String, CheckOutcome>,
+    /// When each command was last refused as too broad, keyed as `checks`. It never ran, so it is no check.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub refused: BTreeMap<String, u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewFacts>,
     /// When the review's fixes were marked done.
@@ -467,9 +470,9 @@ fn covering_key(key: &str) -> (&str, String) {
     (repo, check_family(command))
 }
 
-/// Group keys whose last failure no pass of the same repo and family has followed, sorted.
-fn failing_groups(local: &LocalFacts) -> Vec<&str> {
-    let passed: BTreeMap<(&str, String), u64> = local
+/// The last pass of each repo and family.
+fn latest_passes(local: &LocalFacts) -> BTreeMap<(&str, String), u64> {
+    local
         .checks
         .iter()
         .filter_map(|(key, outcome)| Some((covering_key(key), outcome.ok_at?)))
@@ -477,7 +480,12 @@ fn failing_groups(local: &LocalFacts) -> Vec<&str> {
             let slot = latest.entry(family).or_insert(at);
             *slot = at.max(*slot);
             latest
-        });
+        })
+}
+
+/// Group keys whose last failure no pass of the same repo and family has followed, sorted.
+fn failing_groups(local: &LocalFacts) -> Vec<&str> {
+    let passed = latest_passes(local);
     local
         .checks
         .iter()
@@ -871,15 +879,28 @@ fn when(cell: Cell, want: Cell, text: &str) -> String {
     }
 }
 
-/// A recorded check command and whether its last outcome stands as a pass.
+/// How a recorded command stands, in the order the list takes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckResult {
+    Failed,
+    /// Refused as too broad, so nothing ran.
+    Refused,
+    Passed,
+}
+
+/// A recorded check command and how it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalCheck {
     pub command: String,
-    pub passed: bool,
+    pub result: CheckResult,
 }
 
-/// Every recorded command, the failing ones first. A command that fails in any repo is failed. A failure a later run
-/// covers is left out, since that command itself never passed.
+fn command_of(key: &str) -> &str {
+    key.split_once('\t').map_or(key, |(_, rest)| rest)
+}
+
+/// Every recorded command, the failing ones first, then the refused. A command that fails in any repo is failed. A
+/// failure or a refusal that a later pass covers is left out, since that command itself never passed.
 pub(crate) fn recorded_checks(local: &LocalFacts) -> Vec<LocalCheck> {
     let failing: BTreeSet<&str> = failing_groups(local).into_iter().collect();
     let commands: BTreeMap<&str, bool> = local
@@ -887,19 +908,37 @@ pub(crate) fn recorded_checks(local: &LocalFacts) -> Vec<LocalCheck> {
         .iter()
         .filter(|(key, outcome)| failing.contains(key.as_str()) || outcome.ok_at > outcome.fail_at)
         .fold(BTreeMap::new(), |mut commands, (key, _)| {
-            let command = key.split_once('\t').map_or(key.as_str(), |(_, rest)| rest);
-            let passed = commands.entry(command).or_insert(true);
+            let passed = commands.entry(command_of(key)).or_insert(true);
             *passed &= !failing.contains(key.as_str());
             commands
         });
-    let mut checks: Vec<LocalCheck> = commands
-        .into_iter()
-        .map(|(command, passed)| LocalCheck {
+    let passes = latest_passes(local);
+    let refused: BTreeSet<&str> = local
+        .refused
+        .iter()
+        .filter(|(key, at)| passes.get(&covering_key(key)).is_none_or(|ok| *at > ok))
+        .map(|(key, _)| command_of(key))
+        .collect();
+    let ran = commands.into_iter().map(|(command, passed)| {
+        let result = if passed {
+            CheckResult::Passed
+        } else {
+            CheckResult::Failed
+        };
+        (command, result)
+    });
+    let mut checks: Vec<LocalCheck> = ran
+        .chain(
+            refused
+                .into_iter()
+                .map(|command| (command, CheckResult::Refused)),
+        )
+        .map(|(command, result)| LocalCheck {
             command: command.to_owned(),
-            passed,
+            result,
         })
         .collect();
-    checks.sort_by_key(|check| check.passed);
+    checks.sort_by_key(|check| check.result);
     checks
 }
 

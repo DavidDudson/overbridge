@@ -93,7 +93,11 @@ pub(crate) fn drawn(icon: CheckIcon, edge: u16, token: Token, theme: &Theme) -> 
 
 /// The icon of `command` in the `token` of its result. Words on hover say what it shows.
 pub(crate) fn check_icon(command: &str, edge: u16, token: Token, theme: &Theme) -> AnyElement {
-    let icon = CheckIcon::of(command);
+    worded(CheckIcon::of(command), edge, token, theme)
+}
+
+/// `icon` with its words on hover.
+pub(crate) fn worded(icon: CheckIcon, edge: u16, token: Token, theme: &Theme) -> AnyElement {
     let words = SharedString::from(icon.words());
     let drawing = drawn(icon, edge, token, theme);
     let theme = theme.clone();

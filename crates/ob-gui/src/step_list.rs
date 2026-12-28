@@ -6,10 +6,10 @@ use gpui::{
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
-use ob_gui_api::{CiMark, StepCheck, StepList, StepMark, StepRow, Theme, Token};
+use ob_gui_api::{CiMark, StepCheck, StepList, StepMark, StepResult, StepRow, Theme, Token};
 use ob_gui_views::CheckIcon;
 
-use crate::check_icon::check_icon;
+use crate::check_icon::worded;
 use crate::ci_view;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
@@ -107,7 +107,7 @@ fn shown_checks(checks: &[StepCheck]) -> Vec<&StepCheck> {
     checks
         .iter()
         .filter(|check| {
-            let face = (CheckIcon::of(&check.command), check.passed);
+            let face = (icon_of(check), check.result);
             let new = !seen.contains(&face);
             seen.push(face);
             new
@@ -116,11 +116,19 @@ fn shown_checks(checks: &[StepCheck]) -> Vec<&StepCheck> {
         .collect()
 }
 
-const fn check_token(passed: bool) -> Token {
-    if passed {
-        Token::StatusDone
-    } else {
-        Token::StatusFailed
+/// A refused command ran nothing, so it has the Refused drawing and no kind or scope.
+fn icon_of(check: &StepCheck) -> CheckIcon {
+    match check.result {
+        StepResult::Refused => CheckIcon::REFUSED,
+        StepResult::Passed | StepResult::Failed => CheckIcon::of(&check.command),
+    }
+}
+
+const fn check_token(result: StepResult) -> Token {
+    match result {
+        StepResult::Passed => Token::StatusDone,
+        StepResult::Failed => Token::StatusFailed,
+        StepResult::Refused => Token::InkMuted,
     }
 }
 
@@ -133,10 +141,10 @@ fn checks(step: &StepRow, theme: &Theme) -> Option<Div> {
             .flex_none()
             .gap(px(f32::from(space::S2)))
             .children(shown.into_iter().enumerate().map(|(at, check)| {
-                div().id(("step-check", at)).child(check_icon(
-                    &check.command,
+                div().id(("step-check", at)).child(worded(
+                    icon_of(check),
                     size::CHECK_ICON_SMALLEST,
-                    check_token(check.passed),
+                    check_token(check.result),
                     theme,
                 ))
             }))
@@ -194,6 +202,7 @@ pub(crate) fn rows(steps: &StepList, ci: Option<CiMark>, theme: &Theme) -> Div {
 mod tests {
     use std::collections::BTreeSet;
 
+    use ob_gui_api::StepResult::{Failed, Passed, Refused};
     use ob_gui_api::{StepCheck, StepMark, Token};
     use pretty_assertions::assert_eq;
 
@@ -201,28 +210,31 @@ mod tests {
 
     #[test]
     fn a_row_draws_one_icon_for_each_kind_scope_and_result() {
-        let check = |command: &str, passed| StepCheck {
+        let check = |command: &str, result| StepCheck {
             command: command.to_owned(),
-            passed,
+            result,
         };
         let checks = [
-            check("cargo test -p a", false),
-            check("cargo test -p a", true),
-            check("cargo test -p b", true),
-            check("cargo clippy -p a", true),
+            check("cargo test -p a", Failed),
+            check("cargo test -p a", Passed),
+            check("cargo test -p b", Passed),
+            check("cargo clippy -p a", Passed),
+            check("cargo test --workspace", Refused),
+            check("nx run-many -t lint", Refused),
         ];
 
         let shown: Vec<_> = shown_checks(&checks)
             .iter()
-            .map(|check| (check.command.as_str(), check.passed))
+            .map(|check| (check.command.as_str(), check.result))
             .collect();
 
         assert_eq!(
             shown,
             [
-                ("cargo test -p a", false),
-                ("cargo test -p a", true),
-                ("cargo clippy -p a", true),
+                ("cargo test -p a", Failed),
+                ("cargo test -p a", Passed),
+                ("cargo clippy -p a", Passed),
+                ("cargo test --workspace", Refused),
             ]
         );
     }

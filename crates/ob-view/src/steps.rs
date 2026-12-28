@@ -4,8 +4,8 @@ use std::path::Path;
 
 use ob_proto::gui::{StateStep, StateSteps, StepCheck, StepStatus};
 use ob_state::{
-    EndMark, Evidence, KindWords, Step, StepFacts, StepKey, StepNotes, StepRecord, StepState,
-    Steps, UserReview, WorkKind,
+    CheckResult, EndMark, Evidence, KindWords, Step, StepFacts, StepKey, StepNotes, StepRecord,
+    StepState, Steps, UserReview, WorkKind,
 };
 use serde_json::Value;
 
@@ -159,7 +159,8 @@ fn checks_of_step(step: &Step, notes: &StepNotes) -> Vec<StepCheck> {
             .iter()
             .map(|check| StepCheck {
                 command: check.command.clone(),
-                passed: check.passed,
+                passed: check.result == CheckResult::Passed,
+                refused: check.result == CheckResult::Refused,
             })
             .collect(),
         _ => Vec::new(),
