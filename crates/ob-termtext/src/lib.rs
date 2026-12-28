@@ -5,6 +5,7 @@ mod boxes;
 mod color;
 mod input;
 mod width;
+mod words;
 
 pub use ansi::strip_ansi;
 pub use boxes::{box_bottom, box_divider, box_row, box_top};
@@ -13,3 +14,4 @@ pub use input::Input;
 pub use width::{
     cell, char_width, fit, fit_tail, flat_line, is_unsafe_code, plural, strip_control, text_width,
 };
+pub use words::{Seg, WordPair, paint_segs, word_segments};
