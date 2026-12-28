@@ -419,8 +419,7 @@ mod tests {
 
     #[test]
     fn only_a_merged_pr_carries_its_times() {
-        let merged =
-            serde_json::json!({ "createdAt": "2026-01-01T00:00:00Z", "mergedAt": "2026-01-02T00:00:00Z" });
+        let merged = serde_json::json!({ "createdAt": "2026-01-01T00:00:00Z", "mergedAt": "2026-01-02T00:00:00Z" });
         let open = serde_json::json!({ "createdAt": "2026-01-01T00:00:00Z", "mergedAt": null });
 
         assert_eq!(
