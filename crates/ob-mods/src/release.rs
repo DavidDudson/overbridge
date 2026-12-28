@@ -16,6 +16,13 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// What an archive holds. The binaries are files; the plugins are a folder beside them.
 const PARTS: [&str; 4] = ["ob", "obd", "ob-hook", "share/overbridge"];
 
+/// Replaced when the archive has them: an older release, which `upgrade <version>` can still install, has none.
+const OPTIONAL: [&str; 1] = ["ob-gui"];
+
+fn all_parts() -> impl Iterator<Item = &'static str> {
+    PARTS.into_iter().chain(OPTIONAL)
+}
+
 /// The release target of this build.
 fn target() -> Res<&'static str> {
     match (std::env::consts::ARCH, std::env::consts::OS) {
@@ -115,11 +122,12 @@ fn swap(new: &Path, dir: &Path, old: &Path) -> Res<()> {
         )));
     }
 
-    PARTS.iter().try_for_each(|part| {
+    let shipped = OPTIONAL.into_iter().filter(|part| new.join(part).exists());
+
+    PARTS.into_iter().chain(shipped).try_for_each(|part| {
         replace(&new.join(part), &dir.join(part), &old.join(part)).map_err(|why| {
             // `restore` leaves a part that was never kept, so every part is safe to ask for
-            let stuck: Vec<String> = PARTS
-                .iter()
+            let stuck: Vec<String> = all_parts()
                 .filter_map(|done| restore(dir, old, done).err())
                 .map(|fail| fail.0)
                 .collect();
@@ -173,11 +181,7 @@ pub(crate) fn install(deps: &Deps<'_>, dir: &Path, version: &str, stamp: &str) -
     let done = download_and_swap(deps, dir, version, &staging);
 
     // kept parts are the only copy when one could not be put back
-    if done.is_ok()
-        || !PARTS
-            .iter()
-            .any(|part| staging.join("old").join(part).exists())
-    {
+    if done.is_ok() || !all_parts().any(|part| staging.join("old").join(part).exists()) {
         // a leftover download folder changes nothing
         drop(fs::remove_dir_all(&staging));
     }
