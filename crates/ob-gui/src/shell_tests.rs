@@ -932,6 +932,13 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
         let icon = cx.debug_bounds("title-artifacts").expect("an icon");
         cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
         cx.run_until_parked();
+        // a review starts folded behind its head
+        if cx.debug_bounds(row).is_none() {
+            let head = cx.debug_bounds("artifact-head-Reviews").expect("a head");
+            cx.simulate_mouse_move(head.center(), None, gpui::Modifiers::default());
+            cx.simulate_click(head.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+        }
         let at = cx.debug_bounds(row).expect(row).center();
         cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
         cx.simulate_click(at, gpui::Modifiers::default());

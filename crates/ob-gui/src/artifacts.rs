@@ -1,7 +1,9 @@
 //! What the artifacts side shows: the list in scope, the artifact picked and its text.
 
+use std::collections::BTreeSet;
+
 use ob_gui_views::ViewKey;
-use ob_proto::gui::{ArtifactRow, Artifacts};
+use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, artifact_lines};
 
 /// A workspace and an artifact id, which is unique only within it.
 type Id = (String, String);
@@ -15,6 +17,8 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
+    /// The categories turned from how they start.
+    flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
     asked: Option<(Id, String)>,
     /// None text is a read that failed, tried again after the next list read.
@@ -71,7 +75,7 @@ impl Model {
                 self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
-                    self.picked = self.rows().first().map(id_of);
+                    self.picked = self.first();
                 }
                 true
             }
@@ -155,19 +159,38 @@ impl Model {
         self.rows().iter().filter(own)
     }
 
+    /// The rows of `rows` under their category heads.
+    pub(crate) fn lines<'a>(
+        &self,
+        rows: impl Iterator<Item = &'a ArtifactRow>,
+    ) -> Vec<ArtifactLine> {
+        let kinds: Vec<_> = rows.map(|row| &row.kind).collect();
+        artifact_lines(&kinds, &self.flipped)
+    }
+
+    pub(crate) fn fold(&mut self, category: ArtifactCategory) {
+        if !self.flipped.remove(&category) {
+            self.flipped.insert(category);
+        }
+    }
+
+    /// The first artifact of an open category, else the newest.
+    fn first(&self) -> Option<Id> {
+        let open = self.lines(self.rows().iter());
+        let listed = open.into_iter().find_map(|line| match line {
+            ArtifactLine::Row(index) => self.rows().get(index),
+            ArtifactLine::Head { .. } => None,
+        });
+
+        listed.or_else(|| self.rows().first()).map(id_of)
+    }
+
     /// Picks an artifact of the workspace shown.
     pub(crate) fn pick_own(&mut self, id: &str) {
         let found = self.own().find(|row| row.id == id).map(id_of);
         if found.is_some() {
             self.picked = found;
         }
-    }
-
-    pub(crate) fn index(&self) -> usize {
-        self.picked
-            .as_ref()
-            .and_then(|(ws, id)| self.position(ws, id))
-            .unwrap_or(0)
     }
 
     pub(crate) fn position(&self, ws: &str, id: &str) -> Option<usize> {
@@ -259,9 +282,10 @@ mod tests {
         assert_eq!(asked, [ViewKey::artifact("w1", "b"), None]);
 
         model.apply(&of("w1"), Ok(&list(&[("w1", "new", 3), ("w1", "b", 2)])));
+        let read = model.wanted_text();
         assert_eq!(
-            (model.index(), model.wanted_text()),
-            (1, ViewKey::artifact("w1", "b"))
+            (model.row().map(|row| row.id.as_str()), read),
+            (Some("b"), ViewKey::artifact("w1", "b"))
         );
     }
 
@@ -321,6 +345,37 @@ mod tests {
         model.pick(0);
 
         assert_eq!(model.wanted_text(), first);
+    }
+
+    #[test]
+    fn automation_output_is_folded_and_a_plan_is_picked_over_a_newer_check() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        let rows = serde_json::json!({"artifacts": [
+            {"ws": "w1", "id": "c", "kind": "check", "title": "c", "source": "check", "at": 2},
+            {"ws": "w1", "id": "p", "kind": "plan", "title": "p", "source": "tmp", "at": 1},
+        ]});
+        model.apply(&of("w1"), Ok(&rows.to_string()));
+        let head = |category, open| ArtifactLine::Head {
+            category,
+            count: 1,
+            open,
+        };
+
+        assert_eq!(model.row().map(|row| row.id.as_str()), Some("p"));
+        assert_eq!(
+            model.lines(model.rows().iter()),
+            [
+                head(ArtifactCategory::Plans, true),
+                ArtifactLine::Row(1),
+                head(ArtifactCategory::Checks, false),
+            ]
+        );
+        model.fold(ArtifactCategory::Checks);
+        assert_eq!(
+            model.lines(model.rows().iter()).last(),
+            Some(&ArtifactLine::Row(0))
+        );
     }
 
     #[test]

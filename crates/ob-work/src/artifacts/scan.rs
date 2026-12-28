@@ -12,6 +12,7 @@ use std::time::UNIX_EPOCH;
 use serde_json::Value;
 use sha1::{Digest as _, Sha1};
 
+use super::manifests;
 use super::text::{after_marks, prefix16, strip_control, trim};
 
 /// The orchestrator's own artifacts.
@@ -32,11 +33,13 @@ pub(super) enum Kind {
     PrBody,
     Check,
     Scratch,
+    Evidence,
+    Design,
 }
 
 impl Kind {
     /// In listing order.
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Plan,
         Self::TestPlan,
         Self::Handoff,
@@ -44,6 +47,8 @@ impl Kind {
         Self::PrBody,
         Self::Check,
         Self::Scratch,
+        Self::Evidence,
+        Self::Design,
     ];
     /// The kinds `artifacts add` may register.
     pub(super) const REGISTERABLE: [Self; 4] =
@@ -58,6 +63,8 @@ impl Kind {
             Self::PrBody => "pr-body",
             Self::Check => "check",
             Self::Scratch => "scratch",
+            Self::Evidence => "evidence",
+            Self::Design => "design",
         }
     }
 
@@ -104,17 +111,38 @@ impl Dirs<'_> {
         self.root.join(ws).join(".overbridge").join("handoffs")
     }
 
+    /// The folders a skill writes `receipts.json` and `plan.json` in: the workspace's `TMPDIR`, its
+    /// folders, and the agent's scratchpads under it (`claude-<uid>/s/<session>/scratchpad`).
+    pub(super) fn scratch_dirs(&self, ws: &str) -> Vec<PathBuf> {
+        let tmp = self.tmp(ws);
+        let children = |dir: &Path| -> Vec<PathBuf> {
+            entries(dir)
+                .into_iter()
+                .map(|name| dir.join(name))
+                .filter(|path| path.is_dir())
+                .collect()
+        };
+        let runs = children(&tmp);
+        let pads: Vec<PathBuf> = runs
+            .iter()
+            .flat_map(|run| children(&run.join("s")))
+            .map(|session| session.join("scratchpad"))
+            .filter(|path| path.is_dir())
+            .collect();
+
+        std::iter::once(tmp).chain(runs).chain(pads).collect()
+    }
+
+    /// The folders a manifest's files may sit in: the workspace's and its scratch folder.
+    pub(super) fn owned(&self, ws: &str) -> [PathBuf; 2] {
+        [self.root.join(ws), self.tmp(ws)]
+    }
+
     /// Every folder a scan of `ws` reads, existing or not.
     pub(super) fn folders(&self, ws: &str) -> Vec<PathBuf> {
-        let tmp = self.tmp(ws);
-        let runs = entries(&tmp)
-            .into_iter()
-            .map(|name| tmp.join(name))
-            .filter(|path| path.is_dir());
         let mut dirs = vec![self.handoffs(ws), self.registered(ws)];
         dirs.extend(self.plan_dirs(ws));
-        dirs.extend(runs);
-        dirs.push(tmp);
+        dirs.extend(self.scratch_dirs(ws));
 
         dirs
     }
@@ -233,7 +261,7 @@ impl Dirs<'_> {
     }
 }
 
-fn id_of(key: &str) -> String {
+pub(super) fn id_of(key: &str) -> String {
     let digest = Sha1::digest(key.as_bytes());
 
     let mut out = String::new();
@@ -312,7 +340,7 @@ fn kind_of_registered(file: &str) -> Kind {
         .unwrap_or(Kind::Scratch)
 }
 
-fn mtime_ms(meta: &fs::Metadata) -> f64 {
+pub(super) fn mtime_ms(meta: &fs::Metadata) -> f64 {
     meta.modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
@@ -545,6 +573,7 @@ pub(super) fn scan_workspace(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
     ));
     all.extend(files_in(ws, &tmp, &kind_of_name, "tmp"));
     all.extend(reviews);
+    all.extend(manifests::scan(dirs, ws));
     all.extend(checks_of(dirs, ws));
     newest_first(&mut all);
 
