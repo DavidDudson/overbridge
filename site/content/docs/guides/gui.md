@@ -13,7 +13,7 @@ enabled = true
 
 Add `default = true` to the same table to have `overbridge up` open the window. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
-The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. An install upgraded from a release without the window gets it on a second `overbridge upgrade`.
+The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
 
 ## Screens
 

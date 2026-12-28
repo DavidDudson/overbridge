@@ -13,7 +13,7 @@ use crate::upgrade::stdout_of;
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
-/// What an archive holds. The binaries are files; the plugins are a folder beside them.
+/// What every archive must hold. The binaries are files; the plugins are a folder beside them.
 const PARTS: [&str; 4] = ["ob", "obd", "ob-hook", "share/overbridge"];
 
 /// Replaced when the archive has them: an older release, which `upgrade <version>` can still install, has none.
@@ -97,6 +97,10 @@ fn replace(new: &Path, from: &Path, old: &Path) -> Res<()> {
         fs::create_dir_all(dir).map_err(io_fail(dir))?;
     }
 
+    if !new.exists() {
+        return fs::remove_file(from).map_err(io_fail(from));
+    }
+
     ob_fs::move_path(new, from).map_err(|err| Fail(err.to_string()))
 }
 
@@ -122,9 +126,12 @@ fn swap(new: &Path, dir: &Path, old: &Path) -> Res<()> {
         )));
     }
 
-    let shipped = OPTIONAL.into_iter().filter(|part| new.join(part).exists());
+    // one the new archive lacks goes too, so a downgrade keeps no newer binary
+    let changed = OPTIONAL
+        .into_iter()
+        .filter(|part| new.join(part).exists() || dir.join(part).exists());
 
-    PARTS.into_iter().chain(shipped).try_for_each(|part| {
+    PARTS.into_iter().chain(changed).try_for_each(|part| {
         replace(&new.join(part), &dir.join(part), &old.join(part)).map_err(|why| {
             // `restore` leaves a part that was never kept, so every part is safe to ask for
             let stuck: Vec<String> = all_parts()

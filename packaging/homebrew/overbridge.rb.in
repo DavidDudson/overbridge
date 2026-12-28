@@ -68,6 +68,7 @@ class Overbridge < Formula
       `overbridge gui` opens the window. On Linux it loads the system's Wayland or X11, xkbcommon,
       fontconfig, freetype and Vulkan libraries.
       Intel Macs have no release archive: `brew install --HEAD overbridge` builds from source.
+      A --HEAD install on Linux has no window.
     EOS
   end
 

@@ -33,7 +33,7 @@ The formula installs the release archive whole and links `overbridge`, `ob`, `ob
 </div>
 <div class="panel">
 
-Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads.
+Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads. Link `ob` as `overbridge`, and `ob-gui`, from a folder on your PATH.
 
 Link `ob` as `overbridge` from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 

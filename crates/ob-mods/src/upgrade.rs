@@ -352,9 +352,10 @@ fn upgrade_archive(
     };
 
     // an `upgrade` from before releases shipped the window installed everything but it
-    let complete = older || dir.join("ob-gui").exists();
+    // a same-version install can lack the window, so reinstall to add it
+    let lacks_window = !older && !dir.join("ob-gui").exists();
 
-    if version == setup.version && complete {
+    if version == setup.version && !lacks_window {
         deps.say(&format!("overbridge {version} is already installed"));
     } else {
         deps.say(&format!(
