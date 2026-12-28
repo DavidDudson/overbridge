@@ -15,6 +15,7 @@ pub mod outcome;
 mod progress;
 mod readonly;
 mod rolling;
+mod shared;
 mod stamp;
 
 pub use atomic::{
@@ -27,9 +28,10 @@ pub use cast::{
 };
 pub use error::{FsError, LockError};
 pub use jsonl::{append, read};
-pub use lock::{LockPolicy, Pace, StateLock, SystemPace};
+pub use lock::{LockPolicy, Pace, StateLock, SystemPace, set_stale_aside};
 pub use meta::{MetaDir, resolve_root};
 pub use progress::update_progress;
 pub use readonly::is_read_only;
 pub use rolling::{FILE_MAX_BYTES, FILES_KEPT, RollingLog};
+pub use shared::{link_target, write_shared};
 pub use stamp::{ReadCache, Stamp};

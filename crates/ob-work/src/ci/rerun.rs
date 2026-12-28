@@ -70,12 +70,12 @@ fn bump_count(meta: &Path, key: &str) {
     let from = kept.len().saturating_sub(KEPT_KEYS);
     let map: Map<String, Value> = kept.into_iter().skip(from).collect();
     let file = counts_file(meta);
-    let temp = file.with_extension(format!("json.{}.tmp", std::process::id()));
 
     // the budget is best effort: losing a count costs at most one extra rerun
-    if std::fs::write(&temp, format!("{}\n", Value::Object(map))).is_ok() {
-        drop(std::fs::rename(&temp, &file));
-    }
+    drop(ob_fs::write_atomic(
+        &file,
+        format!("{}\n", Value::Object(map)).as_bytes(),
+    ));
 }
 
 const fn failed(row: &CheckRow) -> bool {

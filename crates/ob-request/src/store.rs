@@ -272,27 +272,13 @@ impl DirMode for DirBuilder {
     }
 }
 
-/// Renamed away first so only one waiter gets it, and put back if it turns out to be another waiter's fresh lock.
 fn break_stale(lock: &Path) {
-    let aside = lock.with_extension(format!(
-        "stale.{}.{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis())
-    ));
+    let old = |held: &Path| age(held).is_some_and(|held| held > LOCK_STALE);
 
-    if age(lock).is_none_or(|held| held <= LOCK_STALE) || fs::rename(lock, &aside).is_err() {
-        return;
+    // any failure means another waiter is handling it
+    if let Ok(Some(aside)) = ob_fs::set_stale_aside(lock, old) {
+        drop(fs::remove_dir_all(aside));
     }
-
-    if age(&aside).is_none_or(|held| held <= LOCK_STALE) {
-        drop(fs::rename(&aside, lock));
-
-        return;
-    }
-
-    drop(fs::remove_dir_all(&aside));
 }
 
 fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Option<String> {

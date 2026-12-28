@@ -32,7 +32,7 @@ pub(crate) fn drain_presses(meta: &Path, tab: &str, now_ms: u64) -> Vec<String> 
     let file = meta.join("top-press").join(tab);
     let taken = file.with_file_name(format!("{tab}.{}.taken", std::process::id()));
 
-    if std::fs::rename(&file, &taken).is_err() {
+    if ob_fs::move_path(&file, &taken).is_err() {
         return Vec::new();
     }
     let text = std::fs::read_to_string(&taken).unwrap_or_default();

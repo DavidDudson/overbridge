@@ -5109,6 +5109,7 @@ dependencies = [
 name = "ob-analytics"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-proto",
  "pretty_assertions",
  "rusqlite",
@@ -5976,6 +5977,7 @@ dependencies = [
 name = "ob-meter"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -6077,6 +6079,7 @@ name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-fs",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -6551,6 +6554,7 @@ dependencies = [
  "ob-config",
  "ob-explore",
  "ob-feed",
+ "ob-fs",
  "ob-git",
  "ob-ids",
  "ob-mux",

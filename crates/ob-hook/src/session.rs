@@ -68,16 +68,19 @@ pub(crate) fn pause_subagents(meta: &Path, ws: &str) {
             continue;
         }
 
-        drop(fs::rename(entry.path(), paused.join(entry.file_name())));
+        drop(ob_fs::move_path(
+            &entry.path(),
+            &paused.join(entry.file_name()),
+        ));
     }
 }
 
 pub(crate) fn resume_subagent(meta: &Path, ws: &str, id: &str) {
     let name = marker_name(id);
 
-    drop(fs::rename(
-        paused_dir(meta, ws).join(&name),
-        sub_dir(meta, ws).join(&name),
+    drop(ob_fs::move_path(
+        &paused_dir(meta, ws).join(&name),
+        &sub_dir(meta, ws).join(&name),
     ));
 }
 

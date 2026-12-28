@@ -183,9 +183,11 @@ fn try_lock(lock: &Path, now: u64) -> bool {
         Ok(()) => true,
         Err(err) => {
             if err.kind() == ErrorKind::AlreadyExists
-                && modified_ms(lock).is_some_and(|at| now.saturating_sub(at) > LOCK_STALE_MS)
+                && let Ok(Some(aside)) = ob_fs::set_stale_aside(lock, |held| {
+                    modified_ms(held).is_some_and(|at| now.saturating_sub(at) > LOCK_STALE_MS)
+                })
             {
-                drop(fs::remove_dir(lock));
+                drop(fs::remove_dir(aside));
             }
 
             false

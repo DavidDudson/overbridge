@@ -369,12 +369,10 @@ impl LogStore {
             return;
         };
         let target = self.path_of(key);
-        let temp = target.with_extension(format!("{}.tmp", std::process::id()));
 
         // a cache that cannot write only costs the next read a fetch
         if fs::create_dir_all(&self.dir).is_err()
-            || fs::write(&temp, format!("{body}\n")).is_err()
-            || fs::rename(&temp, &target).is_err()
+            || ob_fs::write_atomic(&target, format!("{body}\n").as_bytes()).is_err()
         {
             return;
         }

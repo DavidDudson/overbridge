@@ -249,21 +249,23 @@ pub(crate) fn claim(
     fs::create_dir_all(decorators_dir(env))?;
 
     if mkdir(&lock).is_err() {
-        let Some(mtime) = mtime_ms(&lock) else {
+        let stale = |held: &Path| {
+            let Some(mtime) = mtime_ms(held) else {
+                return false;
+            };
+
+            is_stale(
+                read_owner(held).as_ref(),
+                mtime,
+                ob_fs::f64_from_u64(now_ms),
+                spec,
+                host.alive,
+            )
+        };
+        let Some(aside) = ob_fs::set_stale_aside(&lock, stale)? else {
             return Ok(None);
         };
-        let owner = read_owner(&lock);
-
-        if !is_stale(
-            owner.as_ref(),
-            mtime,
-            ob_fs::f64_from_u64(now_ms),
-            spec,
-            host.alive,
-        ) {
-            return Ok(None);
-        }
-        drop_lock(&lock);
+        drop_lock(&aside);
 
         // another claimant may take it between the two: it then holds it
         if mkdir(&lock).is_err() {

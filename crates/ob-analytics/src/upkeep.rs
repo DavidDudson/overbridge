@@ -48,7 +48,7 @@ fn back_up(db: &Connection, to: &Path) -> Result<(), AnalyticsError> {
 
 fn copy_out(db: &Connection, scratch: &Path, to: &Path) -> Result<(), AnalyticsError> {
     db.execute("VACUUM INTO ?1", [scratch.to_string_lossy()])?;
-    fs::rename(scratch, to)?;
+    ob_fs::move_path(scratch, to).map_err(std::io::Error::from)?;
     Ok(())
 }
 
