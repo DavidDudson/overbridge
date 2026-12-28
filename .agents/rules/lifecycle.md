@@ -44,7 +44,7 @@ paths:
 - Record `Claim.reboundFrom` on a re-bind.
 
 - Make `cleanup` report only. It removes nothing.
-- Save a scratch folder's reports to `<meta>/outputs/<ws>` before removing it (`rm_folder.rs`), and remove nothing when that fails.
+- Save a scratch folder's reports to `<meta>/outputs/<ws>` before removing any worktree (`rm_folder.rs`); when that fails, remove no files unless forced.
 - A cleanup mark with empty `heads` is live only while the workspace holds no repo. Keep that in every `mark_live` reader.
 - Turn a blocker into a review and a failed read into `keep`.
 - Keep the `cleanup` skill's verdict table in step with `Reason`.

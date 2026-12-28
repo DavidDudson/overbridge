@@ -42,8 +42,10 @@ fn kept_files(ws: &str) -> Vec<String> {
 }
 
 /// What a report is written as; logs, sources and build output are not kept.
-const REPORT_EXTENSIONS: [&str; 7] = ["md", "markdown", "html", "htm", "pdf", "csv", "tsv"];
-const REPORT_BYTES: u64 = 5 * 1024 * 1024;
+const REPORT_EXTENSIONS: [&str; 9] = [
+    "md", "markdown", "html", "htm", "pdf", "csv", "tsv", "txt", "json",
+];
+const REPORT_BYTES: u64 = 50 * 1024 * 1024;
 const SCRATCH_DEPTH: usize = 10;
 
 /// The reports in a scratch folder, relative to it: its own files and those under any `scratchpad`. A clone in
@@ -55,14 +57,21 @@ fn reports(
     keep: bool,
     found: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
-    for entry in std::fs::read_dir(dir.join(under))? {
+    // a leftover process may delete its temp folder mid-walk; the rest is still saved
+    let entries = match std::fs::read_dir(dir.join(under)) {
+        Err(fault) if fault.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+
+    for entry in entries {
         let entry = entry?;
         let kind = entry.file_type()?;
         let name = entry.file_name();
         let path = under.join(&name);
 
         if kind.is_dir() {
-            let skipped = name == "node_modules" || entry.path().join(".git").exists();
+            let skipped = name == "node_modules"
+                || (name != "scratchpad" && entry.path().join(".git").exists());
 
             if !skipped && depth < SCRATCH_DEPTH {
                 let keep = keep || name == "scratchpad";
@@ -84,29 +93,42 @@ fn reports(
     Ok(())
 }
 
-/// Copy the scratch folder's reports to `<meta>/outputs/<ws>` before it goes: a run with no PR may have no other
-/// copy. A report that cannot be saved ends the removal.
-fn save_reports(meta: &Path, ws: &str, err: &mut dyn Write) -> Result<(), RemoveError> {
+/// Copy the scratch folder's reports to `<meta>/outputs/<ws>`: a run with no PR may have no other copy. Call it
+/// before anything is removed: a report that cannot be saved ends the removal, unless `force`.
+pub(crate) fn save_reports(
+    meta: &Path,
+    ws: &str,
+    force: bool,
+    err: &mut dyn Write,
+) -> Result<(), RemoveError> {
+    match copy_reports(meta, ws, err) {
+        Err(fault) if !force => Err(failed(format!(
+            "could not save the reports in {}: {fault}. No files were removed (use --force to remove anyway)",
+            meta.join("tmp").join(ws).display()
+        ))),
+        Err(fault) => {
+            drop(writeln!(
+                err,
+                "warning: could not save {ws}'s reports: {fault}"
+            ));
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
+fn copy_reports(meta: &Path, ws: &str, err: &mut dyn Write) -> io::Result<()> {
     let scratch = meta.join("tmp").join(ws);
     let kept = meta.join("outputs").join(ws);
-    let stuck = |fault: io::Error| {
-        failed(format!(
-            "could not save the reports in {}: {fault}. Nothing was removed",
-            scratch.display()
-        ))
-    };
     let mut found = Vec::new();
 
-    match reports(&scratch, Path::new(""), 0, false, &mut found) {
-        Err(fault) if fault.kind() == io::ErrorKind::NotFound => return Ok(()),
-        done => done.map_err(stuck)?,
-    }
+    reports(&scratch, Path::new(""), 0, false, &mut found)?;
 
     for path in &found {
         let to = kept.join(path);
 
-        std::fs::create_dir_all(to.parent().unwrap_or(&kept)).map_err(stuck)?;
-        std::fs::copy(scratch.join(path), to).map_err(stuck)?;
+        std::fs::create_dir_all(to.parent().unwrap_or(&kept))?;
+        std::fs::copy(scratch.join(path), to)?;
     }
 
     if !found.is_empty() {
@@ -208,7 +230,6 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
     let dir = folder.env.root.join(folder.ws);
     let meta = folder.env.meta();
 
-    save_reports(&meta, folder.ws, err)?;
     untrust_claude(folder.env, folder.var, err, &dir)?;
 
     remove_any(&dir)?;
@@ -277,8 +298,8 @@ mod tests {
 
         let mut said = Vec::new();
 
-        assert_eq!(save_reports(meta.path(), "w", &mut said), Ok(()));
-        assert_eq!(save_reports(meta.path(), "none", &mut said), Ok(()));
+        assert_eq!(save_reports(meta.path(), "w", false, &mut said), Ok(()));
+        assert_eq!(save_reports(meta.path(), "none", false, &mut said), Ok(()));
 
         let mut kept = Vec::new();
 
@@ -299,6 +320,20 @@ mod tests {
             ]
         );
         assert!(String::from_utf8_lossy(&said).starts_with("kept 2 report file(s)"));
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_saved_stops_only_an_unforced_removal() {
+        let meta = tempfile::tempdir().expect("tmp");
+
+        std::fs::create_dir_all(meta.path().join("tmp/w")).expect("dir");
+        std::fs::write(meta.path().join("tmp/w/notes.md"), "x").expect("file");
+        std::fs::write(meta.path().join("outputs"), "in the way").expect("file");
+
+        let save = |force| save_reports(meta.path(), "w", force, &mut Vec::new());
+
+        assert!(matches!(save(false), Err(RemoveError::Failed(text)) if text.contains("--force")));
+        assert_eq!(save(true), Ok(()));
     }
 
     #[test]

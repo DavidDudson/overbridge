@@ -262,7 +262,7 @@ A role takes effect when an agent starts. `overbridge model`, `relaunch -- --eff
 | `overbridge rm <name>` | remove a workspace, or an orphan (refuses unsaved work or extra files without `--force`) |
 | `overbridge rm <name> --local` | print what exists only on this machine, with a digest |
 | `overbridge rm <name> --backup <digest>` | push that to `backup/<name>/<sha>` branches, then remove. Refused for orchestration, admin, review and iceboxed workspaces |
-| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Removal saves the scratch folder's reports (`.md`, `.html`, `.pdf`, `.csv`) to `.overbridge/outputs/<ws>`. Tool `cleanup_mark` |
+| `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Removal saves the scratch folder's reports (`.md`, `.html`, `.pdf`, `.csv`, `.txt`, `.json`) to `.overbridge/outputs/<ws>`. Tool `cleanup_mark` |
 | `overbridge branches prune [--repo <name>] [--dry-run]` | delete local branches that are merged, closed or fully on a remote; keeps claimed, stacked, checked-out, default, open-PR and unpushed ones |
 | `branches prune --remote [--delete] [--keep <glob>]... [--grace-days <n>]` | report remote branches of merged PRs (grace 7 days), delete only with `--delete` |
 
