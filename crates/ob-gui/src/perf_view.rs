@@ -38,6 +38,7 @@ pub(crate) enum Pick {
     Findings(usize),
     Sessions(SessionsBy),
     SplitTrends(bool),
+    ToggleStage(String),
     Problems,
     Chip(PerfChip),
     ClearFilters,
@@ -58,6 +59,7 @@ impl Pick {
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::SplitTrends(by_repo) => pane.split_trends(*by_repo),
+            Self::ToggleStage(stage) => pane.toggle_stage(stage),
             Self::Problems => pane.toggle_problems(),
             Self::Chip(chip) => pane.toggle_chip(*chip),
             Self::ClearFilters => pane.clear_filters(),
@@ -384,12 +386,27 @@ pub(crate) fn screen(
         });
         perf_machine::machine(&panel, theme, &on_hover)
     });
-    let trends = pane.trends().map(|rows| {
+    let (rows, reach) = (pane.trends(), pane.reach());
+    let trends = (rows.is_some() || reach.is_some()).then(|| {
+        let reach = reach.map(|panel| {
+            let chips = panel.stages.iter().enumerate().map(|(at, (stage, on))| {
+                toggle(
+                    ("perf-stage", at),
+                    stage.clone(),
+                    (Pick::ToggleStage(stage.clone()), *on),
+                    theme,
+                    &pick,
+                )
+                .into_any_element()
+            });
+
+            (chips.collect(), panel)
+        });
         let pick = Rc::clone(&pick);
         let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
             pick(Pick::Sample(graph, sample, entered), window, cx);
         });
-        perf_machine::trends(&rows, theme, &on_hover)
+        perf_machine::trends(&rows.unwrap_or_default(), reach, theme, &on_hover)
     });
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);

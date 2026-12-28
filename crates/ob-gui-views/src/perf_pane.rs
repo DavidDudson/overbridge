@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
@@ -21,7 +21,7 @@ use crate::perf_narrow::{
 use crate::perf_procs::ProcTree;
 use crate::perf_runs::{self, Slow};
 use crate::perf_sessions::SessionsBy;
-use crate::perf_trends::{self, TrendRow};
+use crate::perf_trends::{self, ReachPanel, TrendRow};
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -188,6 +188,7 @@ pub struct PerfPane {
     section: usize,
     by: SessionsBy,
     trends_by_repo: bool,
+    hidden_stages: BTreeSet<String>,
     narrow: Narrow,
     focus_filter: bool,
     tables: BTreeMap<(PerfView, usize), TableState>,
@@ -334,6 +335,23 @@ impl PerfPane {
     pub const fn split_trends(&mut self, by_repo: bool) {
         self.trends_by_repo = by_repo;
         self.hovered = None;
+    }
+
+    /// Hides a stage's time-to-reach graph, or shows it again.
+    pub fn toggle_stage(&mut self, stage: &str) {
+        if !self.hidden_stages.remove(stage) {
+            self.hidden_stages.insert(stage.to_owned());
+        }
+        self.hovered = None;
+    }
+
+    /// The time to reach each stage, over all repos only.
+    #[must_use]
+    pub fn reach(&self) -> Option<ReachPanel> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Trends && !self.trends_by_repo)
+            .and_then(|perf| perf_trends::reach(perf, &self.hidden_stages, self.hovered))
     }
 
     #[must_use]
@@ -861,8 +879,8 @@ impl PerfPane {
             (
                 perf.trends
                     .as_ref()
-                    .is_none_or(|trends| trends.series.is_empty()),
-                "No workspace that ran a check ended in this window",
+                    .is_none_or(|trends| trends.series.is_empty() && trends.reach.is_empty()),
+                "No workspace ended in this window",
             )
         } else {
             (
@@ -1247,7 +1265,7 @@ mod tests {
                     Some(1)
                 ),
                 Some("alpha"),
-                vec!["No workspace that ran a check ended in this window".to_owned()]
+                vec!["No workspace ended in this window".to_owned()]
             )
         );
     }

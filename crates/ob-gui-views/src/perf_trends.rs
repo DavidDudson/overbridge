@@ -1,7 +1,10 @@
 //! The Trends view: what ended workspaces took, bucket by bucket.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
 use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{Perf, PerfTrend, PerfTrendMetric};
+use ob_proto::gui::perf::{Perf, PerfTrendBucket, PerfTrendMetric};
 
 use crate::perf_fmt::duration;
 use crate::perf_machine::{Graph, Hovered, runs};
@@ -14,6 +17,61 @@ pub struct TrendRow {
     pub graphs: Vec<Graph>,
 }
 
+/// Past the check graphs, so a hovered stage graph is never taken for one of them.
+const REACH_AT: usize = 1000;
+
+/// The time to reach each stage: every stage with a graph to show, and the graphs of those not hidden.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReachPanel {
+    /// Each stage and whether it is shown.
+    pub stages: Vec<(String, bool)>,
+    /// The place of the first graph, for hovering.
+    pub first: usize,
+    pub graphs: Vec<Graph>,
+}
+
+pub(crate) fn reach(
+    perf: &Perf,
+    hidden: &BTreeSet<String>,
+    hovered: Hovered,
+) -> Option<ReachPanel> {
+    let found = perf.trends.as_ref()?;
+    let stages: Vec<(String, bool)> = found
+        .reach
+        .iter()
+        .map(|series| (series.stage.clone(), !hidden.contains(&series.stage)))
+        .collect();
+    let graphs = found
+        .reach
+        .iter()
+        .filter(|series| !hidden.contains(&series.stage))
+        .enumerate()
+        .map(|(at, series)| {
+            let picked = picked(hovered, REACH_AT.saturating_add(at), series.buckets.len());
+
+            Plot {
+                name: series.stage.clone().into(),
+                mean: series.mean_ms,
+                count: series.count,
+                buckets: &series.buckets,
+            }
+            .graph(&found.bucket, picked)
+        })
+        .collect();
+
+    (!stages.is_empty()).then_some(ReachPanel {
+        stages,
+        first: REACH_AT,
+        graphs,
+    })
+}
+
+fn picked(hovered: Hovered, at: usize, samples: usize) -> Option<usize> {
+    hovered
+        .filter(|(graph, sample)| *graph == at && *sample < samples)
+        .map(|(_, sample)| sample)
+}
+
 pub(crate) fn panel(perf: &Perf, by_repo: bool, hovered: Hovered) -> Option<Vec<TrendRow>> {
     let found = perf.trends.as_ref()?;
     let shown = found
@@ -21,11 +79,19 @@ pub(crate) fn panel(perf: &Perf, by_repo: bool, hovered: Hovered) -> Option<Vec<
         .iter()
         .filter(|series| series.repo.is_some() == by_repo);
     let graphs = shown.enumerate().map(|(at, series)| {
-        let picked = hovered
-            .filter(|(graph, sample)| *graph == at && *sample < series.buckets.len())
-            .map(|(_, sample)| sample);
+        let picked = picked(hovered, at, series.buckets.len());
+        let name = match series.metric {
+            PerfTrendMetric::Queue => "Queue wait per workspace",
+            PerfTrendMetric::Run | PerfTrendMetric::Unknown => "Check runtime per workspace",
+        };
+        let plot = Plot {
+            name: name.into(),
+            mean: series.mean_ms,
+            count: series.count,
+            buckets: &series.buckets,
+        };
 
-        (series.repo.clone(), graph(series, &found.bucket, picked))
+        (series.repo.clone(), plot.graph(&found.bucket, picked))
     });
     let rows = graphs.fold(Vec::<TrendRow>::new(), |mut rows, (repo, graph)| {
         match rows.last_mut() {
@@ -51,47 +117,54 @@ fn time(value: Option<Figure>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| duration(value.get()))
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-fn graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
-    let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean_ms).collect();
-    let top = means
-        .iter()
-        .flatten()
-        .fold(1.0_f64, |top, value| top.max(value.get()));
-    let hovered = picked.and_then(|sample| series.buckets.get(sample));
-    let last = series.buckets.len().saturating_sub(1).max(1) as f32;
+/// One series to graph.
+struct Plot<'a> {
+    name: Cow<'static, str>,
+    mean: Option<Figure>,
+    count: i64,
+    buckets: &'a [PerfTrendBucket],
+}
 
-    Graph {
-        name: match series.metric {
-            PerfTrendMetric::Queue => "Queue wait per workspace",
-            PerfTrendMetric::Run | PerfTrendMetric::Unknown => "Check runtime per workspace",
-        },
-        resource: None,
-        latest: time(hovered.map_or(series.mean_ms, |one| one.mean_ms)),
-        ago: hovered.map(|one| {
-            format!(
-                "{}  \u{b7}  median {}  \u{b7}  {}",
-                one.label,
-                time(one.median_ms),
-                workspaces(one.count)
-            )
-        }),
-        cursor: picked.map(|sample| sample as f32 / last),
-        samples: series.buckets.len(),
-        summary: format!(
-            "mean {}  {}  per {bucket}",
-            time(series.mean_ms),
-            workspaces(series.count)
-        ),
-        top: duration(top),
-        levels: Vec::new(),
-        runs: runs(&means, top),
-        split: false,
-        bars: Vec::new(),
+impl Plot<'_> {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "a screen position needs no more than f32"
+    )]
+    fn graph(self, bucket: &str, picked: Option<usize>) -> Graph {
+        let means: Vec<Option<Figure>> = self.buckets.iter().map(|one| one.mean_ms).collect();
+        let top = means
+            .iter()
+            .flatten()
+            .fold(1.0_f64, |top, value| top.max(value.get()));
+        let hovered = picked.and_then(|sample| self.buckets.get(sample));
+        let last = self.buckets.len().saturating_sub(1).max(1) as f32;
+
+        Graph {
+            name: self.name,
+            resource: None,
+            latest: time(hovered.map_or(self.mean, |one| one.mean_ms)),
+            ago: hovered.map(|one| {
+                format!(
+                    "{}  \u{b7}  median {}  \u{b7}  {}",
+                    one.label,
+                    time(one.median_ms),
+                    workspaces(one.count)
+                )
+            }),
+            cursor: picked.map(|sample| sample as f32 / last),
+            samples: self.buckets.len(),
+            summary: format!(
+                "mean {}  {}  per {bucket}",
+                time(self.mean),
+                workspaces(self.count)
+            ),
+            top: duration(top),
+            levels: Vec::new(),
+            runs: runs(&means, top),
+            split: false,
+            bars: Vec::new(),
+        }
     }
 }
 
@@ -123,7 +196,7 @@ mod tests {
             .map(|row| {
                 (
                     row.repo.as_deref(),
-                    row.graphs.iter().map(|graph| graph.name).collect(),
+                    row.graphs.iter().map(|graph| graph.name.as_ref()).collect(),
                 )
             })
             .collect();
@@ -153,6 +226,22 @@ mod tests {
                 None
             )
         );
+    }
+
+    #[rstest]
+    #[case::all(&[], &["plan", "merged"])]
+    #[case::one_hidden(&["plan"], &["merged"])]
+    fn graphs_each_stage_not_hidden(#[case] hidden: &[&str], #[case] shown: &[&str]) {
+        let hidden = hidden.iter().map(|stage| (*stage).to_owned()).collect();
+
+        let panel = reach(&perf(), &hidden, None).unwrap();
+
+        let graphs: Vec<&str> = panel
+            .graphs
+            .iter()
+            .map(|graph| graph.name.as_ref())
+            .collect();
+        assert_eq!((panel.stages.len(), graphs.as_slice()), (2, shown));
     }
 
     #[test]
