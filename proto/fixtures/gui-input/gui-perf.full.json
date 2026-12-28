@@ -921,6 +921,218 @@
                 }
               ]
             }
+          ],
+          "turns": [
+            {
+              "per": "pr",
+              "mean": 12.4,
+              "count": 9,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "mean": 9,
+                  "median": 8,
+                  "count": 2
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "mean": 11,
+                  "median": 11,
+                  "count": 1
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "mean": 14,
+                  "median": 13,
+                  "count": 2
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "mean": 10,
+                  "median": 10,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "mean": 16,
+                  "median": 15,
+                  "count": 2
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 12,
+                  "median": 12,
+                  "count": 1
+                }
+              ]
+            },
+            {
+              "per": "pr",
+              "repo": "alpha",
+              "mean": 11,
+              "count": 5,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "mean": 9,
+                  "median": 8,
+                  "count": 2
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "mean": 12,
+                  "median": 12,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "mean": 10,
+                  "median": 10,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "mean": 13,
+                  "median": 13,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "count": 0
+                }
+              ]
+            },
+            {
+              "per": "pr",
+              "repo": "beta",
+              "mean": 14.3,
+              "count": 4,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "mean": 11,
+                  "median": 11,
+                  "count": 1
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "mean": 16,
+                  "median": 16,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "count": 0
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "mean": 19,
+                  "median": 19,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 12,
+                  "median": 12,
+                  "count": 1
+                }
+              ]
+            },
+            {
+              "per": "workspace",
+              "mean": 21.5,
+              "count": 8,
+              "buckets": [
+                {
+                  "startMs": 1797724800000,
+                  "label": "2026-12-20",
+                  "mean": 18,
+                  "median": 18,
+                  "count": 1
+                },
+                {
+                  "startMs": 1797811200000,
+                  "label": "2026-12-21",
+                  "mean": 25,
+                  "median": 24,
+                  "count": 2
+                },
+                {
+                  "startMs": 1797897600000,
+                  "label": "2026-12-22",
+                  "count": 0
+                },
+                {
+                  "startMs": 1797984000000,
+                  "label": "2026-12-23",
+                  "mean": 20,
+                  "median": 20,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798070400000,
+                  "label": "2026-12-24",
+                  "mean": 19,
+                  "median": 17,
+                  "count": 1
+                },
+                {
+                  "startMs": 1798156800000,
+                  "label": "2026-12-25",
+                  "mean": 27,
+                  "median": 26,
+                  "count": 2
+                },
+                {
+                  "startMs": 1798243200000,
+                  "label": "2026-12-26",
+                  "mean": 22,
+                  "median": 22,
+                  "count": 1
+                }
+              ]
+            }
           ]
         }
       }

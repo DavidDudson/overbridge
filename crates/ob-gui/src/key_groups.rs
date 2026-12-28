@@ -139,6 +139,7 @@ const PERF: &[Row] = &[
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo; split the trends by repo"),
+    row(&["p"], "Trends: turns per PR or per workspace"),
     row(&["K"], "Move the check up"),
     row(&["J"], "Move the check down"),
     row(&["T"], "Move the check to the top"),
@@ -666,6 +667,7 @@ mod tests {
             .into_iter()
             .chain(taken(false, showing(PerfView::Checks)))
             .chain(taken(false, showing(PerfView::Commands)))
+            .chain(taken(false, showing(PerfView::Trends)))
             .chain(["y", "n"].map(str::to_owned))
             .collect()
     }

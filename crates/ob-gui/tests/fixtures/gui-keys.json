@@ -230,6 +230,7 @@
       ["space", "Open or close a process group"],
       ["t", "Open or close all process groups"],
       ["b", "By workspace or repo; split the trends by repo"],
+      ["p", "Trends: turns per PR or per workspace"],
       ["K", "Move the check up"],
       ["J", "Move the check down"],
       ["T", "Move the check to the top"],
