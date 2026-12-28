@@ -24,7 +24,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - Use "I" for a judgement call, such as where to look first or why one option was picked.
 - **Small PRs are prose.** A `docs`, `chore`, `test` or `ci` PR, or a diff under about 50 changed lines, gets one to three plain sentences: no change bullets, no `Cause` or `Unchanged` line. A Flag line and an upgrade's mandatory migrations still apply.
 - No sentence in the why or a bullet is over 25 words.
-- No colon or semicolon joins parts of a sentence. Write two sentences. Bold labels, a lead-in to a list, code, links and quoted text are fine.
+- No colon or semicolon joins parts of a sentence. Write two sentences. Bold labels, a short label that opens a line (`Not user-facing:`), a lead-in to a list, code, links and quoted text are fine.
 - **The diff covers how.** No file list or code walkthrough.
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
 - Aim for under 15 visible lines, not counting tables and images.

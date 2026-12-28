@@ -23,7 +23,7 @@ const TYPES: &[&str] = &[
     "revert",
 ];
 const HTML: &[&str] = &["<details>", "<summary>", "<br>"];
-const OPT_OUTS: &[&str] = &["Not user-facing:", "Migration:"];
+const MAX_LABEL_WORDS: usize = 3;
 const MAX_BULLETS: usize = 3;
 const MAX_WORDS: usize = 25;
 const CLOSERS: &[&str] = &[
@@ -50,11 +50,12 @@ fn lines(body: &str) -> Vec<Line<'_>> {
         .enumerate()
         .map(|(index, raw)| {
             let text = raw.trim();
-            let fence = text.starts_with("```");
+            let fence = text.starts_with("```") || text.starts_with("~~~");
+            let receipts = text.starts_with("<!-- receipts");
             let inside = fenced || fence;
             fenced ^= fence;
 
-            if !inside && text.starts_with("<details") {
+            if !inside && (text.starts_with("<details") || receipts && text.contains(":start")) {
                 folded = folded.saturating_add(1);
             }
             let line = Line {
@@ -64,7 +65,7 @@ fn lines(body: &str) -> Vec<Line<'_>> {
                 folded: folded > 0,
             };
 
-            if !inside && text.contains("</details>") {
+            if !inside && (text.contains("</details>") || receipts && text.contains(":end")) {
                 folded = folded.saturating_sub(1);
             }
 
@@ -260,23 +261,53 @@ fn long_sentences(all: &[Line<'_>]) -> Vec<String> {
         .collect()
 }
 
-// Quoted text and link titles are someone else's wording.
-fn own_words(text: &str) -> String {
-    without_code(text)
-        .split('"')
-        .step_by(2)
-        .flat_map(str::chars)
-        .scan(0_usize, |depth, letter| {
-            *depth = match letter {
-                '[' => depth.saturating_add(1),
-                ']' => depth.saturating_sub(1),
-                _ => *depth,
-            };
+fn run_length(text: &str) -> usize {
+    text.len().saturating_sub(text.trim_start_matches('`').len())
+}
 
-            Some((*depth == 0).then_some(letter))
-        })
-        .flatten()
-        .collect()
+// A code span ends at a backtick run as long as the one that opened it.
+fn after_code(text: &str) -> Option<&str> {
+    let open = run_length(text);
+    let mut rest = text.get(open..)?;
+
+    loop {
+        rest = rest.get(rest.find('`')?..)?;
+        let run = run_length(rest);
+        let after = rest.get(run..)?;
+
+        if run == open {
+            return Some(after);
+        }
+        rest = after;
+    }
+}
+
+// Code, quoted text and link titles are not the author's sentence. An unclosed one is.
+fn own_words(text: &str) -> String {
+    let mut words = String::new();
+    let mut rest = text;
+
+    while let Some(first) = rest.chars().next() {
+        let tail = rest.get(first.len_utf8()..).unwrap_or_default();
+        let skipped = match first {
+            '`' => after_code(rest),
+            '"' => tail.split_once('"').map(|(_, after)| after),
+            '[' => tail.split_once(']').map(|(_, after)| after),
+            _ => None,
+        };
+        let literal = if first == '`' {
+            run_length(rest)
+        } else {
+            first.len_utf8()
+        };
+
+        rest = skipped.unwrap_or_else(|| {
+            words.push_str(rest.get(..literal).unwrap_or_default());
+            rest.get(literal..).unwrap_or_default()
+        });
+    }
+
+    words
 }
 
 fn introduces(next: &str) -> bool {
@@ -284,41 +315,92 @@ fn introduces(next: &str) -> bool {
         .trim_start_matches(|first: char| first.is_ascii_digit())
         .strip_prefix(". ");
 
-    ["- ", "* ", "+ ", "|", "```"]
+    ["- ", "* ", "+ ", "|", "!", "```", "~~~"]
         .iter()
         .any(|mark| next.starts_with(mark))
         || numbered.is_some_and(|rest| rest.len().saturating_add(2) < next.len())
 }
 
-// URLs, times and bold labels have no space after the mark.
+fn after_bold_label(text: &str) -> Option<&str> {
+    let (label, after) = text.strip_prefix("**")?.split_once("**")?;
+
+    after
+        .strip_prefix(':')
+        .or_else(|| label.ends_with(':').then_some(after))
+}
+
+// A label of a few words, such as a trailer or a repo's opt-out line.
+fn after_plain_label(text: &str) -> Option<&str> {
+    let (label, after) = text.split_once(": ")?;
+    let short = label.split_whitespace().count() <= MAX_LABEL_WORDS;
+    let plain = label
+        .chars()
+        .all(|letter| letter.is_alphanumeric() || matches!(letter, ' ' | '-'));
+
+    (short && plain && label.starts_with(char::is_uppercase)).then_some(after)
+}
+
+fn unlabelled(text: &str) -> &str {
+    let item = ["- ", "* ", "+ "]
+        .iter()
+        .find_map(|mark| text.strip_prefix(mark));
+
+    match item {
+        Some(item) => after_bold_label(item).unwrap_or(item),
+        None => after_bold_label(text)
+            .or_else(|| after_plain_label(text))
+            .unwrap_or(text),
+    }
+}
+
+// URLs and times have no space after the mark.
 fn joins_clauses(text: &str, leads_list: bool) -> bool {
-    let text = text.trim_start_matches(['-', '*', '+', ' ']);
-    let unlabelled = text.split_once("**:").map_or(text, |(_, rest)| rest);
-    let words = own_words(unlabelled);
+    let words = own_words(unlabelled(text));
     let words = words.trim_end();
     let words = words
         .strip_suffix(':')
         .filter(|_| leads_list)
         .unwrap_or(words);
-    let marks = words.chars().zip(words.chars().skip(1).chain([' ']));
 
-    marks
-        .into_iter()
+    words
+        .chars()
+        .zip(words.chars().skip(1).chain([' ']))
         .any(|(mark, next)| matches!(mark, ':' | ';') && next.is_whitespace())
+}
+
+fn is_sentence_text(line: &Line<'_>) -> bool {
+    let definition = line.text.starts_with('[') && line.text.contains("]: ");
+
+    is_prose(line) && !line.text.starts_with('>') && !definition && !is_footer(line.text)
+}
+
+fn starts_statement(line: &Line<'_>) -> bool {
+    starts_block(line) || after_plain_label(line.text).is_some()
 }
 
 fn joined_clauses(all: &[Line<'_>]) -> Vec<String> {
     all.iter()
         .enumerate()
-        .filter(|(_, line)| line.open() && is_prose(line) && !is_footer(line.text))
-        .filter(|(_, line)| !OPT_OUTS.iter().any(|label| line.text.starts_with(label)))
         .filter(|(index, line)| {
-            let next = all
-                .iter()
-                .skip(index.saturating_add(1))
-                .find(|next| !next.text.is_empty());
+            let continues = index
+                .checked_sub(1)
+                .and_then(|before| all.get(before))
+                .is_some_and(|before| before.open() && is_sentence_text(before));
 
-            joins_clauses(line.text, next.is_some_and(|next| introduces(next.text)))
+            line.open() && is_sentence_text(line) && (starts_statement(line) || !continues)
+        })
+        .filter(|(index, line)| {
+            let mut rest = all.iter().skip(index.saturating_add(1)).peekable();
+            let mut whole = vec![*line];
+            whole.extend(std::iter::from_fn(|| {
+                rest.next_if(|next| is_sentence_text(next) && !starts_statement(next))
+            }));
+            let next = rest.find(|next| !next.text.is_empty());
+
+            joins_clauses(
+                &joined(&whole),
+                next.is_some_and(|next| introduces(next.text)),
+            )
         })
         .map(|(_, line)| {
             at(
@@ -586,6 +668,8 @@ mod tests {
     #[case::semicolon("The list jumps; the row is lost.")]
     #[case::in_a_bullet("- it keeps the row: always")]
     #[case::after_a_label("**Cause:** a reset; the key changed")]
+    #[case::bold_later("The list jumps; the row is **lost**: always.")]
+    #[case::stray_quote("The 5\" panel breaks; the row is lost.")]
     #[case::nothing_listed("The row is lost:\n\nIt jumps.")]
     fn a_joined_sentence_is_found(#[case] rest: &str) {
         assert_eq!(
@@ -604,7 +688,14 @@ mod tests {
     #[case::leads_a_list("Two cases change:\n\n- one")]
     #[case::leads_numbers("Run these:\n1. one")]
     #[case::opt_outs("Not user-facing: internal\nMigration: no action needed")]
-    #[case::trailer("Co-Authored-By: a <a@b.c>")]
+    #[case::trailer("Co-Authored-By: a <a@b.c>\nClaude-Session: https://x.dev")]
+    #[case::repo_opt_out("Changelog: none needed")]
+    #[case::double_backticks("It prints ``error: no row`` on start.")]
+    #[case::wrapped_code("It prints `error:\nno row; stop` on start.")]
+    #[case::block_quote("> error: no row")]
+    #[case::tilde_fence("~~~\nerror: x\n~~~")]
+    #[case::reference("[docs]: https://x.dev")]
+    #[case::receipts("<!-- receipts:start -->\n[Diff](u): compare it: now\n<!-- receipts:end -->")]
     fn other_colons_pass(#[case] rest: &str) {
         assert_eq!(
             problems(&format!("why\n\n{rest}"), "docs"),

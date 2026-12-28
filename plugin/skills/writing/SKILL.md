@@ -83,7 +83,7 @@ Every string an app, CLI screen or mod shows: headings, labels, buttons, tooltip
 | Toggle, setting | Names what is true when on | "Show drafts" | "Would you like to see drafts?" |
 | Tooltip | Adds what the control can't show: effect, shortcut, unit, why disabled. Otherwise none | "Needs a clean worktree" | "Click to refresh" |
 | Empty state | The fact, then an action only if one applies | "No open PRs" | "Nothing to see here yet!" |
-| Error | What failed, the cause if known, what to do. Keep the raw error text | "Push rejected: branch is behind main" | "Oops, something went wrong" |
+| Error | What failed, the cause if known, what to do. Keep the raw error text | "Push rejected. The branch is behind main" | "Oops, something went wrong" |
 | Progress | Verb in -ing form, then "…" | "Fetching…" | "Hang tight while we fetch" |
 | Confirmation | Title names the action and target. The button repeats the verb | "Delete 3 workspaces?" / "Delete" | "Are you sure?" / "OK" |
 
