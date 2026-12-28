@@ -994,6 +994,21 @@ fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mu
 }
 
 #[gpui::test]
+fn pinning_the_ci_graph_closes_the_header_details(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+
+    let open = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.top.as_mut().expect("a header").details_open = true;
+            header_host::header_press(shell, Press::PinChecks, window, cx);
+            shell.top.as_ref().expect("a header").details_open
+        })
+    });
+
+    assert!(!open);
+}
+
+#[gpui::test]
 fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
     use crate::controls::button::Bell::{Flash, Lit, Quiet};
     let (shell, cx) = bare_shell(cx);

@@ -293,6 +293,7 @@ pub(super) fn header_press(
             popover_host::feed(this, Input::Over(Target::Checks, over), cx);
         }
         Press::PinChecks => {
+            close_panels(this);
             popover_host::feed(this, Input::Press(Target::Checks), cx);
         }
         Press::OverChecksPanel(over) => {
@@ -369,14 +370,19 @@ pub(super) fn close_menus(this: &mut Shell) {
     this.more.picker.open = None;
 }
 
+/// Closes what would lie under a pinned popover.
+fn close_panels(this: &mut Shell) {
+    if let Some(top) = this.top.as_mut() {
+        top.details_open = false;
+        top.log = None;
+    }
+    this.header.apps.close_from_outside();
+}
+
 fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
     let input = match act {
         indicators_view::Act::Press(kind) => {
-            if let Some(top) = this.top.as_mut() {
-                top.details_open = false;
-                top.log = None;
-            }
-            this.header.apps.close_from_outside();
+            close_panels(this);
             Input::Press(Target::Indicator(kind))
         }
         indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),

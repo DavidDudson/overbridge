@@ -567,10 +567,6 @@ impl Controller {
         self.peek = Peek::Off;
     }
 
-    pub(crate) const fn screen(&self) -> Screen {
-        self.screen
-    }
-
     /// The card the cursor just moved to, while the list has the `keyboard`.
     pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
         self.workspaces
