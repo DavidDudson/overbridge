@@ -77,6 +77,21 @@ open_enum! {
 }
 
 open_enum! {
+    /// What a wait waits for.
+    WaitKind {
+        PrMerged => "pr-merged",
+        PrBroken => "pr-broken",
+        PrPasses => "pr-passes",
+        After => "after",
+        IssuePr => "issue-pr",
+        IssueMerged => "issue-merged",
+        IssueClosed => "issue-closed",
+        MainPasses => "main-passes",
+        CpuBelow => "cpu-below",
+    }
+}
+
+open_enum! {
     /// Where a review environment is.
     EnvStatus {
         Queued => "queued",
@@ -207,6 +222,29 @@ pub struct Blocked {
     /// The armada whose item it waits on; that armada thaws it, and a task message does too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armada: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One condition a workspace waits for; the first one met wakes it. `slug` and `number` name a PR or issue,
+/// `repo` a registered repo. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Wait {
+    pub kind: WaitKind,
+    /// ISO time it was registered.
+    pub since: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -403,6 +441,8 @@ pub struct Workspace {
     pub admin: Option<AdminMark>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewEnv>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<Vec<Wait>>,
     pub repos: BTreeMap<String, Claim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removing: Option<Removing>,

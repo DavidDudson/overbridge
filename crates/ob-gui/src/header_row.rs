@@ -1,0 +1,86 @@
+//! What every view header in the window shares: the room a screen's header has and the menu behind its
+//! last button.
+
+use gpui::{
+    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window, div,
+};
+
+use super::Shell;
+use crate::controls::icon_button::IconButton;
+use crate::controls::view_header::ViewHeader;
+use crate::lucide::Lucide;
+use crate::overlays::context_menu::{Dropped, Entry};
+
+#[derive(Default)]
+pub(super) struct HeaderRow {
+    /// The room beside the sidebar, read each frame.
+    pub(super) width: f32,
+    /// The menu and the header it hangs from.
+    open: Option<(String, Dropped)>,
+    was_open: bool,
+}
+
+/// The header named `key` of a view that takes the whole pane.
+pub(super) fn draw(this: &Shell, key: &str, header: ViewHeader, cx: &Context<'_, Shell>) -> Div {
+    header.draw(&this.theme, this.header_row.width, |entries| {
+        more(this, key, entries, cx)
+    })
+}
+
+/// The menu button of the header named `key`, with the menu while it hangs there.
+pub(super) fn more(
+    this: &Shell,
+    key: &str,
+    entries: Vec<Entry>,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let shell = cx.weak_entity();
+    let name = key.to_owned();
+    let button = IconButton::new("view-more", Lucide::Ellipsis, "More settings", &this.theme)
+        .on_click(move |_, window, cx| {
+            shell
+                .update(cx, |shell, cx| click(shell, &name, &entries, window, cx))
+                .unwrap_or_default();
+        });
+    let pressed = cx.weak_entity();
+    let menu = this
+        .header_row
+        .open
+        .as_ref()
+        .filter(|(open, _)| open == key)
+        .map(|(_, menu)| menu.hanging(&this.theme));
+    div()
+        .debug_selector(|| "view-more".to_owned())
+        .relative()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .items_end()
+        .capture_any_mouse_down(move |_, _, cx| {
+            let _gone = pressed.update(cx, |shell, _| {
+                shell.header_row.was_open = shell.header_row.open.is_some();
+            });
+        })
+        .child(button)
+        .children(menu)
+        .into_any_element()
+}
+
+/// A second press on the button closes the menu its first one opened.
+fn click(
+    this: &mut Shell,
+    key: &str,
+    entries: &[Entry],
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    if !std::mem::take(&mut this.header_row.was_open) {
+        let menu = Dropped::open(entries, &this.theme, window, cx, |shell, cx| {
+            shell.header_row.open = None;
+            cx.notify();
+        });
+        this.header_row.open = Some((key.to_owned(), menu));
+    }
+    cx.notify();
+}

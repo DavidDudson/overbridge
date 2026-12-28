@@ -7,7 +7,7 @@ use ob_gui_api::metrics::graph::{MARGIN, NODE_H, NODE_W};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
 use ob_proto::gui::{Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas};
 
-use crate::call::{ActionCall, armada_pause_call, armada_retry_call};
+use crate::call::{ActionCall, armada_focus_call, armada_pause_call, armada_retry_call};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{ViewKey, plain};
@@ -43,6 +43,16 @@ pub struct ArmadaRow {
     pub landed: bool,
     pub pr: Option<(String, Option<String>)>,
     pub retry: bool,
+    /// The item the armada finishes first.
+    pub focus: bool,
+}
+
+impl ArmadaRow {
+    /// It can be made the focus.
+    #[must_use]
+    pub const fn focusable(&self) -> bool {
+        !self.focus && !self.landed
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +69,8 @@ pub struct ArmadaDetail {
     pub landed_rows: Vec<ArmadaRow>,
     /// How many the fold holds; none for a finished armada.
     pub folded: usize,
+    /// One of its items is the focus, so it can be cleared.
+    pub focused: bool,
 }
 
 const fn landed(item: &ArmadaItem) -> bool {
@@ -131,7 +143,18 @@ fn why(item: &ArmadaItem, waits: &[String]) -> String {
     format!("Waits on {}", waits.join(", "))
 }
 
-fn row(index: usize, item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) -> ArmadaRow {
+fn is_focus(armada: &Armada, item: &ArmadaItem) -> bool {
+    !landed(item) && armada.focus.as_deref() == Some(item.key.as_str())
+}
+
+fn row(
+    armada: &Armada,
+    index: usize,
+    item: &ArmadaItem,
+    by_key: &BTreeMap<&str, &ArmadaItem>,
+) -> ArmadaRow {
+    let focus = is_focus(armada, item);
+
     ArmadaRow {
         index,
         key: item.key.clone(),
@@ -143,6 +166,7 @@ fn row(index: usize, item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) ->
         landed: landed(item),
         pr: item.pr.map(|pr| (format!("#{pr}"), item.pr_url.clone())),
         retry: item.status == ArmadaStatus::Stalled,
+        focus,
     }
 }
 
@@ -279,6 +303,7 @@ fn graph(armada: &Armada) -> WorkGraph {
                 bar: Vec::new(),
                 faded: landed(item),
                 selected: false,
+                focus: is_focus(armada, item),
                 left,
                 top,
             }
@@ -390,7 +415,7 @@ impl ArmadaPane {
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| wanted(item))
-                .map(|(index, item)| row(index, item, &by_key))
+                .map(|(index, item)| row(armada, index, item, &by_key))
                 .collect()
         };
 
@@ -411,6 +436,7 @@ impl ArmadaPane {
                 rows(landed)
             },
             folded: if done { 0 } else { count(armada, landed) },
+            focused: armada.items.iter().any(|item| is_focus(armada, item)),
         })
     }
 
@@ -476,6 +502,25 @@ impl ArmadaPane {
                     .any(|item| item.key == key && item.status == ArmadaStatus::Stalled)
             })
             .map(|armada| armada_retry_call(&armada.name, key));
+    }
+
+    pub fn focus(&mut self, key: &str) {
+        self.call = self
+            .picked()
+            .filter(|armada| {
+                armada
+                    .items
+                    .iter()
+                    .any(|item| item.key == key && !landed(item))
+            })
+            .map(|armada| armada_focus_call(&armada.name, Some(key)));
+    }
+
+    pub fn clear_focus(&mut self) {
+        self.call = self
+            .picked()
+            .filter(|armada| armada.focus.is_some())
+            .map(|armada| armada_focus_call(&armada.name, None));
     }
 
     pub const fn take_call(&mut self) -> Option<ActionCall> {
@@ -667,6 +712,41 @@ mod tests {
         pane.refresh(&Down);
 
         assert_eq!(pane.selected(), Some("night"));
+    }
+
+    #[test]
+    fn the_focus_is_marked_and_set_or_cleared_only_where_it_applies() {
+        let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false, "focus": "app#2",
+            "items": [item(1, "merged", &[]), item(2, "running", &[1]), item(3, "pending", &[2])]}]});
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&Body(view.to_string()));
+
+        let detail = pane.detail().expect("picked");
+        let marks: Vec<_> = detail
+            .rows
+            .iter()
+            .map(|row| (row.number.as_str(), row.focus, row.focusable()))
+            .collect();
+        assert_eq!(marks, [("#2", true, false), ("#3", false, true)]);
+        assert!(detail.focused);
+        let nodes: Vec<bool> = pane
+            .graph()
+            .expect("picked")
+            .nodes
+            .iter()
+            .map(|node| node.focus)
+            .collect();
+        assert_eq!(nodes, [false, true, false]);
+
+        pane.focus("app#3");
+        assert_eq!(
+            pane.take_call(),
+            Some(armada_focus_call("night", Some("app#3")))
+        );
+        pane.focus("app#1");
+        assert_eq!(pane.take_call(), None);
+        pane.clear_focus();
+        assert_eq!(pane.take_call(), Some(armada_focus_call("night", None)));
     }
 
     #[test]

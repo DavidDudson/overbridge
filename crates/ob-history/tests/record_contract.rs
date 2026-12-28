@@ -1,6 +1,7 @@
 //! Joins the `ob_proto::history` records to the reader's [`Record`]: each is written as a struct
 //! literal, so a renamed or retyped field fails here and not as data a view silently drops. A
-//! writer that builds its line as raw JSON instead is not covered.
+//! raw JSON writer in `ob-hook`, `ob-turn` or `obd`'s usage samples has a `read_back` test beside it;
+//! other raw writers are not covered.
 
 #![expect(
     clippy::float_cmp,

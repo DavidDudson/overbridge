@@ -19,9 +19,10 @@ use ob_proto::gui::{AutomationOutcome, AutomationRow};
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
-use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::{self, Select};
+use crate::controls::view_header::{Control, OnChoice};
 use crate::fonts::Typeset as _;
+use crate::overlays::context_menu::{Entry, Item};
 use crate::{lines_view, status_bar};
 
 /// What the user asked of the screen.
@@ -273,7 +274,28 @@ impl RenderOnce for Filter {
     }
 }
 
-fn filters(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Div {
+/// A select in the row, and its choices as entries in the menu.
+fn filter_control(filter: Filter) -> Control {
+    let name = Entry::Header(filter.name.into());
+    let choices = std::iter::once(None)
+        .chain(filter.choices.iter().cloned().map(Some))
+        .map(|choice| {
+            let label = choice.clone().unwrap_or_else(|| ALL.to_owned());
+            let checked = choice == filter.picked;
+            let pick = Rc::clone(&filter.on_pick);
+            let item = Item::new(label).checked(checked);
+            Entry::Item(item.on_click(move |window, cx| pick(choice.clone(), window, cx)))
+        });
+    let entries = std::iter::once(name).chain(choices).collect();
+    Control {
+        width: WS_W,
+        inline: filter.into_any_element(),
+        entries,
+    }
+}
+
+/// The filters of the header, in the order they stay in the row.
+pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<Control> {
     let picked = pane.filters();
     let outcome = OUTCOMES
         .iter()
@@ -283,56 +305,45 @@ fn filters(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Div {
         .iter()
         .position(|one| *one == picked.window)
         .unwrap_or_default();
-    let by_outcome = Rc::clone(on_act);
-    let by_window = Rc::clone(on_act);
     let by_ws = Rc::clone(on_act);
     let by_action = Rc::clone(on_act);
+    let by_outcome = Rc::clone(on_act);
+    let by_window = Rc::clone(on_act);
+    let outcome_picked: OnChoice = Rc::new(move |at, window, cx| {
+        if let Some((_, outcome)) = OUTCOMES.get(at) {
+            by_outcome(Act::Outcome(*outcome), window, cx);
+        }
+    });
+    let window_picked: OnChoice = Rc::new(move |at, window, cx| {
+        if let Some(picked) = PerfWindow::ALL.get(at) {
+            by_window(Act::Window(*picked), window, cx);
+        }
+    });
 
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .items_center()
-        .gap(px(f32::from(space::S12)))
-        .p(px(f32::from(space::S8)))
-        .border_b_1()
-        .border_color(paint(theme, Some(Token::Line)))
-        .child(Filter {
+    vec![
+        filter_control(Filter {
             name: "Workspace",
             choices: pane.workspaces(),
             picked: picked.ws.clone(),
             theme: theme.clone(),
             on_pick: Rc::new(move |ws, window, cx| by_ws(Act::Workspace(ws), window, cx)),
-        })
-        .child(Filter {
+        }),
+        filter_control(Filter {
             name: "Action",
             choices: pane.actions(),
             picked: picked.action.clone(),
             theme: theme.clone(),
             on_pick: Rc::new(move |action, window, cx| by_action(Act::Action(action), window, cx)),
-        })
-        .child(
-            SegmentedControl::new(
-                "audit-outcome",
-                OUTCOMES.map(|(label, _)| label),
-                outcome,
-                theme,
-            )
-            .on_select(move |at, window, cx| {
-                if let Some((_, outcome)) = OUTCOMES.get(at) {
-                    by_outcome(Act::Outcome(*outcome), window, cx);
-                }
-            }),
-        )
-        .child(
-            SegmentedControl::new("audit-window", WINDOWS, window, theme).on_select(
-                move |at, window, cx| {
-                    if let Some(picked) = PerfWindow::ALL.get(at) {
-                        by_window(Act::Window(*picked), window, cx);
-                    }
-                },
-            ),
-        )
+        }),
+        Control::choice(
+            "audit-outcome",
+            &OUTCOMES.map(|(label, _)| label),
+            outcome,
+            theme,
+            &outcome_picked,
+        ),
+        Control::choice("audit-window", &WINDOWS, window, theme, &window_picked),
+    ]
 }
 
 fn header(theme: &Theme) -> Div {
@@ -476,6 +487,7 @@ pub(crate) fn screen(
     pane: &AuditPane,
     scroll: &ScrollHandle,
     theme: &Theme,
+    filters: Div,
     on_act: &OnAct,
 ) -> impl IntoElement + use<> {
     for error in pane.errors() {
@@ -487,7 +499,7 @@ pub(crate) fn screen(
         .flex()
         .flex_col()
         .typeset(text::LABEL)
-        .child(filters(pane, theme, on_act))
+        .child(filters)
         .child(header(theme))
         .child(
             div()

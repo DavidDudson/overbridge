@@ -312,3 +312,212 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
 
     Ok(())
 }
+
+fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
+    let ran = run_as(
+        server,
+        world,
+        &["watch", "effect", "blockers"],
+        &[("PATH", path)],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
+fn inbox(world: &World, ws: &str) -> Res<String> {
+    Ok(std::fs::read_to_string(
+        world.root.join(format!(".overbridge/inbox/{ws}.json")),
+    )?)
+}
+
+#[test]
+fn a_wait_iceboxes_and_the_watch_ends_it_with_one_event_and_clears_it() -> Res<()> {
+    let server = Server::start("wait-pr");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_running_bin, running) = fake_gh("OPEN", "PENDING")?;
+    let (_passed_bin, passed) = fake_gh("OPEN", "SUCCESS")?;
+    let words = [
+        "wait",
+        "w2",
+        "--until",
+        "pr-passes:acme/app#4",
+        "--until",
+        "after:1d",
+        "--icebox",
+    ];
+
+    let registered = run_as(&server, &world, &words, &[("PATH", &running)])?;
+    let record = state(&world)?["workspaces"]["w2"].clone();
+
+    assert_eq!(registered.code, 0, "{}", registered.err);
+    assert_eq!(record["iceboxed"]["reason"], "blocked");
+    assert_eq!(record["waits"].as_array().map(Vec::len), Some(2));
+    assert_eq!(windows(&server), ["@root"]);
+
+    tick(&server, &world, &running)?;
+    assert_eq!(state(&world)?["workspaces"]["w2"]["waits"], record["waits"]);
+
+    tick(&server, &world, &passed)?;
+    let events = inbox(&world, "w2")?;
+
+    assert!(
+        events.contains("What you waited for happened: CI passed on acme/app#4."),
+        "{events}"
+    );
+    assert_eq!(state(&world)?["workspaces"]["w2"]["waits"], Value::Null);
+
+    Ok(())
+}
+
+#[test]
+fn a_thaw_from_an_inbox_pause_keeps_the_waits() -> Res<()> {
+    let server = Server::start("wait-pause");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_bin, path) = fake_gh("OPEN", "PENDING")?;
+    let run = |words: &[&str]| run_as(&server, &world, words, &[("PATH", &path)]);
+
+    for words in [
+        &["wait", "w2", "--until", "after:1d"][..],
+        &["icebox", "w2", "--wait-inbox"],
+        &["thaw", "w2"],
+    ] {
+        let done = run(words)?;
+
+        assert_eq!(done.code, 0, "{}", done.err);
+    }
+
+    let record = state(&world)?["workspaces"]["w2"].clone();
+
+    assert_eq!(record["iceboxed"], Value::Null);
+    assert_eq!(record["waits"].as_array().map(Vec::len), Some(1));
+
+    Ok(())
+}
+
+#[test]
+fn a_wait_already_met_or_impossible_is_refused_with_nothing_changed() -> Res<()> {
+    let server = Server::start("wait-refused");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+    let before = state(&world)?;
+    let (_passed_bin, passed) = fake_gh("OPEN", "SUCCESS")?;
+    let (_closed_bin, closed) = fake_gh("CLOSED", "SUCCESS")?;
+    let ask = |until: &str, path: &str| {
+        run_as(
+            &server,
+            &world,
+            &["wait", "w2", "--until", until],
+            &[("PATH", path)],
+        )
+    };
+
+    let met = ask("pr-passes:acme/app#4", &passed)?;
+    let gone = ask("pr-merged:acme/app#4", &closed)?;
+
+    assert_eq!(
+        (met.code, met.err.as_str()),
+        (
+            1,
+            "overbridge: nothing to wait for: CI passed on acme/app#4"
+        )
+    );
+    assert_eq!(
+        (gone.code, gone.err.as_str()),
+        (
+            1,
+            "overbridge: it can never happen: acme/app#4 was closed without merging"
+        )
+    );
+    assert_eq!(state(&world)?, before);
+
+    Ok(())
+}
+
+#[test]
+fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
+    let server = Server::start("wait-main");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_bin, path) = fake_gh("OPEN", "SUCCESS")?;
+    let stored = |state: &str| {
+        std::fs::write(
+            world.root.join(".overbridge/main-ci.json"),
+            json!({"at": 9_999_999_999_999_u64, "repos": [{"repo": "tool", "state": state}]})
+                .to_string(),
+        )
+    };
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.tool]\nurl = \"git@github.com:acme/tool.git\"\n",
+    )?;
+    stored("failing")?;
+
+    let registered = run_as(
+        &server,
+        &world,
+        &["wait", "w2", "--until", "main-passes:tool"],
+        &[("PATH", &path)],
+    )?;
+    stored("passing")?;
+    tick(&server, &world, &path)?;
+    let events = inbox(&world, "w2")?;
+
+    assert_eq!(registered.code, 0, "{}", registered.err);
+    assert!(
+        events.contains("the default branch of tool is passing"),
+        "{events}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_pr_blocker_closed_unmerged_reaches_the_inbox() -> Res<()> {
+    let server = Server::start("block-gone");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+    let (_open_bin, open) = fake_gh("OPEN", "SUCCESS")?;
+    let (_closed_bin, closed) = fake_gh("CLOSED", "SUCCESS")?;
+
+    let blocked = run_as(
+        &server,
+        &world,
+        &["block", "w2", "--on-pr", "acme/app#4"],
+        &[("PATH", &open)],
+    )?;
+    tick(&server, &world, &closed)?;
+    tick(&server, &world, &closed)?;
+    let events = inbox(&world, "w2")?;
+
+    assert_eq!(blocked.code, 0, "{}", blocked.err);
+    assert!(
+        events.contains("can no longer happen: acme/app#4 was closed without merging"),
+        "{events}"
+    );
+
+    Ok(())
+}

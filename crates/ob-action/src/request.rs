@@ -89,6 +89,8 @@ pub enum Action {
     ArmadaResume,
     /// Tries a stalled armada item again (a human decision).
     ArmadaRetry,
+    /// Sets or clears the item an armada finishes first (a human decision).
+    ArmadaFocus,
     /// Starts the loop over the items the person picked (a human decision: it starts agents unattended).
     LoopStart,
     /// The loop starts no more (a human decision).
@@ -96,7 +98,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 58] = [
+const ALL: [Action; 59] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -153,6 +155,7 @@ const ALL: [Action; 58] = [
     Action::ArmadaPause,
     Action::ArmadaResume,
     Action::ArmadaRetry,
+    Action::ArmadaFocus,
     Action::LoopStart,
     Action::LoopStop,
 ];
@@ -223,6 +226,7 @@ impl Action {
             Self::ArmadaPause => "armada-pause",
             Self::ArmadaResume => "armada-resume",
             Self::ArmadaRetry => "armada-retry",
+            Self::ArmadaFocus => "armada-focus",
             Self::LoopStart => "loop-start",
             Self::LoopStop => "loop-stop",
         }
@@ -258,6 +262,7 @@ impl Action {
                 | Self::ArmadaPause
                 | Self::ArmadaResume
                 | Self::ArmadaRetry
+                | Self::ArmadaFocus
                 | Self::LoopStart
                 | Self::LoopStop
         )
@@ -596,6 +601,7 @@ fn top_args(
         | Action::ArmadaPause
         | Action::ArmadaResume
         | Action::ArmadaRetry
+        | Action::ArmadaFocus
         | Action::LoopStart
         | Action::LoopStop => {}
     }
@@ -1047,6 +1053,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ArmadaPause => vec!["armada".to_owned(), "pause".to_owned()],
         Action::ArmadaResume => vec!["armada".to_owned(), "resume".to_owned()],
         Action::ArmadaRetry => vec!["armada".to_owned(), "retry".to_owned()],
+        Action::ArmadaFocus => vec!["armada".to_owned(), "focus".to_owned()],
         Action::LoopStart => vec!["armada".to_owned(), "loop".to_owned()],
         Action::LoopStop => vec!["armada".to_owned(), "pause".to_owned(), "loop".to_owned()],
     }
@@ -1106,6 +1113,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ShipRequest | Action::ArmadaPause | Action::ArmadaResume | Action::ArmadaRetry => {
             words_args(action, args, &mut line)?;
         }
+        Action::ArmadaFocus => focus_args(args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -1191,6 +1199,16 @@ fn words_args(
     only(args, wanted)?;
     for key in wanted {
         line.push(word(args, key)?.to_owned());
+    }
+    Ok(())
+}
+
+/// `armada focus <name> [<item>]`; no item clears the focus.
+fn focus_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["name", "item"])?;
+    line.push(word(args, "name")?.to_owned());
+    if args.contains_key("item") {
+        line.push(word(args, "item")?.to_owned());
     }
     Ok(())
 }
@@ -1565,6 +1583,8 @@ mod tests {
     #[case("armada-pause", json!({"name": "night"}), &["armada", "pause", "night"])]
     #[case("armada-resume", json!({"name": "night"}), &["armada", "resume", "night"])]
     #[case("armada-retry", json!({"name": "night", "item": "app#7"}), &["armada", "retry", "night", "app#7"])]
+    #[case("armada-focus", json!({"name": "night", "item": "app#7"}), &["armada", "focus", "night", "app#7"])]
+    #[case("armada-focus", json!({"name": "night"}), &["armada", "focus", "night"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
@@ -1694,6 +1714,8 @@ mod tests {
     #[case("armada-pause", json!({}), 400)]
     #[case("armada-resume", json!({"name": "--all"}), 400)]
     #[case("armada-retry", json!({"name": "night"}), 400)]
+    #[case("armada-focus", json!({}), 400)]
+    #[case("armada-focus", json!({"name": "night", "item": "--all"}), 400)]
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]
