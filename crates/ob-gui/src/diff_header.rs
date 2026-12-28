@@ -114,7 +114,41 @@ pub(super) fn view_controls(
         }
     });
     let layout = layout_control(layout_id, pane, theme, on_pick);
-    [view, layout].into_iter().chain(context).collect()
+    let names = names_control(pane, theme, on_pick);
+    [view, layout]
+        .into_iter()
+        .chain(context)
+        .chain([names])
+        .collect()
+}
+
+/// Shows or hides the changed items list and hunk names.
+fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
+    let label = "Item names";
+    let shown = pane.state().item_names();
+    let click = Rc::clone(on_pick);
+    let button = Button::new("diff-item-names", label, theme)
+        .in_bar()
+        .variant(if shown {
+            Variant::Secondary
+        } else {
+            Variant::Ghost
+        })
+        .on_click(move |_, window, cx| {
+            click(Pick::Command(Command::ItemNames), window, cx);
+        });
+    Control {
+        width: button_width(label),
+        inline: div()
+            .debug_selector(|| "diff-item-names".to_owned())
+            .child(button)
+            .into_any_element(),
+        entries: vec![picks(
+            Item::new(label).checked(shown),
+            on_pick,
+            Command::ItemNames,
+        )],
+    }
 }
 
 /// The settings used less, always in the menu.

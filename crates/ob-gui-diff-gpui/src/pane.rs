@@ -384,6 +384,7 @@ impl DiffPane {
             everything: self.state.everything(),
             relaxed: self.state.relaxed(),
             threads_hidden: self.state.threads_hidden(),
+            item_names: self.state.item_names(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -2934,6 +2935,7 @@ Binary files a/i.png and b/i.png differ
             relaxed: false,
             threads_hidden: true,
             follow: true,
+            item_names: false,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(
