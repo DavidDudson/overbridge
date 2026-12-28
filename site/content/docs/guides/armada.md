@@ -31,7 +31,7 @@ overbridge armada status <name>
 overbridge armada focus <name> <item>
 ```
 
-`add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands.
+`add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands. The window's Armada screen sets and clears it too, and marks it lime with the word "focus".
 
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 

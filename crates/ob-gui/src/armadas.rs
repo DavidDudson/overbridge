@@ -1,4 +1,6 @@
 //! What the sidebar says of each armada, and the order its workspaces lead the list in.
+use std::collections::BTreeSet;
+
 use ob_gui_api::{ArmadaHead, Card};
 use ob_proto::gui::{ArmadaStatus, Armadas};
 use ob_state::{Block, Group};
@@ -19,13 +21,19 @@ pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
                     .filter(|item| item.status == status)
                     .count()
             };
-            let members = armada
+            let members: BTreeSet<String> = armada
                 .items
                 .iter()
                 .filter(|item| !matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped))
                 .filter_map(|item| item.workspace.clone())
                 .filter(|ws| !heads.iter().any(|head| head.members.contains(ws)))
                 .collect();
+            let focus = armada
+                .focus
+                .as_ref()
+                .and_then(|key| armada.items.iter().find(|item| item.key == *key))
+                .and_then(|item| item.workspace.clone())
+                .filter(|ws| members.contains(ws));
 
             let stalls = armada
                 .items
@@ -40,6 +48,7 @@ pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
 
             heads.push(ArmadaHead {
                 stalls,
+                focus,
                 name: armada.name.replace(char::is_control, " "),
                 members,
                 total: armada.items.len(),
@@ -238,6 +247,24 @@ mod tests {
             ["one", "three", "two"]
         );
         assert_eq!(found[1].members.len(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_head_names_the_workspace_of_its_unlanded_focus_item() -> Result<(), serde_json::Error> {
+        let focused = |name, focus, status| {
+            serde_json::json!({"name": name, "mode": "pr", "paused": false, "focus": focus,
+                "items": [item(1, status, name)]})
+        };
+        let view = view(&serde_json::json!([
+            focused("a", "app#1", "running"),
+            focused("b", "app#1", "merged"),
+            focused("c", "app#9", "running"),
+        ]))?;
+
+        let found: Vec<Option<String>> = heads(&view).into_iter().map(|head| head.focus).collect();
+
+        assert_eq!(found, [Some("a".to_owned()), None, None]);
         Ok(())
     }
 

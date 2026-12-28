@@ -159,6 +159,14 @@ pub fn armada_retry_call(name: &str, item: &str) -> ActionCall {
     )
 }
 
+/// `item` none clears the focus.
+#[must_use]
+pub(crate) fn armada_focus_call(name: &str, item: Option<&str>) -> ActionCall {
+    let args = std::iter::once(("name", name.into())).chain(item.map(|key| ("item", key.into())));
+
+    ActionCall::new(Action::ArmadaFocus, args)
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
