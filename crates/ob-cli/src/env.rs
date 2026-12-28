@@ -21,7 +21,7 @@ impl Env {
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
         let env_root = get("OVERBRIDGE_ROOT")
             .filter(|root| !root.is_empty())
-            .map(|root| absolute(&cwd, Path::new(&root)));
+            .map(|root| cwd.join(root));
         let root = ob_fs::find_root(
             env_root.as_deref().map(Path::as_os_str),
             get("HOME").as_deref().map(OsStr::new),
@@ -186,6 +186,20 @@ mod tests {
             env.map(|env| (env.root, env.name)),
             Some((PathBuf::from("/nonexistent/home/workspaces"), None))
         );
+    }
+
+    #[test]
+    fn dot_dot_after_a_symlink_in_a_relative_root_follows_the_link() -> std::io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let top = tmp.path().canonicalize()?;
+        std::fs::create_dir_all(top.join("b/c"))?;
+        std::fs::create_dir(top.join("b/ws"))?;
+        std::os::unix::fs::symlink(top.join("b/c"), top.join("link"))?;
+
+        let env = env_of(&[("OVERBRIDGE_ROOT", "link/../ws")], &top.to_string_lossy());
+
+        assert_eq!(env.map(|env| env.root), Some(top.join("b/ws")));
+        Ok(())
     }
 
     #[test]
