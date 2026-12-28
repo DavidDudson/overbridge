@@ -5742,6 +5742,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guard",
+ "ob-history",
  "ob-inbox",
  "ob-proc",
  "ob-proto",
@@ -6542,6 +6543,7 @@ name = "ob-turn"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-history",
  "ob-units",
  "pretty_assertions",
  "rstest",
