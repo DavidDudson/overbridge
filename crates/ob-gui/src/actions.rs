@@ -161,6 +161,10 @@ impl Actions {
                 | Action::ArmadaFocus
                 | Action::LoopStart
                 | Action::LoopStop
+                | Action::Block
+                | Action::Add
+                | Action::AdminStart
+                | Action::LocalReviewClear
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -244,7 +248,10 @@ pub(crate) fn run_off_thread(
         |_| Err("Actions unavailable: action state lock failed".to_owned()),
         |mut actions| actions.prepare(call),
     )?;
-    if matches!(call.action, Action::Start | Action::New) {
+    if matches!(
+        call.action,
+        Action::Start | Action::New | Action::Block | Action::Add | Action::AdminStart
+    ) {
         pending.within(START_WAIT).run()
     } else {
         pending.run()

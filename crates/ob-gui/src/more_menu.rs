@@ -23,6 +23,8 @@ pub(crate) enum More {
     Button(String),
     Model,
     Restart,
+    Hold,
+    AddRepo,
     Ready,
     Pr(TopMenuPrAct),
     Freeze,
@@ -47,6 +49,8 @@ impl More {
             Self::Button(key) => key.as_str(),
             Self::Model => "more:model",
             Self::Restart => "more:restart",
+            Self::Hold => "more:hold",
+            Self::AddRepo => "more:add-repo",
             Self::Ready => "more:ready",
             Self::Pr(TopMenuPrAct::Update) => "more:pr-update",
             Self::Pr(TopMenuPrAct::Rerun) => "more:pr-rerun",
@@ -67,6 +71,8 @@ impl More {
             Self::Button(_) => "Button",
             Self::Model => "Model and effort",
             Self::Restart => "Restart the agent",
+            Self::Hold => "Hold until a workspace or PR lets it go",
+            Self::AddRepo => "Add a repo",
             Self::Ready => "Mark ready for review or convert to draft",
             Self::Pr(_) => "PR",
             Self::Freeze => "Icebox or thaw",
@@ -82,7 +88,12 @@ impl More {
             Self::Restart => Some("R"),
             Self::Freeze => Some("f"),
             Self::CleanUp => Some("X"),
-            Self::Terminal | Self::Button(_) | Self::Ready | Self::Pr(_) => None,
+            Self::Terminal
+            | Self::Button(_)
+            | Self::Hold
+            | Self::AddRepo
+            | Self::Ready
+            | Self::Pr(_) => None,
         }
     }
 
@@ -317,8 +328,12 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
     rows.push(row(
         More::Restart,
         More::Restart.title(),
-        down.clone().or(frozen),
+        down.clone().or_else(|| frozen.clone()),
     ));
+    for what in [More::Hold, More::AddRepo] {
+        let title = what.title();
+        rows.push(row(what, title, down.clone().or_else(|| frozen.clone())));
+    }
     rows.push(ready(facts.header, down.clone()));
     rows.extend(
         menu.iter()
@@ -423,6 +438,8 @@ mod tests {
                 ("Run the check", None),
                 ("Model and effort", Some("no model to pick")),
                 ("Restart the agent", None),
+                ("Hold until a workspace or PR lets it go", None),
+                ("Add a repo", None),
                 ("Convert to draft", Some("no PR")),
                 ("Icebox", None),
                 ("Clean up", Some("blocked")),
@@ -569,6 +586,8 @@ mod tests {
                 &More::Button("app/check".to_owned()),
                 &More::Model,
                 &More::Restart,
+                &More::Hold,
+                &More::AddRepo,
                 &More::Ready,
                 &More::Freeze,
                 &More::CleanUp,

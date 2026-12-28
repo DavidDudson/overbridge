@@ -95,10 +95,18 @@ pub enum Action {
     LoopStart,
     /// The loop starts no more (a human decision).
     LoopStop,
+    /// Holds a workspace until another workspace or a PR lets it go (a human decision).
+    Block,
+    /// Adds a repo to a workspace (a human decision).
+    Add,
+    /// Starts an admin workspace (a human decision).
+    AdminStart,
+    /// Drops a local-review mark (a human decision).
+    LocalReviewClear,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 59] = [
+const ALL: [Action; 63] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -158,6 +166,10 @@ const ALL: [Action; 59] = [
     Action::ArmadaFocus,
     Action::LoopStart,
     Action::LoopStop,
+    Action::Block,
+    Action::Add,
+    Action::AdminStart,
+    Action::LocalReviewClear,
 ];
 
 impl Action {
@@ -229,6 +241,10 @@ impl Action {
             Self::ArmadaFocus => "armada-focus",
             Self::LoopStart => "loop-start",
             Self::LoopStop => "loop-stop",
+            Self::Block => "block",
+            Self::Add => "add",
+            Self::AdminStart => "admin-start",
+            Self::LocalReviewClear => "local-review-clear",
         }
     }
 
@@ -265,6 +281,10 @@ impl Action {
                 | Self::ArmadaFocus
                 | Self::LoopStart
                 | Self::LoopStop
+                | Self::Block
+                | Self::Add
+                | Self::AdminStart
+                | Self::LocalReviewClear
         )
     }
 }
@@ -603,7 +623,11 @@ fn top_args(
         | Action::ArmadaRetry
         | Action::ArmadaFocus
         | Action::LoopStart
-        | Action::LoopStop => {}
+        | Action::LoopStop
+        | Action::Block
+        | Action::Add
+        | Action::AdminStart
+        | Action::LocalReviewClear => {}
     }
     Ok(())
 }
@@ -1030,9 +1054,13 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Next
         | Action::BindingRun
         | Action::ThreadReply
-        | Action::ThreadResolve => {
+        | Action::ThreadResolve
+        | Action::Block
+        | Action::Add => {
             vec![action.name().to_owned()]
         }
+        Action::AdminStart => vec!["admin".to_owned(), "start".to_owned()],
+        Action::LocalReviewClear => vec!["local-review".to_owned(), "clear".to_owned()],
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
@@ -1134,16 +1162,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewDraft => review_draft_args(args, &mut line)?,
         Action::ReviewSummary => review_summary_args(args, &mut line)?,
         Action::CiRerun => ci_rerun_args(args, &mut line)?,
-        Action::Icebox => {
-            only(args, &["workspace", "prune", "dropWorktree"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            if flag(args, "prune")? {
-                line.push("--prune".to_owned());
-            }
-            if flag(args, "dropWorktree")? {
-                line.push("--drop-worktree".to_owned());
-            }
-        }
+        Action::Icebox => icebox_args(args, &mut line)?,
         Action::Thaw => {
             only(args, &["workspace", "prompt"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -1181,8 +1200,83 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => start_args(args, &mut line)?,
         Action::New => new_args(args, &mut line)?,
+        Action::Block => block_args(args, &mut line)?,
+        Action::Add => add_args(args, &mut line)?,
+        Action::AdminStart => admin_args(args, &mut line)?,
+        Action::LocalReviewClear => clear_args(args, &mut line)?,
     }
     Ok(line)
+}
+
+/// `add <repo> --ws <ws>`.
+fn add_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "repo"])?;
+    line.push(word(args, "repo")?.to_owned());
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+
+    Ok(())
+}
+
+/// `local-review clear --ws <ws>`.
+fn clear_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace"])?;
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+
+    Ok(())
+}
+
+fn icebox_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "prune", "dropWorktree"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    if flag(args, "prune")? {
+        line.push("--prune".to_owned());
+    }
+    if flag(args, "dropWorktree")? {
+        line.push("--drop-worktree".to_owned());
+    }
+
+    Ok(())
+}
+
+/// `block <ws> --on <workspace>` or `--on-pr <pr>`: exactly one of the two.
+fn block_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "on", "onPr"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    let (flag, key) = match (args.contains_key("on"), args.contains_key("onPr")) {
+        (true, false) => ("--on", "on"),
+        (false, true) => ("--on-pr", "onPr"),
+        _ => return Err(refused(400, "args needs one of on and onPr")),
+    };
+    line.extend([flag.to_owned(), word(args, key)?.to_owned()]);
+
+    Ok(())
+}
+
+/// `admin start [name] [-r repo]...`.
+fn admin_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["name", "repos"])?;
+    if args.contains_key("name") {
+        line.push(word(args, "name")?.to_owned());
+    }
+    let Some(repos) = args.get("repos") else {
+        return Ok(());
+    };
+    let repos = repos
+        .as_array()
+        .and_then(|found| {
+            found
+                .iter()
+                .map(|repo| repo.as_str().filter(|text| is_word(text)))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| refused(400, "args.repos must list repo words"))?;
+    line.extend(
+        repos
+            .into_iter()
+            .flat_map(|repo| ["-r".to_owned(), repo.to_owned()]),
+    );
+
+    Ok(())
 }
 
 /// An action whose arguments are all words, in the order the command takes them.
@@ -1551,6 +1645,12 @@ mod tests {
 
     #[rstest]
     #[case("icebox", json!({"workspace": "w1"}), &["icebox", "w1"])]
+    #[case("block", json!({"workspace": "w1", "on": "w2"}), &["block", "w1", "--on", "w2"])]
+    #[case("block", json!({"workspace": "w1", "onPr": "acme/app#12"}), &["block", "w1", "--on-pr", "acme/app#12"])]
+    #[case("add", json!({"workspace": "w1", "repo": "web"}), &["add", "web", "--ws", "w1"])]
+    #[case("admin-start", json!({}), &["admin", "start"])]
+    #[case("admin-start", json!({"name": "ops", "repos": ["api", "web"]}), &["admin", "start", "ops", "-r", "api", "-r", "web"])]
+    #[case("local-review-clear", json!({"workspace": "w1"}), &["local-review", "clear", "--ws", "w1"])]
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("relaunch", json!({"workspace": "w1"}), &["relaunch", "w1", "--keep-launch"])]
@@ -1781,6 +1881,10 @@ mod tests {
     #[case(&["layout", "fit", "%7", "12"], true)]
     #[case(&["layout", "fit", "%7", "tall"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
+    #[case(&["block", "w1", "--on", "w2"], false)]
+    #[case(&["add", "web", "--ws", "w1"], false)]
+    #[case(&["admin", "start"], false)]
+    #[case(&["local-review", "clear", "--ws", "w1"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
         #[case] forwards: bool,
@@ -1797,6 +1901,24 @@ mod tests {
         let mut want = words;
         want.sort();
         assert_eq!(again, want);
+    }
+
+    #[rstest]
+    #[case("block", json!({"workspace": "w1"}), 400)]
+    #[case("block", json!({"workspace": "w1", "on": "w2", "onPr": "a/b#1"}), 400)]
+    #[case("add", json!({"workspace": "w1", "repo": "--ws"}), 400)]
+    #[case("admin-start", json!({"name": "-r"}), 400)]
+    #[case("admin-start", json!({"repos": "web"}), 400)]
+    #[case("block", json!({"workspace": "w1", "on": "w2"}), 403)]
+    #[case("add", json!({"workspace": "w1", "repo": "web"}), 403)]
+    #[case("admin-start", json!({}), 403)]
+    #[case("local-review-clear", json!({"workspace": "w1"}), 403)]
+    fn a_bad_or_unsigned_workspace_decision_is_refused(
+        #[case] action: &str,
+        #[case] args: Value,
+        #[case] status: u16,
+    ) {
+        assert_eq!(refuse(&request(action, args)).unwrap_err().status, status);
     }
 
     #[test]

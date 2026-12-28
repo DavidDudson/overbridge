@@ -408,6 +408,44 @@ pub fn thaw_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::Thaw, [("workspace", workspace.into())])
 }
 
+/// Holds `workspace` until `on` lets it go: a PR when it holds `#` or `://`, else a workspace.
+#[must_use]
+pub fn block_call(workspace: &str, on: &str) -> ActionCall {
+    let key = if on.contains('#') || on.contains("://") {
+        "onPr"
+    } else {
+        "on"
+    };
+
+    ActionCall::new(
+        Action::Block,
+        [("workspace", workspace.into()), (key, on.into())],
+    )
+}
+
+#[must_use]
+pub fn add_repo_call(workspace: &str, repo: &str) -> ActionCall {
+    ActionCall::new(
+        Action::Add,
+        [("workspace", workspace.into()), ("repo", repo.into())],
+    )
+}
+
+/// An empty `name` takes the command's default; `repos` are space separated.
+#[must_use]
+pub fn admin_start_call(name: &str, repos: &str) -> ActionCall {
+    let name = (!name.is_empty()).then(|| ("name", name.into()));
+    let repos: Vec<&str> = repos.split_whitespace().collect();
+    let repos = (!repos.is_empty()).then(|| ("repos", repos.into()));
+
+    ActionCall::new(Action::AdminStart, name.into_iter().chain(repos))
+}
+
+#[must_use]
+pub fn local_review_clear_call(workspace: &str) -> ActionCall {
+    ActionCall::new(Action::LocalReviewClear, [("workspace", workspace.into())])
+}
+
 /// Restarts the agent on its handoff.
 #[must_use]
 pub fn relaunch_call(workspace: &str) -> ActionCall {
@@ -482,6 +520,39 @@ mod tests {
 
     fn args(call: &ActionCall) -> Value {
         Value::Object(call.args.clone())
+    }
+
+    #[test]
+    fn a_workspace_decision_call_is_one_the_daemon_takes_from_a_person() {
+        let calls = [
+            block_call("w1", "w2"),
+            block_call("w1", "acme/app#12"),
+            block_call("w1", "https://github.com/acme/app/pull/12"),
+            add_repo_call("w1", "web"),
+            admin_start_call("", ""),
+            admin_start_call("ops", " api  web "),
+            local_review_clear_call("w1"),
+        ];
+
+        let lines: Vec<_> = calls
+            .iter()
+            .map(|call| ob_action::argv(call.action, &call.args).map(|line| line.join(" ")))
+            .collect::<Result<_, _>>()
+            .expect("argv");
+
+        assert!(calls.iter().all(|call| call.action.needs_human()));
+        assert_eq!(
+            lines,
+            [
+                "block w1 --on w2",
+                "block w1 --on-pr acme/app#12",
+                "block w1 --on-pr https://github.com/acme/app/pull/12",
+                "add web --ws w1",
+                "admin start",
+                "admin start ops -r api -r web",
+                "local-review clear --ws w1",
+            ]
+        );
     }
 
     #[test]
