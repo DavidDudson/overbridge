@@ -5,4 +5,5 @@ date = 2026-12-28
 
 [extra]
 group = "added"
+media = "demos/gui-trends-prs-173475e2.mp4"
 +++
