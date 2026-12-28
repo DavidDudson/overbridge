@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+nucleo-matcher.workspace = true
+
 [dev-dependencies]
 pretty_assertions.workspace = true
 
