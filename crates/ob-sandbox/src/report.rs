@@ -141,14 +141,10 @@ pub(crate) fn fold(events: &[Value]) -> Vec<Row> {
 }
 
 fn age(now: u64, then: u64) -> String {
-    let secs = now.saturating_sub(then) / 1000;
-
-    match secs {
-        0..=59 => format!("{secs}s ago"),
-        60..=3599 => format!("{}m ago", secs / 60),
-        3600..=86_399 => format!("{}h ago", secs / 3600),
-        _ => format!("{}d ago", secs / 86_400),
-    }
+    format!(
+        "{} ago",
+        ob_time::age::SECONDS.unsigned_ms(now.saturating_sub(then))
+    )
 }
 
 #[must_use]

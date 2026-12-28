@@ -18,6 +18,7 @@ ob-proto = { path = "../ob-proto" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-table = { path = "../ob-table" }
+ob-time = { path = "../ob-time" }
 ob-units = { path = "../ob-units" }
 ob-worklist = { path = "../ob-worklist" }
 schemars.workspace = true

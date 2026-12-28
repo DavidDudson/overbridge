@@ -118,14 +118,7 @@ pub(crate) fn added_text(added: Option<f64>) -> String {
 /// `5m`, `3h`, `2d`: how long ago, for a table.
 #[must_use]
 pub(crate) fn ago(ms: f64) -> String {
-    let meta = (ms / 60_000.0).floor().max(0.0);
-    if meta < 60.0 {
-        format!("{}m", js_str(meta))
-    } else if meta < 1440.0 {
-        format!("{}h", js_str((meta / 60.0).floor()))
-    } else {
-        format!("{}d", js_str((meta / 1440.0).floor()))
-    }
+    ob_time::age::MINUTES.fractional_ms(ms)
 }
 
 /// The share of `part` in `whole`, in percent to one decimal.

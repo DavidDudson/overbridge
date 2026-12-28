@@ -73,15 +73,7 @@ pub(crate) fn counted(count: f64, word: &str) -> String {
 }
 
 pub(crate) fn ago(ms: f64) -> String {
-    let minutes = (ms.max(0.0) / 60_000.0).floor();
-
-    if minutes < 60.0 {
-        format!("{minutes}m")
-    } else if minutes < 1440.0 {
-        format!("{}h", (minutes / 60.0).floor())
-    } else {
-        format!("{}d", (minutes / 1440.0).floor())
-    }
+    ob_time::age::MINUTES.fractional_ms(ms)
 }
 
 #[cfg(test)]
