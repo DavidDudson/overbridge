@@ -53,10 +53,15 @@ fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
 /// Reads what the focused workspace and scope ask for. Cheap when nothing changed.
 pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let focused = shell.controller.workspaces().focused().map(str::to_owned);
-    if let Some(key) = shell.artifacts.model.focus(focused.as_deref()) {
+    let moved = shell.artifacts.model.focus(focused.as_deref());
+    // a list removed under the pointer never hears that it left
+    let gone = moved.is_some()
+        || shell.controller.screen() != Screen::Fleet
+        || shell.artifacts.model.own().next().is_none();
+    if let Some(key) = moved {
         shell.read_view(key, cx);
     }
-    if shell.artifacts.model.own().next().is_none() {
+    if gone {
         shell.artifacts.hover = Hover::default();
     }
     if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
@@ -130,12 +135,17 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
     }
     shell.artifacts.model.own().next()?;
     let weak = cx.weak_entity();
-    let button = IconButton::new("title-artifacts", Lucide::Artifacts, "Artifacts", &shell.theme)
-        .on(drawn(shell, ws).is_some())
-        .untipped()
-        .on_click(move |_, window, cx| {
-            let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
-        });
+    let button = IconButton::new(
+        "title-artifacts",
+        Lucide::Artifacts,
+        "Artifacts",
+        &shell.theme,
+    )
+    .on(drawn(shell, ws).is_some())
+    .untipped()
+    .on_click(move |_, window, cx| {
+        let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
+    });
     let Hover { icon, list: over } = shell.artifacts.hover;
     let open = (icon || over).then(|| {
         div()
