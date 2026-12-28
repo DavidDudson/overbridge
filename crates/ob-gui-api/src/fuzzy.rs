@@ -54,16 +54,16 @@ impl Query {
     /// `None` when a term is in none of them.
     #[must_use]
     pub fn score<S: AsRef<str>>(&self, texts: &[S]) -> Option<u32> {
-        let texts: Vec<Vec<char>> = texts
+        let texts: Vec<(&str, Vec<char>)> = texts
             .iter()
-            .map(|text| text.as_ref().chars().collect())
+            .map(|text| (text.as_ref(), text.as_ref().chars().collect()))
             .collect();
 
         MATCHER.with_borrow_mut(|matcher| {
             self.terms.iter().try_fold(0_u32, |sum, term| {
                 let best = texts
                     .iter()
-                    .filter_map(|text| term.score(Utf32Str::Unicode(text), matcher))
+                    .filter_map(|(text, chars)| term.score(haystack(text, chars), matcher))
                     .max()?;
 
                 Some(sum.saturating_add(u32::from(best)))
@@ -98,7 +98,7 @@ impl Query {
         MATCHER.with_borrow_mut(|matcher| {
             for term in &self.terms {
                 // A term the text lacks adds no indices.
-                let _score = term.indices(Utf32Str::Unicode(&chars), matcher, &mut hits);
+                let _score = term.indices(haystack(text, &chars), matcher, &mut hits);
             }
         });
         hits.sort_unstable();
@@ -115,6 +115,16 @@ impl Query {
     }
 }
 
+/// ASCII text goes in as bytes: nucleo-matcher 0.3.1 misjudges where words start for a one-letter
+/// term in a `char` slice.
+const fn haystack<'text>(text: &'text str, chars: &'text [char]) -> Utf32Str<'text> {
+    if text.is_ascii() {
+        Utf32Str::Ascii(text.as_bytes())
+    } else {
+        Utf32Str::Unicode(chars)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -126,7 +136,7 @@ mod tests {
 
     #[test]
     fn highlight_ranges_follow_the_matched_characters() {
-        let cases: [Case; 13] = [
+        let cases: [Case; 14] = [
             ("", "sidebar", &[]),
             ("side", "Sidebar", &[(0, 4)]),
             ("sbr", "sidebar", &[(0, 1), (4, 5), (6, 7)]),
@@ -136,8 +146,9 @@ mod tests {
             ("ebar side", "sidebar", &[(0, 7)]),
             ("é", "café", &[(3, 5)]),
             ("xyz", "sidebar", &[]),
-            // The word starts, not the first letters in order.
+            // The `b` that starts "bug", not the earlier one inside "sidebar".
             ("fb", "fix sidebar bug", &[(0, 1), (12, 13)]),
+            ("m", "Alarm merge", &[(6, 7)]),
             ("resume", "Résumé", &[(0, 8)]),
             ("é", "cafe", &[]),
             ("^side", "sidebar", &[]),
