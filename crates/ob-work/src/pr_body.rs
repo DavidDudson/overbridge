@@ -268,7 +268,8 @@ fn long_sentences(all: &[Line<'_>]) -> Vec<String> {
 }
 
 fn run_length(text: &str) -> usize {
-    text.len().saturating_sub(text.trim_start_matches('`').len())
+    text.len()
+        .saturating_sub(text.trim_start_matches('`').len())
 }
 
 // A code span ends at a backtick run as long as the one that opened it.
