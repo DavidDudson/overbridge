@@ -369,7 +369,8 @@ fn run_tab(shell: &mut Shell, act: &TabAct, cx: &mut Context<'_, Shell>) {
 fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let model = &shell.artifacts.model;
     let picked = model.row().map(|row| (&row.ws, &row.id));
-    let listed: Vec<(String, TabAct, bool)> = model
+    // the flag says whether the line is a tab too; the menu lists every line
+    let lines: Vec<(String, TabAct, bool, bool)> = model
         .lines(model.rows().iter())
         .into_iter()
         .filter_map(|line| match line {
@@ -382,28 +383,27 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
                     title
                 };
                 let shown = picked == Some((&row.ws, &row.id));
-                Some((title, TabAct::Pick(row.ws.clone(), row.id.clone()), shown))
+                Some((title, TabAct::Pick(row.ws.clone(), row.id.clone()), shown, true))
             }
             // an open category the user came for needs no tab of its own
             ArtifactLine::Head {
                 category,
                 count,
                 open,
-            } => (!(open && category.open_at_first())).then(|| {
-                (
-                    head_label(category, count, open),
-                    TabAct::Fold(category),
-                    false,
-                )
-            }),
+            } => Some((
+                head_label(category, count, open),
+                TabAct::Fold(category),
+                false,
+                !(open && category.open_at_first()),
+            )),
         })
         .collect();
-    if listed.is_empty() {
+    if lines.is_empty() {
         return None;
     }
-    let entries = listed
+    let entries = lines
         .iter()
-        .map(|(title, act, shown)| {
+        .map(|(title, act, shown, _)| {
             let weak = cx.weak_entity();
             let act = act.clone();
             let item = Item::new(title.clone()).checked(*shown);
@@ -412,13 +412,14 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
             }))
         })
         .collect();
-    let titles: Vec<String> = listed.iter().map(|(title, ..)| title.clone()).collect();
+    let tabbed: Vec<_> = lines.into_iter().filter(|(.., tab)| *tab).collect();
+    let titles: Vec<String> = tabbed.iter().map(|(title, ..)| title.clone()).collect();
     let width = segments_width(&titles);
-    let selected = listed
+    let selected = tabbed
         .iter()
-        .position(|(.., shown)| *shown)
+        .position(|(_, _, shown, _)| *shown)
         .unwrap_or(usize::MAX);
-    let acts: Vec<TabAct> = listed.into_iter().map(|(_, act, _)| act).collect();
+    let acts: Vec<TabAct> = tabbed.into_iter().map(|(_, act, ..)| act).collect();
     let weak = cx.weak_entity();
     let items = titles.into_iter().map(TabItem::new).collect();
     let inline = TabStrip::new("artifact-tabs", items, selected, &shell.theme)
