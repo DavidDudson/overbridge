@@ -3,6 +3,7 @@ paths:
   - "crates/ob-watch/**"
   - "proto/fixtures/watch/**"
   - "crates/obd/src/watch_*.rs"
+  - "crates/ob-life/src/watch_*.rs"
   - "crates/obd/src/webhook*.rs"
   - "proto/fixtures/webhook/**"
   - "crates/ob-work/src/silence.rs"

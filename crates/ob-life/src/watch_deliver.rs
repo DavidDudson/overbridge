@@ -77,6 +77,19 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
     if head.as_deref() != Some(entry.branch.as_str()) {
         return false;
     }
+    // a merge already under way is someone's work, never ours to abort
+    let merging = || {
+        ob_git::git_text(
+            &dir,
+            &["rev-parse", "-q", "--verify", "MERGE_HEAD"],
+            GIT_LIMIT,
+        )
+        .is_some()
+    };
+
+    if merging() {
+        return false;
+    }
     let own = own_command(ctx);
     let Some((program, words)) = own.split_first() else {
         return false;
@@ -93,6 +106,15 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
         .filter(|ran| ran.success)
         .and_then(|ran| serde_json::from_str::<Value>(&ran.stdout).ok())
         .is_some_and(|found| found.get("pushed") == Some(&Value::Bool(true)));
+
+    // a sync killed at its limit never reaches its own abort
+    if !pushed && merging() && ob_git::git_text(&dir, &["merge", "--abort"], GIT_LIMIT).is_none() {
+        let note = Note::failed(
+            ("watch", "auto-sync"),
+            "could not abort the unfinished merge",
+        );
+        crate::journal(ctx).note(&note.ws(&entry.ws));
+    }
 
     if pushed {
         let note = Note::done(("watch", "auto-sync"), "the conflict merged with no agent");

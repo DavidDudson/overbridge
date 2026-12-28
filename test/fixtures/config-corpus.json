@@ -5408,6 +5408,15 @@
     }
   },
   {
+    "name": "root: hooks sync-conflict",
+    "kind": "repo",
+    "yaml": "hooks:\n  sync-conflict: ''\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  hooks.sync-conflict: expected a non-empty string"
+    }
+  },
+  {
     "name": "root: hooks bad",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: [1]\n  nope: x\n",
@@ -56201,7 +56210,7 @@
     "kind": "root",
     "yaml": "watch:\n  auto-sync: 1\n  session: { conflict: new, ci: 1, wat: fresh }\n",
     "expect": {
-      "err": "config.yml:\n  watch.auto-sync: expected true or false\n  watch.session.wat: unknown key (allowed: conflict, ci, review, wait)\n  watch.session.conflict: expected fresh or resume\n  watch.session.ci: expected fresh or resume"
+      "err": "config.yml:\n  watch.auto-sync: expected true or false\n  watch.session.wat: unknown key, did you mean 'wait'?\n  watch.session.conflict: expected fresh or resume\n  watch.session.ci: expected fresh or resume"
     }
   }
 ]
