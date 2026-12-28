@@ -170,7 +170,7 @@ fn write_file(path: &Path, text: &str) -> Result<(), Failure> {
 }
 
 /// The server, when it holds the agents because no tmux is installed.
-fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
+pub(crate) fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
     let path = (ctx.var)("PATH").unwrap_or_default();
 
     ctx.obd.filter(|_| which(&path, "tmux").is_none())

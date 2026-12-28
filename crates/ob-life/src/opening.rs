@@ -15,6 +15,7 @@ use crate::failure::Failure;
 use crate::layout::{own_command, tab_spec};
 use crate::order::pid_alive;
 use crate::session_agent::{self, Ensured};
+use crate::up::headless;
 
 /// How long to wait before each retry of a tab tmux refused to open.
 const RETRY_DELAYS_MS: [u64; 2] = [250, 500];
@@ -102,7 +103,7 @@ fn without_tmux(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> MuxResult {
         role,
         ..
     } = *opening;
-    let Some(api) = ctx.obd.filter(|_| role == LaunchRole::Implementer) else {
+    let Some(api) = headless(ctx).filter(|_| role == LaunchRole::Implementer) else {
         log(
             ctx,
             &format!("{ws} has no tab outside tmux. Run `overbridge up` to open it"),

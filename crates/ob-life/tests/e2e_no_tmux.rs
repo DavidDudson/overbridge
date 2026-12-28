@@ -3,6 +3,9 @@
 mod common;
 mod fake_obd;
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
+
 use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use fake_obd::FakeObd;
 use ob_mux::exec::{Exec, Outcome};
@@ -50,6 +53,50 @@ fn with_no_server_it_says_how_to_open_the_tab() -> Res<()> {
         "{}",
         ran.err
     );
+
+    Ok(())
+}
+
+#[test]
+fn with_tmux_installed_a_plain_shell_starts_no_agent() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+    let bin = world.root.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    std::fs::write(bin.join("tmux"), "#!/bin/sh\n")?;
+    std::fs::set_permissions(bin.join("tmux"), Permissions::from_mode(0o755))?;
+    let path = bin.to_string_lossy().into_owned();
+
+    let ran = drive_with(
+        &world,
+        None,
+        &["new".to_owned(), "fresh".to_owned()],
+        &Client::new(NoTmux, Options::default()),
+        Opts {
+            extra: &[("PATH", path.as_str())],
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )?;
+
+    assert_eq!((ran.code, obd.typed()), (0, Vec::new()), "{}", ran.err);
+
+    Ok(())
+}
+
+#[test]
+fn an_icebox_waiting_on_checks_keeps_its_session() -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
+    run(&world, &obd, &["new", "fresh"])?;
+
+    let ran = run(&world, &obd, &["icebox", "fresh", "--wait-inbox"])?;
+
+    let reaped = obd
+        .typed()
+        .iter()
+        .any(|(path, _body)| path.ends_with("/reap"));
+    assert_eq!((ran.code, reaped), (0, false), "{}", ran.err);
 
     Ok(())
 }

@@ -26,6 +26,7 @@ use crate::opening::{log, sidebar_pane};
 use crate::order::is_removing;
 use crate::session_agent;
 use crate::state::{read_workspace, repo_names, require_ws, with_state, workspace};
+use crate::up::headless;
 
 const USAGE: &str = "usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]";
 const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
@@ -470,7 +471,7 @@ fn stop_showing(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     if ctx.mux.in_session() {
         return leave_tab(ctx, ws);
     }
-    if ctx.obd.is_some_and(|api| !session_agent::end(api, ws)) {
+    if headless(ctx).is_some_and(|api| !session_agent::end(api, ws)) {
         log(
             ctx,
             &format!("{ws}: the server was not reached to stop its agent"),
@@ -581,7 +582,10 @@ pub(crate) fn freeze(
     })?;
     let reclaimed = reclaim(ctx, ws, &repos, how.reclaim, &paths);
 
-    stop_showing(ctx, ws)?;
+    // nothing wakes a reaped agent with no tmux, so one that waits keeps its session
+    if !(how.for_checks() && headless(ctx).is_some()) {
+        stop_showing(ctx, ws)?;
+    }
 
     reclaimed
         .map_err(|why| Failure::say(format!("{ws} is iceboxed but not fully reclaimed: {why}")))?;
