@@ -66,6 +66,12 @@ fn plain(text: &str) -> String {
         })
 }
 
+fn drawn_as_is(text: &str) -> String {
+    text.chars()
+        .map(|found| if found.is_control() { ' ' } else { found })
+        .collect()
+}
+
 fn ended(record: &Outcome) -> String {
     let merged = record
         .layers
@@ -158,7 +164,7 @@ fn finished_check(check: &Check) -> FinishedCheck {
 
     FinishedCheck {
         layer: None,
-        command: plain(&check.command),
+        command: drawn_as_is(&check.command),
         passed: matches!(check.last, CheckResult::Passed),
         detail: format!(
             "{}, {} run(s){took}{reused}{last_reused}",
@@ -419,7 +425,7 @@ fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
         all.links.extend(found.links);
         all.checks
             .extend(found.checks.into_iter().map(|check| FinishedCheck {
-                layer: layered.then(|| plain(name)),
+                layer: layered.then(|| drawn_as_is(name)),
                 ..check
             }));
     }
@@ -482,7 +488,7 @@ mod tests {
     #[test]
     fn a_check_names_its_layer_only_when_there_are_several() {
         let check = serde_json::json!({
-            "command": "cargo test", "runs": 1, "reused": 0, "last": "killed", "lastReused": false, "at": 1
+            "command": "cargo test a_b.rs", "runs": 1, "reused": 0, "last": "killed", "lastReused": false, "at": 1
         });
         let layer = serde_json::json!({
             "repo": "app", "branch": "a", "updatedAt": 1, "checks": [check]
@@ -497,20 +503,20 @@ mod tests {
                 .steps
                 .into_iter()
                 .flat_map(|step| step.checks)
-                .map(|check| (check.layer, check.passed))
+                .map(|check| (check.layer, check.command))
                 .collect::<Vec<_>>()
         };
 
         assert_eq!(
             (
-                shown(serde_json::json!({ "app@a": layer })),
-                shown(serde_json::json!({ "app@a": layer, "app@b": layer }))
+                shown(serde_json::json!({ "app@fix_a": layer })),
+                shown(serde_json::json!({ "app@fix_a": layer, "app@fix_b": layer }))
             ),
             (
-                vec![(None, false)],
+                vec![(None, "cargo test a_b.rs".to_owned())],
                 vec![
-                    (Some("app@a".to_owned()), false),
-                    (Some("app@b".to_owned()), false)
+                    (Some("app@fix_a".to_owned()), "cargo test a_b.rs".to_owned()),
+                    (Some("app@fix_b".to_owned()), "cargo test a_b.rs".to_owned())
                 ]
             )
         );
