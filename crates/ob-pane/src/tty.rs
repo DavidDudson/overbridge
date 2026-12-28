@@ -13,6 +13,8 @@ use rustix::termios::{
 use crate::input::{Input, decode};
 use crate::screen::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 
+const FRAME_MS: i64 = 100;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
     pub height: usize,
@@ -87,6 +89,9 @@ pub trait Pane {
     /// Defaults to [`Pane::tick`].
     fn woken(&mut self) {
         self.tick();
+    }
+    fn animated(&self) -> bool {
+        false
     }
     /// Whether the pane closed itself (e.g. a key pressed from outside it); checked after each timer tick and wake.
     fn done(&self) -> bool {
@@ -258,6 +263,20 @@ fn left(due: Instant) -> i64 {
     i64::try_from(ms).unwrap_or(i64::MAX).max(1)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Due {
+    Frame,
+    Tick,
+}
+
+const fn next_due(tick_left_ms: i64, animated: bool) -> (i64, Due) {
+    if animated && tick_left_ms > FRAME_MS {
+        (FRAME_MS, Due::Frame)
+    } else {
+        (tick_left_ms, Due::Tick)
+    }
+}
+
 fn period<P: Pane>(pane: &P, tick_ms: i64) -> Duration {
     let ms = pane.period_ms().unwrap_or(tick_ms);
 
@@ -287,12 +306,17 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
 
     loop {
         // a wake does not move the timer's tick, or changes arriving faster than it would starve it
-        match wait_input(left(due), wakes) {
+        let (wait_ms, on_timeout) = next_due(left(due), pane.animated());
+
+        match wait_input(wait_ms, wakes) {
             Wait::Gone => break,
-            Wait::Tick => {
-                pane.tick();
-                due = after(period(pane, tick_ms));
-            }
+            Wait::Tick => match on_timeout {
+                Due::Frame => {}
+                Due::Tick => {
+                    pane.tick();
+                    due = after(period(pane, tick_ms));
+                }
+            },
             Wait::Woken => pane.woken(),
             Wait::Detached => wakes = None,
             Wait::Input(bytes) => {
@@ -321,7 +345,7 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Flow, Input, Pane, Size, on_bytes};
+    use super::{Due, Flow, Input, Pane, Size, next_due, on_bytes};
 
     struct Switching(i64);
 
@@ -352,5 +376,20 @@ mod tests {
         let next = on_bytes(&mut pane, &mut String::new(), b"v", 5_000);
 
         assert_eq!(next, (Flow::Stay, Duration::from_millis(1_000)));
+    }
+
+    #[test]
+    fn an_animated_pane_repaints_between_ticks_and_an_idle_one_waits() {
+        let cases = [
+            (1_000, true, (100, Due::Frame)),
+            (101, true, (100, Due::Frame)),
+            (100, true, (100, Due::Tick)),
+            (40, true, (40, Due::Tick)),
+            (1_000, false, (1_000, Due::Tick)),
+        ];
+
+        for (left, animated, want) in cases {
+            assert_eq!(next_due(left, animated), want, "{left} {animated}");
+        }
     }
 }

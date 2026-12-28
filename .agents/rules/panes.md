@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/ob-top-run/**"
+  - "crates/ob-pane/**"
   - "crates/ob-mux/src/view.rs"
   - "crates/ob-guard/src/orchestrator.rs"
   - "crates/ob-work/src/explore_sync.rs"
@@ -17,6 +18,8 @@ paths:
 - Act on `ownRow`, never a stack's summary row.
 - Let `prs act ready|no-auto` expand a stacked PR to every layer, and `merge|auto` act on its bottom layer only, moving it off a merged base first, so each frontend sends one call and shows one result.
 - Keep pure parts unit-tested; put tty loops in the `*-run` crates.
+
+- Return `true` from `Pane::animated` while the pane draws a frame that depends on the clock; the loop then repaints every 100 ms without calling `tick`. Never shorten a tick to animate. Pass the host's clock to the renderer, never a cache's write time.
 
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.
 
