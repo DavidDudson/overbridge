@@ -529,8 +529,8 @@ Needs Claude Code, `git`, `gh` and `tmux` on PATH, and a [Nerd Font](https://www
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) has `overbridge-vX.Y.Z-<target>.tar.gz` with a `.sha256`, for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`.
 
-1. Unpack it and keep the folder whole: `ob`, `obd` and `ob-hook` sit beside `share/overbridge` (plugins and bundled mods).
-2. Link `ob` as `overbridge` from a `PATH` folder.
+1. Unpack it and keep the folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge` (plugins and bundled mods).
+2. Link `ob` as `overbridge`, and `ob-gui`, from a `PATH` folder.
 3. Set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
 Verify with `gh attestation verify <archive> --repo DavidDudson/overbridge`.
@@ -554,7 +554,7 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 
 ### Nix
 
-`packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+`packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 

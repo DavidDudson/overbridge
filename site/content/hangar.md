@@ -18,7 +18,7 @@ Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 nix profile install github:DavidDudson/overbridge
 ```
 
-The package installs `ob`, `obd` and `ob-hook` and an `overbridge` wrapper of `ob` in one folder, so each finds the others.
+The package installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper of `ob` in one folder, so each finds the others.
 
 </div>
 <div class="panel">
@@ -28,12 +28,12 @@ brew install DavidDudson/tap/overbridge
 export OVERBRIDGE_SELF=overbridge   # in your shell profile
 ```
 
-The formula installs the release archive whole and links `overbridge`, `ob`, `obd` and `ob-hook` into `bin`, so `share/overbridge` is found. Intel Macs have no archive: `brew install --HEAD DavidDudson/tap/overbridge` builds from source. If brew refuses an untrusted tap, run `brew trust DavidDudson/tap` and install again.
+The formula installs the release archive whole and links `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` into `bin`, so `share/overbridge` is found. Intel Macs have no archive: `brew install --HEAD DavidDudson/tap/overbridge` builds from source. If brew refuses an untrusted tap, run `brew trust DavidDudson/tap` and install again.
 
 </div>
 <div class="panel">
 
-Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd` and `ob-hook` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads.
+Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd`, `ob-hook` and `ob-gui` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads. Link `ob` as `overbridge`, and `ob-gui`, from a folder on your PATH.
 
 Link `ob` as `overbridge` from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
