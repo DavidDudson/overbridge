@@ -206,12 +206,6 @@ fn merge_actions(root: &Path, sock: Option<&Path>) -> Actions {
     Actions::new(root.to_owned(), daemon)
 }
 
-fn hidden_label(files: usize, lines: u64) -> String {
-    let file = if files == 1 { "file" } else { "files" };
-    let line = if lines == 1 { "line" } else { "lines" };
-    format!("{files} {file}, {lines} {line} hidden")
-}
-
 /// A removal ends when its card goes, or shows an error it did not have when asked.
 fn still_leaving(listed: &[Card], ws: &str, before: &mut Option<String>) -> bool {
     let Some(card) = listed.iter().find(|card| card.ws == ws) else {
@@ -4441,10 +4435,6 @@ impl Shell {
         let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
-        let (hidden_files, hidden_lines) = pane.hidden();
-        let hidden = (!pane.state().everything() && (hidden_files > 0 || hidden_lines > 0))
-            .then(|| hidden_label(hidden_files, hidden_lines));
-        let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
         let pinned = pane.turn().filter(|turn| !turn.latest);
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
