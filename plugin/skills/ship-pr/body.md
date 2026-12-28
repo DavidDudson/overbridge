@@ -4,7 +4,7 @@
 
 Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Read it and follow its filling rules:
 
-1. The core: why, change bullets, and **Risk** when it applies.
+1. The core: why, change bullets unless the PR is small, and **Risk** when it applies.
 2. The type block, picked by the PR's type, then the `<!-- receipts -->` marker when step 5c wrote a manifest.
 3. The closing line.
 
@@ -16,7 +16,7 @@ overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|c
 EOF
 ```
 
-It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why and bullets, the type's block and where the closing line sits.
+It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
 
 # 9. Create the PR
 

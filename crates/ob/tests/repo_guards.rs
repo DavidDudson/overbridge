@@ -723,6 +723,26 @@ fn demo_check_refuses_media_tracked_by_git() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+fn the_plugin_skills_lint_clean() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let code = ob_work::skills_lint(
+        &repo(),
+        &["lint", "plugin", "plugin-review"],
+        &mut out,
+        &mut err,
+    );
+
+    assert_eq!(
+        code,
+        0,
+        "{}{}",
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&err)
+    );
+}
+
 fn needs(results: &[(&str, &str)]) -> String {
     let entries: Vec<String> = results
         .iter()
@@ -739,7 +759,7 @@ fn needs(results: &[(&str, &str)]) -> String {
 #[case::a_cancelled_job_fails(&[("changes", "success"), ("rs-test", "cancelled")], "success", "true", 1)]
 #[case::a_skipped_job_in_a_changed_area_fails(&[("changes", "success"), ("rs-test", "skipped")], "success", "true", 1)]
 #[case::a_broken_changes_job_fails(&[("changes", "failure"), ("rs-test", "skipped")], "failure", "false", 1)]
-#[case::config_lint_runs_for_rust_changes(&[("changes", "success"), ("lint-config", "skipped")], "success", "true", 1)]
+#[case::the_lint_job_runs_for_rust_changes(&[("changes", "success"), ("rs-lint", "skipped")], "success", "true", 1)]
 fn ci_ok_gates_on_the_changed_areas(
     #[case] jobs: &[(&str, &str)],
     #[case] changes: &str,

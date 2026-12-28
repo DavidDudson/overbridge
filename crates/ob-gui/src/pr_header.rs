@@ -15,16 +15,18 @@ pub(crate) enum HeaderAction {
     Merge,
     FailedLog,
     Apps,
+    Checks,
 }
 
 impl HeaderAction {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Details,
         Self::CopyLink,
         Self::Open,
         Self::Merge,
         Self::FailedLog,
         Self::Apps,
+        Self::Checks,
     ];
 
     pub(crate) const fn id(self) -> &'static str {
@@ -35,6 +37,7 @@ impl HeaderAction {
             Self::Merge => "header:merge",
             Self::FailedLog => "header:failed-log",
             Self::Apps => "header:apps",
+            Self::Checks => "header:checks",
         }
     }
 
@@ -46,6 +49,7 @@ impl HeaderAction {
             Self::Merge => "Merge PR",
             Self::FailedLog => "Show the failed check's log",
             Self::Apps => "Apps",
+            Self::Checks => "Running checks",
         }
     }
 
@@ -57,6 +61,7 @@ impl HeaderAction {
             Self::Merge => Some("m"),
             Self::FailedLog => Some("l"),
             Self::Apps => Some("a"),
+            Self::Checks => Some("q"),
         }
     }
 
@@ -73,7 +78,7 @@ impl HeaderAction {
     ) -> Option<&'static str> {
         let lead = lead(header);
         let has = match self {
-            Self::Apps => return None,
+            Self::Apps | Self::Checks => return None,
             Self::Merge => return refusal.or_else(|| pr_merge::target(header).err()),
             Self::Details => lead.is_some(),
             Self::CopyLink | Self::Open => lead.is_some_and(|pr| !pr.url.is_empty()),
@@ -216,7 +221,8 @@ mod tests {
         let header = read(BARE);
 
         for action in HeaderAction::ALL {
-            let want = (action != HeaderAction::Apps).then_some("no PR");
+            let want =
+                (!matches!(action, HeaderAction::Apps | HeaderAction::Checks)).then_some("no PR");
 
             assert_eq!(action.blocked(&header, None), want);
         }

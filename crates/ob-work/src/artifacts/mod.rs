@@ -2,6 +2,7 @@
 //! A failure is `overbridge: <message>`, exit 1.
 
 mod gui;
+mod manifests;
 mod markdown;
 mod scan;
 mod text;

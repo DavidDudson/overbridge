@@ -1187,7 +1187,7 @@
           },
           {
             "name": "pr_body",
-            "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing.",
+            "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, length limits, type block, closing line. Publishes nothing.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1201,7 +1201,7 @@
                 },
                 "body": {
                   "type": "string",
-                  "description": "PR body text [string, e.g. \"Why, then change bullets\"]"
+                  "description": "PR body text [string, e.g. \"Why, in short sentences\"]"
                 }
               },
               "required": [],

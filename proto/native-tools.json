@@ -1541,7 +1541,7 @@
           "name": "body",
           "description": "PR body text",
           "type": "string",
-          "example": "Why, then change bullets"
+          "example": "Why, in short sentences"
         }
       ],
       "readOnly": true,
@@ -1551,7 +1551,7 @@
         "pr",
         "body"
       ],
-      "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing."
+      "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, length limits, type block, closing line. Publishes nothing."
     },
     {
       "positionals": [

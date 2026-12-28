@@ -21,6 +21,7 @@ paths:
 - Read a windowed view through `Logs::lines_since` (`store::records_since`); a fold that looks further back than `LOOKBACK_MS`, a `stage` or `removed` record or the oldest row asks for that reach itself. The perf parts fold all of history, so they read `Logs::lines`.
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
+- Keep the snapshots of unclaimed workspaces fresh through `backfill.rs`: apply the merges obd noted in `pr-times.json`, and cap and space the online lookups. Record PR times only from reads obd already makes.
 - Write `export` by tmp and rename, mode 0600 (folder 0700). Never write the perf views to disk. `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.
 - Keep `tests/native_golden.rs` replaying every `ob-history` golden through `serve_with`.
 

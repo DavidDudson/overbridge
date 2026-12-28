@@ -21,8 +21,11 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod severity;
+pub mod ws_checks;
 
-pub use artifacts::{ArtifactKind, ArtifactRow, Artifacts};
+pub use artifacts::{
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
+};
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
