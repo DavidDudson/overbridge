@@ -14,7 +14,7 @@ use gpui::{
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, canvas, deferred, div, list, px, relative, rgb,
+    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -63,6 +63,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
@@ -87,6 +88,7 @@ use crate::options::Options;
 use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
+use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::popover::{Input, Target as Hung};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
@@ -146,27 +148,8 @@ const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
 const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
-const fn header_height(placement: Placement) -> u16 {
-    match placement {
-        Placement::Column => 2 * DIFF_HEADER,
-        Placement::Full | Placement::Hidden => DIFF_HEADER,
-    }
-}
-/// Records the parent's drawn height and draws again when it changed.
-fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
-    let height = Rc::clone(height);
-    canvas(
-        move |bounds, window, _| {
-            let now = f32::from(bounds.size.height);
-            if height.replace(now).to_bits() != now.to_bits() {
-                window.request_animation_frame();
-            }
-        },
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .size_full()
-}
+#[path = "diff_header.rs"]
+mod diff_header;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "artifacts_host.rs"]
@@ -193,6 +176,7 @@ mod reviews_host;
 mod split_view;
 #[path = "work_host.rs"]
 mod work_host;
+use diff_header::DiffHeader;
 use header_host::HeaderHost;
 use more_host::MoreHost;
 use popover_host::PopoverHost;
@@ -511,6 +495,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    diff_header: DiffHeader,
     heading: AgentHeading,
     popover: PopoverHost,
     pub(crate) thread: OrchestratorThread,
@@ -645,6 +630,7 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            diff_header: DiffHeader::new(saved.view),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
             thread: OrchestratorThread::default(),
@@ -4334,24 +4320,9 @@ impl Shell {
         });
     }
 
-    /// Widens the context, and narrows it again.
-    fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        Button::new("diff-context", label, &self.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.change_diff(&name, window, cx, DiffPane::toggle_relaxed);
-                    })
-                    .unwrap_or_default();
-            })
-    }
-
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (header, body) = self.diff_parts(workspace, true, cx)?;
+        let width = self.diff_width(workspace);
+        let (header, body) = self.diff_parts(workspace, true, (width, Vec::new()), cx)?;
         Some(
             div()
                 .size_full()
@@ -4363,25 +4334,20 @@ impl Shell {
         )
     }
 
+    /// The width of the side that draws the diff.
+    fn diff_width(&self, workspace: &str) -> f32 {
+        let whole = self.diff_header.pane_width;
+        let beside = self.placement(workspace) == Placement::Column
+            && split_view::drawn_sides(self, workspace).len() > 1;
+        match self.diff_column.sides.side_of(Content::Diff) {
+            Some(Side::Left) if beside => whole - self.diff_column.px,
+            _ if beside => self.diff_column.px,
+            _ => whole,
+        }
+    }
+
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let workspace = self.full_diff()?.to_owned();
-        let (header, body) = self.diff_parts(&workspace, false, cx)?;
-        let picker = cx.weak_entity();
-        let diff_of = workspace.clone();
-        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| {
-                    shell.pick_in_diff(&diff_of, pick, window, cx);
-                })
-                .unwrap_or_default();
-        });
-        let pane = self.diffs.get(&workspace)?;
-        let count = read_label(
-            pane.state().files().len(),
-            pane.hidden().0,
-            pane.state().everything(),
-        );
-        let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close", &self.theme)
             .in_bar()
@@ -4394,15 +4360,28 @@ impl Shell {
                     })
                     .unwrap_or_default();
             });
-        let header = header
-            .child(div().flex_1())
-            .child(div().child(workspace))
-            .child(close);
+        let end = vec![
+            (
+                button_width(&workspace),
+                div().child(workspace.clone()).into_any_element(),
+            ),
+            (button_width("Close"), close.into_any_element()),
+        ];
+        let width = f32::from(window.viewport_size().width);
+        let (header, body) = self.diff_parts(&workspace, false, (width, end), cx)?;
+        let on_pick = Self::diff_picker(&workspace, cx);
+        let pane = self.diffs.get(&workspace)?;
+        let count = read_label(
+            pane.state().files().len(),
+            pane.hidden().0,
+            pane.state().everything(),
+        );
+        let column = pane.file_column(&on_pick);
         Some(full_diff::frame(
             &self.theme,
             header,
             full_diff::Column {
-                width: diff_files(f32::from(window.viewport_size().width)),
+                width: diff_files(width),
                 count,
                 files: column,
             },
@@ -4410,34 +4389,58 @@ impl Shell {
         ))
     }
 
+    fn diff_picker(workspace: &str, cx: &Context<'_, Self>) -> OnPick {
+        let picker = cx.weak_entity();
+        let diff_of = workspace.to_owned();
+        Rc::new(move |pick, window, cx| {
+            picker
+                .update(cx, |shell, cx| {
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
+                })
+                .unwrap_or_default();
+        })
+    }
+
+    /// Shares a choice made in this pane, or gives it the shared ones.
+    fn sync_diff_prefs(&mut self, workspace: &str, cx: &Context<'_, Self>) {
+        let shared = self.diff_header.prefs;
+        let Some(pane) = self.diffs.get(workspace) else {
+            return;
+        };
+        let followed = pane.following();
+        let chosen = pane.sync_prefs(shared);
+        // A restored or shared follow choice has no key press to start the reload loop.
+        let follow_changed = pane.following() != followed;
+        if let Some(chosen) = chosen {
+            self.diff_header.prefs = chosen;
+            self.save_layout(cx);
+        }
+        if follow_changed {
+            self.set_follow(workspace, cx);
+        }
+    }
+
     fn diff_parts(
         &mut self,
         workspace: &str,
         narrow: bool,
+        (width, end): (f32, Vec<(f32, AnyElement)>),
         cx: &Context<'_, Self>,
     ) -> Option<(Div, AnyElement)> {
         let chosen = self.picked_layout();
+        self.sync_diff_prefs(workspace, cx);
+        let on_pick = Self::diff_picker(workspace, cx);
         let pane = self.diffs.get(workspace)?;
         pane.fit_mode(narrow, chosen);
-        let mode = pane.state().mode();
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
+        let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
-        let everything = pane.state().everything();
         let (hidden_files, hidden_lines) = pane.hidden();
-        let total = pane.state().files().len();
-        let views = [
-            format!("Focused {}", total.saturating_sub(hidden_files)),
-            format!("Everything {total}"),
-        ];
-        let context = pane
-            .context_lines()
-            .filter(|_| !everything)
-            .map(|lines| format!("Context {lines}"));
-        let hidden = (!everything && (hidden_files > 0 || hidden_lines > 0))
+        let hidden = (!pane.state().everything() && (hidden_files > 0 || hidden_lines > 0))
             .then(|| hidden_label(hidden_files, hidden_lines));
         let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
@@ -4445,16 +4448,50 @@ impl Shell {
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let picker = cx.weak_entity();
-        let diff_of = workspace.to_owned();
-        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| {
-                    shell.pick_in_diff(&diff_of, pick, window, cx);
-                })
-                .unwrap_or_default();
-        });
         let body = pane.view_picking(&on_pick);
+        let scope = self.scope_control(workspace, labels, selected, cx);
+        let pane = self.diffs.get(workspace)?;
+        let mut controls = vec![scope];
+        let menu = diff_header::menu_entries(pane, &on_pick);
+        controls.extend(diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick));
+        let header = ViewHeader {
+            controls,
+            menu,
+            hint,
+            keep_hint,
+            end,
+        }
+        .draw(&self.theme, width, |entries| {
+            diff_header::more(self, workspace, entries, cx)
+        });
+        Some((header, body))
+    }
+
+    fn scope_control(
+        &self,
+        workspace: &str,
+        labels: [String; 3],
+        selected: usize,
+        cx: &Context<'_, Self>,
+    ) -> Control {
+        let entries = labels
+            .iter()
+            .zip(SCOPES)
+            .enumerate()
+            .map(|(index, (label, scope))| {
+                let shell = cx.weak_entity();
+                let name = workspace.to_owned();
+                let item = Item::new(label.clone())
+                    .checked(index == selected)
+                    .on_click(move |window, cx| {
+                        shell
+                            .update(cx, |shell, cx| shell.pick_scope(&name, scope, window, cx))
+                            .unwrap_or_default();
+                    });
+                Entry::Item(item)
+            })
+            .collect();
+        let width = segments_width(&labels);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
@@ -4467,49 +4504,14 @@ impl Shell {
                     .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
                     .unwrap_or_default();
             });
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let view_switch =
-            SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
-                .in_bar()
-                .on_select(move |index, window, cx| {
-                    shell
-                        .update(cx, |shell, cx| {
-                            shell.show_everything(&name, index == 1, window, cx);
-                        })
-                        .unwrap_or_default();
-                });
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let layout_switch =
-            layout_switch::control("diff-layout", mode, &self.theme, move |pick, window, cx| {
-                shell
-                    .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
-                    .unwrap_or_default();
-            });
-        let context = context.map(|label| self.context_button(workspace, label, cx));
-        let height = header_height(self.placement(workspace));
-        let header = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .flex_none()
-            .items_center()
-            .gap(px(f32::from(space::S8)))
-            .min_h(px(f32::from(height)))
-            .relative()
-            .child(measure_height(&self.diff_column.header_px))
-            .px(px(f32::from(space::S8)))
-            .child(switch)
-            .child(view_switch)
-            .child(layout_switch)
-            .children(context)
-            .children(hint.map(|hint| {
-                div()
-                    .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
-                    .child(hint)
-            }));
-        Some((header, body))
+        Control {
+            width,
+            inline: div()
+                .debug_selector(|| "diff-scope".to_owned())
+                .child(switch)
+                .into_any_element(),
+            entries,
+        }
     }
 
     fn pane_area(
@@ -4999,6 +5001,7 @@ impl Shell {
             right: self.drawers.right,
             bottom: self.drawers.bottom,
             diff: self.diff_column.diff_layout,
+            view: self.diff_header.prefs,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -6179,6 +6182,7 @@ impl Shell {
         self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
+        self.diff_header.pane_width = f32::from(viewport.width) - sizes.sidebar;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
@@ -6197,10 +6201,7 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(
-                        u32::from(header_height(shown))
-                            .max(u32::from(px(self.diff_column.header_px.get()))),
-                    )
+                    .saturating_sub(u32::from(DIFF_HEADER))
                     .saturating_sub(u32::from(px(above))),
             });
         }

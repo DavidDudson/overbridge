@@ -8,6 +8,7 @@ pub(crate) mod segmented_control;
 pub(crate) mod select;
 pub(crate) mod switch;
 pub(crate) mod text_field;
+pub(crate) mod view_header;
 
 use gpui::{
     App, Div, ElementId, FocusHandle, Hsla, ParentElement as _, Styled as _, Window, div, px, rgb,
