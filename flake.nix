@@ -44,7 +44,7 @@
           # The dependency build takes the same packages, so Cargo resolves the same features and reuses it. No `cargo check` pass:
           # a release build reads none of its output.
           bins = craneLib.buildPackage (binsCommon // { cargoArtifacts = buildDeps (binsCommon // { cargoCheckCommand = "true"; }); });
-          bin = name: script: pkgs.runCommand "${name}-${version}" { meta.mainProgram = name; } ''
+          bin = name: script: pkgs.runCommand "${name}-${version}" { pname = name; inherit version; meta.mainProgram = name; } ''
             install -Dm755 ${bins}/bin/${name} $out/bin/${name}
             ${script}
           '';
