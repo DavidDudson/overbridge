@@ -19,7 +19,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     # Read by crates/ob-migrate/tests/guides.rs.
     site/content/migrations/*) rust=true site=true ;;
     site/*) site=true ;;
-    .github/*|justfile) rust=true nix=true gui=true site=true budget=true ;;
+    .github/*|justfile) rust=true gui=true site=true budget=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
     docs/rust-style.md) rust=true ;;
     # The config contract test reads the manual, and the docs site renders it and the other generated docs.
@@ -30,11 +30,13 @@ while IFS= read -r p || [ -n "$p" ]; do
     proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-cli/tests/golden/env-vars.md|crates/ob-cli/src/env_vars.rs|crates/ob-life/tests/fixtures/key-owners.json) rust=true site=true ;;
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
-    # What the window builds from: its crates and the shared crates they link (a manifest there reaches nix too) and the deny policy.
-    crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true nix=true gui=true budget=true ;;
+    # What the window builds from: its crates and the shared crates they link, and the deny policy.
+    crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true gui=true budget=true ;;
+    # Only the flake and the toolchain reach nix on a pull request: the build is slow, and pushes to main run it.
     flake.nix|flake.lock) rust=true nix=true gui=true site=true ;;
-    Cargo.lock|Cargo.toml|rust-toolchain.toml) rust=true nix=true gui=true budget=true ;;
-    crates/*/Cargo.toml|xtask/Cargo.toml) rust=true nix=true budget=true ;;
+    rust-toolchain.toml) rust=true nix=true gui=true budget=true ;;
+    Cargo.lock|Cargo.toml) rust=true gui=true budget=true ;;
+    crates/*/Cargo.toml|xtask/Cargo.toml) rust=true budget=true ;;
     arch/budget.toml) rust=true budget=true ;;
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
     xtask/src/budget*|.cargo/*) rust=true budget=true ;;
@@ -43,13 +45,13 @@ while IFS= read -r p || [ -n "$p" ]; do
     plugin/skills/*|plugin-review/skills/*) rust=true site=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
     # The binary embeds the changelog entries.
-    changelog/*) rust=true nix=true site=true ;;
+    changelog/*) rust=true site=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
     packaging/homebrew/*) ;;
     # Anything unrecognised runs every gate.
-    *) rust=true nix=true gui=true site=true budget=true ;;
+    *) rust=true gui=true site=true budget=true ;;
   esac
 done
 
