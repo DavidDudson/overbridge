@@ -98,6 +98,29 @@ fn printable(key: &str) -> bool {
     }
 }
 
+/// A note is one line, so a paste's line breaks and tabs become spaces.
+fn one_line(pasted: &str) -> String {
+    pasted
+        .split(['\r', '\n'])
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('\t', " ")
+        .chars()
+        .filter(|letter| !letter.is_control())
+        .collect()
+}
+
+fn pasted_note(state: &UiState, pasted: &str) -> Step {
+    Step {
+        state: UiState {
+            input: format!("{}{}", state.input, one_line(pasted)),
+            ..state.clone()
+        },
+        action: Action::None,
+    }
+}
+
 fn step_note(state: &UiState, key: &str) -> Step {
     let keep = |input: String| UiState {
         input,
@@ -196,7 +219,8 @@ pub(crate) fn step(state: &UiState, input: &Input, room: Room) -> Step {
             state: scrolled(state, top.saturating_add(i64::from(*lines)), room),
             action: Action::None,
         },
-        Input::Other => none(state),
+        Input::Paste(pasted) if state.mode == Mode::Note => pasted_note(state, pasted),
+        Input::Paste(_) | Input::Other => none(state),
         Input::Key(key) if state.mode == Mode::Note => step_note(state, key),
         Input::Key(key) => match key.as_str() {
             "c" => Step {

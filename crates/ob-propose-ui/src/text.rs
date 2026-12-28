@@ -5,9 +5,9 @@ pub(crate) const RESET: &str = "\u{1b}[0m";
 pub(crate) const BOLD: &str = "\u{1b}[1m";
 pub(crate) const DIM: &str = "\u{1b}[2m";
 pub(crate) const ENTER_SCREEN: &str =
-    "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
+    "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h\u{1b}[?2004h";
 pub(crate) const LEAVE_SCREEN: &str =
-    "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
+    "\u{1b}[?2004l\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
 
 #[must_use]
 pub(crate) fn bold(text: &str) -> String {

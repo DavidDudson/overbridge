@@ -9,7 +9,7 @@ use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetat
 
 use crate::editor::open_editor;
 use crate::error::DecideError;
-use crate::input::{Input, decode};
+use crate::input::{Input, Pending, feed};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen, settle, step};
 
@@ -122,15 +122,15 @@ enum Flow {
     Close,
 }
 
-fn handle_bytes(
+fn handle_all(
     pane: &Pane<'_>,
     open: &Editor<'_>,
     state: &mut UiState,
     last: &mut String,
-    bytes: &[u8],
+    inputs: &[Input],
 ) -> Flow {
-    for input in decode(&String::from_utf8_lossy(bytes)) {
-        if matches!(handle(pane, open, state, &input), Flow::Close) {
+    for input in inputs {
+        if matches!(handle(pane, open, state, input), Flow::Close) {
             return Flow::Close;
         }
 
@@ -260,6 +260,7 @@ pub fn review_pane(pane: &Pane<'_>) {
 
     let mut state = settle(UiState::initial(), &read_batch(pane.meta, pane.ws));
     let mut last = String::new();
+    let mut pending = Pending::default();
     let draw = |state: &UiState, last: &mut String| -> bool {
         let (rows, cols) = size();
         let painted = frame(
@@ -296,8 +297,11 @@ pub fn review_pane(pane: &Pane<'_>) {
             Wait::Gone => break,
             Wait::Tick => state = settle(state, &read_batch(pane.meta, pane.ws)),
             Wait::Input(bytes) => {
+                let (inputs, next) = feed(&pending, &bytes);
+
+                pending = next;
                 if matches!(
-                    handle_bytes(pane, &edit, &mut state, &mut last, &bytes),
+                    handle_all(pane, &edit, &mut state, &mut last, &inputs),
                     Flow::Close
                 ) {
                     break;
@@ -320,6 +324,7 @@ mod tests {
 
     use ob_propose::{Kind, ModelError, NewProposal, add, update_batch};
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
 
@@ -390,6 +395,54 @@ mod tests {
                 (vec!["1 0 Approve".to_owned()], vec![], Status::Pending),
             ]
         );
+    }
+
+    /// What the daemon was asked after these reads reach the pane.
+    fn asked_after(reads: &[&[u8]]) -> Vec<Action> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let asked = RefCell::new(Vec::new());
+        let remote = |_: u64, _: u64, action: &Action| {
+            asked.borrow_mut().push(action.clone());
+            Ok(())
+        };
+        let pane = Pane {
+            meta: dir.path(),
+            ws: "w1",
+            remote: &remote,
+        };
+
+        seed(dir.path());
+
+        let mut state = settle(UiState::initial(), &read_batch(dir.path(), "w1"));
+        let (mut last, mut pending) = (String::new(), Pending::default());
+
+        for bytes in reads {
+            let (inputs, next) = feed(&pending, bytes);
+
+            pending = next;
+            assert!(matches!(
+                handle_all(&pane, &|_, _| None, &mut state, &mut last, &inputs),
+                Flow::Stay
+            ));
+        }
+
+        asked.into_inner()
+    }
+
+    #[rstest]
+    #[case::in_review_mode(&[b"\x1b[200~one\ry\nn e q\x1b[201~".as_slice()], &[])]
+    #[case::cut_between_reads(&[b"\x1b[200~one\r".as_slice(), b"y\r\x1b[20".as_slice(), b"1~".as_slice()], &[])]
+    #[case::start_marker_cut(&[b"\x1b[20".as_slice(), b"0~\ry\x1b[201~".as_slice()], &[])]
+    #[case::a_key_after_the_paste(
+        &[b"\x1b[200~n\x1b[201~y".as_slice()],
+        &[Action::Approve]
+    )]
+    #[case::into_a_note(
+        &[b"c\x1b[200~first\r\ny\tn".as_slice(), b"\x1b[201~".as_slice(), b"\r".as_slice()],
+        &[Action::Change("first y n".to_owned())]
+    )]
+    fn a_paste_is_only_ever_note_text(#[case] reads: &[&[u8]], #[case] asked: &[Action]) {
+        assert_eq!(asked_after(reads), asked);
     }
 
     #[test]
