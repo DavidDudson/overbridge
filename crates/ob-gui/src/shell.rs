@@ -2135,7 +2135,15 @@ impl Shell {
         );
         let place = running_panel(f32::from(viewport.width), sizes.sidebar);
 
-        running_view::screen(&self.running, down, place, &self.theme, &on_intent).into_any_element()
+        let header = running_view::header(&self.running, down, &self.theme, &on_intent);
+        let screen = running_view::screen(&self.running, down, place, &self.theme, &on_intent);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header_row::draw(self, "running", header, 0.0, cx))
+            .child(screen)
+            .into_any_element()
     }
 
     fn run_running(
@@ -6466,7 +6474,7 @@ impl Shell {
                 .flex_none()
                 .border_t_1()
                 .border_color(edge)
-                .child(header_row::draw(self, "top", row, cx)),
+                .child(header_row::draw(self, "top", row, 0.0, cx)),
         )
     }
 
