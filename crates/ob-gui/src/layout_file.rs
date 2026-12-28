@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_gui_diff_gpui::Mode;
 use ob_gui_diff_gpui::DiffPrefs;
+use ob_gui_diff_gpui::Mode;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{Edge, Right, Split};

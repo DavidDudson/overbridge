@@ -1,6 +1,8 @@
 //! No window types. The shell hands a `turns/<ws>` read to [`TurnsHost::apply`] when the change stream names it, gives the
 //! pane its keys, and carries out the diff the pane asks for.
 
+use std::ops::Range;
+
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{FetchError, TurnsIntent, TurnsPane, ViewLine};
 
@@ -42,6 +44,22 @@ impl TurnsHost {
         self.pane.lines()
     }
 
+    pub(crate) fn lines_in(&self, range: Range<usize>) -> Vec<ViewLine> {
+        self.pane.lines_in(range)
+    }
+
+    pub(crate) const fn line_count(&self) -> usize {
+        self.pane.line_count()
+    }
+
+    pub(crate) fn selected_line(&self) -> Option<usize> {
+        self.pane.selected_line()
+    }
+
+    pub(crate) fn has_turns(&self) -> bool {
+        self.pane.has_turns()
+    }
+
     pub(crate) fn summary(&self, open: bool) -> ViewLine {
         self.pane.summary(open)
     }
@@ -80,7 +98,10 @@ mod tests {
             host.lines().iter().map(ViewLine::text).collect::<Vec<_>>(),
             [
                 "  Prompt                                          Time Context Tools     Diff",
-                "> first                                           3.5s       -     0  -  +2 -0",
+                "v first                                           3.5s       -     0  -  +2 -0",
+                "    a +2 -0",
+                "        y.rs +2 -0",
+                "    No checks.",
             ]
         );
         assert_eq!(host.apply(Ok(TURNS.to_owned())), false);
@@ -91,7 +112,7 @@ mod tests {
         let mut host = TurnsHost::new("ws1");
         host.apply(Ok(TURNS.to_owned()));
 
-        let target = press(&mut host, &["space", "down", "down", "enter"]);
+        let target = press(&mut host, &["down", "down", "enter"]);
 
         assert_eq!(
             target,
