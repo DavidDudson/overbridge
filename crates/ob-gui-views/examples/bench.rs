@@ -13,6 +13,7 @@ const TICKETS: usize = 1000;
 const FRAME_BUDGET_MS: f64 = 16.7;
 const TURNS: usize = 2000;
 const FILES: usize = 30;
+const SCREEN: usize = 60;
 const STAT_ROWS: usize = 300;
 const CALLS: usize = 500;
 const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
@@ -192,13 +193,16 @@ fn main() -> Result<(), std::io::Error> {
 
     let mut turns = TurnsPane::new("ws1");
     turns.refresh(&Body(turns_body()));
-    press(&mut turns, "right");
-    let turns_ms = p50(|| {
+    let turns_all_ms = p50(|| {
         std::hint::black_box(turns.view());
+    });
+    // What the window does for one frame: size the list, follow the cursor and draw the rows on screen.
+    let turns_ms = p50(|| {
+        std::hint::black_box((turns.line_count(), turns.selected_line(), turns.lines_in(0..SCREEN)));
     });
     writeln!(
         out,
-        "turns     {TURNS} turns, one open of {FILES} files, view p50 {turns_ms:.3} ms"
+        "turns     {TURNS} turns of {FILES} files all open, every line p50 {turns_all_ms:.3} ms, one frame p50 {turns_ms:.3} ms"
     )?;
     let mut stats = PerfPane::default();
     stats.show(PerfView::Findings);

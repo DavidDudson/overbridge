@@ -1,4 +1,4 @@
-use gpui::{ScrollHandle, Task};
+use gpui::{ScrollHandle, ScrollStrategy, Task, UniformListScrollHandle};
 use ob_gui_views::TopView;
 
 use crate::indicators::Watch;
@@ -20,7 +20,7 @@ pub(crate) struct TopState {
     pub(crate) turns: TurnsHost,
     pub(crate) turns_keys: TurnsKeys,
     pub(crate) scroll: ScrollHandle,
-    pub(crate) turns_scroll: ScrollHandle,
+    pub(crate) turns_scroll: UniformListScrollHandle,
     pub(crate) turns_shown: Option<usize>,
     pub(crate) shown: Option<usize>,
     pub(crate) details_open: bool,
@@ -36,7 +36,8 @@ impl TopState {
     pub(crate) fn follow_turn(&mut self, selected: Option<usize>) {
         if selected != self.turns_shown {
             if let Some(index) = selected {
-                self.turns_scroll.scroll_to_item(index);
+                self.turns_scroll
+                    .scroll_to_item(index, ScrollStrategy::Nearest);
             }
             self.turns_shown = selected;
         }

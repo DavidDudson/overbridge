@@ -80,8 +80,6 @@ pub(crate) fn grid(
     theme: &Theme,
     each: &dyn Fn(usize, Div) -> AnyElement,
 ) -> Div {
-    let paint = |token: Token| rgb(theme.color(token).hex());
-
     div()
         .w_full()
         .flex()
@@ -93,28 +91,34 @@ pub(crate) fn grid(
             if kept_off(row) {
                 return div().into_any_element();
             }
-            let background = if row.selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            };
-            let line = div()
-                .flex()
-                .flex_none()
-                .h(px(f32::from(size::TOOL_ROW)))
-                .items_center()
-                .whitespace_nowrap()
-                .bg(paint(background))
-                .children(row.spans.iter().map(|span| {
-                    div()
-                        .flex_none()
-                        .text_color(paint(span.token))
-                        .child(span.text.clone())
-                }));
-
-            each(index, line)
+            each(index, grid_line(row, theme))
         }))
         .children(unavailable(rows, theme))
+}
+
+/// One row of a [`grid`], all the same height.
+pub(crate) fn grid_line(row: &ViewLine, theme: &Theme) -> Div {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let background = if row.selected {
+        Token::Selected
+    } else {
+        Token::Deck
+    };
+
+    div()
+        .flex()
+        .flex_none()
+        .w_full()
+        .h(px(f32::from(size::TOOL_ROW)))
+        .items_center()
+        .whitespace_nowrap()
+        .bg(paint(background))
+        .children(row.spans.iter().map(|span| {
+            div()
+                .flex_none()
+                .text_color(paint(span.token))
+                .child(span.text.clone())
+        }))
 }
 
 /// Wrapped rows that stay put above or below a list that scrolls.

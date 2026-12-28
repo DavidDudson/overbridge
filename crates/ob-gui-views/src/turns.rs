@@ -6,15 +6,15 @@ use std::collections::BTreeSet;
 
 use ob_proto::gui::{Turn, TurnFile, Turns};
 
-/// Open turns by start time, for one workspace.
+/// Turns the user shut, by start time, for one workspace. Every other turn is open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Open {
+pub struct Shut {
     ws: String,
     turns: BTreeSet<u64>,
 }
 
-impl Open {
-    /// Toggling in another workspace forgets the open turns of the last one.
+impl Shut {
+    /// Toggling in another workspace forgets the shut turns of the last one.
     pub fn toggle(&mut self, ws: &str, at: u64) {
         if self.ws != ws {
             ws.clone_into(&mut self.ws);
@@ -28,7 +28,7 @@ impl Open {
     /// `at` is the turn start.
     #[must_use]
     pub fn is_open(&self, ws: &str, at: u64) -> bool {
-        self.ws == ws && self.turns.contains(&at)
+        self.ws != ws || !self.turns.contains(&at)
     }
 }
 
@@ -110,11 +110,11 @@ fn totals<'model>(files: impl Iterator<Item = &'model TurnFile>) -> (u64, u64) {
 
 /// Turns newest first, open ones followed by repos and files.
 #[must_use]
-pub fn tree<'model>(model: &'model Turns, open: &Open) -> Vec<Row<'model>> {
+pub fn tree<'model>(model: &'model Turns, shut: &Shut) -> Vec<Row<'model>> {
     let mut out = Vec::new();
     for turn in model.turns.iter().rev() {
         let (added, deleted) = totals(turn.files.iter());
-        let is_open = open.is_open(&model.ws, turn.at);
+        let is_open = shut.is_open(&model.ws, turn.at);
         out.push(Row::Turn {
             turn,
             prompt: first_line(turn.prompt.as_deref()),
@@ -204,10 +204,13 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_tree_lists_turns_newest_first_with_totals_and_a_placeholder_prompt() {
+    fn a_shut_tree_lists_turns_newest_first_with_totals_and_a_placeholder_prompt() {
         let model = model();
+        let mut shut = Shut::default();
+        shut.toggle("ws1", 1000);
+        shut.toggle("ws1", 9000);
 
-        let got: Vec<(String, Option<u64>, u64, u64, bool)> = tree(&model, &Open::default())
+        let got: Vec<(String, Option<u64>, u64, u64, bool)> = tree(&model, &shut)
             .into_iter()
             .filter_map(|row| match row {
                 Row::Turn {
@@ -232,12 +235,10 @@ mod tests {
     }
 
     #[test]
-    fn an_open_turn_shows_its_repos_in_name_order_with_their_files_and_totals() {
+    fn a_turn_nobody_shut_shows_its_repos_in_name_order_with_their_files_and_totals() {
         let model = model();
-        let mut open = Open::default();
-        open.toggle("ws1", 1000);
 
-        let shape: Vec<String> = tree(&model, &open)
+        let shape: Vec<String> = tree(&model, &Shut::default())
             .iter()
             .skip(1)
             .map(|row| match row {
@@ -265,14 +266,13 @@ mod tests {
     }
 
     #[test]
-    fn toggling_twice_closes_again_and_only_a_file_row_opens_a_diff() {
+    fn toggling_shuts_a_turn_and_only_a_file_row_opens_a_diff() {
         let model = model();
-        let mut open = Open::default();
-        open.toggle("ws1", 1000);
-        let rows = tree(&model, &open);
-        open.toggle("ws1", 1000);
+        let mut shut = Shut::default();
+        let rows = tree(&model, &shut);
+        shut.toggle("ws1", 1000);
 
-        assert_eq!(tree(&model, &open).len(), 2);
+        assert_eq!(tree(&model, &shut).len(), 2);
         assert_eq!(open_diff(&model, &rows[0]), None);
         assert_eq!(
             open_diff(&model, &rows[3]),
@@ -286,18 +286,18 @@ mod tests {
     }
 
     #[test]
-    fn another_workspace_starts_with_nothing_open() {
-        let mut open = Open::default();
-        open.toggle("ws1", 1000);
+    fn another_workspace_starts_with_every_turn_open() {
+        let mut shut = Shut::default();
+        shut.toggle("ws1", 1000);
 
         assert_eq!(
-            (open.is_open("ws1", 1000), open.is_open("ws2", 1000)),
-            (true, false)
-        );
-        open.toggle("ws2", 2000);
-        assert_eq!(
-            (open.is_open("ws1", 1000), open.is_open("ws2", 2000)),
+            (shut.is_open("ws1", 1000), shut.is_open("ws2", 1000)),
             (false, true)
+        );
+        shut.toggle("ws2", 2000);
+        assert_eq!(
+            (shut.is_open("ws1", 1000), shut.is_open("ws2", 2000)),
+            (true, false)
         );
     }
 
@@ -306,6 +306,11 @@ mod tests {
         let text = include_str!("../../../proto/fixtures/gui/gui-turns.full.json");
         let model: Turns = serde_json::from_str(text).expect("fixture parses");
 
-        assert_eq!(tree(&model, &Open::default()).len(), model.turns.len());
+        let rows = tree(&model, &Shut::default());
+        let turns = rows
+            .iter()
+            .filter(|row| matches!(row, Row::Turn { open: true, .. }));
+
+        assert_eq!(turns.count(), model.turns.len());
     }
 }

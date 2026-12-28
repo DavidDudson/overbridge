@@ -3,6 +3,8 @@
 //! The shell draws the lines, carries out the diff the pane asks for, and calls [`TurnsPane::refresh`] when a `changed` frame
 //! names `turns/<ws>`; the pane reads nothing by itself.
 
+use std::ops::Range;
+
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{Turn, Turns};
 
@@ -10,7 +12,7 @@ use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::slot::Slot;
-use crate::turns::{Open, OpenDiff, Row, open_diff, tree};
+use crate::turns::{OpenDiff, Row, Shut, open_diff, tree};
 
 /// One file change of one turn, for the diff pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,40 +59,77 @@ pub enum TurnsIntent {
 const LATEST: usize = 3;
 const PROMPT: usize = 44;
 
-#[derive(Debug, Clone, Copy)]
-enum Hit {
+/// One line of the pane, formatted only when it is drawn.
+#[derive(Debug)]
+enum Item {
+    Ready(ViewLine),
+    Header,
     Row(usize),
-    ShowAll,
-    Nothing,
+    /// The turn's place in the read.
+    Detail(usize),
+    Latest,
+}
+
+/// A tree row kept as places in the read, so a frame rebuilds no tree.
+#[derive(Debug)]
+enum RowAt {
+    Turn {
+        turn: usize,
+        prompt: String,
+        took_ms: Option<u64>,
+        added: u64,
+        deleted: u64,
+        open: bool,
+    },
+    Repo {
+        turn: usize,
+        /// The first file of the repo, which names it.
+        file: usize,
+        added: u64,
+        deleted: u64,
+    },
+    File {
+        turn: usize,
+        file: usize,
+    },
 }
 
 #[derive(Debug)]
 pub struct TurnsPane {
     ws: String,
     slot: Slot<Turns>,
-    open: Open,
+    shut: Shut,
     cursor: usize,
-    all: bool,
+    /// Only the latest turns, which the user asks for.
+    latest: bool,
     totals: bool,
     wanted: Option<TurnsIntent>,
     /// The last window a read carried: a running turn has no reading to size it by.
     window: Option<u64>,
+    /// The rows and lines, rebuilt when the read or what is shown changes.
+    index: Vec<RowAt>,
+    items: Vec<Item>,
 }
 
 impl TurnsPane {
     /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new(ws: &str) -> Self {
-        Self {
+        let mut pane = Self {
             ws: ws.to_owned(),
             slot: Slot::new(),
-            open: Open::default(),
+            shut: Shut::default(),
             cursor: 0,
-            all: false,
+            latest: false,
             totals: false,
             wanted: None,
             window: None,
-        }
+            index: Vec::new(),
+            items: Vec::new(),
+        };
+        pane.rebuild();
+
+        pane
     }
 
     #[must_use]
@@ -107,7 +146,10 @@ impl TurnsPane {
             .model()
             .and_then(|model| model.context_window)
             .or(self.window);
-        self.cursor = step(self.cursor, 0, self.rows().len());
+        if changed {
+            self.rebuild();
+        }
+        self.cursor = step(self.cursor, 0, self.index.len());
 
         changed
     }
@@ -120,67 +162,86 @@ impl TurnsPane {
         self.slot.model().map_or(0, |model| model.turns.len())
     }
 
-    fn rows(&self) -> Vec<Row<'_>> {
-        let limit = if self.all { usize::MAX } else { LATEST };
-        let mut turns = 0;
-        self.slot
-            .model()
-            .map_or_else(Vec::new, |model| tree(model, &self.open))
-            .into_iter()
-            .take_while(|row| {
-                turns = usize::saturating_add(turns, usize::from(matches!(row, Row::Turn { .. })));
-                turns <= limit
-            })
-            .collect()
+    fn row(&self, at: usize) -> Option<Row<'_>> {
+        let turns = &self.slot.model()?.turns;
+        Some(match self.index.get(at)? {
+            RowAt::Turn {
+                turn,
+                prompt,
+                took_ms,
+                added,
+                deleted,
+                open,
+            } => Row::Turn {
+                turn: turns.get(*turn)?,
+                prompt: prompt.clone(),
+                took_ms: *took_ms,
+                added: *added,
+                deleted: *deleted,
+                open: *open,
+            },
+            RowAt::Repo {
+                turn,
+                file,
+                added,
+                deleted,
+            } => Row::Repo {
+                repo: &turns.get(*turn)?.files.get(*file)?.repo,
+                added: *added,
+                deleted: *deleted,
+            },
+            RowAt::File { turn, file } => {
+                let turn = turns.get(*turn)?;
+                Row::File {
+                    turn,
+                    file: turn.files.get(*file)?,
+                }
+            }
+        })
     }
 
     fn move_cursor(&mut self, delta: isize) {
-        let len = self.rows().len();
-        self.cursor = step(self.cursor, delta, len);
+        self.cursor = step(self.cursor, delta, self.index.len());
     }
 
     /// The row itself for a turn, the nearest turn above for a repo or file.
-    fn turn_at(&self, rows: &[Row<'_>]) -> Option<u64> {
-        rows.get(..=self.cursor)?
+    fn turn_at(&self) -> Option<u64> {
+        let turns = &self.slot.model()?.turns;
+        self.index
+            .get(..=self.cursor)?
             .iter()
             .rev()
             .find_map(|row| match row {
-                Row::Turn { turn, .. } => Some(turn.at),
-                Row::Repo { .. } | Row::File { .. } => None,
+                RowAt::Turn { turn, .. } => turns.get(*turn).map(|turn| turn.at),
+                RowAt::Repo { .. } | RowAt::File { .. } => None,
             })
     }
 
     fn set_open(&mut self, want_open: bool) {
-        let rows = self.rows();
-        let Some(at) = self.turn_at(&rows) else {
+        let Some(at) = self.turn_at() else {
             return;
         };
-        let turn_row = rows
-            .iter()
-            .position(|row| matches!(row, Row::Turn { turn, .. } if turn.at == at));
-        drop(rows);
-        if self.open.is_open(&self.ws, at) != want_open {
-            self.open.toggle(&self.ws, at);
+        if self.shut.is_open(&self.ws, at) != want_open {
+            self.shut.toggle(&self.ws, at);
+            self.rebuild();
         }
-        if let (false, Some(row)) = (want_open, turn_row) {
-            self.cursor = row;
+        if !want_open {
+            let row = (0..self.index.len())
+                .find(|&row| matches!(self.row(row), Some(Row::Turn { turn, .. }) if turn.at == at));
+            self.cursor = row.unwrap_or(self.cursor);
         }
     }
 
     fn toggle_open(&mut self) {
-        let rows = self.rows();
-        let Some(at) = self.turn_at(&rows) else {
-            return;
-        };
-        drop(rows);
-        self.set_open(!self.open.is_open(&self.ws, at));
+        if let Some(at) = self.turn_at() {
+            self.set_open(!self.shut.is_open(&self.ws, at));
+        }
     }
 
     fn target(&self) -> Option<DiffTarget> {
         let model = self.slot.model()?;
-        let rows = self.rows();
-        match rows.get(self.cursor)? {
-            row @ Row::File { .. } => open_diff(model, row).map(DiffTarget::from),
+        match self.row(self.cursor)? {
+            row @ Row::File { .. } => open_diff(model, &row).map(DiffTarget::from),
             Row::Turn { turn, .. } => turn.files.first().map(|file| DiffTarget {
                 ws: model.ws.clone(),
                 repo: file.repo.clone(),
@@ -216,7 +277,7 @@ impl TurnsPane {
             });
         }
         let ws = self.slot.model()?.ws.clone();
-        match self.rows().get(self.cursor)? {
+        match self.row(self.cursor)? {
             Row::Turn { turn, .. } => Some(TurnsIntent::Follow {
                 ws,
                 turn_at: turn.at,
@@ -228,7 +289,7 @@ impl TurnsPane {
 
     fn fileless_turn(&self) -> Option<TurnsIntent> {
         let ws = self.slot.model()?.ws.clone();
-        match self.rows().get(self.cursor)? {
+        match self.row(self.cursor)? {
             Row::Turn { turn, .. } => Some(TurnsIntent::Turn {
                 ws,
                 turn_at: turn.at,
@@ -263,85 +324,183 @@ impl TurnsPane {
         }
     }
 
+    /// Every line. A renderer that draws only what is on screen takes [`lines_in`](Self::lines_in).
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
-        self.drawn().into_iter().map(|(line, _)| line).collect()
+        self.lines_in(0..usize::MAX)
+    }
+
+    #[must_use]
+    pub fn lines_in(&self, range: Range<usize>) -> Vec<ViewLine> {
+        let cursor = self.cursor.min(self.index.len().saturating_sub(1));
+
+        self.items
+            .iter()
+            .skip(range.start)
+            .take(range.len())
+            .filter_map(|item| self.line(item, cursor))
+            .collect()
+    }
+
+    #[must_use]
+    pub const fn line_count(&self) -> usize {
+        self.items.len()
+    }
+
+    #[must_use]
+    pub fn selected_line(&self) -> Option<usize> {
+        let cursor = self.cursor.min(self.index.len().saturating_sub(1));
+
+        self.items
+            .iter()
+            .position(|item| matches!(item, Item::Row(index) if *index == cursor))
+    }
+
+    #[must_use]
+    pub fn has_turns(&self) -> bool {
+        self.count() > 0
     }
 
     pub fn click(&mut self, line: usize) {
-        match self.drawn().get(line).map(|(_, hit)| *hit) {
-            Some(Hit::Row(index)) => {
-                self.cursor = index;
-                match self.rows().get(index) {
-                    Some(Row::Turn { .. }) => {
-                        self.toggle_open();
-                        self.ask_diff();
-                    }
-                    Some(Row::File { .. }) => self.ask(TurnsIntent::Edit),
-                    Some(Row::Repo { .. }) | None => {}
-                }
+        let hit = match self.items.get(line) {
+            Some(Item::Row(index)) => Some(*index),
+            Some(Item::Latest) => return self.toggle_latest(),
+            Some(Item::Ready(_) | Item::Header | Item::Detail(_)) | None => None,
+        };
+        let Some(index) = hit else {
+            return;
+        };
+        self.cursor = index;
+        match self.row(index) {
+            Some(Row::Turn { .. }) => {
+                self.toggle_open();
+                self.ask_diff();
             }
-            Some(Hit::ShowAll) => self.toggle_all(),
-            Some(Hit::Nothing) | None => {}
+            Some(Row::File { .. }) => self.ask(TurnsIntent::Edit),
+            Some(Row::Repo { .. }) | None => {}
         }
     }
 
-    fn toggle_all(&mut self) {
-        self.all = !self.all;
+    fn toggle_latest(&mut self) {
+        self.latest = !self.latest;
+        self.rebuild();
         self.move_cursor(0);
     }
 
-    fn drawn(&self) -> Vec<(ViewLine, Hit)> {
-        let plain = |line: ViewLine| (line, Hit::Nothing);
-        let mut out: Vec<(ViewLine, Hit)> = self
+    fn rebuild(&mut self) {
+        let index = self.index_rows();
+        let mut items: Vec<Item> = self
             .slot
             .error()
-            .map(error_line)
-            .map(plain)
+            .map(|error| Item::Ready(error_line(error)))
             .into_iter()
             .collect();
-        let rows = self.rows();
-        if rows.is_empty() {
+        if index.is_empty() {
             if self.slot.error().is_none() {
-                out.push(plain(ViewLine::plain("No turns yet", Token::InkMuted)));
+                items.push(Item::Ready(ViewLine::plain("No turns yet", Token::InkMuted)));
             }
+        } else {
+            items.push(Item::Header);
+            items.extend(turn_items(&index));
+            if self.count() > LATEST {
+                items.push(Item::Latest);
+            }
+            if self.totals {
+                items.extend(self.total_lines().into_iter().map(Item::Ready));
+            }
+        }
+        self.index = index;
+        self.items = items;
+    }
 
-            return out;
-        }
-        out.push(plain(ViewLine::plain(
-            format!(
-                "  {:<PROMPT$}{:>8}{:>8}{:>6}     Diff",
-                "Prompt", "Time", "Context", "Tools"
-            ),
-            Token::InkMuted,
-        )));
-        let cursor = self.cursor.min(rows.len().saturating_sub(1));
-        let window = self.window;
-        let detail = |turn| detail_line(turn, window);
-        let mut shown = None;
-        for (index, row) in rows.iter().enumerate() {
-            if let Row::Turn { turn, open, .. } = row {
-                out.extend(shown.take().map(detail).map(plain));
-                shown = open.then_some(*turn);
-            }
-            let mut line = row_line(row, window);
-            line.selected = index == cursor;
-            out.push((line, Hit::Row(index)));
-        }
-        out.extend(shown.map(detail).map(plain));
-        if self.count() > LATEST {
-            let words = if self.all {
-                format!("Show latest {LATEST}")
-            } else {
-                format!("Show all {}", self.count())
-            };
-            out.push((ViewLine::plain(words, Token::InkMuted), Hit::ShowAll));
-        }
-        if self.totals {
-            out.extend(self.total_lines().into_iter().map(plain));
+    fn index_rows(&self) -> Vec<RowAt> {
+        let Some(model) = self.slot.model() else {
+            return Vec::new();
+        };
+        let limit = if self.latest { LATEST } else { usize::MAX };
+        // The tree lists the newest turn first, so places count down from the end of the read.
+        let mut newer = 0;
+        let mut older = model.turns.len();
+        let mut at = 0;
+        let mut out = Vec::new();
+        let rows = tree(model, &self.shut).into_iter().take_while(|row| {
+            newer = usize::saturating_add(newer, usize::from(matches!(row, Row::Turn { .. })));
+            newer <= limit
+        });
+        for row in rows {
+            out.push(match row {
+                Row::Turn {
+                    prompt,
+                    took_ms,
+                    added,
+                    deleted,
+                    open,
+                    ..
+                } => {
+                    older = older.saturating_sub(1);
+                    at = older;
+                    RowAt::Turn {
+                        turn: at,
+                        prompt,
+                        took_ms,
+                        added,
+                        deleted,
+                        open,
+                    }
+                }
+                Row::Repo {
+                    repo,
+                    added,
+                    deleted,
+                } => RowAt::Repo {
+                    turn: at,
+                    file: model
+                        .turns
+                        .get(at)
+                        .and_then(|turn| turn.files.iter().position(|file| file.repo == repo))
+                        .unwrap_or_default(),
+                    added,
+                    deleted,
+                },
+                Row::File { turn, file } => RowAt::File {
+                    turn: at,
+                    file: turn
+                        .files
+                        .iter()
+                        .position(|other| std::ptr::eq(other, file))
+                        .unwrap_or_default(),
+                },
+            });
         }
 
         out
+    }
+
+    fn line(&self, item: &Item, cursor: usize) -> Option<ViewLine> {
+        Some(match item {
+            Item::Ready(line) => line.clone(),
+            Item::Header => ViewLine::plain(
+                format!(
+                    "  {:<PROMPT$}{:>8}{:>8}{:>6}     Diff",
+                    "Prompt", "Time", "Context", "Tools"
+                ),
+                Token::InkMuted,
+            ),
+            Item::Row(index) => {
+                let mut line = row_line(&self.row(*index)?, self.window);
+                line.selected = *index == cursor;
+                line
+            }
+            Item::Detail(turn) => detail_line(self.slot.model()?.turns.get(*turn)?, self.window),
+            Item::Latest => {
+                let words = if self.latest {
+                    format!("Show all {}", self.count())
+                } else {
+                    format!("Show latest {LATEST}")
+                };
+                ViewLine::plain(words, Token::InkMuted)
+            }
+        })
     }
 
     fn total_lines(&self) -> Vec<ViewLine> {
@@ -363,6 +522,22 @@ impl TurnsPane {
         out
     }
 }
+/// Each row, with an open turn's detail line after its files.
+fn turn_items(index: &[RowAt]) -> Vec<Item> {
+    let mut items = Vec::with_capacity(index.len());
+    let mut shown = None;
+    for (row, at) in index.iter().enumerate() {
+        if let RowAt::Turn { turn, open, .. } = at {
+            items.extend(shown.take().map(Item::Detail));
+            shown = open.then_some(*turn);
+        }
+        items.push(Item::Row(row));
+    }
+    items.extend(shown.map(Item::Detail));
+
+    items
+}
+
 fn counts(added: u64, deleted: u64) -> [Span; 2] {
     [
         Span::new(format!(" +{added}"), Token::StatusDone),
@@ -532,8 +707,11 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
             " " => self.toggle_open(),
             "enter" | "d" => self.ask_diff(),
             "e" => self.ask(TurnsIntent::Edit),
-            "a" => self.toggle_all(),
-            "t" => self.totals = !self.totals,
+            "a" => self.toggle_latest(),
+            "t" => {
+                self.totals = !self.totals;
+                self.rebuild();
+            }
             "m" => self.wanted = Some(TurnsIntent::ToggleEverything),
             "c" => self.wanted = Some(TurnsIntent::ToggleContext),
             "escape" => self.wanted = Some(TurnsIntent::Close),
@@ -604,9 +782,12 @@ mod tests {
     }
 
     const NOW: &str =
-        "> now                                          running       -     0  -  +0 -0";
+        "v now                                          running       -     0  -  +0 -0";
     const FIRST: &str =
+        "v first                                           3.5s       -     0  -  +5 -1";
+    const FIRST_SHUT: &str =
         "> first                                           3.5s       -     0  -  +5 -1";
+    const NO_FILES: &str = "    No files changed. No checks.";
     const HEADER: &str =
         "  Prompt                                          Time Context Tools     Diff";
 
@@ -625,13 +806,13 @@ mod tests {
     }
 
     #[test]
-    fn space_opens_a_turns_files_by_repo_and_a_file_asks_for_its_diff_or_editor() {
+    fn every_turn_lists_its_files_by_repo_and_a_file_asks_for_its_diff_or_editor() {
         let mut pane = loaded();
-        assert_eq!(texts(&mut pane), [HEADER, NOW, FIRST]);
+        assert_eq!(texts(&mut pane)[..4], [HEADER, NOW, NO_FILES, FIRST]);
 
-        press(&mut pane, &["down", "space", "down", "down"]);
+        press(&mut pane, &["down", "down", "down"]);
         assert_eq!(
-            texts(&mut pane)[3..],
+            texts(&mut pane)[4..],
             [
                 "    a +2 -0",
                 "        y.rs +2 -0",
@@ -701,7 +882,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_latest_three_turns_show_until_all_are_asked_for() {
+    fn every_turn_shows_until_only_the_latest_three_are_asked_for() {
         let body = r#"{"ws":"ws1","turns":[
             {"at":1,"endedAt":2,"prompt":"one","files":[]},
             {"at":3,"endedAt":4,"prompt":"two","files":[]},
@@ -710,13 +891,13 @@ mod tests {
         let mut pane = TurnsPane::new("ws1");
         pane.refresh(&Served(Ok(body.to_owned())));
 
-        assert_eq!(texts(&mut pane).len(), 5);
-        assert_eq!(texts(&mut pane)[4], "Show all 4");
+        assert_eq!(texts(&mut pane).len(), 10);
+        assert_eq!(texts(&mut pane)[9], "Show latest 3");
 
-        press(&mut pane, &["a", "down", "down", "down"]);
-        assert_eq!(texts(&mut pane).len(), 6);
-        press(&mut pane, &["a"]);
-        assert!(selected(&mut pane)[0].starts_with("> two "));
+        press(&mut pane, &["down", "down", "down", "a"]);
+        assert_eq!(texts(&mut pane).len(), 8);
+        assert_eq!(texts(&mut pane)[7], "Show all 4");
+        assert!(selected(&mut pane)[0].starts_with("v two "));
     }
 
     #[rstest]
@@ -735,7 +916,6 @@ mod tests {
         let mut pane = TurnsPane::new("ws1");
         pane.refresh(&Served(Ok(body)));
 
-        press(&mut pane, &["space"]);
         let lines = texts(&mut pane);
 
         assert_eq!(
@@ -748,9 +928,8 @@ mod tests {
     }
 
     #[rstest]
-    #[rstest]
     #[case::older_turn(&["j"], ("b", "x.rs"))]
-    #[case::file(&["j", "space", "j", "j"], ("a", "y.rs"))]
+    #[case::file(&["j", "j", "j"], ("a", "y.rs"))]
     fn moving_the_selection_follows_it(#[case] keys: &[&str], #[case] file: (&str, &str)) {
         let mut pane = loaded();
 
@@ -794,7 +973,7 @@ mod tests {
         let mut pane = TurnsPane::new("ws1");
         pane.refresh(&Served(Ok(body.to_owned())));
 
-        press(&mut pane, &["space", "t"]);
+        press(&mut pane, &["t"]);
 
         assert_eq!(
             texts(&mut pane)[1..],
@@ -808,13 +987,16 @@ mod tests {
     }
 
     #[test]
-    fn a_click_opens_a_turn_then_asks_to_edit_a_clicked_file() {
+    fn a_click_shuts_and_opens_a_turn_and_asks_to_edit_a_clicked_file() {
         let mut pane = loaded();
-        let shut = texts(&mut pane).len();
-        pane.click(2);
+        let open = texts(&mut pane).len();
+        pane.click(3);
         assert!(matches!(pane.take_intent(), Some(TurnsIntent::Diff(_))));
-        assert!(texts(&mut pane).len() > shut, "{:?}", texts(&mut pane));
-        pane.click(4);
+        assert!(texts(&mut pane).len() < open, "{:?}", texts(&mut pane));
+        pane.click(3);
+        assert_eq!(texts(&mut pane).len(), open);
+        pane.take_intent();
+        pane.click(5);
         assert!(matches!(pane.take_intent(), Some(TurnsIntent::Edit(_))));
         pane.click(0);
         assert_eq!(pane.take_intent(), None);
@@ -823,15 +1005,15 @@ mod tests {
     #[test]
     fn left_on_a_file_closes_its_turn_and_puts_the_cursor_on_it() {
         let mut pane = loaded();
-        press(&mut pane, &["down", "right", "down", "down", "left"]);
+        press(&mut pane, &["down", "down", "down", "left"]);
 
-        assert_eq!(selected(&mut pane), [FIRST]);
-        assert_eq!(pane.view().len(), 3);
+        assert_eq!(selected(&mut pane), [FIRST_SHUT]);
+        assert_eq!(pane.view().len(), 4);
     }
 
     #[rstest]
     #[case::up_at_the_top(&["up", "up"], NOW)]
-    #[case::down_past_the_end(&["down", "down", "down", "j"], FIRST)]
+    #[case::down_past_the_end(&["right", "down", "down", "down", "down", "j"], "        x.rs +3 -1")]
     fn the_cursor_stays_on_a_row(#[case] keys: &[&str], #[case] want: &str) {
         let mut pane = loaded();
         press(&mut pane, keys);
@@ -852,9 +1034,26 @@ mod tests {
                 "! Server unavailable: socket closed. Check that the server is running",
                 HEADER,
                 NOW,
-                FIRST
+                NO_FILES,
+                FIRST,
+                "    a +2 -0",
+                "        y.rs +2 -0",
+                "    b +3 -1",
+                "        x.rs +3 -1",
+                "    No checks.",
             ]
         );
+    }
+
+    #[test]
+    fn a_range_of_lines_is_that_slice_and_the_selection_names_its_line() {
+        let mut pane = loaded();
+        press(&mut pane, &["down"]);
+        let lines = pane.lines();
+
+        assert_eq!(pane.line_count(), 9);
+        assert_eq!(pane.lines_in(3..5), lines[3..5]);
+        assert_eq!(pane.selected_line(), Some(3));
     }
 
     #[test]
