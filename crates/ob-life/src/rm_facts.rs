@@ -54,6 +54,7 @@ fn pull_request(row: &Value, number: u64) -> Option<PullRequest> {
     Some(PullRequest {
         number,
         state: state.map(str::to_owned),
+        url: text("/url"),
         title: text("/title"),
         by,
         additions: count("additions"),
@@ -146,7 +147,7 @@ mod tests {
         #[case] by: Option<&str>,
     ) {
         let row = json!({
-            "state": state, "title": "Retry", "additions": 86, "deletions": 23,
+            "state": state, "title": "Retry", "url": "https://github.com/o/r/pull/4", "additions": 86, "deletions": 23,
             "mergedBy": { "login": "ann" },
             "timelineItems": { "nodes": [{ "actor": { "login": "bo" } }] },
         });
@@ -156,6 +157,7 @@ mod tests {
             Some(PullRequest {
                 number: 4,
                 state: want.map(str::to_owned),
+                url: Some("https://github.com/o/r/pull/4".to_owned()),
                 title: Some("Retry".to_owned()),
                 by: by.map(str::to_owned),
                 additions: Some(86),

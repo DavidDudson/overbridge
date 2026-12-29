@@ -131,8 +131,9 @@ fn facts(record: &Outcome) -> FinishedFacts {
     let cost = end.and_then(|end| end.cost).unwrap_or_default();
     let prs = || record.layers.values().filter_map(|layer| layer.pr.as_ref());
     // the PR that says how the work ended, else the first
-    let pr = prs()
-        .find(|pr| pr.state.as_deref() == Some("merged"))
+    let in_state = |state: &str| prs().find(|pr| pr.state.as_deref() == Some(state));
+    let pr = in_state("merged")
+        .or_else(|| in_state("closed"))
         .or_else(|| prs().next());
     let ci: Vec<_> = prs().filter_map(|pr| pr.checks.as_ref()).collect();
     let summed = |count: fn(&Checks) -> u64| {
@@ -565,6 +566,23 @@ mod tests {
                 repos: vec!["app".to_owned()],
                 ..ob_proto::gui::FinishedFacts::default()
             }
+        );
+    }
+
+    #[test]
+    fn a_closed_pr_says_how_it_ended_before_an_open_one() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "record": { "layers": {
+                "app@a": { "repo": "app", "pr": { "number": 3, "state": "open" } },
+                "lib@b": { "repo": "lib", "pr": { "number": 4, "state": "closed", "by": "bo" } }
+            } }
+        }))
+        .expect("an input");
+        let facts = summary(&input).facts;
+
+        assert_eq!(
+            (facts.pr_state.as_deref(), facts.by.as_deref()),
+            (Some("closed"), Some("bo"))
         );
     }
 
