@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::export_status::{Failure, Status, Success, after_failure, after_success};
 
 /// How often the daemon asks whether an export is due.
-pub(crate) const TICK: Duration = Duration::from_secs(15);
+pub(crate) const TICK: Duration = pass::EXPORT_TICK;
 
 /// At most one export per this: a full export re-reads every workspace's history.
 pub(crate) const MIN_INTERVAL_MS: u64 = 60_000;
