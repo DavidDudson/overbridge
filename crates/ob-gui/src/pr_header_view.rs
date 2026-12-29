@@ -371,14 +371,17 @@ fn row_actions(
         )
         .child(
             Button::new(("pr-row-merge", index), actions.merge_label, theme)
-                .disabled(actions.merge_refusal.is_some())
+                .disabled(actions.merge_off)
                 .on_press(PR_ROW_MERGE, move |_, window, cx| {
                     merge(Press::RowMerge(merged.clone()), window, cx);
                 }),
         )
         .children(
             actions
-                .merge_refusal
+                .draft_refusal
+                .filter(|why| actions.merge_refusal != Some(*why))
+                .into_iter()
+                .chain(actions.merge_refusal)
                 .map(|why| words(why.to_owned(), Token::InkMuted, theme)),
         )
 }

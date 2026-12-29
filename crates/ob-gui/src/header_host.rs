@@ -263,9 +263,12 @@ fn row_pr<'a>(header: &'a Header, url: &str) -> Option<&'a HeaderPr> {
 
 fn row_merge(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
     let header = header(this);
-    let target = row_pr(&header, url).and_then(|pr| pr_merge::target_of(pr).ok());
-    if let Some(target) = target.filter(|_| merge_refusal(this).is_none()) {
-        arm_or_merge(this, target, cx);
+    let target = row_pr(&header, url)
+        .ok_or("the PR changed; not done")
+        .and_then(|pr| merge_refusal(this).map_or_else(|| pr_merge::target_of(pr), Err));
+    match target {
+        Ok(target) => arm_or_merge(this, target, cx),
+        Err(reason) => this.notice = Some(reason.to_owned()),
     }
 }
 

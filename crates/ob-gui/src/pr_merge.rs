@@ -111,6 +111,7 @@ pub(crate) struct RowActions {
     pub(crate) draft_label: &'static str,
     pub(crate) draft_refusal: Option<&'static str>,
     pub(crate) merge_label: &'static str,
+    pub(crate) merge_off: bool,
     pub(crate) merge_refusal: Option<&'static str>,
 }
 
@@ -161,12 +162,8 @@ impl Merges {
             return None;
         }
         let button = self.button_of(pr, now, merge_down);
-        let merge_refusal = merge_down.or_else(|| {
-            button.map_or_else(
-                || target_of(pr).err(),
-                |shown| shown.disabled.then_some("merging"),
-            )
-        });
+        let merge_refusal =
+            merge_down.or_else(|| button.map_or_else(|| target_of(pr).err(), |_| None));
 
         Some(RowActions {
             draft_label: if pr.draft {
@@ -176,6 +173,7 @@ impl Merges {
             },
             draft_refusal: down.or_else(|| draft_call_of(pr).err()),
             merge_label: button.map_or("Merge", |shown| shown.label),
+            merge_off: merge_refusal.is_some() || button.is_some_and(|shown| shown.disabled),
             merge_refusal,
         })
     }
@@ -274,6 +272,18 @@ mod tests {
             ..pr()
         };
         assert_eq!(merges.row(&landed, now, None, None), None);
+
+        let mut sending = Merges::default();
+        let target = target_of(&pr()).expect("mergeable");
+        sending.press(target.clone(), now);
+        let sent = sending.press(target, now).expect("confirmed");
+        let told = |merges: &Merges| {
+            let row = merges.row(&pr(), now, None, None).expect("open PR");
+            (row.merge_label, row.merge_off, row.merge_refusal)
+        };
+        assert_eq!(told(&sending), ("Merging…", true, None));
+        sending.finished(&sent, true);
+        assert_eq!(told(&sending), ("Merged", true, None));
     }
 
     #[test]
