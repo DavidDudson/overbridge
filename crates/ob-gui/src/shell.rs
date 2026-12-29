@@ -3171,6 +3171,14 @@ impl Shell {
             reviews_host::ask_thread_write(self, window, cx);
             return true;
         }
+        if tab == Tab::Prs
+            && !matches!(key.name.as_str(), "q" | "escape")
+            && !self.reviews.diff.full()
+            && self.controller.expand_reviews()
+        {
+            cx.notify();
+            return true;
+        }
         let window_before = self.tabs.perf_shown().window();
         let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
@@ -5959,8 +5967,14 @@ impl Shell {
         // a workspace key acts on the selected PR's workspace, never on one the list does not mark
         if self.open_tab() == Some(Tab::Prs) {
             let ws = self.tabs.prs().review_workspace().map(str::to_owned);
-            let marked = ws.is_some_and(|ws| self.controller.point_at(&ws));
-            if !marked && Controller::deletes(key) {
+            let acts = Controller::acts_on_selected(key);
+            let point = if acts {
+                Controller::reveal_review
+            } else {
+                Controller::point_at
+            };
+            let marked = ws.is_some_and(|ws| point(&mut self.controller, &ws));
+            if !marked && acts {
                 cx.notify();
                 return;
             }
@@ -6408,6 +6422,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
+            review_sidebar::reveal_workspace(self);
+            return;
+        }
         let cursor = self
             .controller
             .workspaces()
@@ -6429,22 +6447,27 @@ impl Shell {
         review_sidebar::body(self, width, &pointer, window, cx).into_any_element()
     }
 
+    /// The workspace whose hover card shows.
+    fn peeked(&self, keyboard: bool) -> Option<&str> {
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
+
+        match self.popover.open() {
+            Some(Hung::Card(ws)) => Some(ws.as_str()),
+            Some(_) => None,
+            None => self.controller.peek(keyboard),
+        }
+        .filter(|_| !covered)
+    }
+
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
-        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
-
         let view = workspace_list::View {
             keyboard,
             compact: self.controller.compact(),
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
-            peek: match self.popover.open() {
-                Some(Hung::Card(ws)) => Some(ws.as_str()),
-                Some(_) => None,
-                None => self.controller.peek(keyboard),
-            }
-            .filter(|_| !covered),
+            peek: self.peeked(keyboard),
             scroll: &self.list_scroll,
             leaving: &self.removals.leaving,
         };

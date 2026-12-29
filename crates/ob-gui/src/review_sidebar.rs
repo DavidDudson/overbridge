@@ -63,10 +63,44 @@ fn cursor_at(sections: &[ReviewSection]) -> Option<usize> {
 pub(super) fn reveal(this: &Shell) {
     let prs = this.tabs.prs();
     if let Some(at) = cursor_at(&prs.cards()) {
-        let above = prs.notices().is_empty();
+        let noticed = !prs.notices().is_empty();
         this.pane_scrolls
             .reviews
-            .scroll_to_item(at.saturating_add(usize::from(!above)));
+            .scroll_to_item(at.saturating_add(usize::from(noticed)));
+    }
+}
+
+/// Scrolls the list to the workspace cursor: its PR card, else its card under "Other reviews".
+pub(super) fn reveal_workspace(this: &Shell) {
+    let prs = this.tabs.prs();
+    let Some(ws) = this.controller.workspaces().selected().map(|card| &card.ws) else {
+        return;
+    };
+    let rows: Vec<Option<String>> = prs
+        .cards()
+        .into_iter()
+        .flat_map(|section| {
+            std::iter::once(None).chain(section.cards.into_iter().map(|card| card.workspace))
+        })
+        .collect();
+    let at = rows
+        .iter()
+        .position(|row| row.as_ref() == Some(ws))
+        .or_else(|| {
+            let unlisted = unlisted(this);
+            this.controller
+                .workspaces()
+                .shown()
+                .filter(|card| unlisted.iter().any(|other| other.ws == card.ws))
+                .position(|card| &card.ws == ws)
+                // past the "Other reviews" head
+                .map(|below| rows.len().saturating_add(below).saturating_add(1))
+        });
+    if let Some(at) = at {
+        let noticed = !prs.notices().is_empty();
+        this.pane_scrolls
+            .reviews
+            .scroll_to_item(at.saturating_add(usize::from(noticed)));
     }
 }
 
@@ -214,10 +248,22 @@ fn workspace_of<'shell>(this: &'shell Shell, card: &PrCard) -> Option<&'shell Ca
         .find(|card| card.ws == ws)
 }
 
+/// Whether the keyboard's cursor is on the card: the PR list's, else the workspace list's.
+fn ringed(this: &Shell, card: &PrCard, (keyboard, list_keyboard): (bool, bool)) -> bool {
+    if this.open_tab() == Some(Tab::Prs) {
+        return keyboard && card.selected;
+    }
+    let under = this.controller.workspaces().selected();
+
+    list_keyboard
+        && card.workspace.is_some()
+        && card.workspace.as_deref() == under.map(|under| under.ws.as_str())
+}
+
 fn pr_card(
     this: &Shell,
     card: &PrCard,
-    ringed: bool,
+    (keyboard, list_keyboard): (bool, bool),
     pointer: &workspace_list::Pointer,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
@@ -229,6 +275,7 @@ fn pr_card(
                 && card.workspace.as_deref() == this.controller.workspaces().focused()
         }
     };
+    let ringed = ringed(this, card, (keyboard, list_keyboard));
     let agent = workspace_of(this, card).map(CardLook::of);
     let plate = agent
         .as_ref()
@@ -309,7 +356,7 @@ fn pr_card(
             REVIEW_CARD,
             cx.listener(move |shell, _: &ClickEvent, window, cx| pick(shell, &url, window, cx)),
         )
-        .child(workspace_list::ring(face, ringed && selected, theme));
+        .child(workspace_list::ring(face, ringed, theme));
     let id = SharedString::from(format!("pr-menu-{}", card.url));
 
     ContextMenu::new(id, row, menu(this, card, pointer, cx), theme).into_any_element()
@@ -378,7 +425,7 @@ fn others(
             compact: false,
         };
         let look = CardLook::of(card).searched(card, workspaces.query(), false);
-        let peeked = this.controller.peek(keyboard) == Some(card.ws.as_str());
+        let peeked = this.peeked(keyboard) == Some(card.ws.as_str());
 
         workspace_list::card_row(card, (look, marks), peeked, &this.theme, pointer)
             .into_any_element()
@@ -400,6 +447,7 @@ pub(super) fn body(
     let notices = (!notices.is_empty())
         .then(|| lines_view::listed_wrapping(&notices, &this.theme).into_any_element());
     let mut rows: Vec<AnyElement> = notices.into_iter().collect();
+    let list_keyboard = this.list_has_keyboard(window) && this.open_tab() != Some(Tab::Prs);
     for section in prs.cards() {
         let standing = section.standing;
         let head = Head {
@@ -421,11 +469,10 @@ pub(super) fn body(
             section
                 .cards
                 .iter()
-                .map(|card| pr_card(this, card, keyboard, pointer, cx)),
+                .map(|card| pr_card(this, card, (keyboard, list_keyboard), pointer, cx)),
         );
     }
     if !prs.yours() {
-        let list_keyboard = this.list_has_keyboard(window) && this.open_tab() != Some(Tab::Prs);
         rows.extend(others(this, list_keyboard, pointer, cx));
     }
 

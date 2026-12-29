@@ -240,12 +240,12 @@ impl CardLook {
         .held(face.hold.as_ref())
     }
 
-    /// Marks what `query` finds, and names what it found when the card draws it nowhere.
     /// The line under the title, with its colour.
     pub(crate) fn headline(&self) -> (&str, Token) {
         (&self.detail, self.detail_ink)
     }
 
+    /// Marks what `query` finds, and names what it found when the card draws it nowhere.
     pub(crate) fn searched(self, card: &Card, query: &Query, compact: bool) -> Self {
         let tag = self.tag.as_ref().map(|tag| tag.label.clone());
         let drawn = if compact {

@@ -4,13 +4,15 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use ob_gui_api::{
-    Action, ArmadaHead, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces,
-    key_name, resolve,
+    Action, ArmadaHead, Card, Command, Key, Listing, Modifiers, Row, Target, WORKSPACE_LIST,
+    Workspaces, key_name, resolve,
 };
 use ob_gui_views::{
     ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows, start_call, thaw_call,
 };
 use ob_proto::gui::{Armadas, Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
+
+use ob_state::REVIEWS;
 
 use crate::armadas;
 use crate::card_menu::held_word;
@@ -205,7 +207,7 @@ impl Controller {
         Self {
             workspaces: fleet(
                 sidebar::first_open()
-                    .chain([ob_state::REVIEWS])
+                    .chain([REVIEWS])
                     .fold(workspaces, Workspaces::with_open),
             ),
             latest: Vec::new(),
@@ -253,9 +255,51 @@ impl Controller {
         self.workspaces.point_at(ws)
     }
 
-    /// Whether `key` would remove the workspace under the cursor.
-    pub(crate) fn deletes(key: &Key) -> bool {
-        resolve(&WORKSPACE_LIST, &key_name(key)) == Some(Action::Delete)
+    /// Whether `key` acts on the workspace under the cursor.
+    pub(crate) fn acts_on_selected(key: &Key) -> bool {
+        matches!(
+            resolve(&WORKSPACE_LIST, &key_name(key)),
+            Some(
+                Action::Enter
+                    | Action::Item
+                    | Action::Edit
+                    | Action::Open
+                    | Action::Restart
+                    | Action::Delete
+                    | Action::Dismiss
+                    | Action::Freeze
+            )
+        )
+    }
+
+    /// `point_at` that first opens the Reviews block when the workspace is folded away in it.
+    pub(crate) fn reveal_review(&mut self, ws: &str) -> bool {
+        if self.point_at(ws) {
+            return true;
+        }
+        let folded =
+            self.workspaces.rows().iter().any(
+                |row| matches!(row, Row::Head { block, open: false, .. } if *block == REVIEWS),
+            );
+        if !folded {
+            return false;
+        }
+        self.toggle_block(REVIEWS);
+        let shown = self.point_at(ws);
+        if !shown {
+            self.toggle_block(REVIEWS);
+        }
+        shown
+    }
+
+    /// True when it only brought the collapsed review list back: a PR key must never act on a row
+    /// that is not drawn.
+    pub(crate) fn expand_reviews(&mut self) -> bool {
+        let hidden = self.screen == Screen::Reviews && self.collapsed();
+        if hidden {
+            self.toggle_sidebar();
+        }
+        hidden
     }
 
     pub(crate) const fn screen(&self) -> Screen {
@@ -273,8 +317,8 @@ impl Controller {
         }
     }
 
-    /// Reviews starts its list open and every other screen but Fleet starts it collapsed, each time it is
-    /// entered. The Orchestrator always draws the rail, so it keeps Fleet's choice.
+    /// Reviews starts its list open; Fleet, Armada and the Orchestrator keep Fleet's choice; every
+    /// other screen starts it collapsed each time it is entered.
     pub(crate) fn enter_screen(&mut self, screen: Screen) {
         if screen == self.screen {
             return;
@@ -824,7 +868,7 @@ impl Controller {
 
     pub(crate) fn run_on(&mut self, ws: &str, action: Action) -> Outcome {
         self.armed_kill = None;
-        if !self.workspaces.point_at(ws) {
+        if !self.reveal_review(ws) {
             return Outcome::Idle;
         }
         self.run(action)
@@ -1290,6 +1334,34 @@ mod tests {
         for (step, (screen, toggle, expect)) in steps.into_iter().enumerate() {
             assert_eq!(at(screen, toggle), expect, "step {step}: {screen:?}");
         }
+    }
+
+    #[test]
+    fn keys_that_act_on_the_cursors_workspace_are_told_from_those_that_move_it() {
+        let acts = [
+            Action::Freeze,
+            Action::Delete,
+            Action::Dismiss,
+            Action::Down,
+            Action::Sort,
+        ]
+        .map(|action| Controller::acts_on_selected(&key(action.key(), Modifiers::NONE)));
+
+        assert_eq!(acts, [true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_workspace_folded_under_other_reviews_still_takes_its_menu_actions() {
+        use ob_state::REVIEWS;
+
+        let mut controller = controller_of(true);
+        controller.enter_screen(Screen::Reviews);
+        controller.toggle_block(REVIEWS);
+
+        assert_eq!(
+            controller.run_on("b", Action::Freeze),
+            Outcome::Act(icebox_call("b"))
+        );
     }
 
     #[test]

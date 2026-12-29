@@ -1151,6 +1151,7 @@ fn found(query: &ob_gui_api::Query, row: &PrRow) -> bool {
             format!("{}#{}", row.repo, row.number).as_str(),
             &row.title,
             &row.author,
+            row.review.as_ref().map_or("", |env| env.ws.as_str()),
         ])
 }
 
@@ -3293,6 +3294,22 @@ mod tests {
                 "Silenced (1)",
             ]
         );
+    }
+
+    #[test]
+    fn searching_reviews_by_workspace_name_finds_the_pull_request_it_reviews() {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+
+        pane.search("review-9");
+        let found: Vec<String> = pane
+            .cards()
+            .into_iter()
+            .flat_map(|section| section.cards)
+            .map(|card| card.url)
+            .collect();
+
+        assert_eq!(found, ["u9"]);
     }
 
     #[test]

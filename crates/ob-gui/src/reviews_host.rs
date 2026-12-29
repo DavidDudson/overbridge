@@ -278,6 +278,10 @@ pub(super) const fn row_control(act: RowAct) -> ControlId {
 
 /// What the selected row's PR takes, as buttons under the list.
 pub(super) fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    // the buttons name no PR, so they show only while the list's cursor is the card highlighted
+    if this.open_tab() != Some(Tab::Prs) {
+        return None;
+    }
     let (reference, offers) = this.tabs.prs().row_offers()?;
     let armed = header_host::row_armed(this, &reference);
     let buttons = offers.into_iter().map(|act| {
