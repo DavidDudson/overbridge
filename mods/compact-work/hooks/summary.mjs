@@ -207,7 +207,7 @@ export const headOf = (tool, raw, cwd) => {
     case ToolName.Bash:
       return makeHead(tool, 'Bash', clip(input.description ?? input.command))
     case ToolName.Repl:
-      return makeHead(tool, 'Run', clip(input.description ?? input.code))
+      return makeHead(tool, 'Run', clip(input.description ?? ''))
     case ToolName.Grep:
       return makeHead(tool, 'Grep', `${clip(input.pattern, 50)}${input.path ? ' in ' + shortPath(cwd, input.path) : ''}`)
     case ToolName.Glob:
@@ -328,12 +328,12 @@ export const resultOf = (tool, output) => {
   }
 }
 
-/** The text a failed call reported, cut to its exit code and the line that says why. */
-export const errorOf = (output) => {
+/** The text a failed call reported, cut to its exit code and the line that says why: the last one, or the `first`. */
+export const errorOf = (output, { first = false } = {}) => {
   const text = typeof output === 'string' ? output : String((output)?.stderr ?? (output)?.error ?? '')
-  const lines = meaningfulLines(text)
+  const lines = meaningfulLines(text.replace(/^Error: /, ''))
   const exit = lines.map(l => EXIT_CODE_RE.exec(l)?.[1]).find(Boolean)
-  const reason = lines.filter(l => !EXIT_CODE_RE.test(l)).at(-1)
+  const reason = lines.filter(l => !EXIT_CODE_RE.test(l)).at(first ? 0 : -1)
   return [exit && `exit ${exit}`, reason && clip(reason, 80)].filter(Boolean).join(' · ')
 }
 
@@ -397,7 +397,7 @@ const targetOf = (call) => {
     case ToolName.Bash:
       return clip(input.description ?? input.command, GROUP_TARGET_CHARS)
     case ToolName.Repl:
-      return clip(input.description ?? input.code, GROUP_TARGET_CHARS)
+      return clip(input.description ?? '', GROUP_TARGET_CHARS)
     default:
       return clip(Object.values(input).find(v => typeof v === 'string'), GROUP_TARGET_CHARS)
   }
