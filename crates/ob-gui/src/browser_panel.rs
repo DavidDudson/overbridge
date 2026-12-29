@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_browser::{DEFAULT_IDLE_CLOSE_MINUTES, MouseKind, ProfileScope, profile_dir};
-use ob_proto::gui::{AppBrowser, AppRow, RunStatus};
+use ob_proto::gui::{AppBrowser, AppRow, CheckoutBrowser, RunStatus};
 
 /// The checkout whose profile a workspace's page uses, and the running app it opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,15 +39,18 @@ pub(crate) fn target(rows: &[AppRow], ws: &str, claims: &[String]) -> Option<Tar
 }
 
 /// The `browser` settings of `repo` in `ws`, the defaults where the server names none.
-pub(crate) fn settings(rows: &[AppRow], ws: &str, repo: &str) -> AppBrowser {
-    rows.iter()
-        .filter(|row| row.workspace == ws && row.repo == repo)
-        .find_map(|row| row.browser)
-        .unwrap_or(AppBrowser {
-            auto: false,
-            off: false,
-            idle_close_minutes: DEFAULT_IDLE_CLOSE_MINUTES,
-        })
+pub(crate) fn settings(browsers: &[CheckoutBrowser], ws: &str, repo: &str) -> AppBrowser {
+    browsers
+        .iter()
+        .find(|at| at.workspace == ws && at.repo == repo)
+        .map_or(
+            AppBrowser {
+                auto: false,
+                off: false,
+                idle_close_minutes: DEFAULT_IDLE_CLOSE_MINUTES,
+            },
+            |at| at.browser,
+        )
 }
 
 /// Which workspaces a ready app should open the side of (`browser.mode: auto`).
@@ -60,10 +63,10 @@ pub(crate) struct AutoOpen {
 }
 
 impl AutoOpen {
-    pub(crate) fn observe(&mut self, rows: &[AppRow]) {
+    pub(crate) fn observe(&mut self, rows: &[AppRow], browsers: &[CheckoutBrowser]) {
         let running: BTreeSet<_> = rows
             .iter()
-            .filter(|row| row.browser.is_some_and(|browser| browser.auto) && ready(row).is_some())
+            .filter(|row| settings(browsers, &row.workspace, &row.repo).auto && ready(row).is_some())
             .map(|row| (row.workspace.clone(), row.repo.clone(), row.id.clone()))
             .collect();
 
@@ -177,12 +180,11 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    fn row(ws: &str, id: &str, status: RunStatus, auto: bool) -> AppRow {
+    fn row(ws: &str, id: &str, status: RunStatus) -> AppRow {
         serde_json::from_value(serde_json::json!({
             "owner": ws, "workspace": ws, "repo": "web", "id": id, "label": id,
             "status": "stopped", "available": true, "dir": "", "log": "",
             "url": format!("http://localhost/{id}"),
-            "browser": {"auto": auto, "off": false, "idleCloseMinutes": 3},
         }))
         .map(|row| AppRow { status, ..row })
         .unwrap()
@@ -191,8 +193,8 @@ mod tests {
     #[test]
     fn the_page_is_the_running_apps_else_blank_on_the_first_claim() {
         let rows = [
-            row("w1", "docs", RunStatus::Starting, false),
-            row("w1", "site", RunStatus::Running, false),
+            row("w1", "docs", RunStatus::Starting),
+            row("w1", "site", RunStatus::Running),
         ];
         let claims = ["api".to_owned()];
 
@@ -213,17 +215,37 @@ mod tests {
         assert_eq!(target(&rows, "w2", &[]), None);
     }
 
+    fn browsers(auto: bool) -> [CheckoutBrowser; 1] {
+        [CheckoutBrowser {
+            workspace: "w1".to_owned(),
+            repo: "web".to_owned(),
+            browser: AppBrowser {
+                auto,
+                off: !auto,
+                idle_close_minutes: 3,
+            },
+        }]
+    }
+
+    #[test]
+    fn a_checkout_keeps_its_settings_with_no_app_declared() {
+        let browsers = browsers(false);
+
+        assert_eq!(settings(&browsers, "w1", "web").off, true);
+        assert_eq!(settings(&browsers, "w2", "web").off, false);
+    }
+
     #[test]
     fn only_an_app_that_becomes_ready_opens_an_auto_side() {
         let mut auto = AutoOpen::default();
-        let running = [row("w1", "site", RunStatus::Running, true)];
-        let stopped = [row("w1", "site", RunStatus::Stopped, true)];
+        let running = [row("w1", "site", RunStatus::Running)];
+        let stopped = [row("w1", "site", RunStatus::Stopped)];
 
-        auto.observe(&running);
+        auto.observe(&running, &browsers(true));
         assert_eq!(auto.take("w1"), false);
 
-        auto.observe(&stopped);
-        auto.observe(&running);
+        auto.observe(&stopped, &browsers(true));
+        auto.observe(&running, &browsers(true));
         assert_eq!(auto.take("w1"), true);
         assert_eq!(auto.take("w1"), false);
     }
@@ -231,25 +253,25 @@ mod tests {
     #[test]
     fn a_restarted_server_does_not_undo_a_hide() {
         let mut auto = AutoOpen::default();
-        let running = [row("w1", "site", RunStatus::Running, true)];
-        auto.observe(&[]);
+        let running = [row("w1", "site", RunStatus::Running)];
+        auto.observe(&[], &browsers(true));
         auto.hidden("w1");
 
-        auto.observe(&running);
+        auto.observe(&running, &browsers(true));
         assert_eq!(auto.take("w1"), false);
 
         auto.shown("w1");
-        auto.observe(&[]);
-        auto.observe(&running);
+        auto.observe(&[], &browsers(true));
+        auto.observe(&running, &browsers(true));
         assert_eq!(auto.take("w1"), true);
     }
 
     #[test]
     fn a_manual_repo_never_opens_by_itself() {
         let mut auto = AutoOpen::default();
-        auto.observe(&[]);
+        auto.observe(&[], &browsers(false));
 
-        auto.observe(&[row("w1", "site", RunStatus::Running, false)]);
+        auto.observe(&[row("w1", "site", RunStatus::Running)], &browsers(false));
 
         assert_eq!(auto.take("w1"), false);
     }

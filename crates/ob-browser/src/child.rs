@@ -116,7 +116,7 @@ impl ChildProcess {
     fn wait_gone(&mut self, pid: u32, grace_ms: u64) -> bool {
         let mut waited = 0;
 
-        while (group_alive(pid) || !self.exited()) && waited < grace_ms {
+        while (!self.exited() || group_alive(pid)) && waited < grace_ms {
             SystemPace.pause(Duration::from_millis(POLL_MS));
             waited = waited.saturating_add(POLL_MS);
         }

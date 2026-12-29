@@ -12,13 +12,16 @@ use ob_gui_api::Size;
 use serde_json::{Value, json};
 
 use crate::cdp::Message;
+use crate::input::copy_request;
 use crate::pane::{BrowserPane, Frame};
 use crate::screencast::ScreencastConfig;
 use crate::session::{CdpSession, SessionError};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pumped {
     pub frames: usize,
+    /// The selection a [`BrowserPane::copy`] asked for; none when nothing was selected.
+    pub copied: Option<String>,
 }
 
 #[derive(Debug)]
@@ -29,6 +32,8 @@ pub struct Bridge {
     page: Option<String>,
     /// The page's main frame, whose id is the target's.
     frame: Option<String>,
+    /// The id of the copy the browser has yet to answer.
+    copy: Option<u64>,
 }
 
 impl Bridge {
@@ -54,6 +59,7 @@ impl Bridge {
             pane: BrowserPane::new(config),
             page: None,
             frame: None,
+            copy: None,
         })
     }
 
@@ -85,8 +91,12 @@ impl Bridge {
 
         if let Some(page) = self.page.as_deref() {
             for request in self.pane.take_requests() {
-                self.session
+                let copies = request == copy_request();
+                let id = self
+                    .session
                     .send_in(Some(page), request.method, &request.params)?;
+
+                self.copy = copies.then_some(id).or(self.copy);
             }
         }
 
@@ -114,8 +124,16 @@ impl Bridge {
     }
 
     fn take(&mut self, message: Message, pumped: &mut Pumped) {
-        let Message::Event { method, params } = message else {
-            return;
+        let (method, params) = match message {
+            Message::Event { method, params } => (method, params),
+            Message::Response { id, outcome } => {
+                if self.copy == Some(id) {
+                    self.copy = None;
+                    pumped.copied = outcome.ok().as_ref().and_then(selected);
+                }
+
+                return;
+            }
         };
 
         if method == "Target.attachedToTarget" {
@@ -135,6 +153,14 @@ impl Bridge {
             self.pane.navigated(url);
         }
     }
+}
+
+fn selected(answer: &Value) -> Option<String> {
+    answer
+        .pointer("/result/value")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// A frame with a parent is not the address bar's.
@@ -230,6 +256,14 @@ mod tests {
             )
         );
         assert!(frame_of(&json!({"data": "!!", "sessionId": 3, "metadata": {}})).is_none());
+    }
+
+    #[test]
+    fn a_copy_answers_with_the_selection_or_nothing() {
+        let answer = |value: &str| json!({"result": {"type": "string", "value": value}});
+
+        assert_eq!(selected(&answer("abc")), Some("abc".to_owned()));
+        assert_eq!(selected(&answer("")), None);
     }
 
     #[test]

@@ -1985,9 +1985,6 @@ pub struct AppRow {
     pub started_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_port: Option<u16>,
-    /// The repo's `browser` settings; none when they are the defaults.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browser: Option<AppBrowser>,
 }
 
 /// A checkout whose apps cannot be read, and why.
@@ -2046,6 +2043,18 @@ pub struct Components {
 pub struct Apps {
     pub rows: Vec<AppRow>,
     pub problems: Vec<AppProblem>,
+    /// The checkouts whose `browser` settings are not the defaults, with or without apps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub browsers: Vec<CheckoutBrowser>,
+}
+
+/// One checkout's `browser` settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutBrowser {
+    pub workspace: String,
+    pub repo: String,
+    pub browser: AppBrowser,
 }
 
 /// A file a turn changed.

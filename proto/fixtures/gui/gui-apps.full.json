@@ -15,12 +15,7 @@
       "leftOver": "finished",
       "startedBy": "user",
       "startedAtMs": 1760000000000,
-      "preferredPort": 3000,
-      "browser": {
-        "auto": true,
-        "off": false,
-        "idleCloseMinutes": 10
-      }
+      "preferredPort": 3000
     },
     {
       "owner": "w1",
@@ -34,12 +29,7 @@
       "url": "http://localhost:3001",
       "dir": "/ws/w1/web",
       "log": "/ws/w1/.overbridge/apps/web/docs.log",
-      "leftOver": "finished",
-      "browser": {
-        "auto": true,
-        "off": false,
-        "idleCloseMinutes": 10
-      }
+      "leftOver": "finished"
     },
     {
       "owner": "w1",
@@ -50,12 +40,7 @@
       "status": "exited",
       "available": true,
       "dir": "/ws/w1/web",
-      "log": "/ws/w1/.overbridge/apps/web/worker.log",
-      "browser": {
-        "auto": true,
-        "off": false,
-        "idleCloseMinutes": 10
-      }
+      "log": "/ws/w1/.overbridge/apps/web/worker.log"
     },
     {
       "owner": "w1",
@@ -66,12 +51,7 @@
       "status": "stopped",
       "available": false,
       "dir": "/ws/w1/web",
-      "log": "/ws/w1/.overbridge/apps/web/preview.log",
-      "browser": {
-        "auto": true,
-        "off": false,
-        "idleCloseMinutes": 10
-      }
+      "log": "/ws/w1/.overbridge/apps/web/preview.log"
     },
     {
       "owner": "review-7",
@@ -105,5 +85,8 @@
       "repo": "api",
       "reason": "/ws/w1/api/overbridge.yml: apps: expected a list"
     }
+  ],
+  "browsers": [
+    {"workspace": "w1", "repo": "web", "browser": {"auto": true, "off": false, "idleCloseMinutes": 10}}
   ]
 }

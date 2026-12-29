@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::emulation::{Emulation, clear_requests};
 use crate::input::{
-    KeyEvent, KeyKind, Modifiers, MouseEvent, Request, Viewport, cast_request, key_request,
-    mouse_request, normalize_url,
+    KeyEvent, KeyKind, Modifiers, MouseEvent, Request, Viewport, cast_request, copy_request,
+    key_request, mouse_request, normalize_url, paste_request,
 };
 use crate::screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 
@@ -44,6 +44,7 @@ pub struct BrowserPane {
     draft: String,
     editing: bool,
     notice: Option<&'static str>,
+    typed: Option<String>,
     frame: Option<Arc<[u8]>>,
     outbox: Vec<Request>,
 }
@@ -63,6 +64,7 @@ impl BrowserPane {
             draft: String::new(),
             editing: false,
             notice: None,
+            typed: None,
             frame: None,
             outbox: Vec::new(),
         }
@@ -117,6 +119,29 @@ impl BrowserPane {
 
     pub fn reload(&mut self) {
         self.send("Page.reload", json!({}));
+    }
+
+    /// Inserts the host's clipboard text; headless Chromium has a clipboard of its own.
+    pub fn paste(&mut self, text: &str) {
+        let request = paste_request(text);
+        self.send(request.method, request.params);
+    }
+
+    /// Asks for the selection, which the bridge hands back as copied text.
+    pub fn copy(&mut self) {
+        let request = copy_request();
+        self.send(request.method, request.params);
+    }
+
+    /// As [`Pane::key`], with the text the host's keyboard layout says the key types.
+    pub fn key_typing(&mut self, key: &Key, typed: Option<&str>) -> KeyOutcome {
+        self.typed = typed
+            .filter(|typed| !typed.chars().any(char::is_control))
+            .map(str::to_owned);
+        let outcome = self.key(key);
+        self.typed = None;
+
+        outcome
     }
 
     fn send(&mut self, method: &'static str, params: Value) {
@@ -240,6 +265,10 @@ impl BrowserPane {
         .into_iter()
         .filter(|(shell, _)| key.modifiers.contains(*shell))
         .fold(Modifiers::NONE, |held, (_, cdp)| held.with(cdp));
+        let name = match self.typed.take() {
+            Some(typed) if name.chars().count() == 1 => typed,
+            _ => name,
+        };
         let text = (name.chars().count() == 1).then_some(name.as_str());
 
         self.cast(CastEvent::Input);
@@ -416,6 +445,23 @@ mod tests {
             .into_iter()
             .map(|request| (request.method, request.params))
             .collect()
+    }
+
+    #[test]
+    fn a_key_types_what_the_layout_says_and_the_clipboard_crosses() {
+        let mut pane = live();
+        let two = Key {
+            name: "2".to_owned(),
+            modifiers: ShellModifiers::SHIFT,
+        };
+
+        pane.key_typing(&two, Some("\""));
+        pane.paste("hi");
+
+        let sent = sent(&mut pane);
+
+        assert_eq!(sent[0].1["text"], json!("\""));
+        assert_eq!(sent[2], ("Input.insertText", json!({"text": "hi"})));
     }
 
     #[test]

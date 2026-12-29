@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Entity, FocusHandle, Focusable as _,
     ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _,
     Pixels, Point, RenderImage, ScrollEvent, Styled as _, StyledImage as _, Subscription,
@@ -18,13 +18,15 @@ use ob_browser::{
     BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, Modifiers, MouseEvent,
     MouseKind, ScreencastConfig, args, normalize_url, window_class,
 };
+use ob_proto::gui::CheckoutBrowser;
 use ob_gui_api::control_ids::{
     BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_START, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
 
-use super::{PAD, Shell, header_host, key_of, split_view};
+use super::{PAD, Shell, docked_host, header_host, key_of, split_view};
+use crate::diff_column::Placement;
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen};
 use crate::controls::button::Button;
@@ -49,8 +51,12 @@ pub(super) struct BrowserHost {
     auto: AutoOpen,
     /// Why a workspace's browser did not start or exited; not retried until asked.
     failed: BTreeMap<String, String>,
-    /// The workspace whose side was on screen at the last look.
-    drawn: Option<String>,
+    /// The workspace last seen on screen, kept until the user hides its side.
+    last_shown: Option<String>,
+    /// Sessions taken out, whose processes end off the window's thread.
+    retired: Vec<Live>,
+    /// A button went down on the page and has not come up.
+    pressing: bool,
     /// What the browser side replaced, to put back when it closes.
     replaced: Option<Content>,
     pump: Option<Task<()>>,
@@ -66,6 +72,7 @@ pub(super) struct BrowserHost {
 
 struct Live {
     bridge: Bridge,
+    repo: String,
     visible: bool,
     hidden_since: Option<Instant>,
     started: Instant,
@@ -74,7 +81,11 @@ struct Live {
     url: String,
     image: Option<Arc<RenderImage>>,
     /// The newest frame handed to the decoder, to decode each one once.
-    decoding: Option<Arc<[u8]>>,
+    decoded: Option<Arc<[u8]>>,
+    /// One decode at a time, so an older frame never replaces a newer one.
+    decoding: bool,
+    /// The page's selection, waiting for the next draw or pump to reach the clipboard.
+    copied: Option<String>,
     memory_kb: Option<u64>,
     sampled: Option<Instant>,
 }
@@ -87,11 +98,12 @@ impl Live {
     /// Also sends what the pane queued, such as the stop of a hidden stream.
     fn flush(&mut self) -> Result<(), String> {
         let now = self.now_ms();
+        let pumped = self.bridge.pump(now, 0).map_err(|why| why.to_string())?;
+        if pumped.copied.is_some() {
+            self.copied = pumped.copied;
+        }
 
-        self.bridge
-            .pump(now, 0)
-            .map(drop)
-            .map_err(|why| why.to_string())
+        Ok(())
     }
 }
 
@@ -99,18 +111,20 @@ fn focused_workspace(shell: &Shell) -> Option<String> {
     shell.controller.workspaces().focused().map(str::to_owned)
 }
 
-/// The side that draws `ws`'s browser now.
+/// The side that draws `ws`'s browser now; a full diff covers it.
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
-    split_view::shows(shell, ws, Content::Browser)
+    (shell.placement(ws) != Placement::Full)
+        .then(|| split_view::shows(shell, ws, Content::Browser))
+        .flatten()
+}
+
+/// Whether the screen is one that draws a workspace's sides.
+const fn listed(shell: &Shell) -> bool {
+    matches!(shell.controller.screen(), Screen::Fleet | Screen::Armada) && shell.open_tab().is_none()
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
-    let listed = matches!(
-        shell.controller.screen(),
-        Screen::Fleet | Screen::Armada
-    );
-
-    if shell.browser.window_hidden || !listed || shell.open_tab().is_some() {
+    if shell.browser.window_hidden || !listed(shell) {
         return None;
     }
 
@@ -133,8 +147,11 @@ pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
             },
         ));
     }
+    drain_retired(shell, cx);
     if let Some(rows) = shell.header.apps.read() {
-        shell.browser.auto.observe(rows);
+        shell.browser
+            .auto
+            .observe(rows, shell.header.apps.browsers());
     }
     open_ready(shell, cx);
     let shown = on_screen(shell);
@@ -148,7 +165,7 @@ pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
             .page
             .as_ref()
             .is_some_and(|page| page.is_focused(window));
-        shell.browser.drawn = Some(ws);
+        shell.browser.last_shown = Some(ws);
         if shell.browser.pump.is_none() {
             shell.browser.pump = Some(pump_task(cx));
         }
@@ -161,12 +178,12 @@ fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(ws) = focused_workspace(shell) else {
         return;
     };
-    if !shell.browser.auto.take(&ws) || drawn(shell, &ws).is_some() {
-        return;
-    }
     let Some(sides) = split_view::split_sides(shell) else {
         return;
     };
+    if !listed(shell) || !shell.browser.auto.take(&ws) || drawn(shell, &ws).is_some() {
+        return;
+    }
     let side = sides.beside_agent();
     show(shell, side, cx);
 }
@@ -177,15 +194,28 @@ fn note_hide(shell: &mut Shell, shown: Option<&str>) {
         shell.browser.auto.shown(ws);
         return;
     }
-    let Some(ws) = shell.browser.drawn.clone() else {
+    let Some(ws) = shell.browser.last_shown.clone() else {
         return;
     };
-    if focused_workspace(shell).as_ref() == Some(&ws)
-        && split_view::split_sides(shell).is_some_and(|sides| sides.side_of(Content::Browser).is_none())
-    {
+    if focused_workspace(shell).as_ref() == Some(&ws) && put_away(shell, &ws) {
         shell.browser.auto.hidden(&ws);
-        shell.browser.drawn = None;
+        shell.browser.last_shown = None;
     }
+}
+
+/// The browser lost its side, or the other side was given the whole split; a panel over it is neither.
+fn put_away(shell: &Shell, ws: &str) -> bool {
+    let Some(sides) = split_view::split_sides(shell) else {
+        return false;
+    };
+    let Some(side) = sides.side_of(Content::Browser) else {
+        return true;
+    };
+
+    shell.placement(ws) != Placement::Full
+        && !shell.overlay.is_panel()
+        && docked_host::shown(shell).is_none()
+        && !split_view::drawn_sides(shell, ws).contains(&side)
 }
 
 fn stream(shell: &mut Shell, shown: Option<&str>, cx: &Context<'_, Shell>) {
@@ -203,7 +233,7 @@ fn stream(shell: &mut Shell, shown: Option<&str>, cx: &Context<'_, Shell>) {
         if let Err(why) = live.flush() {
             left.push((ws.clone(), why));
         } else if !visible {
-            let minutes = target_minutes(shell.header.apps.rows(), ws);
+            let minutes = idle_close_minutes(shell.header.apps.browsers(), ws, &live.repo);
             close_later(minutes, cx);
         }
     }
@@ -213,13 +243,8 @@ fn stream(shell: &mut Shell, shown: Option<&str>, cx: &Context<'_, Shell>) {
     }
 }
 
-fn target_minutes(rows: &[ob_proto::gui::AppRow], ws: &str) -> u32 {
-    rows.iter()
-        .filter(|row| row.workspace == ws)
-        .find_map(|row| row.browser)
-        .map_or(ob_browser::DEFAULT_IDLE_CLOSE_MINUTES, |browser| {
-            browser.idle_close_minutes
-        })
+fn idle_close_minutes(browsers: &[CheckoutBrowser], ws: &str, repo: &str) -> u32 {
+    browser_panel::settings(browsers, ws, repo).idle_close_minutes
 }
 
 /// One shot, so a hidden browser costs no timer beyond it.
@@ -231,23 +256,53 @@ fn close_later(minutes: u32, cx: &Context<'_, Shell>) {
 
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(wait).await;
-        let _gone = this.update(cx, |shell, _| close_idle(shell));
+        let _gone = this.update(cx, |shell, cx| {
+            close_idle(shell);
+            drain_retired(shell, cx);
+        });
     })
     .detach();
 }
 
 fn close_idle(shell: &mut Shell) {
-    let rows = shell.header.apps.rows();
-
-    shell.browser.sessions.retain(|ws, live| {
-        live.hidden_since.is_none_or(|since| {
-            !browser_panel::expired(since.elapsed(), target_minutes(rows, ws))
+    let browsers = shell.header.apps.browsers();
+    let idle: Vec<String> = shell
+        .browser
+        .sessions
+        .iter()
+        .filter(|(ws, live)| {
+            live.hidden_since.is_some_and(|since| {
+                browser_panel::expired(since.elapsed(), idle_close_minutes(browsers, ws, &live.repo))
+            })
         })
-    });
+        .map(|(ws, _)| ws.clone())
+        .collect();
+
+    for ws in idle {
+        retire(shell, &ws);
+    }
+}
+
+fn retire(shell: &mut Shell, ws: &str) {
+    shell
+        .browser
+        .retired
+        .extend(shell.browser.sessions.remove(ws));
+}
+
+/// Ending a browser waits for its processes, so it never runs on the window's thread.
+fn drain_retired(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    for live in shell.browser.retired.drain(..) {
+        let Live { bridge, image, .. } = live;
+        if let Some(image) = image {
+            cx.drop_image(image, None);
+        }
+        cx.background_spawn(async move { drop(bridge) }).detach();
+    }
 }
 
 fn lose(shell: &mut Shell, ws: &str, why: String) {
-    shell.browser.sessions.remove(ws);
+    retire(shell, ws);
     shell.report(format!("Browser for {ws}: {why}"));
     shell.browser.failed.insert(ws.to_owned(), why);
 }
@@ -270,7 +325,9 @@ fn start_ready(shell: &mut Shell, ws: &str) {
 }
 
 fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
-    if browser_panel::settings(shell.header.apps.rows(), ws, repo).off {
+    if shell.header.apps.read().is_none()
+        || browser_panel::settings(shell.header.apps.browsers(), ws, repo).off
+    {
         return;
     }
     match launch(shell, ws, repo, url) {
@@ -302,13 +359,16 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
 
     Ok(Live {
         bridge,
+        repo: repo.to_owned(),
         visible: true,
         hidden_since: None,
         started: Instant::now(),
         size: None,
         url: url.to_owned(),
         image: None,
-        decoding: None,
+        decoded: None,
+        decoding: false,
+        copied: None,
         memory_kb: None,
         sampled: None,
     })
@@ -348,18 +408,23 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
         cx.notify();
         return true;
     }
+    if let Some(text) = live.copied.take() {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
     let view = live.bridge.pane().view();
     if live.url != view.address {
         live.url = view.address;
         cx.notify();
     }
     if let Some(jpeg) = view.frame
+        && !live.decoding
         && live
-            .decoding
+            .decoded
             .as_ref()
             .is_none_or(|last| !Arc::ptr_eq(last, &jpeg))
     {
-        live.decoding = Some(Arc::clone(&jpeg));
+        live.decoded = Some(Arc::clone(&jpeg));
+        live.decoding = true;
         decode(ws.clone(), jpeg, cx);
     }
     if live.sampled.is_none_or(|at| at.elapsed() >= MEMORY_EVERY) {
@@ -389,11 +454,13 @@ fn decode(ws: String, jpeg: Arc<[u8]>, cx: &Context<'_, Shell>) {
     });
 
     cx.spawn(async move |this, cx| {
-        let Some(image) = decoded.await else {
-            return;
-        };
+        let image = decoded.await;
         let _gone = this.update(cx, |shell, cx| {
             let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+                return;
+            };
+            live.decoding = false;
+            let Some(image) = image else {
                 return;
             };
             if let Some(old) = live.image.replace(image) {
@@ -441,6 +508,11 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     let Some(ws) = focused_workspace(shell) else {
         return;
     };
+    if !listed(shell) {
+        shell.notice = Some("Open a workspace to see the browser".to_owned());
+        cx.notify();
+        return;
+    }
     let Some(sides) = split_view::split_sides(shell) else {
         shell.notice = Some("Widen the window to see the browser".to_owned());
         cx.notify();
@@ -477,6 +549,11 @@ fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, She
     let Some((field, _)) = &shell.browser.address else {
         return;
     };
+    if shell.header.apps.read().is_none() {
+        shell.notice = Some("Apps are not read yet".to_owned());
+        cx.notify();
+        return;
+    }
     let typed = field.read(cx).value().to_string();
     let Some(url) = normalize_url(&typed) else {
         shell.notice = Some("Not an address the browser may open".to_owned());
@@ -550,9 +627,24 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         }
         return;
     }
+    let held = event.keystroke.modifiers;
+    let shortcut = (held.control || held.platform) && !held.alt;
+    let pasted = (shortcut && matches!(pressed.name.as_str(), "v" | "super-v"))
+        .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
+        .flatten();
     let mut taken = false;
     with_live(shell, |live| {
-        taken = live.bridge.pane().key(&pressed) == KeyOutcome::Consumed;
+        let pane = live.bridge.pane();
+        if let Some(text) = &pasted {
+            pane.paste(text);
+            taken = true;
+            return;
+        }
+        if shortcut && matches!(pressed.name.as_str(), "c" | "x" | "super-c" | "super-x") {
+            pane.copy();
+        }
+        let typed = event.keystroke.key_char.as_deref();
+        taken = pane.key_typing(&pressed, typed) == KeyOutcome::Consumed;
     });
     if taken {
         cx.stop_propagation();
@@ -593,6 +685,19 @@ fn pointer(shell: &mut Shell, input: &Pointer) {
     };
 
     with_live(shell, |live| live.bridge.pane().mouse(event));
+}
+
+fn release(shell: &mut Shell, event: &MouseUpEvent) {
+    shell.browser.pressing = false;
+    let input = Pointer {
+        at: event.position,
+        kind: MouseKind::Released,
+        button: page_button(event.button),
+        held: PageButton::None,
+        clicks: event.click_count,
+        modifiers: event.modifiers,
+    };
+    pointer(shell, &input);
 }
 
 const fn page_button(button: MouseButton) -> PageButton {
@@ -725,6 +830,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                     }
                     let button = page_button(event.button);
                     with_live(shell, |live| live.bridge.pane().focus_changed(true));
+                    shell.browser.pressing = true;
                     let input = Pointer {
                         at: event.position,
                         kind: MouseKind::Pressed,
@@ -740,16 +846,14 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             )
             .on_mouse_up(
                 button,
+                cx.listener(|shell, event: &MouseUpEvent, _, _| release(shell, event)),
+            )
+            .on_mouse_up_out(
+                button,
                 cx.listener(|shell, event: &MouseUpEvent, _, _| {
-                    let input = Pointer {
-                        at: event.position,
-                        kind: MouseKind::Released,
-                        button: page_button(event.button),
-                        held: PageButton::None,
-                        clicks: event.click_count,
-                        modifiers: event.modifiers,
-                    };
-                    pointer(shell, &input);
+                    if shell.browser.pressing {
+                        release(shell, event);
+                    }
                 }),
             );
     }
@@ -760,7 +864,9 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
 /// The muted line shown with no page, and the start of an app that would give one.
 fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let off = target(shell, ws)
-        .is_some_and(|at| browser_panel::settings(shell.header.apps.rows(), ws, &at.repo).off);
+        .is_some_and(|at| {
+            browser_panel::settings(shell.header.apps.browsers(), ws, &at.repo).off
+        });
     let failed = shell.browser.failed.contains_key(ws);
     let line = if off {
         "The browser is off for this repo"

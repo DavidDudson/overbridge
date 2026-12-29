@@ -192,7 +192,7 @@ fn browser_of(config: &Value) -> Option<AppBrowser> {
     })
 }
 
-/// The checkout of `repo` in `ws`; none when it declares no app and reads fine.
+/// The checkout of `repo` in `ws`; none when it has no app and no `browser` setting, and reads fine.
 fn checkout(
     root: &Path,
     layers: &Result<RootLayers, String>,
@@ -213,7 +213,7 @@ fn checkout(
             .collect::<Result<Vec<_>, _>>()
     });
     let (apps, error) = match read {
-        Ok(apps) if apps.is_empty() => return None,
+        Ok(apps) if apps.is_empty() && browser.is_none() => return None,
         Ok(apps) => (apps, None),
         Err(why) => (Vec::new(), Some(why)),
     };

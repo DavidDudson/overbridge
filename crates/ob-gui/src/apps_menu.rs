@@ -4,7 +4,7 @@ use ob_action::Action;
 use ob_gui_api::control_ids::{APPS_START, APPS_STOP, ControlId};
 use ob_gui_views::{ActionCall, FetchError, ViewKey};
 use ob_proto::gui::perf::{ProcKind, Procs};
-use ob_proto::gui::{AppRow, Apps, RunStatus};
+use ob_proto::gui::{AppRow, Apps, CheckoutBrowser, RunStatus};
 use serde_json::Value;
 
 pub(crate) const NOTHING: &str = "No apps in this repo";
@@ -192,6 +192,12 @@ impl AppsMenu {
 
     pub(crate) fn rows(&self) -> &[AppRow] {
         self.read().unwrap_or_default()
+    }
+
+    pub(crate) fn browsers(&self) -> &[CheckoutBrowser] {
+        self.apps
+            .as_ref()
+            .map_or(&[], |apps| apps.browsers.as_slice())
     }
 
     pub(crate) fn apply(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {

@@ -56,17 +56,6 @@
           "description": "False for a `when: feature-branch` app on the default branch.",
           "type": "boolean"
         },
-        "browser": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AppBrowser"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The repo's `browser` settings; none when they are the defaults."
-        },
         "dir": {
           "type": "string"
         },
@@ -167,6 +156,26 @@
       ],
       "type": "string"
     },
+    "CheckoutBrowser": {
+      "description": "One checkout's `browser` settings.",
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/AppBrowser"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "repo",
+        "browser"
+      ],
+      "type": "object"
+    },
     "LeftOver": {
       "examples": [
         "gone",
@@ -189,6 +198,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /view/apps`: the apps of every workspace and Explore checkout.",
   "properties": {
+    "browsers": {
+      "description": "The checkouts whose `browser` settings are not the defaults, with or without apps.",
+      "items": {
+        "$ref": "#/$defs/CheckoutBrowser"
+      },
+      "type": "array"
+    },
     "problems": {
       "items": {
         "$ref": "#/$defs/AppProblem"

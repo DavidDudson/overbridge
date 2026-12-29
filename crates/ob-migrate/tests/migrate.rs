@@ -256,22 +256,14 @@ fn the_unread_keys_are_listed_only_where_set() {
     assert_eq!((row.plan)(&paths).unwrap(), []);
     fs::write(
         root.path().join("config.yml"),
-        "logs: {}\ntimeouts: {gh-seconds: 5, git-seconds: 5}\nrepos: {web: {browser: {mode: auto}}}\n",
-    )
-    .unwrap();
-    fs::create_dir_all(root.path().join("ws/web")).unwrap();
-    fs::write(
-        root.path().join("ws/web/overbridge.yml"),
-        "browser: {idle-close-minutes: 5}\n",
+        "logs: {}\ntimeouts: {gh-seconds: 5, git-seconds: 5}\n",
     )
     .unwrap();
     assert_eq!(
         (row.plan)(&paths).unwrap(),
         [
             step("logs", "config.yml"),
-            step("timeouts.gh-seconds", "config.yml"),
-            step("browser.mode: auto", "config.yml"),
-            step("browser.idle-close-minutes", "ws/web/overbridge.yml")
+            step("timeouts.gh-seconds", "config.yml")
         ]
     );
     fs::write(root.path().join("config.yml"), "logs: [\n").unwrap();

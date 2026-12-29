@@ -1,4 +1,4 @@
-//! The workspace's browser: launched headless, driven over CDP and streamed to a pane.
+//! The workspace's browser: launched, driven over CDP and streamed to a pane.
 //!
 //! Pure and toolkit-free: [`BrowserConfig`] says when a browser opens and how long it may sit hidden, and [`Host`] turns events into the one effect the caller runs.
 

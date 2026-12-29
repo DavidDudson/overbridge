@@ -15,6 +15,26 @@ fn read(root: &Path) -> Apps {
 }
 
 #[test]
+fn a_checkout_with_no_app_still_says_its_browser_is_off() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+
+    put(
+        &root.join(".overbridge/state.json"),
+        r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{}}}}}"#,
+    );
+    put(&root.join("w1/web/overbridge.yml"), "browser: {mode: off}\n");
+
+    let off: Vec<_> = read(root)
+        .browsers
+        .into_iter()
+        .map(|at| (at.workspace, at.repo, at.browser.off))
+        .collect();
+
+    assert_eq!(off, [("w1".to_owned(), "web".to_owned(), true)]);
+}
+
+#[test]
 fn every_checkout_lists_its_apps_and_a_broken_config_says_why() {
     let dir = tempfile::tempdir().expect("tmp");
     let root = dir.path();

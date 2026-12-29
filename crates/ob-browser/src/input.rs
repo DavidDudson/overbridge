@@ -237,11 +237,15 @@ pub fn paste_request(text: &str) -> Request {
     }
 }
 
+/// A field's selection is not the window's; a password field gives nothing, as in the browser.
+const SELECTION: &str = "(()=>{const e=document.activeElement;if(e&&e.type==='password')return '';\
+return e&&typeof e.selectionStart==='number'?e.value.slice(e.selectionStart,e.selectionEnd):String(window.getSelection())})()";
+
 #[must_use]
 pub fn copy_request() -> Request {
     Request {
         method: "Runtime.evaluate",
-        params: json!({ "expression": "String(window.getSelection())", "returnByValue": true }),
+        params: json!({ "expression": SELECTION, "returnByValue": true }),
     }
 }
 
