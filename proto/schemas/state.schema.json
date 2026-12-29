@@ -758,13 +758,19 @@
     },
     "Wait": {
       "additionalProperties": true,
-      "description": "One condition a workspace waits for; the first one met wakes it. `slug` and `number` name a PR or issue,\n`repo` a registered repo. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.",
+      "description": "One condition a workspace waits for; the first one met wakes it.\n\n`slug` and `number` name a PR or issue, `repo` a registered repo, with `workflow` and `branch` (a branch or tag) for a workflow run. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.",
       "properties": {
         "at": {
           "format": "uint64",
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -810,6 +816,12 @@
             "integer",
             "null"
           ]
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -828,7 +840,8 @@
         "issue-merged",
         "issue-closed",
         "main-passes",
-        "cpu-below"
+        "cpu-below",
+        "run-done"
       ],
       "type": "string"
     },

@@ -1,14 +1,16 @@
-//! What waits are judged on beside GitHub: the watch's default-branch read and the machine's CPU samples.
+//! What waits are judged on beside their PRs and issues: the watch's default-branch read, the machine's CPU samples
+//! and the workflow runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_ids::GithubRepo;
 use ob_proto::state::{Wait, WaitKind};
-use ob_watch::{BlockReads, MainBranch, WaitReads};
+use ob_watch::{BlockReads, MainBranch, RunKey, Runs, WaitReads, run_key};
 use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::read_repos;
+use crate::run_read::read_runs;
 
 /// A sample covers this many sample intervals; past it is a gap.
 const GAP_INTERVALS: u64 = 3;
@@ -81,13 +83,46 @@ fn gap_ms(ctx: &Ctx<'_>) -> u64 {
     seconds.max(10).saturating_mul(GAP_INTERVALS * 1_000)
 }
 
+/// Each workflow the waits name, read once; one whose read failed is left out.
+fn runs(ctx: &Ctx<'_>, keys: BTreeSet<RunKey>, fresh: bool) -> BTreeMap<RunKey, Runs> {
+    if keys.is_empty() {
+        return BTreeMap::new();
+    }
+    let Ok(specs) = read_repos(&ctx.env.root) else {
+        return BTreeMap::new();
+    };
+
+    keys.into_iter()
+        .filter_map(|key| {
+            let (repo, workflow, branch) = &key;
+            let slug = specs
+                .iter()
+                .find(|spec| spec.name == *repo)
+                .and_then(|spec| spec.url.parse::<GithubRepo>().ok());
+            let read = match slug {
+                Some(slug) => read_runs(ctx, &slug.to_string(), (workflow, branch), fresh)?,
+                None => Runs::UnknownRepo,
+            };
+
+            Some((key, read))
+        })
+        .collect()
+}
+
 /// The reads for `waits`, over `items` already read from GitHub. Only what a wait needs is read.
 pub(crate) fn wait_reads<'a>(
     ctx: &Ctx<'_>,
     waits: impl Iterator<Item = &'a Wait>,
     items: BlockReads,
+    fresh: bool,
 ) -> WaitReads {
-    let kinds: BTreeSet<&str> = waits.map(|wait| wait.kind.as_str()).collect();
+    let waits: Vec<&Wait> = waits.collect();
+    let kinds: BTreeSet<&str> = waits.iter().map(|wait| wait.kind.as_str()).collect();
+    let keys = waits
+        .iter()
+        .filter(|wait| wait.kind == WaitKind::RunDone)
+        .filter_map(|wait| run_key(wait))
+        .collect();
     let cpu = kinds.contains(WaitKind::CpuBelow.as_str());
 
     let (main, main_at) = if kinds.contains(WaitKind::MainPasses.as_str()) {
@@ -102,5 +137,6 @@ pub(crate) fn wait_reads<'a>(
         main_at,
         cpu: if cpu { cpu_samples(ctx) } else { Vec::new() },
         cpu_gap_ms: if cpu { gap_ms(ctx) } else { 0 },
+        runs: runs(ctx, keys, fresh),
     }
 }

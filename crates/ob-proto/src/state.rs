@@ -78,7 +78,7 @@ open_enum! {
 }
 
 /// Every form `overbridge wait --until` takes.
-pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
+pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow file such as release.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
 
 open_enum! {
     /// What a wait waits for.
@@ -92,6 +92,7 @@ open_enum! {
         IssueClosed => "issue-closed",
         MainPasses => "main-passes",
         CpuBelow => "cpu-below",
+        RunDone => "run-done",
     }
 }
 
@@ -233,8 +234,9 @@ pub struct Blocked {
     pub extra: Extra,
 }
 
-/// One condition a workspace waits for; the first one met wakes it. `slug` and `number` name a PR or issue,
-/// `repo` a registered repo. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
+/// One condition a workspace waits for; the first one met wakes it.
+///
+/// `slug` and `number` name a PR or issue, `repo` a registered repo, with `workflow` and `branch` (a branch or tag) for a workflow run. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Wait {
     pub kind: WaitKind,
@@ -252,6 +254,10 @@ pub struct Wait {
     pub percent: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
