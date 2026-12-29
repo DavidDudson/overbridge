@@ -32,6 +32,7 @@ paths:
 - Wrap a long code, note or thread row, never clip it: break text only with `ob_gui_diff::line_breaks` and count a row's visual lines in `DiffState::lines`, so scrolling and drawing agree. A new text row kind gets an arm there.
 - Keep the cursor line, its offset and the folds across a reload, matching files by repo and path. A failed re-read keeps the diff shown and says why.
 - Draw a narrow host's diff unified and the full diff side by side until the user picks a layout. The shell keeps that pick in `gui-layout.json`, fits every pane to it and draws its buttons (`layout_switch.rs`) in each diff header; a pane reports a pick as `Effect::Layout`, so every host that drains effects passes it on. Every host takes the mouse wheel.
+- Colour a changed line's text and numbers `diff_added_ink` or `diff_removed_ink` over any syntax colour, bold its changed words (underline one that is all whitespace), and fill no diff cell for being added or removed.
 - A word-diff row (`Mode::Words`) is a `Row::Pair` with both lines, drawn as one. Anchor, comment, copy and patch it as a split pair; a line with no partner is a unified row.
 - Build no patch for a hunk whose text the parser altered, and say why a patch key did nothing.
 - With `since`, place no old-side thread by line: its numbers belong to the PR base.
