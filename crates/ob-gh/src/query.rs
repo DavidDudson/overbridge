@@ -25,19 +25,19 @@ fn issue_fields() -> String {
 
 fn pr_fields() -> String {
     format!(
-        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{pageInfo{{hasNextPage}} nodes{{isResolved comments{{totalCount}}}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
+        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{pageInfo{{hasNextPage}} nodes{{isResolved comments{{totalCount}}}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}"
     )
 }
 
-fn pr_fragment() -> String {
-    format!("fragment P on PullRequest{{{}}}", pr_fields())
+fn pr_fragment(extra: &str) -> String {
+    format!("fragment P on PullRequest{{{}{extra}}}", pr_fields())
 }
 
-fn fragments() -> String {
+fn fragments(pr_extra: &str) -> String {
     format!(
         "fragment I on Issue{{{}}} {}",
         issue_fields(),
-        pr_fragment()
+        pr_fragment(pr_extra)
     )
 }
 
@@ -51,7 +51,9 @@ pub fn build_items_query(numbers: &[u64]) -> String {
         .join(" ");
     format!(
         "query($owner:String!,$name:String!){{{COST} repository(owner:$owner,name:$name){{{aliases}}}}} {}",
-        fragments()
+        fragments(&format!(
+            " comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
+        ))
     )
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn build_heads_query(
     Ok(format!(
         "query($owner:String!,$name:String!){{{COST} repository(owner:$owner,name:$name){{{}}}}} {}",
         aliases.join(" "),
-        pr_fragment()
+        pr_fragment("")
     ))
 }
 
@@ -101,7 +103,7 @@ pub(crate) fn build_heads_query(
 pub(crate) fn build_search_query(limit: usize) -> String {
     format!(
         "query($q:String!){{{COST} search(query:$q,type:ISSUE,first:{limit}){{issueCount nodes{{{ANY}}}}}}} {}",
-        fragments()
+        fragments("")
     )
 }
 

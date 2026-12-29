@@ -18,7 +18,7 @@ Replace the calls:
 | Instead of | Use |
 | --- | --- |
 | `gh issue view` | `overbridge gh issues <n>...` |
-| `gh pr view <n>` | `overbridge gh issues <n> --body --comments`, or `gh pr-state <n>` |
+| `gh pr view <n>` | `overbridge gh issues <n> --body --comments`, or `overbridge gh pr-state <n>`; `--comments` and `--json author` still run |
 | `gh pr diff <n>` | `overbridge gh diff <n>` |
 | `gh issue list` | `overbridge gh list` |
 | `gh issue status` | `overbridge gh list --assignee @me` |

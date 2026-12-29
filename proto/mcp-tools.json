@@ -3239,7 +3239,7 @@
         },
         {
           "name": "comments",
-          "description": "Also print an issue's newest 30 comments",
+          "description": "Also print the newest 30 conversation comments of each issue or PR",
           "type": "boolean"
         },
         {

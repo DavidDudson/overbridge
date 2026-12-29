@@ -1501,7 +1501,7 @@ Retention: [`automation`](config-sections-reference.md#automation).
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--body`, `--comments` for the newest 30 conversation comments), `gh diff <n>` (one PR's diff, cached by its head commit), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
+Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--body`, `--comments` for the newest 30 conversation comments), `gh diff <n>` (one PR's diff, cached by its head commit), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`, except `gh diff`, which prints the bare diff; with no server it reads once, uncached.
 
 `overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
 

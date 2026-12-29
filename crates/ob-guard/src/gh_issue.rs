@@ -140,7 +140,7 @@ const FORMS: [Form; 8] = [
 const READS: [&str; 5] = ["view", "diff", "list", "ls", "status"];
 
 /// The `--json` fields of a PR that `overbridge gh issues` prints under gh's own name.
-const PR_FIELDS: [&str; 12] = [
+const PR_FIELDS: [&str; 11] = [
     "number",
     "title",
     "state",
@@ -148,7 +148,6 @@ const PR_FIELDS: [&str; 12] = [
     "labels",
     "body",
     "comments",
-    "author",
     "isDraft",
     "mergeable",
     "mergeStateStatus",
@@ -158,7 +157,16 @@ const PR_FIELDS: [&str; 12] = [
 const PR_FORMS: [Form; 2] = [
     Form {
         subs: &["view"],
-        uncovered: &["--web", "-w", "--jq", "-q", "--template", "-t"],
+        uncovered: &[
+            "--web",
+            "-w",
+            "--jq",
+            "-q",
+            "--template",
+            "-t",
+            "--comments",
+            "-c",
+        ],
         instead: "`overbridge gh issues <n> [--body] [--comments]` (checks and threads: `overbridge gh pr-state <n>`)",
     },
     Form {
@@ -283,9 +291,11 @@ mod tests {
     #[case::no_form("gh issue delete 3", None)]
     #[case::pr("gh pr view 3", Some("overbridge gh issues"))]
     #[case::pr_url(
-        "gh pr view https://github.com/o/r/pull/3 --comments",
+        "gh pr view https://github.com/o/r/pull/3",
         Some("overbridge gh issues")
     )]
+    #[case::pr_with_review_bodies("gh pr view 3 --comments", None)]
+    #[case::pr_author("gh pr view 3 --json author", None)]
     #[case::pr_diff("gh -R o/r pr diff 3", Some("overbridge gh diff"))]
     #[case::pr_of_this_branch("gh pr view --json body", None)]
     #[case::pr_in_a_variable("gh pr view \"$pr\" --json body", None)]
