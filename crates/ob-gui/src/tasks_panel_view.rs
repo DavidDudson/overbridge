@@ -37,7 +37,12 @@ fn row(one: &Row, theme: &Theme) -> Div {
                 .flex_1()
                 .min_w_0()
                 .text_color(paint(theme, Some(title_ink)))
-                .child(one.title.clone()),
+                .child(one.title.clone())
+                .children(one.from.clone().map(|from| {
+                    div()
+                        .text_color(paint(theme, Some(Token::InkMuted)))
+                        .child(from)
+                })),
         )
         .children(one.note.clone().map(|note| {
             div()
