@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::Value;
 
 use crate::event::ChatEvent;
@@ -28,8 +30,125 @@ pub fn claude_events(jsonl: &str) -> Vec<ChatEvent> {
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|line| !HIDDEN.iter().any(|key| flag(line, key)))
-        .flat_map(|line| line_events(&line))
+        .scan(Scripts::default(), |scripts, line| Some(scripts.read(&line)))
+        .flatten()
         .collect()
+}
+
+/// Ties a `REPL` script's calls to the `REPL` call: Claude Code writes them, unnamed, after the line
+/// that delivers the script's end.
+#[derive(Default)]
+struct Scripts {
+    repls: BTreeSet<String>,
+    polls: BTreeSet<String>,
+    evals: BTreeMap<u64, String>,
+    /// Since the agent last spoke. `None` is a script whose call is not in the transcript.
+    delivered: BTreeSet<Option<String>>,
+}
+
+impl Scripts {
+    fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
+        let events = line_events(line);
+        if flag(line, "isVirtual") {
+            let owner = self.owner();
+            return events
+                .into_iter()
+                .map(|event| with_parent(event, owner))
+                .collect();
+        }
+        match field(line, "type") {
+            "assistant" => self.called(line),
+            "user" => self.answered(line),
+            "attachment" => self.attached(line),
+            _other => {}
+        }
+
+        events
+    }
+
+    /// Scripts delivered together leave their calls unattributable.
+    fn owner(&self) -> Option<&str> {
+        match (self.delivered.len(), self.delivered.first()) {
+            (1, Some(owner)) => owner.as_deref(),
+            _other => None,
+        }
+    }
+
+    fn called(&mut self, line: &Value) {
+        self.delivered.clear();
+        for block in blocks(line) {
+            let ids = match field(block, "name") {
+                "REPL" => &mut self.repls,
+                "Poll" => &mut self.polls,
+                _other => continue,
+            };
+            ids.insert(field(block, "id").to_owned());
+        }
+    }
+
+    fn answered(&mut self, line: &Value) {
+        for block in blocks(line) {
+            let id = field(block, "tool_use_id");
+            if self.polls.contains(id) {
+                let text = block.get("content").map_or_default(result_text);
+                self.deliver(&text);
+            } else if self.repls.contains(id) {
+                self.returned(line, id);
+            }
+        }
+    }
+
+    /// An asynchronous call returns a receipt, a synchronous one its script's result.
+    fn returned(&mut self, line: &Value, id: &str) {
+        let receipt = line
+            .get("toolUseResult")
+            .filter(|result| flag(result, "asyncDispatched"))
+            .and_then(|result| result.get("evalId")?.as_u64());
+        let Some(eval) = receipt else {
+            self.delivered.insert(Some(id.to_owned()));
+            return;
+        };
+        self.evals.insert(eval, id.to_owned());
+    }
+
+    fn attached(&mut self, line: &Value) {
+        let envelopes = line
+            .pointer("/attachment/envelopes")
+            .and_then(Value::as_array);
+        for envelope in envelopes.into_iter().flatten() {
+            self.deliver(envelope.as_str().unwrap_or_default());
+        }
+    }
+
+    fn deliver(&mut self, text: &str) {
+        let owners = ended(text).map(|eval| self.evals.get(&eval).cloned());
+        self.delivered.extend(owners);
+    }
+}
+
+/// The scripts whose end `text` reports. A script's own output is escaped, so it cannot forge one.
+fn ended(text: &str) -> impl Iterator<Item = u64> {
+    text.lines()
+        .filter(|line| line.starts_with("<event ") && line.contains(r#" kind="repl-eval" "#))
+        .filter_map(|line| {
+            let (_, rest) = line.split_once(r#" eval=""#)?;
+            rest.split('"').next()?.parse().ok()
+        })
+}
+
+fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
+    if let ChatEvent::ToolStart { parent, .. } = &mut event {
+        *parent = owner.map(str::to_owned);
+    }
+
+    event
+}
+
+fn blocks(line: &Value) -> impl Iterator<Item = &Value> {
+    line.pointer("/message/content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
 }
 
 fn flag(value: &Value, key: &str) -> bool {
@@ -58,12 +177,13 @@ fn line_events(line: &Value) -> Vec<ChatEvent> {
     {
         return said(text).into_iter().collect();
     }
-    let blocks = content.and_then(Value::as_array).into_iter().flatten();
     match kind {
-        "user" => blocks.filter_map(user_block).collect(),
+        "user" => blocks(line).filter_map(user_block).collect(),
         "assistant" => {
             let id = field(message, "id");
-            blocks.filter_map(|block| agent_block(id, block)).collect()
+            blocks(line)
+                .filter_map(|block| agent_block(id, block))
+                .collect()
         }
         _other => Vec::new(),
     }
@@ -155,6 +275,7 @@ fn argument(input: &Value) -> String {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use serde_json::json;
 
     use super::*;
 
@@ -190,5 +311,89 @@ mod tests {
     #[case::half_written(r#"{"type":"user","mess"#, vec![])]
     fn a_line_reads_as_its_events(#[case] line: &str, #[case] want: Vec<ChatEvent>) {
         assert_eq!(claude_events(line), want);
+    }
+
+    fn call(id: &str, name: &str) -> String {
+        json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":id,"name":name}]}})
+            .to_string()
+    }
+
+    fn result(id: &str, content: &str, receipt: Option<u64>) -> String {
+        let result = receipt.map(|eval| json!({"asyncDispatched":true,"evalId":eval}));
+        json!({"type":"user","toolUseResult":result,"message":{"content":[
+            {"type":"tool_result","tool_use_id":id,"content":content}
+        ]}})
+        .to_string()
+    }
+
+    fn end_of(eval: u64) -> String {
+        format!(r#"<event nonce="n" kind="repl-eval" at="t" eval="{eval}" status="settled">"#)
+    }
+
+    fn attached(eval: u64) -> String {
+        json!({"type":"attachment","attachment":{"type":"poll_events","envelopes":[end_of(eval)]}})
+            .to_string()
+    }
+
+    fn inner(id: &str) -> String {
+        json!({"type":"assistant","isVirtual":true,"message":{"content":[
+            {"type":"tool_use","id":id,"name":"Bash"}
+        ]}})
+        .to_string()
+    }
+
+    /// Scripts `a` and `b` running as evals 1 and 2, with a `Poll` waiting.
+    fn two_scripts() -> Vec<String> {
+        vec![
+            call("a", "REPL"),
+            call("b", "REPL"),
+            call("p", "Poll"),
+            result("a", "(dispatched #1)", Some(1)),
+            result("b", "(dispatched #2)", Some(2)),
+        ]
+    }
+
+    fn parent_of_inner(lines: &[String]) -> Option<String> {
+        claude_events(&lines.join("\n"))
+            .into_iter()
+            .find_map(|event| {
+                let ChatEvent::ToolStart { id, parent, .. } = event else {
+                    return None;
+                };
+                (id == "x").then_some(parent)
+            })
+            .flatten()
+    }
+
+    #[rstest]
+    #[case::poll_result(vec![result("p", &end_of(2), None)], Some("b"))]
+    #[case::attachment(vec![attached(1)], Some("a"))]
+    #[case::both_ended_together(vec![result("p", &format!("{}\n{}", end_of(1), end_of(2)), None)], None)]
+    #[case::unknown_script(vec![attached(7)], None)]
+    #[case::only_quoted(vec![result("p", &format!("<result>{}", end_of(1)), None)], None)]
+    #[case::agent_spoke_since(vec![attached(1), call("r", "Read")], None)]
+    #[case::next_delivery(vec![attached(1), call("p2", "Poll"), result("p2", &end_of(2), None)], Some("b"))]
+    fn an_inner_call_goes_under_the_one_script_delivered(
+        #[case] delivery: Vec<String>,
+        #[case] want: Option<&str>,
+    ) {
+        let lines = [two_scripts(), delivery, vec![inner("x")]].concat();
+
+        assert_eq!(parent_of_inner(&lines).as_deref(), want);
+    }
+
+    #[rstest]
+    #[case::one(vec![call("a", "REPL"), result("a", "done", None)], Some("a"))]
+    #[case::parallel(
+        vec![call("a", "REPL"), call("b", "REPL"), result("a", "done", None), result("b", "done", None)],
+        None
+    )]
+    fn an_inner_call_goes_under_the_call_that_returned_its_script(
+        #[case] before: Vec<String>,
+        #[case] want: Option<&str>,
+    ) {
+        let lines = [before, vec![inner("x")]].concat();
+
+        assert_eq!(parent_of_inner(&lines).as_deref(), want);
     }
 }

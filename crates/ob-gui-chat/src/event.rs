@@ -20,7 +20,7 @@ pub enum ChatEvent {
     },
     ToolStart {
         id: String,
-        /// Set when a subagent made the call.
+        /// Set when a subagent or a `REPL` script made the call.
         #[serde(default)]
         parent: Option<String>,
         name: String,
