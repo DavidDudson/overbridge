@@ -368,6 +368,10 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::CloseChecks => {
             popover_host::feed(this, Input::PressedOutside, cx);
         }
+        Press::CiPanel => {
+            popover_host::feed(this, Input::PressedOutside, cx);
+            docked_host::show(this, Docked::Ci, cx);
+        }
         Press::OverDetails(over) => {
             if let Some(top) = this.top.as_mut() {
                 top.over_details = over;
@@ -549,7 +553,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         browser: browser_host::offered(this),
         open: top.details_open,
-        graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
+        failures_open: this.popover.open() == Some(&Target::Checks),
         fallback: Some(&fallback),
         merge,
         rows: &rows,

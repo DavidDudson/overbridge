@@ -38,10 +38,12 @@ pub(crate) enum Press {
     Close,
     OverDetails(bool),
     OverChecks(bool),
-    /// A click on the CI mark, which pins its job graph.
+    /// A click on the CI mark, which pins its popover.
     PinChecks,
     OverChecksPanel(bool),
     CloseChecks,
+    /// The popover's way to the docked CI panel.
+    CiPanel,
     Merge,
     /// The URL of the PR to merge.
     RowMerge(String),
@@ -81,7 +83,7 @@ pub(crate) struct MergeButton {
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
     /// Set while the job graph is shown: epoch ms, for the time running jobs have taken.
-    pub(crate) graph_at: Option<u64>,
+    pub(crate) failures_open: bool,
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
@@ -200,7 +202,7 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         .children(details)
 }
 
-/// The header's CI mark: hovering it opens the job graph; with no jobs a tooltip says the words.
+/// The header's CI mark: hovering it opens what failed; with no jobs a tooltip says the words.
 fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyElement> {
     let checks = pr.checks.as_ref()?;
     let mark = ci_view::mark(CiMark::of_checks(checks), theme);
@@ -540,11 +542,16 @@ pub(crate) fn header(
         .then(|| dropped(details(header, bar.rows, theme, on_press)));
 
     let graph = pr_header::lead(header)
-        .and_then(|pr| Some((pr, pr.checks.as_ref()?, bar.graph_at?)))
-        .map(|(pr, checks, now)| {
-            let words = pr_header::checks_text(pr).map(|(words, _)| words);
+        .and_then(|pr| pr.checks.as_ref())
+        .filter(|_| bar.failures_open)
+        .map(|checks| {
             let close = Rc::clone(on_press);
             let over = Rc::clone(on_press);
+            let open = Rc::clone(on_press);
+            let panel = Rc::clone(on_press);
+            let on_open: ci_view::OnOpen =
+                Rc::new(move |url, window, cx| open(Press::Open(url), window, cx));
+
             deferred(
                 div()
                     .absolute()
@@ -560,7 +567,12 @@ pub(crate) fn header(
                             .on_mouse_down_out(move |_, window, cx| {
                                 close(Press::CloseChecks, window, cx);
                             })
-                            .child(ci_view::graph(words, &checks.jobs, now, theme, on_press)),
+                            .child(ci_view::failures(
+                                &checks.jobs,
+                                theme,
+                                &on_open,
+                                move |window, cx| panel(Press::CiPanel, window, cx),
+                            )),
                     ),
             )
         });

@@ -13,10 +13,11 @@ use ob_gui_api::control_ids::{
     REPOS_STOP_FIX,
 };
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{CheckResult, MainCi, MainState, Theme, Token};
+use ob_gui_api::{CheckResult, Folds, HeaderJob, MainCi, MainState, Theme, Token, passed_words};
 use ob_gui_views::FetchError;
 use ob_proto::gui::{MainCheckResult, Repo, RepoCheckout, RepoState, Repos};
 
+use crate::ci_view::{self, OnFold, OnOpen, Tree};
 use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
@@ -132,6 +133,8 @@ pub(crate) struct ReposScreen {
     scroll: ScrollHandle,
     read: Option<Repos>,
     checkouts: BTreeMap<String, RepoCheckout>,
+    /// The CI workflows opened or closed by hand.
+    pub(crate) folds: Folds,
     /// The repos whose Fix main is not answered yet: a second press or a Stop would race the start.
     pub(crate) starting: BTreeSet<String>,
 }
@@ -449,6 +452,51 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, fixing: Fixing<'_>) -> impl In
         })
 }
 
+/// The default branch's job graph, when its head ran any check.
+fn ci_graph(
+    row: &Repo,
+    folds: &Folds,
+    now: u64,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> Option<Div> {
+    let main = main_of(row)?;
+    if main.checks.is_empty() {
+        return None;
+    }
+    let jobs: Vec<HeaderJob> = main.checks.iter().map(HeaderJob::from).collect();
+    let on_intent = Rc::clone(on_intent);
+    let on_fold: OnFold = Rc::new(move |scope, workflow, open, window, cx| {
+        let fold = Intent::Fold {
+            scope,
+            workflow,
+            open,
+        };
+        on_intent(fold, window, cx);
+    });
+    let on_open: OnOpen = Rc::new(|url, _, cx| cx.open_url(&url));
+    let drawn = Tree {
+        scope: &row.repo,
+        jobs: &jobs,
+        folds,
+        on_fold: &on_fold,
+        on_open: &on_open,
+    };
+    let selector = format!("repos-ci-{}", row.repo);
+    let title = passed_words(&jobs, main.unread > 0);
+
+    Some(
+        div()
+            .debug_selector(move || selector)
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(f32::from(space::S8)))
+            .child(ink(Token::InkBright, format!("CI \u{b7} {title}"), theme))
+            .child(ci_view::tree(&drawn, now, theme)),
+    )
+}
+
 fn page(row: &Repo, running: usize, now: u64, theme: &Theme, fixing: Fixing<'_>) -> Div {
     let facts = facts(row, now);
     let selector = format!("repos-page-{}", row.repo);
@@ -564,6 +612,7 @@ pub(crate) fn screen(
                             problems: &problems,
                         };
                         page(row, count(picked), now, theme, fixing)
+                            .children(ci_graph(row, &shown.folds, now, theme, on_intent))
                             .child(repos_page::section(&main, now, theme, on_intent))
                             .p(px(f32::from(space::S12)))
                     },

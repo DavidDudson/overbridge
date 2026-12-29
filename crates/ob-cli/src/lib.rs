@@ -55,6 +55,7 @@ mod worklist_waits;
 pub use automation::automation_log;
 pub use env::Env;
 pub use git::{Cli as GitCli, Git};
+pub use job_needs::needs_at;
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 pub use package::package_dir;
 

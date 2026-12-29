@@ -1,6 +1,8 @@
 //! A PR's checks as one mark, and as a graph of jobs.
 
-use crate::{Ci, Claim, HeaderChecks};
+use std::collections::BTreeMap;
+
+use crate::{CheckResult, Ci, Claim, HeaderChecks, MainCheck};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState {
@@ -32,6 +34,62 @@ pub struct HeaderJob {
     pub completed_at: Option<u64>,
     /// Names of the same workflow's jobs.
     pub needs: Vec<String>,
+}
+
+impl From<&MainCheck> for HeaderJob {
+    fn from(check: &MainCheck) -> Self {
+        Self {
+            name: check.name.clone(),
+            workflow: check.workflow.clone().unwrap_or_default(),
+            state: match check.result {
+                CheckResult::Passed => JobState::Passed,
+                CheckResult::Failed => JobState::Failed,
+                CheckResult::Running => JobState::Running,
+                CheckResult::Skipped => JobState::Skipped,
+            },
+            url: check.url.clone().unwrap_or_default(),
+            started_at: check.started_at,
+            completed_at: check.completed_at,
+            needs: check.needs.clone(),
+        }
+    }
+}
+
+/// `6/9 passed`, with a `+` on a list that was cut short; a skipped job counts on neither side.
+#[must_use]
+pub fn passed_words(jobs: &[HeaderJob], cut: bool) -> String {
+    let passed = count(
+        jobs.iter()
+            .filter(|job| job.state == JobState::Passed)
+            .count(),
+    );
+    let ran = count(
+        jobs.iter()
+            .filter(|job| job.state != JobState::Skipped)
+            .count(),
+    );
+    let more = if cut { "+" } else { "" };
+
+    format!("{passed}/{ran}{more} passed")
+}
+
+/// The workflows the user opened or closed by hand; the rest are closed once every job passed or was skipped.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Folds(BTreeMap<(String, String), bool>);
+
+impl Folds {
+    /// `scope` names what the jobs belong to, such as a PR or a repo.
+    #[must_use]
+    pub fn is_open(&self, scope: &str, group: &JobGroup<'_>) -> bool {
+        self.0
+            .get(&(scope.to_owned(), group.workflow.to_owned()))
+            .copied()
+            .unwrap_or(!group.settled)
+    }
+
+    pub fn set(&mut self, scope: String, workflow: String, open: bool) {
+        self.0.insert((scope, workflow), open);
+    }
 }
 
 /// How far a claim's checks are.
@@ -152,6 +210,8 @@ pub struct JobGroup<'a> {
     pub columns: Vec<Vec<&'a HeaderJob>>,
     pub done: u64,
     pub total: u64,
+    /// Every job passed or was skipped.
+    pub settled: bool,
     /// From the first start to the last end, or to `now` while a job is unfinished.
     pub elapsed_ms: Option<u64>,
 }
@@ -197,6 +257,9 @@ fn group<'a>(workflow: &'a str, jobs: &[&'a HeaderJob], now: u64) -> JobGroup<'a
         columns,
         done: count(jobs.iter().filter(|job| job.state.finished()).count()),
         total: count(jobs.len()),
+        settled: jobs
+            .iter()
+            .all(|job| matches!(job.state, JobState::Passed | JobState::Skipped)),
         elapsed_ms: started.zip(ended).map(|(from, to)| to.saturating_sub(from)),
     }
 }
@@ -226,8 +289,8 @@ pub fn job_groups(jobs: &[HeaderJob], now: u64) -> Vec<JobGroup<'_>> {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CiMark, CiState, HeaderJob, JobState, job_groups};
-    use crate::HeaderChecks;
+    use super::{CiMark, CiState, HeaderJob, JobState, job_groups, passed_words};
+    use crate::{Folds, HeaderChecks};
 
     fn job(name: &str, workflow: &str, state: JobState, needs: &[&str]) -> HeaderJob {
         HeaderJob {
@@ -326,5 +389,41 @@ mod tests {
                 ("Security", vec!["scan".to_owned()], 1, 1, Some(3_000)),
             ]
         );
+    }
+
+    #[test]
+    fn a_passed_workflow_starts_closed_until_opened_by_hand() {
+        let jobs = [
+            job("fmt", "lint", JobState::Passed, &[]),
+            job("docs", "lint", JobState::Skipped, &[]),
+            job("test", "ci", JobState::Failed, &[]),
+        ];
+        let groups = job_groups(&jobs, 0);
+        let mut folds = Folds::default();
+        let open = |folds: &Folds| {
+            groups
+                .iter()
+                .map(|group| folds.is_open("app", group))
+                .collect::<Vec<_>>()
+        };
+        let before = open(&folds);
+
+        folds.set("app".to_owned(), "lint".to_owned(), true);
+
+        assert_eq!(
+            (before, open(&folds)),
+            (vec![false, true], vec![true, true])
+        );
+    }
+
+    #[test]
+    fn skipped_jobs_are_left_out_of_the_passed_count() {
+        let jobs = [
+            job("a", "ci", JobState::Passed, &[]),
+            job("b", "ci", JobState::Running, &[]),
+            job("c", "ci", JobState::Skipped, &[]),
+        ];
+
+        assert_eq!(passed_words(&jobs, true), "1/2+ passed");
     }
 }

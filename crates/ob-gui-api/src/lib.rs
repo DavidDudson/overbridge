@@ -20,7 +20,9 @@ mod theme;
 mod workspaces;
 pub use armada::ArmadaHead;
 
-pub use ci::{CiMark, CiState, ClaimJobs, HeaderJob, JobGroup, JobState, job_groups};
+pub use ci::{
+    CiMark, CiState, ClaimJobs, Folds, HeaderJob, JobGroup, JobState, job_groups, passed_words,
+};
 pub use fuzzy::Query;
 pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use header::{

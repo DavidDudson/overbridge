@@ -1,5 +1,7 @@
 //! The `needs` edges of a head's checks, read from its workflow files.
 
+use std::path::Path;
+
 use serde_json::Value;
 
 /// One workflow file's jobs.
@@ -53,6 +55,36 @@ pub(crate) fn parse(path: &str, text: &str) -> Option<Workflow> {
             .to_owned(),
         jobs,
     })
+}
+
+/// The workflow files of commit `rev`, read through `git`; none when the commit is not there.
+pub(crate) fn at(git: impl Fn(&[&str]) -> Option<String>, rev: &str) -> Vec<Workflow> {
+    let listed = git(&["ls-tree", "--name-only", rev, ".github/workflows/"]).unwrap_or_default();
+
+    listed
+        .lines()
+        .filter(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        })
+        .filter_map(|path| parse(path, &git(&["show", &format!("{rev}:{path}")])?))
+        .collect()
+}
+
+/// The `needs` of `checks`, `(workflow, name)` pairs, from the first of `revs` that holds workflow files.
+pub fn needs_at(
+    git: impl Fn(&[&str]) -> Option<String>,
+    revs: &[&str],
+    checks: &[(&str, &str)],
+) -> Vec<Vec<String>> {
+    let workflows = revs
+        .iter()
+        .map(|rev| at(&git, rev))
+        .find(|found| !found.is_empty())
+        .unwrap_or_default();
+
+    needs(&workflows, checks)
 }
 
 /// The job that ran check `check`: a matrix adds ` (…)`, a called workflow adds ` / …`, and a

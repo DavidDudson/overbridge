@@ -1,28 +1,36 @@
-//! A PR's CI as an icon with a job count, and as a graph of its jobs.
+//! CI as an icon with a job count, as a graph of jobs, as the popover's failures and as the docked panel.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::control_ids::PR_CI_JOB;
+use ob_gui_api::control_ids::{PR_CI_FOLD, PR_CI_HIDE, PR_CI_JOB, PR_CI_PANEL};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{CiMark, CiState, HeaderJob, JobGroup, JobState, Theme, Token, job_groups};
+use ob_gui_api::{
+    CiMark, CiState, Folds, Header, HeaderJob, JobGroup, JobState, Theme, Token, job_groups,
+    passed_words,
+};
 
 use crate::click_log::Press as _;
+use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
-use crate::pr_header_view::{OnPress, Press};
 
-const WIDTH: f32 = 720.0;
-const HEIGHT: f32 = 420.0;
+const FAILURES_WIDTH: f32 = 320.0;
+const FAILURES_HEIGHT: f32 = 320.0;
 const NODE: f32 = 180.0;
 const MINI_NODE: f32 = 130.0;
 const MINI_ROWS: usize = 6;
+
+pub(crate) type OnOpen = Rc<dyn Fn(String, &mut Window, &mut App)>;
+/// Takes the scope, the workflow and whether it is now open.
+pub(crate) type OnFold = Rc<dyn Fn(String, String, bool, &mut Window, &mut App)>;
 
 const fn state_icon(state: CiState) -> (Lucide, Token) {
     match state {
@@ -125,27 +133,27 @@ fn node(job: &HeaderJob, width: f32, theme: &Theme) -> Div {
         )
 }
 
-/// A node that opens its job, when the graph takes the pointer and the job has a page.
+/// A node that opens its job, when the job has a page.
 fn pressable(
-    id: (usize, usize, usize),
+    id: String,
     job: &HeaderJob,
+    width: f32,
     theme: &Theme,
-    on_press: &OnPress,
+    on_open: &OnOpen,
 ) -> AnyElement {
-    let (group, column, row) = id;
-    let frame = node(job, NODE, theme);
+    let frame = node(job, width, theme);
 
     if job.url.is_empty() {
         return frame.into_any_element();
     }
-    let open = Rc::clone(on_press);
+    let open = Rc::clone(on_open);
     let url = job.url.clone();
 
     frame
-        .id(SharedString::from(format!("job-{group}-{column}-{row}")))
+        .id(SharedString::from(id))
         .clickable(theme)
         .on_press(PR_CI_JOB, move |_, window, cx| {
-            open(Press::Open(url.clone()), window, cx);
+            open(url.clone(), window, cx);
         })
         .into_any_element()
 }
@@ -170,75 +178,272 @@ fn shortlist<'a>(jobs: &[&'a HeaderJob], limit: usize) -> (Vec<&'a HeaderJob>, u
     (shown, hidden)
 }
 
-/// Draws the jobs of the column at `(workflow, column)`.
-type Column<'a> = dyn Fn((usize, usize), &[&HeaderJob]) -> Vec<AnyElement> + 'a;
+/// Draws the jobs of the column at this index.
+type Column<'a> = dyn Fn(usize, &[&HeaderJob]) -> Vec<AnyElement> + 'a;
 
-/// Each workflow's title over its columns, left to right by what the jobs need.
-fn workflows(jobs: &[HeaderJob], now: u64, theme: &Theme, drawn: &Column<'_>) -> Vec<Div> {
-    job_groups(jobs, now)
+/// A workflow's columns, left to right by what the jobs need.
+fn columns(group: &JobGroup<'_>, theme: &Theme, drawn: &Column<'_>) -> Div {
+    let columns = group.columns.iter().enumerate().map(|(column, jobs)| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .children((column > 0).then(|| icon((Lucide::ChevronRight, Token::InkMuted), theme)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(f32::from(space::S4)))
+                    .children(drawn(column, jobs)),
+            )
+    });
+
+    div().flex().gap(px(f32::from(space::S8))).children(columns)
+}
+
+/// Whose jobs a tree draws, and what its presses do.
+pub(crate) struct Tree<'a> {
+    /// What the jobs belong to, which keeps its folds and element ids apart from another's.
+    pub(crate) scope: &'a str,
+    pub(crate) jobs: &'a [HeaderJob],
+    pub(crate) folds: &'a Folds,
+    pub(crate) on_fold: &'a OnFold,
+    pub(crate) on_open: &'a OnOpen,
+}
+
+/// A column's jobs, each with an id under `prefix`.
+fn nodes(prefix: &str, jobs: &[&HeaderJob], theme: &Theme, on_open: &OnOpen) -> Vec<AnyElement> {
+    jobs.iter()
+        .enumerate()
+        .map(|(row, job)| pressable(format!("{prefix}-{row}"), job, NODE, theme, on_open))
+        .collect()
+}
+
+/// Each workflow under a title that folds it.
+pub(crate) fn tree(tree: &Tree<'_>, now: u64, theme: &Theme) -> Div {
+    let scope = tree.scope;
+    let groups = job_groups(tree.jobs, now)
         .into_iter()
         .enumerate()
         .map(|(at, group)| {
-            let title = group_title(&group);
-            let columns = group.columns.iter().enumerate().map(|(column, jobs)| {
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(f32::from(space::S8)))
-                    .children(
-                        (column > 0).then(|| icon((Lucide::ChevronRight, Token::InkMuted), theme)),
+            let open = tree.folds.is_open(scope, &group);
+            let fold = Rc::clone(tree.on_fold);
+            let (owner, workflow) = (scope.to_owned(), group.workflow.to_owned());
+            let chevron = if open {
+                Lucide::ChevronDown
+            } else {
+                Lucide::ChevronRight
+            };
+            let title = div()
+                .id(SharedString::from(format!("ci-fold-{scope}-{at}")))
+                .debug_selector({
+                    let selector = format!("ci-fold-{scope}-{at}");
+                    move || selector
+                })
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S6)))
+                .typeset(text::LABEL_STRONG)
+                .clickable(theme)
+                .on_press(PR_CI_FOLD, move |_, window, cx| {
+                    fold(owner.clone(), workflow.clone(), !open, window, cx);
+                })
+                .child(icon((chevron, Token::InkMuted), theme))
+                .child(group_title(&group));
+            let jobs = open.then(|| {
+                columns(&group, theme, &|column, jobs| {
+                    nodes(
+                        &format!("job-{scope}-{at}-{column}"),
+                        jobs,
+                        theme,
+                        tree.on_open,
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(f32::from(space::S4)))
-                            .children(drawn((at, column), jobs)),
-                    )
+                })
+                .id(SharedString::from(format!("ci-columns-{scope}-{at}")))
+                .overflow_x_scroll()
             });
 
             div()
                 .flex()
                 .flex_col()
                 .gap(px(f32::from(space::S6)))
-                .child(div().typeset(text::LABEL_STRONG).child(title))
-                .child(div().flex().gap(px(f32::from(space::S8))).children(columns))
-        })
-        .collect()
-}
-
-/// Each workflow's jobs, under the words the icon stands for.
-pub(crate) fn graph(
-    words: Option<String>,
-    jobs: &[HeaderJob],
-    now: u64,
-    theme: &Theme,
-    on_press: &OnPress,
-) -> impl IntoElement {
-    let groups = workflows(jobs, now, theme, &|(at, column), jobs| {
-        jobs.iter()
-            .enumerate()
-            .map(|(row, job)| pressable((at, column, row), job, theme, on_press))
-            .collect()
-    });
+                .child(title)
+                .children(jobs)
+        });
 
     div()
-        .id("pr-job-graph")
-        .max_w(px(WIDTH))
-        .max_h(px(HEIGHT))
-        .overflow_scroll()
         .flex()
         .flex_col()
+        .min_w_0()
         .gap(px(f32::from(space::S12)))
-        .p(px(f32::from(space::S12)))
-        .children(words.map(|words| {
-            div()
-                .typeset(text::CAPTION)
-                .text_color(paint(theme, Some(Token::InkMuted)))
-                .child(words)
-        }))
         .children(groups)
+}
+
+/// The popover under the header's CI mark: how many passed, what failed and the way to the panel.
+pub(crate) fn failures(
+    jobs: &[HeaderJob],
+    theme: &Theme,
+    on_open: &OnOpen,
+    on_panel: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let failed = jobs
+        .iter()
+        .filter(|job| job.state == JobState::Failed)
+        .enumerate()
+        .map(|(row, job)| {
+            let id = format!("ci-failed-{row}");
+
+            pressable(id, job, FAILURES_WIDTH, theme, on_open)
+        });
+
+    div()
+        .id("pr-ci-failures")
+        .debug_selector(|| "pr-ci-failures".to_owned())
+        .max_h(px(FAILURES_HEIGHT))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(f32::from(space::S6)))
+        .p(px(f32::from(space::S12)))
+        .child(
+            div()
+                .typeset(text::LABEL_STRONG)
+                .child(passed_words(jobs, false)),
+        )
+        .children(failed)
+        .child(
+            Button::new("pr-ci-open-panel", "Open CI panel", theme)
+                .on_press(PR_CI_PANEL, move |_, window, cx| on_panel(window, cx)),
+        )
+}
+
+/// What the docked panel draws.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Body<'a> {
+    Said(&'static str),
+    /// Each PR with checks: its scope, its title and its jobs.
+    Listed(Vec<(String, String, &'a [HeaderJob])>),
+}
+
+/// The workspace's PRs with checks; none while the header is not read.
+pub(crate) fn body(header: Option<&Header>) -> Body<'_> {
+    let Some(header) = header else {
+        return Body::Said("Reading checks\u{2026}");
+    };
+    let prs = header
+        .repos
+        .iter()
+        .flat_map(|repo| repo.prs.iter().map(move |pr| (repo, pr)));
+    if prs.clone().next().is_none() {
+        return Body::Said("No pull request here");
+    }
+    let listed: Vec<_> = prs
+        .filter_map(|(repo, pr)| {
+            let jobs = pr.checks.as_ref().map(|checks| checks.jobs.as_slice())?;
+            if jobs.is_empty() {
+                return None;
+            }
+            let scope = format!("{}#{}", repo.repo, pr.number);
+            let title = format!(
+                "{} #{} \u{b7} {}",
+                repo.repo,
+                pr.number,
+                passed_words(jobs, false)
+            );
+
+            Some((scope, title, jobs))
+        })
+        .collect();
+
+    if listed.is_empty() {
+        Body::Said("No checks ran")
+    } else {
+        Body::Listed(listed)
+    }
+}
+
+/// The docked CI panel.
+pub(crate) fn panel(
+    body: &Body<'_>,
+    (folds, on_fold, on_open): (&Folds, &OnFold, &OnOpen),
+    now: u64,
+    theme: &Theme,
+    on_hide: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let header = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .px(px(f32::from(space::S12)))
+        .py(px(f32::from(space::S4)))
+        .border_b_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(
+            div()
+                .flex_1()
+                .text_color(paint(theme, Some(Token::InkBright)))
+                .child("CI"),
+        )
+        .child(
+            div().debug_selector(|| "ci-panel-hide".to_owned()).child(
+                IconButton::new("ci-panel-hide", Lucide::Close, "Hide", theme)
+                    .on_press(PR_CI_HIDE, move |_, window, cx| on_hide(window, cx)),
+            ),
+        );
+    let content: Vec<Div> = match body {
+        Body::Said(words) => vec![
+            div()
+                .text_color(paint(theme, Some(Token::InkMuted)))
+                .child(*words),
+        ],
+        Body::Listed(prs) => prs
+            .iter()
+            .map(|(scope, title, jobs)| {
+                let drawn = Tree {
+                    scope,
+                    jobs,
+                    folds,
+                    on_fold,
+                    on_open,
+                };
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(f32::from(space::S8)))
+                    .child(
+                        div()
+                            .text_color(paint(theme, Some(Token::InkBright)))
+                            .child(title.clone()),
+                    )
+                    .child(tree(&drawn, now, theme))
+            })
+            .collect(),
+    };
+
+    div()
+        .debug_selector(|| "ci-panel".to_owned())
+        .size_full()
+        .flex()
+        .flex_col()
+        .typeset(text::CAPTION)
+        .child(header)
+        .child(
+            div()
+                .id("ci-panel-body")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(f32::from(space::S12)))
+                .p(px(f32::from(space::S12)))
+                .children(content),
+        )
+        .into_any_element()
 }
 
 /// How wide `mini_graph` draws the workflow with the longest chain of `needs`.
@@ -255,20 +460,29 @@ pub(crate) fn mini_width(jobs: &[HeaderJob]) -> f32 {
 
 /// The graph for a surface that takes no pointer input, so it can neither scroll nor open a job.
 pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
-    let groups = workflows(jobs, now, theme, &|_, jobs| {
-        let (shown, hidden) = shortlist(jobs, MINI_ROWS);
+    let groups = job_groups(jobs, now).into_iter().map(|group| {
+        let drawn = columns(&group, theme, &|_, jobs| {
+            let (shown, hidden) = shortlist(jobs, MINI_ROWS);
 
-        shown
-            .into_iter()
-            .map(|job| node(job, MINI_NODE, theme).into_any_element())
-            .chain((hidden > 0).then(|| {
-                div()
-                    .typeset(text::CAPTION)
-                    .text_color(paint(theme, Some(Token::InkMuted)))
-                    .child(format!("{hidden} more"))
-                    .into_any_element()
-            }))
-            .collect()
+            shown
+                .into_iter()
+                .map(|job| node(job, MINI_NODE, theme).into_any_element())
+                .chain((hidden > 0).then(|| {
+                    div()
+                        .typeset(text::CAPTION)
+                        .text_color(paint(theme, Some(Token::InkMuted)))
+                        .child(format!("{hidden} more"))
+                        .into_any_element()
+                }))
+                .collect()
+        });
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(f32::from(space::S6)))
+            .child(div().typeset(text::LABEL_STRONG).child(group_title(&group)))
+            .child(drawn)
     });
 
     div()
@@ -282,9 +496,9 @@ pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use ob_gui_api::{HeaderJob, JobState};
+    use ob_gui_api::{Header, HeaderChecks, HeaderJob, HeaderPr, HeaderRepo, JobState};
 
-    use super::{elapsed, shortlist};
+    use super::{Body, body, elapsed, shortlist};
 
     #[test]
     fn elapsed_time_reads_in_minutes_once_there_is_one() {
@@ -312,5 +526,63 @@ mod tests {
         let names: Vec<&str> = shown.iter().map(|job| job.name.as_str()).collect();
 
         assert_eq!((names, hidden), (vec!["lint", "test"], 1));
+    }
+
+    #[test]
+    fn the_panel_lists_only_prs_whose_checks_name_jobs() {
+        let job = HeaderJob {
+            name: "test".to_owned(),
+            workflow: "ci".to_owned(),
+            state: JobState::Passed,
+            url: String::new(),
+            started_at: None,
+            completed_at: None,
+            needs: Vec::new(),
+        };
+        let pr = |number, checks| HeaderPr {
+            number,
+            checks,
+            ..HeaderPr::default()
+        };
+        let header = |prs| Header {
+            repos: vec![HeaderRepo {
+                repo: "app".to_owned(),
+                prs,
+            }],
+            ..Header::default()
+        };
+        let checked = header(vec![
+            pr(1, None),
+            pr(
+                2,
+                Some(HeaderChecks {
+                    passed: 1,
+                    pending: 0,
+                    failing: Vec::new(),
+                    jobs: vec![job.clone()],
+                }),
+            ),
+        ]);
+        let (none, unchecked) = (header(vec![]), header(vec![pr(1, None)]));
+        let jobs = [job];
+
+        assert_eq!(
+            [
+                body(None),
+                body(Some(&none)),
+                body(Some(&unchecked)),
+                body(Some(&checked)),
+            ],
+            [
+                Body::Said("Reading checks\u{2026}"),
+                Body::Said("No pull request here"),
+                Body::Said("No checks ran"),
+                Body::Listed(vec![(
+                    "app#2".to_owned(),
+                    "app #2 \u{b7} 1/1 passed".to_owned(),
+                    &jobs[..]
+                )]),
+            ]
+        );
     }
 }

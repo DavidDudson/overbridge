@@ -264,17 +264,7 @@ fn workflows_at(reader: &Reader<'_>, dir: &Path, view: &Value) -> Vec<Workflow> 
 
         exec(reader, &cmd, dir)
     };
-    let listed = git(&["ls-tree", "--name-only", head, ".github/workflows/"]).unwrap_or_default();
-
-    listed
-        .lines()
-        .filter(|path| {
-            Path::new(path)
-                .extension()
-                .is_some_and(|ext| ext == "yml" || ext == "yaml")
-        })
-        .filter_map(|path| job_needs::parse(path, &git(&["show", &format!("{head}:{path}")])?))
-        .collect()
+    job_needs::at(git, head)
 }
 
 fn check_failed(check: &Value) -> bool {

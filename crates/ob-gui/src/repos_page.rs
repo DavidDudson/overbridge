@@ -24,9 +24,18 @@ pub(crate) const NOTHING_TO_RUN: &str = "Nothing to run here";
 pub(crate) enum Intent {
     Pick(Option<String>),
     Toggle(Box<apps_menu::Row>),
-    Edit { editor: String, dir: PathBuf },
+    Edit {
+        editor: String,
+        dir: PathBuf,
+    },
     NewWorkspace(String),
     Fix(FixPress),
+    /// Opens or closes a workflow of the default branch's graph.
+    Fold {
+        scope: String,
+        workflow: String,
+        open: bool,
+    },
 }
 
 pub(crate) struct Main<'a> {

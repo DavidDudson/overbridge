@@ -5,18 +5,20 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
 use jiff::Timestamp;
-use ob_gui_api::Activity;
+use ob_gui_api::{Activity, Folds};
 use ob_gui_views::inbox_retry_call;
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{Inbox, TaskStatus, TopMenuPrAct};
 
 use super::{Overlay, Shell, header_host, more_host, panel_host};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
+use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
 use crate::inbox_panel;
 use crate::inbox_panel_view::{self, Foot, OnAgain, OnRow, Presses};
 use crate::more_menu::More;
+use crate::status_bar;
 use crate::tasks_panel;
 use crate::tasks_panel_view;
 
@@ -25,6 +27,8 @@ use crate::tasks_panel_view;
 pub(super) struct DockedReads {
     tasks: Read<TaskStatus>,
     inbox: Read<Inbox>,
+    /// The CI workflows opened or closed by hand.
+    folds: Folds,
     /// The inbox rows opened or closed by hand, for the workspace asked.
     chosen: BTreeMap<String, bool>,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
@@ -75,6 +79,13 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
     cx.notify();
 }
 
+/// Brings the panel up, leaving one already on screen where it is.
+pub(super) fn show(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, Shell>) {
+    if shown(shell) != Some(docked) {
+        toggle(shell, docked, cx);
+    }
+}
+
 /// The panel a window chord toggles.
 pub(super) fn chord(event: &KeyDownEvent) -> Option<Docked> {
     match (is_toggle_tasks(event), is_toggle_inbox(event)) {
@@ -109,10 +120,14 @@ fn read(shell: &mut Shell, cx: &Context<'_, Shell>) {
         ws.clone_into(&mut shell.docked.asked);
         let ws = shell.docked.asked.clone();
         let key = match docked {
-            Docked::Tasks => ViewKey::Tasks(ws),
-            Docked::Inbox => ViewKey::Inbox(ws),
+            Docked::Tasks => Some(ViewKey::Tasks(ws)),
+            Docked::Inbox => Some(ViewKey::Inbox(ws)),
+            // drawn from the PR header's own read
+            Docked::Ci => None,
         };
-        shell.read_view(key, cx);
+        if let Some(key) = key {
+            shell.read_view(key, cx);
+        }
         // the menu says whether the PR is watched
         if docked == Docked::Inbox {
             more_host::read_menu(shell, &shell.docked.asked, cx);
@@ -151,6 +166,7 @@ pub(super) fn apply(
     let kept = match docked {
         Docked::Tasks => parsed(body).map(|status| shell.docked.tasks.keep(ws, status)),
         Docked::Inbox => parsed(body).map(|inbox| shell.docked.inbox.keep(ws, inbox)),
+        Docked::Ci => return,
     };
     let changed = kept.unwrap_or_else(|why| {
         shell.report(why);
@@ -252,5 +268,34 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
             tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
         }
         Docked::Inbox => inbox(shell, ws, hide, cx),
+        Docked::Ci => ci(shell, hide, cx),
     })
+}
+
+fn ci(
+    shell: &Shell,
+    hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let header = shell
+        .top
+        .as_ref()
+        .is_some_and(|top| top.host.loaded())
+        .then(|| header_host::header(shell));
+    let weak = cx.weak_entity();
+    let on_fold: OnFold = Rc::new(move |scope, workflow, open, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.docked.folds.set(scope, workflow, open);
+            cx.notify();
+        });
+    });
+    let on_open: OnOpen = Rc::new(|url, _, cx| cx.open_url(&url));
+
+    ci_view::panel(
+        &ci_view::body(header.as_ref()),
+        (&shell.docked.folds, &on_fold, &on_open),
+        status_bar::epoch_ms(),
+        &shell.theme,
+        hide,
+    )
 }
