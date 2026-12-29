@@ -460,7 +460,7 @@ fn link(ws: &str, url: &str, title: Option<&str>, at: f64, source: &'static str)
 fn linked(dirs: &Dirs<'_>, ws: &str, files: Vec<Artifact>) -> Vec<Artifact> {
     let (pasted, mut files): (Vec<_>, Vec<_>) =
         files.into_iter().partition(|file| file.kind == Kind::Link);
-    let pasted = pasted.into_iter().filter_map(|file| {
+    let pasted = pasted.into_iter().rev().filter_map(|file| {
         let text = artifact_text(dirs, &file);
         let url = links::urls(&text).next()?;
         // the heading a title was given as, else the file's first line, which is the address
@@ -469,6 +469,7 @@ fn linked(dirs: &Dirs<'_>, ws: &str, files: Vec<Artifact>) -> Vec<Artifact> {
     });
     let written: Vec<Artifact> = files
         .iter()
+        .rev()
         .filter(|file| file.path.is_some())
         .flat_map(|file| {
             let text = artifact_text(dirs, file);

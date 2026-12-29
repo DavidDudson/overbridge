@@ -40,6 +40,14 @@ pub(super) fn urls(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// The link a pasted address is, its query, fragment or trailing slash left off.
+pub(super) fn pasted(address: &str) -> Option<&str> {
+    let url = urls(address).next()?;
+    let rest = address.strip_prefix(url)?;
+
+    (rest.is_empty() || rest.starts_with(['?', '#', '/'])).then_some(url)
+}
+
 /// A tool that writes a page, as opposed to one that reads or lists.
 fn publishes(tool: &str) -> bool {
     tool == "Artifact"
@@ -93,8 +101,14 @@ impl Seen {
                 self.found(field("text").unwrap_or_default(), None, at);
             }
             Some("tool_use") if field("name").is_some_and(publishes) => {
-                let title = block
-                    .get("input")
+                let input = block.get("input");
+                let action = input
+                    .and_then(|input| input.get("action"))
+                    .and_then(Value::as_str);
+                if action.is_some_and(|action| action != "publish") {
+                    return;
+                }
+                let title = input
                     .and_then(|input| input.get("title"))
                     .and_then(Value::as_str);
                 self.calls
@@ -159,19 +173,29 @@ impl Seen {
     }
 }
 
-/// The links of every transcript in `folder`, a Claude project folder.
-pub(super) fn of_transcripts(folder: &Path) -> Vec<Link> {
-    static READ: LazyLock<Mutex<BTreeMap<PathBuf, Seen>>> = LazyLock::new(Mutex::default);
-    let files: BTreeSet<PathBuf> = fs::read_dir(folder)
+/// The transcripts directly in `folder`.
+fn jsonl(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    entries(folder).filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+}
+
+fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    fs::read_dir(folder)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+}
+
+/// The links of every transcript in `folder`, a Claude project folder, and of its sessions'
+/// subagents, the newest first.
+pub(super) fn of_transcripts(folder: &Path) -> Vec<Link> {
+    static READ: LazyLock<Mutex<BTreeMap<PathBuf, Seen>>> = LazyLock::new(Mutex::default);
+    let files: BTreeSet<PathBuf> = jsonl(folder)
+        .chain(entries(folder).flat_map(|session| jsonl(&session.join("subagents"))))
         .collect();
     let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
 
-    files
+    let mut links: Vec<Link> = files
         .into_iter()
         .flat_map(|path| {
             let seen = read.entry(path.clone()).or_default();
@@ -179,7 +203,10 @@ pub(super) fn of_transcripts(folder: &Path) -> Vec<Link> {
             let _unread = seen.read(&path);
             seen.links.clone()
         })
-        .collect()
+        .collect();
+    links.sort_by(|first, second| second.at.total_cmp(&first.at));
+
+    links
 }
 
 #[cfg(test)]
@@ -201,6 +228,52 @@ mod tests {
     #[case::elsewhere("https://claude.ai.evil.test/artifact/abcdefgh", &[])]
     fn only_artifact_links_are_found(#[case] text: &str, #[case] found: &[&str]) {
         assert_eq!(urls(text).collect::<Vec<_>>(), found);
+    }
+
+    #[rstest]
+    #[case::bare("https://claude.ai/artifact/abcdefgh", true)]
+    #[case::shared("https://claude.ai/artifact/abcdefgh?via=share", true)]
+    #[case::slash("https://claude.ai/artifact/abcdefgh/", true)]
+    #[case::other_id("https://claude.ai/artifact/abcdefgh_x", false)]
+    #[case::prose("see https://claude.ai/artifact/abcdefgh", false)]
+    fn a_pasted_address_gives_its_link(#[case] address: &str, #[case] taken: bool) {
+        let link = taken.then_some("https://claude.ai/artifact/abcdefgh");
+        assert_eq!(pasted(address), link);
+    }
+
+    #[test]
+    fn subagents_are_read_newest_first_and_a_listing_call_publishes_nothing() -> std::io::Result<()>
+    {
+        let folder = tempfile::tempdir()?;
+        let subagents = folder.path().join("s/subagents");
+        fs::create_dir_all(&subagents)?;
+        let said = |id: &str| serde_json::json!({"type": "text", "text": format!("https://claude.ai/artifact/{id}")});
+        let list = serde_json::json!({"type": "tool_use", "id": "t1", "name": "Artifact", "input": {"action": "list"}});
+        let listed = serde_json::json!({"type": "tool_result", "tool_use_id": "t1", "content": "https://claude.ai/artifact/listedone"});
+        fs::write(
+            folder.path().join("s.jsonl"),
+            line("assistant", &said("olderone"))
+                + &line("assistant", &list)
+                + &line("user", &listed),
+        )?;
+        fs::write(
+            subagents.join("a.jsonl"),
+            line("assistant", &said("newerone")).replace("00:01.000", "00:02.000"),
+        )?;
+
+        let urls: Vec<String> = of_transcripts(folder.path())
+            .into_iter()
+            .map(|link| link.url)
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://claude.ai/artifact/newerone",
+                "https://claude.ai/artifact/olderone"
+            ]
+        );
+
+        Ok(())
     }
 
     fn line(role: &str, block: &Value) -> String {

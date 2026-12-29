@@ -321,12 +321,12 @@ fn add(ctx: &Ctx<'_>, source: Option<&str>, flags: &Flags, io: &mut Io<'_>) -> R
     }
     let content = match source {
         Some(url) if kind == Kind::Link => {
-            if links::urls(url).next() != Some(url) {
+            let Some(link) = links::pasted(url) else {
                 return Err(Failure::new(format!(
                     "not a claude.ai artifact link: {url}"
                 )));
-            }
-            url.to_owned()
+            };
+            link.to_owned()
         }
         _ if kind == Kind::Link => {
             return Err(Failure::new(
