@@ -70,13 +70,6 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
         out.insert("modsDir".into(), dir.into());
     }
 
-    if let Some(path) = pred
-        .string(raw, "tmux-conf", "", false)
-        .filter(|func| !func.is_empty())
-    {
-        out.insert("tmuxConf".into(), path.into());
-    }
-
     if let Some(val) = raw.get("bundled-mods")
         && !val.is_boolean()
     {
