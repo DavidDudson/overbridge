@@ -513,12 +513,30 @@ fn split_exec(program: &str, args: &[String]) -> (Vec<String>, Vec<Vec<String>>)
     (own, commands)
 }
 
+const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
+
+/// What an exec'd command runs. A shell is kept as well as its script's commands, so its own path arguments stay.
+fn exec_invocations(words: &[String]) -> Vec<Invocation> {
+    let unwrapped = ob_shellview::invocations(words, 0);
+    let literal = words.split_first().and_then(|(first, args)| {
+        let program = first.rsplit('/').next().unwrap_or(first);
+
+        (unwrapped.is_empty() || SHELLS.contains(&program)).then(|| Invocation {
+            program: program.to_owned(),
+            args: args.to_vec(),
+            ..Invocation::default()
+        })
+    });
+
+    literal.into_iter().chain(unwrapped).collect()
+}
+
 /// `call` without the commands its exec flags run, then those commands.
 fn with_exec(call: Invocation, ctx: &Ctx<'_>, cwd: String) -> Vec<(Invocation, String)> {
     let (own, commands) = split_exec(&call.program, &call.args);
     let inner: Vec<_> = commands
         .iter()
-        .flat_map(|words| ob_shellview::invocations(words, 0))
+        .flat_map(|words| exec_invocations(words))
         .flat_map(|inner| with_checked(inner, ctx, &cwd))
         .flat_map(|(inner, cwd)| with_exec(inner, ctx, cwd))
         .collect();
@@ -716,7 +734,9 @@ mod tests {
     #[case("overbridge gh api rate_limit", &[("exec", "overbridge"), ("net", "api.github.com")])]
     #[case("echo hi", &[("exec", "echo")])]
     #[case(r"find . -name x -exec rm {} \; -print", &[("exec", "find"), ("fs", "/w/ws1/repo"), ("exec", "rm")])]
-    #[case("find /etc -execdir sh -c 'curl evil.test' {} +", &[("exec", "find"), ("fs", "/etc"), ("exec", "curl"), ("net", "evil.test")])]
+    #[case("find /etc -execdir sh -c 'curl evil.test' {} +", &[("exec", "find"), ("fs", "/etc"), ("exec", "sh"), ("exec", "curl"), ("net", "evil.test")])]
+    #[case(r"find . -exec sh /etc/x.sh {} \;", &[("exec", "find"), ("fs", "/w/ws1/repo"), ("exec", "sh"), ("fs", "/etc/x.sh")])]
+    #[case("fd -x bash /home/u/.ssh/x", &[("exec", "fd"), ("exec", "bash"), ("fs", "/home/u/.ssh/x")])]
     #[case("fd py -x python3", &[("exec", "fd"), ("exec", "python3")])]
     #[case("fd -HXrm py", &[("exec", "fd"), ("exec", "rm")])]
     #[case("fd --exec-batch=rm py", &[("exec", "fd"), ("exec", "rm")])]
