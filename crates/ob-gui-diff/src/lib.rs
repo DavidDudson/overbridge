@@ -28,7 +28,7 @@ pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{FindingSeverity, HeldMark, HunkIndex};
 pub use ob_diffview::{
-    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, risk_of,
+    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, flat_line, risk_of,
 };
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
 pub use prefs::DiffPrefs;
