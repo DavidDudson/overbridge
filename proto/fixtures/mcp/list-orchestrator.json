@@ -665,13 +665,17 @@
           },
           {
             "name": "armada_rm",
-            "description": "Forget an armada; its workspaces stay.",
+            "description": "Forget an armada; its workspaces stay unless workspaces is set.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "name": {
                   "type": "string",
                   "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "workspaces": {
+                  "type": "boolean",
+                  "description": "Also remove its unlanded workspaces; one with unsaved work stays [boolean, e.g. true]"
                 }
               },
               "required": [

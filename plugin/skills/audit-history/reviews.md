@@ -13,7 +13,7 @@ mcp__overbridge__findings_taxonomy {}                      # what each reason me
 
 Source row keys are not `--source` values: `findings ls --source` takes the stored source (`panel`, `other-bot`, ...).
 
-No findings: say so and stop. Panels record theirs at `review aggregate`, bots' at `findings ingest` (pickup runs it), and decisions at `findings dispose`.
+No findings: say so and stop. Panels record theirs at `review aggregate`, bot and human threads at `findings ingest` (pickup runs it), and decisions at `findings dispose`.
 
 Reading the numbers:
 
@@ -27,7 +27,7 @@ Reading the numbers:
 
 | Signal | Where it shows | What it means |
 | --- | --- | --- |
-| Noise share above ~50% with 10+ decided | a reviewer or source row | Costs more than it gives: trim or retune. |
+| Noise share above ~50% with 10+ decided | a reviewer or source row (never `human`, which is not trimmed or retuned) | Costs more than it gives: trim or retune. |
 | One reason dominates a reviewer | `byReason` | The fix is that reason's: `incorrect-claim`/`stale-knowledge` → pin its knowledge or drop its rule; `misread-context` → give it more context or narrow its lane; `repo-convention` → put the convention where the reviewer reads it (the persona, CLAUDE.md, the bot's config); `out-of-scope` → tighten its scope to the diff; `nitpick-style`/`subjective-preference` → drop the nit tier or the guard; `tooling-false-positive` → turn the tool off in the bot's config; `outdated` → it reviews a stale head. |
 | High overlap, one source adds nothing unique | matrix, `uniqueActioned` = 0 | Duplicated coverage: keep the cheaper source, trim the other. |
 | Same finding text across several PRs, always not-actioned | `findings ls --full`: group by summary | Repeated false positive: name it and the rule that fixes it. |
@@ -60,10 +60,10 @@ Say what the data cannot support: a reviewer under 10 decided findings, a window
 
 The sections above ask which findings were wasted. This one asks how the real ones could have stopped before review. Run it when the request is about prevention, and offer it in one line otherwise.
 
-Take every `actioned` and `deferred-followup` finding in the window, from all sources: the panel (`code-review` and the personas), CodeRabbit and Copilot. The list is large, so filter the file the tool saves with `jq` instead of printing it.
+Take every `actioned` and `deferred-followup` finding in the window, from all sources: the panel (`code-review` and the personas), CodeRabbit, Copilot and human reviewers. The list is large, so filter the file the tool saves with `jq` instead of printing it.
 
 1. **Cluster by mistake, not by reviewer.** Group on what the author got wrong ("a doc comment detached by an inserted item", "a failed read treated as empty"). Cluster within one `repo`, and mark coverage unchecked for a repo not checked out here. Start from `category` and the folder of `file`, then read summaries and recommendations: a bot's category is empty or only a badge, and one category holds unrelated mistakes. Count a finding once when two reviewers raised it.
-2. **Keep a cluster** with 3 or more findings from 2 or more PRs or workspaces (`ws`; bot findings have no `branch`). Rank by total, then change-requested count: an `unrated` severity is unknown, not low. List a single severe one (data loss, security) apart.
+2. **Keep a cluster** with 3 or more findings from 2 or more PRs or workspaces (`ws`; ingested findings have no `branch`). Rank by total, then change-requested count: an `unrated` severity is unknown, not low. List a single severe one (data loss, security) apart.
 3. **Check what already covers it** in CLAUDE.md/AGENTS.md, rule files, lint config, CI and the existing tests. A written rule that keeps being broken needs a stronger rung, or a `paths` scope that loads it where the mistake happens, not a second copy.
 4. **Pick the highest rung that fits**, for one change per cluster:
 

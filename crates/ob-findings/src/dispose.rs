@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::failure::Failure;
 use crate::js;
 use crate::reasons;
-use crate::record::Disposition;
+use crate::record::{Disposition, commit_sha};
 use crate::store::Store;
 
 pub(crate) const EXAMPLE: &str = r#"{"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller already validates the input"}"#;
@@ -125,6 +125,19 @@ fn apply_extras(
         disposition.fix = fix;
     }
 
+    if let Some(given) = object.get("fixSha") {
+        let fix_sha = given.as_str().and_then(commit_sha);
+
+        if fix_sha.is_none() || disposition.outcome != "actioned" {
+            return Some(format!(
+                "{}: fixSha is a commit SHA (7 to 40 hex digits) and goes with actioned, got {}",
+                disposition.id,
+                js::stringify(Some(given))
+            ));
+        }
+        disposition.fix_sha = fix_sha;
+    }
+
     let duplicate_of = js::trim(text(object, "duplicateOf").unwrap_or_default());
 
     if duplicate_of.is_empty() {
@@ -174,6 +187,7 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
         fix: None,
         duplicate_of: None,
         reason: None,
+        fix_sha: None,
     };
 
     if let Some(fault) = reason_fault(object, outcome, reason, id, &note)
@@ -258,4 +272,37 @@ pub(crate) fn dispose(
         count("actioned"),
         count("not-actioned")
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_fix_sha_goes_only_with_an_actioned_finding() {
+        let table = [
+            ("actioned", "4BE07AA", Some(Some("4be07aa".to_owned()))),
+            ("actioned", "main", None),
+            ("not-actioned", "4be07aa", None),
+        ];
+
+        for (outcome, sha, want) in table {
+            let reason = (outcome == "not-actioned").then_some("outdated");
+            let mut raw =
+                json!({"id": "a", "outcome": outcome, "note": "long enough note", "fixSha": sha});
+
+            if let (Some(given), Some(fields)) = (reason, raw.as_object_mut()) {
+                fields.insert("reason".to_owned(), json!(given));
+            }
+
+            assert_eq!(
+                disposition_from(&raw, "w", 1).ok().map(|made| made.fix_sha),
+                want,
+                "{outcome} {sha}"
+            );
+        }
+    }
 }

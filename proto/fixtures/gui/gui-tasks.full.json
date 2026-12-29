@@ -57,7 +57,8 @@
       "title": "Read the CI result",
       "kind": "ci",
       "result": "blocked",
-      "note": "no access"
+      "note": "no access",
+      "source": "ci:o/app#41"
     },
     {
       "id": 4,

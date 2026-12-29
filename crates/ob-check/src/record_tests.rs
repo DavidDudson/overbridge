@@ -97,6 +97,7 @@ fn ticket(command: &str, kind: Kind) -> Ticket {
         lane: None,
         requeued_at_ms: None,
         armada: None,
+        behind: None,
     }
 }
 

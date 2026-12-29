@@ -1920,7 +1920,7 @@
           },
           {
             "name": "findings_ingest",
-            "description": "Record the PR's bot-opened review threads (CodeRabbit, Copilot, others) as findings with their full text. Run it before replying to or resolving threads; returns each finding's id and thread id.",
+            "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1953,7 +1953,7 @@
           },
           {
             "name": "findings_dispose",
-            "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. findings_taxonomy lists the reasons; ignored is the last resort.",
+            "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. fixSha names the commit that fixed an actioned one. findings_taxonomy lists the reasons; ignored is the last resort.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1977,7 +1977,7 @@
               "properties": {
                 "items": {
                   "type": "string",
-                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
+                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
                 }
               },
               "required": [],
@@ -2050,7 +2050,7 @@
                 },
                 "source": {
                   "type": "string",
-                  "description": "panel, coderabbit-cli, coderabbit, copilot or other-bot [string]"
+                  "description": "panel, coderabbit-cli, coderabbit, copilot, other-bot or human [string]"
                 },
                 "open": {
                   "type": "boolean",

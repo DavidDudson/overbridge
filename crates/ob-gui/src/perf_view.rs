@@ -66,7 +66,6 @@ pub(crate) enum Pick {
     Column(usize),
     Row(String),
     Key(&'static str, bool),
-    Sample(usize, usize, bool),
 }
 
 impl Pick {
@@ -86,7 +85,6 @@ impl Pick {
             Self::Chip(chip) => pane.toggle_chip(*chip),
             Self::ClearFilters => pane.clear_filters(),
             Self::Column(column) => pane.sort_by(*column),
-            Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
             Self::Row(id) => pane.select(id),
             Self::Key(name, shift) => {
                 pane.key(&Key {
@@ -403,13 +401,9 @@ pub(crate) fn screen(
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
-    let machine = pane.machine().map(|panel| {
-        let pick = Rc::clone(pick);
-        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
-            pick(Pick::Sample(graph, sample, entered), window, cx);
-        });
-        perf_machine::machine(&panel, theme, &on_hover)
-    });
+    let machine = pane
+        .machine()
+        .map(|panel| perf_machine::machine(&panel, theme));
     let (rows, reach) = (pane.trends(), pane.reach());
     let trends = (rows.is_some() || reach.is_some()).then(|| {
         let reach = reach.map(|panel| {
@@ -427,11 +421,7 @@ pub(crate) fn screen(
 
             (chips.collect(), panel)
         });
-        let pick = Rc::clone(pick);
-        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
-            pick(Pick::Sample(graph, sample, entered), window, cx);
-        });
-        perf_machine::trends(&rows.unwrap_or_default(), reach, theme, &on_hover)
+        perf_machine::trends(&rows.unwrap_or_default(), reach, theme)
     });
     let table = pane.table().map(|table| {
         let column = Rc::clone(pick);

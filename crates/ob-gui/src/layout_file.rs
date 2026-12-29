@@ -113,7 +113,9 @@ mod tests {
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
         let layout = Saved {
             split: Split::dragged(500.0, 1000.0),
-            sides: Sides::default().picked(Side::Left, Content::Shell),
+            sides: Sides::default()
+                .picked(Side::Left, Content::Shell)
+                .picked(Side::Right, Content::Tasks),
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
