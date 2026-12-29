@@ -147,7 +147,7 @@
               "type": "null"
             }
           ],
-          "description": "How it ended; absent while open."
+          "description": "The last resolution, absent if none. A failed task is still open."
         },
         "startedAt": {
           "type": [

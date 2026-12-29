@@ -2026,7 +2026,7 @@ pub struct TaskRow {
     pub id: u64,
     pub title: String,
     pub kind: TaskKind,
-    /// How it ended; absent while open.
+    /// The last resolution, absent if none. A failed task is still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<TaskResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
