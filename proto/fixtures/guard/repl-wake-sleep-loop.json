@@ -1,0 +1,21 @@
+{
+  "name": "repl-wake-sleep-loop",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "REPL",
+    "tool_input": {
+      "code": "while (!ok) { await sleep(2000) }"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "do not wait in a sleep loop. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as pr-passes:<pr>, main-passes:<repo> or after:30m), or the notification of a subagent or background command. For a server or GUI to be ready, use the `Monitor` tool or a background command that exits when it is ready"
+  }
+}

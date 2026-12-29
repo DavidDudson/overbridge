@@ -4,6 +4,7 @@ use std::time::Instant;
 use gpui::{AnyElement, ClipboardItem, Context, Div, Window, div, px, rgb};
 use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _};
 use ob_action::Action;
+use ob_gui_api::control_ids::DIFF_PANEL_CLOSE;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
 use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick};
@@ -277,10 +278,11 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
 fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
     let entries = layout_switch::LAYOUTS
         .iter()
-        .map(|&(listed, _, name)| {
+        .zip(layout_switch::LAYOUT_CONTROLS)
+        .map(|(&(listed, _, name), control)| {
             let picker = panel_pick(cx);
             let item = Item::new(name).checked(listed == mode);
-            Entry::Item(item.on_click(move |window, cx| {
+            Entry::Item(item.on_press(control, move |window, cx| {
                 picker(Pick::Command(Command::Layout(listed)), window, cx);
             }))
         })
@@ -313,7 +315,7 @@ fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'
     let close = Button::new("diff-panel-close", "Close", &shell.theme)
         .in_bar()
         .variant(Variant::Ghost)
-        .on_click(move |_, _, cx| {
+        .on_press(DIFF_PANEL_CLOSE, move |_, _, cx| {
             weak.update(cx, |shell, cx| {
                 close_panel(shell, cx);
                 cx.notify();

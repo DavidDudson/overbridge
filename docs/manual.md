@@ -29,7 +29,7 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | --- | --- |
 | `overbridge init` | create the workspaces root |
 | `overbridge up` | start each workspace's agent on the [server](../site/content/docs/concepts/server.md) and open the window. `up <name>` adds one workspace. `--fresh` is refused |
-| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists is focused |
+| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists gets its agent started if none runs |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
 | `overbridge start app --many 12 13 14` | one workspace per item in parallel (`--jobs n`), paced by machine pressure and the check queue. Tunables: [`life.start-many`](config-sections-reference.md#life) |
@@ -136,7 +136,7 @@ A paused workspace resumes by itself: it waits on a blocker, a wait condition, a
 | `overbridge thaw <name> [--prompt <text>]` | reopen; the agent continues and reads the handoff, then does the prompt instead of the handoff's Next line |
 | `icebox <name> --prune` | also delete the repo's `icebox.prune` paths (only ignored, untracked ones; never `.git` or `.claude`) |
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
-| `overbridge pause <name>` | keep queued checks and accept unsaved work until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
+| `overbridge pause <name>` | stop the agent, keeping queued checks and accepting unsaved work, until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
 
 `start` and `tab` on a paused or iceboxed workspace thaw it with their `--prompt`. With `icebox.idle-days` set, the sidebar suggests iceboxing a workspace whose PRs are all drafts and idle that long. The merged-PR check removes iceboxed workspaces too.
 
@@ -156,11 +156,11 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 ### Wait
 
-`block` is refused, since nothing would wake the paused agent.
+`block` stops the agent until the blocker merges; the event that says so starts it again.
 
 | Command | Unblocks when |
 | --- | --- |
-| `overbridge wait <name> --until <condition>... [--pause]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--pause` (`--icebox` until the next major release) it is paused until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself. From the next major release, waits that can never be met leave it iceboxed instead of waking it |
+| `overbridge wait <name> --until <condition>... [--pause]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `run-done:<repo>/<workflow.yml>@<branch or tag>` (a run that finishes after you register), `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--pause` (`--icebox` until the next major release) it is paused until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself. From the next major release, waits that can never be met leave it iceboxed instead of waking it |
 | `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). Refused: itself, a missing or departing blocker, a cycle |
 | `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). The only way to follow a PR you did not open |
 
@@ -352,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
-| `armada blocked --on <item> --why <text>` | refused, like `block`: nothing would wake the paused agent |
+| `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
@@ -440,6 +440,15 @@ Nothing waits on CI: agents push and stop, and the watch brings them back. The g
 ### Agent gate
 
 A hook paces subagents across all workspaces: a new one waits while `max-running` (6) run or every core is over `max-cpu-percent` busy (85), and is refused after `wait-seconds` (600). Set them under `agent-gate` in the root `config.yml`, or `agent-gate: false`.
+
+### Page and video images
+
+Both write to the scratch folder's `media` with no network. Without `--out`, a run never replaces an earlier image.
+
+| Command | Does |
+| --- | --- |
+| `overbridge render <page.html> [--size WxH] [--out name]` | render a local page to PNG in `<scratch>/media` with no network. Linux with `bwrap` 0.10+ and `chromium` (or `OVERBRIDGE_BROWSER_BIN`). The input is a file in the workspace or scratch folder; for a Zola site, build with `zola build -u file://$PWD/site/public` |
+| `overbridge frames <video> (--at s,... \| --every s) [--crop WxH+X+Y] [--out name]` | frames of a local video as PNGs in `<scratch>/media` with no network, at most 100. Linux with `bwrap` 0.10+ and `ffmpeg` |
 
 ### Audited commands
 
@@ -574,7 +583,7 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
 
-Use `github:DavidDudson/overbridge/release`, as a `nix profile install` target or a flake input, to take `ob`, `obd` and `ob-hook` from the release archives on x86_64 and aarch64 Linux. The branch moves once each stable release finishes; a stable or nightly tag works the same way. `ob-gui`, `aarch64-darwin` and `main` compile from source. A release ref installs the published `ob`, `obd` and `ob-hook` even when you edit its Rust code: delete `nix/prebuilt.json` to build your edits.
+Use `github:DavidDudson/overbridge/release`, as a `nix profile install` target or a flake input, to take `ob`, `obd`, `ob-hook` and `ob-gui` from the release archives on x86_64 and aarch64 Linux. The branch moves once each stable release finishes; a stable or nightly tag works the same way. `aarch64-darwin` and `main` compile from source. A release ref installs the published binaries even when you edit its Rust code: delete `nix/prebuilt.json` to build your edits.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 
@@ -613,7 +622,7 @@ Linux (x86_64, aarch64) and macOS (Apple silicon). On macOS the filesystem ignor
 
 Every variable, its default and its effect: [Environment](https://daviddudson.github.io/overbridge/docs/reference/environment/).
 
-Hooks and custom commands also get variables: see [Hooks](#hooks), [Top panel buttons](#top-panel-buttons), [Key bindings](#key-bindings) and [Extending](#extending).
+Hooks and custom commands also get variables: see [Hooks](#hooks), [Buttons](#buttons), [Key bindings](#key-bindings) and [Extending](#extending).
 
 ## Limits
 
@@ -960,9 +969,9 @@ repos:
 
 Each runs with `sh -c` in the worktree, stdout to stderr, stopping at the first failure. Variables: `OVERBRIDGE_HOOK`, `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM`, `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`. A failing `post-*` hook warns; a failing `pre-remove` stops `rm` unless `--force`.
 
-### Top panel buttons
+### Buttons
 
-`buttons` adds buttons per workspace repo (`defaults`, `owners`, `repos`). Root only.
+`buttons` adds buttons above the agent, per workspace repo (`defaults`, `owners`, `repos`). Root only.
 
 ```yaml
 defaults:
@@ -982,7 +991,7 @@ defaults:
 | `id`, `label` | required, `id` unique |
 | `url` or `run` | open a URL (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) or run a detached command; not both |
 | `status` | command run on refresh; prints text, or `{ "text", "color" }` (`red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `grey`). The button is hidden until it prints |
-| `side` | `right` (default) or `left` |
+| `side` | `right` (default) or `left`; the window does not use it |
 
 Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM` and `OVERBRIDGE_PR_JSON` (a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`). A `status` result is kept up to 5 minutes while the PR is unchanged; `r` reruns. Buttons have no keys.
 
@@ -1028,13 +1037,13 @@ bindings:
 
 | Field | Meaning |
 | --- | --- |
-| key | one printable non-space character the pane does not use; `config check` on the root file refuses a taken one |
+| key | one printable non-space character the screen does not use; `config check` on the root file refuses a taken one |
 | `label` | required, shown in legends and `?` help |
 | `run` | `sh -c` in the root, stopped after 30 s |
 | `send` | text for an inbox (`to: "@root"`, else the row's workspace); not starting with `!`. A slash command arrives as text, not run |
 | `prompt` | ask for input first: `$OVERBRIDGE_INPUT`, and appended to `send`. Empty does nothing |
 
-| Pane | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
+| Screen | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
 | --- | --- |
 | gui | `OVERBRIDGE_NAME` (the focused workspace) |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
@@ -1062,7 +1071,7 @@ bindings:
 
 `config check` on the root file refuses a chord the window already takes; if `[keys] leader` is another chord, the leader wins. There is no `prompt`. The window reads the chords when it starts, when Work opens and after a chord runs.
 
-One binding runs per pane at a time. `?` lists them. The block is reread on refresh, help or an unbound key.
+One binding runs per list at a time. `?` lists them.
 
 ### Project MCP servers
 
@@ -1309,7 +1318,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Review environments
 
-The watch opens no review environments, so `review-env` has no effect.
+With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. Each watch tick opens at most one. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
 
 ### Window settings
 
@@ -1431,10 +1440,10 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 | `overbridge server stop [--force]`, `restart` | |
 
 - A newer client restarts it; an upgrade that deletes its files makes it exit.
-- A GitHub rate limit pauses every `gh` read until the reset; panes show cached data. A hung server is replaced after 30 s.
+- A GitHub rate limit pauses every `gh` read until the reset; the window shows cached data. A hung server is replaced after 30 s.
 - **Reap** (every minute): kills processes of removed workspaces; a folder they recreated is moved to `<meta>/reaped` for seven days. `overbridge reap --dry-run`; `reap: false` off. `reap.log` records kills.
 - **Reclaim** (every 20 s): a workspace over `reclaim.cpu-percent` or `memory-percent` for `samples` passes has its heavy build or test trees killed, and its agent is told to use CI or ask. `overbridge reclaim`, `reclaim apply --dry-run`, `reclaim: false`.
-- **Machine pressure** (`reclaim.machine`): when the whole machine is hot (CPU, memory, swap or Linux PSI), one step per `cooldown-seconds`: renice, pause (icebox a workspace with nothing unsaved, idle ones first; `pause: false` skips it), SIGSTOP, then kill, lowest priority class and biggest tree first. A workspace still idle-paused after `pause-die-seconds` (0 never) is removed. Agents, overbridge, tmux, the server, the top class and `protect` entries are never touched. Sleepers resume one at a time when calm; `overbridge reclaim resume` does it by hand; `dry-run` logs to `<meta>/pressure.log`.
+- **Machine pressure** (`reclaim.machine`): when the whole machine is hot (CPU, memory, swap or Linux PSI), one step per `cooldown-seconds`: renice, pause (icebox a workspace with nothing unsaved, idle ones first; `pause: false` skips it), SIGSTOP, then kill, lowest priority class and biggest tree first. A workspace still idle-paused after `pause-die-seconds` (0 never) is removed. Agents, overbridge, the server, the top class and `protect` entries are never touched. Sleepers resume one at a time when calm; `overbridge reclaim resume` does it by hand; `dry-run` logs to `<meta>/pressure.log`.
 
 ## Review findings
 

@@ -128,6 +128,12 @@ fn hooks_path_env(env: &Env, dir: &str) -> Env {
     ])
 }
 
+/// Turns every git hook off, for an agent whose worktrees hold files that must not run.
+#[must_use]
+pub fn hooks_off_env(env: &Env) -> Env {
+    hooks_path_env(env, "/dev/null")
+}
+
 /// Makes each `core.hooksPath` entry pointing at `dir` inert, so the repo's own hook, and the git it runs, see the
 /// repo's config.
 pub(crate) fn without_hooks_path(env: &Env, dir: &str) -> Env {

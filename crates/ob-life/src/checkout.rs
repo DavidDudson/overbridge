@@ -18,7 +18,7 @@ use crate::failure::Failure;
 use crate::opening::log;
 use crate::order::is_removing;
 use crate::pr_record::{chain, claim_branch, claim_pr};
-use crate::state::{read_workspace, require_ws, with_state, workspace};
+use crate::state::{git_hooks, read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge checkout <repo> <branch|#pr>";
 
@@ -33,6 +33,7 @@ struct Target {
     base: String,
     /// The GitHub stack the PR is in, when `gh stack` can pull it.
     remote: Option<Stack>,
+    hooks: ob_git::Hooks,
 }
 
 /// A `GitFailure` as a command failure.
@@ -46,6 +47,7 @@ fn resolve_target(
     tree: &Path,
     reference: &str,
     default_base: String,
+    hooks: ob_git::Hooks,
 ) -> Result<Target, Failure> {
     let mut target = Target {
         branch: reference.to_owned(),
@@ -53,6 +55,7 @@ fn resolve_target(
         url: None,
         base: default_base,
         remote: None,
+        hooks,
     };
     let Some(selector) = parse_pr_ref(reference) else {
         if !ob_git::is_branch_name(reference, GIT_LIMIT) {
@@ -75,14 +78,18 @@ fn resolve_target(
         // a fork PR: track the PR head under a local pr-N branch
         target.branch = format!("pr-{}", info.number);
         target.base = format!("refs/remotes/origin/pr/{}", info.number);
-        ob_git::fetch_pull_head(tree, info.number, &target.base, GIT_LIMIT)
+        ob_git::fetch_pull_head(tree, info.number, &target.base, hooks, GIT_LIMIT)
             .map_err(|fault| git_said(&fault))?;
 
         return Ok(target);
     }
     target.remote = gh.remote_stack(info.number);
 
-    if let Some(stack) = target.remote.as_ref().filter(|_stacked| !gh.has_stack()) {
+    if let Some(stack) = target
+        .remote
+        .as_ref()
+        .filter(|_stacked| hooks == ob_git::Hooks::Run && !gh.has_stack())
+    {
         let number = stack
             .number
             .map_or_else(String::new, |count| count.to_string());
@@ -190,7 +197,7 @@ fn pull_stack(gh: &Gh<'_>, tree: &Path, target: &Target, url: &str) -> Result<()
     let detached = current_branch(tree).is_none();
 
     if detached {
-        ob_git::switch_to(tree, &target.branch, &target.base, GIT_LIMIT)
+        ob_git::switch_to(tree, &target.branch, &target.base, target.hooks, GIT_LIMIT)
             .map_err(|fault| git_said(&fault))?;
     }
     let pulled = gh.stack_checkout(url);
@@ -243,9 +250,12 @@ fn claim_target(
 
         match (&target.remote, &target.url) {
             // a URL, because gh stack reads a bare number as a stack number first
-            (Some(_), Some(url)) => pull_stack(&gh, &tree, target, url)?,
-            (Some(_), None) | (None, _) => {
-                ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
+            // gh stack runs its own git, which would run hooks
+            (Some(_), Some(url)) if target.hooks == ob_git::Hooks::Run => {
+                pull_stack(&gh, &tree, target, url)?;
+            }
+            _ => {
+                ob_git::switch_to(&tree, &target.branch, &target.base, target.hooks, GIT_LIMIT)
                     .map_err(|fault| git_said(&fault))?;
             }
         }
@@ -361,7 +371,8 @@ pub(crate) fn checkout(
     let base = options
         .base
         .map_or_else(|| format!("origin/{default}"), str::to_owned);
-    let target = resolve_target(ctx, &tree, reference, base)?;
+    let hooks = git_hooks(&read_workspace(ctx, ws)?);
+    let target = resolve_target(ctx, &tree, reference, base, hooks)?;
 
     let origin = (options.rebound_from.as_ref(), options.base);
 

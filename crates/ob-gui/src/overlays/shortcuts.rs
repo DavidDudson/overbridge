@@ -4,9 +4,11 @@ use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     ScrollHandle, Styled as _, Window, div, px, relative,
 };
+use ob_gui_api::control_ids::SHORTCUTS_CLOSE;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log::Press as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::key_groups::{Group, Place, groups};
@@ -192,7 +194,7 @@ impl RenderOnce for Shortcuts {
                 .on_click(|_, _, cx| cx.stop_propagation()),
             );
         match close {
-            Some(close) => layer.on_click(close),
+            Some(close) => layer.on_press(SHORTCUTS_CLOSE, close),
             None => layer,
         }
     }

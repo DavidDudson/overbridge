@@ -154,6 +154,11 @@ pub fn review_plan(
                     .is_some_and(|review| review_key(&review.slug, review.pr) == key)
             })
             || team_only
+            || state.workspaces.values().any(|held| {
+                held.repos
+                    .get(&repo)
+                    .is_some_and(|claim| claim.pr == Some(row.number))
+            })
             || room == 0
         {
             continue;
@@ -256,7 +261,7 @@ pub struct ReviewTick<'a> {
     pub now: u64,
 }
 
-/// One failure does not stop the rest.
+/// Opens at most one environment, so an open has the tick's time limit to itself. One failure does not stop the rest.
 pub fn review_tick(
     tick: &ReviewTick<'_>,
     repo_of: impl Fn(&str) -> Option<String>,
@@ -282,7 +287,10 @@ pub fn review_tick(
         });
 
         match opened {
-            Ok(()) => report.opened.push(ws),
+            Ok(()) => {
+                report.opened.push(ws);
+                break;
+            }
             Err(err) => {
                 report
                     .log
@@ -552,6 +560,22 @@ mod tests {
     }
 
     #[test]
+    fn a_pr_another_workspace_holds_gets_no_environment() {
+        let snapshot = state(
+            json!({ "mine": { "created": "x", "repos": { "app": { "branch": "b", "pr": 1 } } } }),
+            json!({}),
+        );
+        assert_eq!(
+            plan(vec![row(1), row(2)], &snapshot, &config(), true)
+                .open
+                .iter()
+                .map(|open| open.row.number)
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
+    }
+
+    #[test]
     fn iceboxed_and_removing_environments_are_not_live() {
         let mut frozen = env("ready", 1, "h1");
         frozen["iceboxed"] = json!({ "since": "x" });
@@ -751,6 +775,16 @@ mod tests {
             vec!["review: could not tell review-app-1: no tab"]
         );
         assert_eq!(*port.calls.borrow(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_tick_opens_at_most_one_environment() {
+        let rows = ReviewRows {
+            rows: vec![row(1), row(2)],
+            complete: true,
+        };
+        let report = tick(&state(json!({}), json!({})), Some(&rows), &Fake::default());
+        assert_eq!(report.opened, vec!["review-app-1"]);
     }
 
     #[test]

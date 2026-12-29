@@ -48,7 +48,7 @@ git diff --merge-base origin/main HEAD -- . ':!*.test.*' ':!*.spec.*' ':!*_test.
 
 Optional extra context (don't block on either):
 
-- **Work item / PR intent**: `gh pr view --json title,body 2>/dev/null`, and the work item id from the branch name. Everything beyond the requested behaviour change is unrequested production delta. If the item or PR names a flag, verify the code uses **that exact flag string**.
+- **Work item / PR intent**: `overbridge gh issues <pr> --body` (`<pr>` from `overbridge gh pr-state`), and the work item id from the branch name. Everything beyond the requested behaviour change is unrequested production delta. If the item or PR names a flag, verify the code uses **that exact flag string**.
 - **Flag liveness**: if you can reach the repo's flag service by CLI or API, check whether an unrecognised flag exists and its per-environment state. A flag already on for everyone in production is not a gate.
 
 ## Feature-flag mechanics

@@ -7,6 +7,7 @@ use gpui::{
     div, px,
 };
 use gpui_component::input::InputState;
+use ob_gui_api::control_ids::WORKSPACE_CREATE;
 use ob_gui_api::metrics::space;
 use ob_gui_views::new_call;
 
@@ -40,7 +41,7 @@ pub(super) fn open(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shel
 
     Dialog::new("New workspace", "Its agent starts on the server.", "Create")
         .body(body)
-        .on_confirm(move |_, cx| {
+        .on_press(WORKSPACE_CREATE, move |_, cx| {
             let text = |field: &Entity<InputState>| field.read(cx).value().trim().to_owned();
             let (name, repo) = (text(&name), text(&repo));
             let _gone = weak.update(cx, |shell, cx| {

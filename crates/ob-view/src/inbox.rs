@@ -8,6 +8,9 @@ use serde::Deserialize;
 pub struct Input {
     pub ws: String,
     pub now_ms: u64,
+    /// Read events no longer in `events`.
+    #[serde(default)]
+    pub trimmed: u64,
     #[serde(default)]
     pub events: Vec<EventIn>,
 }
@@ -47,7 +50,9 @@ pub fn inbox(input: &Input) -> Inbox {
 
     Inbox {
         ws: input.ws.clone(),
-        handled: u64::try_from(handled).unwrap_or(u64::MAX),
+        handled: u64::try_from(handled)
+            .unwrap_or(u64::MAX)
+            .saturating_add(input.trimmed),
         events: events
             .into_iter()
             .map(|event| {
@@ -69,5 +74,28 @@ pub fn inbox(input: &Input) -> Inbox {
                 }
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn handled_counts_the_trimmed_events_too() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w1",
+            "nowMs": 9,
+            "trimmed": 7,
+            "events": [
+                {"category": "info", "summary": "read", "atMs": 1, "readAtMs": 2},
+                {"category": "info", "summary": "unread", "atMs": 1},
+            ],
+        }))
+        .unwrap();
+
+        assert_eq!(inbox(&input).handled, 8);
     }
 }

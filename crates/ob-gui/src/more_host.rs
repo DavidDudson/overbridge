@@ -19,6 +19,7 @@ use gpui::{
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::Token;
+use ob_gui_api::control_ids::{AGENT_PICKER, AGENT_RESTART_ORCHESTRATOR, MORE_OPEN};
 use ob_gui_api::metrics::space;
 use ob_gui_views::{ActionCall, cleanup_call};
 use ob_proto::gui::TopMenu;
@@ -187,7 +188,7 @@ fn ask_orchestrator_restart(
             .child("Running workspaces are not affected. The new setting re-reads the context without the prompt cache, so a long session costs more.")
             .into_any_element()
     })
-    .on_confirm(move |_, cx| {
+    .on_press(AGENT_RESTART_ORCHESTRATOR, move |_, cx| {
         let _gone = shell.update(cx, |shell, cx| {
             send_model(shell, &call);
             cx.notify();
@@ -204,7 +205,7 @@ pub(super) fn picker_button(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> 
         .in_bar()
         .variant(Variant::Ghost)
         .icon(Lucide::ChevronDown)
-        .on_click(move |_, window, cx| {
+        .on_press(AGENT_PICKER, move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| click_picker(shell, &owner, window, cx));
         });
     let pressed = cx.weak_entity();
@@ -482,7 +483,7 @@ fn more_entry(ws: &str, row: MoreRow, shell: &WeakEntity<Shell>) -> Vec<Entry> {
     if let Some(reason) = row.reason {
         item = item.disabled(reason);
     }
-    let item = item.on_click(move |window, cx| {
+    let item = item.on_press(what.control(), move |window, cx| {
         let _gone = shell.update(cx, |shell, cx| {
             more_from_menu(shell, &ws, &what, window, cx);
         });
@@ -521,7 +522,8 @@ pub(super) fn close_elsewhere(this: &mut Shell, ws: &str) {
 /// The header's More button with what hangs from it.
 pub(super) fn menu_column(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
     let shell = cx.entity().downgrade();
-    let button = IconButton::new("more", Lucide::Ellipsis, "More", &this.theme).on_click(
+    let button = IconButton::new("more", Lucide::Ellipsis, "More", &this.theme).on_press(
+        MORE_OPEN,
         move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| click_more(shell, window, cx));
         },

@@ -15,6 +15,7 @@ use crate::orchestrator_question::Asked;
 use crate::shell::Shell;
 use crate::thread::message::{Author, Message};
 use crate::thread::tool_call::{Outcome, ToolCall};
+use ob_gui_api::control_ids::TOOL_CALL_TOGGLE;
 
 const SHOWN: usize = 100;
 const AGENT: &str = "Claude Code";
@@ -207,7 +208,7 @@ impl OrchestratorThread {
         let (toggled, expanded) = (shell.clone(), shell.clone());
         let (first, second) = (tool.id.clone(), tool.id.clone());
 
-        call.on_toggle(move |open, _, cx| {
+        call.on_press(TOOL_CALL_TOGGLE, move |open, _, cx| {
             let _gone = toggled.update(cx, |shell, cx| {
                 shell.thread.set_open(first.clone(), open);
                 cx.notify();

@@ -212,7 +212,16 @@ pub fn run(
     limit: Duration,
     group: Group,
 ) -> std::io::Result<Finished> {
+    command.stdin(piped(input));
     run_capped(command, input, limit, group, u64::MAX)
+}
+
+fn piped(input: &[u8]) -> Stdio {
+    if input.is_empty() {
+        Stdio::null()
+    } else {
+        Stdio::piped()
+    }
 }
 
 fn run_capped(
@@ -227,11 +236,6 @@ fn run_capped(
     }
     let start = Instant::now();
     let mut child = command
-        .stdin(if input.is_empty() {
-            Stdio::null()
-        } else {
-            Stdio::piped()
-        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -291,6 +295,16 @@ fn finished(
     group: Group,
     stdout_cap: u64,
 ) -> std::io::Result<Output> {
+    command.stdin(Stdio::null());
+    finished_reading(command, limit, group, stdout_cap)
+}
+
+fn finished_reading(
+    command: &mut Command,
+    limit: Duration,
+    group: Group,
+    stdout_cap: u64,
+) -> std::io::Result<Output> {
     let program = command.get_program().to_string_lossy().into_owned();
     let done = run_capped(command, &[], limit, group, stdout_cap)?;
 
@@ -322,6 +336,19 @@ fn captured(output: &Output) -> Captured {
 /// As [`capture`].
 pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
     finished(command, limit, Group::Shared, u64::MAX)
+}
+
+/// [`output_within`] with `stdin` as the child's fd 0, for a file or folder handle it inherits.
+///
+/// # Errors
+/// As [`capture`].
+pub fn output_reading(
+    command: &mut Command,
+    stdin: impl Into<Stdio>,
+    limit: Duration,
+) -> std::io::Result<Output> {
+    command.stdin(stdin);
+    finished_reading(command, limit, Group::Shared, u64::MAX)
 }
 
 /// [`output_within`] that holds no more than `max_bytes` of stdout.

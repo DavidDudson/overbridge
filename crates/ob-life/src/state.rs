@@ -70,6 +70,15 @@ pub(crate) fn workspace<'state>(
         .ok_or_else(|| Failure::say(format!("state record is {shown}, not a mapping")))
 }
 
+/// Whether overbridge's own git in the workspace of `record` may run hooks: never on a PR under review.
+pub(crate) fn git_hooks(record: &Record) -> ob_git::Hooks {
+    if ob_ws::is_review(record) {
+        ob_git::Hooks::Off
+    } else {
+        ob_git::Hooks::Run
+    }
+}
+
 /// A workspace record as the tab lists read it: a value that is not a mapping holds no field, so it reads as an empty record.
 pub(crate) fn mapping_or_empty(value: Option<&Value>) -> Record {
     value

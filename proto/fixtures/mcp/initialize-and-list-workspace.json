@@ -202,7 +202,7 @@
           },
           {
             "name": "phase",
-            "description": "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.",
+            "description": "Record where this workspace's work is (plan, implement, mob-review) for the workspace card; clear=true removes it.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -544,7 +544,7 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
+                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
                 },
                 "icebox": {
                   "type": "boolean",
@@ -820,7 +820,7 @@
           },
           {
             "name": "local_review_ready",
-            "description": "Mark this workspace's committed work done and awaiting the user's local review, instead of asking \"should I ship?\". The sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark.",
+            "description": "Mark this workspace's committed work done and awaiting the user's local review, instead of asking \"should I ship?\". The window lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -868,7 +868,7 @@
           },
           {
             "name": "local_review_status",
-            "description": "Say whether the user's Local review tab lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab.",
+            "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the screen.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1189,6 +1189,70 @@
                 }
               },
               "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "render",
+            "description": "Render a local HTML file of this workspace to a PNG in the scratch folder, in a sandbox with no network (Linux). Prints the path.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "description": "Path to the HTML file, in the workspace or its scratch folder [string, e.g. \"site/public/index.html\"]"
+                },
+                "size": {
+                  "type": "string",
+                  "description": "Window size, width x height (default 1280x800) [string, e.g. \"1280x800\"]"
+                },
+                "out": {
+                  "type": "string",
+                  "description": "Output file name (default: the page's name) [string, e.g. \"home\"]"
+                }
+              },
+              "required": [
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "frames",
+            "description": "Write frames of a local video of this workspace as PNGs in the scratch folder, optionally cropped, in a sandbox with no network (Linux). Prints the paths.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "video": {
+                  "type": "string",
+                  "description": "Path to the video, in the workspace or its scratch folder [string, e.g. \"demo.mp4\"]"
+                },
+                "at": {
+                  "type": "string",
+                  "description": "Times in seconds, comma separated; this or --every [string, e.g. \"1,2.5\"]"
+                },
+                "every": {
+                  "type": "string",
+                  "description": "One frame each this many seconds; this or --at [string, e.g. \"2\"]"
+                },
+                "crop": {
+                  "type": "string",
+                  "description": "Region to keep, WxH+X+Y [string, e.g. \"400x300+0+0\"]"
+                },
+                "out": {
+                  "type": "string",
+                  "description": "Output name prefix (default: the video's name) [string, e.g. \"demo\"]"
+                }
+              },
+              "required": [
+                "video"
+              ],
               "additionalProperties": false
             },
             "annotations": {
@@ -2215,7 +2279,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
+            "description": "Show the user the proposals one at a time in the window and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the review, or timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {

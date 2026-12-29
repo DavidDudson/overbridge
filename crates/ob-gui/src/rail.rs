@@ -5,12 +5,14 @@ use std::rc::Rc;
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
 use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{RAIL_ARMADA, RAIL_STATE, RAIL_WORKSPACE};
 use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{ArmadaHead, Card, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::Group;
 
 use crate::armadas;
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
@@ -66,7 +68,7 @@ fn plate(
         .p(px(f32::from(space::S4)))
         .rounded(px(f32::from(radius::CONTROL)))
         .clickable(theme)
-        .on_click(move |_, window, cx| pick(&name, window, cx))
+        .on_press(RAIL_WORKSPACE, move |_, window, cx| pick(&name, window, cx))
         .child(state.numbered(theme, number, standing.selected));
 
     Tooltip::new(
@@ -110,7 +112,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
         )
         .debug_selector(move || format!("rail-{key}"))
         .clickable(theme)
-        .on_click(move |_, window, cx| pick(&first, window, cx));
+        .on_press(RAIL_STATE, move |_, window, cx| pick(&first, window, cx));
 
     Tooltip::new(
         SharedString::from(format!("rail-badge-{block}-{}", badge.group.key())),
@@ -156,7 +158,7 @@ fn armada_plate(
     let face = match first {
         Some(first) => face
             .clickable(theme)
-            .on_click(move |_, window, cx| pick(&first, window, cx)),
+            .on_press(RAIL_ARMADA, move |_, window, cx| pick(&first, window, cx)),
         None => face,
     };
 

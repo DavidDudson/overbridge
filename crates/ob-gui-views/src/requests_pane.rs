@@ -3,6 +3,11 @@
 //! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token. The shell says whether an
 //! agent runs this process and what time it is, so the pane reads no clock.
 
+use ob_gui_api::control_ids::{
+    ANSWER_APPROVE, ANSWER_APPROVE_ALL, ANSWER_APPROVE_WORKSPACE, ANSWER_CANCEL, ANSWER_CONFIRM,
+    ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE, ANSWER_OTHER,
+    ANSWER_REQUEST_CHANGE, ANSWER_SEND, ControlId,
+};
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{
     DecidedRow, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
@@ -44,6 +49,26 @@ pub struct PaneButton {
     pub key: &'static str,
 }
 
+impl PaneButton {
+    /// By the key it presses, as the labels differ between the panels.
+    #[must_use]
+    pub fn control(self) -> ControlId {
+        match self.key {
+            "a" => ANSWER_APPROVE,
+            "w" => ANSWER_APPROVE_WORKSPACE,
+            "Y" => ANSWER_APPROVE_ALL,
+            "d" => ANSWER_DENY,
+            "N" => ANSWER_DENY_WITH_NOTE,
+            "y" => ANSWER_CONFIRM,
+            "escape" => ANSWER_CANCEL,
+            "enter" => ANSWER_SEND,
+            "c" => ANSWER_REQUEST_CHANGE,
+            "n" => ANSWER_NOTE,
+            "e" => ANSWER_EDIT,
+            _ => ANSWER_OTHER,
+        }
+    }
+}
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RequestSections {
     pub card: Vec<ViewLine>,

@@ -4,10 +4,11 @@ use gpui::{
     AnyElement, App, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent,
     ParentElement as _, Styled as _, Window, div, px,
 };
+use ob_gui_api::control_ids::{AGENT_PICK_MODEL, AGENT_PICKER_BACK};
 use ob_gui_api::metrics::{radius, space};
 use ob_gui_api::{Theme, Token};
 
-use crate::agent_picker::{Field, KEPT, PENDING, Picker};
+use crate::agent_picker::{EFFORT_CONTROLS, Field, KEPT, PENDING, Picker};
 use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
@@ -50,7 +51,7 @@ pub(crate) fn panel(
             } else {
                 Variant::Ghost
             })
-            .on_click(move |_, window, cx| {
+            .on_press(AGENT_PICK_MODEL, move |_, window, cx| {
                 on_press(PickerPress::Choose(Field::Model, value), window, cx);
             });
         if choice.chosen {
@@ -75,7 +76,7 @@ pub(crate) fn panel(
         chosen,
         theme,
     )
-    .on_select(move |index, window, cx| {
+    .on_press(&EFFORT_CONTROLS, move |index, window, cx| {
         if let Some(value) = values.get(index) {
             pick(PickerPress::Choose(Field::Effort, value), window, cx);
         }
@@ -85,7 +86,9 @@ pub(crate) fn panel(
         pad(div()).child(
             Button::new("picker-back", label, theme)
                 .variant(Variant::Ghost)
-                .on_click(move |_, window, cx| on_press(PickerPress::GoBack, window, cx)),
+                .on_press(AGENT_PICKER_BACK, move |_, window, cx| {
+                    on_press(PickerPress::GoBack, window, cx);
+                }),
         )
     });
     let (escape, outside) = (Rc::clone(on_press), Rc::clone(on_press));

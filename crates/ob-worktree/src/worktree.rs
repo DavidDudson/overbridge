@@ -3,12 +3,9 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
 
 use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side};
 use ob_proto::gui::{Inseparable, files_of, patch_path, within};
@@ -60,14 +57,6 @@ pub struct RepoTrees {
     pub against: String,
 }
 
-#[derive(Debug)]
-struct Watch {
-    last_read: Instant,
-    seen: Option<u64>,
-    /// Kept so the poll compares with the same PR base as the last read.
-    base: Option<String>,
-}
-
 type ContextLines = Box<dyn Fn(&Path) -> u32 + Send + Sync>;
 
 /// git's own default, which a diff never goes below.
@@ -79,7 +68,6 @@ pub struct DiffHost<G: Git> {
     max_patch: usize,
     context: ContextLines,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
-    watched: Mutex<HashMap<(String, Scope), Watch>>,
     held: HeldReader,
     risks: RiskReader,
 }
@@ -112,19 +100,6 @@ fn inseparable(_: Inseparable) -> Failure {
     Failure::new("a nearby staged or unstaged change cannot be separated from this hunk")
 }
 
-fn fingerprint(view: &DiffView) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    for repo in &view.repos {
-        repo.repo.hash(&mut hasher);
-        repo.diff.hash(&mut hasher);
-        repo.index.hash(&mut hasher);
-        repo.error.hash(&mut hasher);
-    }
-    view.held.hash(&mut hasher);
-    view.risks.hash(&mut hasher);
-    hasher.finish()
-}
-
 impl<G: Git> std::fmt::Debug for DiffHost<G> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("DiffHost")
@@ -143,7 +118,6 @@ impl<G: Git> DiffHost<G> {
             max_patch,
             context: Box::new(|_dir| GIT_CONTEXT),
             locks: Mutex::new(HashMap::new()),
-            watched: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
             risks: Box::new(|_| Vec::new()),
         }
@@ -156,7 +130,7 @@ impl<G: Git> DiffHost<G> {
         self
     }
 
-    /// A change to the held findings moves the diff.
+    /// The findings held for a workspace ride on its view.
     #[must_use]
     pub fn with_held(
         mut self,
@@ -191,15 +165,6 @@ impl<G: Git> DiffHost<G> {
             .collect();
         repos.sort();
         Ok(repos)
-    }
-
-    fn read(&self, ws: &str, scope: Scope, pr_base: Option<&str>) -> Result<DiffView, Failure> {
-        let view = self.compare(ws, scope, pr_base)?;
-        Ok(DiffView {
-            held: (self.held)(ws),
-            risks: (self.risks)(ws),
-            ..view
-        })
     }
 
     fn compare(&self, ws: &str, scope: Scope, pr_base: Option<&str>) -> Result<DiffView, Failure> {
@@ -456,12 +421,12 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// Reading a worktree diff puts it on the watch list until its time runs out.
+    /// The diff of each repo folder of the workspace.
     ///
     /// # Errors
     /// The workspace name is not plain, its folder cannot be read, or git failed.
-    pub fn view(&self, ws: &str, scope: Scope, now: Instant) -> Result<DiffView, Failure> {
-        self.view_against(ws, scope, None, now)
+    pub fn view(&self, ws: &str, scope: Scope) -> Result<DiffView, Failure> {
+        self.view_against(ws, scope, None)
     }
 
     /// [`Self::view`], with a branch scope compared with `origin/<pr_base>` where the repo has it.
@@ -473,26 +438,13 @@ impl<G: Git> DiffHost<G> {
         ws: &str,
         scope: Scope,
         pr_base: Option<&str>,
-        now: Instant,
     ) -> Result<DiffView, Failure> {
-        let view = self.read(ws, scope, pr_base)?;
-        let base = pr_base.map(str::to_owned);
-        if scope == Scope::Committed {
-            return Ok(view);
-        }
-        let print = fingerprint(&view);
-        locked(&self.watched)
-            .entry((ws.to_owned(), scope))
-            .and_modify(|watch| {
-                watch.last_read = now;
-                watch.base.clone_from(&base);
-            })
-            .or_insert(Watch {
-                last_read: now,
-                seen: Some(print),
-                base,
-            });
-        Ok(view)
+        let view = self.compare(ws, scope, pr_base)?;
+        Ok(DiffView {
+            held: (self.held)(ws),
+            risks: (self.risks)(ws),
+            ..view
+        })
     }
 
     /// Runs after every earlier action on the same worktree. The patch must still match the files. Of the index, only
@@ -585,45 +537,6 @@ impl<G: Git> DiffHost<G> {
         Some(files_of(&staged, &unstaged))
     }
 
-    /// Each moved workspace once; a diff not read for `ttl` is dropped from the list.
-    pub fn changed(&self, now: Instant, ttl: Duration) -> Vec<String> {
-        let mut moved = Vec::new();
-        for key in self.expire(now, ttl) {
-            let pr_base = locked(&self.watched)
-                .get(&key)
-                .and_then(|watch| watch.base.clone());
-            let Ok(view) = self.read(&key.0, key.1, pr_base.as_deref()) else {
-                continue;
-            };
-            let print = fingerprint(&view);
-            if self.note_seen(&key, print) {
-                moved.push(key.0);
-            }
-        }
-        moved.dedup();
-        moved
-    }
-
-    fn expire(&self, now: Instant, ttl: Duration) -> Vec<(String, Scope)> {
-        let mut watched = locked(&self.watched);
-        watched.retain(|_, watch| now.saturating_duration_since(watch.last_read) < ttl);
-        let mut keys: Vec<(String, Scope)> = watched.keys().cloned().collect();
-        drop(watched);
-        keys.sort();
-        keys
-    }
-
-    fn note_seen(&self, key: &(String, Scope), print: u64) -> bool {
-        let mut watched = locked(&self.watched);
-        let Some(watch) = watched.get_mut(key) else {
-            return false;
-        };
-        let moved = watch.seen != Some(print);
-        watch.seen = Some(print);
-        drop(watched);
-        moved
-    }
-
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
@@ -633,6 +546,7 @@ impl<G: Git> DiffHost<G> {
 #[cfg(test)]
 mod tests {
     use std::sync::Barrier;
+    use std::time::Duration;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -748,9 +662,7 @@ mod tests {
     #[test]
     fn the_view_holds_the_diff_of_each_repo_and_a_staged_hunk_leaves_it_in_the_index() {
         let (_root, host, repo) = fixture();
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
         assert_eq!(
             view.repos
                 .iter()
@@ -782,7 +694,7 @@ mod tests {
         std::fs::write(repo.join("a.txt"), staged).expect("write");
         git(repo, &["add", "a.txt"]);
         std::fs::write(repo.join("a.txt"), now).expect("write");
-        host.view("w", Scope::Uncommitted, Instant::now())
+        host.view("w", Scope::Uncommitted)
             .expect("view")
             .repos
             .remove(0)
@@ -854,16 +766,13 @@ mod tests {
     }
 
     #[test]
-    fn a_git_add_moves_the_watch_and_the_view_names_what_is_staged() {
+    fn a_view_after_a_git_add_names_what_is_staged() {
         let (_root, host, repo) = fixture();
-        let start = Instant::now();
-        let ttl = Duration::from_secs(60);
-        host.view("w", Scope::Uncommitted, start).expect("view");
+        host.view("w", Scope::Uncommitted).expect("view");
 
         git(&repo, &["add", "a.txt"]);
 
-        assert_eq!(host.changed(start, ttl), ["w"]);
-        let view = host.view("w", Scope::Uncommitted, start).expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
         let files = view.repos.first().and_then(|repo| repo.index.as_deref());
         assert_eq!(
             files.map(|files| HunkIndex::of(
@@ -885,9 +794,7 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").expect("undo");
         std::fs::write(repo.join("n.txt"), "a\nb\nc\nd\ne\nF\ng\nh\ni\nj\nk\n").expect("edit");
 
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
 
         assert_eq!(
             view.repos.first().map(|part| part.diff.contains(header)),
@@ -901,9 +808,7 @@ mod tests {
         git(&repo, &["config", "diff.noprefix", "true"]);
         std::fs::write(repo.join("café.txt"), "new\n").expect("file");
         git(&repo, &["add", "café.txt"]);
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
 
         assert_eq!(
             view.repos
@@ -924,7 +829,7 @@ mod tests {
         git(&repo, &["init", "-q", "nested"]);
         let before = git(&repo, &["status", "--porcelain"]);
 
-        let view = host.view("w", scope, Instant::now()).expect("view");
+        let view = host.view("w", scope).expect("view");
 
         let diff = first_diff(&view);
         assert_eq!(
@@ -938,9 +843,7 @@ mod tests {
     fn an_untracked_file_stages_and_is_not_reverted_until_git_holds_it() {
         let (_root, host, repo) = fixture();
         std::fs::write(repo.join("new file.txt"), "fresh\n").expect("file");
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
         let diff = first_diff(&view);
         let added = diff
             .find("diff --git a/new file.txt")
@@ -976,9 +879,7 @@ mod tests {
         std::fs::set_permissions(repo.join("secret"), std::fs::Permissions::from_mode(0o000))
             .expect("chmod");
 
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
 
         assert!(first_diff(&view).contains("+three\n"));
     }
@@ -988,9 +889,7 @@ mod tests {
         let (_root, host, repo) = fixture();
         git(&repo, &["rm", "-q", "--cached", "-f", "a.txt"]);
 
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
 
         assert!(first_diff(&view).contains("deleted file mode"));
     }
@@ -1028,7 +927,7 @@ mod tests {
     fn a_hunk_of_an_untracked_file_is_staged() {
         let (_root, host, repo) = fixture();
         std::fs::write(repo.join("new.txt"), "fresh\n").expect("file");
-        let view = host.view("w", Scope::Uncommitted, Instant::now());
+        let view = host.view("w", Scope::Uncommitted);
         let diff = view.expect("view").repos.remove(0).diff;
         let patch = diff
             .find("diff --git a/new.txt")
@@ -1065,7 +964,7 @@ mod tests {
 
     /// (committed line shown, loose line shown) for each scope.
     fn shown(host: &DiffHost<SystemGit>, scope: Scope) -> Vec<(bool, bool)> {
-        host.view("w", scope, Instant::now())
+        host.view("w", scope)
             .expect("view")
             .repos
             .iter()
@@ -1131,7 +1030,7 @@ mod tests {
     ) {
         let (_root, host, _repo) = fixture();
 
-        let view = host.view("w", scope, Instant::now()).expect("view");
+        let view = host.view("w", scope).expect("view");
 
         assert_eq!(
             view.repos
@@ -1176,8 +1075,7 @@ mod tests {
                 host.patch(&stage("..", "r")).is_err(),
                 host.patch(&stage("w", "../r")).is_err(),
                 host.patch(&stage("w", "missing")).is_err(),
-                host.view("a/b", Scope::Uncommitted, Instant::now())
-                    .is_err(),
+                host.view("a/b", Scope::Uncommitted).is_err(),
             ],
             [true; 4]
         );
@@ -1195,9 +1093,7 @@ mod tests {
         std::fs::create_dir_all(&broken).expect("repo dir");
         std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").expect("write");
 
-        let view = host
-            .view("w", Scope::Uncommitted, Instant::now())
-            .expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
 
         assert_eq!(
             view.repos
@@ -1210,32 +1106,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("broken", false, true), ("r", true, false)]
         );
-    }
-
-    #[test]
-    fn a_watched_workspace_reports_a_move_once_and_is_dropped_when_not_read() {
-        let (_root, host, repo) = fixture();
-        let start = Instant::now();
-        let ttl = Duration::from_secs(60);
-        host.view("w", Scope::Uncommitted, start).expect("view");
-        assert_eq!(host.changed(start, ttl), Vec::<String>::new());
-        std::fs::write(repo.join("a.txt"), "one\nfour\n").expect("edit");
-        assert_eq!(host.changed(start, ttl), ["w"]);
-        assert_eq!(host.changed(start, ttl), Vec::<String>::new());
-        std::fs::write(repo.join("a.txt"), "one\nfive\n").expect("edit");
-        assert_eq!(host.changed(start + ttl, ttl), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_read_after_a_move_does_not_hide_it_from_the_watch() {
-        let (_root, host, repo) = fixture();
-        let start = Instant::now();
-        let ttl = Duration::from_secs(60);
-        host.view("w", Scope::Uncommitted, start).expect("view");
-        std::fs::write(repo.join("a.txt"), "one\nfour\n").expect("edit");
-        host.view("w", Scope::Uncommitted, start)
-            .expect("another frontend reads the new diff");
-        assert_eq!(host.changed(start, ttl), ["w"]);
     }
 
     #[test]
@@ -1254,7 +1124,7 @@ mod tests {
         git(&repo, &["update-ref", "refs/remotes/origin/feat/a", "HEAD"]);
         commit("upper.txt");
         let seen = |base: &str| {
-            host.view_against("w", Scope::Committed, Some(base), Instant::now())
+            host.view_against("w", Scope::Committed, Some(base))
                 .expect("view")
                 .repos
                 .into_iter()
@@ -1278,7 +1148,7 @@ mod tests {
     }
 
     #[test]
-    fn held_findings_ride_on_the_view_and_a_toggle_is_a_move() {
+    fn held_findings_ride_on_the_view_and_follow_a_toggle() {
         let (_root, host, _repo) = fixture();
         let keep = Arc::new(Mutex::new(true));
         let read = Arc::clone(&keep);
@@ -1292,12 +1162,10 @@ mod tests {
             summary: "why".to_owned(),
         };
         let host = host.with_held(move |_| vec![mark(*locked(&read))]);
-        let (start, ttl) = (Instant::now(), Duration::from_secs(60));
-
-        let view = host.view("w", Scope::Uncommitted, start).expect("view");
+        let view = host.view("w", Scope::Uncommitted).expect("view");
         assert_eq!(view.held, [mark(true)]);
-        assert_eq!(host.changed(start, ttl), Vec::<String>::new());
         *locked(&keep) = false;
-        assert_eq!(host.changed(start, ttl), ["w"]);
+        let view = host.view("w", Scope::Uncommitted).expect("view");
+        assert_eq!(view.held, [mark(false)]);
     }
 }

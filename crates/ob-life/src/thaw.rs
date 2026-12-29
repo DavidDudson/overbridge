@@ -13,7 +13,7 @@ use crate::add::{GIT_LIMIT, get_repo, run_hooks, scaffold};
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::opening::{Opening, log, require_tab};
-use crate::state::{read_workspace, require_ws, with_state, workspace};
+use crate::state::{git_hooks, read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge thaw <name> [--prompt text]";
 
@@ -63,7 +63,7 @@ fn restore_one(
     ctx: &mut Ctx<'_>,
     ws: &str,
     dropped: &Dropped,
-    claimed: Option<&str>,
+    (claimed, hooks): (Option<&str>, ob_git::Hooks),
 ) -> Result<(), Failure> {
     let spec = get_repo(ctx, &dropped.repo)?;
     let path = ctx.env.root.join(ws).join(&dropped.repo);
@@ -81,8 +81,14 @@ fn restore_one(
         let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
             .map_err(|fault| Failure::say(fault.to_string()))?;
 
-        ob_git::switch_to(&path, target, &format!("origin/{default}"), GIT_LIMIT)
-            .map_err(|fault| Failure::say(fault.to_string()))?;
+        ob_git::switch_to(
+            &path,
+            target,
+            &format!("origin/{default}"),
+            hooks,
+            GIT_LIMIT,
+        )
+        .map_err(|fault| Failure::say(fault.to_string()))?;
     }
 
     Ok(())
@@ -116,7 +122,7 @@ fn restore_worktrees(
             .and_then(Value::as_str)
             .filter(|name| !name.is_empty());
 
-        match restore_one(ctx, ws, entry, claimed) {
+        match restore_one(ctx, ws, entry, (claimed, git_hooks(record))) {
             Ok(()) => made.push(&entry.repo),
             Err(why) => {
                 // the worktree git added before its branch switch failed is undone too

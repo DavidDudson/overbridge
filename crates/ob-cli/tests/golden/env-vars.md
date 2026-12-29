@@ -45,7 +45,7 @@ Hooks, buttons, bindings and decorators get these. Each also gets `OVERBRIDGE_RO
 | `OVERBRIDGE_ITEM` | hooks, buttons, bindings | the item id |
 | `OVERBRIDGE_HOOK` | hooks | the name of the hook that is running |
 | `OVERBRIDGE_WS` | `run` buttons pressed through the server | the workspace name, as `OVERBRIDGE_NAME` |
-| `OVERBRIDGE_PR_JSON` | top panel `run` buttons and `status` commands | a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved` |
+| `OVERBRIDGE_PR_JSON` | button `run` and `status` commands | a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved` |
 | `OVERBRIDGE_PR_URL` | bindings | the PR's URL |
 | `OVERBRIDGE_ITEM_URL` | bindings | the item's URL |
 | `OVERBRIDGE_INPUT` | bindings | the text typed at a binding's prompt |

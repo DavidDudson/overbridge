@@ -95,7 +95,7 @@ Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 
 Sources:
 - The registry: `npm view <pkg> license time versions repository --json`, `cargo info`, `pip index versions`.
-- `gh api repos/<owner>/<repo> --jq '{stars:.stargazers_count, pushed:.pushed_at, issues:.open_issues_count, archived:.archived, license:.license.spdx_id}'`.
+- `overbridge gh api repos/<owner>/<repo> --jq '{stars:.stargazers_count, pushed:.pushed_at, issues:.open_issues_count, archived:.archived, license:.license.spdx_id}'`.
 - The ecosystem's audit command.
 - Bundle size for front-end packages.
 

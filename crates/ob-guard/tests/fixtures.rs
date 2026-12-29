@@ -88,7 +88,7 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
             .and_then(|name| name.get("loaded"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        gh_issue: ctx_json
+        gh_direct: ctx_json
             .get("nextMajor")
             .and_then(Value::as_bool)
             .unwrap_or(false)

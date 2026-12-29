@@ -9,18 +9,20 @@ use crate::Ctx;
 use crate::args::parse;
 use crate::cleanup_mark::set_mark;
 use crate::failure::Failure;
-use crate::state::{repo_names, require_ws, with_state, workspace};
+use crate::state::{git_hooks, repo_names, require_ws, with_state, workspace};
 
 /// How long `git switch` may run before it is killed.
 const SWITCH_LIMIT: Duration = Duration::from_secs(30);
 
 /// Detach HEAD in place: the files stay, the branch is free for another worktree. A failure is ignored.
-fn detach(worktree: &Path) {
-    drop(ob_git::run_git(
-        Some(worktree),
-        &["switch", "--quiet", "--detach"],
-        SWITCH_LIMIT,
-    ));
+fn detach(worktree: &Path, hooks: ob_git::Hooks) {
+    let args: Vec<&str> = hooks
+        .args()
+        .iter()
+        .copied()
+        .chain(["switch", "--quiet", "--detach"])
+        .collect();
+    drop(ob_git::run_git(Some(worktree), &args, SWITCH_LIMIT));
 }
 
 /// `overbridge release`.
@@ -46,6 +48,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     with_state(ctx, |ctx, state| {
         let record = workspace(state, &name)?;
+        let hooks = git_hooks(record);
         let repos = match only {
             Some(repo) => vec![repo],
             None => repo_names(record)?,
@@ -70,7 +73,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             if !claims.contains_key(&repo) {
                 return Err(Failure::say(format!("{repo} is not in {name}")));
             }
-            detach(&ctx.env.root.join(&name).join(&repo));
+            detach(&ctx.env.root.join(&name).join(&repo), hooks);
             claims.insert(repo.clone(), json!({}));
             drop(writeln!(ctx.err, "released {name}/{repo}"));
         }

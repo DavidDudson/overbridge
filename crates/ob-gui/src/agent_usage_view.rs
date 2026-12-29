@@ -8,10 +8,12 @@ use gpui::{
     canvas, deferred, div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::AGENT_USAGE;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{Heat, Measure, UsageChip, UsageDetail, UsageGraph};
 
+use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
@@ -255,6 +257,7 @@ impl RenderOnce for UsageChips {
                         over(UsageInput::OverChips(*entered), window, cx);
                     })
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        click_log::record(AGENT_USAGE, window, cx);
                         press(UsageInput::Press, window, cx);
                     })
                     .children(chips.iter().map(|found| chip(found, &theme))),

@@ -33,7 +33,7 @@ You need Claude Code, `git` and `gh` on your PATH, and a desktop to show the win
 nix profile install github:DavidDudson/overbridge   # home-manager: homeManagerModules.default, see docs/manual.md
 ```
 
-That compiles from source. For prebuilt `ob`, `obd` and `ob-hook` on x86_64 and aarch64 Linux, use the `release` branch, which follows the latest stable release: `github:DavidDudson/overbridge/release`. `ob-gui` still compiles.
+That compiles from source. For prebuilt `ob`, `obd`, `ob-hook` and `ob-gui` on x86_64 and aarch64 Linux, use the `release` branch, which follows the latest stable release: `github:DavidDudson/overbridge/release`.
 
 Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and link its `ob` as `overbridge`, and its `ob-gui`, from a folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
 

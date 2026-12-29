@@ -327,7 +327,7 @@ fn prompt(armada: &Armada, item: &Item, base: Option<&Base>) -> String {
             branch,
             "`, the unmerged branch of ",
             parent,
-            ". Open your PR against it (`gh pr create --base ",
+            ". Open your PR against it (`overbridge gh pr create --base ",
             branch,
             "`).",
         ] {

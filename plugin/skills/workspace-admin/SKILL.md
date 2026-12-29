@@ -27,8 +27,8 @@ overbridge repo add <name> <git-url> [--branch main]
 overbridge repo ls
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
-                                          # branch, in a new tab running /loop-item; focuses an existing
-                                          # one's tab, or opens it when it has none
+                                          # branch, with an agent running /loop-item; an existing one
+                                          # gets its agent started if none runs
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
                                           # (`<slug>-3f9a` or the like when the name was used: take the name `start` prints)
@@ -42,7 +42,7 @@ overbridge start ... --agent claude               # the new workspace's agent: C
                                           # its agent
 overbridge send <name> <text>                     # put a message in a workspace's inbox for its agent
 overbridge new <name> -r <repo> [-r <repo>...]    # by hand; name it for its work item; opens its tab
-overbridge tab <name> [--prompt text]             # reopen a workspace's closed tab (focuses it when open)
+overbridge tab <name> [--prompt text]             # start a workspace's agent when it has none (thaws an iceboxed one)
 overbridge add <repo> --ws <name>                 # add another repo to an existing workspace
 overbridge rm <name> --local                      # lists work only on this machine, with its digest
 overbridge rm <name> --backup <digest>            # pushes that work to backup branches, then removes
@@ -53,7 +53,7 @@ overbridge cleanup [--json] [--no-fetch]          # report which workspaces and 
 overbridge pause <name> [--prune] [--drop-worktree]    # paused: stop apps, write a handoff, close the tab; keeps queued checks and unsaved work (not with --prune or --drop-worktree); a check, review, CI or blocker inbox event resumes it (not info, message or agent-done)
 overbridge icebox <name> [--prune] [--drop-worktree]   # iceboxed: the same, but also stops checks and refuses unsaved work; only thaw revives it
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
-overbridge wait <name> --until <condition> [--pause] # inbox event when a PR merges, breaks or passes (pr-merged:|pr-broken:|pr-passes:<pr>) an issue gets a PR, merges or closes (issue-pr:|issue-merged:|issue-closed:<issue>), main passes (main-passes:<repo>), CPU calms (cpu-below:50/10m) or a time passes (after:2h); --pause pauses it until then; a workspace with a wait is not removed by itself
+overbridge wait <name> --until <condition> [--pause] # inbox event when a PR merges, breaks or passes (pr-merged:|pr-broken:|pr-passes:<pr>) an issue gets a PR, merges or closes (issue-pr:|issue-merged:|issue-closed:<issue>), main passes (main-passes:<repo>), a workflow run finishes (run-done:<repo>/<workflow.yml>@<branch or tag>), CPU calms (cpu-below:50/10m) or a time passes (after:2h); --pause pauses it until then; a workspace with a wait is not removed by itself
 overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged sends an inbox event that thaws it, or from the next major release leaves it iceboxed; thaw clears a block)
 overbridge block <name> --on-pr <owner/name#n|url>   # freeze until that PR (anyone's) merges, or its CI fails or it conflicts on a new head; the watch reads it and thaws with a note, a PR closed unmerged included (needs watch.enabled)
 overbridge thaw <name> [--prompt text]            # reopen an iceboxed workspace; its agent resumes, reads the handoff, then does --prompt (else the handoff's Next); recreates dropped worktrees

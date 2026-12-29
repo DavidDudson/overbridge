@@ -6,6 +6,8 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 use ob_config::item_id_of;
 
+use crate::review::review_workspace;
+
 /// Characters of a failed hook's output kept for the report.
 const OUTPUT_TAIL_CHARS: usize = 400;
 
@@ -157,6 +159,16 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         });
 
     if commands.is_empty() {
+        return passed;
+    }
+    // the commands are the root's, but they run over the PR's files
+    if review_workspace(root, ctx.ws) {
+        drop(writeln!(
+            log,
+            "{name} hooks skipped for {}/{}: review workspace",
+            ctx.ws, ctx.repo
+        ));
+
         return passed;
     }
     let item = item_id_of(config.get("projectManagement"), ctx.branch);
@@ -320,6 +332,25 @@ mod tests {
         assert!(
             log.starts_with("post-add hooks skipped for w1/app: "),
             "{log}"
+        );
+    }
+
+    #[test]
+    fn a_review_workspace_runs_no_hook() {
+        let (root, tree) = repo_with("defaults:\n  hooks:\n    post-checkout: ['exit 1']\n", "");
+        std::fs::create_dir_all(root.path().join(".overbridge")).unwrap();
+        std::fs::write(
+            root.path().join(".overbridge/state.json"),
+            r#"{"workspaces":{"w1":{"review":{"pr":3}}}}"#,
+        )
+        .unwrap();
+
+        let (report, log, _err) = go(root.path(), &tree, Hook::PostCheckout);
+
+        assert!(report.ok);
+        assert_eq!(
+            log,
+            "post-checkout hooks skipped for w1/app: review workspace\n"
         );
     }
 

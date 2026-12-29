@@ -26,7 +26,7 @@ paths:
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.
-- Add a wait condition as one `WaitKind` variant, its form in `parse_wait` and its arm in `wait_verdict` (`crates/ob-watch/src/waits.rs`). Refuse one already met; end a workspace's waits with one inbox event, then clear them all.
+- Add a wait condition as one `WaitKind` variant, its form in `parse_wait` and in `ob_proto::state::WAIT_FORMS`, and its arm in `wait_verdict` (`crates/ob-watch/src/waits.rs`). Refuse one already met; end a workspace's waits with one inbox event, then clear them all.
 - Tell of a repo a wait or `--on-pr` block reads only after it reads as not found for a day (`unreadable.rs`), in a category that thaws nothing, and clear nothing. Only `REPO_NOT_FOUND` counts; only a read of the repo ends the run.
 - Drop a `blocked:` cleanup mark only when its reason says nothing but the `#n`s it waits on (`cleanup_mark.rs`) and each was read as closed or merged.
 
@@ -50,5 +50,5 @@ paths:
 - Read gh-stack catalogs only through `ob-stacks`. An unreadable catalog is a `StackError` so a claim never fails open.
 - Widen a claim to every layer of its stack with `cover`.
 - Pick a branch's holder as the first workspace in name order whose claim overlaps.
-- Treat a live supervisor pid as a running agent (`agent_up`) and the workspace the window shows as focused. The tick runs no review pass.
+- Treat a live supervisor pid as a running agent (`agent_up`) and the workspace the window shows as focused. Run the review pass after the armada pass, with the watch off too while `review-env.enabled`; its agents start on the server.
 - Send each `deliver` and `nudge` effect with its `causes`; each cause opens or reopens its task. An effect without `causes` opens none.

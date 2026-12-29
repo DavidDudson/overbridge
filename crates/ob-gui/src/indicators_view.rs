@@ -10,6 +10,7 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::count_badge::count_badge;
@@ -71,6 +72,7 @@ pub(crate) fn buttons(all: [Indicator; 3], row: u16, theme: &Theme, on_act: &OnA
             .on_hover(move |over, window, cx| hover(Act::OverButton(kind, *over), window, cx))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 cx.stop_propagation();
+                click_log::record(kind.control(), window, cx);
                 press(Act::Press(kind), window, cx);
             })
             .child(mark(one, theme))

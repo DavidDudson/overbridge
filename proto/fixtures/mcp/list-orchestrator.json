@@ -362,7 +362,7 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
+                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
                 },
                 "icebox": {
                   "type": "boolean",
@@ -703,7 +703,7 @@
           },
           {
             "name": "tab",
-            "description": "Open a workspace's tab when it has none, else focus it.",
+            "description": "Start a workspace's agent when it has none.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -791,7 +791,7 @@
           },
           {
             "name": "icebox",
-            "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool.",
+            "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, stop its agent. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -823,7 +823,7 @@
           },
           {
             "name": "pause",
-            "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept.",
+            "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, stop its agent. Claims, unsaved work and checks are kept.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1538,7 +1538,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
+            "description": "Show the user the proposals one at a time in the window and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the review, or timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {

@@ -6,7 +6,7 @@ use std::time::Duration;
 use ob_cli::Env;
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_proto::state::AgentLaunch;
-use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault};
+use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault, review_workspace};
 use serde_json::{Map, Value};
 
 type Record = Map<String, Value>;
@@ -90,7 +90,7 @@ pub fn has_transcript(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> bool {
         })
 }
 
-/// The first repo's worktree; the workspace folder for none, or when only it holds transcripts.
+/// The first repo's worktree; the workspace folder for none, for a review workspace, or when only it holds transcripts.
 pub fn agent_dir(
     env: &Env,
     var: &dyn Fn(&str) -> Option<String>,
@@ -99,7 +99,12 @@ pub fn agent_dir(
 ) -> String {
     let home = text(&env.root.join(name));
 
-    match repos.first() {
+    // never inside a PR under review: Claude loads the settings and hooks of the folder it starts in
+    let first = repos
+        .first()
+        .filter(|_repo| !review_workspace(&env.root, name));
+
+    match first {
         Some(first) => {
             let repo = text(&env.root.join(name).join(first));
             if !has_transcript(var, &repo) && has_transcript(var, &home) {
