@@ -22,6 +22,7 @@ paths:
 
 - Return `true` from `Pane::animated` while the pane draws a frame that depends on the clock; the loop then repaints every 100 ms without calling `tick`. Never shorten a tick to animate. Pass the host's clock to the renderer, never a cache's write time.
 
+- A pane with an approval or confirm key never reads a paste as keys: an `ob_pane::Pane` returns `true` from `drops_pastes`, and a pane with its own loop writes `PASTE_ON` and splits each read with `ob_termtext::Paste`.
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.
 
 - Start an orchestration tab's name with `@` so it never matches `NAME_RE`.

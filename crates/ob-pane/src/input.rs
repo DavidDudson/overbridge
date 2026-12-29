@@ -1,4 +1,5 @@
 pub use ob_termtext::Input;
+use ob_termtext::{Chunk, Paste};
 
 const SEQUENCES: [(&str, &str); 7] = [
     ("\u{1b}[A", "up"),
@@ -112,6 +113,22 @@ pub fn decode(data: &str) -> Vec<Input> {
     }
 
     out
+}
+
+/// The keys of one read from a terminal in bracketed paste mode: pasted blocks are dropped whole.
+#[must_use]
+pub fn decode_typed(paste: &Paste, bytes: &[u8]) -> (Vec<Input>, Paste) {
+    let (chunks, next) = paste.feed(bytes);
+    let inputs = chunks
+        .iter()
+        .filter_map(|chunk| match chunk {
+            Chunk::Keys(typed) => Some(decode(&String::from_utf8_lossy(typed))),
+            Chunk::Paste(_) => None,
+        })
+        .flatten()
+        .collect();
+
+    (inputs, next)
 }
 
 #[cfg(test)]

@@ -515,6 +515,10 @@ impl Pane for Inbox<'_> {
         self.tick();
     }
 
+    fn drops_pastes(&self) -> bool {
+        true
+    }
+
     fn tick(&mut self) {
         let model = std::mem::take(&mut self.model);
 

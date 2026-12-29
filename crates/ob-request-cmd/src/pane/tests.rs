@@ -1,9 +1,17 @@
 //! `tests/golden/requests-pane.json` holds what the pane draws and decides for each case.
 
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::{Action, Model, Scope, Verdict, answered, detail_fits, reload, render, step};
+use ob_pane::{Pane as _, Size};
+use ob_termtext::Paste;
+
+use super::{
+    Action, Forwarded, Inbox, Model, Scope, Verdict, answered, detail_fits, reload, render, step,
+};
+use crate::reply::Facts;
+use crate::run::testkit::{clock, finished, rig, store, with_runner};
 use crate::store::{Record, parse_record};
 
 const GOLDEN: &str = include_str!("../../tests/golden/requests-pane.json");
@@ -206,4 +214,65 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             want
         );
     }
+}
+
+/// What the pane was asked to run after reading `reads` from the terminal.
+fn asked_after(reads: &[&[u8]]) -> Option<Action> {
+    let rig = rig();
+
+    store(&rig, |_| {});
+
+    with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        let sleep = |_: i64| {};
+        let facts = Facts {
+            meta: &rig.meta,
+            ws: None,
+            now: &clock,
+            sleep: &sleep,
+            enabled: true,
+            under_agent: false,
+            admin: false,
+            confirm: None,
+            runner: ctx,
+        };
+        let forward = |_: &str, _: &str, _: Verdict| Forwarded::Unreachable;
+        let mut inbox = Inbox {
+            facts: &facts,
+            forward: &forward,
+            model: Model::default(),
+            asked: None,
+        };
+        let size = Size {
+            height: 40,
+            width: 200,
+        };
+
+        // without the opt-in the loop never turns bracketed paste on
+        assert!(inbox.drops_pastes());
+
+        let mut paste = Paste::default();
+
+        inbox.tick();
+        for bytes in reads {
+            let (inputs, next) = ob_pane::decode_typed(&paste, bytes);
+
+            paste = next;
+            for input in inputs {
+                inbox.on_input(&input, size);
+            }
+        }
+
+        inbox.asked
+    })
+}
+
+#[rstest]
+#[case::typed_keys_still_decide(&[b"A".as_slice(), b"\x1b[200~n\x1b[201~", b"y"], true)]
+#[case::approve_once(&[b"A".as_slice(), b"\x1b[200~y\x1b[201~"], false)]
+#[case::approve_for_the_workspace(&[b"w".as_slice(), b"\x1b[200~y\x1b[201~"], false)]
+#[case::deny(&[b"d".as_slice(), b"\x1b[200~y\x1b[201~"], false)]
+#[case::arm_and_confirm_in_one_paste(&[b"\x1b[200~A".as_slice(), b"y\x1b[201~"], false)]
+#[case::start_marker_cut(&[b"A".as_slice(), b"\x1b[20", b"0~y\x1b[201~"], false)]
+fn a_paste_never_decides_a_request(#[case] reads: &[&[u8]], #[case] decides: bool) {
+    assert_eq!(asked_after(reads).is_some(), decides);
 }
