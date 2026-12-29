@@ -772,7 +772,8 @@ pub fn agent_stopper(core: Arc<crate::handler::Core>) -> crate::action_run::Agen
         let reply = answer(handle, &call, br#"{"signal":"term"}"#);
 
         match reply.status {
-            200 | 404 => Ok(()),
+            // 409 is a child that has exited, and the stop is already marked
+            200 | 404 | 409 => Ok(()),
             status => Err(format!("the agent did not stop ({status}): {}", reply.body)),
         }
     })
