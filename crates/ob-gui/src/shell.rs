@@ -28,7 +28,6 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
-use ob_browser::{Backing, SlotAction};
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
@@ -170,6 +169,8 @@ mod agent_start;
 mod armada_host;
 #[path = "artifacts_host.rs"]
 mod artifacts_host;
+#[path = "browser_host.rs"]
+mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
 #[path = "chords_host.rs"]
@@ -487,6 +488,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    browser: browser_host::BrowserHost,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -620,6 +622,7 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            browser: browser_host::BrowserHost::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -5424,14 +5427,7 @@ impl Shell {
         match outcome {
             Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
-            Outcome::Slot(action) => {
-                let shown = match action {
-                    SlotAction::ShowDiff => "diff",
-                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
-                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
-                };
-                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
-            }
+            Outcome::Browser => browser_host::toggle(self, window, cx),
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => {
                 if let Err(message) = self.actions.post(&call) {
@@ -7168,6 +7164,7 @@ impl Render for Shell {
         }
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
+        browser_host::sync(self, window, cx);
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {

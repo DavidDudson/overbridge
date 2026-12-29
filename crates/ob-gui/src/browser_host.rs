@@ -1,0 +1,826 @@
+//! The browser side's window glue: one headless browser a workspace, streamed only while its side is on screen.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AnyElement, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _,
+    Pixels, Point, RenderImage, ScrollEvent, Styled as _, StyledImage as _, Subscription,
+    Task, Window, canvas, div, img, px, rgb,
+};
+use gpui_component::input::{InputEvent, InputState};
+use ob_browser::{
+    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, Modifiers, MouseEvent,
+    MouseKind, ProfileScope, ScreencastConfig, args, normalize_url, profile_dir, window_class,
+};
+use ob_gui_api::control_ids::{
+    BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_START, ControlId,
+};
+use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
+
+use super::{PAD, Shell, header_host, key_of, split_view};
+use crate::apps_menu::Toggle;
+use crate::browser_panel::{self, AutoOpen};
+use crate::controls::button::Button;
+use crate::controls::icon_button::IconButton;
+use crate::controls::text_field::TextField;
+use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
+use crate::screens::Screen;
+use crate::sides::{Content, Side};
+
+/// How often a streamed page is read while it is on screen.
+const PUMP: Duration = Duration::from_millis(33);
+const MEMORY_EVERY: Duration = Duration::from_secs(5);
+/// A wheel notch reported in lines, in pixels.
+const LINE: f32 = 20.0;
+/// `OVERBRIDGE_BROWSER_BIN` overrides it, as for `overbridge browser`.
+const PROGRAM: &str = "chromium";
+
+#[derive(Default)]
+pub(super) struct BrowserHost {
+    sessions: BTreeMap<String, Live>,
+    auto: AutoOpen,
+    /// Why a workspace's browser did not start or exited; not retried until asked.
+    failed: BTreeMap<String, String>,
+    /// The workspace whose side was on screen at the last look.
+    drawn: Option<String>,
+    /// What the browser side replaced, to put back when it closes.
+    replaced: Option<Content>,
+    pump: Option<Task<()>>,
+    address: Option<(Entity<InputState>, Subscription)>,
+    page: Option<FocusHandle>,
+    /// The page had the keyboard at the last draw, for the frame's brackets.
+    keyboard: bool,
+    visibility: Option<Subscription>,
+    window_hidden: bool,
+    /// Where the page was last painted.
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+struct Live {
+    bridge: Bridge,
+    visible: bool,
+    hidden_since: Option<Instant>,
+    started: Instant,
+    size: Option<Size>,
+    /// The address bar's last word on where the page is.
+    url: String,
+    image: Option<Arc<RenderImage>>,
+    /// The newest frame handed to the decoder, to decode each one once.
+    decoding: Option<Arc<[u8]>>,
+    memory_kb: Option<u64>,
+    sampled: Option<Instant>,
+}
+
+impl Live {
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Also sends what the pane queued, such as the stop of a hidden stream.
+    fn flush(&mut self) -> Result<(), String> {
+        let now = self.now_ms();
+
+        self.bridge
+            .pump(now, 0)
+            .map(drop)
+            .map_err(|why| why.to_string())
+    }
+}
+
+fn focused_workspace(shell: &Shell) -> Option<String> {
+    shell.controller.workspaces().focused().map(str::to_owned)
+}
+
+/// The side that draws `ws`'s browser now.
+fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
+    split_view::shows(shell, ws, Content::Browser)
+}
+
+fn on_screen(shell: &Shell) -> Option<String> {
+    let listed = matches!(
+        shell.controller.screen(),
+        Screen::Fleet | Screen::Armada
+    );
+
+    if shell.browser.window_hidden || !listed || shell.open_tab().is_some() {
+        return None;
+    }
+
+    focused_workspace(shell).filter(|ws| drawn(shell, ws).is_some())
+}
+
+fn target(shell: &Shell, ws: &str) -> Option<browser_panel::Target> {
+    browser_panel::target(shell.header.apps.rows(), ws, &shell.focused_repos())
+}
+
+/// Called on every draw: streams what is on screen, stops what is not, and opens what became ready.
+pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if shell.browser.visibility.is_none() {
+        shell.browser.visibility = Some(cx.observe_window_visibility(
+            window,
+            |shell, visibility, window, cx| {
+                shell.browser.window_hidden = !visibility.is_visible();
+                sync(shell, window, cx);
+                cx.notify();
+            },
+        ));
+    }
+    if let Some(rows) = shell.header.apps.read() {
+        shell.browser.auto.observe(rows);
+    }
+    open_ready(shell, cx);
+    let shown = on_screen(shell);
+    note_hide(shell, shown.as_deref());
+    stream(shell, shown.as_deref(), cx);
+    if let Some(ws) = shown {
+        start_ready(shell, &ws);
+        fill_address(shell, &ws, window, cx);
+        shell.browser.keyboard = shell
+            .browser
+            .page
+            .as_ref()
+            .is_some_and(|page| page.is_focused(window));
+        shell.browser.drawn = Some(ws);
+        if shell.browser.pump.is_none() {
+            shell.browser.pump = Some(pump_task(cx));
+        }
+    } else {
+        shell.browser.pump = None;
+    }
+}
+
+fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    if !shell.browser.auto.take(&ws) || drawn(shell, &ws).is_some() {
+        return;
+    }
+    let Some(sides) = split_view::split_sides(shell) else {
+        return;
+    };
+    let side = sides.beside_agent();
+    show(shell, side, cx);
+}
+
+/// A side taken off the same workspace is the user's hide, by whatever way.
+fn note_hide(shell: &mut Shell, shown: Option<&str>) {
+    if let Some(ws) = shown {
+        shell.browser.auto.shown(ws);
+        return;
+    }
+    let Some(ws) = shell.browser.drawn.clone() else {
+        return;
+    };
+    if focused_workspace(shell).as_ref() == Some(&ws)
+        && split_view::split_sides(shell).is_some_and(|sides| sides.side_of(Content::Browser).is_none())
+    {
+        shell.browser.auto.hidden(&ws);
+        shell.browser.drawn = None;
+    }
+}
+
+fn stream(shell: &mut Shell, shown: Option<&str>, cx: &Context<'_, Shell>) {
+    let now = Instant::now();
+    let mut left = Vec::new();
+
+    for (ws, live) in &mut shell.browser.sessions {
+        let visible = shown == Some(ws.as_str());
+        if visible == live.visible {
+            continue;
+        }
+        live.visible = visible;
+        live.hidden_since = (!visible).then_some(now);
+        live.bridge.pane().shown(visible);
+        if let Err(why) = live.flush() {
+            left.push((ws.clone(), why));
+        } else if !visible {
+            let minutes = target_minutes(shell.header.apps.rows(), ws);
+            close_later(minutes, cx);
+        }
+    }
+
+    for (ws, why) in left {
+        lose(shell, &ws, why);
+    }
+}
+
+fn target_minutes(rows: &[ob_proto::gui::AppRow], ws: &str) -> u32 {
+    rows.iter()
+        .filter(|row| row.workspace == ws)
+        .find_map(|row| row.browser)
+        .map_or(ob_browser::DEFAULT_IDLE_CLOSE_MINUTES, |browser| {
+            browser.idle_close_minutes
+        })
+}
+
+/// One shot, so a hidden browser costs no timer beyond it.
+fn close_later(minutes: u32, cx: &Context<'_, Shell>) {
+    if minutes == 0 {
+        return;
+    }
+    let wait = Duration::from_secs(u64::from(minutes).saturating_mul(60));
+
+    cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(wait).await;
+        let _gone = this.update(cx, |shell, _| close_idle(shell));
+    })
+    .detach();
+}
+
+fn close_idle(shell: &mut Shell) {
+    let rows = shell.header.apps.rows();
+
+    shell.browser.sessions.retain(|ws, live| {
+        live.hidden_since.is_none_or(|since| {
+            !browser_panel::expired(since.elapsed(), target_minutes(rows, ws))
+        })
+    });
+}
+
+fn lose(shell: &mut Shell, ws: &str, why: String) {
+    shell.browser.sessions.remove(ws);
+    shell.report(format!("Browser for {ws}: {why}"));
+    shell.browser.failed.insert(ws.to_owned(), why);
+}
+
+/// Starts the browser on the running app; with none, the side waits for an address.
+fn start_ready(shell: &mut Shell, ws: &str) {
+    if shell.browser.sessions.contains_key(ws) || shell.browser.failed.contains_key(ws) {
+        return;
+    }
+    let Some(browser_panel::Target {
+        repo,
+        url: Some(url),
+    }) = target(shell, ws)
+    else {
+        return;
+    };
+    if let Some(url) = normalize_url(&url) {
+        start(shell, ws, &repo, &url);
+    }
+}
+
+fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
+    if browser_panel::settings(shell.header.apps.rows(), ws, repo).off {
+        return;
+    }
+    match launch(shell, ws, repo, url) {
+        Ok(live) => {
+            shell.browser.failed.remove(ws);
+            shell.browser.sessions.insert(ws.to_owned(), live);
+        }
+        Err(why) => lose(shell, ws, why),
+    }
+}
+
+/// Always the workspace's own profile, whatever `browser.profile` says.
+fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String> {
+    let meta = shell.root.join(".overbridge");
+    let profile = profile_dir(&meta, ProfileScope::Workspace, repo, ws).map_err(|why| why.to_string())?;
+    let class = window_class(ws).map_err(|why| why.to_string())?;
+    std::fs::create_dir_all(&profile).map_err(|why| why.to_string())?;
+    let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());
+    let list = args(&Launch {
+        url,
+        profile_dir: &profile,
+        class: &class,
+        headless: true,
+        cdp: Cdp::Pipe,
+    });
+    let env = vec![("TMPDIR".to_owned(), BROWSER_TMPDIR.to_owned())];
+    let mut bridge = Bridge::start(program, list, env, ScreencastConfig::default())
+        .map_err(|why| why.to_string())?;
+    bridge.pane().navigated(url);
+    bridge.pane().shown(true);
+
+    Ok(Live {
+        bridge,
+        visible: true,
+        hidden_since: None,
+        started: Instant::now(),
+        size: None,
+        url: url.to_owned(),
+        image: None,
+        decoding: None,
+        memory_kb: None,
+        sampled: None,
+    })
+}
+
+fn pump_task(cx: &Context<'_, Shell>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(PUMP).await;
+            if !matches!(this.update(cx, pump), Ok(true)) {
+                break;
+            }
+        }
+    })
+}
+
+/// Whether a browser is still on screen; redraws only when what it shows changed.
+fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
+    let Some(ws) = on_screen(shell) else {
+        return false;
+    };
+    let bounds = shell.browser.bounds.get();
+    let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+        return true;
+    };
+
+    if let Some(size) = bounds.and_then(size_of)
+        && live.size != Some(size)
+    {
+        live.size = Some(size);
+        let pane = live.bridge.pane();
+        pane.resized(size);
+        pane.emulate(Some(Emulation::new(size.width, size.height, false)));
+    }
+    if let Err(why) = live.flush() {
+        lose(shell, &ws, why);
+        cx.notify();
+        return true;
+    }
+    let view = live.bridge.pane().view();
+    if live.url != view.address {
+        live.url = view.address;
+        cx.notify();
+    }
+    if let Some(jpeg) = view.frame
+        && live
+            .decoding
+            .as_ref()
+            .is_none_or(|last| !Arc::ptr_eq(last, &jpeg))
+    {
+        live.decoding = Some(Arc::clone(&jpeg));
+        decode(ws.clone(), jpeg, cx);
+    }
+    if live.sampled.is_none_or(|at| at.elapsed() >= MEMORY_EVERY) {
+        live.sampled = Some(Instant::now());
+        sample(ws, live.bridge.pid(), cx);
+    }
+
+    true
+}
+
+fn size_of(bounds: Bounds<Pixels>) -> Option<Size> {
+    let size = Size {
+        width: browser_panel::whole(f32::from(bounds.size.width)),
+        height: browser_panel::whole(f32::from(bounds.size.height)),
+    };
+
+    (size.width > 0 && size.height > 0).then_some(size)
+}
+
+/// Off the window's thread; the frame shown stays until the next is decoded, so it never flickers.
+fn decode(ws: String, jpeg: Arc<[u8]>, cx: &Context<'_, Shell>) {
+    let svg = cx.svg_renderer();
+    let decoded = cx.background_spawn(async move {
+        gpui::Image::from_bytes(ImageFormat::Jpeg, jpeg.to_vec())
+            .to_image_data(svg)
+            .ok()
+    });
+
+    cx.spawn(async move |this, cx| {
+        let Some(image) = decoded.await else {
+            return;
+        };
+        let _gone = this.update(cx, |shell, cx| {
+            let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+                return;
+            };
+            if let Some(old) = live.image.replace(image) {
+                cx.drop_image(old, None);
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
+/// The browser's whole process group, never counted as the window's memory.
+fn sample(ws: String, pid: u32, cx: &Context<'_, Shell>) {
+    let measured = cx.background_spawn(async move { browser_panel::group_memory_kb(pid) });
+
+    cx.spawn(async move |this, cx| {
+        let kb = measured.await;
+        let _gone = this.update(cx, |shell, cx| {
+            let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+                return;
+            };
+            let label = |kb: Option<u64>| kb.map(browser_panel::memory_label);
+            if label(live.memory_kb) != label(kb) {
+                cx.notify();
+            }
+            live.memory_kb = kb;
+        });
+    })
+    .detach();
+}
+
+fn show(shell: &mut Shell, side: Side, cx: &mut Context<'_, Shell>) {
+    let sides = shell.diff_column.sides;
+    if sides.of(side) != Content::Browser {
+        shell.browser.replaced = Some(sides.of(side));
+    }
+    shell.diff_column.sides = sides.picked(side, Content::Browser);
+    shell.diff_column.reveal(side);
+    shell.save_layout(cx);
+    cx.notify();
+}
+
+/// The button, the leader key and the palette: shows the side beside the agent, or gives it back.
+pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    let Some(sides) = split_view::split_sides(shell) else {
+        shell.notice = Some("Widen the window to see the browser".to_owned());
+        cx.notify();
+        return;
+    };
+    if let Some(side) = drawn(shell, &ws) {
+        shell.diff_column.sides = sides.picked(side, sides.restored(shell.browser.replaced));
+        shell.diff_column.reveal(side);
+        shell.save_layout(cx);
+        shell.focus_tab(window, cx);
+    } else {
+        shell.browser.auto.shown(&ws);
+        shell.browser.failed.remove(&ws);
+        let side = sides
+            .side_of(Content::Browser)
+            .unwrap_or_else(|| sides.beside_agent());
+        show(shell, side, cx);
+    }
+    cx.notify();
+}
+
+/// Whether the workspace header's button is on; none off Fleet, which alone draws the browser.
+pub(super) fn offered(shell: &Shell) -> Option<bool> {
+    let ws = shell.controller.workspaces().focused()?;
+
+    (shell.controller.screen() == Screen::Fleet).then(|| drawn(shell, ws).is_some())
+}
+
+/// Opens what the address bar holds, starting the browser for it.
+fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    let Some((field, _)) = &shell.browser.address else {
+        return;
+    };
+    let typed = field.read(cx).value().to_string();
+    let Some(url) = normalize_url(&typed) else {
+        shell.notice = Some("Not an address the browser may open".to_owned());
+        cx.notify();
+        return;
+    };
+    if let Some(live) = shell.browser.sessions.get_mut(&ws) {
+        live.bridge.pane().navigate(&url);
+    } else if let Some(at) = target(shell, &ws) {
+        shell.browser.failed.remove(&ws);
+        start(shell, &ws, &at.repo, &url);
+    } else {
+        shell.notice = Some("Add a repo to open a page".to_owned());
+    }
+    if let Some(page) = &shell.browser.page {
+        window.focus(page, cx);
+    }
+    cx.notify();
+}
+
+fn fill_address(shell: &mut Shell, ws: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if shell.browser.address.is_none() {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Address"));
+        let events = cx.subscribe_in(&field, window, |shell, _, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                open_address(shell, window, cx);
+            }
+        });
+        shell.browser.address = Some((field, events));
+    }
+    if shell.browser.page.is_none() {
+        shell.browser.page = Some(cx.focus_handle());
+    }
+    let Some((field, _)) = &shell.browser.address else {
+        return;
+    };
+    let url = shell
+        .browser
+        .sessions
+        .get(ws)
+        .map_or("", |live| live.url.as_str());
+    let typing = field.read(cx).focus_handle(cx).is_focused(window);
+
+    if !typing && field.read(cx).value().as_ref() != url {
+        let url = url.to_owned();
+        field.update(cx, |field, cx| field.set_value(url, window, cx));
+    }
+}
+
+fn with_live(shell: &mut Shell, run: impl FnOnce(&mut Live)) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+        return;
+    };
+    run(live);
+    if let Err(why) = live.flush() {
+        lose(shell, &ws, why);
+    }
+}
+
+/// Keys the page takes while it has the keyboard; Ctrl-L goes to the address bar.
+fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let pressed: Key = key_of(&event.keystroke);
+    if pressed.modifiers.contains(ShellModifiers::CTRL) && pressed.name == "l" {
+        if let Some((field, _)) = &shell.browser.address {
+            let focus = field.read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+            cx.stop_propagation();
+        }
+        return;
+    }
+    let mut taken = false;
+    with_live(shell, |live| {
+        taken = live.bridge.pane().key(&pressed) == KeyOutcome::Consumed;
+    });
+    if taken {
+        cx.stop_propagation();
+    }
+}
+
+/// A pointer input in the window's terms.
+struct Pointer {
+    at: Point<Pixels>,
+    kind: MouseKind,
+    button: PageButton,
+    held: PageButton,
+    clicks: usize,
+    modifiers: gpui::Modifiers,
+}
+
+fn pointer(shell: &mut Shell, input: &Pointer) {
+    let Some(origin) = shell.browser.bounds.get().map(|bounds| bounds.origin) else {
+        return;
+    };
+    let held_keys = [
+        (input.modifiers.alt, Modifiers::ALT),
+        (input.modifiers.control, Modifiers::CTRL),
+        (input.modifiers.platform, Modifiers::META),
+        (input.modifiers.shift, Modifiers::SHIFT),
+    ]
+    .into_iter()
+    .filter(|(down, _)| *down)
+    .fold(Modifiers::NONE, |all, (_, one)| all.with(one));
+    let event = MouseEvent {
+        kind: input.kind,
+        left: browser_panel::whole(f32::from(input.at.x) - f32::from(origin.x)),
+        top: browser_panel::whole(f32::from(input.at.y) - f32::from(origin.y)),
+        button: input.button,
+        held: input.held,
+        clicks: u8::try_from(input.clicks).unwrap_or(u8::MAX),
+        modifiers: held_keys,
+    };
+
+    with_live(shell, |live| live.bridge.pane().mouse(event));
+}
+
+const fn page_button(button: MouseButton) -> PageButton {
+    match button {
+        MouseButton::Left => PageButton::Left,
+        MouseButton::Right => PageButton::Right,
+        MouseButton::Middle => PageButton::Middle,
+        MouseButton::Navigate(_) => PageButton::None,
+    }
+}
+
+fn travel(shell: &mut Shell, control: ControlId, cx: &mut Context<'_, Shell>) {
+    with_live(shell, |live| {
+        let pane = live.bridge.pane();
+        match control {
+            BROWSER_BACK => pane.back(),
+            BROWSER_FORWARD => pane.forward(),
+            _ => pane.reload(),
+        }
+    });
+    cx.notify();
+}
+
+fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let live = shell.browser.sessions.get(ws);
+    let buttons = [
+        ("browser-back", Lucide::ArrowLeft, "Back", BROWSER_BACK),
+        ("browser-forward", Lucide::ArrowRight, "Forward", BROWSER_FORWARD),
+        ("browser-reload", Lucide::RotateCw, "Reload", BROWSER_RELOAD),
+    ]
+    .map(|(id, icon, name, control)| {
+        let weak = cx.weak_entity();
+        IconButton::new(id, icon, name, &shell.theme).on_press(control, move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| travel(shell, control, cx));
+        })
+    });
+    let memory = live
+        .and_then(|live| live.memory_kb)
+        .map(browser_panel::memory_label);
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .px(px(f32::from(space::S4)))
+        .h(px(f32::from(size::ROW)))
+        .children(buttons)
+        .children(shell.browser.address.as_ref().map(|(field, _)| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(TextField::new(field, "Address", &shell.theme).bare().code())
+        }))
+        .children(memory.map(|memory| {
+            div()
+                .typeset(text::CAPTION)
+                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .child(memory)
+        }))
+        .into_any_element()
+}
+
+fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let bounds = Rc::clone(&shell.browser.bounds);
+    let image = shell
+        .browser
+        .sessions
+        .get(ws)
+        .and_then(|live| live.image.clone());
+    let measure = canvas(
+        move |area, _, _| bounds.set(Some(area)),
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full();
+    let mut page = div()
+        .id("browser-page")
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .overflow_hidden()
+        .child(measure)
+        .children(image.map(|image| {
+            img(ImageSource::Render(image))
+                .size_full()
+                .object_fit(ObjectFit::Fill)
+        }))
+        .on_key_down(cx.listener(key))
+        .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
+            let delta = event.delta.pixel_delta(px(LINE));
+            let kind = browser_panel::wheel(f32::from(delta.x), f32::from(delta.y));
+            let input = Pointer {
+                at: event.position,
+                kind,
+                button: PageButton::None,
+                held: PageButton::None,
+                clicks: 0,
+                modifiers: event.modifiers,
+            };
+            pointer(shell, &input);
+            cx.stop_propagation();
+        }))
+        .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, _| {
+            let held = event.pressed_button.map_or(PageButton::None, page_button);
+            let input = Pointer {
+                at: event.position,
+                kind: MouseKind::Moved,
+                button: held,
+                held,
+                clicks: 0,
+                modifiers: event.modifiers,
+            };
+            pointer(shell, &input);
+        }));
+
+    if let Some(focus) = &shell.browser.page {
+        page = page.track_focus(focus);
+    }
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+        page = page
+            .on_mouse_down(
+                button,
+                cx.listener(|shell, event: &MouseDownEvent, window, cx| {
+                    shell.focus_top(false);
+                    shell.focus_turns(false);
+                    shell.diff_column.blur();
+                    if let Some(focus) = &shell.browser.page {
+                        window.focus(focus, cx);
+                    }
+                    let button = page_button(event.button);
+                    with_live(shell, |live| live.bridge.pane().focus_changed(true));
+                    let input = Pointer {
+                        at: event.position,
+                        kind: MouseKind::Pressed,
+                        button,
+                        held: button,
+                        clicks: event.click_count,
+                        modifiers: event.modifiers,
+                    };
+                    pointer(shell, &input);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up(
+                button,
+                cx.listener(|shell, event: &MouseUpEvent, _, _| {
+                    let input = Pointer {
+                        at: event.position,
+                        kind: MouseKind::Released,
+                        button: page_button(event.button),
+                        held: PageButton::None,
+                        clicks: event.click_count,
+                        modifiers: event.modifiers,
+                    };
+                    pointer(shell, &input);
+                }),
+            );
+    }
+
+    page.into_any_element()
+}
+
+/// The muted line shown with no page, and the start of an app that would give one.
+fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let off = target(shell, ws)
+        .is_some_and(|at| browser_panel::settings(shell.header.apps.rows(), ws, &at.repo).off);
+    let failed = shell.browser.failed.contains_key(ws);
+    let line = if off {
+        "The browser is off for this repo"
+    } else if failed {
+        "The browser stopped. Reopen the side to try again"
+    } else {
+        "No page. Start the dev server or type an address"
+    };
+    let start = (!off)
+        .then(|| {
+            shell
+                .header
+                .apps
+                .menu(ws)
+                .rows
+                .into_iter()
+                .find(|row| row.toggle == Toggle::Start && !row.blocked)
+        })
+        .flatten()
+        .map(|row| {
+            let weak = cx.weak_entity();
+            Button::new("browser-start", format!("Start {}", row.label), &shell.theme).on_press(
+                BROWSER_START,
+                move |_, _, cx| {
+                    let _gone = weak.update(cx, |shell, cx| header_host::press_app(shell, &row, cx));
+                },
+            )
+        });
+
+    div()
+        .p(px(PAD))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(f32::from(space::S8)))
+        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .child(line)
+        .children(start)
+        .into_any_element()
+}
+
+/// Whether the page takes the keys typed, for the side's frame.
+pub(super) const fn has_keyboard(shell: &Shell) -> bool {
+    shell.browser.keyboard
+}
+
+pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let body = if shell.browser.sessions.contains_key(ws) {
+        frame(shell, ws, cx)
+    } else {
+        empty(shell, ws, cx)
+    };
+
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(toolbar(shell, ws, cx))
+        .child(body)
+        .into_any_element()
+}

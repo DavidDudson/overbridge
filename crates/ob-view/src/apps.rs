@@ -1,6 +1,6 @@
 //! Which apps show, under which name and in what order.
 
-use ob_proto::gui::{AppProblem, AppRow, AppStarter, Apps, LeftOver, RunStatus};
+use ob_proto::gui::{AppBrowser, AppProblem, AppRow, AppStarter, Apps, LeftOver, RunStatus};
 use serde::Deserialize;
 
 /// Workspace key of the Explore checkouts.
@@ -44,6 +44,8 @@ pub struct CheckoutIn {
     pub apps: Vec<AppIn>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub browser: Option<AppBrowser>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -100,6 +102,7 @@ pub fn apps(input: Input) -> Apps {
                     started_by: app.started_by,
                     started_at_ms: app.started_at_ms,
                     preferred_port: app.preferred_port,
+                    browser: at.browser,
                 }),
         );
     }

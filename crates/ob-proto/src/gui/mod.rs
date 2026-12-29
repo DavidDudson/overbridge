@@ -1945,6 +1945,18 @@ wire_enum! {
     }
 }
 
+/// How the GUI's browser pane treats a repo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppBrowser {
+    /// `browser.mode: auto`: a ready app opens the pane.
+    pub auto: bool,
+    /// `browser.mode: off`: there is no pane.
+    pub off: bool,
+    /// 0 keeps a hidden browser.
+    pub idle_close_minutes: u32,
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1973,6 +1985,9 @@ pub struct AppRow {
     pub started_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_port: Option<u16>,
+    /// The repo's `browser` settings; none when they are the defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<AppBrowser>,
 }
 
 /// A checkout whose apps cannot be read, and why.

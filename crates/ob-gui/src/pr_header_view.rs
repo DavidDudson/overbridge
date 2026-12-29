@@ -5,7 +5,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
-    APPS_MENU, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
+    APPS_MENU, HEADER_BROWSER, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
     PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
 };
 use ob_gui_api::metrics::{radius, space, text};
@@ -54,6 +54,8 @@ pub(crate) enum Press {
     Apps,
     CloseApps,
     OverApps(bool),
+    /// Show or hide the workspace's browser.
+    Browser,
     AppLog(Row),
     App(Row),
     LocalChecks(local_checks_view::Act),
@@ -91,6 +93,8 @@ pub(crate) struct Bar<'a> {
     pub(crate) indicators: [Indicator; 3],
     /// The running and queued checks, and their popover's table while it is open.
     pub(crate) checks: Option<(&'a Strip, Option<&'a Table>)>,
+    /// Whether the browser is on screen; none where it is not offered.
+    pub(crate) browser: Option<bool>,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -186,6 +190,7 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 .map(|(strip, _)| local_checks_view::strip(strip, ROW, theme, &on_check(on_press))),
         )
         .child(marks(bar.indicators, theme, on_press))
+        .children(bar.browser.map(|on| browser_button(on, theme, on_press)))
         .children(
             bar.apps
                 .offered
@@ -225,6 +230,16 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
             .child(mark)
             .into_any_element(),
     )
+}
+
+fn browser_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let press = Rc::clone(on_press);
+
+    IconButton::new("header-browser", Lucide::Globe, "Browser", theme)
+        .on(on)
+        .on_press(HEADER_BROWSER, move |_, window, cx| {
+            press(Press::Browser, window, cx);
+        })
 }
 
 fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {

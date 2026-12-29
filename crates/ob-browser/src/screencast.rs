@@ -1,10 +1,8 @@
 //! When the browser is streamed and how fast, keeping the screencast's CPU cost near zero.
 //!
-//! Chromium sends a frame only when the page changes, and the next only after the last is acknowledged. Nothing streams unless the pane is visible and focused,
-//! the stream idles once the user stops touching it, and acks are paced so a busy page cannot run past the rate cap. Pure.
-
-/// Chromium renders at the display's rate; `everyNthFrame` divides it.
-const DISPLAY_HZ: u32 = 60;
+//! Chromium sends a frame only when the page changes, and the next only after the last is acknowledged. Nothing streams unless the pane is visible,
+//! and acks are paced so a busy page cannot run past the rate cap, a lower one once the user stops touching it. Chromium's `everyNthFrame` is
+//! left at every frame: it would skip the only frame a still page or a single click draws. Pure.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScreencastConfig {
@@ -33,7 +31,7 @@ impl Default for ScreencastConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastEvent {
     Visible(bool),
-    Focus(bool),
+    /// A click, key, wheel or the pane taking the keyboard.
     Input,
     /// `Page.screencastFrame` with this session id.
     Frame {
@@ -46,7 +44,6 @@ pub enum CastEvent {
 pub enum CastCommand {
     /// `Page.startScreencast`.
     Start {
-        every_nth_frame: u32,
         quality: u8,
         max_width: u32,
         max_height: u32,
@@ -70,19 +67,10 @@ enum Rate {
 pub struct Screencast {
     config: ScreencastConfig,
     visible: bool,
-    focused: bool,
-    running: Option<Rate>,
+    running: bool,
     last_input_ms: u64,
     last_ack_ms: Option<u64>,
     held: Vec<i64>,
-}
-
-fn fps_of(config: &ScreencastConfig, rate: Rate) -> u32 {
-    match rate {
-        Rate::Active => config.active_fps,
-        Rate::Idle => config.idle_fps,
-    }
-    .max(1)
 }
 
 impl Screencast {
@@ -91,8 +79,7 @@ impl Screencast {
         Self {
             config,
             visible: false,
-            focused: false,
-            running: None,
+            running: false,
             last_input_ms: 0,
             last_ack_ms: None,
             held: Vec::new(),
@@ -101,15 +88,14 @@ impl Screencast {
 
     #[must_use]
     pub const fn streaming(&self) -> bool {
-        self.running.is_some()
+        self.running
     }
 
     pub fn step(&mut self, event: CastEvent, now_ms: u64) -> Vec<CastCommand> {
         match event {
             CastEvent::Visible(shown) => self.visible = shown,
-            CastEvent::Focus(has) => self.focused = has,
             CastEvent::Input => {
-                if self.running.is_some() {
+                if self.running {
                     self.last_input_ms = now_ms;
                 }
             }
@@ -117,68 +103,58 @@ impl Screencast {
             CastEvent::Tick => {}
         }
 
-        let mut commands = self.reconcile(now_ms);
+        let mut commands: Vec<_> = self.reconcile(now_ms).into_iter().collect();
 
         commands.extend(self.release(now_ms));
 
         commands
     }
 
-    const fn wanted(&self, now_ms: u64) -> Option<Rate> {
-        if !(self.visible && self.focused) {
-            None
-        } else if self.running.is_none()
-            || now_ms.saturating_sub(self.last_input_ms) < self.config.idle_after_ms
-        {
-            Some(Rate::Active)
+    const fn rate(&self, now_ms: u64) -> Rate {
+        if now_ms.saturating_sub(self.last_input_ms) < self.config.idle_after_ms {
+            Rate::Active
         } else {
-            Some(Rate::Idle)
+            Rate::Idle
         }
     }
 
-    fn reconcile(&mut self, now_ms: u64) -> Vec<CastCommand> {
-        let want = self.wanted(now_ms);
-        let mut commands = Vec::new();
-
-        if want == self.running {
-            return commands;
+    fn reconcile(&mut self, now_ms: u64) -> Option<CastCommand> {
+        if self.visible == self.running {
+            return None;
         }
 
-        if self.running.is_some() {
-            commands.push(CastCommand::Stop);
+        self.running = self.visible;
+
+        if !self.running {
             self.held.clear();
-        } else {
-            self.last_input_ms = now_ms;
+
+            return Some(CastCommand::Stop);
         }
 
-        if let Some(rate) = want {
-            commands.push(CastCommand::Start {
-                every_nth_frame: DISPLAY_HZ.div_ceil(fps_of(&self.config, rate)),
-                quality: self.config.quality,
-                max_width: self.config.max_width,
-                max_height: self.config.max_height,
-            });
-        }
+        self.last_input_ms = now_ms;
 
-        self.running = want;
-
-        commands
+        Some(CastCommand::Start {
+            quality: self.config.quality,
+            max_width: self.config.max_width,
+            max_height: self.config.max_height,
+        })
     }
 
     fn due(&self, now_ms: u64) -> bool {
-        let Some(rate) = self.running else {
-            return false;
+        let fps = match self.rate(now_ms) {
+            Rate::Active => self.config.active_fps,
+            Rate::Idle => self.config.idle_fps,
         };
-        let interval = 1_000_u64
-            .checked_div(u64::from(fps_of(&self.config, rate)))
-            .unwrap_or(0);
+        let interval = 1_000_u64.checked_div(u64::from(fps.max(1))).unwrap_or(0);
 
-        self.last_ack_ms
-            .is_none_or(|last| now_ms.saturating_sub(last) >= interval)
+        self.running
+            && self
+                .last_ack_ms
+                .is_none_or(|last| now_ms.saturating_sub(last) >= interval)
     }
 
     fn frame(&mut self, session_id: i64, now_ms: u64) -> Vec<CastCommand> {
-        if self.running.is_none() {
+        if !self.running {
             return Vec::new();
         }
 
@@ -210,14 +186,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    const ACTIVE_START: CastCommand = CastCommand::Start {
-        every_nth_frame: 6,
-        quality: 70,
-        max_width: 1920,
-        max_height: 1080,
-    };
-    const IDLE_START: CastCommand = CastCommand::Start {
-        every_nth_frame: 30,
+    const START: CastCommand = CastCommand::Start {
         quality: 70,
         max_width: 1920,
         max_height: 1080,
@@ -227,32 +196,26 @@ mod tests {
         let mut cast = Screencast::new(ScreencastConfig::default());
 
         cast.step(CastEvent::Visible(true), 1_000);
-        cast.step(CastEvent::Focus(true), 1_000);
 
         cast
     }
 
     #[test]
-    fn nothing_streams_until_the_pane_is_visible_and_focused() {
+    fn nothing_streams_until_the_pane_is_visible() {
         let mut cast = Screencast::new(ScreencastConfig::default());
 
-        assert_eq!(cast.step(CastEvent::Visible(true), 1_000), []);
+        assert_eq!(cast.step(CastEvent::Tick, 1_000), []);
         assert_eq!(cast.streaming(), false);
-        assert_eq!(cast.step(CastEvent::Focus(true), 1_001), [ACTIVE_START]);
+        assert_eq!(cast.step(CastEvent::Visible(true), 1_001), [START]);
         assert_eq!(cast.streaming(), true);
     }
 
     #[test]
-    fn hiding_or_losing_focus_stops_the_stream_at_once() {
+    fn hiding_stops_the_stream_at_once() {
         let mut cast = shown();
 
         assert_eq!(
             cast.step(CastEvent::Visible(false), 2_000),
-            [CastCommand::Stop]
-        );
-        assert_eq!(cast.step(CastEvent::Visible(true), 2_100), [ACTIVE_START]);
-        assert_eq!(
-            cast.step(CastEvent::Focus(false), 2_200),
             [CastCommand::Stop]
         );
         assert_eq!(cast.step(CastEvent::Tick, 9_000), []);
@@ -286,19 +249,17 @@ mod tests {
     }
 
     #[test]
-    fn a_user_idle_for_the_grace_slows_the_stream_and_input_speeds_it_up() {
+    fn a_user_idle_for_the_grace_slows_the_acks_and_input_speeds_them_up() {
         let mut cast = shown();
+        cast.step(CastEvent::Frame { session_id: 1 }, 4_000);
+        cast.step(CastEvent::Frame { session_id: 2 }, 4_000);
 
-        assert_eq!(cast.step(CastEvent::Tick, 3_999), []);
+        // idle since 1 000: 2 fps holds the ack for 500 ms, and the stream is not restarted
+        assert_eq!(cast.step(CastEvent::Tick, 4_200), []);
         assert_eq!(
-            cast.step(CastEvent::Tick, 4_000),
-            [CastCommand::Stop, IDLE_START]
+            cast.step(CastEvent::Input, 4_200),
+            [CastCommand::Ack { session_id: 2 }]
         );
-        assert_eq!(
-            cast.step(CastEvent::Input, 5_000),
-            [CastCommand::Stop, ACTIVE_START]
-        );
-        assert_eq!(cast.step(CastEvent::Tick, 7_999), []);
     }
 
     #[test]

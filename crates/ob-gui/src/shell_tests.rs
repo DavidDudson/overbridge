@@ -102,7 +102,7 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -166,7 +166,7 @@ fn work_shell(
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -214,7 +214,7 @@ fn alt_t_hands_the_keys_to_the_row_under_the_header_and_back(cx: &mut TestAppCon
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -252,7 +252,7 @@ fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppC
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -305,7 +305,7 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -617,7 +617,7 @@ fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -719,7 +719,7 @@ fn the_orchestrator_screen_asks_obd_for_the_session_and_a_workspace_leaves_it(
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -765,7 +765,7 @@ fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(cx: &mut TestAppCo
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         gpui_component::Root::new(shell, window, cx)
     });
@@ -860,7 +860,7 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -1921,7 +1921,7 @@ fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -1978,7 +1978,7 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -2064,7 +2064,7 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller
             .apply_sidebar(include_str!(
                 "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2188,7 +2188,7 @@ fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(cx: &m
                 stub,
                 theme_changes: None,
             };
-            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
             let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
@@ -2308,7 +2308,7 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -2387,7 +2387,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
     shell.update(cx, |shell, _| {
         shell.root = root.path().to_path_buf();
         shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
-        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         shell
             .controller
             .apply_sidebar(include_str!(
@@ -2534,7 +2534,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
 fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     controller
         .apply_sidebar(include_str!(
             "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2681,7 +2681,7 @@ fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut T
     let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     controller
         .apply_sidebar(include_str!(
             "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2779,7 +2779,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {
@@ -2844,7 +2844,7 @@ fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {
@@ -2901,7 +2901,7 @@ fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut T
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Errors).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {

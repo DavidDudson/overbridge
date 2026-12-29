@@ -255,6 +255,11 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
         "pins on mouse down and records there",
     ),
     (
+        "ob-gui/src/browser_host.rs",
+        2,
+        "forwards the pointer to the web page, which is not a control of the window",
+    ),
+    (
         "ob-gui/src/controls/button.rs",
         1,
         "the library button, its handler wrapped to record",

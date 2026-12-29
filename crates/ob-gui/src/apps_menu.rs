@@ -185,6 +185,15 @@ pub(crate) struct AppsMenu {
 }
 
 impl AppsMenu {
+    /// Every workspace's apps; `None` before the first read.
+    pub(crate) fn read(&self) -> Option<&[AppRow]> {
+        self.apps.as_ref().map(|apps| apps.rows.as_slice())
+    }
+
+    pub(crate) fn rows(&self) -> &[AppRow] {
+        self.read().unwrap_or_default()
+    }
+
     pub(crate) fn apply(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
         let Ok(text) = body else {
             return *key == ViewKey::Apps && !std::mem::replace(&mut self.unreadable, true);

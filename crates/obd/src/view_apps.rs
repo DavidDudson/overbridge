@@ -5,10 +5,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_apps::{Found, Procs as _, Record, Starter, Status, System, runs_under};
+use ob_browser::{BrowserConfig, BrowserMode};
 use ob_config::{RootLayers, load_config_file, load_root_layers};
 use ob_guard::ship_ask::mark_live;
 use ob_proc::tree::is_gone;
-use ob_proto::gui::{AppStarter, LeftOver, RunStatus};
+use ob_proto::gui::{AppBrowser, AppStarter, LeftOver, RunStatus};
 use ob_view::apps::{AppIn, CheckoutIn, Input};
 use serde_json::{Value, json};
 
@@ -180,6 +181,17 @@ fn app_of(
     })
 }
 
+/// None for the defaults; a setting that does not parse also reads as them, as `config check` reports it.
+fn browser_of(config: &Value) -> Option<AppBrowser> {
+    let browser = BrowserConfig::from_resolved(config).ok()?;
+
+    (browser != BrowserConfig::default()).then(|| AppBrowser {
+        auto: browser.mode == BrowserMode::Auto,
+        off: browser.mode == BrowserMode::Off,
+        idle_close_minutes: browser.idle_close_minutes,
+    })
+}
+
 /// The checkout of `repo` in `ws`; none when it declares no app and reads fine.
 fn checkout(
     root: &Path,
@@ -189,7 +201,9 @@ fn checkout(
     record: Option<&Value>,
 ) -> Option<CheckoutIn> {
     let set_aside = record.is_some_and(set_aside);
-    let read = config_of(root, layers, ws, repo).and_then(|config| {
+    let config = config_of(root, layers, ws, repo);
+    let browser = config.as_ref().ok().and_then(browser_of);
+    let read = config.and_then(|config| {
         config
             .get("apps")
             .and_then(Value::as_array)
@@ -211,6 +225,7 @@ fn checkout(
         recorded: !recorded_ids(root, ws, repo).is_empty(),
         apps,
         error,
+        browser,
     })
 }
 
@@ -262,6 +277,7 @@ fn gone_checkouts(root: &Path, known: &HashSet<String>) -> Vec<CheckoutIn> {
                     recorded: true,
                     apps,
                     error: None,
+                    browser: None,
                 });
             }
         }

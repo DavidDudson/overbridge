@@ -27,6 +27,8 @@ pub struct Bridge {
     pane: BrowserPane,
     /// Set once the browser attaches the page; the pane's requests wait for it.
     page: Option<String>,
+    /// The page's main frame, whose id is the target's.
+    frame: Option<String>,
 }
 
 impl Bridge {
@@ -51,7 +53,14 @@ impl Bridge {
             session,
             pane: BrowserPane::new(config),
             page: None,
+            frame: None,
         })
+    }
+
+    /// The browser's process group leader.
+    #[must_use]
+    pub const fn pid(&self) -> u32 {
+        self.session.pid()
     }
 
     pub const fn pane(&mut self) -> &mut BrowserPane {
@@ -97,6 +106,10 @@ impl Bridge {
                 .send_in(Some(session), "Page.enable", &json!({}))
                 .unwrap_or_default();
             self.page = Some(session.to_owned());
+            self.frame = params
+                .pointer("/targetInfo/targetId")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
         }
     }
 
@@ -116,6 +129,10 @@ impl Bridge {
             && let Some(url) = top_frame_url(&params)
         {
             self.pane.navigated(url);
+        } else if method == "Page.navigatedWithinDocument"
+            && let Some(url) = moved_url(&params, self.frame.as_deref())
+        {
+            self.pane.navigated(url);
         }
     }
 }
@@ -129,6 +146,15 @@ fn top_frame_url(params: &Value) -> Option<&str> {
     }
 
     frame.get("url")?.as_str()
+}
+
+/// A single-page app's move inside the main frame, which loads no document.
+fn moved_url<'a>(params: &'a Value, main: Option<&str>) -> Option<&'a str> {
+    let frame = params.get("frameId")?.as_str()?;
+
+    (Some(frame) == main)
+        .then(|| params.get("url")?.as_str())
+        .flatten()
 }
 
 /// `None` when the data or ids are unusable.
@@ -213,6 +239,15 @@ mod tests {
 
         assert_eq!(top_frame_url(&top), Some("https://x.test/"));
         assert_eq!(top_frame_url(&inner), None);
+    }
+
+    #[test]
+    fn a_move_within_the_main_frames_document_sets_the_address() {
+        let moved = json!({"frameId": "a", "url": "https://x.test/two"});
+
+        assert_eq!(moved_url(&moved, Some("a")), Some("https://x.test/two"));
+        assert_eq!(moved_url(&moved, Some("b")), None);
+        assert_eq!(moved_url(&moved, None), None);
     }
 
     #[test]

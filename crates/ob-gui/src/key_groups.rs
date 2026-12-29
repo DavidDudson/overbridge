@@ -6,8 +6,9 @@ use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
 use crate::controller::{
-    BACK_KEY, CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE,
-    SHELL_KEY, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+    CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE,
+    SHELL_KEY, TOGGLE_BROWSER_COMMAND, TOGGLE_BROWSER_KEY, TOGGLE_SIDEBAR_COMMAND,
+    TOGGLE_SIDEBAR_KEY,
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
@@ -437,6 +438,11 @@ fn window(leader: Option<&str>) -> Group {
             "Prefix for top button keys",
         ));
         rows.push(binding(
+            TOGGLE_BROWSER_COMMAND,
+            format!("{} {TOGGLE_BROWSER_KEY}", key_label(leader)),
+            "Show or hide the browser",
+        ));
+        rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
             format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
             "Collapse or expand the sidebar",
@@ -452,11 +458,6 @@ fn window(leader: Option<&str>) -> Group {
                 ("leader:links", "i p u w c", "Open a PR or link"),
                 ("leader:diff", DIFF_KEY, "Show or hide the diff"),
                 ("leader:shell", SHELL_KEY, "Show or hide the shell"),
-                (
-                    "leader:back",
-                    BACK_KEY,
-                    "Back (not available in the window)",
-                ),
                 ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
             ]
             .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),

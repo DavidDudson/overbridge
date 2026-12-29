@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, ArmadaHead, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces,
     key_name, resolve,
@@ -34,8 +33,8 @@ pub(crate) enum Outcome {
     /// Its `<repo>/<id>` key.
     Press(String),
     Tab(String),
-    /// The browser took the diff pane's slot or gave it back.
-    Slot(SlotAction),
+    /// Show the workspace's browser beside the agent, or give its side back.
+    Browser,
     Act(ActionCall),
     Notice(String),
     Link(String),
@@ -107,13 +106,17 @@ pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 /// After the leader, toggles the sidebar; takes precedence over the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
+/// The palette's toggle of the browser side.
+pub(crate) const TOGGLE_BROWSER_COMMAND: &str = "browser.toggle";
+/// After the leader, shows or hides the browser side; takes precedence over the top panel buttons.
+pub(crate) const TOGGLE_BROWSER_KEY: &str = "b";
+
 pub(crate) const MORE_COMMAND: &str = "window:more";
 
 pub(crate) const MORE_KEY: &str = ".";
 
 pub(crate) const DIFF_KEY: &str = "D";
 pub(crate) const SHELL_KEY: &str = "t";
-pub(crate) const BACK_KEY: &str = "b";
 pub(crate) const CLEAN_UP_KEY: &str = "C";
 pub(crate) const SHARED_LINK_KEYS: [&str; 2] = ["i", "w"];
 /// A moved cursor shows the hover card of its card.
@@ -156,7 +159,6 @@ pub(crate) struct Controller {
     compact: bool,
     commands: Vec<Command>,
     buttons: Vec<Command>,
-    slot: DiffSlot,
     /// Any other key disarms it.
     armed_kill: Option<(String, Instant)>,
     /// Times the kill's second press.
@@ -199,12 +201,7 @@ fn fleet(mut workspaces: Workspaces) -> Workspaces {
 }
 
 impl Controller {
-    /// `window_available`: a compositor adapter can place the browser's window over the slot.
-    pub(crate) fn new(
-        workspaces: Workspaces,
-        commands: Vec<Command>,
-        window_available: bool,
-    ) -> Self {
+    pub(crate) fn new(workspaces: Workspaces, commands: Vec<Command>) -> Self {
         Self {
             workspaces: fleet(
                 sidebar::first_open()
@@ -222,7 +219,6 @@ impl Controller {
             compact: false,
             commands,
             buttons: Vec::new(),
-            slot: DiffSlot::new(window_available),
             armed_kill: None,
             clock: Instant::now,
             leader: None,
@@ -366,6 +362,9 @@ impl Controller {
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
+            if name == TOGGLE_BROWSER_KEY {
+                return Some(Outcome::Browser);
+            }
             if name == TOGGLE_SIDEBAR_KEY {
                 self.toggle_sidebar();
 
@@ -409,9 +408,6 @@ impl Controller {
         match name.as_str() {
             DIFF_KEY => Outcome::Diff,
             SHELL_KEY => Outcome::Shell,
-            BACK_KEY => Outcome::Notice(format!(
-                "Leader {name}: the window has no other view to go back to"
-            )),
             CLEAN_UP_KEY => Outcome::Menu(More::CleanUp),
             _ if name.chars().count() == 1 => Outcome::TopKey { ws, key: name },
             _ => Outcome::Notice(format!("Leader {name}: no action")),
@@ -726,7 +722,7 @@ impl Controller {
                 Outcome::Idle
             }
             Target::Button(key) if key == MORE_COMMAND => Outcome::More,
-            Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
+            Target::Button(key) if key == TOGGLE_BROWSER_COMMAND => Outcome::Browser,
             Target::Button(key) => Outcome::Press(key),
             Target::Tab(name) => Outcome::Tab(name),
         }
@@ -951,7 +947,6 @@ mod tests {
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
-    use ob_browser::{Backing, SlotAction};
     use ob_gui_api::{
         Action, Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
@@ -981,11 +976,7 @@ mod tests {
             ("c", Modifiers::SHIFT, Outcome::Menu(More::CleanUp)),
             ("d", Modifiers::SHIFT, Outcome::Diff),
             ("t", Modifiers::NONE, Outcome::Shell),
-            (
-                "b",
-                Modifiers::NONE,
-                Outcome::Notice("Leader b: the window has no other view to go back to".to_owned()),
-            ),
+            ("b", Modifiers::NONE, Outcome::Browser),
             ("1", Modifiers::NONE, top_key("b", "1")),
             ("p", Modifiers::NONE, top_key("b", "p")),
             ("i", Modifiers::NONE, top_key("b", "i")),
@@ -1041,9 +1032,9 @@ mod tests {
         });
         commands.push(Command {
             title: "Browser: show or hide in the diff pane".to_owned(),
-            target: Target::Button(ob_browser::TOGGLE_COMMAND.to_owned()),
+            target: Target::Button(crate::controller::TOGGLE_BROWSER_COMMAND.to_owned()),
         });
-        Controller::new(Workspaces::new(cards), commands, true)
+        Controller::new(Workspaces::new(cards), commands)
     }
 
     fn press(controller: &mut Controller, name: &str, modifiers: Modifiers) -> Outcome {
@@ -1122,7 +1113,7 @@ mod tests {
 
     #[test]
     fn i_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller.apply_sidebar(&read(&[("a", "waiting-for-input")]))?;
         press(&mut controller, "g", Modifiers::NONE);
         let web = press(&mut controller, "i", Modifiers::NONE);
@@ -1130,7 +1121,7 @@ mod tests {
         let refused = cases.map(|url| {
             let mut card = self::controller().workspaces().cards().first().cloned()?;
             card.face.item_url = url.map(str::to_owned);
-            let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new(), true);
+            let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new());
 
             Some(press(&mut other, "i", Modifiers::NONE))
         });
@@ -1504,7 +1495,7 @@ mod tests {
 
     #[test]
     fn a_bad_read_leaves_the_next_unchanged_one_unchanged() {
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let waiting = read(&[("a", "waiting-for-input")]);
 
         assert_eq!(controller.apply_sidebar(&waiting), Ok(true));
@@ -1514,7 +1505,7 @@ mod tests {
 
     #[test]
     fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let before = [("a", "burning-tokens"), ("b", "burning-tokens")];
         let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
@@ -1547,7 +1538,7 @@ mod tests {
 
     #[test]
     fn a_sidebar_read_says_whether_the_cards_changed() {
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let one = read(&[("a", "burning-tokens")]);
 
         assert_eq!(controller.apply_sidebar(&one), Ok(true));
@@ -1569,7 +1560,7 @@ mod tests {
             row("a", "waiting-for-input", 2),
             row("w", "burning-tokens", 3),
         ]});
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller.apply_sidebar(&body.to_string())?;
         let order = |controller: &Controller| -> Vec<String> {
             controller
@@ -1613,7 +1604,7 @@ mod tests {
             })
             .to_string()
         };
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller.apply_sidebar(&body(serde_json::json!({"area": "web"})))?;
         let block = |controller: &Controller| {
             controller
@@ -1648,7 +1639,7 @@ mod tests {
 
     #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
@@ -1684,7 +1675,6 @@ mod tests {
                 background: false,
             }]),
             Vec::new(),
-            true,
         );
 
         assert_eq!(
@@ -1694,17 +1684,15 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_toggle_takes_the_slot_and_gives_it_back() {
-        let mut controller = controller();
-        let toggle = |controller: &mut Controller| {
-            controller.choose(Target::Button(ob_browser::TOGGLE_COMMAND.to_owned()))
-        };
+    fn the_browser_is_toggled_from_the_palette_and_after_the_leader() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        let palette = controller.choose(Target::Button(
+            crate::controller::TOGGLE_BROWSER_COMMAND.to_owned(),
+        ));
+        controller.leader_press(&key("space", Modifiers::CTRL));
+        let leader = controller.leader_press(&key("b", Modifiers::NONE));
 
-        assert_eq!(
-            toggle(&mut controller),
-            Outcome::Slot(SlotAction::ShowBrowser(Backing::Window))
-        );
-        assert_eq!(toggle(&mut controller), Outcome::Slot(SlotAction::ShowDiff));
+        assert_eq!((palette, leader), (Outcome::Browser, Some(Outcome::Browser)));
     }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -1714,7 +1702,7 @@ mod tests {
     fn a_number_starts_a_ready_work_item_only_while_there_is_no_workspace() {
         const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
         let number = |name| key(name, Modifiers::NONE);
-        let mut empty = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut empty = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let mut busy = controller();
 
         assert!(empty.apply_worklist(WORKLIST));

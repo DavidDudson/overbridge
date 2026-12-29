@@ -20,6 +20,7 @@ mod armadas;
 mod artifacts;
 mod audit_view;
 mod bench;
+mod browser_panel;
 mod card_menu;
 mod changelog_view;
 mod check_icon;
@@ -148,7 +149,6 @@ use std::path::PathBuf;
 
 use std::time::Instant;
 
-use ob_browser::{Session, TOGGLE_COMMAND, detect};
 use ob_gui_api::metrics;
 use ob_gui_api::{Command, Target, Workspaces};
 
@@ -172,8 +172,8 @@ const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 fn controller(stubbed: bool) -> Controller {
     let mut commands = vec![
         Command {
-            title: "Browser: show or hide in the diff pane".to_owned(),
-            target: Target::Button(TOGGLE_COMMAND.to_owned()),
+            title: "Browser: show or hide beside the agent".to_owned(),
+            target: Target::Button(controller::TOGGLE_BROWSER_COMMAND.to_owned()),
         },
         Command {
             title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
@@ -184,13 +184,9 @@ fn controller(stubbed: bool) -> Controller {
     if stubbed {
         commands.extend(stub::commands());
     }
-    let window_available = !matches!(
-        detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
-        Session::Unsupported(_)
-    );
     let leader =
         Leader::parse(&std::env::var("OB_GUI_LEADER").unwrap_or_else(|_| "ctrl-space".to_owned()));
-    Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
+    Controller::new(Workspaces::new(Vec::new()), commands).with_leader(leader)
 }
 
 fn report_palette_open(controller: &Controller) {

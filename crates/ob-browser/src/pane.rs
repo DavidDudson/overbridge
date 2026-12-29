@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane, Size};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::emulation::{Emulation, clear_requests};
 use crate::input::{
@@ -93,6 +93,35 @@ impl BrowserPane {
 
     pub fn navigated(&mut self, address: &str) {
         address.clone_into(&mut self.address);
+    }
+
+    /// Returns whether `text` is an address the browser may open.
+    pub fn navigate(&mut self, text: &str) -> bool {
+        let Some(url) = normalize_url(text) else {
+            return false;
+        };
+
+        self.send("Page.navigate", json!({ "url": url }));
+        self.address = url;
+
+        true
+    }
+
+    pub fn back(&mut self) {
+        self.send("Runtime.evaluate", json!({ "expression": "history.back()" }));
+    }
+
+    pub fn forward(&mut self) {
+        self.send("Runtime.evaluate", json!({ "expression": "history.forward()" }));
+    }
+
+    pub fn reload(&mut self) {
+        self.send("Page.reload", json!({}));
+    }
+
+    fn send(&mut self, method: &'static str, params: Value) {
+        self.cast(CastEvent::Input);
+        self.outbox.push(Request { method, params });
     }
 
     /// The frame's acknowledgement is queued when one is due.
@@ -306,7 +335,9 @@ impl Pane<BrowserView> for BrowserPane {
     }
 
     fn focus_changed(&mut self, focused: bool) {
-        self.cast(CastEvent::Focus(focused));
+        if focused {
+            self.cast(CastEvent::Input);
+        }
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -347,7 +378,7 @@ impl Pane<BrowserView> for BrowserPane {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
     use crate::input::{Button, MouseKind};
@@ -370,12 +401,11 @@ mod tests {
         pane
     }
 
-    /// Visible and focused, with the start request already drained.
+    /// Visible, with the start request already drained.
     fn live() -> BrowserPane {
         let mut pane = pane();
 
         pane.shown(true);
-        pane.focus_changed(true);
         pane.take_requests();
 
         pane
@@ -427,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_pane_asks_for_nothing_and_a_shown_focused_one_starts_the_stream() {
+    fn a_hidden_pane_asks_for_nothing_and_a_shown_one_starts_the_stream() {
         let mut pane = pane();
 
         pane.focus_changed(true);
@@ -438,12 +468,37 @@ mod tests {
             sent(&mut pane),
             [(
                 "Page.startScreencast",
-                json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080, "everyNthFrame": 6})
+                json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080})
             )]
         );
 
         pane.shown(false);
         assert_eq!(sent(&mut pane), [("Page.stopScreencast", json!({}))]);
+    }
+
+    #[test]
+    fn the_toolbar_moves_the_page_and_refuses_a_bad_address() {
+        let mut pane = live();
+
+        pane.back();
+        pane.forward();
+        pane.reload();
+
+        assert_eq!(pane.navigate("javascript:alert(1)"), false);
+        assert_eq!(pane.navigate("localhost:3000"), true);
+        assert_eq!(
+            sent(&mut pane),
+            [
+                ("Runtime.evaluate", json!({"expression": "history.back()"})),
+                (
+                    "Runtime.evaluate",
+                    json!({"expression": "history.forward()"})
+                ),
+                ("Page.reload", json!({})),
+                ("Page.navigate", json!({"url": "http://localhost:3000"})),
+            ]
+        );
+        assert_eq!(pane.view().address, "http://localhost:3000");
     }
 
     #[test]
