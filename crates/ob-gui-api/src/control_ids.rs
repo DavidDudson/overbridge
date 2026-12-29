@@ -270,6 +270,8 @@ controls! {
     WORK_SHOW_BLOCKED => "work.show-blocked",
     WORK_VIEW_LIST => "work.view.list",
     WORK_VIEW_GRAPH => "work.view.graph",
+    WORK_VIEW_HELD => "work.view.held",
+    WORK_HELD_THAW => "work.held-thaw",
     WORK_LEVEL_TASKS => "work.level.tasks",
     WORK_LEVEL_EPICS => "work.level.epics",
     WORK_FILTER => "work.filter",

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Work screen's Held view lists the frozen and iceboxed workspaces, and z or the Thaw button thaws one."
+width = 1280
+height = 720
+video = "gui-held-workspaces-03033265.mp4"
+video_sha256 = "03033265a3af92a67f4219c77a687d04aa84f473ed66fb2a033d4ef0b5002db3"
+poster = "gui-held-workspaces-990cdfcc.png"
+poster_sha256 = "990cdfcc337bc64c240f519753ff4525a5e149bc7b11020032b2a9eac8c3b031"

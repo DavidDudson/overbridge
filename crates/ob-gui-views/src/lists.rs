@@ -4,14 +4,14 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use ob_gui_api::metrics::graph::ZOOM_STEP;
-use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_gui_api::{Card, Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::{Bound, Chorded};
 use crate::call::{
     ActionCall, Subject, guess_decide_call, level_mapping_call, loop_start_call, loop_stop_call,
-    silence_toggle_call,
+    silence_toggle_call, thaw_call,
 };
 use crate::epic_graph;
 use crate::fetch::Fetch;
@@ -26,6 +26,7 @@ use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
+use crate::work_held::{Held, HeldList};
 use crate::work_picks::{self, Looping, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
@@ -34,11 +35,14 @@ use crate::worklist::{
     selected_after, ticket_rows,
 };
 
+/// What the Work screen shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum Shape {
+pub enum WorkView {
     #[default]
     List,
     Graph,
+    /// The frozen and iceboxed workspaces.
+    Held,
 }
 
 fn own_key(name: &str) -> bool {
@@ -114,7 +118,8 @@ pub struct WorklistPane {
     needs_you: BTreeSet<String>,
     starts: Starts,
     looping: Looping,
-    shape: Shape,
+    shown_as: WorkView,
+    held: Held,
     graph_view: GraphView,
     level: Level,
     initiative: Option<String>,
@@ -160,7 +165,8 @@ impl Default for WorklistPane {
             needs_you: BTreeSet::new(),
             starts: Starts::default(),
             looping: Looping::default(),
-            shape: Shape::default(),
+            shown_as: WorkView::default(),
+            held: Held::default(),
             graph_view: GraphView::default(),
             level: Level::Tasks,
             initiative: None,
@@ -598,14 +604,58 @@ impl WorklistPane {
 
     #[must_use]
     pub fn graph_on(&self) -> bool {
-        self.shape == Shape::Graph
+        self.shown_as == WorkView::Graph
     }
 
-    pub fn set_graph(&mut self, graph: bool) {
+    #[must_use]
+    pub const fn work_view(&self) -> WorkView {
+        self.shown_as
+    }
+
+    pub fn show(&mut self, view: WorkView) {
         let kept = self.selected_key();
-        self.shape = if graph { Shape::Graph } else { Shape::List };
+        self.shown_as = view;
+        self.starts.cancel_pick();
         self.reselect(kept.as_deref());
         self.graph_view.ask_reveal();
+    }
+
+    /// The workspaces the Held view lists from.
+    pub fn set_held(&mut self, cards: &[Card]) {
+        self.held.set(cards);
+    }
+
+    #[must_use]
+    pub fn held(&self) -> HeldList {
+        self.held
+            .list(&self.query.filter, self.now_ms, self.refused.as_deref())
+    }
+
+    pub fn thaw(&mut self, ws: &str) {
+        self.refused = None;
+        self.call = Some(thaw_call(ws));
+    }
+
+    fn held_key(&mut self, name: &str) -> KeyOutcome {
+        if let Some(by) = delta(name) {
+            self.held
+                .move_by(&self.query.filter, |at, len| step(at, by, len));
+        } else if let Some(by) = jump(name) {
+            self.held
+                .move_by(&self.query.filter, |at, len| step(at, by, len));
+        } else if name == "v" {
+            self.show(WorkView::List);
+        } else if name == "/" {
+            self.wants_filter = true;
+        } else if name == "z" {
+            if let Some(ws) = self.held.selected(&self.query.filter).map(str::to_owned) {
+                self.thaw(&ws);
+            }
+        } else {
+            return KeyOutcome::Ignored;
+        }
+
+        KeyOutcome::Consumed
     }
 
     #[must_use]
@@ -728,7 +778,11 @@ impl WorklistPane {
 
     fn graph_keys(&mut self, name: &str) -> bool {
         match name {
-            "v" => self.set_graph(!self.graph_on()),
+            "v" => self.show(if self.graph_on() {
+                WorkView::Held
+            } else {
+                WorkView::Graph
+            }),
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
             "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
             "0" if self.graph_on() => self.graph_view.ask_fit(),
@@ -852,6 +906,9 @@ impl WorklistPane {
 
     #[must_use]
     pub fn scroll_row(&self) -> usize {
+        if self.shown_as == WorkView::Held {
+            return self.held.cursor(&self.query.filter);
+        }
         let heads = self.slot.model().map_or(0, |list| {
             self.arranged(list)
                 .1
@@ -1035,6 +1092,9 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
+        if self.shown_as == WorkView::Held {
+            return self.held_key(&name);
+        }
         if let PickKey::Used(call) = self.starts.pick_key(&name) {
             self.call = call;
         } else if let Some(by) = delta(&name).or_else(|| {
@@ -1405,7 +1465,7 @@ impl Pane<Vec<ViewLine>> for PrsPane {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::Modifiers;
+    use ob_gui_api::{Activity, Face, HoldFace, HoldKind, Modifiers};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -1675,7 +1735,66 @@ mod tests {
         assert_eq!(pane.selected_key(), picked);
 
         press(&mut pane, &["v"]);
-        assert!(!pane.graph_on(), "v turns it off again");
+        assert_eq!(pane.work_view(), WorkView::Held);
+        press(&mut pane, &["v"]);
+        assert_eq!(pane.work_view(), WorkView::List);
+    }
+
+    fn held_card(ws: &str, iceboxed: bool, since: Option<u64>) -> Card {
+        let hold = since.map(|since| HoldFace {
+            kind: HoldKind::Frozen,
+            label: "iceboxed".to_owned(),
+            why: "",
+            waits: Vec::new(),
+            thaws: "",
+            since: Some(since),
+            thaw: true,
+        });
+
+        Card {
+            ws: ws.to_owned(),
+            activity: Activity::from_name("idle"),
+            claims: Vec::new(),
+            iceboxed,
+            blocked: false,
+            review: false,
+            group: None,
+            waiting_since: None,
+            face: Face {
+                hold,
+                ..Face::default()
+            },
+            block: None,
+            tasks: None,
+            since: None,
+            background: false,
+        }
+    }
+
+    #[test]
+    fn the_held_view_lists_iceboxed_workspaces_oldest_first_and_z_thaws_the_selected_one() {
+        let mut pane = WorklistPane::new();
+        pane.set_held(&[
+            held_card("ws10", true, None),
+            held_card("ws2", true, Some(2_000)),
+            held_card("awake", false, None),
+            held_card("ws1", true, Some(1_000)),
+        ]);
+        pane.show(WorkView::Held);
+        let listed = |pane: &WorklistPane| -> Vec<String> {
+            pane.held().rows.into_iter().map(|row| row.ws).collect()
+        };
+        assert_eq!(listed(&pane), ["ws1", "ws2", "ws10"]);
+
+        press(&mut pane, &["j", "z"]);
+        assert_eq!(pane.take_call(), Some(thaw_call("ws2")));
+
+        pane.set_filter("WS1");
+        assert_eq!(listed(&pane), ["ws1", "ws10"]);
+        pane.set_filter("nothing");
+        assert_eq!(pane.held().empty, "No held workspace matches the filter.");
+        press(&mut pane, &["z"]);
+        assert_eq!(pane.take_call(), None);
     }
 
     #[test]

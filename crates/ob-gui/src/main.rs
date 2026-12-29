@@ -131,6 +131,7 @@ mod versions;
 mod work_bar;
 mod work_detail;
 mod work_graph;
+mod work_held;
 mod work_picks;
 mod work_table;
 mod workbench;

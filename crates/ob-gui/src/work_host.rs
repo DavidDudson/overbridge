@@ -15,6 +15,7 @@ use crate::work_bar::{
 };
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
+use crate::work_held::work_held;
 use crate::work_picks::{LoopActions, PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use gpui::{
@@ -26,7 +27,7 @@ use ob_gui_api::control_ids::{
     WORK_INITIATIVE, WORK_INITIATIVE_MENU, WORK_MATCHES, WORK_PROJECT, WORK_PROJECT_MENU,
 };
 use ob_gui_api::metrics::size;
-use ob_gui_views::{Grouping, GuessLine, LEVEL_FIELDS, LevelField, WorklistScope};
+use ob_gui_views::{Grouping, GuessLine, LEVEL_FIELDS, LevelField, WorkView, WorklistScope};
 use ob_proto::gui::LevelMapping;
 use std::rc::Rc;
 
@@ -103,14 +104,22 @@ pub(super) fn area(
     this.tabs
         .work()
         .set_needs_you(this.controller.needs_you().clone());
-    let table = if this.tabs.work().graph_on() {
-        work_graph_area(this, cx)
-    } else {
-        work_rows(this, cx)
+    this.tabs
+        .work()
+        .set_held(this.controller.workspaces().cards());
+    let view = this.tabs.work().work_view();
+    let table = match view {
+        WorkView::List => work_rows(this, cx),
+        WorkView::Graph => work_graph_area(this, cx),
+        WorkView::Held => work_held_area(this, cx),
     };
-    let picks = work_picks_area(this, cx);
+    // the picks and the panel are about tickets
+    let tickets = view != WorkView::Held;
+    let picks = tickets.then(|| work_picks_area(this, cx)).flatten();
     let shell = cx.entity().downgrade();
-    let side = work_panel(this, detail_width, cx);
+    let side = tickets
+        .then(|| work_panel(this, detail_width, cx))
+        .flatten();
     // a window too narrow for both shows the panel in the list's place
     let (table, panel) = match (detail_width, side) {
         (None, Some(side)) => (side, None),
@@ -118,7 +127,7 @@ pub(super) fn area(
     };
     let switches = work_switches(this, cx);
     let header = work_bar(
-        this.tabs.work().chips(),
+        tickets.then(|| this.tabs.work().chips()),
         &this.work.filter,
         &this.theme,
         switches,
@@ -205,6 +214,22 @@ pub(super) fn work_rows(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement
     )
 }
 
+fn work_held_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let shell = cx.entity().downgrade();
+
+    work_held(
+        &this.tabs.work().held(),
+        &this.theme,
+        &this.work.scroll,
+        move |ws, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.tabs.work().thaw(ws);
+                post_work_call(shell, cx);
+            });
+        },
+    )
+}
+
 fn graph_sender(cx: &Context<'_, Shell>) -> OnInput {
     let shell = cx.entity().downgrade();
 
@@ -216,7 +241,7 @@ fn graph_sender(cx: &Context<'_, Shell>) -> OnInput {
 fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
     let viewer = cx.entity().downgrade();
     let grouper = viewer.clone();
-    let graph = this.tabs.work().graph_on();
+    let chosen_view = this.tabs.work().work_view();
     let scoper = viewer.clone();
     let scope = scope_switch(
         this.tabs.work().scope(),
@@ -226,13 +251,16 @@ fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
         },
     );
     let project = project_picker(this, cx);
-    let view = view_switch(graph, &this.theme, move |graph, _, cx| {
+    let view = view_switch(chosen_view, &this.theme, move |view, _, cx| {
         let _gone = viewer.update(cx, |shell, cx| {
-            shell.tabs.work().set_graph(graph);
+            shell.tabs.work().show(view);
             cx.notify();
         });
     });
-    let shown = if graph {
+    if chosen_view == WorkView::Held {
+        return vec![view];
+    }
+    let shown = if chosen_view == WorkView::Graph {
         let epic_level = this.tabs.work().epic_level();
         let level = work_level(this, epic_level, cx);
         let initiative = epic_level.then(|| initiative_picker(this, cx)).flatten();
