@@ -1,6 +1,6 @@
 # overbridge
 
-**One agent per task, each in its own workspace.** overbridge gives every issue or ticket its own git worktree, tmux tab and Claude Code session, and the session cannot touch any other workspace.
+**One agent per task, each in its own workspace.** overbridge gives every issue or ticket its own git worktree and Claude Code session, and the session cannot touch any other workspace.
 
 [Manual](https://daviddudson.github.io/overbridge/docs/) · [Install](https://daviddudson.github.io/overbridge/hangar/) · [Changelog](https://daviddudson.github.io/overbridge/changelog/)
 
@@ -11,7 +11,7 @@
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake resumes the last conversation unless it is both cold and large, then starts fresh (`watch.session`, default `auto` per wake type; `watch.auto-idle-minutes`, `watch.auto-context-tokens`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
-- **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
+- **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused.
 
 ## Quick start
@@ -21,12 +21,12 @@ overbridge init
 overbridge repo add app git@github.com:you/app.git
 overbridge new scratch -r app   # `up` needs at least one workspace
 overbridge up
-overbridge start app 12    # workspace gh-app-12 on issue 12, in a new tab
+overbridge start app 12    # workspace gh-app-12 on issue 12
 ```
 
 ## Install
 
-You need Claude Code, `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
+You need Claude Code, `git` and `gh` on your PATH, and a desktop to show the window.
 
 ```sh
 nix profile install github:DavidDudson/overbridge   # home-manager: homeManagerModules.default, see docs/manual.md
@@ -46,7 +46,7 @@ Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manua
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
 | [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
 | [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration (including how each repo releases, the `release` block), environment |
-| [Full manual](docs/manual.md) | every key, pane and command in one file |
+| [Full manual](docs/manual.md) | every screen and command in one file |
 
 ## Contributing
 

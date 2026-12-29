@@ -23,7 +23,7 @@ Put an executable named `overbridge-<name>` on PATH and run it as `overbridge <n
 
 ## Add a mod
 
-A mod is your own Claude Code plugin. Install one from outside Claude, such as from the workspace's terminal pane:
+A mod is your own Claude Code plugin. Install one from outside Claude, such as from the workspace's terminal:
 
 ```sh
 overbridge mods install <git-url|path>
@@ -32,7 +32,7 @@ overbridge mods ls
 
 ## Decorate cards and lists
 
-A decorator adds your facts to sidebar cards and to the Work and PRs lists. These two add a re-review marker to a review request and a PR number beside a Jira key:
+A decorator adds your facts to workspace cards and to the Work and PRs lists. These two add a re-review marker to a review request and a PR number beside a Jira key:
 
 ```yaml
 # <root>/config.yml
@@ -58,4 +58,4 @@ Run `overbridge decorators refresh` from your own command when its output change
 
 ## Add keys, buttons and hooks
 
-[Key bindings](@/docs/reference/manual.md#key-bindings), [top panel buttons](@/docs/reference/manual.md#top-panel-buttons) and [hooks](@/docs/reference/manual.md#hooks) run your commands. They are read only from the root `config.yml`, so checking out a branch never runs what the branch says.
+[Key bindings](@/docs/reference/manual.md#key-bindings), [header buttons](@/docs/reference/manual.md#top-panel-buttons) and [hooks](@/docs/reference/manual.md#hooks) run your commands. They are read only from the root `config.yml`, so checking out a branch never runs what the branch says.

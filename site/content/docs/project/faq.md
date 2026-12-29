@@ -19,6 +19,3 @@ Another workspace claims the branch, the PR or the issue number. `overbridge sta
 
 The [guard](@/docs/concepts/guard.md) refused it. Use the overbridge tool or command it names. If a rule should change, run `overbridge guard propose` rather than working around it.
 
-## The panels look wrong
-
-Use a Nerd Font, ideally a Mono variant, in your terminal.
