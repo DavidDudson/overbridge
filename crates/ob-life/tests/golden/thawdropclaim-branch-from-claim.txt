@@ -675,7 +675,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   `--continue` and a task when a review bot comments, a conflict appears or CI fails.
 - Read GitHub through `overbridge gh`, not one `gh pr view` / `gh pr list` per item: `overbridge gh issues <n>...` (issues and PRs
   mixed, in one GraphQL call), `overbridge gh pr-state [<n>...]` (checks, mergeability, review decision, unresolved threads),
-  `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`, `overbridge gh list`. For default-branch CI use the `main_ci` tool, not `gh run list` unless it reports no current read. They read
+  `overbridge gh diff <n>` (a PR's diff, printed with no age), `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`, `overbridge gh list`. For default-branch CI use the `main_ci` tool, not `gh run list` unless it reports no current read. They read
   the server's shared cache and print the age of each answer. Add `--fresh` before you act on one (right after a push, before a
   merge, when you resolve review threads). Merged PRs and closed issues never change, so they are not read again. If you loop
   per-item `gh` reads, the guard sends it back with the exact command. It answers a second one within two minutes once. Write issues with `overbridge item create|edit|comment|close|reopen`, PRs with `gh`.
