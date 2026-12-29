@@ -1300,7 +1300,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Review environments
 
-With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
+With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. Each watch tick opens at most one. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
 
 ### Window settings
 
