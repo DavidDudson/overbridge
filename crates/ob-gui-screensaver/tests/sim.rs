@@ -6,7 +6,8 @@ use ob_gui_screensaver::body::Body;
 use ob_gui_screensaver::craft::Race;
 use ob_gui_screensaver::fleet::{Fleet, Mother, Place, Ship, Status};
 use ob_gui_screensaver::sim::{Motion, Sim};
-use ob_gui_screensaver::{DrawList, Image, Op, Point, SpriteKey, Sprites};
+use ob_gui_screensaver::{DrawList, Image, Op, Point, SpriteKey, Sprites, palette};
+use ob_proto::gui::{Departure, DepartureOutcome};
 use ob_state::Stage;
 use rstest::rstest;
 
@@ -319,4 +320,182 @@ fn an_escort_is_not_there_before_its_mother() {
     assert!(!early);
     run(&mut sim, 60);
     assert!(sim.ships().all(|spot| spot.arrived));
+}
+
+/// How far a drawn ship is from the black hole.
+fn from_hole(sim: &Sim, ws: &str) -> f64 {
+    let spot = at(sim, ws);
+    (spot.across - 320.0).hypot(spot.down - 175.0)
+}
+
+fn drawn(sim: &Sim, ws: &str) -> bool {
+    sim.ships().any(|spot| spot.ws == ws)
+}
+
+fn gone(ws: &str, outcome: DepartureOutcome) -> Fleet {
+    Fleet {
+        departures: vec![Departure {
+            ws: ws.to_owned(),
+            outcome,
+            at_ms: 0,
+        }],
+        ..fleet(Vec::new())
+    }
+}
+
+fn with_status(status: Status) -> Ship {
+    Ship {
+        status,
+        ..ship("a", Body::Implement)
+    }
+}
+
+#[rstest]
+#[case::merged(DepartureOutcome::Merged, -1.0)]
+#[case::closed(DepartureOutcome::Closed, 1.0)]
+#[case::removed(DepartureOutcome::Removed, 0.0)]
+fn a_vanished_craft_leaves_by_why_it_left(#[case] outcome: DepartureOutcome, #[case] away: f64) {
+    let mut sim = Sim::new(9, SIZE, Motion::Full);
+    sim.sync(&fleet(vec![ship("a", Body::Plan)]));
+    let start = from_hole(&sim, "a");
+    sim.sync(&gone("a", outcome));
+    run_ticks(&mut sim, 6);
+    if away == 0.0 {
+        // half a second of fading, then nothing
+        run_ticks(&mut sim, 5);
+        assert!(!drawn(&sim, "a"));
+        return;
+    }
+    run(&mut sim, 1);
+    assert!((from_hole(&sim, "a") - start) * away > 1.0);
+    run(&mut sim, 8);
+    assert!(!drawn(&sim, "a"));
+}
+
+#[test]
+fn merged_work_falls_in_once_and_is_not_replayed() {
+    let merged = fleet(vec![with_status(Status::Merged)]);
+    let mut late = Sim::new(9, SIZE, Motion::Full);
+    late.sync(&merged);
+    assert!(!drawn(&late, "a"));
+
+    let mut sim = Sim::new(9, SIZE, Motion::Full);
+    sim.sync(&fleet(vec![with_status(Status::Working)]));
+    sim.sync(&merged);
+    assert!(drawn(&sim, "a"));
+    run(&mut sim, 5);
+    assert!(!drawn(&sim, "a"));
+    sim.sync(&merged);
+    assert!(!drawn(&sim, "a"));
+}
+
+#[test]
+fn a_lost_server_holds_every_craft_still() {
+    let mut sim = Sim::new(9, SIZE, Motion::Full);
+    sim.sync(&busy());
+    sim.lose();
+    let held = at(&sim, "a");
+    run(&mut sim, 3);
+    assert_eq!(at(&sim, "a"), held);
+    sim.sync(&busy());
+    run(&mut sim, 3);
+    assert_ne!(at(&sim, "a"), held);
+}
+
+/// Every word the frame writes.
+fn words(sim: &Sim) -> Vec<String> {
+    let mut list = DrawList::default();
+    sim.paint(&mut list, &mut Sprites::default());
+    list.ops()
+        .iter()
+        .filter_map(|op| {
+            let Op::Sprite { sprite, .. } = op else {
+                return None;
+            };
+            if let SpriteKey::Word { text, .. } = sprite.key() {
+                Some(text.clone())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn loading() -> Sim {
+    Sim::new(9, SIZE, Motion::Full)
+}
+
+fn empty() -> Sim {
+    let mut sim = loading();
+    sim.sync(&fleet(Vec::new()));
+    sim
+}
+
+fn disconnected() -> Sim {
+    let mut sim = empty();
+    sim.lose();
+    sim
+}
+
+fn out_of_usage() -> Sim {
+    let mut sim = loading();
+    sim.sync(&fleet(vec![with_status(Status::OutOfUsage)]));
+    sim.set_reset(Some("14-05".to_owned()));
+    sim
+}
+
+#[rstest]
+#[case::loading(loading(), "LISTENING")]
+#[case::empty(empty(), "ALL QUIET")]
+#[case::disconnected(disconnected(), "NO SIGNAL")]
+#[case::out_of_usage(out_of_usage(), "RESETS 14-05")]
+fn the_foot_of_the_screen_says_what_it_waits_on(#[case] sim: Sim, #[case] said: &str) {
+    assert!(words(&sim).iter().any(|word| word == said));
+}
+
+/// How many pixels have the colour, in a still frame of one ship.
+fn count(status: Status, colour: palette::Colour) -> usize {
+    let mut sim = Sim::new(9, SIZE, Motion::Reduced);
+    sim.sync(&fleet(vec![Ship {
+        load: None,
+        ..with_status(status)
+    }]));
+    let frame = pixels(&sim);
+    let (chunks, _) = frame.as_chunks::<4>();
+    chunks
+        .iter()
+        .filter(|pixel| **pixel == colour.rgba())
+        .count()
+}
+
+#[rstest]
+#[case::needs_you(Status::NeedsYou, palette::AMBER)]
+#[case::failing(Status::Failing, palette::RED)]
+#[case::conflict(Status::Conflict, palette::PALE_PURPLE)]
+#[case::blocked(Status::Blocked, palette::DARK_RED)]
+#[case::iceboxed(Status::Iceboxed, palette::ICE)]
+fn trouble_is_marked_in_its_colour(#[case] status: Status, #[case] colour: palette::Colour) {
+    assert!(count(status, colour) > count(Status::Working, colour));
+}
+
+#[rstest]
+#[case::idle(Status::Idle, Stage::Implement)]
+#[case::needs_you(Status::NeedsYou, Stage::Implement)]
+#[case::fixing(Status::Fixing, Stage::CiFix)]
+#[case::refuelling(Status::OutOfUsage, Stage::Implement)]
+#[case::working(Status::Working, Stage::Implement)]
+#[case::mergeable(Status::Waiting, Stage::Mergeable)]
+fn a_settled_craft_animates(#[case] status: Status, #[case] stage: Stage) {
+    let mut sim = Sim::new(9, SIZE, Motion::Full);
+    sim.sync(&fleet(vec![Ship {
+        stage,
+        ..with_status(status)
+    }]));
+    let frames: std::collections::BTreeSet<Vec<u8>> = (0..6)
+        .map(|_| {
+            run(&mut sim, 2);
+            pixels(&sim)
+        })
+        .collect();
+    assert_eq!(frames.len(), 6);
 }
