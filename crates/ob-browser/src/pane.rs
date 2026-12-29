@@ -47,6 +47,7 @@ pub struct BrowserPane {
     typed: Option<String>,
     frame: Option<Arc<[u8]>>,
     outbox: Vec<Request>,
+    emulation: Option<Emulation>,
 }
 
 impl BrowserPane {
@@ -67,6 +68,7 @@ impl BrowserPane {
             typed: None,
             frame: None,
             outbox: Vec::new(),
+            emulation: None,
         }
     }
 
@@ -77,9 +79,18 @@ impl BrowserPane {
 
     /// `None` is the pane's own size; sent with the next pump.
     pub fn emulate(&mut self, emulation: Option<Emulation>) {
+        self.emulation = emulation;
+
         match emulation {
             Some(size) => self.outbox.extend(size.requests()),
             None => self.outbox.extend(clear_requests()),
+        }
+    }
+
+    /// Queues the emulation again, for a page that has not had it.
+    pub(crate) fn emulate_again(&mut self) {
+        if let Some(size) = self.emulation {
+            self.outbox.extend(size.requests());
         }
     }
 
@@ -194,7 +205,7 @@ impl BrowserPane {
         }
     }
 
-    const fn streaming(&self) -> bool {
+    pub(crate) const fn streaming(&self) -> bool {
         self.cast.streaming()
     }
 

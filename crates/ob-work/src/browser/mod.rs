@@ -175,6 +175,16 @@ fn open(
         return Ok(());
     }
 
+    // the window holds its browser itself, with no record: taking the socket would cut it off
+    if target.drive
+        && let Ok(socket) = socket_path(&machine.socket_dir(), target.repo, target.ws)
+        && ob_browser::connect(&socket).is_ok()
+    {
+        note(io, "the browser is already open in the window");
+
+        return Ok(());
+    }
+
     let profile = profile_dir(
         &target.env.meta(),
         target.config.profile,
@@ -236,15 +246,24 @@ fn open(
 fn close(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) {
     let path = record_path(&target.env.root, target.ws, target.repo, RECORD_ID);
 
-    if let Ok(socket) = socket_path(&machine.socket_dir(), target.repo, target.ws) {
+    let record = live(machine, target);
+    let socket = socket_path(&machine.socket_dir(), target.repo, target.ws).ok();
+    // a socket that answers with no record is the window's browser, which only the window ends
+    let held = record.is_none()
+        && socket
+            .as_deref()
+            .is_some_and(|socket| ob_browser::connect(socket).is_ok());
+
+    if let Some(socket) = socket.filter(|_| !held) {
         std::fs::remove_file(socket).unwrap_or_default();
     }
 
-    match live(machine, target) {
+    match record {
         Some(record) => {
             machine.terminate(record.pid);
             note(io, &format!("closed the browser (pid {})", record.pid));
         }
+        None if held => note(io, "the browser is open in the window, which closes it"),
         None => note(io, "the browser is not open"),
     }
 

@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use ob_config::Approvals;
+use ob_config::{Approvals, PrOpen};
 use serde_json::{Map, Value, json};
 
 /// What one `git` or `gh` call said.
@@ -69,6 +69,7 @@ pub(super) struct Plain {
     pub review_ship_pr: bool,
     pub approvals: Approvals,
     pub close_fully: Option<bool>,
+    pub pr_open: PrOpen,
     pub watch: bool,
 }
 
@@ -226,8 +227,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
         &mut errors.borrow_mut(),
     );
     let dirty = !git(&["status", "--porcelain"]).is_empty();
-    let repo = plain.repo.clone();
-    let claimed = match (&repo, &branch) {
+    let claimed = match (&plain.repo, &branch) {
         (Some(name), Some(current)) => {
             lookup.claimed_branch(name).as_deref() == Some(current.as_str())
         }
@@ -248,7 +248,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     let watch = plain.watch && (pr.is_null() || author == run.viewer());
     let mut out = Map::new();
 
-    out.insert("repo".to_owned(), json!(repo));
+    out.insert("repo".to_owned(), json!(plain.repo));
     out.insert("branch".to_owned(), json!(branch));
     out.insert("detached".to_owned(), json!(branch.is_none()));
     let on_default = branch.as_deref() == Some(plain.default_branch.as_str());
@@ -260,7 +260,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("stackBase".to_owned(), json!(below));
     out.extend(ownership(
         lookup,
-        repo.as_deref(),
+        plain.repo.as_deref(),
         &permission,
         permission_read,
     ));
@@ -274,6 +274,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
         "closeFully".to_owned(),
         close_fully_value(plain.close_fully, permission_read, &permission),
     );
+    out.insert("prOpen".to_owned(), json!(plain.pr_open.name()));
     out.insert("watch".to_owned(), json!(watch));
     out.insert("errors".to_owned(), json!(errors.into_inner()));
 

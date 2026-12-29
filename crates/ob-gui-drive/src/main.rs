@@ -6,6 +6,8 @@ mod play;
 mod pointer;
 #[cfg(any(target_os = "linux", test))]
 mod script;
+#[cfg(target_os = "linux")]
+mod stub;
 #[cfg(any(target_os = "linux", test))]
 mod wait;
 

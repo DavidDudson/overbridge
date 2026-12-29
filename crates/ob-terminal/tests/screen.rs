@@ -27,6 +27,15 @@ fn row_text(screen: &Screen, row: usize) -> String {
 }
 
 #[test]
+fn the_plain_text_keeps_gaps_and_drops_empty_rows() {
+    let mut term = screen(10, 3);
+
+    term.feed(b"a\x1b[3Cb\r\n\r\nc  ");
+
+    assert_eq!(term.snapshot().text().collect::<Vec<_>>(), ["a   b", "c"]);
+}
+
+#[test]
 fn text_lands_in_one_plain_run_and_trailing_blanks_are_dropped() {
     let mut term = screen(10, 2);
 
