@@ -377,6 +377,8 @@ impl ReviewDiff {
             .pane
             .get_or_insert_with(|| DiffPane::new(Vec::new(), theme, pane_config()).read_only());
         if !unchanged {
+            // the lines picked may only be in this read
+            self.followed = None;
             pane.expect_repos(&repos);
             pane.refresh_in_place(files, focus);
         }
@@ -1199,6 +1201,47 @@ mod tests {
         for (file, line, new_commits, selected, missed) in cases {
             picks((file, line, new_commits, selected, missed));
         }
+    }
+
+    #[test]
+    fn a_newer_read_shows_the_picked_finding_it_now_holds() {
+        let mut review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        review.new_commits = Some(false);
+        let mut found = review.held.as_ref().expect("held").findings[0].clone();
+        "src/a.ts".clone_into(&mut found.file);
+        found.line = 40;
+        let mut diff = ReviewDiff::default();
+        let pr = target("acme/app", 7, 1);
+
+        let seen = [2, 39].map(|start| {
+            diff.stale();
+            let job = diff.want(vec![pr.clone()]).expect("a read is due");
+            let patch = format!(
+                "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n\
+                 @@ -{start},2 +{start},3 @@\n two\n+three\n four\n"
+            );
+            let part = serde_json::json!({ "repos": [{ "repo": "acme/app", "diff": patch }] });
+            let reads = vec![(
+                pr.clone(),
+                view(&part.to_string()),
+                Ok(PrThreads::default()),
+            )];
+            diff.install(
+                ReadDiffs {
+                    ticket: job.ticket,
+                    reads,
+                },
+                Theme::darcula(),
+            );
+            diff.follow(Some((&review, &found)));
+            let pane = diff.pane().expect("pane");
+            pane.state().selection().is_some()
+        });
+
+        assert_eq!(seen, [false, true]);
     }
 
     fn picks(case: (&str, u64, bool, bool, Option<&str>)) {

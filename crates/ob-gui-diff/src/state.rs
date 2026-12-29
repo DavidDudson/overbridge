@@ -108,6 +108,8 @@ pub struct DiffState {
     cursor: usize,
     /// The selection runs from it to the cursor.
     mark: Option<usize>,
+    /// The rows [`Self::show_code`] highlighted, shown while the cursor stays on the first.
+    shown: Option<(usize, usize)>,
     comments: Comments,
     /// What [`Self::comment_rows`] answers, placed anew when the layout, a comment or a repo name changes.
     comment_rows: Vec<(usize, usize)>,
@@ -147,6 +149,7 @@ impl DiffState {
             top: 0,
             cursor: 0,
             mark: None,
+            shown: None,
             comments: Comments::default(),
             comment_rows: Vec::new(),
             repos: Vec::new(),
@@ -697,6 +700,7 @@ impl DiffState {
     pub fn show_code(&mut self, code: &CodeRef, height: usize) -> Result<(), Missed> {
         let file = self.file_of(code).ok_or(Missed::File)?;
         self.mark = None;
+        self.shown = None;
         if !self.open_file(file, height) {
             return Err(Missed::File);
         }
@@ -718,7 +722,7 @@ impl DiffState {
         let mut rows = self.rows_of(file, lines, code.old);
         let first = rows.next().ok_or(Missed::Lines)?;
         let last = rows.last().unwrap_or(first);
-        self.mark = Some(last);
+        self.shown = Some((first, last));
         self.cursor = first;
         let above = first.saturating_sub(height / 3);
         self.top = above.min(self.max_top(height.max(1)));
@@ -1337,12 +1341,15 @@ impl DiffState {
             Some(_) => None,
             None => Some(self.cursor),
         };
+        self.shown = None;
     }
 
     #[must_use]
     pub fn selection(&self) -> Option<(usize, usize)> {
-        let mark = self.mark?;
-        Some((mark.min(self.cursor), mark.max(self.cursor)))
+        self.mark.map_or_else(
+            || self.shown.filter(|(first, _)| *first == self.cursor),
+            |mark| Some((mark.min(self.cursor), mark.max(self.cursor))),
+        )
     }
 
     #[must_use]
@@ -1651,6 +1658,7 @@ impl DiffState {
         self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
         self.place_located(commented);
         self.mark = None;
+        self.shown = None;
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)
         });
@@ -1933,6 +1941,16 @@ diff --git a/b.rs b/b.rs
         let got = diff.show_code(&code("a.rs", false, Some((2, 3))), 20);
 
         assert_eq!((got, diff.selection()), (Ok(()), Some((3, 4))));
+    }
+
+    #[test]
+    fn a_cursor_move_drops_the_shown_lines_and_leaves_no_selection() {
+        let mut diff = state();
+        let got = diff.show_code(&code("a.rs", false, Some((2, 3))), 20);
+
+        diff.move_cursor(Move::Down(1), 20);
+
+        assert_eq!((got, diff.selection()), (Ok(()), None));
     }
 
     #[test]
