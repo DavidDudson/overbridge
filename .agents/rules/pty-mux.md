@@ -1,7 +1,6 @@
 ---
 paths:
   - "crates/ob-pty/**"
-  - "crates/ob-mux/**"
   - "crates/obd/src/mux_run.rs"
 ---
 
@@ -19,17 +18,7 @@ paths:
 - A holder that misses its start timeout is killed (`Stop`), not only stripped of its files.
 - A holder dropping its owner closes only its write side, so input and sizes already on the way are still read. A redial never waits for a write to the old connection.
 - A redialled replay goes through `quiet` (no queries, bells, notifications or clipboard writes again) and reaches clients as one chunk. Extend `quiet.rs` when a terminal answers or acts on a new sequence.
-- The agent's session is `ob_pty::agent_id(ws)` (`agent-<ws>`) for tmux and GUI alike.
+- The agent's session is `ob_pty::agent_id(ws)` (`agent-<ws>`).
 - Input and size reach the child only from the client holding control (`Session::claim`/`release`, attach `mode: control`, `take` to take over). A client that names none writes only while nobody holds control.
 - Read the scrollback size from `pty.scrollback-kib` of the root `config.yml`.
 
-- Run `tmux` only through `Mux` in `crates/ob-mux/src/tmux.rs`. Inject a `Mux`; tests fake the exec.
-- Address tmux windows by id or index, never by name. A name starting with `@` reads as a window id.
-- Read tabs and panes through `-F` formats, never by parsing text.
-- Never add a second tmux read to a poll. `view()` is the one `list-windows` spawn that every pane shares through `mux-view.json`.
-- Keep the `mux-view.json` format equal by `crates/ob-mux/src/view.rs` and every other reader of the file.
-- Keep `tmux::Mux` at 21 methods or fewer (arch cap). Put new tab operations on `TabLayout`.
-- Write the server config only in `up` (`chooseLayout`). `tmux::Client` takes the config path and never builds it.
-- The server config ends with `source-file -q` of the root `tmux-conf`, then `set -g base-index 0`, because `layoutScript` addresses tabs by index from 0.
-- Describe a tab as data (`TabSpec` in `crates/ob-mux/src/layout.rs`). There is no user layout file.
-- Retry `openTab` after 250 and 500 ms and count a tab that appeared as opened.

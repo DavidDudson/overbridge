@@ -12,7 +12,6 @@ paths:
   - "crates/ob-meter/src/gh.rs"
   - "crates/ob-cli/src/*_refresh.rs"
   - "crates/ob-cli/src/worklist_board.rs"
-  - "crates/ob-mux/src/exec.rs"
   - "crates/ob-life/src/**"
   - "crates/ob-launch/src/site.rs"
   - "crates/ob-work/src/**"
