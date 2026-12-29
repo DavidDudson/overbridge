@@ -53,6 +53,9 @@ pub struct CheckoutIn {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub checkouts: Vec<CheckoutIn>,
+    /// The root's `guard.browser-mcp`.
+    #[serde(default)]
+    pub browser_drive: bool,
 }
 
 fn owner_of(workspace: &str) -> String {
@@ -123,5 +126,6 @@ pub fn apps(input: Input) -> Apps {
         rows,
         problems,
         browsers,
+        browser_drive: input.browser_drive,
     }
 }

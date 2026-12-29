@@ -34,7 +34,7 @@ overbridge armada focus <name> <item>
 
 `add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands. The window's Armada screen sets and clears it too, and marks it lime with the word "focus".
 
-Each card on the Armada screen's graph shows the ticket's repo and priority, its workspace and agent state, steps progress, the pull request with its CI, review and merge state, and what it waits on. A value the window does not have is left out. On the Work screen's graph, a ticket in an armada names the armada and its item state.
+Each card on the Armada screen's graph shows the ticket's repo and priority, its workspace and agent state, steps progress, the pull request with its CI, review and merge state. A value the window does not have is left out. The lines show what a ticket waits on. A card adds "Also after" only for a ticket whose line runs behind another card or that the armada does not list. On the Work screen's graph, a ticket in an armada names the armada and its item state.
 
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 
@@ -43,6 +43,14 @@ Full command list: [manual](@/docs/reference/manual.md#armada).
 ## Summary
 
 Press `s` on the Armada screen, or its Summary button, to see the armada as a whole: steps done, pull requests with their CI and review state, checks run and failed, tokens, time taken and what needs you. A row per ticket opens its workspace, or its finished record once the workspace is removed. A closed armada stays in the list and shows its summary.
+
+## Follow-up tickets
+
+A ticket filed with `overbridge item create` from an armada's workspace joins that armada. It waits on the ticket whose workspace filed it. A sub-item of that ticket waits on what the ticket itself waits on. In the loop it is queued with no dependency.
+
+If the armada has closed, it reopens. If a new armada has taken its name, the filer and the orchestrator are told that the ticket was left out.
+
+{{<demo name="cli-armada-follow-up" />}}
 
 ## When it finishes
 

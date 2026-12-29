@@ -23,6 +23,7 @@ use crate::rm::remove_workspace;
 use crate::{RemoveError, RemoveIo, SessionApi};
 
 mod blocked;
+pub(crate) mod follow;
 mod landing;
 mod read;
 pub(crate) mod shelve;

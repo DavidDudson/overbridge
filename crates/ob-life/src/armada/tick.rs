@@ -45,7 +45,7 @@ use crate::state::{read_state_value, with_state, workspace};
 use crate::{Ctx, SessionApi};
 
 /// The inbox the orchestrator reads.
-const ORCHESTRATOR: &str = "@root";
+pub(super) const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);

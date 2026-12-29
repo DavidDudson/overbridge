@@ -23,6 +23,7 @@ paths:
 - Behind `next_major` a pause freezes the armada's running and PR-open workspaces (`armada/shelve.rs`): ask the agent to commit and stop, freeze it at rest with the `armada-paused` reason, and let no watch effect or inbox wake start it. A resume thaws only that reason, with a message, within capacity.
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
+- Add every ticket `item create` files from a member's workspace to that armada (`armada/follow.rs`, rule in `ob-armada/src/follow.rs`), reopening a closed one. Report one that cannot be added, to the filer and the orchestrator.
 - An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.
 - `armada rm` keeps the workspaces. With `--workspaces` it removes each unlanded one by the unforced `rm`, and releases those it could not remove. It never removes an admin or review workspace, or one iceboxed by anything but the armada.
 - Keep the armada skill asking the user before `armada create`.

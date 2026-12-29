@@ -59,7 +59,27 @@ impl Metrics {
         )
     }
 
-    /// `delta` is GPUI's, positive up. The rows are positive down, and any scroll moves at least one.
+    /// A trackpad's pixels, positive up, added to the `carry` short of a row. Returns the whole rows, positive down,
+    /// and what is left to carry.
+    #[must_use]
+    pub fn rows_of_pixels(&self, carry: f32, delta: f32) -> (i32, f32) {
+        let total = carry + delta;
+        let rows = whole_steps(total.abs(), self.cell_height, 1_000);
+        let left = f32::from(rows)
+            .copysign(total)
+            .mul_add(-self.cell_height, total);
+        let rows = i32::from(rows);
+        (
+            if total > 0.0 {
+                rows.saturating_neg()
+            } else {
+                rows
+            },
+            left,
+        )
+    }
+
+    /// A wheel notch: `delta` is GPUI's, positive up. The rows are positive down, and any notch moves at least one.
     #[must_use]
     pub fn lines_of(&self, delta: f32) -> i32 {
         let rows = i32::from(whole_steps(delta.abs(), self.cell_height, 1_000)).max(1);
@@ -135,6 +155,25 @@ mod tests {
         let cases = [(0.0, 0), (3.0, -1), (-3.0, 1), (48.0, -3), (-40.0, 2)];
         for (delta, expected) in cases {
             assert_eq!(METRICS.lines_of(delta), expected, "{delta}");
+        }
+    }
+
+    #[test]
+    fn pixels_move_a_row_once_they_add_up_to_one() {
+        let cases = [
+            ((0.0, 6.0), (0, 6.0)),
+            ((6.0, 10.0), (-1, 0.0)),
+            ((0.0, -40.0), (2, -8.0)),
+            ((-8.0, -9.0), (1, -1.0)),
+            ((12.0, -20.0), (0, -8.0)),
+            ((0.0, 0.0), (0, 0.0)),
+        ];
+        for ((carry, delta), expected) in cases {
+            assert_eq!(
+                METRICS.rows_of_pixels(carry, delta),
+                expected,
+                "{carry}+{delta}"
+            );
         }
     }
 

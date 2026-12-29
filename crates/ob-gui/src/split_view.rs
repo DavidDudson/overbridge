@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::{SPLIT_CONTENT, SPLIT_OPEN_EDITOR};
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use super::{Overlay, PAD, Shell, artifacts_host, browser_host, docked_host};
+use super::{Overlay, PAD, Shell, artifacts_host, browser_host, docked_host, view_mode_host};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
@@ -46,6 +46,10 @@ fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
 pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
         None => Vec::new(),
+        Some(_) if view_mode_host::on(shell, ws).is_some() => view_mode_host::on(shell, ws)
+            .map(|(side, _)| side)
+            .into_iter()
+            .collect(),
         Some(sides) if shell.overlay.is_panel() || docked_host::shown(shell).is_some() => {
             vec![sides.beside_panel()]
         }
@@ -155,7 +159,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
 }
 
 /// Whether a followed diff panel takes this side.
-fn peeks(shell: &Shell, ws: &str, side: Side) -> bool {
+pub(super) fn peeks(shell: &Shell, ws: &str, side: Side) -> bool {
     shell.over.peek.state.open(ws).is_some() && side == shell.diff_column.sides.peek_side()
 }
 
@@ -258,6 +262,8 @@ pub(super) fn diff_chord_on_sides(
     if shell.overlay.is_panel() || shell.placement(&ws) == Placement::Full {
         return false;
     }
+    // the diff is hidden under a mode: the chord shows it
+    shell.diff_column.enlarged = None;
     match sides.side_of(Content::Diff) {
         Some(Side::Right) => return false,
         Some(Side::Left) if shell.diff_column.has_keyboard(&ws, Width::Wide) => {

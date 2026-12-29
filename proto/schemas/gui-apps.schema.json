@@ -198,6 +198,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /view/apps`: the apps of every workspace and Explore checkout.",
   "properties": {
+    "browserDrive": {
+      "description": "The root's `guard.browser-mcp`: the window shares its browser with an agent.",
+      "type": "boolean"
+    },
     "browsers": {
       "description": "The checkouts whose `browser` settings are not the defaults, with or without apps.",
       "items": {

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The browser side shows the dev server page beside the agent, and the size menu lays it out at Mobile, then Laptop shrunk to fit, then back to Fill."
+width = 1280
+height = 720
+video = "gui-page-sizes-f2302ea2.mp4"
+video_sha256 = "f2302ea2edc1624f16658c2edac9f56f1c54ec466975066a74763e73b9bf6d80"
+poster = "gui-page-sizes-0b9be973.png"
+poster_sha256 = "0b9be973461eea07bb6c9e898ec6675b12d211905f6ef02d6282465cf8901307"
