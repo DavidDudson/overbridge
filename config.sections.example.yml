@@ -248,3 +248,10 @@ release:
   production-environment: "production"
   # How long a merged change may stay unreleased before it is flagged.
   stale-after: "7d"
+
+# The `work:` section.
+work:
+  # Handoffs asked for at a phase boundary.
+  handoff:
+    # A phase change with more than this percentage of the context window used tells the agent to write a handoff. Unset is off.
+    context-pct: null

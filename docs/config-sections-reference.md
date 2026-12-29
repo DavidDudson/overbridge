@@ -204,3 +204,13 @@ Reload: hot. Set from: the root config.yml only, for every repo or one of them.
 | `release.released-when` | mapping | `"published"` | When a change counts as released. |
 | `release.production-environment` | string | `"production"` | The deployment environment that `released-when: deployed` reads. |
 | `release.stale-after` | string (such as 30s) | `"7d"` | How long a merged change may stay unreleased before it is flagged. |
+
+## work
+
+The `work:` section.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `work.handoff.context-pct` | integer or null | `` | A phase change with more than this percentage of the context window used tells the agent to write a handoff. Unset is off. |

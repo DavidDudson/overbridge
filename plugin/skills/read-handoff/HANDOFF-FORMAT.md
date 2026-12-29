@@ -8,7 +8,7 @@ One file per handoff, written by the session that is stopping and read by `read-
 
 **Who writes one:**
 
-- A session whose context is running low, once it has finished the task in hand (reason `context`). Overbridge ships no hook for this; write it when you notice, or when the user asks.
+- A session whose context is running low, once it has finished the task in hand (reason `context`). Write it when you notice, when the user asks, or when `phase` says to: with `work.handoff.context-pct` set in the root `config.yml`, a phase change above that context use does.
 - Anyone, when the user asks for a handoff (reason `manual`).
 - `overbridge icebox` writes one itself (reason `icebox`) when it pauses a workspace; `overbridge thaw` then starts the agent on `/read-handoff`.
 - `overbridge relaunch` writes one itself (reason `relaunch`) before it restarts the agent with new settings, and the new agent starts on `/read-handoff`.

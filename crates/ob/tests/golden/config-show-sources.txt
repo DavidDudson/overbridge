@@ -86,3 +86,4 @@ release.ask-before-production: true  # default
 release.released-when: published  # default
 release.production-environment: production  # default
 release.stale-after: 7d  # default
+work.handoff: {}  # default

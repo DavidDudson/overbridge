@@ -17,6 +17,7 @@ mod artifacts;
 mod audited;
 mod browser;
 mod ci;
+pub mod config;
 mod decor_text;
 mod decorators;
 mod decorators_list;
