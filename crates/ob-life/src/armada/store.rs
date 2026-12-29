@@ -219,14 +219,9 @@ pub(crate) fn change<Out>(
     })
 }
 
-pub(crate) fn remove(ctx: &mut Ctx<'_>, name: &str) -> Result<(), Failure> {
+pub(crate) fn remove(ctx: &Ctx<'_>, name: &str) -> Result<(), Failure> {
     let file = path(ctx, name)?;
 
     std::fs::remove_file(&file).map_err(|fault| unread(name, &file, &fault))?;
-    drop(writeln!(
-        ctx.out,
-        "removed armada {name}; its workspaces stay"
-    ));
-
     Ok(())
 }

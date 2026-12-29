@@ -7,7 +7,7 @@ use ob_automation::Note;
 use ob_fs::inbox::holds;
 use ob_ids::GithubRepo;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -49,6 +49,8 @@ const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
+/// How long a removal waits for the pass holding the lock.
+const HOLD_WAIT: Duration = Duration::from_mins(1);
 
 /// How `repo` stacks and how deep, from its committed config.
 type Stackings = BTreeMap<String, (Stacking, u32)>;
@@ -522,6 +524,18 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
 }
 
 /// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
+fn lock_path(ctx: &Ctx<'_>) -> PathBuf {
+    store::dir(ctx).join("tick.lock")
+}
+
+/// Keep passes out while the returned lock lives, waiting for the one running.
+pub(super) fn hold(ctx: &Ctx<'_>) -> Result<StateLock, Failure> {
+    let policy = LockPolicy::new(HOLD_WAIT, LOCK_STALE, Duration::from_millis(50));
+
+    StateLock::acquire(&lock_path(ctx), policy, &SystemPace)
+        .map_err(|fault| Failure::say(fault.to_string()))
+}
+
 pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(), Failure> {
     for item in items {
         let Some(ws) = item.workspace.as_deref() else {
@@ -956,7 +970,7 @@ pub(crate) fn once(
         return Ok(Vec::new());
     }
     let policy = LockPolicy::new(Duration::ZERO, LOCK_STALE, Duration::from_millis(50));
-    let lock = store::dir(ctx).join("tick.lock");
+    let lock = lock_path(ctx);
     let _held = match StateLock::acquire(&lock, policy, &SystemPace) {
         Ok(held) => held,
         Err(LockError::Held { .. }) => {

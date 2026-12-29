@@ -600,6 +600,31 @@ fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
 }
 
 #[test]
+fn removing_an_armada_with_its_workspaces_removes_them() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let started = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    assert!(started.contains("w-5"), "{started}");
+
+    let removed = run(&world, &server, &["rm", "epic", "--workspaces"])?;
+
+    assert_eq!(removed.code, 0, "{}", removed.err);
+    let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    assert!(!state.contains("w-5"), "{state}{}", removed.out);
+    assert_eq!(removed.out.trim_end(), "removed armada epic");
+
+    Ok(())
+}
+
+#[test]
 fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();

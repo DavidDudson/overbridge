@@ -7147,14 +7147,30 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
-        pause_armada: {
-            let armada = cx.entity().downgrade();
-
-            Rc::new(move |name, pause, _, cx| {
-                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
-            })
-        },
+        armada: armada_hands(cx, server),
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+    }
+}
+
+fn armada_hands(cx: &Context<'_, Shell>, server: Server) -> workspace_list::ArmadaHands {
+    let paused = cx.entity().downgrade();
+    let ended = paused.clone();
+
+    workspace_list::ArmadaHands {
+        server,
+        pause: Rc::new(move |name, pause, _, cx| {
+            let _gone = paused.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+        }),
+        end: Rc::new(move |name, ending, window, cx| {
+            let ended = ended.clone();
+            let name = name.to_owned();
+            // The menu gives the keyboard back as it closes, so ask after that.
+            window.defer(cx, move |window, cx| {
+                let _gone = ended.update(cx, |shell, cx| {
+                    armada_host::end(shell, &name, ending, window, cx);
+                });
+            });
+        }),
     }
 }
 

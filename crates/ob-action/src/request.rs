@@ -95,6 +95,8 @@ pub enum Action {
     ArmadaFocus,
     /// Sets how far ahead an armada goes (a human decision).
     ArmadaPriority,
+    /// Removes an armada, with `workspaces` its workspaces too (a human decision).
+    ArmadaRm,
     /// Starts the loop over the items the person picked (a human decision: it starts agents unattended).
     LoopStart,
     /// The loop starts no more (a human decision).
@@ -114,7 +116,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 66] = [
+const ALL: [Action; 67] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -173,6 +175,7 @@ const ALL: [Action; 66] = [
     Action::ArmadaRetry,
     Action::ArmadaFocus,
     Action::ArmadaPriority,
+    Action::ArmadaRm,
     Action::LoopStart,
     Action::LoopStop,
     Action::Block,
@@ -251,6 +254,7 @@ impl Action {
             Self::ArmadaRetry => "armada-retry",
             Self::ArmadaFocus => "armada-focus",
             Self::ArmadaPriority => "armada-priority",
+            Self::ArmadaRm => "armada-rm",
             Self::LoopStart => "loop-start",
             Self::LoopStop => "loop-stop",
             Self::Block => "block",
@@ -295,6 +299,7 @@ impl Action {
                 | Self::ArmadaRetry
                 | Self::ArmadaFocus
                 | Self::ArmadaPriority
+                | Self::ArmadaRm
                 | Self::LoopStart
                 | Self::LoopStop
                 | Self::Block
@@ -619,6 +624,7 @@ fn top_args(
         | Action::ArmadaRetry
         | Action::ArmadaFocus
         | Action::ArmadaPriority
+        | Action::ArmadaRm
         | Action::LoopStart
         | Action::LoopStop
         | Action::Block
@@ -1084,6 +1090,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ArmadaRetry => vec!["armada".to_owned(), "retry".to_owned()],
         Action::ArmadaFocus => vec!["armada".to_owned(), "focus".to_owned()],
         Action::ArmadaPriority => vec!["armada".to_owned(), "priority".to_owned()],
+        Action::ArmadaRm => vec!["armada".to_owned(), "rm".to_owned()],
         Action::LoopStart => vec!["armada".to_owned(), "loop".to_owned()],
         Action::LoopStop => vec!["armada".to_owned(), "pause".to_owned(), "loop".to_owned()],
     }
@@ -1149,7 +1156,9 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             words_args(action, args, &mut line)?;
         }
         Action::FixMain => fix_main_args(args, &mut line)?,
-        Action::ArmadaFocus | Action::ArmadaPriority => armada_args(action, args, &mut line)?,
+        Action::ArmadaFocus | Action::ArmadaPriority | Action::ArmadaRm => {
+            armada_args(action, args, &mut line)?;
+        }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -1178,11 +1187,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
             }
         }
-        Action::Relaunch => {
-            only(args, &["workspace"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            line.push("--keep-launch".to_owned());
-        }
+        Action::Relaunch => relaunch_args(args, &mut line)?,
         Action::Rm => rm_args(args, &mut line)?,
         Action::RmBackup => backup_args(args, &mut line)?,
         Action::Send => {
@@ -1332,11 +1337,27 @@ fn event_id(args: &Map<String, Value>) -> Result<&str, Refusal> {
 }
 
 /// `armada focus <name> [<item>]`, where no item clears the focus, or `armada priority <name> <n>`.
+/// `relaunch <workspace> --keep-launch`.
+fn relaunch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.push("--keep-launch".to_owned());
+    Ok(())
+}
+
 fn armada_args(
     action: Action,
     args: &Map<String, Value>,
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
+    if action == Action::ArmadaRm {
+        only(args, &["name", "workspaces"])?;
+        line.push(word(args, "name")?.to_owned());
+        if flag(args, "workspaces")? {
+            line.push("--workspaces".to_owned());
+        }
+        return Ok(());
+    }
     let value = if action == Action::ArmadaPriority {
         "priority"
     } else {
@@ -1720,6 +1741,8 @@ mod tests {
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
     #[case("armada-pause", json!({"name": "night"}), &["armada", "pause", "night"])]
+    #[case("armada-rm", json!({"name": "night"}), &["armada", "rm", "night"])]
+    #[case("armada-rm", json!({"name": "night", "workspaces": true}), &["armada", "rm", "night", "--workspaces"])]
     #[case("armada-resume", json!({"name": "night"}), &["armada", "resume", "night"])]
     #[case("armada-retry", json!({"name": "night", "item": "app#7"}), &["armada", "retry", "night", "app#7"])]
     #[case("armada-focus", json!({"name": "night", "item": "app#7"}), &["armada", "focus", "night", "app#7"])]

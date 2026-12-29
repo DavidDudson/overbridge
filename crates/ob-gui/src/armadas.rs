@@ -18,6 +18,52 @@ pub(crate) fn pause_entry(head: &ArmadaHead) -> Option<(&'static str, bool)> {
     })
 }
 
+/// The two ways an armada ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// The grouping goes and the workspaces stay.
+    Disband,
+    /// The workspaces go too.
+    Remove,
+}
+
+/// What the confirmation of an ending asks.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Ask {
+    pub(crate) title: String,
+    pub(crate) detail: String,
+    pub(crate) confirm: &'static str,
+}
+
+pub(crate) fn ending_ask(head: &ArmadaHead, ending: Ending) -> Ask {
+    let name = &head.name;
+    let spaces = match head.members.len() {
+        0 => None,
+        1 => Some("its workspace".to_owned()),
+        count => Some(format!("its {count} workspaces")),
+    };
+    let (confirm, detail) = match (ending, spaces) {
+        (Ending::Disband, None) => ("Disband", "The grouping goes.".to_owned()),
+        (Ending::Disband, Some(spaces)) => (
+            "Disband",
+            format!("The grouping goes. Nothing happens to {spaces}: work carries on."),
+        ),
+        (Ending::Remove, None) => ("Remove", "It has no workspaces to remove.".to_owned()),
+        (Ending::Remove, Some(spaces)) => (
+            "Remove",
+            format!(
+                "Removes the armada and {spaces}. Uncommitted or unpushed work keeps a workspace. Pull requests stay open."
+            ),
+        ),
+    };
+
+    Ask {
+        title: format!("{confirm} {name}?"),
+        detail,
+        confirm,
+    }
+}
+
 /// `head`'s name with whether choosing it pauses, none if it takes neither.
 pub(crate) fn pause_entry_of(head: &ArmadaHead) -> Option<(&str, bool)> {
     pause_entry(head).map(|(_, pause)| (head.name.as_str(), pause))
@@ -188,7 +234,7 @@ mod tests {
     use ob_gui_api::{ArmadaHead, Card};
     use ob_proto::gui::Armadas;
 
-    use super::{heads, holding, listed, needs_you, pause_entry, worst};
+    use super::{Ending, ending_ask, heads, holding, listed, needs_you, pause_entry, worst};
     use crate::sidebar::{Arrangement, Decorations, ListSort, cards};
     use crate::state_plate::PlateState;
 
@@ -222,6 +268,34 @@ mod tests {
 
     fn names(cards: &[Card]) -> Vec<&str> {
         cards.iter().map(|card| card.ws.as_str()).collect()
+    }
+
+    #[test]
+    fn an_ending_says_what_happens_to_the_workspaces() {
+        let cases = [
+            (Ending::Disband, 0, "The grouping goes."),
+            (
+                Ending::Disband,
+                2,
+                "The grouping goes. Nothing happens to its 2 workspaces: work carries on.",
+            ),
+            (Ending::Remove, 0, "It has no workspaces to remove."),
+            (
+                Ending::Remove,
+                1,
+                "Removes the armada and its workspace. Uncommitted or unpushed work keeps a workspace. Pull requests stay open.",
+            ),
+        ];
+
+        for (ending, members, detail) in cases {
+            let head = ArmadaHead {
+                name: "night".to_owned(),
+                members: (0..members).map(|at| format!("w{at}")).collect(),
+                ..ArmadaHead::default()
+            };
+
+            assert_eq!(ending_ask(&head, ending).detail, detail);
+        }
     }
 
     fn head_names(heads: &[ArmadaHead]) -> Vec<&str> {

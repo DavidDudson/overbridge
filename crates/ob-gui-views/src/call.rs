@@ -151,6 +151,15 @@ pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
     ActionCall::new(action, [("name", name.into())])
 }
 
+/// `workspaces` removes the armada's workspaces too.
+#[must_use]
+pub fn armada_rm_call(name: &str, workspaces: bool) -> ActionCall {
+    ActionCall::new(
+        Action::ArmadaRm,
+        [("name", name.into()), ("workspaces", workspaces.into())],
+    )
+}
+
 #[must_use]
 pub fn armada_retry_call(name: &str, item: &str) -> ActionCall {
     ActionCall::new(

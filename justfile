@@ -130,7 +130,7 @@ gui-record flow:
 
 # A feature demo: demos/<name>.sh played headless against stub data (.github/scripts/demo.sh). Run in the dev shell.
 demo-gui name:
-    cargo build -p ob-gui
+    cargo build -p ob-gui -p ob-gui-drive
     .github/scripts/demo.sh record gui {{name}}
 
 demo-tui name:

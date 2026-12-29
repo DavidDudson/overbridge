@@ -19,6 +19,8 @@ use crate::args::{Parsed, parse};
 use crate::caller::current_caller;
 use crate::failure::Failure;
 use crate::new::valid_name;
+use crate::rm::remove_workspace;
+use crate::{RemoveError, RemoveIo, SessionApi};
 
 mod blocked;
 mod landing;
@@ -27,7 +29,7 @@ pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls [--closed] | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls [--closed] | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> [--workspaces] | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -480,11 +482,53 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
     tick::release(ctx, name, &gone)
 }
 
-fn remove(ctx: &mut Ctx<'_>, name: &str) -> Result<(), Failure> {
-    let armada = store::read(ctx, name)?;
+/// The items whose workspace stays: every one, or with `workspaces` those that landed or could not be removed.
+fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Vec<Item> {
+    items
+        .iter()
+        .filter(|item| {
+            let Some(ws) = item.workspace.as_deref().filter(|_| !item.status.landed()) else {
+                return true;
+            };
+            let mut io = RemoveIo {
+                err: &mut *ctx.err,
+                var: ctx.var,
+                obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
+            };
 
-    tick::release(ctx, name, &armada.items)?;
-    store::remove(ctx, name)
+            match remove_workspace(ctx.env, ws, false, &mut io) {
+                Ok(()) => false,
+                Err(RemoveError::Failed(why)) => {
+                    drop(writeln!(ctx.out, "kept {ws}: {why}"));
+
+                    true
+                }
+            }
+        })
+        .cloned()
+        .collect()
+}
+
+fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure> {
+    // a pass running meanwhile would start or thaw what is being removed
+    let _held = tick::hold(ctx)?;
+    let armada = store::read(ctx, name)?;
+    let kept = if workspaces {
+        remove_members(ctx, &armada.items)
+    } else {
+        armada.items.clone()
+    };
+
+    tick::release(ctx, name, &kept)?;
+    store::remove(ctx, name)?;
+    let stay = if workspaces {
+        ""
+    } else {
+        "; its workspaces stay"
+    };
+    drop(writeln!(ctx.out, "removed armada {name}{stay}"));
+
+    Ok(())
 }
 
 fn dep(ctx: &mut Ctx<'_>, (name, word): (&str, &str), parsed: &Parsed) -> Result<(), Failure> {
@@ -602,7 +646,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "at-once",
             "priority",
         ],
-        &["json", "closed"],
+        &["json", "closed", "workspaces"],
     )?;
     let words: Vec<&str> = parsed.positionals.iter().map(String::as_str).collect();
 
@@ -631,7 +675,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ["focus", name, item] => focus(ctx, name, Some(item)),
         ["pause", name] => pause(ctx, name, true),
         ["resume", name] => pause(ctx, name, false),
-        ["rm", name] => remove(ctx, name),
+        ["rm", name] => remove(ctx, name, parsed.flag("workspaces")),
         ["tick"] => tick::run(ctx, None, parsed.value("max-starts")),
         ["tick", name] => tick::run(ctx, Some(name), parsed.value("max-starts")),
         ["blocked"] => blocked::run(ctx, &parsed),

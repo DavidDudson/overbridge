@@ -163,6 +163,7 @@ impl Actions {
                 | Action::ArmadaRetry
                 | Action::ArmadaFocus
                 | Action::ArmadaPriority
+                | Action::ArmadaRm
                 | Action::LoopStart
                 | Action::LoopStop
                 | Action::Block
