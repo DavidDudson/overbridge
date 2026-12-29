@@ -6723,6 +6723,7 @@ name = "ob-worklist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-fs",
  "ob-ids",
  "ob-proto",
  "ob-table",

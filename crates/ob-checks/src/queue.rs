@@ -110,13 +110,31 @@ pub fn check_rows(
     overrides: &QueueOverrides,
     estimates: &QueueEstimates,
 ) -> Vec<CheckRow> {
+    // the keys of a queue that orders by class only, as `comparator_for` picks
+    let by_class = running
+        .iter()
+        .chain(waiting)
+        .any(|ticket| ticket.armada.is_none());
+    let key = move |ticket: &Ticket| {
+        if by_class {
+            let plain = Ticket {
+                armada: None,
+                ..ticket.clone()
+            };
+
+            sort_key(&plain, overrides)
+        } else {
+            sort_key(ticket, overrides)
+        }
+    };
+
     running
         .iter()
         .map(|ticket| (ticket, true))
         .chain(waiting.iter().map(|ticket| (ticket, false)))
         .enumerate()
         .map(|(order, (ticket, running))| CheckRow {
-            key: sort_key(ticket, overrides),
+            key: key(ticket),
             running,
             order,
             eta: estimates.etas.get(&file_name(ticket)).copied(),

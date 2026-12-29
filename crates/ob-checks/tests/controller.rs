@@ -208,3 +208,26 @@ fn history_views_reread_every_five_seconds_over_their_own_window() {
 
     assert_eq!(source.since, vec![6_400_000, 6_405_000, 0]);
 }
+
+#[test]
+fn row_keys_drop_the_armada_while_an_older_ticket_is_queued() {
+    let waiting = [
+        Ticket {
+            armada: Some(3),
+            ..ticket(1, "new")
+        },
+        Ticket {
+            armada: None,
+            ..ticket(2, "old")
+        },
+    ];
+
+    let rows = check_rows(
+        &[],
+        &waiting,
+        &QueueOverrides::default(),
+        &QueueEstimates::default(),
+    );
+
+    assert_eq!(rows.iter().map(|row| row.key).collect::<Vec<_>>(), [1, 2]);
+}

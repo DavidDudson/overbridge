@@ -31,6 +31,23 @@ pub const fn class_of(sorted: usize) -> usize {
     sorted % CLASSES
 }
 
+/// The armada part of a `sorted` rank; 0 for a plain class rank and for none.
+#[must_use]
+pub fn armada_part(sorted: Option<usize>) -> usize {
+    sorted.map_or(0, |rank| rank / CLASSES)
+}
+
+/// The armada part a row with no class takes beside `ranks`: the default armada's once any of them
+/// carries one.
+#[must_use]
+pub fn unclassed_part(mut ranks: impl Iterator<Item = Option<usize>>) -> usize {
+    if ranks.any(|rank| armada_part(rank) > 0) {
+        armada_part(Some(sorted(DEFAULT, 0)))
+    } else {
+        0
+    }
+}
+
 /// The priority of every member of an unfinished armada.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Priorities {
@@ -52,6 +69,12 @@ impl Priorities {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.by_item.is_empty()
+    }
+
+    /// The priority of an item an unfinished armada holds, by `repo#id`.
+    #[must_use]
+    pub fn held_item(&self, key: &str) -> Option<u32> {
+        self.by_item.get(key).map(|found| found.unwrap_or(DEFAULT))
     }
 
     /// By the item's `repo#id`.

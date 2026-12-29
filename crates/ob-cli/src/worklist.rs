@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_fs::armada_priority::{DEFAULT, Priorities, sorted};
+use ob_fs::armada_priority::{DEFAULT, Priorities, armada_part, sorted, unclassed_part};
 use ob_ids::is_jira_key;
 use serde_json::Value;
 
@@ -438,12 +438,16 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
             }
         })
         .collect();
+    let ranks = |found: usize| (found != usize::MAX).then_some(found);
+    let unclassed = unclassed_part(scored.iter().map(|state| ranks(state.class_rank)));
+    let armada = |found: usize| ranks(found).map_or(unclassed, |rank| armada_part(Some(rank)));
 
     scored.sort_by(|arg, second| {
         // rows are finite (JSON has no NaN or Infinity), so a total order is a partial one here
         second
             .ready
             .cmp(&arg.ready)
+            .then(armada(arg.class_rank).cmp(&armada(second.class_rank)))
             .then(
                 arg.prio
                     .partial_cmp(&second.prio)
@@ -540,7 +544,7 @@ fn with_armada(armadas: &Priorities, row: &Row, class: Class) -> Class {
     let armada = row
         .repos()
         .into_iter()
-        .map(|repo| armadas.of_item(&format!("{repo}#{}", row.id)))
+        .filter_map(|repo| armadas.held_item(&format!("{repo}#{}", row.id)))
         .min()
         .unwrap_or(DEFAULT);
 
@@ -695,6 +699,25 @@ mod tests {
             shown(&env, &Fake(config)),
             "1\tready\tapp#1\tslow one\tready, class low\n2\tready\tapp#2\tplain\tready, class normal\n".to_owned()
         );
+    }
+
+    #[test]
+    fn an_armada_priority_outranks_the_tracker_priority() {
+        let rows = r#"{"rows":[
+            {"repo":"app","id":"1","title":"later","url":"u","status":"todo","labels":["p3"],"blockedBy":[],"updatedAt":"2026-01-01"},
+            {"repo":"app","id":"2","title":"urgent","url":"u","status":"todo","labels":["p1"],"blockedBy":[],"updatedAt":"2026-01-02"}
+        ],"notes":[]}"#;
+        let (_d, env) = root(rows);
+        std::fs::create_dir_all(env.meta().join("armada")).expect("armada dir");
+        std::fs::write(
+            env.meta().join("armada/night.json"),
+            r#"{"name":"night","priority":1,"items":[{"repo":"app","id":"1","title":"later"}]}"#,
+        )
+        .expect("armada file");
+
+        let text = shown(&env, &Fake("version: 1\n"));
+
+        assert!(text.starts_with("1\tready\tapp#1"), "{text}");
     }
 
     #[test]

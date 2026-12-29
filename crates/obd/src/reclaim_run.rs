@@ -3,7 +3,7 @@
 
 use crate::pass;
 use crate::top_store::TopStore;
-use ob_fs::armada_priority::sorted;
+use ob_fs::armada_priority::{DEFAULT, sorted};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -245,6 +245,14 @@ fn ranks(
     (by_ws, fallback, classes.len())
 }
 
+/// A workspace outside the snapshot ranks as the default armada's.
+fn rank_in(by_ws: &HashMap<String, usize>, ws: &str, fallback: usize) -> usize {
+    by_ws
+        .get(ws)
+        .copied()
+        .unwrap_or_else(|| sorted(DEFAULT, fallback))
+}
+
 fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
     fs::read_to_string(meta.join(format!("{stem}.pid")))
         .ok()?
@@ -398,7 +406,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     };
 
     let (by_ws, fallback, class_count) = ranks(root, meta, tops, snapshot);
-    let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
+    let class_rank = move |ws: &str| rank_in(&by_ws, ws, fallback);
     let kept = RefCell::new(None);
     let store_pressure = |text_s: &PressureState| {
         kept.replace(Some(text_s.clone()));
