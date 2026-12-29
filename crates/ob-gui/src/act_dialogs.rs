@@ -164,6 +164,7 @@ fn item_form(shell: &Shell, form: ItemForm, window: &mut Window, cx: &mut Contex
                     ItemStart::NoId => {
                         Err(form.again(typed(), "It needs an item id.".to_owned(), 0))
                     }
+                    ItemStart::Refused(why) => Err(form.again(typed(), why, 0)),
                 }
             }
             _ => Err(Refused::Say("Start work item: unreadable fields")),

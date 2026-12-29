@@ -387,6 +387,8 @@ pub enum ItemStart {
     Run(ActionCall),
     AskRepo,
     NoId,
+    /// The server's own reason for not taking a field.
+    Refused(String),
 }
 
 /// An empty `repo` takes the one repo in `held`. An empty `prompt` leaves the agent its item loop.
@@ -406,12 +408,17 @@ pub fn item_start(id: &str, repo: &str, prompt: &str, held: &[String]) -> ItemSt
 
     let prompt = (!prompt.is_empty()).then(|| ("prompt", prompt.into()));
 
-    ItemStart::Run(ActionCall::new(
+    let call = ActionCall::new(
         Action::Start,
         [("repo", repo.into()), ("id", id.into())]
             .into_iter()
             .chain(prompt),
-    ))
+    );
+
+    match ob_action::argv(call.action, &call.args) {
+        Ok(_) => ItemStart::Run(call),
+        Err(refusal) => ItemStart::Refused(refusal.error),
+    }
 }
 
 /// `items` are `<repo>#<id>`.
@@ -597,6 +604,22 @@ mod tests {
             ("7", "", "", two, ItemStart::AskRepo),
             ("7", "", "", &[], ItemStart::AskRepo),
             ("", "app", "", one, ItemStart::NoId),
+            (
+                "7",
+                "",
+                "- fix it",
+                one,
+                ItemStart::Refused(
+                    "args.prompt must be non-empty text that does not start with a dash".to_owned(),
+                ),
+            ),
+            (
+                "ENG 7",
+                "",
+                "",
+                one,
+                ItemStart::Refused("args.id must be a plain word".to_owned()),
+            ),
         ] {
             let held: Vec<String> = held.iter().map(|name| (*name).to_owned()).collect();
 
