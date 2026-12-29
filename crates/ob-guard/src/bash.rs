@@ -134,7 +134,9 @@ fn shell_reason(
         return block(reason.clone());
     }
     if ctx.next_major && is_match(&BARE_UP, &view) {
-        return block("a bare `overbridge` is `up`, which is for the user, not a workspace Claude".to_owned());
+        return block(
+            "a bare `overbridge` is `up`, which is for the user, not a workspace Claude".to_owned(),
+        );
     }
 
     let calls = command_invocations(cmd);

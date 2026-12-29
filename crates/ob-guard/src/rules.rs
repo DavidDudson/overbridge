@@ -163,7 +163,11 @@ mod tests {
     #[case::with_a_command("overbridge status", false)]
     #[case::an_argument("rg overbridge", false)]
     fn a_bare_overbridge_reads_as_up(#[case] cmd: &str, #[case] bare: bool) {
-        assert_eq!(is_match(&BARE_UP, &ob_shellview::shell_view(cmd)), bare, "{cmd}");
+        assert_eq!(
+            is_match(&BARE_UP, &ob_shellview::shell_view(cmd)),
+            bare,
+            "{cmd}"
+        );
     }
 
     #[rstest]
