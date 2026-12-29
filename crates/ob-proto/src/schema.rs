@@ -132,6 +132,7 @@ mod tests {
                 "gui-requests",
                 "gui-proposals",
                 "gui-armadas",
+                "gui-armada-summary",
                 "gui-repos",
                 "gui-artifacts",
                 "gui-review",
