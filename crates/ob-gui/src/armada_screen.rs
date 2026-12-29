@@ -4,24 +4,25 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, AppContext as _, Div, DragMoveEvent, Empty, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px, relative,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
-    ARMADA_CLEAR_FOCUS, ARMADA_DONE, ARMADA_FOCUS, ARMADA_ITEM, ARMADA_LOWER, ARMADA_ORCHESTRATOR,
-    ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME, ARMADA_RETRY, ARMADA_ROW, ARMADA_SELECT,
-    ARMADA_SUMMARY, ControlId,
+    ARMADA_CLEAR_FOCUS, ARMADA_DONE, ARMADA_FOCUS, ARMADA_FOLD, ARMADA_ITEM, ARMADA_LOWER,
+    ARMADA_MAXIMISE, ARMADA_ORCHESTRATOR, ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME,
+    ARMADA_RETRY, ARMADA_ROW, ARMADA_SELECT, ARMADA_SPLIT_RESET, ARMADA_SUMMARY, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind, HIGHEST_PRIORITY, LOWEST_PRIORITY,
-    SummaryLine, SummaryPrLine,
+    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaPanel, ArmadaPanels, ArmadaRow, EdgeKind,
+    HIGHEST_PRIORITY, LOWEST_PRIORITY, PanelShown, SummaryLine, SummaryPrLine, WorkGraph,
 };
 
 use crate::actions;
-use crate::click_log::Press as _;
+use crate::click_log::{self, Press as _};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -32,7 +33,7 @@ use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Entry, Item};
 use crate::work_graph::{OnInput, controls, work_graph};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ArmadaInput {
     Select(String),
     TogglePause,
@@ -50,7 +51,15 @@ pub(crate) enum ArmadaInput {
     ToggleSummary,
     /// A summary row, by its place.
     Row(usize),
+    Fold(ArmadaPanel),
+    Maximise(ArmadaPanel),
+    /// The diagram's part of the height, while its divider is dragged.
+    Resize(f32),
+    EvenPanels,
 }
+
+/// What a drag of the divider between the diagram and the list carries.
+struct PanelDrag;
 
 pub(crate) type OnArmada = Rc<dyn Fn(ArmadaInput, &mut Window, &mut App)>;
 
@@ -515,14 +524,17 @@ fn stats(detail: &ArmadaDetail, theme: &Theme) -> Div {
         )
 }
 
-fn work(detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
-    let Ctx { theme, .. } = *ctx;
-    let title = if detail.finished {
+fn list_title(detail: &ArmadaDetail) -> String {
+    if detail.finished {
         format!("Items {}", detail.rows.len())
     } else {
         let left = detail.rows.iter().filter(|row| !row.landed).count();
         format!("Remaining {left}")
-    };
+    }
+}
+
+fn work(detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
+    let Ctx { theme, .. } = *ctx;
     let remove = detail.finished.then(|| {
         ink(
             Token::InkMuted,
@@ -533,16 +545,7 @@ fn work(detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
     });
     let rows = detail.rows.into_iter().map(|row| table_row(row, ctx));
 
-    div()
-        .flex()
-        .flex_col()
-        .child(
-            ink(Token::InkBright, title, theme)
-                .typeset(text::LABEL_STRONG)
-                .px(px(f32::from(space::S8))),
-        )
-        .children(rows)
-        .children(remove)
+    div().flex().flex_col().children(rows).children(remove)
 }
 
 fn summary_header(name: String, closed: bool, ctx: &Ctx<'_>) -> ViewHeader {
@@ -704,6 +707,169 @@ fn summary(pane: &ArmadaPane, ctx: &Ctx<'_>, draw: &dyn Fn(ViewHeader) -> Div) -
         )
 }
 
+/// The title folds the panel; the button beside it gives it the whole room.
+fn panel_head(panel: ArmadaPanel, title: String, panels: ArmadaPanels, ctx: &Ctx<'_>) -> Div {
+    let theme = ctx.theme;
+    let (fold_id, max_id) = match panel {
+        ArmadaPanel::Diagram => ("armada-fold-diagram", "armada-max-diagram"),
+        ArmadaPanel::List => ("armada-fold-list", "armada-max-list"),
+    };
+    let chevron = if panels.shown(panel) == PanelShown::Folded {
+        Lucide::ChevronRight
+    } else {
+        Lucide::ChevronDown
+    };
+    let (label, icon) = if panels.maximised(panel) {
+        ("Restore", Lucide::Minimize2)
+    } else {
+        ("Maximise", Lucide::Maximize2)
+    };
+    let fold = Rc::clone(ctx.on);
+    let maximise = Rc::clone(ctx.on);
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .child(
+            div()
+                .id(fold_id)
+                .debug_selector(move || fold_id.to_owned())
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S4)))
+                .child(
+                    Icon::new(chevron)
+                        .with_size(px(f32::from(size::PRIORITY_ICON)))
+                        .text_color(paint(theme, Some(Token::InkMuted))),
+                )
+                .child(ink(Token::InkBright, title, theme).typeset(text::LABEL_STRONG))
+                .clickable(theme)
+                .on_press(ARMADA_FOLD, move |_, window, cx| {
+                    fold(ArmadaInput::Fold(panel), window, cx);
+                }),
+        )
+        .child(
+            div().debug_selector(move || max_id.to_owned()).child(
+                Button::new(max_id, label, theme)
+                    .variant(Variant::Ghost)
+                    .icon(icon)
+                    .in_bar()
+                    .on_press(ARMADA_MAXIMISE, move |_, window, cx| {
+                        maximise(ArmadaInput::Maximise(panel), window, cx);
+                    }),
+            ),
+        )
+}
+
+/// Lies over the border between the panels, so it takes no room. A line shows while it is dragged.
+fn divider(dragging: bool, ctx: &Ctx<'_>) -> Div {
+    let half = f32::from(size::SPLIT_HANDLE) / 2.0;
+    let on = Rc::clone(ctx.on);
+    let line = div()
+        .absolute()
+        .top(px(half - 1.0))
+        .w_full()
+        .h(px(2.0))
+        .bg(paint(ctx.theme, Some(Token::Focus)));
+    let handle = div()
+        .id("armada-divider")
+        .debug_selector(|| "armada-divider".to_owned())
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(px(-half))
+        .h(px(f32::from(size::SPLIT_HANDLE)))
+        .occlude()
+        .cursor_row_resize()
+        .on_drag(PanelDrag, |_, _, _, cx| cx.new(|_| Empty))
+        .on_click(move |click, window, cx| {
+            if click.click_count() == 2 {
+                click_log::record(ARMADA_SPLIT_RESET, window, cx);
+                on(ArmadaInput::EvenPanels, window, cx);
+            }
+        })
+        .children(dragging.then_some(line));
+
+    div().relative().flex_none().h_0().child(handle)
+}
+
+/// The diagram over the list, each under its title.
+fn panels(
+    pane: &ArmadaPane,
+    (detail, graph): (ArmadaDetail, WorkGraph),
+    ctx: &Ctx<'_>,
+    input: &OnInput,
+) -> Stateful<Div> {
+    let theme = ctx.theme;
+    let panels = pane.panels();
+    let share = panels.share();
+    let view = *pane.graph_view();
+    let drawn = |panel| panels.shown(panel) != PanelShown::Hidden;
+    let open = |panel| panels.shown(panel) == PanelShown::Open;
+    let panel = |which, title| {
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(panel_head(which, title, panels, ctx))
+    };
+    let diagram = drawn(ArmadaPanel::Diagram).then(|| {
+        let shown = panel(ArmadaPanel::Diagram, "Dependencies".to_owned());
+        if !open(ArmadaPanel::Diagram) {
+            return shown.flex_none();
+        }
+        let shown = match share {
+            Some(share) => shown.flex_none().h(relative(share)),
+            None => shown.flex_1(),
+        };
+        shown.child(div().flex_1().min_h_0().child(work_graph(
+            graph,
+            view,
+            theme,
+            input,
+            &[EdgeKind::Waits, EdgeKind::Finished],
+        )))
+    });
+    let handle = share.map(|_| divider(pane.resizing(), ctx));
+    let list = drawn(ArmadaPanel::List).then(|| {
+        let shown = panel(ArmadaPanel::List, list_title(&detail))
+            .border_t_1()
+            .border_color(paint(theme, Some(Token::Line)));
+        if !open(ArmadaPanel::List) {
+            return shown.flex_none();
+        }
+        shown.flex_1().child(
+            div()
+                .id("armada-work")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(work(detail, ctx)),
+        )
+    });
+    let on = Rc::clone(ctx.on);
+
+    div()
+        .id("armada-panels")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .on_drag_move(move |moved: &DragMoveEvent<PanelDrag>, window, cx| {
+            let top = f32::from(moved.bounds.top());
+            let height = f32::from(moved.bounds.size.height);
+            let pointer = f32::from(moved.event.position.y);
+            on(ArmadaInput::Resize((pointer - top) / height), window, cx);
+        })
+        .children(diagram)
+        .children(handle)
+        .children(list)
+}
+
 /// Where the screen's pointer input goes, and how its header is drawn.
 #[derive(Clone, Copy)]
 pub(crate) struct Hands<'a> {
@@ -773,21 +939,7 @@ pub(crate) fn screen(
                 controls(theme, &view, input),
             )))
             .child(stats(&detail, theme))
-            .child(div().flex_1().min_h_0().child(work_graph(
-                graph,
-                view,
-                theme,
-                input,
-                &[EdgeKind::Waits, EdgeKind::Finished],
-            )))
-            .child(
-                div()
-                    .id("armada-work")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(work(detail, &ctx)),
-            )
+            .child(panels(pane, (detail, graph), &ctx, input))
     });
 
     div()
