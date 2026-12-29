@@ -73,8 +73,7 @@ use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
-use crate::controls::segmented_control::SegmentedControl;
-use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
+use crate::controls::view_header::{ViewHeader, button_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
@@ -2734,6 +2733,7 @@ impl Shell {
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
+        let screensaver = select.clone();
         let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
@@ -2748,6 +2748,10 @@ impl Shell {
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_screensaver(move |_, window, cx| {
+                let _gone =
+                    screensaver.update(cx, |shell, cx| screensaver_host::open(shell, window, cx));
             })
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
@@ -3027,7 +3031,7 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Armada, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
@@ -3056,9 +3060,12 @@ impl Shell {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             // asked from outside the pane, whose own note may not be drawn
-            Reply::Paused => {
-                if let Err(why) = &result {
-                    self.report(why);
+            Reply::Armada => {
+                match &result {
+                    Err(why) => self.report(why),
+                    Ok(said) => armadas::kept(said)
+                        .into_iter()
+                        .for_each(|kept| self.report(kept)),
                 }
                 self.tabs.posted(Tab::Armada, result);
             }
@@ -4659,16 +4666,15 @@ impl Shell {
             *last = format!("Turn {}", turn.clock);
         }
         let body = pane.view_picking(&on_pick);
-        let scope = self.scope_control(workspace, labels, selected, cx);
+        let scopes = Self::scope_entries(workspace, &labels, selected, cx);
         let pane = self.diffs.get(workspace)?;
-        let mut controls = vec![scope];
-        let menu = diff_header::menu_entries(pane, &on_pick);
-        controls.extend(diff_header::view_controls(
-            "diff-layout",
-            pane,
-            &self.theme,
-            &on_pick,
-        ));
+        let named = labels
+            .get(selected)
+            .filter(|_| pane.scope() != Scope::Branch)
+            .map(|label| Self::scope_name(&self.theme, label));
+        let end = named.into_iter().chain(end).collect();
+        let menu = diff_header::menu_entries(pane, &on_pick, scopes);
+        let controls = diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick);
         let header = ViewHeader {
             controls,
             menu,
@@ -4682,14 +4688,13 @@ impl Shell {
         Some((header, body))
     }
 
-    fn scope_control(
-        &self,
+    fn scope_entries(
         workspace: &str,
-        labels: [String; 3],
+        labels: &[String; 3],
         selected: usize,
         cx: &Context<'_, Self>,
-    ) -> Control {
-        let entries = labels
+    ) -> Vec<Entry> {
+        labels
             .iter()
             .zip(SCOPES)
             .zip(SCOPE_CONTROLS)
@@ -4706,28 +4711,16 @@ impl Shell {
                     });
                 Entry::Item(item)
             })
-            .collect();
-        let width = segments_width(&labels);
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
-            .in_bar()
-            .on_press(&SCOPE_CONTROLS, move |index, window, cx| {
-                let Some(scope) = SCOPES.get(index) else {
-                    return;
-                };
-                shell
-                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
-                    .unwrap_or_default();
-            });
-        Control {
-            width,
-            inline: div()
-                .debug_selector(|| "diff-scope".to_owned())
-                .child(switch)
-                .into_any_element(),
-            entries,
-        }
+            .collect()
+    }
+
+    /// The bar's word for a scope other than the default, with its width.
+    fn scope_name(theme: &Theme, label: &str) -> (f32, AnyElement) {
+        let name = div()
+            .debug_selector(|| "diff-scope".to_owned())
+            .text_color(rgb(theme.color(Token::Ink).hex()))
+            .child(label.to_owned());
+        (button_width(label), name.into_any_element())
     }
 
     fn pane_area(
@@ -5196,6 +5189,7 @@ impl Shell {
         }
         self.take_hidden_keys(window, cx);
         self.attach_visible_terminal(cx);
+        docked_host::follow(self, cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
@@ -7015,7 +7009,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
-    Paused,
+    Armada,
     Review(String),
     Bound(Tab),
     Looped,
@@ -7234,13 +7228,7 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
-        pause_armada: {
-            let armada = cx.entity().downgrade();
-
-            Rc::new(move |name, pause, _, cx| {
-                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
-            })
-        },
+        armada: armada_hands(cx, server),
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
         silence: {
             let shell = cx.entity().downgrade();
@@ -7249,6 +7237,28 @@ fn list_pointer(
                 let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
             })
         },
+    }
+}
+
+fn armada_hands(cx: &Context<'_, Shell>, server: Server) -> workspace_list::ArmadaHands {
+    let paused = cx.entity().downgrade();
+    let ended = paused.clone();
+
+    workspace_list::ArmadaHands {
+        server,
+        pause: Rc::new(move |name, pause, _, cx| {
+            let _gone = paused.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+        }),
+        end: Rc::new(move |name, ending, window, cx| {
+            let ended = ended.clone();
+            let name = name.to_owned();
+            // The menu gives the keyboard back as it closes, so ask after that.
+            window.defer(cx, move |window, cx| {
+                let _gone = ended.update(cx, |shell, cx| {
+                    armada_host::end(shell, &name, ending, window, cx);
+                });
+            });
+        }),
     }
 }
 

@@ -32,9 +32,12 @@ impl Panel {
         match content {
             Content::Browser => Some(Self::Browser),
             Content::Artifacts => Some(Self::Artifacts),
-            Content::Claude | Content::Diff | Content::Shell | Content::Editor | Content::Turns => {
-                None
-            }
+            Content::Claude
+            | Content::Diff
+            | Content::Shell
+            | Content::Editor
+            | Content::Turns
+            | Content::Tasks => None,
         }
     }
 
