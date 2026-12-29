@@ -33,6 +33,10 @@ The moon button in the title bar, or **Start screensaver** in the command palett
 
 {{<demo name="gui-screensaver" />}}
 
+An armada flies behind a mother ship, which waits beside the planet of its least advanced item, on the black hole's side. Every armada gets its own ship race: the one its first item's repo would fly when no other armada has it, else the next free one. With more than seven armadas, races are shared as evenly as possible.
+
+{{<demo name="gui-armada-fleet" />}}
+
 ## Repos
 
 The list on the left has **All repos** and every registered repo, with the state of its default branch and how many of its apps are running. **All repos** shows each one's branch, head commit, subject and when it was read, with **Open the failed run** on a failing one. Click a repo in the list or the table for its own page. A repo's main CI in the status bar, and `g` on one of its apps on Running, open that page too.
