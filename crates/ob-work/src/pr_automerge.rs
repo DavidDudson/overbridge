@@ -29,7 +29,7 @@ pub(crate) struct Candidate<'run> {
     pub worktree: Option<PathBuf>,
 }
 
-fn printed(gh: &dyn Gh, args: &[&str]) -> Result<String, String> {
+pub(crate) fn printed(gh: &dyn Gh, args: &[&str]) -> Result<String, String> {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let Reply {
         code,
@@ -51,7 +51,7 @@ fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
     serde_json::from_str(&printed(gh, args)?).map_err(|err| format!("unreadable gh reply: {err}"))
 }
 
-fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
+pub(crate) fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -100,7 +100,7 @@ const OPT_IN: &str = "<!-- ready-on-green -->";
 
 const TOGGLES: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(first:1,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename}}}}}";
 
-fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
+pub(crate) fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
     let (owner, name) = repo.split_once('/').unwrap_or_default();
 
     read(
@@ -120,7 +120,7 @@ fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, 
     )
 }
 
-fn login(gh: &dyn Gh, values: &Values, now_ms: i64) -> Result<String, String> {
+pub(crate) fn login(gh: &dyn Gh, values: &Values, now_ms: i64) -> Result<String, String> {
     let vars = |key: &str| std::env::var(key).ok();
     let mut failed = "unreadable gh reply".to_owned();
     let mut fetch = |args: &[&str]| {

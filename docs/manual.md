@@ -342,6 +342,17 @@ A workspace's PR is merged without an agent when all hold:
 
 Admin, review, paused and iceboxed workspaces are skipped. A draft holds the PR. `watch.automerge: false` (or `watch.enabled: false`) turns it off.
 
+### GitHub auto-merge per repo
+
+`agent.auto-merge: true` in the root `config.yml` (under `defaults`, `owners.<owner>` or `repos.<name>`, default off) turns on GitHub's auto-merge for every open PR you authored in a registered repo, claimed or not. It needs the watch on; `watch.automerge` does not affect it. A PR is left alone when any holds:
+
+- it is a draft (it gets auto-merge once ready), from a fork, or not based on the default branch;
+- changes were requested, or auto-merge was turned off on it before;
+- its worktree has work the PR does not, or only an admin, review or iceboxed workspace has it;
+- it could already merge: GitHub refuses auto-merge then, and overbridge does not merge it for this setting.
+
+Where the repo does not allow auto-merge, the automation log says so.
+
 ## Armada
 
 An armada runs an epic or a set of tickets: each item gets a workspace once what it waits on allows. The `armada` skill proposes dependencies and creates it.

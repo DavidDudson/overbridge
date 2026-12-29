@@ -1,5 +1,5 @@
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -101,6 +101,16 @@ fn green_draft(row: &Value) -> bool {
             .all(|key| !on(row, key))
 }
 
+/// A PR GitHub auto-merge could still wait on. `prs act arm` re-reads it live.
+fn armable(opted: &BTreeSet<String>, row: &Value) -> bool {
+    opted.contains(&text(row, "repo").to_ascii_lowercase())
+        && !matches!(text(row, "mergeState"), "CLEAN" | "DIRTY")
+        && text(row, "decision") != "CHANGES_REQUESTED"
+        && ["draft", "merged", "crossRepo", "queued", "autoMerge"]
+            .iter()
+            .all(|key| !on(row, key))
+}
+
 fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
     let folder = slugs.iter().find_map(|(folder, slug)| {
         slug.as_deref()
@@ -122,35 +132,72 @@ fn skipped(name: &str, workspace: &Workspace) -> bool {
         || workspace.iceboxed.is_some()
 }
 
-fn claimed(root: &Path, state: &State, slugs: &Slugs, row: &Value) -> Option<Owned> {
+/// The workspace and worktree folder that claim the row's branch.
+fn holders<'a>(
+    state: &'a State,
+    slugs: &'a Slugs,
+    row: &'a Value,
+) -> impl Iterator<Item = (&'a str, &'a str, &'a Workspace)> {
     let (slug, branch) = (text(row, "repo"), text(row, "branch"));
-    let number = row.get("number").and_then(Value::as_u64)?;
-    let registered = |folder: &str| {
+    let number = row.get("number").and_then(Value::as_u64);
+    let registered = move |folder: &str| {
         slugs
             .get(folder)
             .and_then(Option::as_deref)
             .is_some_and(|known| known.eq_ignore_ascii_case(slug))
     };
-    let held = state
-        .workspaces
-        .iter()
-        .filter(|(name, workspace)| !skipped(name, workspace))
-        .find_map(|(name, workspace)| {
-            workspace.repos.iter().find_map(|(folder, claim)| {
-                (registered(folder)
+
+    state.workspaces.iter().flat_map(move |(name, workspace)| {
+        workspace
+            .repos
+            .iter()
+            .filter(move |(folder, claim)| {
+                registered(folder)
                     && claim.branch.as_deref() == Some(branch)
-                    && claim.pr.is_none_or(|pr| pr == number))
-                .then(|| root.join(name).join(folder))
+                    && claim.pr.is_none_or(|pr| Some(pr) == number)
             })
-        });
-    let watched = state.watching.iter().flatten().any(|(_, entry)| {
-        entry.slug.eq_ignore_ascii_case(slug)
-            && entry.pr == number
-            && entry.branch == branch
-            && state
-                .workspaces
-                .get(&entry.ws)
-                .is_none_or(|workspace| !skipped(&entry.ws, workspace))
+            .map(move |(folder, _)| (name.as_str(), folder.as_str(), workspace))
+    })
+}
+
+fn watching<'a>(state: &'a State, row: &'a Value) -> impl Iterator<Item = &'a str> {
+    let number = row.get("number").and_then(Value::as_u64);
+
+    state
+        .watching
+        .iter()
+        .flatten()
+        .filter(move |(_, entry)| {
+            entry.slug.eq_ignore_ascii_case(text(row, "repo"))
+                && Some(entry.pr) == number
+                && entry.branch == text(row, "branch")
+        })
+        .map(|(_, entry)| entry.ws.as_str())
+}
+
+/// Whether only a review, admin or iceboxed workspace or an orchestration tab has the PR.
+fn set_aside(state: &State, slugs: &Slugs, row: &Value) -> bool {
+    let skips = |name: &str| {
+        state
+            .workspaces
+            .get(name)
+            .is_some_and(|workspace| skipped(name, workspace))
+    };
+
+    holders(state, slugs, row).any(|(name, _, workspace)| skipped(name, workspace))
+        || watching(state, row).any(skips)
+}
+
+fn claimed(root: &Path, state: &State, slugs: &Slugs, row: &Value) -> Option<Owned> {
+    row.get("number").and_then(Value::as_u64)?;
+    let held = holders(state, slugs, row)
+        .find(|(name, _, workspace)| !skipped(name, workspace))
+        .map(|(name, folder, _)| root.join(name).join(folder));
+    let watched = watching(state, row).any(|ws| {
+        state
+            .workspaces
+            .get(ws)
+            .is_none_or(|workspace| !skipped(ws, workspace))
     });
 
     (held.is_some() || watched).then_some(Owned { worktree: held })
@@ -164,16 +211,29 @@ pub(crate) fn candidates(
     rows: &[Value],
     automerge: bool,
 ) -> Vec<Candidate> {
+    let opted = ob_config::auto_merge_slugs(root);
+
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
         .filter_map(|row| {
             let merges = automerge && ready(row);
-            if !merges && !green_draft(row) {
+            let arms = !merges && armable(&opted, row);
+            if !merges && !arms && !green_draft(row) {
                 return None;
             }
-            let Owned { worktree } = claimed(root, state, slugs, row)?;
+            let owned = claimed(root, state, slugs, row);
+            // every PR you authored in an opted-in repo is armed, claimed or not
+            if arms && owned.is_none() && set_aside(state, slugs, row) {
+                return None;
+            }
+            let worktree = match owned {
+                Some(found) => found.worktree,
+                None if arms => None,
+                None => return None,
+            };
             let verb = match merges {
                 true => "automerge",
+                false if arms => "arm",
                 false if opens_on_green(root, slugs, row) => "ready-green",
                 false => return None,
             };
@@ -251,6 +311,7 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
             Ok(Ok(mut out)) => {
                 let pass = match candidate.verb {
                     "automerge" => "prs act automerge",
+                    "arm" => "prs act arm",
                     _ => "prs act ready-green",
                 };
                 crate::meter::child(pass, started, &mut out.stderr);
@@ -288,6 +349,7 @@ fn record(root: &Path, candidate: &Candidate, merged: bool, said: &str) {
         .and_then(folder);
     let names = match candidate.verb {
         "automerge" => ("merge", "merge"),
+        "arm" => ("merge", "auto-merge"),
         _ => ("ready", "ready"),
     };
     let note = Note::new(names, outcome, why).target(&candidate.reference);
@@ -449,6 +511,38 @@ mod tests {
         );
 
         assert_eq!(found, Vec::new());
+    }
+
+    #[rstest]
+    #[case::blocked("mergeState", json!("BLOCKED"), &["arm"])]
+    #[case::clean_is_never_armed("mergeState", json!("CLEAN"), &[])]
+    #[case::draft("draft", json!(true), &[])]
+    #[case::already_on("autoMerge", json!(true), &[])]
+    #[case::unclaimed("branch", json!("feat/other"), &["arm"])]
+    #[case::iceboxed("branch", json!("feat/iced"), &[])]
+    #[case::repo_off("repo", json!("me/other"), &[])]
+    fn arms_every_pr_of_an_opted_in_repo(
+        #[case] key: &str,
+        #[case] value: Value,
+        #[case] want: &[&str],
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repos = "[repos.app]\nurl = \"git@github.com:me/app.git\"\n";
+        std::fs::write(dir.path().join("repos.toml"), repos).expect("repos");
+        let yaml = "repos:\n  app:\n    agent:\n      auto-merge: true\n";
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+        let state: State = serde_json::from_value(json!({ "version": 1, "workspaces": {
+            "w1": { "iceboxed": { "since": "2026-01-01T00:00:00Z" }, "repos": { "app": { "branch": "feat/iced" } } }
+        } }))
+        .expect("state");
+        let mut open = row("ci", json!("pending"));
+        open["mergeState"] = json!("BLOCKED");
+        open[key] = value;
+
+        let found = candidates(dir.path(), &state, &slugs(), &[open], false);
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, want);
     }
 
     #[rstest]
