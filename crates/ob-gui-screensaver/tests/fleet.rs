@@ -311,6 +311,8 @@ fn a_mother_ship_waits_for_the_slowest(
 #[case::review_to_read(json!({ "group": "review-ready" }), Status::NeedsYou)]
 #[case::stuck(json!({ "group": "stuck" }), Status::NeedsYou)]
 #[case::mergeable(json!({ "group": "review-ready", "state": { "headline": { "key": "ready.mergeable" } } }), Status::Idle)]
+#[case::running_ci(json!({ "state": { "headline": { "key": "run.ci", "class": "running" } } }), Status::Waiting)]
+#[case::busy_during_ci(json!({ "agent": { "state": "busy" }, "state": { "headline": { "key": "run.ci", "class": "running" } } }), Status::Working)]
 fn the_server_row_says_what_holds_the_ship(#[case] extra: Value, #[case] status: Status) {
     assert_eq!(only(row("ci", extra)).status, status);
 }

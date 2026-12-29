@@ -195,11 +195,13 @@ fn status_of(row: &SidebarRow, check: Option<Body>, spent: bool) -> Status {
         |card| !card.pending.is_empty(),
     ) || listed_as_needing_you(row);
     let queued = check == Some(Body::CheckQueue);
+    let working = agent == AgentState::Busy || (check.is_some() && !queued);
     let waiting = queued
         || row.hold.is_some()
         || matches!(agent, AgentState::Waiting | AgentState::Bg)
-        || card.is_some_and(|card| card.headline.class == "waiting");
-    let working = agent == AgentState::Busy || (check.is_some() && !queued);
+        || card.is_some_and(|card| {
+            card.headline.class == "waiting" || (card.headline.key == "run.ci" && !working)
+        });
     [
         (merged, Status::Merged),
         (is_closed(row), Status::Closed),
