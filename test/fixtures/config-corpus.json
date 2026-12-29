@@ -11352,11 +11352,19 @@
     }
   },
   {
+    "name": "agent-roles planning bad",
+    "kind": "root",
+    "yaml": "agent-roles:\n  implementer: { high-usage: {} }\n  planning: { high-usage: { at: 0, effort: huge } }\n",
+    "expect": {
+      "err": "config.yml:\n  agent-roles.implementer.high-usage: unknown key (allowed: model, effort)\n  agent-roles.planning.high-usage.at: expected a whole percent from 1 to 100\n  agent-roles.planning.high-usage.effort: expected one of low, medium, high, xhigh, max (got \"huge\")"
+    }
+  },
+  {
     "name": "agent-roles bad",
     "kind": "root",
     "yaml": "agent-roles:\n  wat: {}\n  reviewer: { model: -x, effort: huge, speed: 1 }\n  check-wake: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
+      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake, planning)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
     }
   },
   {

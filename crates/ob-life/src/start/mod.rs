@@ -298,6 +298,8 @@ struct Opened<'open> {
     same: &'open dyn Fn(&str) -> bool,
     /// Whether `branch` is named after the workspace (`task/<name>`), so it follows the name picked.
     task: bool,
+    /// Whether the agent's run starts with planning, a spike or design, for `agent-roles.planning`.
+    planning: bool,
     /// The branch of origin `branch` is cut from, instead of the default.
     base: Option<&'open str>,
 }
@@ -407,6 +409,20 @@ fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
     ))
 }
 
+/// Marks a new workspace's run, or forgets an earlier one's record under the same name.
+fn record_planning(ctx: &Ctx<'_>, ws: &str, planning: bool) -> Result<(), Failure> {
+    let meta = ctx.env.meta();
+
+    if !planning {
+        ob_fs::planning::clear(&meta, ws);
+
+        return Ok(());
+    }
+
+    ob_fs::planning::write(&meta, ws, &ob_fs::planning::Planning::default())
+        .map_err(|fault| Failure::say(fault.to_string()))
+}
+
 /// Creates a workspace holding `repo` on `branch` and starts its agent, or starts the agent of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
@@ -465,6 +481,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         return Err(fault);
     }
     scaffold(ctx, name)?;
+    record_planning(ctx, name, at.planning)?;
     require_tab(
         ctx,
         &Opening {
@@ -576,6 +593,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             topic: &item_topic(repo, id),
             same: &|held| item.names.id_from_branch(held).unwrap_or_default() == id,
             task: false,
+            planning: true,
             base: flags.base,
         },
     )
@@ -606,7 +624,7 @@ const TASK_USAGE: &str = "usage: overbridge start <repo> --task <slug> --prompt 
 fn start_task(
     ctx: &mut Ctx<'_>,
     (repo, slug): (&str, &str),
-    prompt: &str,
+    (prompt, planning): (&str, bool),
     flags: &Flags<'_>,
     same: &dyn Fn(&str) -> bool,
 ) -> Result<(), Failure> {
@@ -644,6 +662,7 @@ fn start_task(
             topic: &format!("task:{repo}:{slug}"),
             same,
             task: true,
+            planning,
             base: None,
         },
     )
@@ -685,7 +704,7 @@ fn start_fix_main(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     start_task(
         ctx,
         (repo, &fix_main::slug(repo)),
-        &prompt,
+        (&prompt, false),
         &Flags {
             prompt: Some(&prompt),
             here: false,
@@ -799,7 +818,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return start_task(
             ctx,
             (repo, slug),
-            prompt,
+            (prompt, true),
             &Flags {
                 prompt: Some(prompt),
                 here: false,

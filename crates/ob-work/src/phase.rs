@@ -158,13 +158,13 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     }
     let path = env.meta().join("phase").join(format!("{ws}.json"));
 
-    let done = match ask {
+    let done = match &ask {
         Ask::Clear => match std::fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err),
         },
-        Ask::Set { phase, layer } => {
+        &Ask::Set { phase, layer } => {
             if phase == "plan" {
                 facts::clear(&env.meta(), ws);
             }
@@ -181,6 +181,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             written
         }
     };
+
+    // any phase but `plan` ends the planning run, so a later restart does not repeat its effort
+    let done = done.and_then(|()| match ask {
+        Ask::Set { phase: "plan", .. } => Ok(()),
+        Ask::Clear | Ask::Set { .. } => ob_fs::planning::end(&env.meta(), ws),
+    });
 
     match done {
         Ok(()) => Exit::Code(0),

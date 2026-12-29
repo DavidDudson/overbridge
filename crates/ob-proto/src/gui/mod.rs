@@ -1212,6 +1212,9 @@ pub struct AgentSettings {
     /// Why the last change was undone, for the orchestrator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Why a planning run started on its effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.

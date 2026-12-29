@@ -247,6 +247,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{}",
             starts_on.as_deref().unwrap_or(DEFAULT_MODEL)
         ));
+        // on stderr, so stdout stays the model alone
+        if let Some(chosen) = ob_fs::planning::read(&ctx.env.meta(), &ws)
+            && let Some((effort, reason)) = chosen.effort.zip(chosen.reason)
+        {
+            drop(writeln!(ctx.err, "planning effort {effort}: {reason}"));
+        }
 
         return Ok(());
     }
