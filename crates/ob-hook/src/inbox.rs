@@ -43,7 +43,8 @@ pub(crate) fn context(
     }
     let route = match event {
         "UserPromptSubmit" => Route::Prompt,
-        "SessionStart" => Route::Wake,
+        // compaction fires this in the middle of a turn
+        "SessionStart" if str_field(input, "source") != Some("compact") => Route::Wake,
         _ => Route::ToolCall,
     };
     let events = ob_fs::inbox::take_unread(
@@ -216,6 +217,31 @@ mod tests {
         let got = context(&env, &input, 0, &ob_fs::SystemPace, 2);
 
         assert_eq!(got.as_deref(), Some(&*format!("{HEADER}\n[info] done")));
+    }
+
+    #[test]
+    fn a_session_start_after_compaction_is_not_a_wake() {
+        for (source, expected) in [("startup", "wake"), ("compact", "tool-call")] {
+            let root = tempfile::tempdir().unwrap();
+            let vars = |key: &str| match key {
+                "OVERBRIDGE_ROOT" => Some(root.path().to_string_lossy().into_owned()),
+                "OVERBRIDGE_TAB" => Some("@root".to_owned()),
+                _ => None,
+            };
+            let env = Env::from_vars(&vars, root.path());
+            fs::create_dir_all(env.meta().join("inbox")).unwrap();
+            fs::write(
+                ob_fs::inbox::path(&env.meta(), "@root"),
+                r#"{"events":[{"id":"a","category":"info","priority":6,"atMs":1,"summary":"done"}]}"#,
+            )
+            .unwrap();
+            let input = serde_json::json!({ "hook_event_name": "SessionStart", "source": source });
+
+            context(&env, &input, 0, &ob_fs::SystemPace, 2);
+
+            let events = ob_fs::inbox::read(&env.meta(), "@root");
+            assert_eq!(events[0].route.as_deref(), Some(expected), "{source}");
+        }
     }
 
     fn push(meta: &Path) {
