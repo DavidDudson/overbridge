@@ -12,9 +12,6 @@ use super::{Shell, key_of};
 use crate::controls::text_field::TextField;
 use crate::lucide::Lucide;
 
-/// The share of the column the field takes, at its right edge.
-const WIDTH: f32 = 0.75;
-
 pub(super) struct ListSearch {
     pub(super) field: Entity<InputState>,
 }
@@ -48,17 +45,12 @@ impl ListSearch {
         self.field.update(cx, |field, cx| field.focus(window, cx));
     }
 
-    pub(super) fn row(&self, width: f32, theme: &ob_gui_api::Theme) -> Div {
+    pub(super) fn row(&self, theme: &ob_gui_api::Theme) -> Div {
         let field = TextField::new(&self.field, "", theme)
             .bare()
             .icon(Lucide::Search);
 
-        div()
-            .flex()
-            .flex_none()
-            .justify_end()
-            .p(px(f32::from(space::S8)))
-            .child(div().w(px(width * WIDTH)).child(field))
+        div().flex_none().p(px(f32::from(space::S8))).child(field)
     }
 }
 

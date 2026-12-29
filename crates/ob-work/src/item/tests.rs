@@ -258,6 +258,7 @@ fn every_case_prints_what_typescript_printed() {
                 facts: None,
                 read: None,
                 server: &NoServer,
+                on_filed: None,
             },
             args,
             &mut Io {
@@ -398,6 +399,7 @@ fn an_unusable_project_is_refused_before_any_call(
             facts: None,
             read: None,
             server: &NoServer,
+            on_filed: None,
         },
         &["view", "1"],
         &mut Io {
@@ -562,6 +564,7 @@ fn every_brief_prints_what_typescript_printed() {
                 facts: Some(&world),
                 read: None,
                 server: &NoServer,
+                on_filed: None,
             },
             &args,
             &mut Io {

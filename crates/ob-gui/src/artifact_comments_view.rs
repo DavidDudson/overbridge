@@ -13,14 +13,17 @@ use crate::artifact_comments::{Comment, Draft, Id, Pressed, blocks};
 use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::view_header::{Control, OnPress};
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
 use crate::screens::Screen;
 
 /// The artifact shown beside the agent, when its keys are the window's.
 pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
     let ws = shell.controller.workspaces().focused()?;
-    let uncovered = shell.cover == Cover::None
+    let uncovered = shell.controller.screen() == Screen::Fleet
+        && shell.cover == Cover::None
         && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
         && shell.full_diff().is_none()
         && !shell.top_focused
@@ -33,9 +36,6 @@ pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
 
 /// The artifact whose text is shown.
 fn shown(shell: &Shell) -> Option<Id> {
-    if shell.controller.screen() != Screen::Fleet {
-        return None;
-    }
     let model = &shell.artifacts.model;
     model.text()?;
     model.row().map(|row| (row.ws.clone(), row.id.clone()))
@@ -48,7 +48,29 @@ pub(in super::super) fn key(
     typed: Option<&str>,
     cx: &Context<'_, Shell>,
 ) -> bool {
-    let Some(id) = live(shell) else {
+    let id = live(shell);
+    press(shell, id, key, typed, cx)
+}
+
+/// The same keys in the artifacts' own window, which nothing in the main window covers.
+pub(in super::super) fn popped_key(
+    shell: &mut Shell,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let id = shown(shell);
+    press(shell, id, key, typed, cx)
+}
+
+fn press(
+    shell: &mut Shell,
+    id: Option<Id>,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let Some(id) = id else {
         return false;
     };
     match shell.artifacts.comments.key(&id, key, typed) {
@@ -129,6 +151,27 @@ pub(super) fn pick_control(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Con
         &shell.theme,
         &toggle,
     ))
+}
+
+/// The same toggle as an icon, for Full's bar.
+pub(in super::super) fn pick_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<IconButton> {
+    shown(shell)?;
+    let weak = cx.weak_entity();
+    let button = IconButton::new(
+        "view-comment",
+        Lucide::MessageSquare,
+        "Comment on a paragraph",
+        &shell.theme,
+    )
+    .on(shell.artifacts.comments.picking())
+    .on_press(ARTIFACTS_PICK, move |_, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.artifacts.comments.toggle_picking();
+            cx.notify();
+        });
+    });
+
+    Some(button)
 }
 
 fn pin(shell: &Shell, number: usize) -> AnyElement {

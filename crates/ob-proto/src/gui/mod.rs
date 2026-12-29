@@ -2055,6 +2055,13 @@ pub struct Apps {
     /// The checkouts whose `browser` settings are not the defaults, with or without apps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browsers: Vec<CheckoutBrowser>,
+    /// The root's `guard.browser-mcp`: the window shares its browser with an agent.
+    #[serde(
+        rename = "browserDrive",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub browser_drive: bool,
 }
 
 /// One checkout's `browser` settings.
@@ -2948,6 +2955,11 @@ pub struct PrThreadComment {
     pub bot: bool,
     pub at: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// In the viewer's pending review: only they see it until the review is submitted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2956,6 +2968,9 @@ pub struct PrThread {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    /// The first line of a comment on a range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<u64>,
     pub old: bool,
     pub resolved: bool,
     pub outdated: bool,

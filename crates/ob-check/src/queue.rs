@@ -558,15 +558,20 @@ fn yield_lane(me: &mut Ticket, live: &[Ticket], now: i64, dir: &Path) {
     }
 }
 
-/// Take up a priority its armada was given while `me` waited.
+/// Take up a priority its armada was given, or a stage its workspace reached, while `me` waited.
 fn reprioritise(me: &mut Ticket, dir: &Path) {
     let (Some(held), Some(meta)) = (me.armada, dir.parent()) else {
         return;
     };
     let now = ob_fs::armada_priority::read(meta).of_workspace(&me.ws);
 
-    if now != held {
+    let behind = me
+        .behind
+        .map(|_| ob_fs::closeness::of_workspace(meta, &me.ws));
+
+    if now != held || behind != me.behind {
         me.armada = Some(now);
+        me.behind = behind;
         drop(write_ticket(&dir.join(file_name(me)), me));
     }
 }
@@ -817,6 +822,7 @@ mod tests {
             lane: None,
             requeued_at_ms: None,
             armada: None,
+            behind: None,
         }
     }
 

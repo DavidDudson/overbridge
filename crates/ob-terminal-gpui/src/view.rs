@@ -157,6 +157,8 @@ pub struct TerminalView {
     pressed_shift: bool,
     /// A left press here has not been released yet.
     pressed: bool,
+    /// Trackpad pixels short of a whole row.
+    scroll_carry: f32,
     /// The key a chord took, whose release the program must not see either.
     chord_key: Option<String>,
     /// A left press on a link with a modifier that opens it, until its release.
@@ -218,6 +220,7 @@ impl TerminalView {
             blink: None,
             pressed_shift: false,
             pressed: false,
+            scroll_carry: 0.0,
             chord_key: None,
             link_press: None,
             pointed: None,
@@ -229,6 +232,12 @@ impl TerminalView {
     #[must_use]
     pub const fn focus_handle(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// The rows the next paint draws, as plain text.
+    #[must_use]
+    pub fn text(&self) -> Vec<String> {
+        self.snapshot.text().collect()
     }
 
     /// From the next frame.
@@ -553,7 +562,14 @@ impl TerminalView {
 
     fn scroll(&mut self, event: &ScrollEvent, _window: &mut Window, _cx: &mut Context<'_, Self>) {
         let delta = event.delta.pixel_delta(px(self.metrics.cell_height));
-        let lines = self.metrics.lines_of(f32::from(delta.y));
+        let pixels = f32::from(delta.y);
+        let lines = if event.delta.precise() {
+            let (lines, carry) = self.metrics.rows_of_pixels(self.scroll_carry, pixels);
+            self.scroll_carry = carry;
+            lines
+        } else {
+            self.metrics.lines_of(pixels)
+        };
         if lines != 0 {
             let (cell, _) = self.cell_at(event.position);
             self.emit(TerminalEvent::Scroll {
@@ -1107,6 +1123,47 @@ mod tests {
         });
         cx.run_until_parked();
         (view, seen, cx)
+    }
+
+    fn scroll_by(cx: &mut VisualTestContext, delta: gpui::ScrollDelta) {
+        cx.simulate_event(ScrollEvent {
+            position: point(px(40.0), px(30.0)),
+            delta,
+            ..ScrollEvent::default()
+        });
+    }
+
+    fn scrolled(seen: &Seen) -> Vec<i32> {
+        seen.borrow()
+            .iter()
+            .filter_map(|event| {
+                if let TerminalEvent::Scroll { lines, .. } = event {
+                    Some(*lines)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    #[gpui::test]
+    fn a_trackpad_moves_a_row_for_each_row_of_pixels(cx: &mut TestAppContext) {
+        let (_view, seen, cx) = window(cx);
+
+        for pixels in [8.0, 8.0, 8.0, 8.0, 8.0, -30.0] {
+            scroll_by(cx, gpui::ScrollDelta::Pixels(point(px(0.0), px(pixels))));
+        }
+
+        assert_eq!(scrolled(&seen), [-1, -1, 1]);
+    }
+
+    #[gpui::test]
+    fn a_small_wheel_notch_still_moves_a_row(cx: &mut TestAppContext) {
+        let (_view, seen, cx) = window(cx);
+
+        scroll_by(cx, gpui::ScrollDelta::Lines(point(0.0, -0.1)));
+
+        assert_eq!(scrolled(&seen), [1]);
     }
 
     #[gpui::test]

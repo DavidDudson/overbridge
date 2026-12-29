@@ -37,6 +37,10 @@ pub struct Ticket {
     /// The priority of the workspace's armada; a ticket with none comes from an older overbridge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armada: Option<u32>,
+    /// How far the workspace's work is from shipping (`ob_fs::closeness`); a ticket with none comes
+    /// from an older overbridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behind: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// A compile or whole-suite run: it counts against `heavy-max-parallel`.
@@ -81,6 +85,13 @@ pub type QueueOverrides = BTreeMap<String, i64>;
 const CLASS_SPAN_MS: i64 = 100_000_000_000_000;
 /// Room for 100 classes inside one armada priority.
 const ARMADA_SPAN_MS: i64 = 100 * CLASS_SPAN_MS;
+
+/// The wait one step further from shipping is worth: bounded, so later work always gets its turn.
+const BEHIND_STEP_MS: i64 = 5 * 60 * 1000;
+
+fn behind_offset(behind: Option<u32>) -> i64 {
+    i64::from(behind.unwrap_or(0)).saturating_mul(BEHIND_STEP_MS)
+}
 
 /// How far an armada priority moves a ticket from where its class alone puts it.
 fn armada_offset(priority: Option<u32>) -> i64 {
@@ -163,13 +174,14 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
 }
 
 /// A ticket's place in the queue: the view's override, else its armada priority, class rank and
-/// when it was queued.
+/// when it was queued, put later the further its work is from shipping.
 #[must_use]
 pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
-    overrides
-        .get(&file_name(item))
-        .copied()
-        .unwrap_or_else(|| class_key(item).saturating_add(armada_offset(item.armada)))
+    overrides.get(&file_name(item)).copied().unwrap_or_else(|| {
+        class_key(item)
+            .saturating_add(armada_offset(item.armada))
+            .saturating_add(behind_offset(item.behind))
+    })
 }
 
 fn class_key(item: &Ticket) -> i64 {
@@ -208,6 +220,8 @@ pub enum Comparator<'a> {
     ByClass(&'a QueueOverrides),
     /// By armada priority, then class, then time, under the overrides.
     Queue(&'a QueueOverrides),
+    /// As `Queue`, with time weighed by closeness to shipping.
+    Closest(&'a QueueOverrides),
 }
 
 impl Comparator<'_> {
@@ -226,23 +240,37 @@ impl Comparator<'_> {
                     .cmp(&key(right))
                     .then_with(|| by_queue_order(left, right))
             }
-            Self::Queue(overrides) => sort_key(left, overrides)
+            Self::Queue(overrides) => armada_key(left, overrides)
+                .cmp(&armada_key(right, overrides))
+                .then_with(|| by_queue_order(left, right)),
+            Self::Closest(overrides) => sort_key(left, overrides)
                 .cmp(&sort_key(right, overrides))
                 .then_with(|| by_queue_order(left, right)),
         }
     }
 }
 
-/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time, and
-/// with one with no `armada` by class; two orders at once would leave each waiting on the other.
+fn armada_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
+    let moved = overrides.get(&file_name(item)).copied();
+
+    moved.unwrap_or_else(|| class_key(item).saturating_add(armada_offset(item.armada)))
+}
+
+/// The order the queued tickets allow.
+///
+/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time, with
+/// one with no `armada` by class, and with one with no `behind` without closeness: two orders at once
+/// would leave each waiting on the other.
 #[must_use]
 pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> Comparator<'a> {
     if tickets.iter().any(|item| item.rank.is_none()) {
         Comparator::ByQueueOrder
     } else if tickets.iter().any(|item| item.armada.is_none()) {
         Comparator::ByClass(overrides)
-    } else {
+    } else if tickets.iter().any(|item| item.behind.is_none()) {
         Comparator::Queue(overrides)
+    } else {
+        Comparator::Closest(overrides)
     }
 }
 
@@ -313,6 +341,7 @@ mod tests {
             priority: None,
             rank,
             armada: None,
+            behind: None,
             icon: None,
             heavy: None,
             peak_bytes: None,
@@ -444,5 +473,26 @@ mod tests {
 
         assert_eq!(order([at(1, Some(1)), at(2, Some(2))]), [1, 2]);
         assert_eq!(order([at(1, Some(1)), at(2, None)]), [2, 1]);
+    }
+
+    #[rstest::rstest]
+    #[case::closer_goes_first((Some(6), 0), (Some(2), 1_000), [2, 1])]
+    #[case::a_long_wait_beats_closeness((Some(6), 0), (Some(2), 1_200_001), [1, 2])]
+    #[case::an_old_ticket_turns_it_off((None, 0), (Some(2), 1_000), [1, 2])]
+    fn closeness_breaks_ties_within_a_class(
+        #[case] first: (Option<u32>, i64),
+        #[case] second: (Option<u32>, i64),
+        #[case] want: [i64; 2],
+    ) {
+        let at = |pid, (behind, queued): (Option<u32>, i64)| Ticket {
+            armada: Some(2),
+            behind,
+            ..ticket(pid, queued, Some(0))
+        };
+
+        assert_eq!(
+            order(&[at(1, first), at(2, second)], &QueueOverrides::new()),
+            want
+        );
     }
 }

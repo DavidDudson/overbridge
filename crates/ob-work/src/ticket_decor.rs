@@ -156,8 +156,9 @@ pub fn worklist_decor(
     own: &[String],
     rows: &[WorkRow],
     classes: &[Option<RowClass>],
+    behind: &[u32],
 ) -> Option<Decor> {
-    let list = ranked(rows, classes.to_vec());
+    let list = ranked(rows, classes.to_vec(), behind);
 
     if list.is_empty() {
         return None;

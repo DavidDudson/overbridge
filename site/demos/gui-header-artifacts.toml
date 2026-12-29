@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The artifacts icon sits in the workspace header and lights up while Alt-O shows the artifacts beside the agent."
+width = 1280
+height = 720
+video = "gui-header-artifacts-e27837f8.mp4"
+video_sha256 = "e27837f8ab6a7f0c4061030ee02ffac0d46302e19f210b3aa7fafce3067041b5"
+poster = "gui-header-artifacts-52c5dd1f.png"
+poster_sha256 = "52c5dd1f2d777327d992ca4381e853a41a06ae7e4db3690484d0c515e76ff73a"

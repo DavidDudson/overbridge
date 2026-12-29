@@ -53,7 +53,19 @@ Alt chords move between workspaces and tabs and show each side pane. [Panes and 
 
 The globe button in the workspace header, the leader then `b`, or the palette shows the workspace's browser beside the agent, and gives the side back. It opens the workspace's running app, with back, forward, reload and an address bar, and takes clicks, the wheel and keys. Ctrl-L moves to the address bar. With no app running, type an address or start the app from the empty pane. With `browser.mode: auto` the side also opens when an app becomes ready, unless you hid it.
 
+The size menu beside the address bar sets the page's real viewport: Fill (the side's own size), Laptop (1440 × 900), Tablet (820 × 1180) and Mobile (390 × 844), both with touch, Half (half your screen's width, its full height) and Custom (type `WIDTHxHEIGHT`, each side 1 to 10000, and press Enter). A page too big for the side is shrunk to fit, never enlarged, and a line under it shows its size and scale. The window remembers the pick.
+
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
+
+With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
+
+## Panels in their own window
+
+The browser and artifacts sides each have a **Move to its own window** button, so you can put the panel on a second screen. The panel keeps its page or document and follows the workspace you have open in the main window. Its side takes other content while the window is open. The panel's button or key brings the window forward, and closing the window, or picking the panel on a side, returns it to the column. A restart opens with the panel in the column.
+
+## Cinema and Full
+
+The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.
 
 ## Diff layout
 
@@ -75,9 +87,15 @@ The line at the foot of the panel says whether the pull request is [watched](@/d
 
 ## Artifacts
 
-On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+On Fleet, a workspace with artifacts has an artifacts icon in its header, above the panes. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
+
+## Diff colours
+
+Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+
+{{<demo name="gui-diff-colours" />}}
 
 ## Diff header
 
@@ -98,6 +116,10 @@ The buttons under the list act on the selected pull request, with or without a w
 The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
 
 {{<demo name="gui-pr-decorators" />}}
+
+Pick a held review finding on the Reviews screen and the diff scrolls to its lines and selects them. When the diff does not hold them, it says so.
+
+{{<demo name="gui-diff-focus" />}}
 
 ## Refused checks
 
@@ -120,6 +142,7 @@ The PR header's details panel opens a reviewer's review and offers **Mark ready*
 - **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
 - **Perf → Button use** lists every button and control with its clicks in the window, the screen it was clicked on and when it was last used (over all time). The least used come first, so controls never clicked head the list with 0. `/` filters by name or screen.
+- Every graph in the window has a labelled y axis and, over time or buckets, x labels, except the small ones in the agent usage popover. A bucket with no data leaves a gap in a line. Hovering a graph marks the nearest bucket and reads each series' value there.
 - **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo. Below the graphs, one graph per lifecycle stage shows how long workspaces took to first reach it; a button per stage hides or shows its graph, and a workspace that skipped a stage is left out of it. The time runs from the workspace's oldest record still kept, so a history trimmed for size reads shorter. These graphs cover all repos and are hidden while split by repo. Stacked bars show feedback loops (entries into a check, review, CI, AI or human fix stage) per merged PR and per finished workspace, coloured by stage; by repo, only per merged PR. Re-entering a stage within 30 seconds of leaving it is the same loop. Each PR row shows its total. Three more graphs show check runs, failed runs and reruns per merged PR, bucketed by merge date, with the mean drawn over a muted median.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 

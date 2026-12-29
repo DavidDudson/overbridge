@@ -32,7 +32,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE,
+    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -41,7 +41,7 @@ use ob_gui_api::{
     Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
@@ -65,7 +65,7 @@ use crate::chords::{
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    tab_move, under_agent,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -73,7 +73,6 @@ use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
-use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
 use crate::daemon::{self, Daemon};
@@ -89,7 +88,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit, summary_height};
+use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -195,8 +194,12 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popout_host.rs"]
+mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "probe_host.rs"]
+mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "reviews_host.rs"]
@@ -205,6 +208,8 @@ mod reviews_host;
 mod screensaver_host;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "view_mode_host.rs"]
+mod view_mode_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -491,6 +496,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     browser: browser_host::BrowserHost,
+    popouts: popout_host::Popouts,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -602,7 +608,9 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let refused = requests_refused(under_agent(), launch.stub.as_ref());
+        let requests =
+            RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
@@ -639,7 +647,8 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
-            browser: browser_host::BrowserHost::default(),
+            browser: browser_host::BrowserHost::new(saved.page),
+            popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -845,6 +854,11 @@ impl Shell {
         );
         let then = Then {
             file,
+            code: self
+                .over
+                .switches
+                .get(&ws)
+                .and_then(|switch| switch.then.code.clone()),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -1011,6 +1025,7 @@ impl Shell {
         self.focus_turns(false);
         self.overlay = Overlay::None;
         docked_host::hide(self);
+        self.diff_column.enlarged = None;
         self.diff_column.split.shows = shows;
         match self.diff_column.sides.side_of(Content::Diff) {
             Some(diff) if !shows.includes(diff) => self.diff_column.blur(),
@@ -1025,6 +1040,10 @@ impl Shell {
     }
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let side = self.agent_side();
         let other = match side {
             Side::Left => Side::Right,
@@ -1040,6 +1059,10 @@ impl Shell {
 
     /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let shows = if self.diff_column.split.shows == Shows::Both {
             Shows::only(self.typing_side(window, cx))
         } else {
@@ -1087,7 +1110,9 @@ impl Shell {
             }
             return;
         }
-        let both = self.diff_column.split.shows == Shows::Both && !docked;
+        let both = self.diff_column.split.shows == Shows::Both
+            && !docked
+            && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
         }
@@ -1121,6 +1146,7 @@ impl Shell {
     /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
         self.uncover();
+        self.diff_column.enlarged = None;
         let side = self.agent_side();
         if !self.diff_column.split.shows.includes(side) {
             self.diff_column.reveal(side);
@@ -1692,6 +1718,10 @@ impl Shell {
         if self.top_line_height() == 0.0 && !self.top_focused {
             return;
         }
+        // Full draws no top row to take the keyboard
+        if view_mode_host::full(self).is_some() {
+            view_mode_host::leave(self, window, cx);
+        }
         if self.top_focused {
             self.focus_top(false);
             self.focus_tab(window, cx);
@@ -1751,6 +1781,21 @@ impl Shell {
             window.focus(&self.focus, cx);
         }
         cx.notify();
+    }
+
+    fn turns_shown(&self) -> bool {
+        !self.overlay.covers() && split_view::turns_drawn(self)
+    }
+
+    /// The header's button, which closes the turns it shows whether or not they have the keyboard.
+    fn press_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.turns_shown() {
+            self.close_turns(window, cx);
+            cx.notify();
+        } else {
+            self.focus_turns(false);
+            self.toggle_turns(window, cx);
+        }
     }
 
     fn close_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -1914,6 +1959,9 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok()) {
+            self.diffs.show_code(&ws, code);
+        }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
             (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
@@ -1930,6 +1978,19 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            let then = Then {
+                file,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        }
+    }
+
+    /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
+    fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
@@ -1943,13 +2004,30 @@ impl Shell {
                 Some(_) | None => self.flip_diff(cx),
             }
         }
-        if self.diff_on_screen().as_deref() == Some(ws) {
+        let shown = self.diff_on_screen().as_deref() == Some(ws);
+        if shown {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
-            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        }
+        shown
+    }
+
+    /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
+    #[expect(
+        dead_code,
+        reason = "the findings, key change and feedback panels are its callers"
+    )]
+    pub(crate) fn show_code(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        commits: Option<CommitRange>,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, commits);
             let then = Then {
-                file,
+                code: Some(code),
                 ..Then::default()
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
@@ -2664,7 +2742,6 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
-            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -3037,10 +3114,8 @@ impl Shell {
     fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
-        if pick.clicked() {
-            window.focus(&self.focus, cx);
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
-        }
+        window.focus(&self.focus, cx);
+        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -4465,6 +4540,9 @@ impl Shell {
 
     /// The width of the side that draws `content`.
     fn side_width(&self, workspace: &str, content: Content) -> f32 {
+        if let Some(width) = popout_host::width(self, content) {
+            return width;
+        }
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
@@ -4564,7 +4642,14 @@ impl Shell {
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
-            .unwrap_or(0);
+            // a commit range is none of the choices
+            .unwrap_or_else(|| {
+                if pane.scope() == Scope::Commits {
+                    SCOPES.len()
+                } else {
+                    0
+                }
+            });
         let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
@@ -4847,6 +4932,9 @@ impl Shell {
         {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
+        if let Some((side, _)) = view_mode_host::on(self, &workspace) {
+            return Some(split_view::side_pane(self, &workspace, side, cx));
         }
         if let Some(panel) = docked_host::element(self, &workspace, cx) {
             return Some(self.docked_split(&workspace, panel, cx));
@@ -5142,11 +5230,12 @@ impl Shell {
         }
         let saved = Saved {
             split: self.diff_column.split,
-            sides: self.diff_column.sides,
+            sides: popout_host::saved_sides(self),
             docked: self.diff_column.docked,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
+            page: self.browser.size,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5613,11 +5702,15 @@ impl Shell {
             && self.placement(ws) != Placement::Full
             && (side == Side::Right || self.diff_column.header == HeaderRoom::Roomy);
 
-        if offered {
+        let layout = if offered {
             self.side_buttons(side, cx)
         } else {
             Vec::new()
-        }
+        };
+        view_mode_host::buttons(self, side, cx)
+            .into_iter()
+            .chain(layout)
+            .collect()
     }
 
     /// `slot` is the side and whether the keyboard is in it; None while the window shows one pane.
@@ -5810,7 +5903,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.takes_early(event, &key, cx) {
+        if self.takes_early(event, &key, cx) || view_mode_host::key(self, &key, window, cx) {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
@@ -6315,14 +6408,7 @@ impl Shell {
         if self.top.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
-        let summary = if split_view::turns_drawn(self) {
-            0.0
-        } else {
-            summary_height()
-        };
-
         f32::from(pr_header::height(&header_host::header(self)))
-            + summary
             + self.banner_height()
             + self.top_line_height()
     }
@@ -6605,7 +6691,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(width, &self.theme))
+            .child(self.search.row(&self.theme))
             .children(self.list_status())
             .child(
                 div()
@@ -6727,7 +6813,6 @@ impl Shell {
             self.terminals.show(Vec::new());
         }
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let strip = self.turns_strip(cx);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
             .relative()
@@ -6739,7 +6824,6 @@ impl Shell {
             .children(header)
             .children(top)
             .children(orchestrating.then(|| self.list_status()).flatten())
-            .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
             .children(
@@ -6762,42 +6846,12 @@ impl Shell {
             .child(main)
     }
 
-    /// The summary row above the pane, while no side shows the turns.
-    fn turns_strip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let top = self
-            .top
-            .as_ref()
-            .filter(|_| !split_view::turns_drawn(self))?;
-        let summary_hover = paint(&self.theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
-        let strip = turns_summary(&self.theme, &top.turns.summary(false))
-            .relative()
-            .w_full()
-            .flex_none()
-            .border_b_1()
-            .border_color(rgb(self.theme.color(edge_of(false)).hex()))
-            .child(
-                div()
-                    .id("turns-summary")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(summary_height()))
-                    .cursor_pointer()
-                    // It lies over the summary's text, so its fill lets that show through.
-                    .hover(move |style| style.bg(summary_hover))
-                    .on_press(TURNS_TOGGLE, cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
-            );
-
-        Some(strip.into_any_element())
-    }
-
     /// The summary row and every turn, for whichever pane shows them.
     fn turns_content(&mut self, ws: &str, cx: &Context<'_, Self>) -> AnyElement {
         let Some(top) = self.top.as_mut().filter(|top| top.host.ws() == ws) else {
             return self.unavailable("No turns here");
         };
-        let summary = top.turns.summary(true);
+        let summary = top.turns.summary();
         let count = top.turns.line_count();
         top.follow_turn(top.turns.selected_line());
         // The list draws its rows after this frame's failures are taken.
@@ -6882,8 +6936,13 @@ impl Shell {
         self.removals
             .leaving
             .retain(|ws, before| still_leaving(listed, ws, before));
+        let full = view_mode_host::full(self);
         let main = panel_host::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
+            .or_else(|| {
+                full.as_ref()
+                    .map(|(ws, side)| view_mode_host::area(self, ws, *side, cx))
+            })
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         self.log_standing_failures();
         div()
@@ -6914,10 +6973,13 @@ impl Shell {
             }))
             .bg(rgb(self.theme.color(Token::Deck).hex()))
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
-            .child(self.title_bar(cx))
+            .child(full.as_ref().map_or_else(
+                || self.title_bar(cx),
+                |(ws, side)| view_mode_host::bar(self, ws, *side, cx),
+            ))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar(cx))
+            .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
@@ -6996,6 +7058,7 @@ struct Switch {
 #[derive(Default)]
 struct Then {
     file: Option<(String, String)>,
+    code: Option<CodeRef>,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }
@@ -7175,8 +7238,6 @@ fn list_pointer(
     }
 }
 
-const SUMMARY_HOVER_OPACITY: f32 = 0.6;
-
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
         .on_press(TURNS_ROW, move |_, window, cx| {
@@ -7241,8 +7302,12 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        browser_host::sync(self, window, cx);
+        // a browser in its own window is synced by that window
+        if !popout_host::out(self, popout_host::Panel::Browser) {
+            browser_host::sync(self, window, cx);
+        }
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
@@ -7256,6 +7321,7 @@ impl Render for Shell {
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
+            probe_host::write(self, cx);
             writeln!(std::io::stderr(), "frame").unwrap_or_default();
         }
 

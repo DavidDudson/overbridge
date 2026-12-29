@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: merged tickets are left out of the graph and the list until Show done is pressed, and Hide done puts them away again."
+width = 1280
+height = 720
+video = "gui-armada-done-82cf76e1.mp4"
+video_sha256 = "82cf76e1d26582a2ccbe13ba4f0c908d7d1dc00253b22fac31a66774edcdb32e"
+poster = "gui-armada-done-28ed6a46.png"
+poster_sha256 = "28ed6a463638b3355f498b366fa11a250efbb28552b32a84dfc7e1219015780c"

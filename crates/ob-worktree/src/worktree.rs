@@ -174,7 +174,7 @@ impl<G: Git> DiffHost<G> {
         }
         for (name, dir) in self.repos(ws)? {
             let found = match scope {
-                Scope::Uncommitted | Scope::Turn => None,
+                Scope::Uncommitted | Scope::Turn | Scope::Commits => None,
                 Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base),
             };
             let (base, sha) = found.unzip();
@@ -191,7 +191,7 @@ impl<G: Git> DiffHost<G> {
                     });
                     continue;
                 }
-                (Scope::Branch | Scope::Uncommitted | Scope::Turn, sha) => {
+                (Scope::Branch | Scope::Uncommitted | Scope::Turn | Scope::Commits, sha) => {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };

@@ -67,7 +67,7 @@ impl<'model> Sources<'model> {
         &self,
         item: &ArmadaItem,
         workspace: Option<&str>,
-        waits: &[String],
+        undrawn: &[String],
     ) -> Facts {
         let card = workspace
             .and_then(|ws| self.rows.get(ws))
@@ -81,7 +81,7 @@ impl<'model> Sources<'model> {
             .and_then(|card| card.progress.as_ref()?.steps.as_ref())
             .map(|steps| Span::new(plain(&steps.headline), Token::Ink));
         let pull = item.pr_url.as_deref().and_then(|url| self.pulls.get(url));
-        let waits = (!waits.is_empty()).then(|| Span::new(waits.join(", "), Token::Ink));
+        let undrawn = (!undrawn.is_empty()).then(|| Span::new(undrawn.join(", "), Token::Ink));
 
         [
             ("Repo", Some(Span::new(plain(&item.repo), Token::Ink))),
@@ -101,7 +101,7 @@ impl<'model> Sources<'model> {
                 "Merge",
                 pull.map(|pr| Span::new(stage_of(pr).title(), Token::Ink)),
             ),
-            ("Waits on", waits),
+            ("Also after", undrawn),
         ]
         .into_iter()
         .filter_map(|(label, value)| Some((label, value?)))
