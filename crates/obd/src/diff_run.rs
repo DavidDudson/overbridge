@@ -210,8 +210,8 @@ fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
     })
 }
 
-/// What a watched diff is read from, as far as the file system alone can tell: the repos' git files, the edit signal, the
-/// held findings and the review marks.
+/// What a watched diff is read from, as far as the file system alone can tell: the repos' git files, the edit signal and
+/// log, the held findings, the review marks and the root config files.
 fn watch_stamp(root: &Path, ws: &str) -> u64 {
     let meta = crate::files::meta_dir(root);
     let record = record_of(root, ws);
@@ -224,7 +224,14 @@ fn watch_stamp(root: &Path, ws: &str) -> u64 {
     edits_marks(root, ws)
         .map(|edits| edits.seq)
         .hash(&mut hasher);
-    file_stamp(&meta.join("review-held").join(format!("{ws}.json"))).hash(&mut hasher);
+    // The hook appends to the edit log for every agent edit; the edit signal above needs a mod.
+    let files = [
+        meta.join("diff-panel").join(format!("{ws}.edits.jsonl")),
+        meta.join("review-held").join(format!("{ws}.json")),
+        root.join("config.yml"),
+        root.join("repos.toml"),
+    ];
+    files.map(|file| file_stamp(&file)).hash(&mut hasher);
     marked.hash(&mut hasher);
     hasher.finish()
 }
@@ -474,11 +481,14 @@ mod tests {
         let meta = crate::files::meta_dir(root.path());
         std::fs::create_dir_all(meta.join("diff-focus")).expect("focus dir");
         std::fs::create_dir_all(meta.join("review-held")).expect("held dir");
+        std::fs::create_dir_all(meta.join("diff-panel")).expect("log dir");
         let write = |file: &str, text: &str| std::fs::write(meta.join(file), text).expect("write");
         let stamp = || watch_stamp(root.path(), "w");
         let none = stamp();
         write("diff-focus/w.json", r#"{"seq":1,"recent":[]}"#);
         let edited = stamp();
+        write("diff-panel/w.edits.jsonl", "{}\n");
+        let logged = stamp();
         write("review-held/w.json", "{}");
         let held = stamp();
         write("state.json", r#"{"workspaces":{"w":{"localReview":{}}}}"#);
@@ -492,11 +502,12 @@ mod tests {
         assert_eq!(
             [
                 none == edited,
-                edited == held,
+                edited == logged,
+                logged == held,
                 held == marked,
                 marked == elsewhere
             ],
-            [false, false, false, true]
+            [false, false, false, false, true]
         );
     }
 

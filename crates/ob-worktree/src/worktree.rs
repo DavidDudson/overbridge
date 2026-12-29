@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
 use crate::runner::Git;
+use crate::stamp::mark_patched;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -599,7 +600,9 @@ impl<G: Git> DiffHost<G> {
                 apply(&["--reverse"], &args.patch).or_else(|failure| match &part {
                     Some(part) => restore(part, failure),
                     None => Err(failure),
-                })
+                })?;
+                mark_patched(&dir)?;
+                Ok(())
             }
         }
     }

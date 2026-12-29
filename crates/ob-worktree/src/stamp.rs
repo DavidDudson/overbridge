@@ -10,8 +10,8 @@ pub fn file_stamp(path: &Path) -> Option<(SystemTime, u64)> {
     Some((meta.modified().ok()?, meta.len()))
 }
 
-/// The stamps of the git files of every repo folder in `ws_dir`: a stage, a commit and a checkout each change one.
-/// An edit to a worktree file changes none.
+/// The stamps of the git files of every repo folder in `ws_dir`: a stage, a commit, a checkout and [`mark_patched`] each
+/// change one. Any other edit to a worktree file changes none.
 #[must_use]
 pub fn git_stamp(ws_dir: &Path) -> Vec<(PathBuf, Option<(SystemTime, u64)>)> {
     let Ok(entries) = std::fs::read_dir(ws_dir) else {
@@ -31,26 +31,44 @@ pub fn git_stamp(ws_dir: &Path) -> Vec<(PathBuf, Option<(SystemTime, u64)>)> {
         .collect()
 }
 
-fn git_files(repo: &Path) -> Vec<PathBuf> {
+/// The file in a repo's git folder that says overbridge wrote its worktree.
+const PATCHED: &str = "overbridge-patched";
+
+/// Moves the stamp after a write that no git file shows, such as a reverted hunk.
+pub(crate) fn mark_patched(repo: &Path) -> std::io::Result<()> {
+    std::fs::write(git_dir(repo).join(PATCHED), "")
+}
+
+/// A linked worktree's `.git` is a file that names its folder.
+fn git_dir(repo: &Path) -> PathBuf {
     let dot = repo.join(".git");
-    if !dot.exists() {
-        return Vec::new();
-    }
-    // A linked worktree's `.git` is a file that names its folder, and `commondir` there names the shared one.
-    let dir = std::fs::read_to_string(&dot)
+    std::fs::read_to_string(&dot)
         .ok()
         .and_then(|text| Some(repo.join(text.strip_prefix("gitdir:")?.trim())))
-        .unwrap_or(dot);
+        .unwrap_or(dot)
+}
+
+fn git_files(repo: &Path) -> Vec<PathBuf> {
+    if !repo.join(".git").exists() {
+        return Vec::new();
+    }
+    let dir = git_dir(repo);
+    // `commondir` names the folder a linked worktree shares.
     let common = std::fs::read_to_string(dir.join("commondir"))
         .map_or_else(|_| dir.clone(), |text| dir.join(text.trim()));
     let head = dir.join("HEAD");
     let branch = std::fs::read_to_string(&head)
         .ok()
         .and_then(|text| Some(common.join(text.strip_prefix("ref:")?.trim())));
-    [dir.join("index"), head, common.join("packed-refs")]
-        .into_iter()
-        .chain(branch)
-        .collect()
+    [
+        dir.join("index"),
+        head,
+        common.join("packed-refs"),
+        dir.join(PATCHED),
+    ]
+    .into_iter()
+    .chain(branch)
+    .collect()
 }
 
 #[cfg(test)]
@@ -61,6 +79,18 @@ mod tests {
 
     use super::*;
     use crate::runner::{Git as _, SystemGit};
+
+    #[test]
+    fn a_marked_patch_moves_the_stamp() {
+        let ws = tempfile::tempdir().expect("tempdir");
+        let repo = ws.path().join("r");
+        std::fs::create_dir_all(repo.join(".git")).expect("git dir");
+        let before = git_stamp(ws.path());
+
+        mark_patched(&repo).expect("mark");
+
+        assert_ne!(git_stamp(ws.path()), before);
+    }
 
     #[rstest]
     #[case::a_stage(&["add", "a.txt"])]
