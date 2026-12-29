@@ -21,7 +21,7 @@
  },
  {
   "text": "\u001bc reset\u001bM",
-  "out": "c reset"
+  "out": " reset"
  },
  {
   "text": "ctl\u0000\u0001\bkeep\ttab\nnl\u000b\f\u000e\u001fend\r\n",

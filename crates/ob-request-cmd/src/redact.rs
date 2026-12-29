@@ -6,6 +6,7 @@
 use std::sync::LazyLock;
 
 use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
+use ob_termtext::strip_ansi;
 use regex::Regex;
 
 /// JavaScript's space class, as the inside of a character class.
@@ -58,7 +59,6 @@ fn named_secret() -> Option<Regex> {
 }
 
 struct Patterns {
-    ansi: Regex,
     control: Regex,
     secrets: Vec<(Regex, &'static str)>,
 }
@@ -81,7 +81,6 @@ fn build_patterns() -> Option<Patterns> {
     let plain = |pattern: &str| compile(&format!("{EDGE}{pattern}"));
 
     Some(Patterns {
-        ansi: compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")?,
         control: compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")?,
         secrets: vec![
             (
@@ -130,7 +129,7 @@ pub(crate) fn redact_output(text: &str) -> String {
     };
     let plain = patterns
         .control
-        .replace_all(&patterns.ansi.replace_all(text, ""), "")
+        .replace_all(&strip_ansi(text), "")
         .into_owned();
 
     patterns.secrets.iter().fold(plain, |out, (pattern, to)| {
@@ -173,6 +172,13 @@ mod tests {
             "{}",
             redact_output(text)
         );
+    }
+
+    #[test]
+    fn a_token_split_by_a_colon_colour_code_is_redacted() {
+        let text = "ghp_0123456789\x1b[38:2:1:2:3mabcdefghij";
+
+        assert_eq!(redact_output(text), "***");
     }
 
     /// Includes non-ASCII letters that JavaScript's patterns never fold or count.
