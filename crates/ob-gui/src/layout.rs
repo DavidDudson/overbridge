@@ -191,11 +191,6 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
-pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
-    (width > f32::from(size::NARROW))
-        .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PanelPlace {
     Beside,
@@ -215,15 +210,12 @@ pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
 pub(crate) enum Column {
     List,
     Rail,
-    /// The screen has nothing to list.
-    Gone,
 }
 
 /// The configured list width is an upper limit.
 pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
     let sidebar = match column {
-        Column::Gone => 0.0,
         Column::Rail => f32::from(size::RAIL),
         Column::List if narrow => f32::from(list_width.min(size::SIDEBAR_NARROW)),
         Column::List => {
@@ -251,25 +243,6 @@ mod tests {
     fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
         assert_eq!(running_panel(1424.0, 260.0), PanelPlace::Beside);
         assert_eq!(running_panel(1423.0, 260.0), PanelPlace::Below);
-    }
-
-    #[test]
-    fn the_review_diff_sits_beside_the_list_only_in_a_wide_window() {
-        assert_eq!(review_list(1100.0, 52.0), None);
-        assert!(review_list(1101.0, 52.0).is_some());
-    }
-
-    #[test]
-    fn the_review_list_takes_a_share_of_the_room_beside_the_sidebar_up_to_its_width() {
-        let cases = [
-            (1252.0, 52.0, 480.0),
-            (1400.0, 400.0, 400.0),
-            (2000.0, 52.0, 560.0),
-        ];
-        for (width, sidebar, expected) in cases {
-            let list = review_list(width, sidebar);
-            assert_eq!((width, sidebar, list), (width, sidebar, Some(expected)));
-        }
     }
 
     #[test]
