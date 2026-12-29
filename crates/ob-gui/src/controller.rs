@@ -1365,6 +1365,21 @@ mod tests {
     }
 
     #[test]
+    fn a_pr_key_on_a_collapsed_review_list_only_brings_it_back() {
+        let mut controller = controller();
+        controller.enter_screen(Screen::Reviews);
+        controller.toggle_sidebar();
+
+        let first = controller.expand_reviews();
+        let second = controller.expand_reviews();
+
+        assert_eq!(
+            (first, second, controller.column_shown()),
+            (true, false, Column::List)
+        );
+    }
+
+    #[test]
     fn reviews_keeps_its_column_with_nothing_to_review_until_it_is_collapsed() {
         let mut none = controller();
         none.enter_screen(Screen::Reviews);
