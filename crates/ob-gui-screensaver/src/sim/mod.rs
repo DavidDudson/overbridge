@@ -233,19 +233,21 @@ impl Sim {
         mothers: &[Mother],
         was: Option<Flyer>,
     ) -> Option<Flyer> {
-        let body = match (ship.place, &was) {
-            // it stays where it is
-            (crate::fleet::Place::Hold(_), Some(was)) => was.body,
-            (place, _) => place.body()?,
-        };
         let escort = mothers.iter().find_map(|mother| {
             let index = mother.escorts.iter().position(|ws| *ws == ship.ws)?;
-            Some((mother.armada.clone(), index))
+            Some((mother.armada.clone(), index, mother.body))
         });
+        let body = match (&escort, ship.place, &was) {
+            // an escort is wherever its mother is
+            (Some((.., body)), ..) => *body,
+            // it stays where it is
+            (None, crate::fleet::Place::Hold(_), Some(was)) => was.body,
+            (None, place, _) => place.body()?,
+        };
         let flyer = self.flyer(key, ship.race, body, was);
         // leaving a mother frees the slot it had beside her
         let slot = match (&escort, &flyer.escorts) {
-            (Some((_, index)), _) => *index,
+            (Some((_, index, _)), _) => *index,
             (None, Some(_)) => usize::MAX,
             (None, None) => flyer.slot,
         };
@@ -255,7 +257,7 @@ impl Sim {
             chevrons: ship.chevrons,
             status: ship.status,
             load: ship.load,
-            escorts: escort.map(|(armada, _)| armada),
+            escorts: escort.map(|(armada, ..)| armada),
             slot,
             ..flyer
         })
@@ -298,8 +300,36 @@ impl Sim {
                 flyer.trail.clear();
             }
         }
+        // a mother's engines follow her escorts, which have theirs by now
+        let drives: Vec<f64> = self
+            .flyers
+            .iter()
+            .map(|flyer| self.load_of(flyer))
+            .collect();
+        for (flyer, drive) in self.flyers.iter_mut().zip(drives) {
+            flyer.drive = drive;
+        }
         let wanted = self.wanted();
         self.shown = wanted.into_iter().map(|body| (body, 1.0)).collect();
+    }
+
+    /// A mother's load is her busiest escort's.
+    fn load_of(&self, flyer: &Flyer) -> f64 {
+        match &flyer.key {
+            Key::Mother(name) => self
+                .flyers
+                .iter()
+                .filter(|other| other.escorts.as_ref() == Some(name))
+                .map(|other| other.drive)
+                .fold(0.0, f64::max),
+            Key::Ship(_) => flyer.load.unwrap_or(0.0),
+        }
+    }
+
+    fn mother_of(&self, flyer: &Flyer) -> Option<&Flyer> {
+        self.flyers.iter().find(|other| {
+            matches!((&other.key, &flyer.escorts), (Key::Mother(name), Some(of)) if name == of)
+        })
     }
 
     /// Where a craft is heading, and the angle round what it circles there.
@@ -436,29 +466,18 @@ impl Sim {
         };
         let (goal, round) = self.goal(flyer);
         let kind = flyer.kind();
+        // an escort is not there before its mother is
+        let waiting =
+            kind == Kind::Escort && self.mother_of(flyer).is_some_and(|mother| !mother.arrived);
         let arrived = flyer.arrived
-            || flight::distance(goal, flyer.at) < if kind == Kind::Ship { 5.0 } else { 9.0 };
-        // a mother's load is her busiest escort's
-        let load = match &flyer.key {
-            Key::Mother(name) => self
-                .flyers
-                .iter()
-                .filter(|other| other.escorts.as_ref() == Some(name))
-                .map(|other| other.drive)
-                .fold(0.0, f64::max),
-            Key::Ship(_) => flyer.load.unwrap_or(0.0),
-        };
+            || !waiting
+                && flight::distance(goal, flyer.at) < if kind == Kind::Ship { 5.0 } else { 9.0 };
+        let load = self.load_of(flyer);
         let drive = flyer.drive + (load - flyer.drive) * (dt * 1.2).min(1.0);
-        let drift = self
-            .flyers
-            .iter()
-            .find(|other| {
-                matches!((&other.key, &flyer.escorts), (Key::Mother(name), Some(of)) if name == of)
-            })
-            .map_or_else(
-                || layout::drift(flyer.body, self.clock, self.size),
-                |mother| mother.velocity,
-            );
+        let drift = self.mother_of(flyer).map_or_else(
+            || layout::drift(flyer.body, self.clock, self.size),
+            |mother| mother.velocity,
+        );
         let helm = Helm {
             at: flyer.at,
             velocity: flyer.velocity,

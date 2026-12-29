@@ -276,3 +276,47 @@ fn a_ship_holding_for_main_keeps_its_body() {
         [1.0, 0.0]
     );
 }
+
+fn armada(body: Body) -> Fleet {
+    Fleet {
+        mothers: vec![Mother {
+            armada: "payouts".to_owned(),
+            race: Race::Haulwhales,
+            body,
+            escorts: vec!["a".to_owned()],
+            finished: false,
+        }],
+        ..fleet(vec![ship("a", body)])
+    }
+}
+
+#[test]
+fn a_holding_escort_goes_with_its_mother() {
+    let mut sim = Sim::new(6, SIZE, Motion::Full);
+    sim.sync(&fleet(vec![ship("a", Body::Ci)]));
+    let mut held = armada(Body::Plan);
+    held.ships = vec![Ship {
+        place: Place::Hold(Body::Plan),
+        ..ship("a", Body::Plan)
+    }];
+    sim.sync(&held);
+    run(&mut sim, 1);
+    assert_eq!(
+        [Body::Ci, Body::Plan].map(|body| sim.shown(body)),
+        [0.0, 1.0]
+    );
+}
+
+#[test]
+fn an_escort_is_not_there_before_its_mother() {
+    let mut sim = Sim::new(6, SIZE, Motion::Full);
+    sim.sync(&armada(Body::Plan));
+    sim.sync(&armada(Body::Test));
+    let early = (0..60).any(|_| {
+        run_ticks(&mut sim, 1);
+        sim.ships().any(|spot| spot.arrived)
+    });
+    assert!(!early);
+    run(&mut sim, 60);
+    assert!(sim.ships().all(|spot| spot.arrived));
+}
