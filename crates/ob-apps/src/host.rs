@@ -1,7 +1,7 @@
 //! The machine an app runs on: [`Procs`], [`Probe`], [`Shell`], [`Pace`] and the real [`System`].
 
-use std::io::{Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::io::{ErrorKind, Read as _, Write as _};
+use std::net::{Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -96,6 +96,8 @@ impl Procs for System {
 impl Probe for System {
     fn port_free(&self, port: u16) -> bool {
         TcpListener::bind(("127.0.0.1", port)).is_ok()
+            && TcpListener::bind((Ipv6Addr::LOCALHOST, port))
+                .map_or_else(|error| error.kind() != ErrorKind::AddrInUse, |_| true)
     }
 
     fn ready(&self, ready: &Ready, port: Option<u16>) -> bool {
@@ -269,8 +271,6 @@ pub fn with_port(text: &str, port: Option<u16>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv6Addr;
-
     use super::*;
 
     #[test]

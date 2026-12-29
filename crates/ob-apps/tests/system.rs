@@ -224,6 +224,11 @@ fn a_port_something_listens_on_is_not_free_and_is_again_once_it_stops() {
     assert_eq!(host.port_free(port), false);
     drop(listener);
     assert_eq!(host.port_free(port), true);
+
+    let listener = TcpListener::bind(("::1", port)).unwrap();
+
+    assert_eq!(host.port_free(port), false);
+    drop(listener);
 }
 
 #[test]
