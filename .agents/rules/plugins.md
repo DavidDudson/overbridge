@@ -20,5 +20,6 @@ paths:
 - Call the command in a skill step instead of describing the shell for it. `ci wait` does not exist; the skills lint (`RETIRED`) refuses it.
 - Write plain imperatives in skills, personas and rules: no ALL-CAPS directives and no prompts for written-out reasoning. `skills lint` and `.github/scripts/prompt-lint.sh` refuse both outside code and quotes.
 - Keep skill files free of hidden characters: write one as an escape. `skills lint` also refuses a download piped into an interpreter and a switch that turns approvals off; mark an intended mention with `skills-lint: allow <rule>` on its line.
+- Keep a `SKILL.md` body within `MAX_BODY_BYTES`, which `skills lint` enforces. Put longer detail in a file beside the skill, read when needed.
 - Nothing waits on CI: every watch task ends with `PUSH_AND_STOP`.
 - Ship plugin directories in the flake and `package.json` `files`.
