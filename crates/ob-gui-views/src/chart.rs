@@ -168,19 +168,26 @@ pub(crate) fn share(value: f64, top: f64) -> f32 {
     (value / top).clamp(0.0, 1.0) as f32
 }
 
-/// Zero, half and the top. A half that reads the same as either end is left out.
+/// Zero, half and the top. A half its label cannot name apart is left out.
 #[must_use]
 pub(crate) fn ticks(top: f64, show: fn(f64) -> String) -> Vec<Tick> {
     let [low, half, high] = [0.0, 0.5, 1.0].map(|up: f64| Tick {
         up: share(up, 1.0),
         label: show(top * up),
     });
+    let whole_only = [show(0.0), show(1.0)].contains(&show(0.5));
+    // a small odd top has no whole number half way, so its label would name another height
+    let inexact = whole_only && top < 20.0 && top.rem_euclid(2.0) != 0.0;
     let repeats = half.label == low.label || half.label == high.label;
 
-    [Some(low), (!repeats).then_some(half), Some(high)]
-        .into_iter()
-        .flatten()
-        .collect()
+    [
+        Some(low),
+        (!repeats && !inexact).then_some(half),
+        Some(high),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// One line of `values`, gaps and all.
@@ -208,10 +215,10 @@ pub(crate) fn line(
     }
 }
 
-/// Each group's segment of every bucket, stacked from the bottom in the order given; a zero has none.
+/// Each group's segment of every bucket, stacked from the bottom in the order given; `None` is unmeasured.
 #[must_use]
 pub(crate) fn stacked(
-    groups: Vec<(String, Token, Vec<f64>)>,
+    groups: Vec<(String, Token, Vec<Option<f64>>)>,
     buckets: usize,
     top: f64,
     show: fn(f64) -> String,
@@ -227,11 +234,11 @@ pub(crate) fn stacked(
                 .iter_mut()
                 .enumerate()
                 .map(|(at, below)| {
-                    let value = values.get(at).copied().unwrap_or_default();
+                    let value = values.get(at).copied().flatten()?;
                     let from = *below;
                     *below += value;
 
-                    (value > 0.0).then(|| Point {
+                    Some(Point {
                         from: share(from, top),
                         up: share(*below, top),
                         text: show(value),
@@ -323,6 +330,7 @@ mod tests {
     #[rstest]
     #[case::three(4.0, &["0", "2", "4"])]
     #[case::half_repeats_the_top(1.0, &["0", "1"])]
+    #[case::no_whole_half(3.0, &["0", "3"])]
     fn y_ticks_never_repeat_a_label(#[case] top: f64, #[case] labels: &[&str]) {
         let shown: Vec<String> = ticks(top, number)
             .into_iter()
@@ -333,13 +341,21 @@ mod tests {
     }
 
     #[test]
-    fn bars_stack_in_order_and_skip_a_zero() {
+    fn bars_stack_in_order_and_skip_the_unmeasured() {
         let series = stacked(
             vec![
-                ("test".to_owned(), Token::Series(0), vec![1.0, 0.0]),
-                ("lint".to_owned(), Token::Series(1), vec![3.0, 2.0]),
+                (
+                    "test".to_owned(),
+                    Token::Series(0),
+                    vec![Some(1.0), Some(0.0), None],
+                ),
+                (
+                    "lint".to_owned(),
+                    Token::Series(1),
+                    vec![Some(3.0), Some(2.0), None],
+                ),
             ],
-            2,
+            3,
             4.0,
             number,
         );
@@ -357,8 +373,8 @@ mod tests {
         assert_eq!(
             spans,
             [
-                vec![Some((0.0, 0.25)), None],
-                vec![Some((0.25, 1.0)), Some((0.0, 0.5))]
+                vec![Some((0.0, 0.25)), Some((0.0, 0.0)), None],
+                vec![Some((0.25, 1.0)), Some((0.0, 0.5)), None]
             ]
         );
     }

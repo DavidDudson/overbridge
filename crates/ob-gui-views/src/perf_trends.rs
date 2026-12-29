@@ -193,7 +193,12 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str) -> Graph {
             let values = series
                 .buckets
                 .iter()
-                .map(|one| one.by_kind.get(kind).map_or(0.0, |value| value.get()))
+                .map(|one| {
+                    one.by_kind
+                        .get(kind)
+                        .map(|value| value.get())
+                        .filter(|value| *value > 0.0)
+                })
                 .collect();
 
             ((*label).to_owned(), Token::Series(token), values)

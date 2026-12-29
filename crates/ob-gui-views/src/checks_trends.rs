@@ -171,7 +171,11 @@ fn histogram(found: &Spread) -> Graph {
     let highest = found.bins.iter().map(|bin| bin.runs).max().unwrap_or(0);
     let total: u64 = found.bins.iter().map(|bin| u64::from(bin.runs)).sum();
     let top = f64::from(highest.max(1));
-    let values = found.bins.iter().map(|bin| f64::from(bin.runs)).collect();
+    let values = found
+        .bins
+        .iter()
+        .map(|bin| Some(f64::from(bin.runs)))
+        .collect();
 
     Graph {
         name: "Spread".into(),
@@ -247,16 +251,21 @@ fn graph((from, to): (i64, i64), plot: Plot<'_>) -> Graph {
     } else {
         "No data".to_owned()
     };
-    let buckets = (0..samples)
-        .map(|at| {
+    let stacks = !parts.is_empty();
+    let buckets = series
+        .iter()
+        .enumerate()
+        .map(|(at, total)| {
             let share = (at as f64 + 0.5) / samples as f64;
             let middle = to.saturating_sub(from) as f64 * share;
             let ago = age(to, from.saturating_add(middle as i64));
 
-            Bucket {
-                title: format!("{ago} ago"),
-                tick: ago,
-            }
+            let title = match total.filter(|_| stacks) {
+                Some(total) => format!("{ago} ago  \u{b7}  {}", show(total.get())),
+                None => format!("{ago} ago"),
+            };
+
+            Bucket { title, tick: ago }
         })
         .collect();
     let (marks, series) = if parts.is_empty() {
@@ -273,11 +282,7 @@ fn graph((from, to): (i64, i64), plot: Plot<'_>) -> Graph {
                 let values = series
                     .iter()
                     .enumerate()
-                    .map(|(at, total)| {
-                        total
-                            .and_then(|_| part.get(at))
-                            .map_or(0.0, |value| value.get())
-                    })
+                    .map(|(at, total)| total.map(|_| part.get(at).map_or(0.0, |value| value.get())))
                     .collect();
 
                 (label, colour(group), values)
@@ -396,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unmeasured_bucket_reads_no_value_and_an_idle_graph_stays_split() {
+    fn a_measured_zero_is_read_and_an_idle_graph_stays_split() {
         let found = Trends {
             cpu: vec![None, None],
             waiting: vec![Some(Figure::from(0.0)); 2],
@@ -408,7 +413,7 @@ mod tests {
 
         assert_eq!(
             (queue.marks, queue.reading(0).map(|read| read.rows)),
-            (Marks::Bars, Some(Vec::new()))
+            (Marks::Bars, Some(vec![(Token::Series(0), "ws-a", "0.0")]))
         );
     }
 
@@ -417,5 +422,20 @@ mod tests {
         let [cpu, ..] = graphs(&trends(), SplitBy::Kind);
 
         assert_eq!(cpu.reading(0).map(|read| read.title), Some("3m ago"));
+    }
+
+    #[test]
+    fn a_stacked_bucket_is_headed_by_its_total_too() {
+        let found = Trends {
+            by_workspace: vec![split("ws-a", [1.0, 3.0])],
+            ..trends()
+        };
+
+        let [cpu, ..] = graphs(&found, SplitBy::Workspace);
+
+        assert_eq!(
+            cpu.reading(0).map(|read| read.title),
+            Some("3m ago  \u{b7}  1.0 cores")
+        );
     }
 }

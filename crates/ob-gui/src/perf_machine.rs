@@ -53,7 +53,7 @@ pub(crate) fn graph(at: usize, found: &Graph, height: u16, theme: &Theme) -> Any
         .into_any_element()
 }
 
-/// One group of stacked graphs: its swatch, name and hovered value.
+/// One group of stacked graphs: its swatch and name.
 pub(crate) fn legend_entry(entry: &LegendEntry, theme: &Theme) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
 
