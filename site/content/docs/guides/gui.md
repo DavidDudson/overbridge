@@ -107,7 +107,7 @@ A check refused as too broad never runs. The Checks step on the workspace's hove
 
 ## When CI will finish
 
-The job graph behind a pull request's CI mark, and the graph on a workspace's hover card, say about how long CI has left: **about 4m10s left**. The time comes from how long the same jobs took before, following what each job needs, including the jobs GitHub has not listed yet. It reads **finish time unknown** until every unfinished job has passed once, or while a job is held by a gate, and **due any moment** once the jobs are past their usual time.
+The job graph behind a pull request's CI mark, and the graph on a workspace's hover card, say about how long CI has left: **about 4m10s left**. The time comes from how long the same jobs took before, following what each job needs, including the jobs GitHub has not listed yet. It reads **finish time unknown** until every unfinished job has passed once, or while a job is held by a gate, and **due any moment** once the jobs are past their usual time. A job that may be skipped counts as if it runs, unless it has only ever been skipped. Jobs inside a reusable workflow that GitHub has not listed yet are not counted, and a pending commit status reads unknown.
 
 {{<demo name="gui-ci-estimate" />}}
 

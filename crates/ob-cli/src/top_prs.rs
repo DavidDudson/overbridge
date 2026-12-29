@@ -226,8 +226,9 @@ fn jobs_of(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Vec<Json>
                 state,
                 JobState::Queued | JobState::Running | JobState::Waiting
             );
-            let times = unfinished
-                .then(|| {
+            let times = tail
+                .filter(|_| unfinished)
+                .map(|tail| {
                     [
                         expected.map(|ms| pair("expectedMs", int(*ms))),
                         (tail > 0).then(|| pair("tailMs", int(tail))),

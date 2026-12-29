@@ -9,7 +9,7 @@ use serde_json::Value;
 const FILE: &str = "ci-durations.json";
 const KEPT: usize = 20;
 
-/// Each job's passed runs as `(finished at, took)` in ms, oldest first.
+/// Each job's passed and skipped runs, a skip taking 0, as `(finished at, took)` in ms, oldest first.
 type Runs = Vec<(u64, u64)>;
 /// Workflow, then job.
 type Workflows = BTreeMap<String, BTreeMap<String, Runs>>;
@@ -26,21 +26,25 @@ fn stamp(check: &Value, key: &str) -> Option<u64> {
     u64::try_from(at.as_millisecond()).ok()
 }
 
-/// The passed runs among `checks`, as `(workflow, job, (finished at, took))`.
+/// The passed and skipped runs among `checks`, as `(workflow, job, (finished at, took))`.
 fn passed(checks: &[Value]) -> impl Iterator<Item = (&str, &str, (u64, u64))> {
     checks.iter().filter_map(|check| {
         let text = |key: &str| check.get(key).and_then(Value::as_str);
-        let name = text("name").filter(|_| text("conclusion") == Some("SUCCESS"))?;
+        let name = text("name")?;
         let ended = stamp(check, "completedAt")?;
-        let took = ended.checked_sub(stamp(check, "startedAt")?)?;
+        let took = match text("conclusion")? {
+            "SKIPPED" => 0,
+            "SUCCESS" | "NEUTRAL" => ended
+                .checked_sub(stamp(check, "startedAt")?)
+                .filter(|took| *took > 0)?,
+            _ => return None,
+        };
 
-        (took > 0).then(|| {
-            (
-                text("workflowName").unwrap_or_default(),
-                name,
-                (ended, took),
-            )
-        })
+        Some((
+            text("workflowName").unwrap_or_default(),
+            name,
+            (ended, took),
+        ))
     })
 }
 
@@ -62,9 +66,19 @@ fn with_runs(held: &Workflows, checks: &[Value]) -> Workflows {
     })
 }
 
+/// The median time of the runs that were not skipped; 0 when every run was.
 fn median(runs: &[(u64, u64)]) -> Option<u64> {
-    let mut took: Vec<u64> = runs.iter().map(|(_, took)| *took).collect();
+    let mut took: Vec<u64> = runs
+        .iter()
+        .map(|(_, took)| *took)
+        .filter(|took| *took > 0)
+        .collect();
     took.sort_unstable();
+
+    if took.is_empty() {
+        return (!runs.is_empty()).then_some(0);
+    }
+
     let upper = *took.get(took.len() / 2)?;
     let lower = *took.get(took.len().saturating_sub(1) / 2)?;
 
@@ -92,8 +106,8 @@ fn read(meta: &Path) -> Store {
         .unwrap_or_default()
 }
 
-/// Records the passed runs of `checks`, then the usual times of `repo`'s jobs. A failed write
-/// only loses history.
+/// Records the runs of `checks` and returns the usual times of `repo`'s jobs. A failed write only
+/// loses history.
 pub(crate) fn keep(meta: &Path, repo: &str, checks: &[Value]) -> Usual {
     let held = read(meta).remove(repo).unwrap_or_default();
     let next = with_runs(&held, checks);
@@ -133,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn the_usual_time_is_the_median_of_passed_runs_seen_once() {
+    fn the_usual_time_is_the_median_of_passed_runs_seen_once_skips_aside() {
         let meta = tempfile::tempdir().unwrap();
         let first = [run("test", "SUCCESS", 1, 10), run("lint", "FAILURE", 1, 50)];
 
@@ -142,11 +156,17 @@ mod tests {
         let got = keep(
             meta.path(),
             "app",
-            &[run("test", "SUCCESS", 2, 30), run("test", "SUCCESS", 3, 40)],
+            &[
+                run("test", "NEUTRAL", 2, 30),
+                run("test", "SUCCESS", 3, 40),
+                run("test", "SKIPPED", 4, 0),
+                run("docs", "SKIPPED", 4, 0),
+            ],
         );
 
         assert_eq!(got["CI"].get("test"), Some(&30_000));
         assert_eq!(got["CI"].get("lint"), None);
+        assert_eq!(got["CI"].get("docs"), Some(&0));
         assert!(keep(meta.path(), "other", &[]).is_empty());
     }
 }

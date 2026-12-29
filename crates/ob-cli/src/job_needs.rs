@@ -107,16 +107,20 @@ pub(crate) fn needs(workflows: &[Workflow], checks: &[(&str, &str)]) -> Vec<Vec<
 }
 
 /// For each of `checks`, the usual time of the longest chain of jobs waiting on it that GitHub has
-/// not listed yet. A job that never passed counts as none.
-pub(crate) fn tails(workflows: &[Workflow], checks: &[(&str, &str)], usual: &Usual) -> Vec<u64> {
+/// not listed yet, or none when one of them has no usual time.
+pub(crate) fn tails(
+    workflows: &[Workflow],
+    checks: &[(&str, &str)],
+    usual: &Usual,
+) -> Vec<Option<u64>> {
     checks
         .iter()
         .map(|(workflow, name)| {
             let Some(found) = workflows.iter().find(|each| each.name == *workflow) else {
-                return 0;
+                return Some(0);
             };
             let Some(job) = job_of(found, name) else {
-                return 0;
+                return Some(0);
             };
             let listed: BTreeSet<&str> = checks
                 .iter()
@@ -141,9 +145,9 @@ fn tail(
     listed: &BTreeSet<&str>,
     key: &str,
     depth: usize,
-) -> u64 {
+) -> Option<u64> {
     let Some(deeper) = depth.checked_sub(1) else {
-        return 0;
+        return Some(0);
     };
 
     workflow
@@ -158,13 +162,11 @@ fn tail(
                 .flatten()
                 .filter(|(name, _)| job_of(workflow, name).is_some_and(|of| of.key == job.key))
                 .map(|(_, took)| *took)
-                .max()
-                .unwrap_or(0);
+                .max()?;
 
-            own.saturating_add(tail(workflow, times, listed, &job.key, deeper))
+            Some(own.saturating_add(tail(workflow, times, listed, &job.key, deeper)?))
         })
-        .max()
-        .unwrap_or(0)
+        .try_fold(0, |worst, chain| Some(worst.max(chain?)))
 }
 
 #[cfg(test)]
@@ -172,6 +174,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{needs, parse, tails};
+    use crate::job_times::Usual;
 
     const CI: &str = r"
 name: CI
@@ -193,6 +196,12 @@ jobs:
     needs: gui
 ";
 
+    fn forget(usual: &mut Usual, job: &str) {
+        for jobs in usual.values_mut() {
+            jobs.remove(job);
+        }
+    }
+
     #[test]
     fn the_tail_is_the_longest_chain_of_jobs_not_listed_yet() {
         let workflows = [parse(".github/workflows/ci.yml", CI).unwrap()];
@@ -203,15 +212,14 @@ jobs:
             ("report", 9),
         ]
         .map(|(job, took)| (job.to_owned(), took));
-        let usual = [("CI".to_owned(), times.into())].into();
+        let mut usual = [("CI".to_owned(), times.into())].into();
+        let checks = [("CI", "changes"), ("CI", "rust / gui")];
 
-        let got = tails(
-            &workflows,
-            &[("CI", "changes"), ("CI", "rust / gui")],
-            &usual,
-        );
+        assert_eq!(tails(&workflows, &checks, &usual), [Some(12), Some(2)]);
 
-        assert_eq!(got, [12, 2]);
+        forget(&mut usual, "report");
+
+        assert_eq!(tails(&workflows, &checks, &usual), [None, Some(2)]);
     }
 
     #[test]

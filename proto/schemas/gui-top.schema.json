@@ -493,7 +493,7 @@
           ]
         },
         "expectedMs": {
-          "description": "How long this job usually takes; only while unfinished and once it passed before.",
+          "description": "How long this job usually takes; only while unfinished, and once it and every unlisted job\nwaiting on it has a usual time.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -524,7 +524,7 @@
           "$ref": "#/$defs/TopJobState"
         },
         "tailMs": {
-          "description": "How long the jobs GitHub has not listed yet, which wait on this one, usually take.",
+          "description": "The usual time of the longest chain of jobs waiting on this one that GitHub has not listed\nyet.",
           "format": "uint64",
           "minimum": 0,
           "type": [

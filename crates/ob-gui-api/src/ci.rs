@@ -34,7 +34,7 @@ pub struct HeaderJob {
     pub needs: Vec<String>,
     /// How long it usually takes, once it passed before.
     pub expected_ms: Option<u64>,
-    /// The usual time of the jobs not listed yet that wait on it.
+    /// The usual time of the longest chain of jobs waiting on it that GitHub has not listed yet.
     pub tail_ms: Option<u64>,
 }
 
