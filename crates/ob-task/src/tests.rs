@@ -125,6 +125,55 @@ fn status_splits_left_blocked_and_criteria() {
     assert_eq!(status("w", &tasks), want);
 }
 
+#[test]
+fn rows_keep_every_task_in_order_and_count_done_like_the_heading() {
+    let mut tasks = Vec::new();
+
+    for (title, kind) in [
+        ("shipped", TaskKind::Impl),
+        ("dropped", TaskKind::Commit),
+        ("open", TaskKind::Ci),
+        ("met", TaskKind::Ac),
+    ] {
+        let new = New {
+            title,
+            kind,
+            after: &[],
+        };
+
+        add(&mut tasks, &new, "t0").expect("add");
+    }
+    start(&mut tasks, 1, "t1").expect("start");
+    for (id, result, note) in [
+        (1, TaskResult::Done, None),
+        (2, TaskResult::Skipped, Some("cut")),
+        (4, TaskResult::Done, None),
+    ] {
+        resolve(&mut tasks, id, result, note, "t2").expect("resolve");
+    }
+    let want: Vec<TaskRow> = serde_json::from_str(
+        r#"[
+            {"id":1,"title":"shipped","kind":"impl","result":"done","startedAt":"t1"},
+            {"id":2,"title":"dropped","kind":"commit","result":"skipped","note":"cut"},
+            {"id":3,"title":"open","kind":"ci"},
+            {"id":4,"title":"met","kind":"ac","result":"done"}]"#,
+    )
+    .expect("rows");
+    let got = rows(&tasks);
+    let done = got
+        .iter()
+        .filter(|row| row.kind != ob_proto::gui::TaskKind::Ac)
+        .filter(|row| row.result == Some(ob_proto::gui::TaskResult::Done))
+        .count();
+    let stored: Vec<Value> = tasks
+        .iter()
+        .map(|task| serde_json::to_value(task).expect("row"))
+        .collect();
+
+    assert_eq!(got, want);
+    assert_eq!((done, done_of(&stored)), (1, Some(1)));
+}
+
 #[rstest]
 #[case::unresolved(None, &[1, 2, 3])]
 #[case::done(Some(TaskResult::Done), &[2, 3])]

@@ -25,6 +25,8 @@
   "Repo": ["repo", "state"],
   "RepoRelease": [],
   "Spread": ["bins", "from", "load", "meanMs", "p90Ms", "to"],
+  "TaskResult": [],
+  "TaskRow": ["id", "kind", "title"],
   "Unreleased": ["at", "pr", "title", "url"],
   "Repos": ["repos"],
   "RepoState": [],

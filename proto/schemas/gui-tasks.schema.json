@@ -108,6 +108,63 @@
         "kind"
       ],
       "type": "object"
+    },
+    "TaskResult": {
+      "examples": [
+        "done",
+        "obsolete",
+        "skipped",
+        "blocked",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "TaskRow": {
+      "description": "One task of the whole list.",
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/TaskKind"
+        },
+        "note": {
+          "description": "The resolution's note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How it ended; absent while open."
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -115,6 +172,13 @@
   "properties": {
     "acs": {
       "$ref": "#/$defs/TaskAcs"
+    },
+    "all": {
+      "description": "Every task in list order. Only the view fills it.",
+      "items": {
+        "$ref": "#/$defs/TaskRow"
+      },
+      "type": "array"
     },
     "blocked": {
       "items": {
