@@ -60,7 +60,7 @@ pub(crate) fn tell_unreadable(
             log.note(&Note::done(("watch", "wait"), &summary).ws(ws));
             drop(writeln!(ctx.err, "{ws}: {summary}"));
             if let Some(run) = next.get_mut(&notice.slug) {
-                run.told.insert(notice.key());
+                run.told.extend(notice.keys.iter().cloned());
             }
             acted = true;
         } else {

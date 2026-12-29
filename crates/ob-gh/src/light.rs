@@ -12,8 +12,31 @@ use crate::query::{ITEMS_PER_QUERY, map_item, repo_node};
 const PER_BRANCH: usize = 5;
 const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRepository mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
 
-/// Leads the error of a light read whose repo GitHub does not have, or this login cannot see.
-pub const REPO_NOT_FOUND: &str = "repo not found: ";
+const REPO_NOT_FOUND: &str = "repo not found: ";
+
+/// Why a light read failed. Its text crosses the server's JSON reply, and `From<String>` reads it back.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LightError {
+    /// GitHub does not have the repo, or this login cannot see it.
+    #[error("{REPO_NOT_FOUND}{0}")]
+    RepoNotFound(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl From<String> for LightError {
+    fn from(text: String) -> Self {
+        text.strip_prefix(REPO_NOT_FOUND)
+            .map(str::to_owned)
+            .map_or(Self::Failed(text), Self::RepoNotFound)
+    }
+}
+
+impl From<LightError> for String {
+    fn from(error: LightError) -> Self {
+        error.to_string()
+    }
+}
 
 /// The queries for `numbers` (`i<number>`) and `branches` (`h<index>`) over `$owner` and `$name`.
 #[must_use]
@@ -50,18 +73,17 @@ pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> 
 /// The `repository` of one reply to [`build_light_queries`]: a number GitHub does not have is `null` there.
 ///
 /// # Errors
-/// The reply has no repository, or an alias failed for another reason than `NOT_FOUND`. The text starts with
-/// [`REPO_NOT_FOUND`] when GitHub says it has no such repository.
-pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, String> {
+/// The reply has no repository, or an alias failed for another reason than `NOT_FOUND`.
+pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, LightError> {
     let is_alias = |alias: &str| alias.starts_with(['i', 'h']);
 
     repo_node(reply, &is_alias)
         .map(|(node, _)| node.as_object().cloned().unwrap_or_default())
         .map_err(|why| {
             if repo_missing(reply) {
-                format!("{REPO_NOT_FOUND}{why}")
+                LightError::RepoNotFound(why)
             } else {
-                why
+                LightError::Failed(why)
             }
         })
 }
@@ -145,7 +167,10 @@ mod tests {
         let reply = json!({"data": {"repository": null},
             "errors": [{"type": kind, "path": path, "message": "gone"}]});
 
-        assert_eq!(light_repository(&reply), Err(expected.to_owned()));
+        let got = light_repository(&reply).map_err(String::from);
+
+        assert_eq!(got, Err(expected.to_owned()));
+        assert_eq!(LightError::from(expected.to_owned()).to_string(), expected);
     }
 
     #[test]

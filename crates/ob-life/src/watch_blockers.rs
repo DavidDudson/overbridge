@@ -5,7 +5,7 @@
 
 use crate::journal;
 use ob_automation::Note;
-use ob_gh::REPO_NOT_FOUND;
+use ob_gh::LightError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_ids::GithubRepo;
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::block::{read_repo, watch_enabled};
+use crate::block::{try_read_prs, watch_enabled};
 use crate::failure::Failure;
 use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
@@ -145,12 +145,12 @@ fn reads_of(
     for (slug, numbers) in wanted {
         let numbers: Vec<u64> = numbers.into_iter().collect();
 
-        match read_repo(ctx, &slug, &numbers, false) {
+        match try_read_prs(ctx, &slug, &numbers, false) {
             Ok(read) => {
                 repos.read.insert(slug.clone());
                 items.insert(slug, read.into_iter().collect());
             }
-            Err(why) if why.starts_with(REPO_NOT_FOUND) => {
+            Err(LightError::RepoNotFound(_)) => {
                 repos.missing.insert(slug);
             }
             Err(_) => {}
@@ -194,7 +194,17 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let log = journal(ctx);
     let mut acted = tell_ends(ctx, &state, gone, &reads);
     acted |= tell_gone(ctx, &state, gone);
-    acted |= tell_unreadable(ctx, &state, gone, &repos);
+    // a wait that ended just now holds nothing up
+    let ended = if acted {
+        read_state_value(ctx)?
+    } else {
+        None
+    };
+    let left: Option<State> = ended
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
+    acted |= tell_unreadable(ctx, left.as_ref().unwrap_or(&state), gone, &repos);
 
     for (ws, why) in stale_marks(&marks, &reads) {
         match drop_mark(ctx, &ws, &state) {

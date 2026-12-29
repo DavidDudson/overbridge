@@ -6,7 +6,7 @@
 //! CI or conflict already on its head as seen, so only a change wakes. Hand-edited state is read with JavaScript
 //! truthiness; an unreadable block shape is refused in words.
 
-use ob_gh::{GhItem, light_items};
+use ob_gh::{GhItem, LightError, light_items};
 use ob_proto::state::PrBlocker;
 use ob_watch::{WatchConfig, parse_pr_blocker, pr_blocked_next, seen_of};
 use serde_json::{Map, Value, json};
@@ -282,17 +282,18 @@ pub(crate) fn read_prs(
     numbers: &[u64],
     fresh: bool,
 ) -> Option<Vec<(u64, Option<GhItem>)>> {
-    read_repo(ctx, slug, numbers, fresh).ok()
+    try_read_prs(ctx, slug, numbers, fresh).ok()
 }
 
 /// [`read_prs`], keeping why the read failed.
-pub(crate) fn read_repo(
+pub(crate) fn try_read_prs(
     ctx: &Ctx<'_>,
     slug: &str,
     numbers: &[u64],
     fresh: bool,
-) -> Result<Vec<(u64, Option<GhItem>)>, String> {
-    let repository = light_read::read(ctx, slug, (numbers, &[]), fresh)?;
+) -> Result<Vec<(u64, Option<GhItem>)>, LightError> {
+    let repository =
+        light_read::read(ctx, slug, (numbers, &[]), fresh).map_err(LightError::from)?;
 
     Ok(light_items(&repository, slug, numbers))
 }

@@ -16,7 +16,7 @@ pub const UNREADABLE_AFTER_MS: u64 = 24 * 60 * 60 * 1_000;
 pub struct Unreadable {
     /// The first not-found read, epoch ms.
     pub since: u64,
-    /// The notices already written, by [`UnreadableNotice::key`].
+    /// What was told, by [`UnreadableNotice::keys`].
     #[serde(default)]
     pub told: BTreeSet<String>,
 }
@@ -24,8 +24,9 @@ pub struct Unreadable {
 /// By lowercased slug.
 pub type UnreadableRepos = BTreeMap<String, Unreadable>;
 
-/// By lowercased slug, then workspace: what it reads there.
-pub type RepoReaders = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
+/// By lowercased slug, then workspace, then one wait or block (when it was registered, and what it is): how it is
+/// said.
+pub type RepoReaders = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
 
 /// What one pass read; a repo in neither set failed another way.
 #[derive(Debug, Clone, Default)]
@@ -41,19 +42,17 @@ pub struct UnreadableNotice {
     pub slug: String,
     pub what: String,
     pub since: u64,
+    /// One per wait or block it names: a new one is told too.
+    pub keys: BTreeSet<String>,
 }
 
 impl UnreadableNotice {
-    /// A new wait on the repo makes a new key, so it is told too.
-    #[must_use]
-    pub fn key(&self) -> String {
-        format!("{}: {}", self.ws, self.what)
-    }
-
     /// Inbox id.
     #[must_use]
     pub fn id(&self) -> String {
-        format!("unreadable:{}:{}:{}", self.slug, self.since, self.what)
+        let keys: Vec<&str> = self.keys.iter().map(String::as_str).collect();
+
+        format!("unreadable:{}:{}:{}", self.slug, self.since, keys.join(","))
     }
 
     #[must_use]
@@ -73,30 +72,39 @@ pub fn repo_readers(state: &State, removing: impl Fn(&Workspace) -> bool + Copy)
             Some((
                 wait.slug.as_deref()?,
                 ws,
+                wait.since.as_str(),
                 format!("your wait for {}", describe_wait(wait)),
             ))
         });
     let blocks = pr_blocked(state, removing)
         .into_iter()
         .map(|(ws, _blocked, on)| {
+            let since = state
+                .workspaces
+                .get(ws)
+                .and_then(|record| record.iceboxed.as_ref())
+                .map_or("", |ice| ice.since.as_str());
+
             (
                 on.slug.as_str(),
                 ws,
+                since,
                 format!("your block on {}", describe_blocker(on)),
             )
         });
 
-    waits
-        .chain(blocks)
-        .fold(RepoReaders::new(), |mut readers, (slug, ws, what)| {
+    waits.chain(blocks).fold(
+        RepoReaders::new(),
+        |mut readers, (slug, ws, since, what)| {
             readers
                 .entry(slug.to_lowercase())
                 .or_default()
                 .entry(ws.to_owned())
                 .or_default()
-                .insert(what);
+                .insert(format!("{since} {what}"), what);
             readers
-        })
+        },
+    )
 }
 
 /// The runs after this pass, and the notices now due. Only a read of the repo, or nothing waiting on it, ends a run;
@@ -130,13 +138,14 @@ pub fn unreadable_step(
                 .get(slug)
                 .into_iter()
                 .flatten()
-                .map(move |(ws, what)| UnreadableNotice {
+                .map(move |(ws, reading)| UnreadableNotice {
                     ws: ws.clone(),
                     slug: slug.clone(),
-                    what: what.iter().cloned().collect::<Vec<_>>().join(" and "),
+                    what: reading.values().cloned().collect::<Vec<_>>().join(" and "),
                     since: run.since,
+                    keys: reading.keys().map(|key| format!("{ws}: {key}")).collect(),
                 })
-                .filter(move |notice| !run.told.contains(&notice.key()))
+                .filter(move |notice| !notice.keys.is_subset(&run.told))
         })
         .collect();
 
@@ -158,7 +167,8 @@ mod tests {
     }
 
     fn readers() -> RepoReaders {
-        let what = BTreeMap::from([("ws".to_owned(), set(&["your wait"]))]);
+        let reading = BTreeMap::from([("t your wait".to_owned(), "your wait".to_owned())]);
+        let what = BTreeMap::from([("ws".to_owned(), reading)]);
 
         BTreeMap::from([("o/r".to_owned(), what)])
     }
@@ -176,7 +186,8 @@ mod tests {
     #[case::first_miss(None, "missing", 5, (Some(5), 0))]
     #[case::short_of_a_day(Some(&[][..]), "missing", DAY, (Some(1), 0))]
     #[case::a_day(Some(&[][..]), "missing", DAY + 1, (Some(1), 1))]
-    #[case::told_before(Some(&["ws: your wait"][..]), "missing", DAY + 1, (Some(1), 0))]
+    #[case::registered_again(Some(&["ws: s your wait"][..]), "missing", DAY + 1, (Some(1), 1))]
+    #[case::told_before(Some(&["ws: t your wait", "ws: t lifted"][..]), "missing", DAY + 1, (Some(1), 0))]
     #[case::other_failure(Some(&[][..]), "failed", DAY + 1, (Some(1), 0))]
     #[case::other_failure_first(None, "failed", 5, (None, 0))]
     #[case::readable_again(Some(&[][..]), "read", DAY + 1, (None, 0))]
@@ -219,7 +230,11 @@ mod tests {
 
         let said: Vec<_> = got
             .iter()
-            .flat_map(|(slug, by_ws)| by_ws.iter().map(move |(ws, what)| (slug, ws, what)))
+            .flat_map(|(slug, by_ws)| {
+                by_ws
+                    .iter()
+                    .map(move |(ws, reading)| (slug, ws, reading.values().collect::<Vec<_>>()))
+            })
             .collect();
         let repo = "o/r".to_owned();
         assert_eq!(
@@ -228,9 +243,13 @@ mod tests {
                 (
                     &repo,
                     &"a".to_owned(),
-                    &set(&["your wait for O/R#3 to merge"])
+                    vec![&"your wait for O/R#3 to merge".to_owned()]
                 ),
-                (&repo, &"b".to_owned(), &set(&["your block on o/r#4"])),
+                (
+                    &repo,
+                    &"b".to_owned(),
+                    vec![&"your block on o/r#4".to_owned()]
+                ),
             ]
         );
     }
