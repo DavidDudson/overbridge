@@ -27,6 +27,12 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
 
+## Screensaver
+
+**Start screensaver** in the command palette covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+
+{{<demo name="gui-screensaver" />}}
+
 ## Repos
 
 The list on the left has **All repos** and every registered repo, with the state of its default branch and how many of its apps are running. **All repos** shows each one's branch, head commit, subject and when it was read, with **Open the failed run** on a failing one. Click a repo in the list or the table for its own page. A repo's main CI in the status bar, and `g` on one of its apps on Running, open that page too.

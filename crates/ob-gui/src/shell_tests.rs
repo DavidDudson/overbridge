@@ -849,7 +849,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
     assert!(cx.update(Window::has_active_dialog));
 }
 
-fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut made = None;

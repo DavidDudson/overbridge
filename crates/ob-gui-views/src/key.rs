@@ -61,6 +61,8 @@ pub enum ViewKey {
     Sidebar,
     Armadas,
     Repos,
+    /// The workspaces removed lately, read while the screensaver shows.
+    Departures,
     /// A repo's read-only checkout of its default branch.
     Checkout(String),
     Apps,
@@ -161,6 +163,7 @@ impl ViewKey {
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
             ("armadas", None) => Some(Self::Armadas),
+            ("departures", None) => Some(Self::Departures),
             ("repos", None) => Some(Self::Repos),
             ("checkout", Some(repo)) => workspace(repo).map(Self::Checkout),
             ("apps", None) => Some(Self::Apps),
@@ -206,6 +209,7 @@ impl ViewKey {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Armadas => "/view/armadas".to_owned(),
+            Self::Departures => "/view/departures".to_owned(),
             Self::Repos => "/view/repos".to_owned(),
             Self::Checkout(repo) => format!("/view/checkout/{repo}"),
             Self::Apps => "/view/apps".to_owned(),
@@ -273,6 +277,7 @@ mod tests {
     #[case::stats("stats", Some(ViewKey::Stats))]
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::procs("procs", Some(ViewKey::Procs))]
+    #[case::departures("departures", Some(ViewKey::Departures))]
     #[case::automation("automation", Some(ViewKey::Automation(String::new())))]
     #[case::releases("releases", Some(ViewKey::Releases))]
     #[case::finished("finished", Some(ViewKey::Finished))]
@@ -310,6 +315,7 @@ mod tests {
     #[case::stats(ViewKey::Stats, "/view/stats")]
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     #[case::procs(ViewKey::Procs, "/view/procs")]
+    #[case::departures(ViewKey::Departures, "/view/departures")]
     #[case::automation(ViewKey::Automation("24h~failed~~~".to_owned()), "/view/automation/24h~failed~~~")]
     #[case::releases(ViewKey::Releases, "/view/releases")]
     #[case::finished(ViewKey::Finished, "/view/finished")]

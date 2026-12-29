@@ -183,6 +183,14 @@ impl ReadGates {
     pub(crate) fn finish(&self, key: &ViewKey) -> bool {
         self.0.borrow().get(key).is_some_and(ReadGate::finish)
     }
+
+    /// Whether another read waits behind the one in flight, so its reply is already out of date.
+    pub(crate) fn queued(&self, key: &ViewKey) -> bool {
+        self.0
+            .borrow()
+            .get(key)
+            .is_some_and(|gate| gate.again.get())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -312,6 +320,7 @@ impl Tabs {
                 _ => false,
             },
             ViewKey::Sidebar
+            | ViewKey::Departures
             | ViewKey::Armadas
             | ViewKey::Apps
             | ViewKey::Components
@@ -412,6 +421,7 @@ impl Tabs {
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Repos
+            | ViewKey::Departures
             | ViewKey::Checkout(_)
             | ViewKey::Apps
             | ViewKey::AppsUsage
