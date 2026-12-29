@@ -112,9 +112,10 @@ fn inner_script<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
 fn reads_input(node: Node<'_>, source: &str) -> bool {
     node.child_by_field_name("condition")
         .is_some_and(|condition| {
-            condition
-                .child_by_field_name("name")
-                .is_some_and(|name| text(name, source) == "read")
+            descendants(condition).into_iter().any(|part| {
+                part.child_by_field_name("name")
+                    .is_some_and(|name| text(name, source) == "read")
+            })
         })
 }
 
@@ -127,7 +128,9 @@ fn while_waits(node: Node<'_>, source: &str, longest: f64) -> bool {
         .iter()
         .find_map(|operator| condition.split_once(operator))
         .and_then(|(left, right)| {
-            (!left.contains("SECONDS")).then(|| leading_number(right.trim_start()))?
+            // only a counter bounds the rounds: a command's output or elapsed time does not
+            (!left.contains("SECONDS") && !left.contains("$(") && !left.contains('`'))
+                .then(|| leading_number(right.trim_start()))?
         });
 
     !reads_input(node, source) && bound.is_none_or(|rounds| too_long(rounds, longest))
@@ -165,7 +168,12 @@ fn shell_rounds(node: Node<'_>, source: &str) -> Option<u32> {
     if node.kind() == "c_style_for_statement" {
         let header = whole.split_once("((")?.1.split_once("))")?.0;
         let mut parts = header.split(';');
-        return counted(parts.next()?, parts.next()?);
+        let (start, condition) = (parts.next()?, parts.next()?);
+        return if condition.trim().is_empty() {
+            Some(u32::MAX)
+        } else {
+            counted(start, condition)
+        };
     }
 
     let list = whole
@@ -271,10 +279,11 @@ fn resolves_a_promise(node: Node<'_>, callback: Node<'_>, source: &str) -> bool 
         .map(|param| text(param, source));
 
     resolve.is_some_and(|resolve| {
-        let called = callback
-            .child_by_field_name("body")
-            .and_then(|body| body.child_by_field_name("function"));
-        text(called.unwrap_or(callback), source) == resolve
+        text(callback, source) == resolve
+            || descendants(callback).into_iter().any(|part| {
+                part.child_by_field_name("function")
+                    .is_some_and(|called| text(called, source) == resolve)
+            })
     })
 }
 
@@ -316,6 +325,7 @@ fn script_loop_waits(node: Node<'_>, source: &str) -> bool {
             !walks_items(condition)
                 && condition
                     .split_once('<')
+                    .filter(|(counter, _)| is_name(counter.trim_start_matches('(').trim()))
                     .and_then(|(_, bound)| {
                         leading_number(bound.trim_start_matches('=').trim_start())
                     })
@@ -334,13 +344,18 @@ fn script_loop_waits(node: Node<'_>, source: &str) -> bool {
     }
 }
 
+fn is_name(word: &str) -> bool {
+    word.trim_end_matches("++")
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || ch == '_')
+}
+
 /// `i < items.length`: the loop paces its way through a list.
 fn walks_items(condition: &str) -> bool {
     condition.split_once('<').is_some_and(|(index, bound)| {
         let index = index.trim_start_matches('(').trim();
         let bound = bound.trim_start_matches('=').trim_end_matches(')').trim();
-        index.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
-            && (bound.ends_with(".length") || bound.ends_with(".size"))
+        is_name(index) && (bound.ends_with(".length") || bound.ends_with(".size"))
     })
 }
 
@@ -368,6 +383,12 @@ mod tests {
         false
     )]
     #[case::words("for repo in a b c; do gh api $repo; sleep 10; done", false)]
+    #[case::no_condition("for ((;;)); do curl x && break; sleep 5; done", true)]
+    #[case::polled("while [ $(curl -s u | grep -c ok) -lt 1 ]; do sleep 2; done", true)]
+    #[case::read_or(
+        "while read -r l || [ -n \"$l\" ]; do post \"$l\"; sleep 1; done < f",
+        false
+    )]
     #[case::ifs(
         "cat f | while IFS=' ' read -r a; do post \"$a\"; sleep 1; done",
         false
@@ -408,6 +429,14 @@ mod tests {
     #[case::time_limit(
         "await Promise.race([work(), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 60000))])",
         None
+    )]
+    #[case::block_body(
+        "await new Promise(r => setTimeout(() => { r() }, 60000))",
+        Some(ScriptWait::Long)
+    )]
+    #[case::polled(
+        "while ((await count()) < 1) await sleep(1000)",
+        Some(ScriptWait::Loop)
     )]
     #[case::resolved(
         "await new Promise(done => setTimeout(() => done(), 45000))",
