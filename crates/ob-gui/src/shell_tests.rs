@@ -428,7 +428,9 @@ fn a_screen_header_has_a_menu_only_once_its_controls_stop_fitting(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
+fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
+    cx: &mut TestAppContext,
+) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
@@ -440,35 +442,33 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
         });
     });
     cx.run_until_parked();
+    let state = |shell: &mut Shell| {
+        let pane = shell.diffs.get("work").expect("a pane");
+        (pane.scope(), pane.state().item_names())
+    };
+    let pick = |cx: &mut VisualTestContext, keys: &str| {
+        let more = cx.debug_bounds("view-more").expect("a menu button");
+        cx.simulate_click(more.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
 
     let width = shell.update(cx, |shell, _| shell.diff_column.px);
-    let header = cx.debug_bounds("view-header").expect("a header");
-    let more = cx.debug_bounds("view-more").expect("a menu button");
-    assert_eq!(
-        (
-            width,
-            f32::from(header.size.height),
-            cx.debug_bounds("diff-scope").is_some(),
-            cx.debug_bounds("diff-churn").is_some(),
-            more.right() <= header.right(),
-        ),
-        (320.0, 40.0, true, false, true)
-    );
+    let (_, names) = shell.update(cx, |shell, _| state(shell));
+    let unnamed = cx.debug_bounds("diff-scope").is_none();
+    // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
+    // Three scopes and the context width sit above them.
+    pick(cx, "down down down down down enter");
+    pick(cx, "down down enter");
+    let labelled = cx.debug_bounds("diff-scope").is_some();
+    let shown = shell.update(cx, |shell, _| state(shell));
 
-    // Churn moved into the menu as its first entry.
-    cx.simulate_click(more.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
-    cx.simulate_keystrokes("down enter");
-    cx.run_until_parked();
-    let shown = shell.update(cx, |shell, _| {
-        let pane = shell.diffs.get("work").expect("a pane");
-        (
-            pane.state().everything(),
-            shell.diff_header.prefs.everything,
-        )
-    });
     let _removed = std::fs::remove_dir_all(&dir);
-    assert_eq!(shown, (true, true));
+    assert_eq!(
+        (width, unnamed, labelled, shown),
+        (320.0, true, true, (Scope::Uncommitted, !names))
+    );
 }
 
 #[gpui::test]
