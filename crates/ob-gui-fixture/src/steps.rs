@@ -3,13 +3,14 @@
 
 use serde_json::{Value, json};
 
+use crate::code::DIFF_PATCH;
 use crate::data::{self, set};
 use crate::reply::Table;
 use crate::scenario::Scenario;
 
 /// The fixtures' clock.
 const NOW: u64 = 1_760_000_000_000;
-const PR: u64 = 101;
+const FIRST_PR: u64 = 101;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum On<'a> {
@@ -89,16 +90,18 @@ fn paused(table: &Table, args: &Value, pause: bool) -> Changes {
     let Some(mut armadas) = view(table, data::ARMADAS_PATH) else {
         return Vec::new();
     };
-    armadas
+    let changed = armadas
         .get_mut("armadas")
         .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
         .filter(|armada| armada.get("name") == args.get("name"))
-        .filter_map(Value::as_object_mut)
-        .for_each(|armada| {
-            armada.insert("paused".to_owned(), pause.into());
-        });
+        .filter(|armada| armada.get("paused").and_then(Value::as_bool) != Some(pause))
+        .map(|armada| set(armada, "paused", pause.into()))
+        .count();
+    if changed == 0 {
+        return Vec::new();
+    }
 
     vec![(data::ARMADAS_PATH.to_owned(), armadas)]
 }
@@ -171,6 +174,7 @@ fn started(table: &Table, args: &Value) -> Option<Changes> {
         (format!("/view/local/{ws}"), local),
         (format!("/view/menu/{ws}"), menu),
         (format!("/view/diff/{ws}"), json!({"repos": []})),
+        (format!("/view/artifacts/{ws}"), json!({"artifacts": []})),
     ])
 }
 
@@ -183,7 +187,7 @@ fn decided(table: &Table, args: &Value, outcome: &str) -> Option<Changes> {
     let mut requests = view(table, "/view/requests")?;
     let rows = requests.get_mut("rows")?.as_array_mut()?;
     let at = rows.iter().position(|row| {
-        is(row, "status", "pending")
+        (is(row, "status", "pending") || (outcome == "denied" && is(row, "status", "manual")))
             && row.get("id") == args.get("id")
             && row.get("digest") == args.get("digest")
     })?;
@@ -214,6 +218,18 @@ fn decided(table: &Table, args: &Value, outcome: &str) -> Option<Changes> {
     )
 }
 
+/// One past the highest number in the PR list, from `FIRST_PR` up.
+fn next_number(prs: &Value) -> Option<u64> {
+    let highest = prs
+        .get("rows")?
+        .as_array()?
+        .iter()
+        .filter_map(|row| row.get("number")?.as_u64())
+        .fold(FIRST_PR - 1, u64::max);
+
+    Some(highest.saturating_add(1))
+}
+
 /// The first started workspace with no PR opens a draft one.
 fn pr_opened(table: &Table) -> Changes {
     opened(table).unwrap_or_default()
@@ -239,38 +255,59 @@ fn opened(table: &Table) -> Option<Changes> {
         .trim_start_matches('#')
         .to_owned();
     let title = field(card, "title");
-    set(card.pointer_mut("/repos/0")?, "pr", json!(PR));
-    let url = format!("https://example.test/{repo}/pull/{PR}");
-
-    let mut top = view(table, &format!("/view/top/{ws}"))?;
-    top.get_mut("links")?.as_array_mut()?.push(json!({
-        "label": format!("{repo} #{PR}"), "url": url, "status": "blocked",
-        "pr": {"repo": repo, "number": PR, "title": title, "draft": true, "stack": [], "reviewers": []},
-    }));
-    let mut prs = view(table, "/view/prs/prs")?;
-    prs.get_mut("rows")?.as_array_mut()?.push(json!({
-        "repo": repo, "number": PR, "title": title, "url": url, "author": "dev", "draft": true,
-        "updatedAt": "2026-01-04T00:00:00Z",
-    }));
-    let worklist = row_with_pr(table, &repo, &item, &url)?;
+    let number = next_number(&view(table, "/view/prs/prs")?)?;
+    set(card.pointer_mut("/repos/0")?, "pr", json!(number));
+    let url = format!("https://example.test/{repo}/pull/{number}");
+    let pr = json!({"repo": repo, "number": number, "title": title, "draft": true});
+    let top = top_with_pr(table, &ws, &url, &pr)?;
+    let prs = prs_with_pr(table, &url, &pr)?;
+    let worklist = row_with_pr(table, &repo, &item, number, &url)?;
+    let diff = json!({"repos": [{"repo": repo, "diff": DIFF_PATCH}]});
 
     Some(vec![
         ("/view/sidebar".to_owned(), sidebar),
         (format!("/view/top/{ws}"), top),
         ("/view/prs/prs".to_owned(), prs),
         ("/view/worklist".to_owned(), worklist),
+        (format!("/view/diff/{ws}"), diff),
     ])
 }
 
+/// The workspace's header with a link to its draft PR.
+fn top_with_pr(table: &Table, ws: &str, url: &str, pr: &Value) -> Option<Value> {
+    let mut top = view(table, &format!("/view/top/{ws}"))?;
+    let label = format!("{} #{}", pr.get("repo")?.as_str()?, pr.get("number")?);
+    let mut linked = pr.clone();
+    set(&mut linked, "stack", json!([]));
+    set(&mut linked, "reviewers", json!([]));
+    let link = json!({"label": label, "url": url, "status": "blocked", "pr": linked});
+    top.get_mut("links")?.as_array_mut()?.push(link);
+
+    Some(top)
+}
+
+/// The PR list with the draft PR added.
+fn prs_with_pr(table: &Table, url: &str, pr: &Value) -> Option<Value> {
+    let mut prs = view(table, "/view/prs/prs")?;
+    let mut row = pr.clone();
+    set(&mut row, "url", json!(url));
+    set(&mut row, "author", json!("dev"));
+    set(&mut row, "updatedAt", json!("2026-01-04T00:00:00Z"));
+    prs.get_mut("rows")?.as_array_mut()?.push(row);
+
+    Some(prs)
+}
+
 /// The work list with the draft PR on `item`'s row.
-fn row_with_pr(table: &Table, repo: &str, item: &str, url: &str) -> Option<Value> {
+fn row_with_pr(table: &Table, repo: &str, item: &str, number: u64, url: &str) -> Option<Value> {
     let mut worklist = view(table, "/view/worklist")?;
     let row = worklist
         .get_mut("rows")?
         .as_array_mut()?
         .iter_mut()
         .find(|row| is(row, "repo", repo) && is(row, "id", item))?;
-    let pr = json!({"number": PR, "url": url, "state": "draft", "reviewers": [], "unresolved": []});
+    let pr =
+        json!({"number": number, "url": url, "state": "draft", "reviewers": [], "unresolved": []});
     set(row, "pr", pr);
 
     Some(worklist)
@@ -279,7 +316,8 @@ fn row_with_pr(table: &Table, repo: &str, item: &str, url: &str) -> Option<Value
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::{
-        Agent, DiffView, LocalWork, Prs, Requests, Sidebar, Top, TopMenu, Turns, Worklist,
+        Agent, Armadas, Artifacts, DiffView, LocalWork, Prs, Requests, Sidebar, Top, TopMenu,
+        Turns, Worklist,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -294,6 +332,8 @@ mod tests {
     fn check(path: &str, body: &str) -> serde_json::Result<()> {
         match path.split('/').nth(2) {
             Some("sidebar") => parse::<Sidebar>(body),
+            Some("armadas") => parse::<Armadas>(body),
+            Some("artifacts") => parse::<Artifacts>(body),
             Some("worklist") => parse::<Worklist>(body),
             Some("prs") => parse::<Prs>(body),
             Some("requests") => parse::<Requests>(body),
@@ -309,7 +349,11 @@ mod tests {
 
     /// Applies one step and returns the replaced paths, each checked against its model.
     fn apply(table: &mut Table, on: On<'_>, args: &Value) -> Vec<String> {
-        changes(Scenario::Demo, table, on, args)
+        apply_as(Scenario::Demo, table, on, args)
+    }
+
+    fn apply_as(scenario: Scenario, table: &mut Table, on: On<'_>, args: &Value) -> Vec<String> {
+        changes(scenario, table, on, args)
             .into_iter()
             .map(|(path, view)| {
                 let body = view.to_string();
@@ -358,6 +402,7 @@ mod tests {
                 "/view/local/gh-app-1",
                 "/view/menu/gh-app-1",
                 "/view/diff/gh-app-1",
+                "/view/artifacts/gh-app-1",
             ]
         );
         assert_eq!(approved, ["/view/requests", "/view/sidebar"]);
@@ -368,7 +413,8 @@ mod tests {
                 "/view/sidebar",
                 "/view/top/gh-app-1",
                 "/view/prs/prs",
-                "/view/worklist"
+                "/view/worklist",
+                "/view/diff/gh-app-1"
             ]
         );
     }
@@ -410,6 +456,41 @@ mod tests {
             requests.get("rows").and_then(Value::as_array).map(Vec::len),
             Some(2)
         );
+    }
+
+    #[test]
+    fn a_manual_request_is_denied_but_never_approved() {
+        let mut table = data::table(Scenario::Demo);
+        let manual = json!({"id": "22222222222222222222222222222222", "digest": "d2"});
+
+        let approved = apply(&mut table, On::Action("request-approve"), &manual);
+        let denied = apply(&mut table, On::Action("request-deny"), &manual);
+
+        assert_eq!(approved, Vec::<String>::new());
+        assert_eq!(denied, ["/view/requests", "/view/sidebar"]);
+    }
+
+    #[test]
+    fn a_pause_replaces_a_valid_view_only_when_it_changes() {
+        let mut table = data::table(Scenario::ArmadaRunning);
+        let night = json!({"name": "night"});
+        let mut press = |action| {
+            apply_as(
+                Scenario::ArmadaRunning,
+                &mut table,
+                On::Action(action),
+                &night,
+            )
+        };
+
+        let replaced = [
+            press("armada-pause"),
+            press("armada-pause"),
+            press("armada-resume"),
+        ];
+
+        let armadas = vec![data::ARMADAS_PATH.to_owned()];
+        assert_eq!(replaced, [armadas.clone(), Vec::new(), armadas]);
     }
 
     #[test]

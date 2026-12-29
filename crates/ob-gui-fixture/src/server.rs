@@ -509,7 +509,7 @@ mod tests {
         ];
         server.switch(Scenario::Empty);
         let mut keys = Vec::new();
-        while keys.len() < 12 {
+        while keys.len() < 14 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: Value = serde_json::from_str(data).expect("json");
@@ -535,10 +535,12 @@ mod tests {
                 "local:gh-app-1",
                 "menu:gh-app-1",
                 "diff:gh-app-1",
+                "artifacts:gh-app-1",
                 "sidebar",
                 "top:gh-app-1",
                 "prs:prs",
                 "worklist",
+                "diff:gh-app-1",
             ]
         );
         assert!(replies[1].starts_with("HTTP/1.0 200 "), "{}", replies[1]);
