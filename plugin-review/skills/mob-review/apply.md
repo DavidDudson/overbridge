@@ -30,7 +30,7 @@ Then, in order:
    mcp__overbridge__config_get {"key": "commands.format"}
    mcp__overbridge__config_get {"key": "commands.test"}       # scoped to what the branch changed; CI runs the full suite
    ```
-   Run each through the check queue: `overbridge check <repo> -- <command>` (it runs in the repo's dev shell). An unset key means the repo has no such command: say so rather than guessing one. Follow the repo's `CLAUDE.md`/`AGENTS.md` for how to scope a run.
+   Run `format` with `overbridge fmt <repo>` and discard what it changed in files the branch does not touch. Run the others through the check queue: `overbridge check <repo> -- <command>` (it runs in the repo's dev shell). An unset key means the repo has no such command: say so rather than guessing one. Follow the repo's `CLAUDE.md`/`AGENTS.md` for how to scope a run.
 4. **Re-review your own fixes: narrowly.** The panel never read your fixes, and a fix is where a fresh defect lands (a moved symbol, a weakened assertion, a rename that missed a caller). This round runs at the session's deepest context, so scope it to where a fix can go wrong.
 
    **Skip the round when every applied fix was a nit** (a redundant comment removed, a `readonly` added, a rename). A fix that needed judgement was not a nit. Say in the report that the round was skipped and why.

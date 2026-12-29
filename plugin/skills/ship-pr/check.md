@@ -9,7 +9,7 @@ mcp__overbridge__config_get {"key": "commands.format"}
 mcp__overbridge__config_get {"key": "commands.test"}
 ```
 
-An unset key means the repo has no such command: say so rather than guessing. Run `format` with `overbridge fmt <repo>`. Run the cheap affected typecheck, lint and format first and the slow test run last, so a failure stops early. Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode. Examples are `nx affected -t <target> --base=origin/<base>` and `vitest run --changed origin/<base>`. `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. When the layer below is not on origin yet, use its local branch. CI runs the full suite, and `overbridge check` refuses an unscoped run:
+An unset key means the repo has no such command: say so rather than guessing. Run `format` with `overbridge fmt <repo>`. It takes no scope: discard what it changed in files the branch does not touch. Run the cheap affected typecheck, lint and format first and the slow test run last, so a failure stops early. Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode. Examples are `nx affected -t <target> --base=origin/<base>` and `vitest run --changed origin/<base>`. `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. When the layer below is not on origin yet, use its local branch. CI runs the full suite, and `overbridge check` refuses an unscoped run:
 - `nx run-many` with no `-p`, or with a `-p` list over the cap or a `*`/`tag:` pattern.
 - `nx affected --all`.
 - A `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path.
