@@ -400,13 +400,6 @@ fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
 
 #[test]
 fn a_repo_not_found_for_a_day_is_told_once_and_the_block_stays() -> Res<()> {
-    let server = Server::start("block-unreadable");
-    session(&server)?;
-    assert!(
-        server
-            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
-            .ok
-    );
     let world = world("go")?;
     pushed(&world)?;
     let (_open_bin, open) = fake_gh("OPEN", "SUCCESS")?;
@@ -418,18 +411,17 @@ fn a_repo_not_found_for_a_day_is_told_once_and_the_block_stays() -> Res<()> {
     let kept = world.root.join(".overbridge/unreadable-repos.json");
 
     let blocked = run_as(
-        &server,
         &world,
         &["block", "w2", "--on-pr", "acme/app#4"],
         &[("PATH", &open)],
     )?;
     let mark = state(&world)?["workspaces"]["w2"]["iceboxed"].clone();
-    tick(&server, &world, &lost)?;
+    tick(&world, &lost)?;
     let early = inbox(&world, "w2").unwrap_or_default();
     // as if the first not-found read was long ago
     std::fs::write(&kept, r#"{"acme/app":{"since":1}}"#)?;
-    tick(&server, &world, &lost)?;
-    tick(&server, &world, &lost)?;
+    tick(&world, &lost)?;
+    tick(&world, &lost)?;
     let events = inbox(&world, "w2")?;
 
     assert_eq!(blocked.code, 0, "{}", blocked.err);
