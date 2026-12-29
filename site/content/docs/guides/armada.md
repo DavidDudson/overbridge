@@ -49,8 +49,9 @@ An armada's priority applies to every ticket in it, and each ticket's own priori
 
 It runs from 1 to 99. An armada with none set, and a workspace in no armada, count as 2. `armada create` takes `--priority` too.
 
-It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list. A change takes effect without a restart, with two limits:
+It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list. A change takes effect without a restart, with these limits:
 
+- CPU priority only leans towards the armada order: each armada step is a few nice levels, so a high priority ticket in a later armada can tie with or pass a low one in an earlier armada.
 - On Linux a process that is already running cannot be given a higher CPU priority, so raising an armada reaches its CPU share as processes restart.
 - While a check queued by an older overbridge waits, the queue ignores armada priority.
 

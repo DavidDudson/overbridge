@@ -647,7 +647,7 @@
         "armada",
         "priority"
       ],
-      "description": "Set an armada's priority. It orders its tickets before their own priority in armada starts and thaws, the check queue, CPU priority and the work list, with nothing restarted."
+      "description": "Set an armada's priority. It orders its tickets before their own priority in armada starts and thaws, the check queue, CPU priority (only approximately) and the work list, with nothing restarted."
     },
     {
       "positionals": [
