@@ -28,6 +28,122 @@
       ],
       "type": "object"
     },
+    "FinishedFacts": {
+      "description": "What a removed workspace left of itself; an absent fact was not recorded.",
+      "properties": {
+        "added": {
+          "description": "Lines over every PR; absent when any PR's count is.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "agentMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "by": {
+          "description": "Who merged or closed it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checksFailed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "checksPassed": {
+          "description": "The PRs' CI checks.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "contextPct": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "item": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prState": {
+          "description": "`merged` or `closed`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prTitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "removed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "toolCalls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "waitingMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FinishedLink": {
       "description": "Something shown elsewhere: a published artifact, a pull request or a retained file.",
       "properties": {
@@ -127,6 +243,10 @@
     },
     "ended": {
       "type": "string"
+    },
+    "facts": {
+      "$ref": "#/$defs/FinishedFacts",
+      "default": {}
     },
     "steps": {
       "items": {

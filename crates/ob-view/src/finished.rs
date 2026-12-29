@@ -1,13 +1,15 @@
 //! What became of a finished workspace, templated from its outcome record. The same record always reads the same.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_fs::outcome::{
-    Benchmark, Check, CheckResult, Disposition, End, EndStep, Layer, Outcome, Receipt,
+    Benchmark, Check, CheckResult, Checks, Disposition, End, EndStep, Layer, Outcome, PullRequest,
+    Receipt,
 };
 use ob_proto::gui::{
-    Finished, FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
+    FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -100,6 +102,64 @@ fn ended_at(record: &Outcome) -> u64 {
     record.end.as_ref().map_or(record.updated_at, |end| end.at)
 }
 
+/// The repos `record` held; an older record names them only on its layers.
+fn repos(record: &Outcome) -> Vec<String> {
+    let held = record.end.iter().flat_map(|end| end.repos.iter().cloned());
+    let layered = record.layers.values().map(|layer| layer.repo.clone());
+    let named: BTreeSet<String> = held
+        .chain(layered)
+        .filter(|repo| !repo.is_empty())
+        .collect();
+
+    named.into_iter().collect()
+}
+
+/// The sum over every PR; `None` with no PR, or when one of them has no count.
+fn total(record: &Outcome, count: fn(&PullRequest) -> Option<u64>) -> Option<u64> {
+    let counts = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.pr.as_ref())
+        .map(count)
+        .collect::<Option<Vec<u64>>>()?;
+
+    (!counts.is_empty()).then(|| counts.into_iter().fold(0, u64::saturating_add))
+}
+
+fn facts(record: &Outcome) -> FinishedFacts {
+    let end = record.end.as_ref();
+    let cost = end.and_then(|end| end.cost).unwrap_or_default();
+    let prs = || record.layers.values().filter_map(|layer| layer.pr.as_ref());
+    // the PR that says how the work ended, else the first
+    let pr = prs()
+        .find(|pr| pr.state.as_deref() == Some("merged"))
+        .or_else(|| prs().next());
+    let ci: Vec<_> = prs().filter_map(|pr| pr.checks.as_ref()).collect();
+    let summed = |count: fn(&Checks) -> u64| {
+        (!ci.is_empty()).then(|| ci.iter().map(|one| count(one)).fold(0, u64::saturating_add))
+    };
+
+    FinishedFacts {
+        repos: repos(record),
+        item: end.and_then(|end| end.item.clone()),
+        priority: end.and_then(|end| end.priority.clone()),
+        pr_title: pr.and_then(|pr| pr.title.clone()),
+        pr_url: pr.and_then(|pr| pr.url.clone()),
+        pr_state: pr
+            .and_then(|pr| pr.state.clone())
+            .filter(|state| state == "merged" || state == "closed"),
+        by: pr.and_then(|pr| pr.by.clone()),
+        added: total(record, |pr| pr.additions),
+        removed: total(record, |pr| pr.deletions),
+        agent_ms: cost.agent_ms,
+        waiting_ms: cost.waiting_ms,
+        tool_calls: cost.tool_calls,
+        context_pct: cost.context_pct,
+        checks_passed: summed(|checks| checks.passed),
+        checks_failed: summed(|checks| u64::try_from(checks.failing.len()).unwrap_or(u64::MAX)),
+    }
+}
+
 #[must_use]
 pub fn list(input: &ListInput) -> Finished {
     let mut rows: Vec<FinishedRow> = input
@@ -111,6 +171,9 @@ pub fn list(input: &ListInput) -> Finished {
             title: record.end.as_ref().and_then(|end| end.title.clone()),
             ended: ended(record),
             at: ended_at(record),
+            repos: repos(record),
+            item: record.end.as_ref().and_then(|end| end.item.clone()),
+            priority: record.end.as_ref().and_then(|end| end.priority.clone()),
         })
         .collect();
 
@@ -474,6 +537,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         title: end.and_then(|end| end.title.clone()),
         ended: ended(&input.record),
         at: ended_at(&input.record),
+        facts: facts(&input.record),
         steps,
     }
 }
@@ -484,6 +548,25 @@ mod tests {
     use rstest::rstest;
 
     use super::{Input, shown, summary};
+
+    #[test]
+    fn an_older_record_knows_only_its_repos() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "record": {
+                "end": { "at": 1, "cause": "rm" },
+                "layers": { "app@a": { "repo": "app", "pr": { "number": 3, "state": "open" } } }
+            }
+        }))
+        .expect("an input");
+
+        assert_eq!(
+            summary(&input).facts,
+            ob_proto::gui::FinishedFacts {
+                repos: vec!["app".to_owned()],
+                ..ob_proto::gui::FinishedFacts::default()
+            }
+        );
+    }
 
     #[test]
     fn a_check_names_its_layer_only_when_there_are_several() {

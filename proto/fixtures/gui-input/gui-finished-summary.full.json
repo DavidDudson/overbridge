@@ -34,7 +34,18 @@
           "state": "not-needed",
           "reason": "no bot"
         }
-      ]
+      ],
+      "repos": [
+        "app"
+      ],
+      "item": "1",
+      "priority": "High",
+      "cost": {
+        "agentMs": 840000,
+        "waitingMs": 120000,
+        "toolCalls": 57,
+        "contextPct": 46
+      }
     },
     "layers": {
       "app@1-cache": {
@@ -131,7 +142,11 @@
             "passed": 4,
             "pending": 0,
             "failing": []
-          }
+          },
+          "title": "Cache the list",
+          "by": "sam",
+          "additions": 86,
+          "deletions": 23
         }
       }
     }

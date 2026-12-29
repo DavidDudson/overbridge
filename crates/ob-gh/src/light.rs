@@ -10,7 +10,7 @@ use crate::query::{ITEMS_PER_QUERY, map_item, repo_node};
 
 /// PRs read of each branch, newest first.
 const PER_BRANCH: usize = 5;
-const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRepository mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
+const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRepository mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}} title additions deletions mergedBy{login} timelineItems(last:1,itemTypes:CLOSED_EVENT){nodes{...on ClosedEvent{actor{login}}}}";
 
 const REPO_NOT_FOUND: &str = "repo not found: ";
 
