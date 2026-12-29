@@ -11,6 +11,7 @@ use ob_prlist::{JobState, is_rabbit_check};
 use serde_json::Value;
 
 use crate::job_needs::{self, Workflow};
+use crate::job_times::{self, Usual};
 use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
@@ -65,6 +66,7 @@ pub(crate) struct Previous<'a> {
 #[derive(Clone, Copy)]
 pub(crate) struct Reader<'a> {
     pub gh: &'a dyn Gh,
+    pub meta: &'a Path,
     pub root: &'a Path,
     pub ws: &'a str,
     pub claims: &'a [Claim],
@@ -153,7 +155,7 @@ fn checks_of(view: &Value) -> &[Value] {
 }
 
 /// The header's check counts and failing names, `CodeRabbit`'s left out; none when no other check ran.
-fn check_summary(checks: &[Value], workflows: &[Workflow]) -> Option<Json> {
+fn check_summary(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Option<Json> {
     let (mut passed, mut pending) = (0_u64, 0_u64);
     let mut failing: Vec<&str> = Vec::new();
 
@@ -188,13 +190,13 @@ fn check_summary(checks: &[Value], workflows: &[Workflow]) -> Option<Json> {
                         .collect(),
                 ),
             ),
-            pair("jobs", Json::Arr(jobs_of(checks, workflows))),
+            pair("jobs", Json::Arr(jobs_of(checks, workflows, usual))),
         ])
     })
 }
 
 /// Each check but `CodeRabbit`'s, in the order GitHub lists them.
-fn jobs_of(checks: &[Value], workflows: &[Workflow]) -> Vec<Json> {
+fn jobs_of(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Vec<Json> {
     let listed: Vec<(&Value, &str, JobState)> = checks
         .iter()
         .filter_map(|check| {
@@ -216,11 +218,38 @@ fn jobs_of(checks: &[Value], workflows: &[Workflow]) -> Vec<Json> {
     listed
         .iter()
         .zip(job_needs::needs(workflows, &named))
-        .map(|((check, name, state), needs)| job_row(check, name, *state, needs))
+        .zip(job_needs::tails(workflows, &named, usual))
+        .map(|(((check, name, state), needs), tail)| {
+            let workflow = text(check, "workflowName").unwrap_or_default();
+            let expected = usual.get(workflow).and_then(|jobs| jobs.get(*name));
+            let unfinished = matches!(
+                state,
+                JobState::Queued | JobState::Running | JobState::Waiting
+            );
+            let times = tail
+                .filter(|_| unfinished)
+                .map(|tail| {
+                    [
+                        expected.map(|ms| pair("expectedMs", int(*ms))),
+                        (tail > 0).then(|| pair("tailMs", int(tail))),
+                    ]
+                })
+                .into_iter()
+                .flatten()
+                .flatten();
+
+            job_row(check, name, *state, needs, times)
+        })
         .collect()
 }
 
-fn job_row(check: &Value, name: &str, state: JobState, needs: Vec<String>) -> Json {
+fn job_row(
+    check: &Value,
+    name: &str,
+    state: JobState,
+    needs: Vec<String>,
+    times: impl Iterator<Item = (String, Json)>,
+) -> Json {
     // `gh` prints year 1 for a time that has not come
     let time = |key: &str| text(check, key).and_then(date_ms).filter(|ms| *ms > 0);
     let link = text(check, "detailsUrl").or_else(|| text(check, "targetUrl"));
@@ -235,6 +264,7 @@ fn job_row(check: &Value, name: &str, state: JobState, needs: Vec<String>) -> Js
     );
     row.extend(time("startedAt").map(|ms| pair("startedAt", Json::Int(ms.to_string()))));
     row.extend(time("completedAt").map(|ms| pair("completedAt", Json::Int(ms.to_string()))));
+    row.extend(times);
 
     if !needs.is_empty() {
         row.push(pair(
@@ -561,7 +591,7 @@ fn progress_facts(
     status: &str,
     old: Option<&Json>,
     human: Option<u64>,
-    workflows: &[Workflow],
+    (workflows, usual): (&[Workflow], &Usual),
 ) -> Option<Vec<(String, Json)>> {
     let checks = checks_of(view);
     let pending = checks.iter().any(check_pending);
@@ -569,7 +599,7 @@ fn progress_facts(
         pair("checksPending", Json::Bool(pending)),
         pair("hasChecks", Json::Bool(!checks.is_empty())),
     ];
-    if let Some(summary) = check_summary(checks, workflows) {
+    if let Some(summary) = check_summary(checks, workflows, usual) {
         facts.push(pair("checks", summary));
     }
     let finished = checks
@@ -676,7 +706,10 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         status,
         old_pr(&reader.old, &at.claim.repo, number),
         human,
-        &workflows_at(reader, at.dir, view),
+        (
+            &workflows_at(reader, at.dir, view),
+            &job_times::keep(reader.meta, &at.claim.repo, checks_of(view)),
+        ),
     )?);
 
     if !at.stack.is_empty() {
@@ -1144,6 +1177,7 @@ mod tests {
     ) {
         let reader = Reader {
             gh: &Layer { tip },
+            meta: Path::new("/root/.overbridge"),
             root: Path::new("/root"),
             ws: "w1",
             claims: &[],
@@ -1171,7 +1205,7 @@ mod tests {
             json!({"name": "old", "status": "COMPLETED", "conclusion": "STALE"}),
             json!({"context": "CodeRabbit", "state": "FAILURE"}),
         ];
-        let got = check_summary(&checks, &[]);
+        let got = check_summary(&checks, &[], &Usual::new());
 
         assert_eq!(
             got,
@@ -1201,7 +1235,7 @@ mod tests {
                 ),
             ]))
         );
-        assert_eq!(check_summary(&checks[5..], &[]), None);
+        assert_eq!(check_summary(&checks[5..], &[], &Usual::new()), None);
     }
 
     struct Tree;
@@ -1246,6 +1280,7 @@ mod tests {
     ) {
         let reader = Reader {
             gh: &Tree,
+            meta: Path::new("/root/.overbridge"),
             root: Path::new("/root"),
             ws: "w1",
             claims: &[],

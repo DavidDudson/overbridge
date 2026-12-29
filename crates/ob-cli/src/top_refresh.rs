@@ -170,8 +170,10 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         })
         .collect();
     let links_before = old.links_before();
+    let meta = env.meta();
     let reader = Reader {
         gh,
+        meta: &meta,
         root: &env.root,
         ws: &ws,
         claims: &claims,

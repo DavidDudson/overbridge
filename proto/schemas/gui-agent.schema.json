@@ -20,6 +20,13 @@
           "default": false,
           "description": "A change waits for the turn in progress to end.",
           "type": "boolean"
+        },
+        "reason": {
+          "description": "Why a planning run started on its effort.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

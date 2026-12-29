@@ -5884,6 +5884,7 @@ dependencies = [
  "ob-proto",
  "ob-pty",
  "ob-spawn",
+ "ob-state",
  "ob-ws",
  "pretty_assertions",
  "rstest",

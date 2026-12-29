@@ -145,3 +145,21 @@ fn an_orchestration_tab_and_a_flag_mix_are_refused() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_killed_review_environment_keeps_its_request_closed() -> Res<()> {
+    let world = world("rmdirty")?;
+    let own = fake_worker(&world)?;
+    let file = world.root.join(".overbridge/state.json");
+    let mut state: Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+    state["workspaces"]["w1"]["review"] = serde_json::json!({ "slug": "Acme/App", "pr": 7 });
+    std::fs::write(&file, state.to_string())?;
+
+    let (code, err) = begin(&world, &own, &["rm", "w1", "--begin", "--cause", "kill"])?;
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(after["reviewDismissed"], serde_json::json!(["acme/app#7"]));
+
+    Ok(())
+}

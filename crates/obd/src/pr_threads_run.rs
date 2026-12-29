@@ -1,7 +1,11 @@
 use std::sync::Arc;
 
-use ob_gh::GhClient;
+use ob_gh::{
+    GhClient, Graphql, LineComment, add_pending, discard_pending, edit_pending, find_pending,
+    submit_pending,
+};
 use ob_proto::gui::{PrThread, PrThreadComment, PrThreads};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
@@ -12,8 +16,8 @@ use crate::pr_diff_run::{PrDiffHandle, named};
 pub(crate) const PATH: &str = "/view/pr-threads";
 
 const QUERY: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
-reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line diffSide \
-comments(first:50){ pageInfo{hasNextPage} nodes{ body createdAt state author{__typename login} } } } } } } \
+reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line startLine diffSide \
+comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state author{__typename login} } } } } } } \
 rateLimit{cost remaining resetAt} }";
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -36,6 +40,9 @@ fn comment_of(node: &Value) -> PrThreadComment {
         bot: node.pointer("/author/__typename").and_then(Value::as_str) == Some("Bot"),
         at: text(node, "/createdAt").unwrap_or_default(),
         body: text(node, "/body").unwrap_or_default(),
+        id: text(node, "/id").unwrap_or_default(),
+        // GitHub shows a pending comment to its author only, so one here is the viewer's.
+        pending: node.pointer("/state").and_then(Value::as_str) == Some("PENDING"),
     }
 }
 
@@ -47,9 +54,9 @@ fn thread_of(node: &Value) -> Option<PrThread> {
         old: node.pointer("/diffSide").and_then(Value::as_str) == Some("LEFT"),
         resolved: flag(node, "/isResolved"),
         outdated: flag(node, "/isOutdated"),
+        start_line: node.pointer("/startLine").and_then(Value::as_u64),
         comments: nodes(node, "/comments/nodes")
             .iter()
-            .filter(|comment| comment.pointer("/state").and_then(Value::as_str) != Some("PENDING"))
             .map(comment_of)
             .collect(),
     })
@@ -113,17 +120,87 @@ const REPLY: &str = "mutation($id:ID!,$body:String!){ addPullRequestReviewThread
 const RESOLVE: &str =
     "mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }";
 
-fn request_of(write: ThreadWrite<'_>) -> (&'static str, Value) {
-    match write {
-        ThreadWrite::Reply { thread, body } => (REPLY, json!({ "id": thread, "body": body })),
-        ThreadWrite::Resolve { thread } => (RESOLVE, json!({ "id": thread })),
-    }
-}
-
 fn refusal_of(answered: &Value) -> Result<(), String> {
     answered.pointer("/errors/0").map_or(Ok(()), |error| {
         Err(text(error, "/message").unwrap_or_else(|| "GitHub refused the change".to_owned()))
     })
+}
+
+/// The arguments `ob_action` checked for a `pending-comment`.
+#[derive(Debug, Deserialize)]
+struct Pending {
+    repo: String,
+    number: u64,
+    head: Option<String>,
+    file: Option<String>,
+    line: Option<u64>,
+    start: Option<u64>,
+    #[serde(default, rename = "startLeft")]
+    start_left: bool,
+    #[serde(default)]
+    left: bool,
+    id: Option<String>,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    discard: bool,
+}
+
+fn pending(run: Graphql<'_>, args: &str) -> Result<(), String> {
+    let asked: Pending = serde_json::from_str(args).map_err(|error| error.to_string())?;
+    match (&asked.id, &asked.file, asked.line) {
+        (Some(id), ..) if asked.discard => discard_pending(run, &asked.repo, asked.number, id),
+        (Some(id), ..) => edit_pending(run, id, &asked.body),
+        (None, Some(path), Some(line)) => add_pending(
+            run,
+            &asked.repo,
+            asked.number,
+            asked.head.as_deref(),
+            LineComment {
+                path,
+                body: &asked.body,
+                line,
+                start: asked.start,
+                start_left: asked.start_left,
+                left: asked.left,
+            },
+        )
+        .map(drop),
+        _ => Err("a new comment names a file and a line".to_owned()),
+    }
+}
+
+fn submit(
+    run: Graphql<'_>,
+    repo: &str,
+    number: &str,
+    event: &str,
+    body: &str,
+) -> Result<(), String> {
+    let number = number
+        .parse()
+        .map_err(|_bad| "not a PR number".to_owned())?;
+    let review = find_pending(run, repo, number)?
+        .review
+        .ok_or_else(|| format!("you have no pending comments on {repo}#{number}"))?;
+    submit_pending(run, &review.id, event, body)
+}
+
+fn written(run: Graphql<'_>, write: ThreadWrite<'_>) -> Result<(), String> {
+    let thread = |query: &str, variables: Value| {
+        run(query, variables).and_then(|answered| refusal_of(&answered))
+    };
+    match write {
+        ThreadWrite::Reply { thread: id, body } => thread(REPLY, json!({ "id": id, "body": body })),
+        ThreadWrite::Resolve { thread: id } => thread(RESOLVE, json!({ "id": id })),
+        ThreadWrite::Pending { args } => pending(run, args),
+        ThreadWrite::Submit {
+            repo,
+            number,
+            event,
+            body,
+        } => submit(run, repo, number, event, body),
+    }
 }
 
 #[must_use]
@@ -132,13 +209,22 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
         let handle = core
             .pr_diff()
             .ok_or("The server has no GitHub access, so nothing was sent")?;
-        let (query, variables) = request_of(write);
         let runtime = Handle::try_current().map_err(|error| error.to_string())?;
-        let answered = runtime
-            .block_on(handle.gh().graphql(query, &variables, true))
-            .map_err(|error| error.to_string())?;
 
-        refusal_of(&answered)
+        written(
+            &|query, variables| {
+                runtime
+                    .block_on(handle.gh().graphql(query, &variables, true))
+                    .map_err(|error| error.to_string())
+            },
+            write,
+        )?;
+        // a submitted review changes what the cached lists and items say
+        if let (ThreadWrite::Submit { repo, number, .. }, Some(cached)) = (write, core.gh()) {
+            let query = format!("repo={repo}&numbers={number}");
+            runtime.block_on(crate::gh_run::answer_invalidate(cached, Some(&query)));
+        }
+        Ok(())
     })
 }
 
@@ -181,6 +267,8 @@ mod tests {
             bot,
             at: at.to_owned(),
             body: body.to_owned(),
+            id: String::new(),
+            pending: false,
         };
         assert_eq!(
             found,
@@ -189,6 +277,7 @@ mod tests {
                     id: "T1".to_owned(),
                     path: "a.rs".to_owned(),
                     line: Some(4),
+                    start_line: None,
                     old: true,
                     resolved: true,
                     outdated: false,
@@ -219,22 +308,25 @@ mod tests {
     }
 
     #[test]
-    fn an_unsubmitted_comment_is_not_shown() {
-        let comments = |state: &str| json!({ "nodes": [{ "body": "b", "createdAt": "t", "state": state, "author": null }] });
+    fn a_pending_comment_is_shown_with_its_id_and_range() {
         let found = view_of(&reply(
-            &json!([
-                { "id": "mine", "path": "a.rs", "comments": comments("PENDING") },
-                { "id": "posted", "path": "a.rs", "comments": comments("SUBMITTED") },
-            ]),
+            &json!([{
+                "id": "mine", "path": "a.rs", "line": 9, "startLine": 7,
+                "comments": { "nodes": [{ "id": "C1", "body": "b", "createdAt": "t", "state": "PENDING", "author": null }] },
+            }]),
             false,
         ));
 
-        let ids: Vec<&str> = found
-            .threads
-            .iter()
-            .map(|thread| thread.id.as_str())
-            .collect();
-        assert_eq!(ids, ["posted"]);
+        let [thread] = found.threads.as_slice() else {
+            panic!("{found:?}");
+        };
+        let [comment] = thread.comments.as_slice() else {
+            panic!("{thread:?}");
+        };
+        assert_eq!(
+            (thread.start_line, comment.id.as_str(), comment.pending),
+            (Some(7), "C1", true)
+        );
     }
 
     #[test]
@@ -252,18 +344,50 @@ mod tests {
 
     #[test]
     fn each_write_is_its_own_mutation_and_github_errors_are_reported() {
-        let (reply, variables) = request_of(ThreadWrite::Reply {
-            thread: "T1",
-            body: "done",
-        });
-        let (resolve, _) = request_of(ThreadWrite::Resolve { thread: "T1" });
+        let asked = std::cell::RefCell::new(Vec::new());
+        let run = |query: &str, variables: Value| {
+            asked.borrow_mut().push((query.to_owned(), variables));
+            Ok(json!({ "data": {} }))
+        };
+        let replied = written(
+            &run,
+            ThreadWrite::Reply {
+                thread: "T1",
+                body: "done",
+            },
+        );
+        let resolved = written(&run, ThreadWrite::Resolve { thread: "T1" });
 
-        assert!(reply.contains("addPullRequestReviewThreadReply"));
-        assert!(resolve.contains("resolveReviewThread"));
-        assert_eq!(variables, json!({ "id": "T1", "body": "done" }));
+        assert_eq!((replied, resolved), (Ok(()), Ok(())));
+        let asked = asked.borrow();
+        assert!(asked[0].0.contains("addPullRequestReviewThreadReply"));
+        assert!(asked[1].0.contains("resolveReviewThread"));
+        assert_eq!(asked[0].1, json!({ "id": "T1", "body": "done" }));
         assert_eq!(
             refusal_of(&json!({ "data": {}, "errors": [{ "message": "locked" }] })),
             Err("locked".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_submit_with_no_pending_review_says_so() {
+        let run = |_: &str, _: Value| {
+            Ok(
+                json!({ "data": { "repository": { "pullRequest": { "id": "P1", "reviews": { "nodes": [] } } } } }),
+            )
+        };
+
+        assert_eq!(
+            written(
+                &run,
+                ThreadWrite::Submit {
+                    repo: "o/r",
+                    number: "3",
+                    event: "APPROVE",
+                    body: "",
+                },
+            ),
+            Err("you have no pending comments on o/r#3".to_owned())
         );
     }
 

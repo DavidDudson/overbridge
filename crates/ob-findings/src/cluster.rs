@@ -7,12 +7,13 @@ use crate::js;
 use crate::resolve::Resolved;
 
 /// `coderabbit-cli` is the `CodeRabbit` CLI run as a panel reviewer; `coderabbit` is its PR bot.
-pub(crate) const SOURCES: [&str; 5] = [
+pub(crate) const SOURCES: [&str; 6] = [
     "panel",
     "coderabbit-cli",
     "coderabbit",
     "copilot",
     "other-bot",
+    "human",
 ];
 
 const STOP: [&str; 30] = [

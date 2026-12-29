@@ -10,6 +10,7 @@ mod audit;
 mod bound;
 mod call;
 mod changelog;
+mod chart;
 mod check_icon;
 mod checks_pane;
 mod checks_screen;
@@ -81,10 +82,11 @@ pub use call::{
     item_start, kill_call, level_mapping_call, local_review_clear_call, new_call,
     proposal_decide_call, relaunch_call, review_approve_call, review_ask_call, review_dismiss_call,
     review_draft_call, review_send_call, review_summary_call, review_toggle_call, rm_backup_call,
-    rm_call, send_call, ship_request_call, silence_toggle_call, start_call, thaw_call,
-    thaw_prompt_call,
+    rm_call, send_call, ship_request_call, silence_on_call, silence_toggle_call, start_call,
+    thaw_call, thaw_prompt_call,
 };
 pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
+pub use chart::{Bucket, Graph, Level, Marks, Point, Reading, Series, Tick};
 pub use check_icon::{CheckIcon, CheckKind, CheckScope};
 pub use checks_pane::ChecksPane;
 pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
@@ -106,7 +108,7 @@ pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
-pub use perf_machine::{Bar, Graph, Level, MachineFigure, MachinePanel};
+pub use perf_machine::{MachineFigure, MachinePanel};
 pub use perf_narrow::{Toolbar, chip_label};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};

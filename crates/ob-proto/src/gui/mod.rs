@@ -1212,6 +1212,9 @@ pub struct AgentSettings {
     /// Why the last change was undone, for the orchestrator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Why a planning run started on its effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.
@@ -1318,6 +1321,14 @@ pub struct TopJob {
     /// The names of the same workflow's checks this one waits on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<String>,
+    /// How long this job usually takes; only while unfinished, and once it and every unlisted job
+    /// waiting on it has a usual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ms: Option<u64>,
+    /// The usual time of the longest chain of jobs waiting on this one that GitHub has not listed
+    /// yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_ms: Option<u64>,
 }
 
 /// A PR a top-panel link names.
@@ -2955,6 +2966,11 @@ pub struct PrThreadComment {
     pub bot: bool,
     pub at: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// In the viewer's pending review: only they see it until the review is submitted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2963,6 +2979,9 @@ pub struct PrThread {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    /// The first line of a comment on a range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<u64>,
     pub old: bool,
     pub resolved: bool,
     pub outdated: bool,

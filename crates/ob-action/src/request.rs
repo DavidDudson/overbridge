@@ -42,6 +42,8 @@ pub enum Action {
     BindingRun,
     ThreadReply,
     ThreadResolve,
+    PendingComment,
+    PendingSubmit,
     WatchToggle,
     PrReady,
     PrDraft,
@@ -116,7 +118,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 67] = [
+const ALL: [Action; 69] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -138,6 +140,8 @@ const ALL: [Action; 67] = [
     Action::BindingRun,
     Action::ThreadReply,
     Action::ThreadResolve,
+    Action::PendingComment,
+    Action::PendingSubmit,
     Action::WatchToggle,
     Action::PrReady,
     Action::PrDraft,
@@ -217,6 +221,8 @@ impl Action {
             Self::BindingRun => "binding-run",
             Self::ThreadReply => "thread-reply",
             Self::ThreadResolve => "thread-resolve",
+            Self::PendingComment => "pending-comment",
+            Self::PendingSubmit => "pending-submit",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
@@ -283,6 +289,8 @@ impl Action {
                 | Self::BindingRun
                 | Self::ThreadReply
                 | Self::ThreadResolve
+                | Self::PendingComment
+                | Self::PendingSubmit
                 | Self::ProposalDecide
                 | Self::GuessDecide
                 | Self::ReviewApprove
@@ -560,8 +568,11 @@ fn top_args(
             line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
         }
         Action::SilenceToggle => {
-            only(args, &["url"])?;
+            only(args, &["url", "on"])?;
             line.push(word(args, "url")?.to_owned());
+            if flag(args, "on")? {
+                line.push("--on".to_owned());
+            }
         }
         Action::WatchToggle | Action::WatchWake => {
             only(args, &["ref"])?;
@@ -594,6 +605,8 @@ fn top_args(
         | Action::BindingRun
         | Action::ThreadReply
         | Action::ThreadResolve
+        | Action::PendingComment
+        | Action::PendingSubmit
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -882,6 +895,103 @@ fn thread_args(
     Ok(())
 }
 
+fn thaw_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "prompt"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    if args.contains_key("prompt") {
+        line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
+    }
+    Ok(())
+}
+
+fn pending_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    if action == Action::PendingSubmit {
+        pending_submit_args(args, line)
+    } else {
+        pending_comment_args(args, line)
+    }
+}
+
+/// The `repo` and `number` every pending review action names.
+fn pull_args(args: &Map<String, Value>) -> Result<(String, String), Refusal> {
+    let repo = word(args, "repo")?;
+    if repo.split('/').count() != 2 {
+        return Err(refused(400, "args.repo must be owner/name"));
+    }
+    Ok((repo.to_owned(), count(args, "number")?))
+}
+
+/// One word holding the checked arguments as JSON, which obd reads back: a comment has too many optional parts for flags.
+/// A new comment names `file` and `line`; an `id` edits it with `body` or drops it with `discard`.
+fn pending_comment_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(
+        args,
+        &[
+            "repo",
+            "number",
+            "head",
+            "file",
+            "line",
+            "start",
+            "startLeft",
+            "left",
+            "id",
+            "body",
+            "discard",
+        ],
+    )?;
+    pull_args(args)?;
+    flag(args, "left")?;
+    flag(args, "startLeft")?;
+    if args.contains_key("head") {
+        word(args, "head")?;
+    }
+    let discard = flag(args, "discard")?;
+    if args.contains_key("id") {
+        word(args, "id")?;
+    } else {
+        if discard {
+            return Err(refused(400, "args.discard needs args.id"));
+        }
+        free_text(args, "file")?;
+        count(args, "line")?;
+        if args.contains_key("start") {
+            count(args, "start")?;
+        }
+    }
+    if !discard {
+        free_text(args, "body")?;
+    }
+    line.push(Value::Object(args.clone()).to_string());
+    Ok(())
+}
+
+fn pending_submit_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["repo", "number", "event", "body"])?;
+    let (repo, number) = pull_args(args)?;
+    let event = match word(args, "event")? {
+        "comment" => "COMMENT",
+        "approve" => "APPROVE",
+        "request-changes" => "REQUEST_CHANGES",
+        _ => {
+            return Err(refused(
+                400,
+                "args.event must be comment, request-changes or approve",
+            ));
+        }
+    };
+    let body = match args.get("body").and_then(Value::as_str) {
+        Some(body) if body.len() <= BODY_MAX / 2 => body,
+        _ => return Err(refused(400, "args.body must be a string")),
+    };
+    line.extend([repo, number, event.to_owned(), body.to_owned()]);
+    Ok(())
+}
+
 fn diff_patch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "repo", "kind", "patch"])?;
     line.push(word(args, "workspace")?.to_owned());
@@ -1061,6 +1171,8 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::BindingRun
         | Action::ThreadReply
         | Action::ThreadResolve
+        | Action::PendingComment
+        | Action::PendingSubmit
         | Action::Block
         | Action::Add
         | Action::AgentStop => {
@@ -1166,6 +1278,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::BindingRun => binding_args(args, &mut line)?,
         Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
+        Action::PendingComment | Action::PendingSubmit => pending_args(action, args, &mut line)?,
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -1180,13 +1293,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewSummary => review_summary_args(args, &mut line)?,
         Action::CiRerun => ci_rerun_args(args, &mut line)?,
         Action::Icebox => icebox_args(args, &mut line)?,
-        Action::Thaw => {
-            only(args, &["workspace", "prompt"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            if args.contains_key("prompt") {
-                line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
-            }
-        }
+        Action::Thaw => thaw_args(args, &mut line)?,
         Action::Relaunch => relaunch_args(args, &mut line)?,
         Action::Rm => rm_args(args, &mut line)?,
         Action::RmBackup => backup_args(args, &mut line)?,
@@ -1582,6 +1689,11 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("url", url);
             Action::SilenceToggle
         }
+        ["silence", "toggle", url, "--on"] => {
+            args.insert("url".to_owned(), Value::String((*url).to_owned()));
+            args.insert("on".to_owned(), Value::Bool(true));
+            Action::SilenceToggle
+        }
         ["worklist", "levels", mapping] => {
             put("mapping", mapping);
             Action::LevelMapping
@@ -1750,6 +1862,7 @@ mod tests {
     #[case("armada-focus", json!({"name": "night"}), &["armada", "focus", "night"])]
     #[case("armada-priority", json!({"name": "night", "priority": "1"}), &["armada", "priority", "night", "1"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
+    #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1", "on": true}), &["silence", "toggle", "https://github.com/acme/app/issues/1", "--on"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
@@ -1800,6 +1913,8 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "rewrite", "note": "fixed"}), &["propose-ui", "decide", "3", "2", "rewrite", "--note", "fixed", "--ws", "w1"])]
     #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
     #[case("thread-reply", json!({"thread": "PRRT_a1", "body": "- done"}), &["thread-reply", "PRRT_a1", "- done"])]
+    #[case("pending-comment", json!({"repo": "o/r", "number": 7, "file": "a.rs", "line": 3, "body": "-why"}), &["pending-comment", r#"{"repo":"o/r","number":7,"file":"a.rs","line":3,"body":"-why"}"#])]
+    #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "approve", "body": ""}), &["pending-submit", "o/r", "7", "APPROVE", ""])]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     #[case("loop-start", json!({"items": ["app#1", "app#2"], "atOnce": 2}), &["armada", "loop", "app#1", "app#2", "--at-once", "2"])]
@@ -1845,6 +1960,12 @@ mod tests {
     #[case("thread-reply", json!({"thread": "--all", "body": "x"}), 400)]
     #[case("thread-resolve", json!({"thread": "PRRT_a1", "body": "x"}), 400)]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), 403)]
+    #[case("pending-comment", json!({"repo": "r", "number": 7, "file": "a", "line": 1, "body": "x"}), 400)]
+    #[case("pending-comment", json!({"repo": "o/r", "number": 7, "discard": true}), 400)]
+    #[case("pending-comment", json!({"repo": "o/r", "number": 7, "id": "C1"}), 400)]
+    #[case("pending-comment", json!({"repo": "o/r", "number": 7, "id": "C1", "discard": true}), 403)]
+    #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "merge", "body": ""}), 400)]
+    #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "comment", "body": ""}), 403)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("watch-toggle", json!({"ref": "acme/-app#1"}), 400)]

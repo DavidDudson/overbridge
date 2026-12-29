@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. A click on the CI mark of a pull request opens its job graph, headed by about how long CI has left."
+width = 1280
+height = 720
+video = "gui-ci-estimate-49647640.mp4"
+video_sha256 = "49647640c7de5f088df5ea0675f01b3089efa847b3fa7273be9771e8a4e82399"
+poster = "gui-ci-estimate-498ba8f6.png"
+poster_sha256 = "498ba8f6d669285291db12b3eef940ba316e9f61863d56e93ca24b58d8f00995"

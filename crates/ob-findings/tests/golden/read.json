@@ -410,7 +410,7 @@
    ]
   },
   "code": 1,
-  "out": "overbridge: --source nope: expected panel, coderabbit-cli, coderabbit, copilot, other-bot\n"
+  "out": "overbridge: --source nope: expected panel, coderabbit-cli, coderabbit, copilot, other-bot, human\n"
  },
  {
   "name": "ls-ws",

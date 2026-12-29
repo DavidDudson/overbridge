@@ -24,6 +24,15 @@ pub(crate) struct Finding {
     pub(crate) thread: Option<String>,
     #[serde(rename = "dedupeKey", skip_serializing_if = "Option::is_none")]
     pub(crate) dedupe_key: Option<String>,
+    /// The commit the finding was found in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sha: Option<String>,
+}
+
+/// An abbreviated or full commit SHA.
+pub(crate) fn commit_sha(text: &str) -> Option<String> {
+    ((7..=40).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| text.to_ascii_lowercase())
 }
 
 /// Names the finding by id or thread id.
@@ -42,6 +51,9 @@ pub(crate) struct Disposition {
     pub(crate) duplicate_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) reason: Option<&'static str>,
+    /// The commit that fixed an actioned finding.
+    #[serde(rename = "fixSha", skip_serializing_if = "Option::is_none")]
+    pub(crate) fix_sha: Option<String>,
 }
 
 /// The agent says these findings are one issue.

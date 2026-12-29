@@ -19,7 +19,7 @@ use ob_state::{Group, REVIEWS};
 use crate::actions;
 use crate::armada_view;
 use crate::armadas::{self, Ending};
-use crate::card_menu::{choices, pull_request};
+use crate::card_menu::{choices, pull_request, silence};
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
@@ -60,6 +60,8 @@ pub(crate) struct Pointer {
     /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
     pub(crate) choose: Choose,
+    /// Silences the PR of a review workspace.
+    pub(crate) silence: Open,
     pub(crate) armada: ArmadaHands,
     pub(crate) listed: Listed,
     pub(crate) server: Server,
@@ -79,6 +81,16 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
             item = item.disabled(reason);
         }
         if choice.action == Action::Dismiss {
+            if let Some(entry) = silence(card, listed, pointer.server) {
+                let silence = Rc::clone(&pointer.silence);
+                let ws = card.ws.clone();
+                let item = Item::new(entry.label)
+                    .on_press(entry.control, move |window, cx| silence(&ws, window, cx));
+                entries.push(Entry::Item(match entry.reason {
+                    Some(reason) => item.disabled(reason),
+                    None => item,
+                }));
+            }
             entries.push(Entry::Separator);
             item = item.destructive();
         }
