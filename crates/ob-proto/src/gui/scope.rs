@@ -11,10 +11,18 @@ pub enum Scope {
     Committed,
     /// Its trees come from the turn record, so it is read with the trees of that record.
     Turn,
+    /// Between two commits of one repo, which the read names.
+    Commits,
 }
 
 impl Scope {
-    const ALL: [Self; 4] = [Self::Branch, Self::Uncommitted, Self::Committed, Self::Turn];
+    const ALL: [Self; 5] = [
+        Self::Branch,
+        Self::Uncommitted,
+        Self::Committed,
+        Self::Turn,
+        Self::Commits,
+    ];
 
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -23,6 +31,7 @@ impl Scope {
             Self::Uncommitted => "uncommitted",
             Self::Committed => "committed",
             Self::Turn => "turn",
+            Self::Commits => "commits",
         }
     }
 

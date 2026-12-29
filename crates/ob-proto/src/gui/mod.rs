@@ -2055,6 +2055,13 @@ pub struct Apps {
     /// The checkouts whose `browser` settings are not the defaults, with or without apps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browsers: Vec<CheckoutBrowser>,
+    /// The root's `guard.browser-mcp`: the window shares its browser with an agent.
+    #[serde(
+        rename = "browserDrive",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub browser_drive: bool,
 }
 
 /// One checkout's `browser` settings.

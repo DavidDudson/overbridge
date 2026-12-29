@@ -65,6 +65,7 @@ fn first_action(groups: &[Group], state: &PressureState) -> Result<Vec<Action>, 
             mem_kb: 16_000_000.0,
         },
         class_rank: &rank,
+        behind: &|_| 0,
         class_count: 1,
         config: &config,
     };

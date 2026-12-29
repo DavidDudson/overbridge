@@ -64,8 +64,8 @@ impl TurnsHost {
         self.pane.has_turns()
     }
 
-    pub(crate) fn summary(&self, open: bool) -> ViewLine {
-        self.pane.summary(open)
+    pub(crate) fn summary(&self) -> ViewLine {
+        self.pane.summary()
     }
 }
 

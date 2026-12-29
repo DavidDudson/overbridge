@@ -17,8 +17,9 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::select::SelectEvent;
 use ob_browser::{
-    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, MAX_SIDE, Modifiers,
-    MouseEvent, MouseKind, Preset, ScreencastConfig, args, normalize_url, window_class,
+    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Holder, Launch, MAX_SIDE,
+    Modifiers, MouseEvent, MouseKind, Preset, ScreencastConfig, args, normalize_url, socket_path,
+    user_socket_dir, window_class,
 };
 use ob_gui_api::control_ids::{
     BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_SIZE, BROWSER_START, ControlId,
@@ -27,6 +28,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
 use ob_proto::gui::CheckoutBrowser;
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen, Layout, PageSize};
@@ -58,6 +60,10 @@ pub(super) struct BrowserHost {
     last_shown: Option<String>,
     /// Sessions taken out, whose processes end off the window's thread.
     retired: Vec<Live>,
+    /// The browsers this window holds for itself and an agent to share.
+    holders: BTreeMap<String, Holder>,
+    retired_holders: Vec<Holder>,
+    recheck: Option<Task<()>>,
     /// A button went down on the page and has not come up.
     pressing: bool,
     /// What the browser side replaced, to put back when it closes.
@@ -145,7 +151,13 @@ const fn listed(shell: &Shell) -> bool {
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
-    if shell.browser.window_hidden || !listed(shell) {
+    if shell.browser.window_hidden {
+        return None;
+    }
+    if popout_host::out(shell, Panel::Browser) {
+        return focused_workspace(shell);
+    }
+    if !listed(shell) {
         return None;
     }
 
@@ -154,6 +166,17 @@ fn on_screen(shell: &Shell) -> Option<String> {
 
 fn target(shell: &Shell, ws: &str) -> Option<browser_panel::Target> {
     browser_panel::target(shell.header.apps.rows(), ws, &shell.focused_repos())
+}
+
+/// Drops what one window made, so the next one to draw the browser makes its own.
+pub(super) fn rehome(shell: &mut Shell) {
+    let browser = &mut shell.browser;
+    browser.visibility = None;
+    browser.window_hidden = false;
+    browser.keyboard = false;
+    browser.address = None;
+    browser.menu = None;
+    browser.custom = None;
 }
 
 /// Called on every draw: streams what is on screen, stops what is not, and opens what became ready.
@@ -213,6 +236,7 @@ fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         || shell.placement(&ws) == Placement::Full
         || !shell.browser.auto.take(&ws)
         || drawn(shell, &ws).is_some()
+        || popout_host::out(shell, Panel::Browser)
     {
         return;
     }
@@ -229,7 +253,10 @@ fn note_hide(shell: &mut Shell, shown: Option<&str>) {
     let Some(ws) = shell.browser.last_shown.clone() else {
         return;
     };
-    if focused_workspace(shell).as_ref() == Some(&ws) && put_away(shell, &ws) {
+    if !popout_host::out(shell, Panel::Browser)
+        && focused_workspace(shell).as_ref() == Some(&ws)
+        && put_away(shell, &ws)
+    {
         shell.browser.auto.hidden(&ws);
         shell.browser.last_shown = None;
     }
@@ -290,14 +317,35 @@ fn close_later(minutes: u32, cx: &Context<'_, Shell>) {
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(wait).await;
         let _gone = this.update(cx, |shell, cx| {
-            close_idle(shell);
+            if close_idle(shell) {
+                recheck_later(shell, minutes, cx);
+            }
             drain_retired(shell, cx);
         });
     })
     .detach();
 }
 
-fn close_idle(shell: &mut Shell) {
+/// One pending re-check at most, for a held browser whose agent has yet to leave.
+fn recheck_later(shell: &mut Shell, minutes: u32, cx: &Context<'_, Shell>) {
+    if minutes == 0 {
+        return;
+    }
+    let wait = Duration::from_secs(u64::from(minutes).saturating_mul(60));
+
+    shell.browser.recheck = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(wait).await;
+        let _gone = this.update(cx, |shell, cx| {
+            if close_idle(shell) {
+                recheck_later(shell, minutes, cx);
+            }
+            drain_retired(shell, cx);
+        });
+    }));
+}
+
+/// True while a held browser with no side still waits for its agent to leave.
+fn close_idle(shell: &mut Shell) -> bool {
     let browsers = shell.header.apps.browsers();
     let idle: Vec<String> = shell
         .browser
@@ -317,13 +365,48 @@ fn close_idle(shell: &mut Shell) {
     for ws in idle {
         retire(shell, &ws);
     }
+    let left: Vec<String> = shell
+        .browser
+        .holders
+        .iter()
+        .filter(|(ws, holder)| {
+            !shell.browser.sessions.contains_key(*ws) && !holder.agent_attached()
+        })
+        .map(|(ws, _)| ws.clone())
+        .collect();
+    for ws in left {
+        release_holder(shell, &ws);
+    }
+
+    shell
+        .browser
+        .holders
+        .keys()
+        .any(|ws| !shell.browser.sessions.contains_key(ws))
 }
 
+/// Drops the window's session, and ends a browser the window holds unless an agent is connected to it.
 fn retire(shell: &mut Shell, ws: &str) {
     shell
         .browser
         .retired
         .extend(shell.browser.sessions.remove(ws));
+    if shell
+        .browser
+        .holders
+        .get(ws)
+        .is_some_and(|holder| !holder.agent_attached())
+    {
+        release_holder(shell, ws);
+    }
+}
+
+fn release_holder(shell: &mut Shell, ws: &str) {
+    let holder = shell.browser.holders.remove(ws);
+    if let Some(holder) = &holder {
+        holder.unlist();
+    }
+    shell.browser.retired_holders.extend(holder);
 }
 
 /// Ending a browser waits for its processes, so it never runs on the window's thread.
@@ -335,10 +418,15 @@ fn drain_retired(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         }
         cx.background_spawn(async move { drop(bridge) }).detach();
     }
+    for holder in shell.browser.retired_holders.drain(..) {
+        cx.background_spawn(async move { drop(holder) }).detach();
+    }
 }
 
 fn lose(shell: &mut Shell, ws: &str, why: String) {
     retire(shell, ws);
+    // the browser is gone or unreachable, whoever is connected
+    release_holder(shell, ws);
     shell.report(format!("Browser for {ws}: {why}"));
     shell.browser.failed.insert(ws.to_owned(), why);
 }
@@ -356,18 +444,22 @@ fn start_ready(shell: &mut Shell, ws: &str) {
         return;
     };
     if let Some(url) = normalize_url(&url) {
-        start(shell, ws, &repo, &url);
+        start(shell, ws, &repo, &url, false);
     }
 }
 
-fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
+/// `typed`: the user entered `url`, so a browser that is already open must go to it.
+fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str, typed: bool) {
     if shell.header.apps.read().is_none()
         || browser_panel::settings(shell.header.apps.browsers(), ws, repo).off
     {
         return;
     }
     match launch(shell, ws, repo, url) {
-        Ok(live) => {
+        Ok((mut live, joined)) => {
+            if joined && typed {
+                live.bridge.pane().navigate(url);
+            }
             shell.browser.failed.remove(ws);
             shell.browser.sessions.insert(ws.to_owned(), live);
         }
@@ -375,11 +467,47 @@ fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
     }
 }
 
-fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String> {
+/// With `guard.browser-mcp` on, the browser is the one on the workspace's socket, which an agent drives too; the window holds
+/// it when nothing else does. The flag says it was already open.
+fn connect(
+    shell: &mut Shell,
+    ws: &str,
+    repo: &str,
+    list: Vec<String>,
+) -> Result<(Bridge, bool), String> {
+    let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());
+    let env = vec![("TMPDIR".to_owned(), BROWSER_TMPDIR.to_owned())];
+    let config = ScreencastConfig::default;
+
+    if !shell.header.apps.browser_drive() {
+        // one still held for an agent has the profile, and ending it waits for its processes
+        if shell.browser.holders.contains_key(ws) {
+            release_holder(shell, ws);
+
+            return Err("closing the shared one. Reopen the side".to_owned());
+        }
+
+        return Bridge::start(program, list, env, config())
+            .map(|bridge| (bridge, false))
+            .map_err(|why| why.to_string());
+    }
+
+    let socket = socket_path(&user_socket_dir(), repo, ws).map_err(|why| why.to_string())?;
+    if let Ok(bridge) = Bridge::connect(&socket, config()) {
+        return Ok((bridge, true));
+    }
+
+    let holder = Holder::start(&socket, program, list, env).map_err(|why| why.to_string())?;
+    let bridge = Bridge::connect(&socket, config()).map_err(|why| why.to_string())?;
+    shell.browser.holders.insert(ws.to_owned(), holder);
+
+    Ok((bridge, false))
+}
+
+fn launch(shell: &mut Shell, ws: &str, repo: &str, url: &str) -> Result<(Live, bool), String> {
     let profile = browser_panel::profile(&shell.root, repo, ws)?;
     let class = window_class(ws).map_err(|why| why.to_string())?;
     std::fs::create_dir_all(&profile).map_err(|why| why.to_string())?;
-    let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());
     let list = args(&Launch {
         url,
         profile_dir: &profile,
@@ -387,13 +515,11 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
         headless: true,
         cdp: Cdp::Pipe,
     });
-    let env = vec![("TMPDIR".to_owned(), BROWSER_TMPDIR.to_owned())];
-    let mut bridge = Bridge::start(program, list, env, ScreencastConfig::default())
-        .map_err(|why| why.to_string())?;
+    let (mut bridge, joined) = connect(shell, ws, repo, list)?;
     bridge.pane().navigated(url);
     bridge.pane().shown(true);
 
-    Ok(Live {
+    let live = Live {
         bridge,
         repo: repo.to_owned(),
         visible: true,
@@ -407,7 +533,9 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
         copied: None,
         memory_kb: None,
         sampled: None,
-    })
+    };
+
+    Ok((live, joined))
 }
 
 fn pump_task(cx: &Context<'_, Shell>) -> Task<()> {
@@ -470,7 +598,9 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
     }
     if live.sampled.is_none_or(|at| at.elapsed() >= MEMORY_EVERY) {
         live.sampled = Some(Instant::now());
-        sample(ws, live.bridge.pid(), cx);
+        if let Some(pid) = live.bridge.pid() {
+            sample(ws, pid, cx);
+        }
     }
 
     true
@@ -546,6 +676,9 @@ fn show(shell: &mut Shell, side: Side, cx: &mut Context<'_, Shell>) {
 
 /// The button, the leader key and the palette: shows the side beside the agent, or gives it back.
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Browser, cx) {
+        return;
+    }
     let Some(ws) = focused_workspace(shell) else {
         return;
     };
@@ -564,7 +697,8 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         shell.diff_column.close_full(&ws);
     }
     if let Some(side) = drawn(shell, &ws) {
-        shell.diff_column.sides = sides.picked(side, sides.restored(shell.browser.replaced));
+        let back = popout_host::in_column(shell, shell.browser.replaced);
+        shell.diff_column.sides = sides.picked(side, sides.restored(back));
         shell.diff_column.reveal(side);
         shell.save_layout(cx);
         shell.focus_tab(window, cx);
@@ -609,7 +743,7 @@ fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, She
         live.bridge.pane().navigate(&url);
     } else if let Some(at) = target(shell, &ws) {
         shell.browser.failed.remove(&ws);
-        start(shell, &ws, &at.repo, &url);
+        start(shell, &ws, &at.repo, &url, true);
     } else {
         shell.notice = Some("Add a repo to open a page".to_owned());
     }
@@ -720,7 +854,9 @@ pub(super) fn to_address(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    view_mode_host::leave(shell, window, cx);
+    if !popout_host::out(shell, Panel::Browser) {
+        view_mode_host::leave(shell, window, cx);
+    }
     let Some((field, _)) = &shell.browser.address else {
         return false;
     };
@@ -734,6 +870,7 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
     let pressed: Key = key_of(&event.keystroke);
     if pressed.name == "escape"
         && pressed.modifiers == ShellModifiers::NONE
+        && !popout_host::out(shell, Panel::Browser)
         && view_mode_host::leave(shell, window, cx)
     {
         cx.stop_propagation();
@@ -1122,8 +1259,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .flex()
         .flex_col()
         .children(
-            view_mode_host::full(shell)
-                .is_none()
+            (popout_host::out(shell, Panel::Browser) || view_mode_host::full(shell).is_none())
                 .then(|| toolbar(shell, ws, cx)),
         )
         .child(body)

@@ -369,9 +369,8 @@ impl TurnsPane {
     }
 
     #[must_use]
-    pub fn summary(&self, open: bool) -> ViewLine {
-        let mark = if open { "v " } else { "> " };
-        let mut spans = vec![Span::new(mark, Token::InkMuted)];
+    pub fn summary(&self) -> ViewLine {
+        let mut spans = Vec::new();
         let current = self.slot.model().and_then(|model| model.turns.last());
         let count = self.count();
         let noun = if count == 1 { "turn" } else { "turns" };
@@ -877,7 +876,7 @@ mod tests {
 
     #[test]
     fn the_summary_counts_turns_and_names_the_current_one() {
-        assert_eq!(loaded().summary(false).text(), "> 2 turns  now  running");
+        assert_eq!(loaded().summary().text(), "2 turns  now  running");
     }
 
     #[test]
@@ -1163,7 +1162,7 @@ mod tests {
     fn an_empty_pane_says_so_and_the_shell_keys_pass_through() {
         let mut pane = TurnsPane::new("ws1");
         assert_eq!(texts(&mut pane), ["No turns yet"]);
-        assert_eq!(pane.summary(true).text(), "v 0 turns");
+        assert_eq!(pane.summary().text(), "0 turns");
 
         let quit = Key {
             name: "q".to_owned(),

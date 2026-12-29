@@ -4,10 +4,11 @@ use gpui::{
     AnyElement, App, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div, px,
     rgb,
 };
-use ob_gui_api::control_ids::{VIEW_CINEMA, VIEW_FULL, VIEW_NORMAL};
+use ob_gui_api::control_ids::{VIEW_CINEMA, VIEW_FULL, VIEW_NORMAL, VIEW_WINDOW};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, Modifiers, Token};
 
+use super::popout_host::{self, Panel};
 use super::{
     Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, inbox_host, split_view,
 };
@@ -142,14 +143,27 @@ pub(super) fn key(
     true
 }
 
-/// The Cinema and Full buttons of a side that can have the room.
+/// The Cinema, Full and own-window buttons of a side that can have the room.
 pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
     let content = shell.diff_column.sides.of(side);
     let offered = split_view::split_sides(shell).is_some()
         && focused(shell).is_some_and(|ws| open(shell, ws));
-    if !offered || !matches!(content, Content::Browser | Content::Artifacts) {
+    let Some(panel) = Panel::of(content).filter(|_| offered) else {
         return Vec::new();
-    }
+    };
+    let weak = cx.weak_entity();
+    let own_window = IconButton::new(
+        "view-window",
+        Lucide::AppWindow,
+        "Move to its own window",
+        &shell.theme,
+    )
+    .on_press(VIEW_WINDOW, move |_, window, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            popout_host::move_out(shell, panel, window, cx);
+        });
+    })
+    .into_any_element();
     let now = view_mode::mode_of(focused(shell).and_then(|ws| asked_in(shell, ws)), content);
     [
         (
@@ -176,7 +190,9 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
             })
             .into_any_element()
     })
-    .into()
+    .into_iter()
+    .chain([own_window])
+    .collect()
 }
 
 fn pick_mode(shell: &Shell, content: Content, cx: &Context<'_, Shell>) -> SegmentedControl {
