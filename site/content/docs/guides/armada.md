@@ -8,7 +8,7 @@ An armada runs an epic or a set of tickets. Each item gets a workspace once what
 
 ## Create one
 
-In the orchestrator tab, run `/armada`. It reads the items and their blockers, proposes any missing dependencies and a mode, and creates the armada once you agree.
+In the orchestrator, run `/armada`. It reads the items and their blockers, proposes any missing dependencies and a mode, and creates the armada once you agree.
 
 - `merge` mode: an item starts once its blockers merge.
 - `pr` mode: it starts once a blocker's pull request is open, on top of that branch.
@@ -46,7 +46,7 @@ Press `s` on the Armada screen, or its Summary button, to see the armada as a wh
 
 ## When it finishes
 
-Once every item has landed, on the default branch or closed as completed, the next pass closes the armada. It leaves the list and the sidebar, its items are free to join another, and the orchestrator gets one notice.
+Once every item has landed, on the default branch or closed as completed, the next pass closes the armada. It leaves the list and the window, its items are free to join another, and the orchestrator gets one notice.
 
 A record stays in `<root>/.overbridge/armada/closed/`: items, outcomes, pull requests and times. `overbridge armada ls --closed` lists them, and `overbridge armada status <name>` shows the last one closed under that name.
 
@@ -83,6 +83,6 @@ From the next major release a pause also stops the work in flight. Set `OVERBRID
 - `overbridge armada resume <name>` thaws what the pause froze, with a message, within the usual capacity limits.
 - A workspace you froze or iceboxed yourself stays as it was.
 
-The GUI offers Pause and Resume in the menu of an armada's head in the sidebar, in the palette and on the Armada screen. A workspace the pause froze reads "armada paused".
+The GUI offers Pause and Resume in the menu of an armada's head in the workspace list, in the palette and on the Armada screen. A workspace the pause froze reads "armada paused".
 
 No pause only holds new starts: an armada left unpaused keeps starting unblocked items.
