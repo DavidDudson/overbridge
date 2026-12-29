@@ -13,7 +13,7 @@ paths:
 - Keep task titles and notes (`WorkspaceState.tasks`) in workspace state, never in history, stats or perf.
 - Change and sum up a task list only through `crates/ob-task`.
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
-- Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `crates/ob-ws` and `crates/ob-mux/src/layout.rs`.
+- Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `crates/ob-ws`.
 - Change only the one key in `~/.claude.json` and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
 - Read gh-stack's catalog in `crates/ob-stacks`; claims cover whole stacks via `cover()`.
 

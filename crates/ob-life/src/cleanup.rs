@@ -42,7 +42,7 @@ const GENERATED: [&str; 8] = [
 ];
 
 fn is_orchestration(name: &str) -> bool {
-    ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
+    ORCHESTRATION.contains(&name)
 }
 
 /// A workspace name: a letter or digit, then letters, digits, `.`, `_` and `-`.

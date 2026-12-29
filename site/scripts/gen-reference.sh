@@ -4,7 +4,6 @@
 #   reference/tools.md          proto/native-tools.json
 #   reference/configuration.md  docs/config-sections-reference.md
 #   reference/manual.md         docs/manual.md
-#   reference/keys.md           crates/ob-life/tests/fixtures/key-owners.json
 #   reference/gui-keys.md       crates/ob-gui/tests/fixtures/gui-keys.json
 #   reference/environment.md    crates/ob-cli/tests/golden/env-vars.md  (rendered from crates/ob-cli/src/env_vars.rs)
 #   reference/skills.md         the front matter of plugin*/skills/*/SKILL.md
@@ -74,25 +73,6 @@ head_of() { # title weight source
   head_of "Configuration sections" 3 "docs/config-sections-reference.md"
   tail -n +4 "$root/docs/config-sections-reference.md"
 } > "$out/reference/configuration.md"
-
-# Keys: the shared list keys, the leader chord's keys and what each pane uses, from the data the key tests pin.
-{
-  head_of "Keys" 4 "crates/ob-life/tests/fixtures/key-owners.json"
-  jq -r '
-    def shown: if . == " " then "space" elif . == "|" then "\\|" else . end;
-    def code: "`" + shown + "`";
-    def pane($title; $owners):
-      "## \($title)\n\n| key | does |\n|---|---|\n" +
-      ($owners | to_entries | map(select(.value != "a number key") | "| \(.key | code) | \(.value) |") | join("\n")) + "\n";
-    "## Shared list keys\n\nThe lists share these keys. The first key of an action is the one a legend shows.\n\n| keys | action |\n|---|---|\n" +
-    (.table | map("| " + (.[1] | map(code) | join(", ")) + " | \(.[0]) |") | join("\n")) + "\n",
-    "## Leader chord\n\nPress the leader, `C-Space` by default, then a top panel button key: " + (.press | map(code) | join(" ")) + ". `[keys] leader` in `repos.toml` changes the leader.\n",
-    "The tables below list one use per key. A key with two uses, such as `A` in Pull Requests, shows one of them. The number keys are taken in every pane. [Key bindings](@/docs/reference/manual.md#key-bindings) covers adding your own.\n",
-    pane("Sidebar"; .owners.sidebar),
-    pane("Work tab"; .owners.tickets),
-    pane("Pull Requests tab"; .owners.prs)
-  ' "$root/crates/ob-life/tests/fixtures/key-owners.json"
-} > "$out/reference/keys.md"
 
 # GUI keys: the window's shortcuts sheet, from the data its test pins.
 {

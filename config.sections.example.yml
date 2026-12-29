@@ -215,9 +215,9 @@ sandbox:
   # Rules tried before the built-in ones.
   rules: []
 
-# What a pane does while its tab is not the focused one.
+# Accepted for old configs and ignored.
 mux:
-  # How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls.
+  # A duration with units: ms, s, m, h or d, largest first (30s, 1h30m).
   hidden-poll: "30s"
 
 # The `armada:` section.

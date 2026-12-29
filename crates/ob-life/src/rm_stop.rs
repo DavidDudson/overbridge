@@ -6,7 +6,6 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ob_fs::{Pace as _, SystemPace};
-use ob_mux::Mux;
 use ob_proc::ProcFs;
 use ob_proc::model::PROC_ENV_NAMES;
 use ob_proc::tree::{WorkspacePidsInput, by_pid_of, workspace_pids};
@@ -52,14 +51,11 @@ fn terminate(pids: &[u32], grace: Duration) {
     }
 }
 
-/// Close `ws`'s tab and stop its agent, never the caller's tab (`caller_is_ws`), supervisor or agent.
+/// Stop `ws`'s agent, never the caller's supervisor or agent.
 ///
 /// A crashed launcher file can name a reused pid, so only a process with this workspace's `OVERBRIDGE_NAME` is
 /// signalled.
-pub(crate) fn stop_agent(meta: &Path, ws: &str, mux: &dyn Mux, caller_is_ws: bool) {
-    if !caller_is_ws && mux.in_session() && mux.tabs().iter().any(|tab| tab == ws) {
-        mux.close_tab(ws);
-    }
+pub(crate) fn stop_agent(meta: &Path, ws: &str) {
     let Some(procfs) = ProcFs::system() else {
         return;
     };

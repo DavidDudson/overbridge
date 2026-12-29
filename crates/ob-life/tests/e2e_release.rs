@@ -6,8 +6,6 @@ use std::path::Path;
 use std::process::Command;
 
 use common::{Res, drive, world};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 
 fn git(dir: &Path, args: &[&str]) -> Res<String> {
@@ -18,19 +16,6 @@ fn git(dir: &Path, args: &[&str]) -> Res<String> {
         String::from_utf8_lossy(&done.stdout).trim(),
         String::from_utf8_lossy(&done.stderr).trim()
     ))
-}
-
-/// `release` and `cleanup mark` never touch tmux.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
-
-fn mux() -> Client<NoTmux> {
-    Client::new(NoTmux, Options::default())
 }
 
 fn args(words: &[&str]) -> Vec<String> {
@@ -44,7 +29,7 @@ fn release_detaches_the_worktree_and_frees_its_branch() -> Res<()> {
     std::fs::write(tree.join("kept.txt"), "work")?;
 
     assert_eq!(git(&tree, &["branch", "--show-current"])?, "feat/x");
-    let ran = drive(&world, Some("w1"), &args(&["release", "app"]), &mux(), &[])?;
+    let ran = drive(&world, Some("w1"), &args(&["release", "app"]), &[])?;
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "", "released w1/app")
@@ -73,7 +58,6 @@ fn a_workspace_with_no_repo_can_be_marked() -> Res<()> {
         &world,
         Some("w1"),
         &args(&["cleanup", "mark", "--reason", "filed"]),
-        &mux(),
         &[],
     )?;
     let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
@@ -95,7 +79,6 @@ fn a_mark_goes_stale_when_head_moves() -> Res<()> {
         &world,
         Some("w1"),
         &args(&["cleanup", "mark", "--reason", "spike"]),
-        &mux(),
         &[],
     )?;
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(

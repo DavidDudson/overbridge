@@ -6,7 +6,6 @@ use ob_automation::Note;
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Once, holds_unread};
 use ob_inbox::push_once;
-use ob_mux::TabFocus;
 use ob_proto::state::IceboxReason;
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
@@ -211,13 +210,7 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
 
     if let Some(record) = record.filter(|_| frozen) {
         say(ctx, armada, (&ws, &key, "resume"), &body)?;
-        thaw_in(
-            ctx,
-            &ws,
-            &record,
-            (LaunchRole::Implementer, None, true),
-            TabFocus::Background,
-        )?;
+        thaw_in(ctx, &ws, &record, (LaunchRole::Implementer, None, true))?;
         let said = format!("{key}: thawed {ws}");
         let note = Note::done(("armada", "thaw"), &said).ws(&ws);
         journal(ctx).note(&note.target(&armada.name));

@@ -3,7 +3,7 @@ post-add (w3/app): echo "added $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2
 added w3 app
 post-checkout (w3/app): echo "checked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2
 checked w3 app feat/y pr=9
-w3 has no tab outside tmux. Run `overbridge up` to open it
+w3: the server is disabled, so no agent runs. Unset OVERBRIDGE_NO_SERVER and run `overbridge up`
 w3 thawed
 --- state
 {

@@ -3,24 +3,12 @@
 mod common;
 
 use common::{Res, drive, world};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
-
-/// No tmux server: a spec is built without a multiplexer.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
 
 fn spec(words: &[&str]) -> Res<(i32, String, bool)> {
     let world = world("spawnspec")?;
-    let mux = Client::new(NoTmux, Options::default());
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-    let ran = drive(&world, None, &words, &mux, &[])?;
+    let ran = drive(&world, None, &words, &[])?;
 
     Ok((ran.code, ran.err.trim().to_owned(), ran.out.is_empty()))
 }
@@ -38,9 +26,8 @@ fn a_missing_or_extra_name_is_a_usage_error() -> Res<()> {
 #[test]
 fn the_explore_tab_runs_the_explore_pane_in_the_root() -> Res<()> {
     let world = world("spawnexplore")?;
-    let mux = Client::new(NoTmux, Options::default());
     let words = vec!["agent-spawn-spec".to_owned(), "@explore".to_owned()];
-    let ran = drive(&world, None, &words, &mux, &[])?;
+    let ran = drive(&world, None, &words, &[])?;
     let spec: serde_json::Value = serde_json::from_str(ran.out.trim())?;
 
     assert_eq!(

@@ -1,16 +1,14 @@
-//! The `mux:` config section: how a pane on a hidden tab keeps up.
+//! The `mux:` config section. Nothing reads it; a config that sets it still loads.
 
 use ob_section::{Reload, Scope, Section};
 use ob_units::{Duration, Millis};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// What a pane does while its tab is not the focused one.
+/// Accepted for old configs and ignored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
-pub struct MuxSection {
-    /// How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab
-    /// always polls.
+pub(crate) struct MuxSection {
     pub hidden_poll: Duration,
 }
 
@@ -19,14 +17,6 @@ impl Default for MuxSection {
         Self {
             hidden_poll: Duration::from(Millis::from(30_000)),
         }
-    }
-}
-
-impl MuxSection {
-    /// `hidden-poll` in whole milliseconds, for the pane clock.
-    #[must_use]
-    pub fn hidden_poll_ms(&self) -> i64 {
-        i64::try_from(u64::from(Millis::from(self.hidden_poll))).unwrap_or(i64::MAX)
     }
 }
 
@@ -52,9 +42,9 @@ mod tests {
     }
 
     #[test]
-    fn a_set_interval_is_read_in_milliseconds() {
+    fn a_set_interval_loads() {
         let got = MuxSection::load(&json!({ "mux": { "hidden-poll": "2m" } })).expect("loads");
 
-        assert_eq!(got.hidden_poll_ms(), 120_000);
+        assert_eq!(got.hidden_poll, Duration::from(Millis::from(120_000)));
     }
 }

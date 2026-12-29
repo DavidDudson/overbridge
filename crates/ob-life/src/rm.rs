@@ -9,7 +9,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_history::store;
-use ob_mux::Mux;
 use ob_proc::tree::is_orchestration_tab;
 use ob_units::Millis;
 use ob_ws::{Hook, HookContext};
@@ -38,8 +37,6 @@ type Record = Map<String, Value>;
 pub struct RemoveIo<'io> {
     /// Where the log lines and what the hooks print go.
     pub err: &'io mut dyn Write,
-    /// The multiplexer whose tab of the workspace is closed.
-    pub mux: &'io dyn Mux,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
     /// obd, asked to end the PTY sessions of the removed workspace; none when the server is disabled.
@@ -280,16 +277,14 @@ fn remove_listed(
         )?;
     }
     run_pre_remove(plan, &claims, &mut *io.err)?;
-    let caller = env.name.clone().or_else(|| (io.var)("OVERBRIDGE_NAME"));
-
-    stop_agent(&env.meta(), ws, io.mux, caller.as_deref() == Some(ws));
+    stop_agent(&env.meta(), ws);
     // with the agent: no session of the workspace may outlive a removal that goes wrong later
     reap_sessions(env, io.obd, ws, &mut *io.err);
     let listed = stop_leftover(&env.root, ws, plan.grace);
     let stopped = if report_leftover(&mut *io.err, ws, &listed) {
-        "its tab, agent and processes"
+        "its agent and processes"
     } else {
-        "its tab and agent"
+        "its agent"
     };
     let leftovers = candidates(&env.root, &claims);
 

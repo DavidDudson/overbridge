@@ -1,32 +1,24 @@
-//! `go <n>|<name>|next|prev`: switches to a tab and focuses its Claude pane.
+//! `go <n>|<name>|next|prev`: moves the window to a workspace.
 //!
-//! Numbers and order follow the sidebar's (`order.rs`); outside tmux an open window moves instead, else the session is reached by name.
+//! Numbers and order follow the sidebar's (`order.rs`).
 
 use serde_json::Value;
 
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::order::{is_removing, pinned, sidebar_tabs};
+use crate::order::{is_removing, sidebar_tabs};
 use crate::state::read_state_value;
-use crate::window::{self, Window};
+use crate::window;
 
 const USAGE: &str = "usage: overbridge go <n>|<name>|next|prev";
 
 /// The tab `arg` asks for among `tabs`, or why not.
-fn pick(
-    tabs: &[String],
-    current: Option<&str>,
-    arg: &str,
-    pinned: usize,
-) -> Result<String, Failure> {
+fn pick(tabs: &[String], current: Option<&str>, arg: &str) -> Result<String, Failure> {
     if !arg.is_empty() && arg.bytes().all(|byte| byte.is_ascii_digit()) {
         let number: usize = arg.parse().map_err(|_huge| Failure::Fallback)?;
-        let numbered = tabs.len().saturating_sub(pinned);
-        let found = number
-            .checked_sub(1)
-            .filter(|index| *index < numbered)
-            .and_then(|index| tabs.get(pinned.saturating_add(index)));
+        let numbered = tabs.len();
+        let found = number.checked_sub(1).and_then(|index| tabs.get(index));
 
         return found.cloned().ok_or_else(|| {
             Failure::say(format!(
@@ -61,16 +53,6 @@ fn pick(
     if tabs.iter().any(|tab| tab == arg) {
         return Ok(arg.to_owned());
     }
-    let orchestration = format!("@{arg}");
-
-    if crate::layout::ORCHESTRATION
-        .iter()
-        .any(|(tab, _pane)| *tab == orchestration)
-        && tabs.contains(&orchestration)
-    {
-        return Ok(orchestration);
-    }
-
     Err(Failure::say(format!("no tab '{arg}'")))
 }
 
@@ -111,51 +93,15 @@ fn go(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let [arg] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
-    let window = window::of(ctx)?;
-    let mut list = sidebar_tabs(ctx, &ctx.mux.tabs())?;
-    let (current, skipped) = match &window {
-        Window::Tabs => (ctx.mux.current_tab(), pinned()),
-        Window::Gui(shown) => {
-            list.retain(|tab| window::is_workspace(tab));
-            (shown.clone(), 0)
-        }
-    };
-    let tab = pick(&list, current.as_deref(), arg, skipped).map_err(|failure| match failure {
+    let current = window::shown(ctx)?;
+    let list = sidebar_tabs(ctx)?;
+    let tab = pick(&list, current.as_deref(), arg).map_err(|failure| match failure {
         Failure::Message(text) => Failure::say(format!("{text}{}", tabless_hint(ctx, arg))),
         Failure::Fallback => Failure::Fallback,
         Failure::Reported => Failure::Reported,
     })?;
 
-    if let Window::Gui(_) = window {
-        window::ask(ctx, &tab)?;
-        drop(writeln!(ctx.out, "→ {tab}"));
-
-        return Ok(());
-    }
-    let moved = ctx.mux.go_to_tab(&tab, None);
-
-    if !moved.ok {
-        let why = moved.error.as_deref().filter(|text| !text.is_empty());
-
-        return Err(Failure::say(
-            format!("could not switch to {tab}: {}", why.unwrap_or("no session"))
-                .trim()
-                .to_owned(),
-        ));
-    }
-    let title = format!("{tab} · claude");
-
-    if let Some(pane) = ctx
-        .mux
-        .list_panes()
-        .into_iter()
-        .find(|pane| !pane.exited && pane.tab == tab && pane.title == title)
-    {
-        // a pane that already has focus can refuse; the switch stands
-        match ctx.mux.focus_pane(&pane.id) {
-            true | false => {}
-        }
-    }
+    window::ask(ctx, &tab)?;
     drop(writeln!(ctx.out, "→ {tab}"));
 
     Ok(())
@@ -169,7 +115,7 @@ mod tests {
     use super::pick;
 
     fn tabs() -> Vec<String> {
-        ["@root", "a", "b"].map(str::to_owned).to_vec()
+        ["a", "b"].map(str::to_owned).to_vec()
     }
 
     #[rstest]
@@ -179,12 +125,10 @@ mod tests {
     #[case::zero("0", Some("a"), Err("no workspace 0: 2 workspaces"))]
     #[case::leading_zero_prints_the_number("007", Some("a"), Err("no workspace 7: 2 workspaces"))]
     #[case::name("b", Some("a"), Ok("b"))]
-    #[case::orchestration_by_full_name("@root", Some("a"), Ok("@root"))]
-    #[case::orchestration_by_short_name("root", Some("a"), Ok("@root"))]
     #[case::unknown("zzz", Some("a"), Err("no tab 'zzz'"))]
     #[case::next("next", Some("a"), Ok("b"))]
-    #[case::next_wraps("next", Some("b"), Ok("@root"))]
-    #[case::prev_wraps("prev", Some("@root"), Ok("b"))]
+    #[case::next_wraps("next", Some("b"), Ok("a"))]
+    #[case::prev_wraps("prev", Some("a"), Ok("b"))]
     #[case::prev("prev", Some("b"), Ok("a"))]
     #[case::no_current_tab("next", None, Err("not on a tab"))]
     #[case::stale_current_tab("prev", Some("gone"), Err("not on a tab"))]
@@ -193,7 +137,7 @@ mod tests {
         #[case] current: Option<&str>,
         #[case] want: Result<&str, &str>,
     ) {
-        let got = pick(&tabs(), current, arg, 1).map_err(|failure| failure.to_string());
+        let got = pick(&tabs(), current, arg).map_err(|failure| failure.to_string());
 
         assert_eq!(got, want.map(str::to_owned).map_err(str::to_owned));
     }
@@ -203,11 +147,11 @@ mod tests {
         let one = ["a".to_owned()];
 
         assert_eq!(
-            pick(&one, Some("a"), "next", 0).map_err(|failure| failure.to_string()),
+            pick(&one, Some("a"), "next").map_err(|failure| failure.to_string()),
             Err("only one tab".to_owned())
         );
         assert_eq!(
-            pick(&one, Some("a"), "2", 0).map_err(|failure| failure.to_string()),
+            pick(&one, Some("a"), "2").map_err(|failure| failure.to_string()),
             Err("no workspace 2: 1 workspace".to_owned())
         );
     }

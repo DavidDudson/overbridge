@@ -4,27 +4,41 @@
 mod common;
 mod exe;
 mod fake_obd;
-mod tmux;
 
 use common::{Opts, Ran, Res, World, drive, drive_with as drive_opts, world};
 use fake_obd::FakeObd;
 use ob_automation::{AutomationSection, Log, Outcome, Query};
 use pretty_assertions::assert_eq;
 use std::process::Command;
-use tmux::{Server, args};
 
-fn run(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// A server that runs the agents of the workspaces these tests make.
+fn server() -> std::io::Result<FakeObd> {
+    FakeObd::serving(&[
+        "/agent/ensure/w1",
+        "/agent/ensure/w-5",
+        "/agent/ensure/w-6",
+        "/session/workspace/w1/reap",
+        "/session/workspace/w-5/reap",
+        "/session/workspace/w-6/reap",
+    ])
+}
+
+fn run(world: &World, server: &FakeObd, words: &[&str]) -> Res<Ran> {
     run_as(world, server, None, words)
 }
 
-fn run_as(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
-    drive_with(world, bound, &server.client("ob"), words)
+fn run_as(world: &World, server: &FakeObd, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
+    drive_with(world, bound, Some(&server.api), words)
 }
 
 fn drive_with(
     world: &World,
     bound: Option<&str>,
-    mux: &dyn ob_life::Session,
+    obd: Option<&ob_life::SocketApi>,
     words: &[&str],
 ) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
@@ -33,12 +47,15 @@ fn drive_with(
     let mut all = vec!["armada"];
     all.extend_from_slice(words);
 
-    drive(
+    drive_opts(
         world,
         bound,
         &args(&all),
-        mux,
-        &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
+        Opts {
+            extra: &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
+            obd,
+            ..Opts::default()
+        },
     )
 }
 
@@ -57,7 +74,6 @@ fn github(world: &World, repository: &str) -> Res<()> {
     )?;
     exe::write(
         &world.root.join("bin/gh"),
-        // shell builtins only: a test trims PATH down to folders with no tmux
         format!(
             "#!/bin/sh\nwhile IFS= read -r line || [ -n \"$line\" ]; do printf '%s\\n' \"$line\"; done <'{}'\n",
             reply.display()
@@ -100,7 +116,7 @@ echo "$ws"
 
 #[test]
 fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
-    let server = Server::start("armada");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
 
@@ -132,7 +148,7 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
 #[test]
 fn a_tick_closes_an_armada_whose_items_all_landed_and_keeps_its_record() -> Res<()> {
-    let server = Server::start("armada-close");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
@@ -171,7 +187,7 @@ fn a_tick_closes_an_armada_whose_items_all_landed_and_keeps_its_record() -> Res<
 
 #[test]
 fn creating_over_a_finished_armada_no_pass_closed_keeps_its_record() -> Res<()> {
-    let server = Server::start("armada-recreate");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
@@ -197,13 +213,12 @@ fn creating_over_a_finished_armada_no_pass_closed_keeps_its_record() -> Res<()> 
 
 #[test]
 fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
-    let server = Server::start("armada-headless");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
 
-    let outside = server.client_with("ob", false, None);
-    drive_with(&world, None, &outside, &["tick", "epic"])?;
+    drive_with(&world, None, None, &["tick", "epic"])?;
 
     assert_eq!(started(&world), "");
     let status = run(&world, &server, &["status", "epic"])?;
@@ -218,32 +233,13 @@ fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
 }
 
 #[test]
-fn with_no_tmux_a_tick_starts_the_item_on_the_server() -> Res<()> {
-    let server = Server::start("armada-no-tmux");
+fn a_tick_leaves_the_server_to_the_items_own_start() -> Res<()> {
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
-    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server()?, &["create", "epic", "--file", &list])?;
     let obd = FakeObd::serving(&[])?;
-    let root = world.root.to_string_lossy().into_owned();
-    let own = format!("{root}/fake-ob");
-    let tools: Vec<String> = std::env::var("PATH")?
-        .split(':')
-        .filter(|folder| !std::path::Path::new(folder).join("tmux").exists())
-        .map(str::to_owned)
-        .collect();
-    let path = format!("{root}/bin:{}", tools.join(":"));
 
-    let ran = drive_opts(
-        &world,
-        None,
-        &args(&["armada", "tick", "epic"]),
-        &server.client_with("ob", false, None),
-        Opts {
-            extra: &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
-            obd: Some(&obd.api),
-            ..Opts::default()
-        },
-    )?;
+    let ran = run(&world, &obd, &["tick", "epic"])?;
 
     assert_eq!(started(&world), "app 5\n", "{} {}", ran.out, ran.err);
     // the item's own `start` asks the server, never the tick
@@ -254,7 +250,7 @@ fn with_no_tmux_a_tick_starts_the_item_on_the_server() -> Res<()> {
 
 #[test]
 fn a_focus_holds_other_items_until_cleared() -> Res<()> {
-    let server = Server::start("armada-focus");
+    let server = server()?;
     let world = fixture()?;
     std::fs::write(
         world.root.join("list.json"),
@@ -286,7 +282,7 @@ fn a_focus_holds_other_items_until_cleared() -> Res<()> {
 
 #[test]
 fn an_armada_priority_is_set_at_create_and_changed_later() -> Res<()> {
-    let server = Server::start("armada-priority");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     let listed = || run(&world, &server, &["ls"]).map(|ran| ran.out);
@@ -314,7 +310,7 @@ fn an_armada_priority_is_set_at_create_and_changed_later() -> Res<()> {
 
 #[test]
 fn a_focus_whose_agent_asks_is_reported_stuck() -> Res<()> {
-    let server = Server::start("armada-asks");
+    let server = server()?;
     let world = fixture()?;
     std::fs::write(world.root.join("as-w1"), "")?;
     std::fs::write(
@@ -348,7 +344,7 @@ fn a_focus_whose_agent_asks_is_reported_stuck() -> Res<()> {
 
 #[test]
 fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
-    let server = Server::start("armada-blocked");
+    let server = server()?;
     let world = fixture()?;
     std::fs::write(world.root.join("as-w1"), "")?;
     std::fs::write(
@@ -359,10 +355,10 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
     run(&world, &server, &["create", "epic", "--file", &list])?;
     run(&world, &server, &["tick", "epic"])?;
 
-    let blocked = run_as(
+    let blocked = drive_with(
         &world,
-        &server,
         Some("w1"),
+        None,
         &["blocked", "--on", "6", "--why", "needs the schema"],
     )?;
     assert_eq!(blocked.code, 0, "{}", blocked.err);
@@ -425,7 +421,7 @@ fn git(dir: &std::path::Path, words: &[&str]) -> Res<()> {
 
 #[test]
 fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> {
-    let server = Server::start("armada-pr");
+    let server = server()?;
     let world = fixture()?;
     let source = world.root.with_file_name("root.src");
     std::fs::write(
@@ -493,7 +489,7 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
 
 #[test]
 fn a_loop_gives_a_waiting_items_place_to_the_next() -> Res<()> {
-    let server = Server::start("armada-loop");
+    let server = server()?;
     let world = fixture()?;
 
     let made = run(
@@ -520,7 +516,7 @@ fn a_loop_gives_a_waiting_items_place_to_the_next() -> Res<()> {
 
 #[test]
 fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
-    let server = Server::start("armada-off");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
@@ -529,12 +525,14 @@ fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
         "version: 1\nwatch:\n  enabled: false\n",
     )?;
 
-    let ran = drive(
+    let ran = drive_opts(
         &world,
         None,
         &args(&["watch", "effect", "armada"]),
-        &server.client("ob"),
-        &[],
+        Opts {
+            obd: Some(&server.api),
+            ..Opts::default()
+        },
     )?;
 
     assert_eq!((ran.code, started(&world).as_str()), (0, ""), "{}", ran.err);
@@ -544,7 +542,7 @@ fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
 
 #[test]
 fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
-    let server = Server::start("armada-retry");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
@@ -572,7 +570,7 @@ fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
 
 #[test]
 fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
-    let server = Server::start("armada-rm");
+    let server = server()?;
     let world = fixture()?;
     std::fs::write(world.root.join("as-w1"), "")?;
     std::fs::write(
@@ -582,10 +580,10 @@ fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
     run(&world, &server, &["tick", "epic"])?;
-    run_as(
+    drive_with(
         &world,
-        &server,
         Some("w1"),
+        None,
         &["blocked", "--on", "6", "--why", "needs the schema"],
     )?;
 
@@ -603,7 +601,6 @@ fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
 
 #[test]
 fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
-    let server = Server::start("armada-orch");
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     let root = world.root.to_string_lossy().into_owned();
@@ -613,7 +610,6 @@ fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
             &world,
             None,
             &args(&["armada", "create", "epic", "--file", &list]),
-            &server.client("ob"),
             &[
                 ("OVERBRIDGE_SELF", own.as_str()),
                 ("CLAUDECODE", "1"),
@@ -680,7 +676,7 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         ("offline", "merged"),
         ("unfetched", "pr-open"),
     ] {
-        let server = Server::start("armada-stranded");
+        let server = server()?;
         let world = fixture()?;
         std::fs::write(
             world.root.join("list.json"),
@@ -765,23 +761,26 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
 }
 
 /// `run` on a build that takes breaking changes, where a pause stops the work in flight.
-fn run_next(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
+fn run_next(world: &World, server: &FakeObd, words: &[&str]) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let own = format!("{root}/fake-ob");
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
     let mut all = vec!["armada"];
     all.extend_from_slice(words);
 
-    drive(
+    drive_opts(
         world,
         None,
         &args(&all),
-        &server.client("ob"),
-        &[
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("PATH", path.as_str()),
-            ("OVERBRIDGE_NEXT", "1"),
-        ],
+        Opts {
+            extra: &[
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("PATH", path.as_str()),
+                ("OVERBRIDGE_NEXT", "1"),
+            ],
+            obd: Some(&server.api),
+            ..Opts::default()
+        },
     )
 }
 
@@ -797,7 +796,7 @@ fn icebox_of(world: &World, ws: &str) -> Res<serde_json::Value> {
 
 #[test]
 fn a_pause_freezes_running_work_and_a_resume_thaws_only_that() -> Res<()> {
-    let server = Server::start("armada-pause");
+    let server = server()?;
     let world = fixture()?;
     std::fs::write(
         world.root.join("list.json"),
@@ -852,7 +851,7 @@ fn a_pause_freezes_running_work_and_a_resume_thaws_only_that() -> Res<()> {
 
 #[test]
 fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
-    let server = Server::start("armada-soft-pause");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
@@ -868,7 +867,7 @@ fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
 
 #[test]
 fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
-    let server = Server::start("armada-pause-watch");
+    let server = server()?;
     let world = fixture()?;
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run_next(&world, &server, &["create", "epic", "--file", &list])?;
@@ -879,10 +878,10 @@ fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
         &world,
         None,
         &args(&["watch", "effect", "wake-deliver"]),
-        &server.client("ob"),
         Opts {
             extra: &[("OVERBRIDGE_NEXT", "1")],
             stdin: r#"{"ws":"w-5","prompt":"fix CI"}"#,
+            obd: Some(&server.api),
             ..Opts::default()
         },
     )?;
@@ -893,10 +892,10 @@ fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
         &world,
         None,
         &args(&["watch", "effect", "remove"]),
-        &server.client("ob"),
         Opts {
             extra: &[("OVERBRIDGE_NEXT", "1")],
             stdin: r#"{"ws":"w-5"}"#,
+            obd: Some(&server.api),
             ..Opts::default()
         },
     )?;

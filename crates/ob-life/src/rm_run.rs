@@ -50,7 +50,6 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let mut io = RemoveIo {
         err: &mut *ctx.err,
-        mux: ctx.mux,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };

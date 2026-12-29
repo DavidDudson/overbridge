@@ -2,7 +2,7 @@
 //!
 //! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, with the
 //! supervisor that restarts a supervised agent. Agent state is never written here: it stays
-//! hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
+//! hook-driven, so every view reads the same files whoever hosts the terminal.
 //!
 //! A supervised session records `<meta>/agent/<ws>.launcher.json` with the agent's pid as both fields. `overbridge stop`
 //! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and

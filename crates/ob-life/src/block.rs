@@ -27,7 +27,7 @@ const USAGE: &str =
 type Record = Map<String, Value>;
 
 fn is_orchestration(name: &str) -> bool {
-    ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
+    ORCHESTRATION.contains(&name)
 }
 
 /// Whether JavaScript counts `value` as true.

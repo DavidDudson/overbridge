@@ -35,7 +35,6 @@ ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-inbox = { path = "../ob-inbox" }
 ob-launch = { path = "../ob-launch" }
-ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
@@ -56,7 +55,6 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
 toml.workspace = true
 
 [dev-dependencies]

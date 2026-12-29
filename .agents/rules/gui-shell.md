@@ -34,8 +34,8 @@ paths:
   - "crates/ob-gui/src/shell_tests.rs"
 ---
 
-- Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
-- Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`). Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
+- Bind each key in `crates/ob-gui-api/src/keys.rs` to one action. A test fails on one bound to two.
+- Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
 - Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
 - Give each side of the split its content from `sides.rs` and draw it in `split_view.rs`: one layout for every workspace, picking the other side's content swaps them, a window that cannot hold both minimum widths keeps the single pane, and an editor draws only over an Editor or Claude side. A new content is a `Content` variant.
 - Keep what the user sizes, picks or leaves open in the window in `<meta>/gui-layout.json` (`layout_file.rs`), written when the drag ends, never per move. A key an older file lacks takes its default. A stub window keeps no layout. Which sides of the main split show (`Shows`) is one global value there: hiding a side is maximizing the other. Reveal a side (`DiffColumn::reveal`) before drawing anything new on it.
@@ -51,7 +51,7 @@ paths:
 - List what is running in the status bar from `GET /view/components`; `versions.rs` words it and leaves the PTY holders out. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
 - Never pop up a toast. What needs the user is listed only in `needed.rs` (agents, then PRs to merge, then reviews), which the title bar button, its panel and Alt-Space read; a new kind is an item there. Leave stuck workspaces out of it (the sidebar lists them).
 
-- Let a command outside tmux move the window only through `ob_fs::gui_focus` and the `focus` event (`focus_host.rs`). A stub window neither records nor takes an ask.
+- Let a command move the window only through `ob_fs::gui_focus` and the `focus` event (`focus_host.rs`). A stub window neither records nor takes an ask.
 - Open a workspace from a left click (card, rail plate, needs-you panel row) through `Shell::go_to`. A button inside a clickable surface stops propagation.
 - Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.
 - Keep `crates/ob-config/src/window_keys.rs` in step with `crates/ob-gui/src/chords.rs`, so `config check` refuses a `bindings.gui` chord the window takes.

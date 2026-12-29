@@ -1,6 +1,6 @@
 exit 0
 adding docs to fresh
-fresh has no tab outside tmux. Run `overbridge up` to open it
+fresh: the server is disabled, so no agent runs. Unset OVERBRIDGE_NO_SERVER and run `overbridge up`
 --- out
 fresh
 --- state

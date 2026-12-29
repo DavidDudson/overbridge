@@ -1,26 +1,15 @@
-//! `orchestration_launch` over `golden/claude.json` (never regenerated): first-session args, argv, the tab's settings file, Code Mode env, stderr.
+//! `launch_of` over `golden/claude.json` (never regenerated): first-session args, argv, the tab's settings file, Code Mode env, stderr.
 
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_life::{Io, Vars, orchestration_launch};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
+use ob_launch::{InvocationError, Site, Vars, first_session_args, launch_of};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 type Res<Out> = Result<Out, Box<dyn std::error::Error>>;
 
 const GOLDEN: &str = include_str!("golden/claude.json");
-
-/// Every tmux call fails: a launch never touches the multiplexer.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
 
 fn words(case: &Value, key: &str) -> Vec<String> {
     case.get(key)
@@ -77,27 +66,20 @@ fn launched(case: &Value) -> Res<Value> {
         cwd: root.clone(),
         name: None,
     };
-    let mux = Client::new(NoTmux, Options::default());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut err = Vec::new();
     let lookup = vars.clone();
     let tab = case.get("tab").and_then(Value::as_str).ok_or("tab")?;
-    let result = orchestration_launch(
-        &env,
-        &mut Io {
-            now_ms: 0,
-            out: &mut out,
-            err: &mut err,
-            mux: &mux,
+    let result = launch_of(
+        &mut Site {
+            env: &env,
             var: &|key| lookup.get(key).cloned(),
-            host: None,
-            obd: None,
-            stdin: &String::new,
-            before_window: &|| Ok(()),
+            err: &mut err,
         },
         tab,
-        &words(case, "extra"),
+        first_session_args(tab, &words(case, "extra")),
         &vars,
-    );
+    )
+    .map_err(InvocationError::of);
     let mut got = serde_json::Map::new();
 
     match result {
@@ -127,7 +109,6 @@ fn launched(case: &Value) -> Res<Value> {
         "planned".to_owned(),
         json!(root.join(".overbridge/orchestration/plans").exists()),
     );
-    assert!(out.is_empty(), "a launch printed on stdout");
     let text = serde_json::to_string(&got)?
         .replace(&root.display().to_string(), "@ROOT@")
         .replace(&package.display().to_string(), "@PKG@");

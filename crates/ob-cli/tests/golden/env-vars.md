@@ -4,8 +4,7 @@
 |---|---|---|
 | `OVERBRIDGE_ROOT` | `~/workspaces` | the workspaces root |
 | `OVERBRIDGE_NAME` | none | binds the process to a workspace |
-| `OVERBRIDGE_SESSION` | `workspaces` | the tmux session name |
-| `OVERBRIDGE_SELF` | the running executable | how generated hooks and layouts invoke `overbridge` |
+| `OVERBRIDGE_SELF` | the running executable | how generated hooks invoke `overbridge` |
 | `OVERBRIDGE_PACKAGE` | the running build's own package | another package folder, the one holding `.claude-plugin/marketplace.json`, such as a checkout; a value ending `share/overbridge` is ignored when the build has its own |
 | `OVERBRIDGE_GUI_BIN` | `ob-gui` beside `OVERBRIDGE_SELF`, else on `PATH` | the program `overbridge gui` opens |
 | `OVERBRIDGE_OBD_BIN` | `obd` on `PATH` | the server binary |
@@ -16,7 +15,6 @@
 | `OVERBRIDGE_IDE` | none | the editor when `ide` is unset |
 | `OVERBRIDGE_NEXT` | none | `1` turns on unreleased breaking changes |
 | `OVERBRIDGE_NO_SERVER` | none | `1` starts and uses no server |
-| `OVERBRIDGE_NO_SUPERVISOR` | none | runs agents unsupervised |
 | `OVERBRIDGE_NO_HUMAN_TEXT` | none | ask history keeps only counts and times |
 | `OVERBRIDGE_NO_HOOK_TIMING` | none | records no hook timing |
 | `OVERBRIDGE_NO_TURN_SNAPSHOT` | none | takes no snapshot of a turn |
@@ -32,7 +30,6 @@
 | `OVERBRIDGE_NO_LSP_NUDGE` | none | overrides `OVERBRIDGE_LSP_NUDGE` |
 | `OVERBRIDGE_NO_LSP_REFUSE` | none | stops refusing a first whole read of a long Rust or TypeScript file |
 | `OVERBRIDGE_NO_TASK_HOLD` | none | doesn't hold a turn end while tasks are open |
-| `OVERBRIDGE_RENDER_STATS` | none | a file that `overbridge widths` appends tmux call timings to |
 | `OVERBRIDGE_WEBHOOK_SECRET` | none | the webhook signing secret, unless `secret-env` names another variable |
 | `OB_GUI_LOG` | none | `info`, `debug` or `trace` makes the native window log more to stderr |
 

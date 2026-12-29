@@ -79,7 +79,6 @@ ob-prs-run = 5        # the PR entries of `top menu`: reads silence, watch and c
 ob-mcp = 4
 ob-mods = 4
 ob-migrate = 4
-ob-mux = 2
 ob-proc = 2
 ob-pty = 3
 ob-propose = 4

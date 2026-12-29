@@ -9,12 +9,13 @@ use ob_gui_chat::ChatSection;
 use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
-use ob_mux::config::MuxSection;
 use ob_release::ReleaseSection;
 use ob_sandbox::SandboxSection;
 use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
+
+use crate::mux_section::MuxSection;
 
 /// In `config show` order.
 #[must_use]

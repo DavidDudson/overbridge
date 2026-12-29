@@ -1,6 +1,7 @@
 exit 0
 adding app to pair
 pair/app → 5-fix-the-thing
+pair: its agent runs on the server
 --- out
 pair
 --- state

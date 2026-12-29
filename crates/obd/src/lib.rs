@@ -49,7 +49,6 @@ pub mod lsp_run;
 mod main_ci;
 pub mod menu_run;
 mod meter;
-pub mod mux_run;
 mod pane_run;
 pub mod pass;
 mod perf_run;

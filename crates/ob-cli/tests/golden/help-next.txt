@@ -30,7 +30,7 @@ Setup
                                         so a window-manager key can call it
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff panel toggle|close ...        open or close the targeted diff panel (one edit, or one turn)
-  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
+  overbridge diff focus <file> [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
                                                 through recent files
   overbridge serve                              the one long-running process for network refreshes and the shared cache.
                                         Panels and hooks start it on demand; it exits when idle. When it is

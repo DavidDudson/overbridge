@@ -3,20 +3,21 @@
 mod common;
 mod exe;
 mod fake_list;
-mod tmux;
+mod fake_obd;
 
 use common::{Opts, Res, drive, drive_with, world};
 use fake_list::FakeList;
-use ob_mux::exec::System;
-use ob_mux::tmux::{Client, Options};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
-use tmux::{Server, args};
+
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
 
 fn wake(reference: &str) -> Res<(i32, String, String)> {
     let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
     let words = ["watch".to_owned(), "wake".to_owned(), reference.to_owned()];
-    let ran = drive(&world, None, &words, &mux, &[])?;
+    let ran = drive(&world, None, &words, &[])?;
 
     Ok((ran.code, ran.out, ran.err))
 }
@@ -50,12 +51,7 @@ fn a_pr_missing_from_the_prs_list_is_refused() -> Res<()> {
 }
 
 /// Runs the local-review tick over an idle, marked `w2` with `approved` as its approvals: the reply and the state after it.
-fn local_review_tick(
-    name: &str,
-    approved: serde_json::Value,
-    roles: &str,
-) -> Res<(String, serde_json::Value)> {
-    let server = Server::start(name);
+fn local_review_tick(approved: serde_json::Value, roles: &str) -> Res<(String, serde_json::Value)> {
     let world = world("send")?;
     let meta = world.root.join(".overbridge");
     std::fs::write(meta.join("repo-roles.json"), roles)?;
@@ -103,9 +99,7 @@ fn local_review_tick(
         &world,
         None,
         &args(&["watch", "effect", "local-review"]),
-        &server.client("ob"),
         Opts {
-            extra: &[],
             stdin: "{}",
             ..Opts::default()
         },
@@ -117,7 +111,7 @@ fn local_review_tick(
 
 #[test]
 fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
-    let (reply, after) = local_review_tick("local-review", serde_json::json!({}), "{}")?;
+    let (reply, after) = local_review_tick(serde_json::json!({}), "{}")?;
 
     assert_eq!(reply, r#"{"ok":true,"value":["w2"]}"#);
     assert_eq!(
@@ -131,7 +125,7 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
 #[test]
 fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
     let approved = serde_json::json!({ "w2": "2026-01-01T00:00:00.000Z" });
-    let (reply, after) = local_review_tick("local-review-approved", approved, "{}")?;
+    let (reply, after) = local_review_tick(approved, "{}")?;
 
     assert_eq!(reply, r#"{"ok":true,"value":[]}"#);
     assert_eq!(
@@ -145,7 +139,7 @@ fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
 #[test]
 fn a_repo_you_administer_is_not_iceboxed_for_local_review() -> Res<()> {
     let roles = r#"{"app":"ADMIN"}"#;
-    let (reply, after) = local_review_tick("local-review-admin", serde_json::json!({}), roles)?;
+    let (reply, after) = local_review_tick(serde_json::json!({}), roles)?;
 
     assert_eq!(reply, r#"{"ok":true,"value":[]}"#);
     assert_eq!(
@@ -181,12 +175,10 @@ fn a_blocker_pr_that_does_not_exist_is_marked_gone() -> Res<()> {
     });
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
     let path = fake_gh(&world.root, r#"{"data":{"repository":{"i7":null}}}"#)?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "blockers"]),
-        &mux,
         Opts {
             extra: &[("PATH", &path)],
             stdin: "{}",
@@ -221,12 +213,10 @@ fn a_blocker_pr_that_cannot_be_read_is_left_alone() -> Res<()> {
     });
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
     let path = fake_gh(&world.root, "not json")?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "blockers"]),
-        &mux,
         Opts {
             extra: &[("PATH", &path)],
             stdin: "{}",
@@ -261,12 +251,10 @@ fn a_blocked_cleanup_mark_is_dropped_once_its_dependency_closed() -> Res<()> {
         &world.root,
         r#"{"data":{"repository":{"i860":{"__typename":"Issue","number":860,"title":"t","state":"CLOSED","url":"u","labels":{"nodes":[]}}}}}"#,
     )?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "blockers"]),
-        &mux,
         Opts {
             extra: &[("PATH", &path)],
             stdin: "{}",
@@ -312,12 +300,10 @@ fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
         "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
     });
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "reviews"]),
-        &mux,
         Opts {
             extra: &[],
             stdin: "{}",
@@ -347,12 +333,10 @@ fn an_unknown_reviews_list_removes_no_environment() -> Res<()> {
         "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
     });
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "reviews"]),
-        &mux,
         Opts {
             stdin: "{}",
             ..Opts::default()
@@ -372,12 +356,10 @@ fn an_unknown_reviews_list_removes_no_environment() -> Res<()> {
 #[test]
 fn review_env_off_does_nothing() -> Res<()> {
     let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "reviews"]),
-        &mux,
         Opts {
             extra: &[],
             stdin: "{}",
@@ -401,12 +383,10 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
         "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
     });
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "reviews"]),
-        &mux,
         Opts {
             extra: &[],
             stdin: "{}",
@@ -432,12 +412,10 @@ fn a_check_wait_icebox_keeps_unsaved_work_and_marks_why() -> Res<()> {
     let state_file = world.root.join(".overbridge/state.json");
 
     std::fs::write(world.root.join("w2/app/scratch.txt"), "unsaved")?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "wake-icebox"]),
-        &mux,
         Opts {
             extra: &[],
             stdin: r#"{"ws":"w2","next":"carry on"}"#,
@@ -458,12 +436,10 @@ fn a_check_wait_icebox_keeps_unsaved_work_and_marks_why() -> Res<()> {
 #[test]
 fn a_wake_effect_without_its_workspace_answers_the_missing_field() -> Res<()> {
     let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "effect", "wake-deliver"]),
-        &mux,
         Opts {
             extra: &[],
             stdin: "{}",
@@ -502,14 +478,12 @@ fn a_merged_blocker_writes_one_inbox_event_and_leaves_the_thaw_to_the_waker() ->
         &world.root,
         r#"{"data":{"repository":{"i7":{"__typename":"PullRequest","number":7,"title":"t","state":"MERGED","url":"https://github.com/o/r/pull/7","closedAt":null,"mergedAt":null,"updatedAt":"2026-01-01T00:00:00Z","body":"","isDraft":false,"headRefName":"feat/o","baseRefName":"main","headRefOid":"abc123","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":null,"author":{"login":"a"},"repository":{"nameWithOwner":"o/r"},"labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"reviewThreads":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}}}}"#,
     )?;
-    let mux = Client::new(System::default(), Options::default());
 
     for _ in 0..2 {
         drive_with(
             &world,
             None,
             &args(&["watch", "effect", "blockers"]),
-            &mux,
             Opts {
                 extra: &[("PATH", &path)],
                 stdin: "{}",
@@ -540,27 +514,10 @@ fn a_merged_blocker_writes_one_inbox_event_and_leaves_the_thaw_to_the_waker() ->
     Ok(())
 }
 
-fn pane_commands(server: &Server, tab: &str) -> Vec<String> {
-    let format = "#{pane_title}\t#{pane_start_command}";
-
-    server
-        .tmux(&["list-panes", "-t", &format!("ob:{tab}"), "-F", format])
-        .stdout
-        .lines()
-        .filter(|line| line.contains("claude w1"))
-        .map(str::to_owned)
-        .collect()
-}
-
 #[test]
 fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
-    let server = Server::start("recreate");
-    let made = server.tmux(&["new-session", "-d", "-s", "ob", "-n", "@root", "cat"]);
-    assert!(made.ok, "{}", made.stderr);
     let world = world("checkout")?;
-    let own = world.root.join("fake-ob");
-    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
-    let own = own.to_string_lossy().into_owned();
+    let obd = FakeObd::serving(&["/agent/ensure/gone"])?;
     let home = world.root.join("home").to_string_lossy().into_owned();
     std::fs::create_dir_all(world.root.join("claude-config"))?;
     // the fake gh of this world first, as the checkout tests run it
@@ -574,16 +531,14 @@ fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
         &world,
         None,
         &args(&["watch", "effect", "deliver"]),
-        &server.client("ob"),
         Opts {
             extra: &[
                 ("PATH", path.as_str()),
-                ("OVERBRIDGE_SELF", own.as_str()),
-                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
                 ("HOME", home.as_str()),
                 ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ],
             stdin: r#"{"entry":{"repo":"app","slug":"o/app","branch":"feat/five","pr":5,"ws":"gone","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"merge conflict"}"#,
+            obd: Some(&obd.api),
             ..Opts::default()
         },
     )?;
@@ -601,6 +556,13 @@ fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
         state["workspaces"]["gone"]["repos"]["app"],
         serde_json::json!({"branch": "feat/five", "pr": 5})
     );
+    assert_eq!(
+        obd.typed(),
+        [(
+            "/agent/ensure/gone".to_owned(),
+            r#"{"prompt":"merge conflict","resume":true}"#.to_owned()
+        )]
+    );
 
     Ok(())
 }
@@ -608,113 +570,54 @@ fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
 #[test]
 fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_one_alone() -> Res<()>
 {
-    let server = Server::start("wake-role");
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-    assert!(made.ok, "{}", made.stderr);
     let world = world("go")?;
-    let own = world.root.join("fake-ob");
-    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
-    let own = own.to_string_lossy().into_owned();
+    let obd = FakeObd::serving(&["/agent/ensure/w1"])?;
     let home = world.root.join("home").to_string_lossy().into_owned();
     let deliver = || {
         drive_with(
             &world,
             None,
             &args(&["watch", "effect", "wake-deliver"]),
-            &server.client("ob"),
             Opts {
                 extra: &[
-                    ("OVERBRIDGE_SELF", own.as_str()),
-                    ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
                     ("HOME", home.as_str()),
                     ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
                 ],
                 stdin: r#"{"ws":"w1","prompt":"done"}"#,
+                obd: Some(&obd.api),
                 ..Opts::default()
             },
         )
     };
-    let on_the_role = "claude w1 --role check-wake -- --continue -- done";
-
-    let closed_tab = deliver()?;
-    let opened = pane_commands(&server, "w1");
-    let live = deliver()?;
-    let after_live = pane_commands(&server, "w1");
-
-    assert!(
-        closed_tab.out.contains("reopened w1's tab"),
-        "{}",
-        closed_tab.out
+    let on_the_role = (
+        "/agent/ensure/w1".to_owned(),
+        r#"{"prompt":"done","resume":true,"checkWake":true}"#.to_owned(),
     );
+    let meta = world.root.join(".overbridge");
+    let pid = std::process::id();
+
+    let stopped = deliver()?;
+    ob_pty::supervise::write_launcher(
+        &meta,
+        "w1",
+        ob_pty::supervise::Launcher { pid, child: pid },
+    )?;
+    let live = deliver()?;
+    let after_live = obd.typed();
+
     assert!(
-        opened.len() == 1 && opened[0].contains(on_the_role),
-        "{opened:?}"
+        stopped.out.contains("reopened w1's agent"),
+        "{}",
+        stopped.out
     );
     assert!(live.out.contains("sent the task"), "{}", live.out);
-    assert_eq!(after_live, opened);
+    assert_eq!(after_live, std::slice::from_ref(&on_the_role));
 
-    let agent_pane = server
-        .tmux(&[
-            "list-panes",
-            "-t",
-            "ob:w1",
-            "-F",
-            "#{pane_id} #{pane_start_command}",
-        ])
-        .stdout
-        .lines()
-        .find(|line| line.contains("claude w1"))
-        .and_then(|line| line.split(' ').next())
-        .map(str::to_owned)
-        .ok_or("no agent pane")?;
-    assert!(server.tmux(&["kill-pane", "-t", &agent_pane]).ok);
+    ob_pty::supervise::clear_launcher(&meta, "w1", pid);
+    let ended = deliver()?;
 
-    let closed_pane = deliver()?;
-    let reopened = pane_commands(&server, "w1");
-
-    assert!(
-        closed_pane.out.contains("reopened w1's agent"),
-        "{}",
-        closed_pane.out
-    );
-    assert!(
-        reopened.len() == 1 && reopened[0].contains(on_the_role),
-        "{reopened:?}"
-    );
-
-    Ok(())
-}
-
-#[test]
-fn an_unknown_launch_role_is_refused() -> Res<()> {
-    let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
-    let ran = drive(
-        &world,
-        None,
-        &args(&["claude", "w1", "--role", "wat"]),
-        &mux,
-        &[],
-    )?;
-
-    assert_eq!(
-        (ran.code, ran.err.contains("[--role check-wake]")),
-        (1, true),
-        "{}",
-        ran.err
-    );
+    assert!(ended.out.contains("reopened w1's agent"), "{}", ended.out);
+    assert_eq!(obd.typed(), [on_the_role.clone(), on_the_role]);
 
     Ok(())
 }

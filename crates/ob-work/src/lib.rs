@@ -25,7 +25,6 @@ mod decorators_run;
 mod diff;
 mod diff_git;
 mod diff_open;
-mod diff_overlay;
 mod diff_panel;
 pub use diff_panel::{Target as PanelTarget, current as current_panel, recorded_edit};
 mod diff_render;
@@ -73,7 +72,6 @@ mod view;
 mod viewer;
 mod whip_plan;
 mod whoami;
-mod widths;
 mod worklist_facts;
 
 pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, gui_artifacts};
@@ -96,7 +94,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "focus"],
     &["diff", "open"],
     &["diff", "panel"],
-    &["widths"],
     &["local-review", "clear"],
     &["pr", "checks"],
     &["pr", "context"],
@@ -295,14 +292,11 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["decorators", rest @ ..] => {
             decorators::run(env, &decorators_run::Host::system(), rest, io)
         }
-        ["diff", "focus", rest @ ..] => diff::run(env, &diff_overlay::Tmux, rest, io),
+        ["diff", "focus", rest @ ..] => diff::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
-        ["diff", "panel", rest @ ..] => {
-            diff_panel::run(env, &diff_panel::Tmux, &diff_overlay::Tmux, rest, io)
-        }
-        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, &diff_overlay::Tmux, rest, io),
+        ["diff", "panel", rest @ ..] => diff_panel::run(env, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["local-review", "clear", rest @ ..] => local_review::clear(env, rest, io),
-        ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
@@ -394,7 +388,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "gh",
@@ -407,7 +401,6 @@ mod tests {
                 "decorators",
                 "silence",
                 "app",
-                "widths",
                 "local-review",
                 "whoami",
                 "init",

@@ -1,48 +1,110 @@
-//! `start` over a real bare clone, fixture root, fake `gh` and tmux: new and existing workspaces, re-bind, `--task`, `--stack`, refused-claim rollback.
+//! `start` over a real bare clone, fixture root, fake `gh` and obd: new and existing workspaces, re-bind, `--task`, `--stack`, refused-claim rollback.
 
 mod common;
-mod exe;
-mod tmux;
 
-use common::{Ran, Res, World, drive, world};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
+use ob_life::SocketApi;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use tmux::{Server, args};
 
-/// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
-fn fake_self(world: &World) -> Res<String> {
-    let path = world.root.join("fake-ob");
-    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
+type Log = Arc<Mutex<Vec<(String, String)>>>;
 
-    Ok(path.to_string_lossy().into_owned())
+/// An obd that starts any workspace's agent and records each ask: a suffixed task name is not known up front.
+struct AnyObd {
+    api: SocketApi,
+    asked: Log,
+    sock: std::path::PathBuf,
 }
 
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
+/// Record one request and answer 200.
+fn answer(stream: UnixStream, log: &Mutex<Vec<(String, String)>>) {
+    let mut reader = BufReader::new(stream);
+    let mut head = String::new();
+    drop(reader.read_line(&mut head));
+    let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+    let mut length = 0_usize;
+    let mut line = String::new();
 
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
+    while reader.read_line(&mut line).is_ok_and(|read| read > 0) && !line.trim().is_empty() {
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        line.clear();
+    }
+    let mut body = vec![0_u8; length];
+    drop(reader.read_exact(&mut body));
+
+    if path.starts_with("/agent/ensure/") {
+        log.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((path, String::from_utf8_lossy(&body).into_owned()));
+    }
+    drop(
+        reader
+            .get_mut()
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"),
+    );
+}
+
+impl AnyObd {
+    fn start() -> std::io::Result<Self> {
+        static SERIAL: AtomicUsize = AtomicUsize::new(0);
+        let sock = std::path::PathBuf::from(format!(
+            "/tmp/ob-st-{}-{}.sock",
+            std::process::id(),
+            SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        drop(std::fs::remove_file(&sock));
+        let listener = UnixListener::bind(&sock)?;
+        let asked = Log::default();
+        let log = Arc::clone(&asked);
+
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                answer(stream, &log);
+            }
+        });
+
+        Ok(Self {
+            api: SocketApi::new(sock.clone(), Vec::new()),
+            asked,
+            sock,
+        })
+    }
+
+    /// Every agent start asked for, as (path, body), in order.
+    fn asked(&self) -> Vec<(String, String)> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
-fn start(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
+impl Drop for AnyObd {
+    fn drop(&mut self) {
+        drop(std::fs::remove_file(&self.sock));
+    }
+}
+
+fn ensured(ws: &str, body: &str) -> (String, String) {
+    (format!("/agent/ensure/{ws}"), body.to_owned())
+}
+
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+fn start(world: &World, obd: &AnyObd, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let home = format!("{root}/home");
-    let own = fake_self(world)?;
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?
@@ -52,20 +114,21 @@ fn start(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) ->
     let mut all = vec!["start"];
     all.extend_from_slice(words);
 
-    drive(
+    drive_with(
         world,
         bound,
         &args(&all),
-        &server.client("ob"),
-        &[
-            ("HOME", home.as_str()),
-            ("XDG_CACHE_HOME", "/nonexistent"),
-            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-            ("OVERBRIDGE_PACKAGE", package.as_str()),
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-            ("PATH", path.as_str()),
-        ],
+        Opts {
+            extra: &[
+                ("HOME", home.as_str()),
+                ("XDG_CACHE_HOME", "/nonexistent"),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+                ("OVERBRIDGE_PACKAGE", package.as_str()),
+                ("PATH", path.as_str()),
+            ],
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
     )
 }
 
@@ -75,26 +138,8 @@ fn state(world: &World) -> Res<Value> {
     )?)?)
 }
 
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
-fn active(server: &Server) -> String {
-    server
-        .tmux(&["display-message", "-p", "-t", "ob", "#{window_name}"])
-        .stdout
-        .trim()
-        .to_owned()
-}
-
 #[test]
 fn a_start_with_no_server_claims_nothing() -> Res<()> {
-    let server = Server::start("start-headless");
     let world = world("start")?;
     let root = world.root.to_string_lossy().into_owned();
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
@@ -102,7 +147,6 @@ fn a_start_with_no_server_claims_nothing() -> Res<()> {
         &world,
         None,
         &args(&["start", "app", "5"]),
-        &server.client_with("ob", false, None),
         &[("PATH", path.as_str())],
     )?;
 
@@ -114,12 +158,11 @@ fn a_start_with_no_server_claims_nothing() -> Res<()> {
 }
 
 #[test]
-fn a_new_item_gets_a_workspace_a_claimed_branch_and_a_background_tab() -> Res<()> {
-    let server = Server::start("start-new");
-    session(&server)?;
+fn a_new_item_gets_a_workspace_a_claimed_branch_and_its_agent() -> Res<()> {
+    let obd = AnyObd::start()?;
     let world = world("start")?;
 
-    let ran = start(&world, &server, None, &["app", "5"])?;
+    let ran = start(&world, &obd, None, &["app", "5"])?;
 
     assert_eq!((ran.code, ran.out.as_str()), (0, "gh-app-5"), "{}", ran.err);
     assert_eq!(
@@ -127,36 +170,41 @@ fn a_new_item_gets_a_workspace_a_claimed_branch_and_a_background_tab() -> Res<()
         json!({"app": {"branch": "5-fix-the-thing"}})
     );
     assert!(world.root.join("gh-app-5/app/.git").exists());
-    assert_eq!(windows(&server), ["@root", "gh-app-5"]);
-    assert_eq!(active(&server), "@root");
+    assert_eq!(
+        obd.asked(),
+        [ensured(
+            "gh-app-5",
+            r#"{"prompt":"/loop-item 5","resume":false}"#
+        )]
+    );
 
     Ok(())
 }
 
 #[test]
-fn an_item_with_a_workspace_gets_its_tab_focused() -> Res<()> {
-    let server = Server::start("start-focus");
-    session(&server)?;
+fn an_item_with_a_workspace_gets_that_workspaces_agent_started() -> Res<()> {
+    let obd = AnyObd::start()?;
     let world = world("startheld")?;
 
-    let ran = start(&world, &server, None, &["app", "5"])?;
+    let ran = start(&world, &obd, None, &["app", "5"])?;
 
     assert_eq!((ran.code, ran.out.as_str()), (0, "w9"), "{}", ran.err);
     assert!(ran.err.contains("5 is in w9"), "{}", ran.err);
-    assert_eq!(windows(&server), ["@root", "w9"]);
-    assert_eq!(active(&server), "w9");
+    assert_eq!(
+        obd.asked(),
+        [ensured("w9", r#"{"prompt":"/loop-item 5","resume":false}"#)]
+    );
 
     Ok(())
 }
 
 #[test]
 fn here_rebinds_a_task_branch_in_place_carrying_its_work() -> Res<()> {
-    let server = Server::start("start-rebind");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("startrebind")?;
     let tree = world.root.join("w9/app");
 
-    let ran = start(&world, &server, Some("w9"), &["app", "5"])?;
+    let ran = start(&world, &obd, Some("w9"), &["app", "5"])?;
 
     assert_eq!((ran.code, ran.out.as_str()), (0, "w9"), "{}", ran.err);
     assert_eq!(
@@ -171,18 +219,17 @@ fn here_rebinds_a_task_branch_in_place_carrying_its_work() -> Res<()> {
         .output()?;
     assert_eq!(String::from_utf8(log.stdout)?.trim(), "spike");
     assert!(tree.join("spike.txt").is_file());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.asked(), []);
 
     Ok(())
 }
 
 #[test]
 fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
-    let server = Server::start("start-rollback");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("startremoving")?;
 
-    let ran = start(&world, &server, None, &["app", "5"])?;
+    let ran = start(&world, &obd, None, &["app", "5"])?;
 
     assert_eq!(ran.code, 1);
     assert!(
@@ -197,20 +244,19 @@ fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     // a creation that was undone does not use the name up
     let used = std::fs::read_to_string(world.root.join(".overbridge/ws-names"))?;
     assert!(!used.lines().any(|name| name == "gh-app-5"), "{used}");
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.asked(), []);
 
     Ok(())
 }
 
 #[test]
-fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
-    let server = Server::start("start-task");
-    session(&server)?;
+fn a_task_gets_a_workspace_on_its_own_branch_and_its_agent() -> Res<()> {
+    let obd = AnyObd::start()?;
     let world = world("start")?;
 
     let ran = start(
         &world,
-        &server,
+        &obd,
         None,
         &["app", "--task", "spike", "--prompt", "file the ticket"],
     )?;
@@ -221,12 +267,12 @@ fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
         json!({"app": {"branch": "task/spike"}})
     );
     assert!(world.root.join("spike/app/.git").exists());
-    assert_eq!(windows(&server), ["@root", "spike"]);
-    assert_eq!(active(&server), "@root");
+    let first = ensured("spike", r#"{"prompt":"file the ticket","resume":false}"#);
+    assert_eq!(obd.asked(), std::slice::from_ref(&first));
 
     let again = start(
         &world,
-        &server,
+        &obd,
         None,
         &["app", "--task", "spike", "--prompt", "again"],
     )?;
@@ -238,7 +284,13 @@ fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
         again.err
     );
     assert!(again.err.contains("spike already exists"), "{}", again.err);
-    assert_eq!(active(&server), "spike");
+    assert_eq!(
+        obd.asked(),
+        [
+            first,
+            ensured("spike", r#"{"prompt":"again","resume":false}"#)
+        ]
+    );
 
     Ok(())
 }
@@ -256,14 +308,8 @@ fn branch(world: &World, words: &[&str]) -> Res<()> {
     Ok(())
 }
 
-fn remove(world: &World, server: &Server, name: &str) -> Res<()> {
-    let ran = drive(
-        world,
-        None,
-        &args(&["rm", name, "--force"]),
-        &server.client("ob"),
-        &[],
-    )?;
+fn remove(world: &World, name: &str) -> Res<()> {
+    let ran = drive(world, None, &args(&["rm", name, "--force"]), &[])?;
     assert_eq!(ran.code, 0, "{}", ran.err);
 
     Ok(())
@@ -273,13 +319,12 @@ const SPIKE: [&str; 5] = ["app", "--task", "spike", "--prompt", "x"];
 
 #[test]
 fn a_leftover_branch_gives_the_task_a_suffixed_name_it_keeps() -> Res<()> {
-    let server = Server::start("start-task-leftover");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     // `task/spike` is a branch here, and no workspace claims it any more
     let world = world("startconflict")?;
     branch(&world, &["task/spike", "main"])?;
 
-    let first = start(&world, &server, None, &SPIKE)?;
+    let first = start(&world, &obd, None, &SPIKE)?;
     let held = first.out.clone();
     assert!(held.starts_with("spike-"), "{held}: {}", first.err);
     assert_eq!(
@@ -288,7 +333,7 @@ fn a_leftover_branch_gives_the_task_a_suffixed_name_it_keeps() -> Res<()> {
     );
     // the leftover goes away while the workspace lives: the task is still in it
     branch(&world, &["-D", "task/spike"])?;
-    let again = start(&world, &server, None, &SPIKE)?;
+    let again = start(&world, &obd, None, &SPIKE)?;
     assert_eq!(again.out, held, "{}", again.err);
 
     Ok(())
@@ -296,14 +341,13 @@ fn a_leftover_branch_gives_the_task_a_suffixed_name_it_keeps() -> Res<()> {
 
 #[test]
 fn a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
-    let server = Server::start("start-task-removed");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("start")?;
 
-    let first = start(&world, &server, None, &SPIKE)?;
+    let first = start(&world, &obd, None, &SPIKE)?;
     assert_eq!(first.out, "spike", "{}", first.err);
-    remove(&world, &server, "spike")?;
-    let second = start(&world, &server, None, &SPIKE)?;
+    remove(&world, "spike")?;
+    let second = start(&world, &obd, None, &SPIKE)?;
     assert!(second.out.starts_with("spike-"), "{}", second.err);
 
     Ok(())
@@ -311,13 +355,12 @@ fn a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
 
 #[test]
 fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
-    let server = Server::start("start-task-rollback");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("startclaimed")?;
 
     let ran = start(
         &world,
-        &server,
+        &obd,
         None,
         &["app", "--task", "spike", "--prompt", "x"],
     )?;
@@ -332,7 +375,7 @@ fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
     );
     assert!(state(&world)?["workspaces"]["spike"].is_null());
     assert!(!world.root.join("spike").exists());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.asked(), []);
 
     Ok(())
 }
@@ -353,12 +396,11 @@ fn git(dir: &std::path::Path, args: &[&str]) -> Res<Option<String>> {
 
 #[test]
 fn a_stack_gets_one_workspace_on_its_bottom_branch_with_every_layer() -> Res<()> {
-    let server = Server::start("start-stack");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("start")?;
     let tree = world.root.join("gh-app-5-stack/app");
 
-    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+    let ran = start(&world, &obd, None, &["app", "--stack", "5", "6"])?;
 
     assert_eq!(
         (ran.code, ran.out.as_str()),
@@ -380,20 +422,24 @@ fn a_stack_gets_one_workspace_on_its_bottom_branch_with_every_layer() -> Res<()>
         serde_json::from_str::<Value>(&catalog)?["stacks"][0]["branches"],
         json!([{"branch": "5-fix-the-thing"}, {"branch": "6-add-more-things"}])
     );
-    assert_eq!(windows(&server), ["@root", "gh-app-5-stack"]);
-    assert_eq!(active(&server), "@root");
+    assert_eq!(
+        obd.asked(),
+        [ensured(
+            "gh-app-5-stack",
+            r#"{"prompt":"/loop-item 5. This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-fix-the-thing); 2. 6 (6-add-more-things). You start on layer 1. Move up with 'gh stack up' and run 'overbridge pr app' after each move.","resume":false}"#
+        )]
+    );
 
     Ok(())
 }
 
 #[test]
 fn a_stack_that_cannot_be_built_leaves_no_workspace_stack_or_new_branch() -> Res<()> {
-    let server = Server::start("start-stack-undo");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("startstackfail")?;
     let bare = world.root.join(".bare/app.git");
 
-    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+    let ran = start(&world, &obd, None, &["app", "--stack", "5", "6"])?;
 
     assert_eq!(ran.code, 1);
     assert!(
@@ -413,15 +459,14 @@ fn a_stack_that_cannot_be_built_leaves_no_workspace_stack_or_new_branch() -> Res
         )?;
         assert_eq!(found, None, "{branch} was left behind");
     }
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.asked(), []);
 
     Ok(())
 }
 
 #[test]
 fn a_failed_stack_keeps_a_layer_branch_that_already_existed() -> Res<()> {
-    let server = Server::start("start-stack-keep");
-    session(&server)?;
+    let obd = AnyObd::start()?;
     let world = world("startstackfail")?;
     let bare = world.root.join(".bare/app.git");
     let made = git(&bare, &["branch", "6-add-more-things", "HEAD"])?;
@@ -429,7 +474,7 @@ fn a_failed_stack_keeps_a_layer_branch_that_already_existed() -> Res<()> {
     let before = git(&bare, &["rev-parse", "refs/heads/6-add-more-things"])?;
     assert!(before.is_some());
 
-    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+    let ran = start(&world, &obd, None, &["app", "--stack", "5", "6"])?;
 
     assert_eq!(ran.code, 1, "{}", ran.err);
     assert_eq!(

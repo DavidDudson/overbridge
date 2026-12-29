@@ -1,4 +1,4 @@
-//! `next`: go to the next tab that needs the user.
+//! `next`: move the window to the next workspace that needs the user.
 //!
 //! That is the first after the current one (wrapping, current last) in the most urgent state any tab is in:
 //! pending change proposals (even while the agent works), waiting for input, finished, then finished with
@@ -11,9 +11,8 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::opening::sidebar_pane;
 use crate::order::{pid_alive, sidebar_tabs};
-use crate::window::{self, Window};
+use crate::window;
 
 /// A subagent marker older than this is a leak and no longer counts as running.
 const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
@@ -132,7 +131,7 @@ pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, 
     let meta = ctx.env.meta();
     let now = i128::from(ctx.now_ms);
 
-    Ok(sidebar_tabs(ctx, &ctx.mux.tabs())?
+    Ok(sidebar_tabs(ctx)?
         .into_iter()
         .map(|tab| {
             let state = if has_pending_proposal(&meta, &tab) {
@@ -217,55 +216,14 @@ pub(crate) fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Optio
     })
 }
 
-/// Where to go when `removed` goes: `previous` if listed, else the next needing attention, else after `removed`, else before; None if empty.
-pub(crate) fn landing_tab(
-    list: &[(String, Attention)],
-    removed: &str,
-    previous: Option<&str>,
-) -> Option<String> {
-    let others: Vec<&String> = list
-        .iter()
-        .map(|(tab, _state)| tab)
-        .filter(|tab| *tab != removed)
-        .collect();
-
-    if let Some(back) = previous.filter(|back| others.iter().any(|tab| *tab == back)) {
-        return Some(back.to_owned());
-    }
-    let at = list.iter().position(|(tab, _state)| tab == removed);
-    let neighbour = at.and_then(|index| {
-        list.get(index.saturating_add(1))
-            .or_else(|| index.checked_sub(1).and_then(|before| list.get(before)))
-            .map(|(tab, _state)| tab.clone())
-    });
-
-    pick(list, Some(removed))
-        .or(neighbour)
-        .or_else(|| others.first().map(|tab| (*tab).clone()))
-}
-
 /// Arguments are ignored.
 pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    let window = window::of(ctx)?;
-    let mut tabs = attention_tabs(ctx)?;
-    let current = match &window {
-        Window::Tabs => ctx.mux.current_tab(),
-        Window::Gui(shown) => {
-            tabs.retain(|(tab, _state)| window::is_workspace(tab));
-            shown.clone()
-        }
-    };
+    let shown = window::shown(ctx)?;
 
-    match pick(&tabs, current.as_deref()) {
+    match pick(&attention_tabs(ctx)?, shown.as_deref()) {
         None => drop(writeln!(ctx.out, "nothing waiting")),
-        Some(target) if matches!(window, Window::Gui(_)) => {
-            window::ask(ctx, &target)?;
-            drop(writeln!(ctx.out, "→ {target}"));
-        }
         Some(target) => {
-            // the switch result is discarded: the target is printed even when the switch fails
-            let pane = sidebar_pane(ctx, &target);
-            drop(ctx.mux.go_to_tab(&target, pane.as_deref()));
+            window::ask(ctx, &target)?;
             drop(writeln!(ctx.out, "→ {target}"));
         }
     }
@@ -278,7 +236,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Attention, landing_tab, live_state, pick};
+    use super::{Attention, live_state, pick};
 
     #[test]
     fn a_finished_turn_with_a_running_subagent_is_busy() {
@@ -295,24 +253,6 @@ mod tests {
             .iter()
             .map(|(name, state)| ((*name).to_owned(), *state))
             .collect()
-    }
-
-    #[rstest]
-    #[case::the_tab_it_came_from(&[("a", Attention::Waiting), ("b", Attention::Other), ("c", Attention::Other)], "b", Some("c"), Some("c"))]
-    #[case::previous_gone_so_the_one_needing_attention(&[("a", Attention::Waiting), ("b", Attention::Other), ("c", Attention::Other)], "b", Some("zz"), Some("a"))]
-    #[case::the_tab_after_it(&[("a", Attention::Other), ("b", Attention::Other), ("c", Attention::Other)], "b", None, Some("c"))]
-    #[case::the_tab_before_it_when_last(&[("a", Attention::Other), ("b", Attention::Other)], "b", None, Some("a"))]
-    #[case::nothing_left(&[("b", Attention::Other)], "b", None, None)]
-    fn lands_where_the_user_is_least_surprised(
-        #[case] states: &[(&str, Attention)],
-        #[case] removed: &str,
-        #[case] previous: Option<&str>,
-        #[case] want: Option<&str>,
-    ) {
-        assert_eq!(
-            landing_tab(&tabs(states), removed, previous).as_deref(),
-            want
-        );
     }
 
     #[rstest]

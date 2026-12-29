@@ -84,7 +84,7 @@
       "minLength": 1
     },
     "tmux-conf": {
-      "description": "Your own tmux file, sourced last by the generated server config (source-file -q), so it can add bindings or override overbridge's settings; base-index is set back to 0 after it, since the layout addresses tabs by number. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only, since a tmux line can run commands. Builds without this key reject it: remove it before downgrading.",
+      "description": "Accepted for old configs and ignored. Root-only.",
       "type": "string",
       "minLength": 1
     },
@@ -193,7 +193,7 @@
       }
     },
     "mux": {
-      "description": "What a pane does while its tab is not the focused one. Root-only.",
+      "description": "Accepted for old configs and ignored. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

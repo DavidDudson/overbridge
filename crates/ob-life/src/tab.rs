@@ -1,13 +1,11 @@
-//! `overbridge tab <name> [--prompt text]`: front a workspace's tab, opening it if none; an iceboxed one is thawed (`thaw.rs`).
+//! `overbridge tab <name> [--prompt text]`: start a workspace's agent if none runs; an iceboxed one is thawed (`thaw.rs`).
 
-use ob_mux::TabFocus;
 use ob_ws::LaunchRole;
 
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::layout::tab_spec;
-use crate::opening::{Opening, log, require_tab, sidebar_pane, verify_agent};
+use crate::opening::{Opening, require_tab};
 use crate::order::is_removing;
 use crate::state::{read_workspace, require_ws};
 use crate::thaw::thaw;
@@ -30,7 +28,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     )
 }
 
-/// Front `ws`'s tab, opening it with `prompt` (else `default_prompt`) if none. An open tab has its agent: only an explicit `prompt` is reported unsent.
+/// Start `ws`'s agent on `prompt` (else `default_prompt`), thawing an iceboxed one.
 pub(crate) fn show_tab(
     ctx: &mut Ctx<'_>,
     ws: &str,
@@ -48,31 +46,12 @@ pub(crate) fn show_tab(
         return thaw(ctx, ws, &record, prompt);
     }
 
-    if ctx.mux.in_session() && ctx.mux.tabs().contains(&ws.to_owned()) {
-        let pane = sidebar_pane(ctx, ws);
-        // switching to the tab that already has focus can fail, so the result is ignored
-        drop(ctx.mux.go_to_tab(ws, pane.as_deref()));
-
-        if prompt.is_some_and(|text| !text.is_empty()) {
-            log(ctx, &format!("{ws} already has a tab. Prompt not sent"));
-        }
-
-        return Ok(());
-    }
-    let first = prompt.or(default_prompt);
     let opening = Opening {
         ws,
-        record: &record,
-        prompt: first,
+        prompt: prompt.or(default_prompt),
         resume: false,
-        focus: TabFocus::Foreground,
         role: LaunchRole::Implementer,
     };
 
-    require_tab(ctx, &opening)?;
-    let cwd = tab_spec(ctx, ws, &record, (LaunchRole::Implementer, first), false)?
-        .main
-        .cwd;
-
-    verify_agent(ctx, ws, &cwd, first)
+    require_tab(ctx, &opening)
 }

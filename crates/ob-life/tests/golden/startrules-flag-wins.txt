@@ -1,6 +1,7 @@
 exit 0
 adding app to gh-app-7
 gh-app-7/app → 7-rules-item
+gh-app-7: its agent runs on the server
 --- out
 gh-app-7
 --- state
