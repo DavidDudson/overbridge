@@ -126,7 +126,7 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 
 ### Icebox and pause
 
-A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither.
+A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither. The window's Work screen lists both under **Held** (`v` cycles List, Graph, Held); **Thaw** or `z` thaws one.
 
 `overbridge icebox <name>` iceboxes a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and ends the agent. Claims and worktrees stay.
 

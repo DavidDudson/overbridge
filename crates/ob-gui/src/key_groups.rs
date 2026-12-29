@@ -65,13 +65,16 @@ const WORK: &[Row] = &[
     row(&["n"], "Start loop on the ticket"),
     row(&["m"], "Levels and matches"),
     row(&["e"], "Group by repo, nothing or epic"),
-    row(&["v"], "Switch between list and graph"),
+    row(&["v"], "Show the list, the graph or the held workspaces"),
     row(&["+", "=", "-"], "Zoom the graph"),
     row(&["0"], "Fit the graph"),
     row(&["t"], "Switch the graph between tasks and epics"),
     row(&["g"], "First row, or the graph's next initiative"),
     row(&["G"], "Last row"),
-    row(&["z"], "Fold or reopen the group"),
+    row(
+        &["z"],
+        "Fold or reopen the group, or thaw the held workspace",
+    ),
     row(&["Z"], "Fold or unfold all groups"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
@@ -572,7 +575,7 @@ mod tests {
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
         ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane,
-        PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorkView, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -674,7 +677,7 @@ mod tests {
                 Place::Work,
                 taken(true, |key| {
                     let mut graph = WorklistPane::new();
-                    graph.set_graph(true);
+                    graph.show(WorkView::Graph);
                     graph.set_epic_level(true);
                     WorklistPane::new().key(key) == KeyOutcome::Consumed
                         || graph.key(key) == KeyOutcome::Consumed

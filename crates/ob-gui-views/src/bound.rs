@@ -66,6 +66,10 @@ impl Bound {
         self.slot.refresh(fetch, &ViewKey::Bindings)
     }
 
+    pub(crate) fn cancel(&mut self) {
+        self.prompt = None;
+    }
+
     pub(crate) const fn prompting(&self) -> bool {
         self.prompt.is_some()
     }
