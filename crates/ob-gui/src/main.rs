@@ -56,6 +56,8 @@ mod hold_banner;
 mod icon;
 mod indicators;
 mod indicators_view;
+mod inbox_panel;
+mod inbox_panel_view;
 mod key_groups;
 mod kit;
 mod launch;

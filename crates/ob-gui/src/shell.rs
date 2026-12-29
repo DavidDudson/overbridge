@@ -64,7 +64,7 @@ use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
-    is_toggle_review, is_toggle_shell, is_toggle_tasks, is_toggle_top, is_toggle_turns,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
     is_zoom_side, plain_alt, tab_move, under_agent,
 };
 use crate::click_log;
@@ -80,7 +80,6 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
-use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -3437,7 +3436,7 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ ViewKey::Tasks(_), body) = event {
+        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -5256,8 +5255,8 @@ impl Shell {
             self.resume_in_shell(window, cx);
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
-        } else if is_toggle_tasks(event) {
-            docked_host::toggle(self, Docked::Tasks, cx);
+        } else if let Some(docked) = docked_host::chord(event) {
+            docked_host::toggle(self, docked, cx);
         } else {
             return false;
         }

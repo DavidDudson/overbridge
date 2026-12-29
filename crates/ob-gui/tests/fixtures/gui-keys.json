@@ -66,7 +66,8 @@
       ["Alt-R", "Requests"],
       ["Alt-M", "Perf"],
       ["Alt-O", "Artifacts"],
-      ["Alt-K", "Tasks"]
+      ["Alt-K", "Tasks"],
+      ["Alt-U", "Inbox"]
     ]
   },
   {
