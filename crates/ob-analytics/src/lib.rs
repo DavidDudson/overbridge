@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub use ingest::Resume;
-pub use summary::{Clicked, Summary, Total};
+pub use summary::{Clicked, Summary, Total, Used};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -213,6 +213,12 @@ impl Store {
     /// Old rows cannot be dropped or the backup cannot be written.
     pub fn upkeep(&self, backup: &Path, now: SystemTime) -> Result<bool, AnalyticsError> {
         upkeep::upkeep(&self.db, backup, now)
+    }
+
+    /// # Errors
+    /// The database cannot be read.
+    pub fn used(&self, since: Option<i64>) -> Result<Vec<Used>, AnalyticsError> {
+        summary::used(&self.db, since)
     }
 
     /// # Errors

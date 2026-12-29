@@ -5105,6 +5105,7 @@ dependencies = [
  "ob-fs",
  "ob-proto",
  "pretty_assertions",
+ "rstest",
  "rusqlite",
  "serde",
  "serde_json",
