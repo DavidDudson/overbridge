@@ -201,3 +201,26 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
         ]
     );
 }
+
+#[test]
+fn a_report_reads_the_newest_decision_made_since_it_was_written() {
+    let root = tempfile::tempdir().expect("root");
+    let store = root.path().join("findings");
+    std::fs::create_dir_all(&store).expect("dir");
+    let line = |id: &str, at: u64, outcome: &str| {
+        format!(r#"{{"kind":"disposition","at":{at},"id":"{id}","outcome":"{outcome}"}}"#)
+    };
+    let lines = [
+        line("old", 5, "actioned"),
+        line("a", 20, "not-actioned"),
+        line("a", 30, "actioned"),
+        line("b", 20, "not-actioned"),
+    ];
+    std::fs::write(store.join("alpha.jsonl"), lines.join("\n")).expect("store");
+
+    let decided: Vec<(String, bool)> = super::decided(root.path(), "alpha", 10.0)
+        .into_iter()
+        .collect();
+
+    assert_eq!(decided, [("a".to_owned(), true), ("b".to_owned(), false)]);
+}
