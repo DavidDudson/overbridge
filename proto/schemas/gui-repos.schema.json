@@ -179,6 +179,13 @@
     "Repo": {
       "description": "A registered repo and its default branch's last CI read.",
       "properties": {
+        "fix": {
+          "description": "The workspace whose agent fixes this repo's main, while it exists.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "main": {
           "anyOf": [
             {

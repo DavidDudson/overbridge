@@ -2484,6 +2484,9 @@ pub struct Repo {
     /// Present for a repo whose `release` config says how it releases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<RepoRelease>,
+    /// The workspace whose agent fixes this repo's main, while it exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
 }
 
 /// What a repo has released and what is merged and not out.

@@ -32,6 +32,7 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists gets its agent started if none runs |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
+| `overbridge start app --fix-main` | `app`'s main is failing: one agent in `fix-main-app` fixes it and opens a PR |
 | `overbridge start app --many 12 13 14` | one workspace per item in parallel (`--jobs n`), paced by machine pressure and the check queue. Tunables: [`life.start-many`](config-sections-reference.md#life) |
 | `overbridge start app --stack 12 13 14` | items in dependency order, bottom first: workspace `gh-app-12-stack` (or `--name <slug>`) with a gh stack of one layer per item, claim and HEAD on layer 1 |
 | `overbridge start app 12` inside `file-x` | re-binds `file-x` to the item it filed or explored, with no new workspace |
