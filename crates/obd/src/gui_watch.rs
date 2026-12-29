@@ -67,6 +67,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "apps".to_owned(),
             "sidebar".to_owned(),
             "review".to_owned(),
+            "prs:prs".to_owned(),
             "prs:reviews".to_owned(),
             "requests".to_owned(),
             "agent:@root".to_owned(),
@@ -170,7 +171,11 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "agent" => name.strip_suffix(".relaunch.json").map_or_else(
             || {
                 agent_workspace(name).map_or_else(Vec::new, |ws| {
-                    vec![format!("agent:{ws}"), "sidebar".to_owned()]
+                    vec![
+                        format!("agent:{ws}"),
+                        "sidebar".to_owned(),
+                        "prs:prs".to_owned(),
+                    ]
                 })
             },
             |ws| vec![format!("agent:{ws}")],
@@ -690,7 +695,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:reviews", "requests", "agent:@root"]
+        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
@@ -707,8 +712,8 @@ mod tests {
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("review-asks", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("", "other.json", &[])]
-    #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
-    #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
+    #[case("agent", "ws1.json", &["agent:ws1", "sidebar", "prs:prs"])]
+    #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar", "prs:prs"])]
     #[case("agent", "ws1.launcher.json", &[])]
     #[case("agent", "ws1.mcp", &["components"])]
     #[case("holders", "1a.ver", &["components"])]
@@ -772,7 +777,7 @@ mod tests {
 
         assert_eq!(
             keys_in(dir.path(), "agent", "ws1.json"),
-            ["agent:ws1", "sidebar", "prs:reviews", "held:ws1"]
+            ["agent:ws1", "sidebar", "prs:prs", "prs:reviews", "held:ws1"]
         );
         std::fs::write(dir.path().join("review-progress/review-a.b-1.json"), "{}").expect("write");
         assert_eq!(
@@ -781,7 +786,7 @@ mod tests {
         );
         assert_eq!(
             keys_in(dir.path(), "agent", "ws2.json"),
-            ["agent:ws2", "sidebar"]
+            ["agent:ws2", "sidebar", "prs:prs"]
         );
         std::fs::create_dir_all(dir.path().join("agent")).expect("agent dir");
         std::fs::write(dir.path().join("agent/ws1.json"), "{}").expect("write");

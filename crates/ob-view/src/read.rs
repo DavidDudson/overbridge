@@ -1233,8 +1233,60 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
         .collect()
 }
 
-fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewError> {
+/// The claimed PRs, as `(repo, number)`, whose workspace is not idle. An unreadable `state.json` claims none.
+#[must_use]
+pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String, u64)> {
+    let Ok(read) = state_in(meta) else {
+        return BTreeSet::new();
+    };
+    let waiting = waiting_requests(meta, probe.now_ms);
+    let busy = |ws: &str| {
+        let agent = agent_detail(meta, ws, probe);
+        let seen = facts::gather(
+            meta,
+            ws,
+            agent.as_ref(),
+            &read,
+            facts::Live {
+                requests: waiting.get(ws).copied().unwrap_or(0),
+                alive: probe.alive,
+                held: tops.get(ws).map(Arc::as_ref),
+            },
+        );
+        let state = ob_state::derive(&seen, probe.now_ms).state;
+
+        !ob_state::at_rest(&state) || !state.pending.is_empty()
+    };
+
+    read.workspaces
+        .iter()
+        .filter(|(_, workspace)| workspace.repos.iter().any(|(_, claim)| claim.pr.is_some()))
+        .filter(|(ws, _)| busy(ws))
+        .flat_map(|(_, workspace)| {
+            workspace
+                .repos
+                .iter()
+                .filter_map(|(repo, claim)| Some((repo.to_owned(), claim.pr?)))
+        })
+        .collect()
+}
+
+fn prs_view(
+    meta: &Path,
+    kind: &str,
+    probe: Probe<'_>,
+    settings: &Settings,
+) -> Result<Value, ViewError> {
     let mut input = caches::prs(meta, kind, settings.lists.get(kind));
+
+    if kind == "prs" {
+        let busy = busy_prs(meta, probe, &settings.tops);
+
+        input.rows.iter_mut().for_each(|found| {
+            let key = (found.row.repo.clone(), found.row.number);
+            found.row.busy = busy.contains(&key).then_some(true);
+        });
+    }
 
     input.review_env = settings.review_env;
     model(&prs::prs(input))
@@ -1397,7 +1449,7 @@ pub fn view_with(
             input.facts = facts(&input.cache.rows);
             model(&worklist::worklist(input))
         }
-        ("prs", Some(kind @ ("prs" | "reviews"))) => prs_view(meta, kind, settings),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => prs_view(meta, kind, probe, settings),
         _ => Err(no_view()),
     }
 }

@@ -1696,6 +1696,9 @@ pub struct PrRow {
     /// The PR's head commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// The workspace on the PR is not idle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<bool>,
     /// Reviews list: `direct` when the review was asked of you, `team` when of a team of yours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,

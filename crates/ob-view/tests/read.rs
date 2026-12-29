@@ -1396,3 +1396,38 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
     assert!(first["reasons"].to_string().contains("class urgent"));
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::agent_working("busy", Some(true))]
+#[case::agent_idle("idle", None)]
+fn a_pr_row_is_busy_while_its_workspace_is_not_idle(
+    #[case] state: &str,
+    #[case] want: Option<bool>,
+) -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {"acme/app": {"branch": "b", "pr": 7}}}}}),
+    )?;
+    put(
+        meta,
+        "agent/ws1.json",
+        &json!({"state": state, "since": NOW}),
+    )?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({"at": NOW, "rows": [{
+            "repo": "acme/app", "number": 7, "title": "t", "url": "u", "author": "me",
+            "draft": false, "updatedAt": "2026-12-01T00:00:00Z", "decision": "CHANGES_REQUESTED",
+        }]}),
+    )?;
+
+    let view = get(meta, "prs/prs").map_err(|err| err.to_string())?;
+    let row = field(&view, "rows")?.get(0).ok_or("no row")?;
+
+    assert_eq!(row.get("busy").and_then(Value::as_bool), want);
+    Ok(())
+}

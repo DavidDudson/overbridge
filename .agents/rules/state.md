@@ -23,6 +23,7 @@ paths:
 
 - Derive workspace status, lane, progress and "needs you" only from `ob-state`. Add no second derivation in a view or GUI.
 - Model state as orthogonal regions (`agent`, `phase`, `ci`, `review`, `merge`, `watch`) plus a `pending` set. Add a state as a region state, not a new bucket.
+- Requested changes lead a card only while the agent is at rest; any work or wait outranks them and they stay a chip.
 - Change state only through the pure `step(state, event) -> Result<State, Illegal>`. Return `Err`, log it and keep state on an illegal transition. Cover every region state by event kind in the table test.
 - Derive state at read time by folding facts or history lines through `step` (`derive`, `replay` in `crates/ob-state/src/adapt`). Persist no state file of its own.
 - Pick the headline by priority: pending items, then failures (only at rest: no working agent, background shell, queued or running local check or CI), running activity, passive waits, rest. Show every other active region as a chip.

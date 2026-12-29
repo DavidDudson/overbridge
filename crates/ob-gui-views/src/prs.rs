@@ -29,6 +29,7 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         merge_state: pr.merge_state.as_deref(),
         ci: pr.ci.as_deref(),
         decision: pr.decision.as_deref(),
+        busy: pr.busy == Some(true),
     })
 }
 
@@ -165,6 +166,7 @@ mod tests {
             failing: None,
             decision: None,
             head: None,
+            busy: None,
             group: None,
             via: None,
             bots: None,
@@ -184,6 +186,7 @@ mod tests {
     #[case::open_thread(PrRow { human_threads: Some(1), ..pr(1) }, Stage::Changes)]
     #[case::a_review_rows_thread_does_not_count(PrRow { human_threads: Some(1), group: Some("direct".to_owned()), ..pr(1) }, Stage::Ready)]
     #[case::changes_requested(PrRow { decision: Some("CHANGES_REQUESTED".to_owned()), ..pr(1) }, Stage::Changes)]
+    #[case::busy_workspace_holds_the_changes(PrRow { decision: Some("CHANGES_REQUESTED".to_owned()), busy: Some(true), ..pr(1) }, Stage::Review)]
     #[case::behind_beats_draft(PrRow { merge_state: Some("BEHIND".to_owned()), draft: true, ..pr(1) }, Stage::Behind)]
     #[case::draft(PrRow { draft: true, ..pr(1) }, Stage::Draft)]
     #[case::running(PrRow { ci: Some("pending".to_owned()), ..pr(1) }, Stage::Running)]

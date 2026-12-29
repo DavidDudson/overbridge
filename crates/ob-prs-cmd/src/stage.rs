@@ -43,6 +43,7 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         merge_state: pr.merge_state.as_deref(),
         ci: pr.ci.as_deref(),
         decision: pr.decision.as_deref(),
+        busy: PrRow::flag(pr.busy),
     })
 }
 
