@@ -31,6 +31,14 @@ pub(super) struct DockedReads {
     return_keys: bool,
 }
 
+#[cfg(test)]
+impl DockedReads {
+    /// Whether the user left an inbox row open or closed.
+    pub(super) fn opened(&self, id: &str) -> Option<bool> {
+        self.chosen.get(id).copied()
+    }
+}
+
 /// The panel on screen. A drawer, the full diff and a diff the agent opened draw over it.
 pub(super) fn shown(shell: &Shell) -> Option<Docked> {
     let ws = shell.controller.workspaces().focused()?;
