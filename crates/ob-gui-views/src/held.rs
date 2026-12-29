@@ -300,6 +300,12 @@ impl HeldPane {
         self.send(call, Sent::Other);
     }
 
+    /// The finding the list's cursor is on, while the list has the keys.
+    #[must_use]
+    pub fn picked(&self) -> Option<(&HeldReview, &HeldFinding)> {
+        Some((self.review.model()?, self.picked_finding()?))
+    }
+
     /// The file and line of the diff in view, which a question is asked about.
     pub fn look_at(&mut self, place: Option<(String, Option<u64>)>) {
         self.place = place;

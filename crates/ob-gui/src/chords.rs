@@ -37,6 +37,12 @@ pub(crate) fn under_agent() -> bool {
     std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty())
 }
 
+/// Whether the requests pane refuses decisions. A stub window's requests are made up and reach only the in-process stub,
+/// so a scripted flow may decide them under an agent.
+pub(crate) const fn requests_refused<T>(under_agent: bool, stub: Option<&T>) -> bool {
+    under_agent && stub.is_none()
+}
+
 pub(crate) fn is_toggle_diff(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && !event.keystroke.modifiers.shift && event.keystroke.key == "d"
 }
@@ -221,7 +227,20 @@ mod tests {
 
     use gpui::{KeyDownEvent, Keystroke};
 
-    use super::{CHORDS, TabMove, is_help, tab_move};
+    use super::{CHORDS, TabMove, is_help, requests_refused, tab_move};
+
+    #[test]
+    fn only_an_agent_on_real_requests_is_refused_a_decision() {
+        let cases = [
+            (true, None, true),
+            (true, Some(&()), false),
+            (false, None, false),
+            (false, Some(&()), false),
+        ];
+        for (under_agent, stub, refused) in cases {
+            assert_eq!(requests_refused(under_agent, stub), refused);
+        }
+    }
 
     #[test]
     fn each_listed_chord_is_taken_by_its_own_predicate_alone() {

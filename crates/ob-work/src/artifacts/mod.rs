@@ -4,6 +4,7 @@
 mod gui;
 mod manifests;
 mod markdown;
+mod review;
 mod scan;
 mod text;
 
@@ -277,7 +278,7 @@ fn view(ctx: &Ctx<'_>, reference: &str, flags: &Flags, io: &mut Io<'_>) -> Resul
             "no artifact {reference}; run overbridge artifacts ls"
         )));
     };
-    let body = scan::artifact_text(found);
+    let body = scan::artifact_text(&ctx.dirs, found);
 
     if flags.raw {
         let end = if body.ends_with('\n') { "" } else { "\n" };

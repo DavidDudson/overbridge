@@ -338,6 +338,7 @@ fn your_prs(views: &mut Views) {
 fn held_review() -> Value {
     let mut held = load(HELD);
     set(&mut held, "slug", json!("app"));
+    set(&mut held, "newCommits", json!(false));
     if let Some(findings) = held
         .pointer_mut("/held/findings")
         .and_then(Value::as_array_mut)
@@ -1007,6 +1008,11 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Perf
         | Scenario::Work
         | Scenario::Running => {}
+        Scenario::SharedBrowser => {
+            if let Some(apps) = views.apps.as_object_mut() {
+                apps.insert("browserDrive".to_owned(), json!(true));
+            }
+        }
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);

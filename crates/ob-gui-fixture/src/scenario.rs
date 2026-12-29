@@ -2,6 +2,8 @@
 pub enum Scenario {
     /// The frozen fixtures: two workspaces, a PR, a request, a proposal.
     Full,
+    /// `full`, with `guard.browser-mcp` on, so the window shares its browser.
+    SharedBrowser,
     Empty,
     /// Eighty workspaces and long PR and work lists.
     Many,
@@ -67,8 +69,9 @@ pub enum Scenario {
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Full,
+        Self::SharedBrowser,
         Self::Empty,
         Self::Many,
         Self::Long,
@@ -108,6 +111,7 @@ impl Scenario {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Full => "full",
+            Self::SharedBrowser => "shared-browser",
             Self::Empty => "empty",
             Self::Many => "many",
             Self::Long => "long",
@@ -190,7 +194,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck"
         );
     }
 }
