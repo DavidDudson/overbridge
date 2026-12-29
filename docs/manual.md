@@ -680,7 +680,7 @@ ide: vscode           # vscode | zed | webstorm | none
 
 Ready-made files for a GitHub and a Jira repo are in [configure a repo](https://daviddudson.github.io/overbridge/docs/guides/configure/).
 
-Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
+Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`screensaver`](config-sections-reference.md#screensaver), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
 
 ### Dev shells
 
@@ -957,7 +957,7 @@ repos:
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `production-environment`, `staging-environment`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
-| `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
+| `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `screensaver` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
 
@@ -1339,6 +1339,10 @@ On a PR's diff there, click a line, or drag or shift-click a range, to write a c
 ### Review environments
 
 With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. Each watch tick opens at most one. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
+
+### Screensaver
+
+After 5 idle minutes the window shows each workspace as a craft flying to the planet for its stage, and any input brings the window back. The [`screensaver`](config-sections-reference.md#screensaver) section of the root `config.yml` turns it off (`enabled`), sets the wait (`idle`), hides the names on craft (`labels`) and pins a repo's alien race (`races`). **Start screensaver** in the command palette shows it at once.
 
 ### Window settings
 
