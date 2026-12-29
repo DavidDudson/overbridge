@@ -70,6 +70,8 @@ pub struct Env {
     pub off: Vec<Nudge>,
     /// The user's home folder.
     pub home: PathBuf,
+    /// `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+    pub claude_config: PathBuf,
     /// `OVERBRIDGE_BG_SESSION=parent`: count only the shells of the hook's parent.
     pub bg_scope: BgScope,
     /// `OVERBRIDGE_NO_HUMAN_TEXT` unset: prompt wording is kept for the Stats tab.
@@ -108,6 +110,9 @@ impl Env {
                 .filter(|number| flag(get, number.switch()))
                 .collect(),
             home: home.to_path_buf(),
+            claude_config: get("CLAUDE_CONFIG_DIR")
+                .filter(|value| !value.is_empty())
+                .map_or_else(|| home.join(".claude"), PathBuf::from),
             bg_scope: if get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent") {
                 BgScope::Parent
             } else {

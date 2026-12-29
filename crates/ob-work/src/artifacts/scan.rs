@@ -168,17 +168,7 @@ impl Dirs<'_> {
         let Some(base) = &self.claude else {
             return false;
         };
-        let name: String = folder
-            .to_string_lossy()
-            .chars()
-            .flat_map(|letter| {
-                let kept = letter.is_ascii_alphanumeric();
-                std::iter::repeat_n(
-                    if kept { letter } else { '-' },
-                    if kept { 1 } else { letter.len_utf16() },
-                )
-            })
-            .collect();
+        let name = ob_fs::claude_project_folder(&folder.to_string_lossy());
 
         fs::read_dir(base.join("projects").join(name)).is_ok_and(|mut found| {
             found.any(|entry| {

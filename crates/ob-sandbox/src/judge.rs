@@ -89,6 +89,14 @@ fn path_allowed(cfg: &SandboxSection, path: &str, ctx: &Ctx<'_>) -> bool {
         .any(|base| path == base || path.starts_with(&format!("{}/", base.trim_end_matches('/'))))
 }
 
+/// `<project>/<session>/tool-results` or below: the transcripts beside it are not covered.
+fn own_tool_result(path: &str, projects: &[String]) -> bool {
+    projects
+        .iter()
+        .filter_map(|project| path.strip_prefix(project)?.strip_prefix('/'))
+        .any(|rest| rest.split('/').nth(1) == Some("tool-results"))
+}
+
 fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
     let target = access.target.as_str();
 
@@ -110,6 +118,11 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
             "exec",
             Verdict::WouldPrompt,
             "a program outside overbridge and the allow-exec list",
+        ),
+        Kind::Fs if own_tool_result(target, ctx.projects) => verdict(
+            "tool-results",
+            Verdict::Allow,
+            "the workspace's own saved tool results",
         ),
         Kind::Fs if path_allowed(cfg, target, ctx) => verdict(
             "fs-allowed",
@@ -172,6 +185,7 @@ mod tests {
         root: "/w",
         ws: "ws1",
         home: "/home/u",
+        projects: &[],
     };
 
     fn on() -> SandboxSection {
@@ -248,6 +262,27 @@ mod tests {
     #[case("*é*", "café/x", true)]
     fn a_star_is_the_only_wildcard(#[case] pattern: &str, #[case] text: &str, #[case] want: bool) {
         assert_eq!(wildcard(pattern, text), want);
+    }
+
+    #[rstest]
+    #[case("/c/projects/-w-ws1/s1/tool-results", "tool-results")]
+    #[case("/c/projects/-w-ws1/s1/tool-results/a.txt", "tool-results")]
+    #[case("/c/projects/-w-ws1/*/tool-results/a.txt", "tool-results")]
+    #[case("/c/projects/-w-ws1/s1.jsonl", "fs")]
+    #[case("/c/projects/-w-ws1/s1", "fs")]
+    #[case("/c/projects/-w-ws1/tool-results/a.txt", "fs")]
+    #[case("/c/projects/-w-ws1/s1/subagents/tool-results", "fs")]
+    #[case("/c/projects/-w-ws1-other/s1/tool-results/a.txt", "fs")]
+    #[case("/c/projects/*/s1/tool-results/a.txt", "fs")]
+    fn only_the_own_projects_tool_results_are_allowed(#[case] target: &str, #[case] rule_id: &str) {
+        let projects = ["/c/projects/-w-ws1".to_owned()];
+        let ctx = Ctx {
+            projects: &projects,
+            ..CTX
+        };
+        let got = judge(&on(), &access(Kind::Fs, target), &ctx).unwrap();
+
+        assert_eq!(got.rule, rule_id);
     }
 
     #[test]

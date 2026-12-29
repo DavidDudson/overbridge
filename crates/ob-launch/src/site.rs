@@ -74,18 +74,10 @@ pub fn transcript_dir(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> Option
         .filter(|configured| !configured.is_empty())
         .map(PathBuf::from)
         .or_else(|| var("HOME").map(|home| Path::new(&home).join(".claude")))?;
-    let folder: String = dir
-        .chars()
-        .flat_map(|letter| {
-            let kept = letter.is_ascii_alphanumeric();
-            std::iter::repeat_n(
-                if kept { letter } else { '-' },
-                if kept { 1 } else { letter.len_utf16() },
-            )
-        })
-        .collect();
-
-    Some(base.join("projects").join(folder))
+    Some(
+        base.join("projects")
+            .join(ob_fs::claude_project_folder(dir)),
+    )
 }
 
 pub fn has_transcript(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> bool {

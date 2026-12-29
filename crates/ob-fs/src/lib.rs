@@ -5,6 +5,7 @@ pub mod armada_priority;
 mod atomic;
 pub mod capacity;
 mod cast;
+mod claude;
 mod error;
 pub mod gui_focus;
 mod hex;
@@ -28,6 +29,7 @@ pub use cast::{
     f64_from_i64, f64_from_u64, f64_from_usize, i64_from_f64, u32_from_f64, u64_from_f64,
     usize_from_f64,
 };
+pub use claude::claude_project_folder;
 pub use error::{FsError, LockError};
 pub use hex::hex;
 pub use jsonl::{append, read};
