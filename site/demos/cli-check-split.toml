@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge check splits a cargo test over two packages into one check per package and reports each result."
+width = 1280
+height = 720
+video = "cli-check-split-5be9ed5b.mp4"
+video_sha256 = "5be9ed5bcf713c7e2b2d7fca56ee09c513b3865169f299a3fe93e735ea754933"
+poster = "cli-check-split-c71b004b.png"
+poster_sha256 = "c71b004b9eb9a9205b3fac94278fdfbe83d13ab5ead650200babf05b27f5baf9"
