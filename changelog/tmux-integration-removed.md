@@ -8,3 +8,5 @@ group = "changed"
 breaking = true
 docs = "migrations/gui-only.md"
 +++
+
+The `tmux-conf` and `mux` config keys are still accepted and do nothing. Review environments cannot be opened, so `review-env` has no effect until they return.

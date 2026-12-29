@@ -449,7 +449,7 @@ impl WatchAgents for Port<'_> {
             .and_then(|text_s| claims_from_state(&text_s, root, ws))
             .is_some_and(|claims| git_clean(&claims, &SystemGit))
     }
-    fn has_agent_pane(&self, ws: &str) -> bool {
+    fn has_agent_up(&self, ws: &str) -> bool {
         self.ws(ws).is_none_or(|writer| writer.has_agent_pane)
     }
     fn waits_on_checks(&self, ws: &str) -> bool {

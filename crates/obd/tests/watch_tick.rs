@@ -107,7 +107,7 @@ impl WatchAgents for Fake {
     fn clean(&self, _ws: &str) -> bool {
         self.clean
     }
-    fn has_agent_pane(&self, _ws: &str) -> bool {
+    fn has_agent_up(&self, _ws: &str) -> bool {
         true
     }
     fn waits_on_checks(&self, _ws: &str) -> bool {

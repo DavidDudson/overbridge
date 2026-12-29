@@ -5,12 +5,10 @@ use ob_units::{Duration, Millis};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// What a pane does while its tab is not the focused one.
+/// Accepted for old configs and ignored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub(crate) struct MuxSection {
-    /// How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab
-    /// always polls.
     pub hidden_poll: Duration,
 }
 

@@ -27,7 +27,7 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
   - `priority`, `reclaim` (`reclaim resume` stays), `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
   - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
-Not yet available without tmux, even when it is installed:
+Not yet available:
 
 - `block` and `icebox --wait-inbox` are refused, since nothing would wake a paused agent. Armada items that are blocked keep their agent running.
 - The watch opens no review environments.

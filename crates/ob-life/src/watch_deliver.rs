@@ -160,7 +160,7 @@ pub(crate) fn open_or_fail(
             role,
         },
     )
-    .map_err(|why| Failure::say(format!("could not open {ws}'s tab: {why}")))
+    .map_err(|why| Failure::say(format!("could not start {ws}'s agent: {why}")))
 }
 
 /// Recreate a removed watched workspace: same name, agent and launch, holding the PR's branch.

@@ -1,7 +1,6 @@
 ---
 paths:
   - "crates/ob-pty/**"
-  - "crates/obd/src/mux_run.rs"
 ---
 
 - Keep `ob-pty` toolkit-free and in layer 3 above `ob-config`. The host stays dumb: the caller builds the `Spawn`.
