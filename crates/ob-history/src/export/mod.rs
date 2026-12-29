@@ -74,12 +74,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 fn hex(text: &str, len: usize) -> String {
-    let digest = Sha256::digest(text.as_bytes());
-    let mut out = String::with_capacity(64);
-    for second in digest {
-        out.push(char::from_digit(u32::from(second >> 4), 16).unwrap_or('0'));
-        out.push(char::from_digit(u32::from(second & 15), 16).unwrap_or('0'));
-    }
+    let mut out = ob_fs::hex(&Sha256::digest(text.as_bytes()));
     out.truncate(len);
     out
 }

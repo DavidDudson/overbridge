@@ -5,7 +5,6 @@
 //! A failed git read blocks the repo; it never reads as clean.
 
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 use std::path::Path;
 
 use ob_git::CliGit;
@@ -126,14 +125,7 @@ pub fn digest(snapshots: &[Snapshot]) -> String {
         }
     }
 
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::new(), |mut hex, byte| {
-            // writing to a String cannot fail
-            let _infallible = write!(hex, "{byte:02x}");
-            hex
-        })
+    ob_fs::hex(&hasher.finalize())
 }
 
 fn snapshot(git: &impl LocalGit, wt: &Path, claim: &LocalClaim) -> Snapshot {

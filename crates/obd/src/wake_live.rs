@@ -60,12 +60,7 @@ pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<S
         .collect::<Vec<_>>()
         .join("_");
     let digest = Sha256::digest(ids.as_bytes());
-    let name: String = digest
-        .iter()
-        .take(12)
-        .flat_map(|byte| [byte >> 4, byte & 15])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect();
+    let name = ob_fs::hex(digest.iter().take(12));
     let file = dir.join(format!("{name}.txt"));
 
     drop(fs::remove_file(&file));

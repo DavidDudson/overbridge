@@ -4,6 +4,7 @@
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
 use ob_gh::{GhItem, GhReply, GhRequest, ItemComment, ItemKind, Need, search_text};
+use ob_shellview::quoted as shell_quote;
 use serde_json::{Value, json};
 
 use super::Refusal;
@@ -119,11 +120,6 @@ fn guarded<Found>(
             done: done.to_vec(),
         }))
     })
-}
-
-/// Single-quote `text` for a shell, so an untrusted title in a `next` command is never expanded.
-fn shell_quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// Minutes since the epoch in base 36, left-padded to six characters.

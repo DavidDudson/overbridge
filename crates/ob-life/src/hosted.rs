@@ -454,10 +454,10 @@ pub(crate) fn host_pane(
 mod tests {
     use std::cell::RefCell;
     use std::collections::VecDeque;
-    use std::fmt::Write as _;
     use std::io::Cursor;
     use std::path::PathBuf;
 
+    use ob_fs::hex;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -470,13 +470,6 @@ mod tests {
             .chunks(2)
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect()
-    }
-
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().fold(String::new(), |mut out, byte| {
-            write!(out, "{byte:02x}").unwrap();
-            out
-        })
     }
 
     fn frame(tag: u8, payload: &str) -> Vec<u8> {

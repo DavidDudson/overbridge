@@ -189,21 +189,7 @@ fn unsigned(value: i64) -> u64 {
 }
 
 fn duration(ms: i64) -> String {
-    let ms = unsigned(ms);
-    let seconds = ms.saturating_add(500) / 1000;
-
-    if ms < 1000 {
-        format!("{ms}ms")
-    } else if ms < 10_000 {
-        let tenths = ms.saturating_add(50) / 100;
-        format!("{}.{}s", tenths / 10, tenths % 10)
-    } else if seconds < 60 {
-        format!("{seconds}s")
-    } else if seconds < 3600 {
-        format!("{}m{:02}s", seconds / 60, seconds % 60)
-    } else {
-        format!("{}h{:02}m", seconds / 3600, seconds % 3600 / 60)
-    }
+    ob_time::duration::brief(ob_time::SignedDuration::from_millis(ms.max(0)).as_millis_f64())
 }
 
 fn tokens(value: i64) -> String {

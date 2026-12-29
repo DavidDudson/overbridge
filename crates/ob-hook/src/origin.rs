@@ -1,6 +1,5 @@
 //! Where the agent's turn came from: `<meta>/agent/<ws>.origin.json`, mode 0600.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -143,14 +142,10 @@ fn uuid() -> String {
         *value = (*value & 0x3f) | 0x80;
     }
 
-    let mut out = String::with_capacity(36);
+    let mut out = ob_fs::hex(&bytes);
 
-    for (index, byte) in bytes.iter().enumerate() {
-        if matches!(index, 4 | 6 | 8 | 10) {
-            out.push('-');
-        }
-
-        let _written = write!(out, "{byte:02x}").is_ok();
+    for at in [8, 13, 18, 23] {
+        out.insert(at, '-');
     }
 
     out

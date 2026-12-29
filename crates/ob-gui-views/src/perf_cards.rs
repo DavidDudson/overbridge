@@ -1,7 +1,7 @@
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfHour, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
-use ob_units::{Count, Measure, Millis, ShortCount, ShortSpan};
+use ob_units::{Count, Measure, ShortCount};
 
 use crate::perf_dashboard::stage_label;
 use crate::perf_fmt::{ago, usd};
@@ -287,7 +287,7 @@ fn count(figure: Figure) -> Cell {
 
 fn span(figure: Figure) -> Cell {
     let value = whole(figure);
-    cell(value, ShortSpan::from(Millis::from(value)).to_string())
+    cell(value, ob_time::duration::brief_millis(value))
 }
 
 fn maybe_count(figure: Option<Figure>) -> Cell {

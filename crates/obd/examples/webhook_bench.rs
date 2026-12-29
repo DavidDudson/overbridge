@@ -1,6 +1,5 @@
 //! Per-delivery latency of the receiver over loopback, and the process's resident memory with it listening. Each delivery is a signed
 //! request on its own connection, with a hint and the replay ring written. Run: `cargo run --release -p obd --example webhook_bench`.
-use std::fmt::Write as _;
 use std::io::Write as _;
 use std::sync::Arc;
 use std::time::Instant;
@@ -61,14 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("the receiver did not bind")?;
     let mut mac = Hmac::<Sha256>::new_from_slice(b"s3cret").map_err(|err| err.to_string())?;
     mac.update(BODY.as_bytes());
-    let sig = mac
-        .finalize()
-        .into_bytes()
-        .iter()
-        .fold(String::new(), |mut text, right| {
-            let _written = write!(text, "{right:02x}").is_ok();
-            text
-        });
+    let sig = ob_fs::hex(&mac.finalize().into_bytes());
 
     let mut times = Vec::with_capacity(COUNT);
     for index in 0..WARMUP + COUNT {

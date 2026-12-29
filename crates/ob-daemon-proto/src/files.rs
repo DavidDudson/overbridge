@@ -1,6 +1,5 @@
 //! Where the daemon's files are, and who holds them.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -24,13 +23,7 @@ pub fn socket_path(root: &Path, stem: &str, uid: u32, runtime_dir: &Path) -> Pat
         return direct;
     }
     let digest = Sha1::digest(root.as_os_str().as_encoded_bytes());
-    let hash = digest
-        .iter()
-        .take(6)
-        .fold(String::new(), |mut text, right| {
-            let _written = write!(text, "{right:02x}").is_ok();
-            text
-        });
+    let hash = ob_fs::hex(digest.iter().take(6));
     let suffix = if stem == "server" {
         String::new()
     } else {

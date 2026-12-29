@@ -30,38 +30,6 @@ impl Measure {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ShortSpan(Millis);
-
-impl From<Millis> for ShortSpan {
-    fn from(span: Millis) -> Self {
-        Self(span)
-    }
-}
-
-impl fmt::Display for ShortSpan {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let ms = u64::from(self.0);
-        if ms < 1000 {
-            return write!(f, "{ms}ms");
-        }
-        if ms < 10_000 {
-            let tenths = ms.saturating_add(50) / 100;
-            return write!(f, "{}.{}s", tenths / 10, tenths % 10);
-        }
-        let seconds = ms.saturating_add(500) / 1000;
-        if seconds < 60 {
-            return write!(f, "{seconds}s");
-        }
-        let minutes = seconds / 60;
-        if minutes < 60 {
-            return write!(f, "{minutes}m{:02}s", seconds % 60);
-        }
-
-        write!(f, "{}h{:02}m", minutes / 60, minutes % 60)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShortCount(Count);
 
 impl From<Count> for ShortCount {
@@ -133,19 +101,6 @@ mod tests {
     ) {
         assert_eq!(Measure::from(raw).nearest(), Count::from(whole));
         assert_eq!(Measure::from(raw).tenths(), Count::from(tenths));
-    }
-
-    #[rstest]
-    #[case(0, "0ms")]
-    #[case(999, "999ms")]
-    #[case(1000, "1.0s")]
-    #[case(9_949, "9.9s")]
-    #[case(10_000, "10s")]
-    #[case(59_500, "1m00s")]
-    #[case(125_000, "2m05s")]
-    #[case(3_660_000, "1h01m")]
-    fn a_span_reads_as_the_perf_pane_prints_it(#[case] ms: u64, #[case] text: &str) {
-        assert_eq!(ShortSpan::from(Millis::from(ms)).to_string(), text);
     }
 
     #[rstest]

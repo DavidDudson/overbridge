@@ -32,48 +32,9 @@ pub(crate) fn cut(string: &str, size: usize) -> String {
     ob_termtext::clip(string, size).to_owned()
 }
 
-/// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.
-#[must_use]
-pub(crate) fn duration(ms: f64) -> String {
-    if ms < 1000.0 {
-        return format!("{}ms", js_str(round_js(ms)));
-    }
-    if ms < 10_000.0 {
-        return format!("{}s", to_fixed(ms / 1000.0, 1));
-    }
-    let string = round_js(ms / 1000.0);
-    if string < 60.0 {
-        return format!("{}s", js_str(string));
-    }
-    let meta = (string / 60.0).floor();
-    if meta < 60.0 {
-        return format!("{}m{:0>2}s", js_str(meta), js_str(string % 60.0));
-    }
-    format!(
-        "{}h{:0>2}m",
-        js_str((meta / 60.0).floor()),
-        js_str(meta % 60.0)
-    )
-}
+pub(crate) use ob_time::duration::brief as duration;
 
-/// Check estimate durations: `45s`, `4m12s`, `1h05m`.
-#[must_use]
-pub(crate) fn clock(ms: f64) -> String {
-    let secs = round_js((ms / 1000.0).max(0.0));
-    if secs < 60.0 {
-        return format!("{}s", js_str(secs));
-    }
-    let mins = (secs / 60.0).floor();
-    if mins < 60.0 {
-        format!("{}m{:0>2}s", js_str(mins), js_str(secs % 60.0))
-    } else {
-        format!(
-            "{}h{:0>2}m",
-            js_str((mins / 60.0).floor()),
-            js_str(mins % 60.0)
-        )
-    }
-}
+pub(crate) use ob_time::duration::clock_ms as clock;
 
 /// Tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
 #[must_use]

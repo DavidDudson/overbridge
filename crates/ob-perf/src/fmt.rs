@@ -2,33 +2,7 @@
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
 
-pub(crate) fn duration(ms: f64) -> String {
-    if ms < 1000.0 {
-        return format!("{}ms", js_str(round_js(ms)));
-    }
-
-    if ms < 10_000.0 {
-        return format!("{}s", to_fixed(ms / 1000.0, 1));
-    }
-
-    let seconds = round_js(ms / 1000.0);
-
-    if seconds < 60.0 {
-        return format!("{}s", js_str(seconds));
-    }
-
-    let minutes = (seconds / 60.0).floor();
-
-    if minutes < 60.0 {
-        return format!("{}m{:0>2}s", js_str(minutes), js_str(seconds % 60.0));
-    }
-
-    format!(
-        "{}h{:0>2}m",
-        js_str((minutes / 60.0).floor()),
-        js_str(minutes % 60.0)
-    )
-}
+pub(crate) use ob_time::duration::brief as duration;
 
 pub(crate) fn duration_ms(ms: i64) -> String {
     duration(to_f64(ms))

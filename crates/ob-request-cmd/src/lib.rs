@@ -181,11 +181,7 @@ fn with_facts<T>(
 
         getrandom::fill(&mut bytes).unwrap_or_default();
 
-        bytes
-            .iter()
-            .flat_map(|byte| [byte >> 4, byte & 0x0f])
-            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-            .collect::<String>()
+        ob_fs::hex(&bytes)
     };
     let spawn: &dyn Fn(&run::ExecInput) -> store::Finished = &run::execute;
     let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;

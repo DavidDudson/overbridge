@@ -1,3 +1,4 @@
+pub(crate) use ob_fs::hex;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
@@ -94,17 +95,6 @@ pub struct Record {
     /// `decidedAt`, set once the user has decided.
     pub decided_at: Option<u64>,
     pub note: Option<String>,
-}
-
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| DIGITS.get(usize::from(nibble)))
-        .map(|digit| char::from(*digit))
-        .collect()
 }
 
 fn sha256_of(value: &Value) -> String {
