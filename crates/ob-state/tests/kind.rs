@@ -39,6 +39,8 @@ fn a_command_has_the_kind_of_what_it_runs() {
 
 const fn pr(status: PrStatus, failing: u32, humans: u32, bots: u32) -> ProblemPr {
     ProblemPr {
+        repo: String::new(),
+        conflicting: false,
         pr: ProgressPr {
             status,
             draft: false,
@@ -55,6 +57,13 @@ const fn pr(status: PrStatus, failing: u32, humans: u32, bots: u32) -> ProblemPr
         },
         failing,
         bot_threads: bots,
+    }
+}
+
+fn in_repo(repo: &str, pr: ProblemPr) -> ProblemPr {
+    ProblemPr {
+        repo: repo.to_owned(),
+        ..pr
     }
 }
 
@@ -92,8 +101,13 @@ fn problems_are_failing_checks_findings_threads_and_conflicts() {
         ("local work", vec![], 5),
         (
             "CI names stand in for local checks",
-            vec![pr(PrStatus::Failing, 1, 2, 3)],
+            vec![in_repo("app", pr(PrStatus::Failing, 1, 2, 3))],
             9,
+        ),
+        (
+            "another repo's CI leaves local checks standing",
+            vec![in_repo("lib", pr(PrStatus::Failing, 1, 0, 0))],
+            6,
         ),
         (
             "local checks count under a quiet PR",
@@ -104,6 +118,17 @@ fn problems_are_failing_checks_findings_threads_and_conflicts() {
             "a conflict is one",
             vec![pr(PrStatus::Conflict, 0, 0, 0)],
             6,
+        ),
+        (
+            "a failing PR that conflicts counts both",
+            vec![in_repo(
+                "app",
+                ProblemPr {
+                    conflicting: true,
+                    ..pr(PrStatus::Failing, 1, 0, 0)
+                },
+            )],
+            5,
         ),
         (
             "a closed PR counts nothing",

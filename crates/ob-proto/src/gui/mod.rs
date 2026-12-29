@@ -1335,6 +1335,9 @@ pub struct TopPr {
     pub human_threads: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behind: Option<bool>,
+    /// Set when the PR conflicts, also when failing checks give it another status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflicting: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_pending: Option<bool>,
     /// False on a stacked PR the workspace does not claim; unset reads as claimed.

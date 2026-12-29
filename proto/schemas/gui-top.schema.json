@@ -622,6 +622,13 @@
             "null"
           ]
         },
+        "conflicting": {
+          "description": "Set when the PR conflicts, also when failing checks give it another status.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "decision": {
           "type": [
             "string",

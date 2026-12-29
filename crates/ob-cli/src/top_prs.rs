@@ -287,6 +287,11 @@ fn check_passed(check: &Value) -> bool {
         || text(check, "state") == Some("SUCCESS")
 }
 
+fn conflicting(view: &Value) -> bool {
+    text(view, "mergeable") == Some("CONFLICTING")
+        || text(view, "mergeStateStatus") == Some("DIRTY")
+}
+
 fn classify(view: &Value) -> &'static str {
     let state = text(view, "state");
 
@@ -304,7 +309,7 @@ fn classify(view: &Value) -> &'static str {
         return "failing";
     }
 
-    if text(view, "mergeable") == Some("CONFLICTING") || merge_state == Some("DIRTY") {
+    if conflicting(view) {
         return "conflict";
     }
 
@@ -593,9 +598,17 @@ fn progress_facts(
         facts.push(pair("humanThreads", count));
     }
 
-    if text(view, "mergeStateStatus") == Some("BEHIND") {
-        facts.push(pair("behind", Json::Bool(true)));
-    }
+    let flags = [
+        ("behind", text(view, "mergeStateStatus") == Some("BEHIND")),
+        ("conflicting", conflicting(view)),
+    ];
+
+    facts.extend(
+        flags
+            .into_iter()
+            .filter(|(_, set)| *set)
+            .map(|(key, _)| pair(key, Json::Bool(true))),
+    );
 
     if let Some(oid) = head {
         facts.push(pair("head", json_of(oid)?));

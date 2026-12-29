@@ -192,6 +192,8 @@ fn problem_of(link: &TopLink, rows: &[CheckIn]) -> Option<ProblemPr> {
     let failing = top.checks.as_ref().map_or(0, |checks| checks.failing.len());
 
     Some(ProblemPr {
+        repo: top.repo.clone(),
+        conflicting: top.conflicting == Some(true),
         pr: pr_of(link)?,
         failing: u32::try_from(failing).unwrap_or(u32::MAX),
         bot_threads: row
