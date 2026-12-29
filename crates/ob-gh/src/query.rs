@@ -29,15 +29,15 @@ fn pr_fields() -> String {
     )
 }
 
-fn pr_fragment() -> String {
-    format!("fragment P on PullRequest{{{}}}", pr_fields())
+fn pr_fragment(extra: &str) -> String {
+    format!("fragment P on PullRequest{{{}{extra}}}", pr_fields())
 }
 
-fn fragments() -> String {
+fn fragments(pr_extra: &str) -> String {
     format!(
         "fragment I on Issue{{{}}} {}",
         issue_fields(),
-        pr_fragment()
+        pr_fragment(pr_extra)
     )
 }
 
@@ -51,7 +51,9 @@ pub fn build_items_query(numbers: &[u64]) -> String {
         .join(" ");
     format!(
         "query($owner:String!,$name:String!){{{COST} repository(owner:$owner,name:$name){{{aliases}}}}} {}",
-        fragments()
+        fragments(&format!(
+            " comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
+        ))
     )
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn build_heads_query(
     Ok(format!(
         "query($owner:String!,$name:String!){{{COST} repository(owner:$owner,name:$name){{{}}}}} {}",
         aliases.join(" "),
-        pr_fragment()
+        pr_fragment("")
     ))
 }
 
@@ -101,7 +103,7 @@ pub(crate) fn build_heads_query(
 pub(crate) fn build_search_query(limit: usize) -> String {
     format!(
         "query($q:String!){{{COST} search(query:$q,type:ISSUE,first:{limit}){{issueCount nodes{{{ANY}}}}}}} {}",
-        fragments()
+        fragments("")
     )
 }
 
@@ -265,6 +267,9 @@ fn fill_issue(item: &mut GhItem, node: &Value) {
     item.milestone = obj_of(node, "milestone")
         .and_then(|milestone| str_of(milestone, "title"))
         .map(str::to_owned);
+}
+
+fn fill_comments(item: &mut GhItem, node: &Value) {
     if let Some(comments) = obj_of(node, "comments") {
         item.comment_count = Some(
             comments
@@ -338,6 +343,7 @@ pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
         milestone: None,
         complete: true,
     };
+    fill_comments(&mut item, node);
     if pr {
         fill_pr(&mut item, node);
     } else {

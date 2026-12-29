@@ -3238,7 +3238,7 @@
         },
         {
           "name": "comments",
-          "description": "Also print an issue's newest 30 comments",
+          "description": "Also print the newest 30 conversation comments of each issue or PR",
           "type": "boolean"
         },
         {
@@ -3346,6 +3346,37 @@
         "--read-only"
       ],
       "description": "A GitHub REST or GraphQL read, as gh api answers it, from the server's shared cache; fresh=true reads live. Writes are refused: run them as `overbridge gh api` in Bash."
+    },
+    {
+      "positionals": [
+        {
+          "name": "number",
+          "description": "The PR: 12, #12 or owner/name#12",
+          "required": true,
+          "example": "12"
+        }
+      ],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default",
+          "type": "string",
+          "example": "acme/app"
+        },
+        {
+          "name": "fresh",
+          "description": "Read live",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "gh_diff",
+      "cli": [
+        "gh",
+        "diff"
+      ],
+      "description": "A PR's unified diff from the server's cache, kept by its head commit; fresh=true reads live."
     },
     {
       "positionals": [],

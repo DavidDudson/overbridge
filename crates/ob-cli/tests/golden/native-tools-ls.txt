@@ -127,6 +127,7 @@ mcp__overbridge__review_summary [workspace]     overbridge review summary
 mcp__overbridge__gh_issues [any]                overbridge gh issues
 mcp__overbridge__gh_list [any]                  overbridge gh list
 mcp__overbridge__gh_api [any]                   overbridge gh api --read-only
+mcp__overbridge__gh_diff [any]                  overbridge gh diff
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
 mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable
 mcp__overbridge__lsp_disable [workspace]        overbridge lsp disable

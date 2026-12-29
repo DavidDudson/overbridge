@@ -44,6 +44,7 @@ pub fn caller_name(args: &[OsString]) -> String {
         &["gh", "prs"],
         &["gh", "search"],
         &["gh", "api"],
+        &["gh", "diff"],
     ];
     let words = tables
         .into_iter()

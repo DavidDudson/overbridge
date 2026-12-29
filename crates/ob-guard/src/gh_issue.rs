@@ -1,4 +1,4 @@
-//! The refusal of `gh issue` forms that an overbridge command covers.
+//! The refusal of `gh issue` forms, and of single PR reads, that an overbridge command covers.
 
 use ob_shellview::Invocation;
 
@@ -137,9 +137,54 @@ const FORMS: [Form; 8] = [
 ];
 
 /// The subcommands that only read.
-const READS: [&str; 4] = ["view", "list", "ls", "status"];
+const READS: [&str; 5] = ["view", "diff", "list", "ls", "status"];
 
-/// Why a `gh issue` call is refused; a form overbridge cannot do passes.
+/// The `--json` fields of a PR that `overbridge gh issues` prints under gh's own name.
+const PR_FIELDS: [&str; 11] = [
+    "number",
+    "title",
+    "state",
+    "url",
+    "labels",
+    "body",
+    "comments",
+    "isDraft",
+    "mergeable",
+    "mergeStateStatus",
+    "reviewDecision",
+];
+
+const PR_FORMS: [Form; 2] = [
+    Form {
+        subs: &["view"],
+        uncovered: &[
+            "--web",
+            "-w",
+            "--jq",
+            "-q",
+            "--template",
+            "-t",
+            "--comments",
+            "-c",
+        ],
+        instead: "`overbridge gh issues <n> [--body] [--comments]` (checks and threads: `overbridge gh pr-state <n>`)",
+    },
+    Form {
+        subs: &["diff"],
+        uncovered: &["--web", "-w", "--name-only", "--patch", "--exclude", "-e"],
+        instead: "`overbridge gh diff <n>`",
+    },
+];
+
+/// Whether `word` names one PR: a number or its URL. A branch, a variable or nothing does not.
+fn names_a_pr(word: &str) -> bool {
+    let number = word.strip_prefix('#').unwrap_or(word);
+
+    (!number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+        || word.contains("/pull/")
+}
+
+/// Why a `gh issue` or `gh pr` call is refused; a form overbridge cannot do passes.
 pub(crate) fn refusal(calls: &[Invocation]) -> Option<String> {
     calls
         .iter()
@@ -162,16 +207,22 @@ pub(crate) fn read_refusal(calls: &[Invocation]) -> Option<String> {
 /// Why `gh <args>` is refused.
 pub(crate) fn refused(args: &[String]) -> Option<String> {
     let mut words = without_repo(args);
-    let ("issue", sub) = (words.next()?, words.next()?) else {
-        return None;
+    let (noun, sub) = (words.next()?, words.next()?);
+    let (forms, fields): (&[Form], &[&str]) = match noun {
+        "issue" => (&FORMS, &FIELDS),
+        "pr" => (&PR_FORMS, &PR_FIELDS),
+        _ => return None,
     };
-    let form = FORMS.iter().find(|form| form.subs.contains(&sub))?;
+    let form = forms.iter().find(|form| form.subs.contains(&sub))?;
     let rest: Vec<&str> = words.collect();
+    if noun == "pr" && !rest.iter().any(|word| names_a_pr(word)) {
+        return None;
+    }
     let passes = rest.iter().any(|word| {
         let flag = word.split_once('=').map_or(*word, |(flag, _)| flag);
 
         matches!(flag, "--help" | "-h") || form.uncovered.contains(&flag)
-    }) || json_fields(&rest).any(|field| !FIELDS.contains(&field));
+    }) || json_fields(&rest).any(|field| !fields.contains(&field));
 
     let elsewhere = if READS.contains(&sub) {
         "For another repository add `--repo <owner/name>`"
@@ -181,7 +232,7 @@ pub(crate) fn refused(args: &[String]) -> Option<String> {
 
     (!passes).then(|| {
         format!(
-            "`gh issue {sub}` is refused: use {}. It keeps the server's cached reads current. {elsewhere}",
+            "`gh {noun} {sub}` is refused: use {}. It keeps the server's cached reads current. {elsewhere}",
             form.instead
         )
     })
@@ -238,7 +289,19 @@ mod tests {
     #[case::web("gh issue view 12 --web", None)]
     #[case::help("gh issue create --help", None)]
     #[case::no_form("gh issue delete 3", None)]
-    #[case::pr("gh pr view 3", None)]
+    #[case::pr("gh pr view 3", Some("overbridge gh issues"))]
+    #[case::pr_url(
+        "gh pr view https://github.com/o/r/pull/3",
+        Some("overbridge gh issues")
+    )]
+    #[case::pr_with_review_bodies("gh pr view 3 --comments", None)]
+    #[case::pr_author("gh pr view 3 --json author", None)]
+    #[case::pr_diff("gh -R o/r pr diff 3", Some("overbridge gh diff"))]
+    #[case::pr_of_this_branch("gh pr view --json body", None)]
+    #[case::pr_in_a_variable("gh pr view \"$pr\" --json body", None)]
+    #[case::pr_uncovered_field("gh pr view 3 --json headRefName", None)]
+    #[case::diff_names("gh pr diff 3 --name-only", None)]
+    #[case::pr_write("gh pr merge 3", None)]
     #[case::quoted("echo 'gh issue view 3'", None)]
     fn names_the_overbridge_form(#[case] command: &str, #[case] named: Option<&str>) {
         let reason = refusal(&command_invocations(command));
