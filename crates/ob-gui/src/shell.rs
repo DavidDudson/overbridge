@@ -32,7 +32,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE,
+    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -72,7 +72,6 @@ use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
-use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
 use crate::daemon::{self, Daemon};
@@ -88,7 +87,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit, summary_height};
+use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -1768,6 +1767,21 @@ impl Shell {
             window.focus(&self.focus, cx);
         }
         cx.notify();
+    }
+
+    fn turns_shown(&self) -> bool {
+        !self.overlay.covers() && split_view::turns_drawn(self)
+    }
+
+    /// The header's button, which closes the turns it shows whether or not they have the keyboard.
+    fn press_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.turns_shown() {
+            self.close_turns(window, cx);
+            cx.notify();
+        } else {
+            self.focus_turns(false);
+            self.toggle_turns(window, cx);
+        }
     }
 
     fn close_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6339,14 +6353,7 @@ impl Shell {
         if self.top.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
-        let summary = if split_view::turns_drawn(self) {
-            0.0
-        } else {
-            summary_height()
-        };
-
         f32::from(pr_header::height(&header_host::header(self)))
-            + summary
             + self.banner_height()
             + self.top_line_height()
     }
@@ -6742,7 +6749,6 @@ impl Shell {
             self.terminals.show(Vec::new());
         }
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let strip = self.turns_strip(cx);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
             .relative()
@@ -6754,7 +6760,6 @@ impl Shell {
             .children(header)
             .children(top)
             .children(orchestrating.then(|| self.list_status()).flatten())
-            .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
             .children(
@@ -6777,42 +6782,12 @@ impl Shell {
             .child(main)
     }
 
-    /// The summary row above the pane, while no side shows the turns.
-    fn turns_strip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let top = self
-            .top
-            .as_ref()
-            .filter(|_| !split_view::turns_drawn(self))?;
-        let summary_hover = paint(&self.theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
-        let strip = turns_summary(&self.theme, &top.turns.summary(false))
-            .relative()
-            .w_full()
-            .flex_none()
-            .border_b_1()
-            .border_color(rgb(self.theme.color(edge_of(false)).hex()))
-            .child(
-                div()
-                    .id("turns-summary")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(summary_height()))
-                    .cursor_pointer()
-                    // It lies over the summary's text, so its fill lets that show through.
-                    .hover(move |style| style.bg(summary_hover))
-                    .on_press(TURNS_TOGGLE, cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
-            );
-
-        Some(strip.into_any_element())
-    }
-
     /// The summary row and every turn, for whichever pane shows them.
     fn turns_content(&mut self, ws: &str, cx: &Context<'_, Self>) -> AnyElement {
         let Some(top) = self.top.as_mut().filter(|top| top.host.ws() == ws) else {
             return self.unavailable("No turns here");
         };
-        let summary = top.turns.summary(true);
+        let summary = top.turns.summary();
         let count = top.turns.line_count();
         top.follow_turn(top.turns.selected_line());
         // The list draws its rows after this frame's failures are taken.
@@ -7190,8 +7165,6 @@ fn list_pointer(
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
     }
 }
-
-const SUMMARY_HOVER_OPACITY: f32 = 0.6;
 
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
