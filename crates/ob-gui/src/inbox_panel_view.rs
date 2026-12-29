@@ -70,9 +70,9 @@ fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
     div().child(head).children(detail).into_any_element()
 }
 
-/// `entry` is the More menu's watch row, so the button says and refuses what the menu does.
 type OnWatch = Box<dyn Fn(&mut Window, &mut App)>;
 
+/// `entry` is the More menu's watch row, so the button says and refuses what the menu does.
 pub(crate) struct Foot {
     pub(crate) line: WatchLine,
     pub(crate) entry: Option<MoreRow>,

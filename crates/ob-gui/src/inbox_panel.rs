@@ -107,7 +107,13 @@ fn still(words: &str) -> WatchLine {
 }
 
 /// States the pull request the More menu acts on: in a stack, the current layer.
-pub(crate) fn watch_line(header: &Header, menu: Option<&Result<TopMenu, String>>) -> WatchLine {
+pub(crate) fn watch_line(
+    header: Option<&Header>,
+    menu: Option<&Result<TopMenu, String>>,
+) -> WatchLine {
+    let Some(header) = header else {
+        return still("Reading\u{2026}");
+    };
     let Some(lead) = crate::pr_header::lead(header) else {
         return still("Watching starts once it has a pull request.");
     };

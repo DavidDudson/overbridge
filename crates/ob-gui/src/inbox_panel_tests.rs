@@ -193,7 +193,7 @@ fn the_watch_line_states_the_mark_and_takes_the_menus_entry() {
     ];
     for (watch, words, ink) in cases {
         let line = watch_line(
-            &headed(PrState::Pending, None),
+            Some(&headed(PrState::Pending, None)),
             Some(&Ok(menu(Some(watch)))),
         );
 
@@ -221,7 +221,7 @@ fn without_an_open_pr_the_watch_line_offers_nothing() {
         ),
     ];
     for (header, words) in cases {
-        let line = watch_line(&header, Some(&Ok(menu(Some(TopWatch::Watching)))));
+        let line = watch_line(Some(&header), Some(&Ok(menu(Some(TopWatch::Watching)))));
 
         assert_eq!((line.words.as_str(), line.acts), (words, false));
     }
@@ -231,7 +231,7 @@ fn without_an_open_pr_the_watch_line_offers_nothing() {
 fn the_watch_line_names_the_layer_of_a_stack() {
     let layer = HeaderLayer { number: 2, of: 3 };
     let header = headed(PrState::Pending, Some(layer));
-    let line = watch_line(&header, Some(&Ok(menu(Some(TopWatch::Watching)))));
+    let line = watch_line(Some(&header), Some(&Ok(menu(Some(TopWatch::Watching)))));
 
     assert_eq!(line.words, "Watching #12 (layer 2 of 3)");
 }

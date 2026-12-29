@@ -198,8 +198,12 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
             });
 
             let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
-            let line =
-                inbox_panel::watch_line(&header_host::header(shell), menu.map(|(_, menu)| menu));
+            let header = shell
+                .top
+                .as_ref()
+                .is_some_and(|top| top.host.loaded())
+                .then(|| header_host::header(shell));
+            let line = inbox_panel::watch_line(header.as_ref(), menu.map(|(_, menu)| menu));
             let watch = More::Pr(TopMenuPrAct::Watch);
             let entry = more_host::more_rows(shell, ws)
                 .into_iter()
