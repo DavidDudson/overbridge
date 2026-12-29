@@ -127,8 +127,6 @@ jobs:
       - run: just gui-test
       - run: just gui-deny
       - run: just gui-flows ci
-        env:
-          OB_GUI_ICD: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
 
   # GPUI needs Apple's SDK and Metal, so zig on Linux cannot stand in: these gates and the window smoke run on macOS.
   gui-mac:
