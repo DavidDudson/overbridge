@@ -47,6 +47,13 @@ pub fn stage_of(pr: &PrRow) -> Stage {
     })
 }
 
+/// Changes a busy workspace holds back from the stage still keep auto-merge off.
+fn asked_while_busy(pr: &PrRow) -> bool {
+    PrRow::flag(pr.busy)
+        && (pr.decision.as_deref() == Some("CHANGES_REQUESTED")
+            || pr.human_threads.unwrap_or(0) > 0)
+}
+
 #[must_use]
 pub fn actions_of(pr: &PrRow) -> Vec<PrAction> {
     let stage = stage_of(pr);
@@ -70,7 +77,9 @@ pub fn actions_of(pr: &PrRow) -> Vec<PrAction> {
 
     if PrRow::flag(pr.auto_merge) {
         out.push(PrAction::NoAuto);
-    } else if matches!(stage, Stage::Running | Stage::Review | Stage::Ready) {
+    } else if !asked_while_busy(pr)
+        && matches!(stage, Stage::Running | Stage::Review | Stage::Ready)
+    {
         out.push(PrAction::Auto);
     }
 

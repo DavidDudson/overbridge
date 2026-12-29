@@ -193,13 +193,20 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
         // what a workspace's step list is read from
-        "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, step_keys),
+        "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, |ws| {
+            let mut keys = step_keys(ws);
+            keys.push("prs:prs".to_owned());
+
+            keys
+        }),
         "history" | "automation" => log_keys(dir, name),
         "requests" | "proposals" if name.strip_suffix(".json").is_some() => {
-            vec!["requests".to_owned()]
+            vec!["requests".to_owned(), "prs:prs".to_owned()]
         }
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
-            vec!["checks".to_owned(), "checks:queue".to_owned()]
+            ["checks", "checks:queue", "prs:prs"]
+                .map(str::to_owned)
+                .to_vec()
         }
         // a review workspace is named after its repo, which may hold a dot
         "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, held_keys),
@@ -731,16 +738,16 @@ mod tests {
     #[case("automation", "lock", &[])]
     #[case("outcomes", "ws1.json", &["finished", "finished:ws1"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
-    #[case("progress", "ws1.json", &["sidebar", "top:ws1"])]
-    #[case("phase", "ws1.json", &["sidebar", "top:ws1"])]
+    #[case("progress", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
+    #[case("phase", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
     #[case("progress", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json.tmp", &[])]
-    #[case("requests", "r1.json", &["requests"])]
-    #[case("proposals", "r1.json", &["requests"])]
+    #[case("requests", "r1.json", &["requests", "prs:prs"])]
+    #[case("proposals", "r1.json", &["requests", "prs:prs"])]
     #[case("proposals", "decide.lock", &[])]
     #[case("requests", "r1.tmp", &[])]
-    #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue"])]
-    #[case("check-queue", "order.state", &["checks", "checks:queue"])]
+    #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue", "prs:prs"])]
+    #[case("check-queue", "order.state", &["checks", "checks:queue", "prs:prs"])]
     #[case("check-queue", ".order.state.tmp", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]

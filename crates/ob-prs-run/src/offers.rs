@@ -135,7 +135,7 @@ pub fn menu_prs(
     let rows: Vec<PrRow> = cached_rows(list)
         .into_iter()
         .map(|row| {
-            let held = busy.contains(&(row.repo.clone(), row.number));
+            let held = busy.contains(&(row.repo.to_lowercase(), row.number));
 
             PrRow {
                 busy: held.then_some(true),

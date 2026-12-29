@@ -190,6 +190,7 @@ mod tests {
     #[case::behind_beats_draft(PrRow { merge_state: Some("BEHIND".to_owned()), draft: true, ..pr(1) }, Stage::Behind)]
     #[case::draft(PrRow { draft: true, ..pr(1) }, Stage::Draft)]
     #[case::running(PrRow { ci: Some("pending".to_owned()), ..pr(1) }, Stage::Running)]
+    #[case::busy_without_changes_stays_ready(PrRow { busy: Some(true), ..pr(1) }, Stage::Ready)]
     #[case::review_required(PrRow { decision: Some("REVIEW_REQUIRED".to_owned()), ..pr(1) }, Stage::Review)]
     #[case::blocked(PrRow { merge_state: Some("BLOCKED".to_owned()), ..pr(1) }, Stage::Review)]
     #[case::gated_waits_for_review(PrRow { gated: Some(true), ..pr(1) }, Stage::Review)]

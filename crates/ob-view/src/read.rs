@@ -1337,13 +1337,22 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
         .collect()
 }
 
-/// The claimed PRs, as `(repo, number)`, whose workspace is not idle. An unreadable `state.json` claims none.
+/// The claimed PRs, as `(owner/name in lower case, number)`, whose workspace is not idle. An unreadable `state.json` claims none.
 #[must_use]
 pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String, u64)> {
     let Ok(read) = state_in(meta) else {
         return BTreeSet::new();
     };
     let waiting = waiting_requests(meta, probe.now_ms);
+    // a claim names a repo as registered, the PR list as `owner/name`
+    let registry = meta.parent().map_or_default(ob_config::registry);
+    let slug_of = |name: &str| {
+        registry
+            .iter()
+            .find(|(registered, _)| registered.as_str() == name)
+            .map_or_else(|| name.to_owned(), |(_, slug)| slug.clone())
+            .to_lowercase()
+    };
     let busy = |ws: &str| {
         let agent = agent_detail(meta, ws, probe);
         let seen = facts::gather(
@@ -1364,13 +1373,26 @@ pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String,
 
     read.workspaces
         .iter()
-        .filter(|(_, workspace)| workspace.repos.iter().any(|(_, claim)| claim.pr.is_some()))
-        .filter(|(ws, _)| busy(ws))
-        .flat_map(|(_, workspace)| {
+        .filter(|(_, workspace)| {
             workspace
                 .repos
                 .iter()
-                .filter_map(|(repo, claim)| Some((repo.to_owned(), claim.pr?)))
+                .any(|(_, claim)| claim.pr.is_some() || claim.branch.is_some())
+        })
+        .filter(|(ws, _)| busy(ws))
+        .flat_map(|(_, workspace)| workspace.repos.iter())
+        .flat_map(|(repo, claim)| {
+            // a claim covers the whole stack its PR sits in
+            let stacks = meta
+                .parent()
+                .and_then(|root| ob_stacks::display_stacks(root, repo).ok())
+                .unwrap_or_default();
+            let slug = slug_of(repo);
+
+            ob_stacks::cover(&stacks, &[claim.branch.as_deref()], &[claim.pr])
+                .prs
+                .into_iter()
+                .map(move |pr| (slug.clone(), pr))
         })
         .collect()
 }
@@ -1387,7 +1409,7 @@ fn prs_view(
         let busy = busy_prs(meta, probe, &settings.tops);
 
         input.rows.iter_mut().for_each(|found| {
-            let key = (found.row.repo.clone(), found.row.number);
+            let key = (found.row.repo.to_lowercase(), found.row.number);
             found.row.busy = busy.contains(&key).then_some(true);
         });
     }

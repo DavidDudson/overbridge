@@ -1405,11 +1405,26 @@ fn a_pr_row_is_busy_while_its_workspace_is_not_idle(
     #[case] want: Option<bool>,
 ) -> Res {
     let dir = temp_dir()?;
-    let meta = dir.path();
+    let meta = dir.path().join(".overbridge");
+    let meta = meta.as_path();
+    fs::create_dir_all(meta).map_err(|err| err.to_string())?;
+    fs::write(
+        dir.path().join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
+    // #7 sits above #6 in one stack; the claim names only #7
+    let bare = dir.path().join(".bare/app.git");
+    fs::create_dir_all(&bare).map_err(|err| err.to_string())?;
+    fs::write(
+        bare.join("gh-stack"),
+        r#"{"stacks":[{"trunk":{"branch":"main"},"branches":[{"branch":"a","pullRequest":{"number":6}},{"branch":"b","pullRequest":{"number":7}}]}]}"#,
+    )
+    .map_err(|err| err.to_string())?;
     put(
         meta,
         "state.json",
-        &json!({"version": 1, "workspaces": {"ws1": {"repos": {"acme/app": {"branch": "b", "pr": 7}}}}}),
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {"app": {"branch": "b", "pr": 7}}}}}),
     )?;
     put(
         meta,
@@ -1420,7 +1435,7 @@ fn a_pr_row_is_busy_while_its_workspace_is_not_idle(
         meta,
         "prlist-prs.json",
         &json!({"at": NOW, "rows": [{
-            "repo": "acme/app", "number": 7, "title": "t", "url": "u", "author": "me",
+            "repo": "Acme/App", "number": 6, "title": "t", "url": "u", "author": "me",
             "draft": false, "updatedAt": "2026-12-01T00:00:00Z", "decision": "CHANGES_REQUESTED",
         }]}),
     )?;
