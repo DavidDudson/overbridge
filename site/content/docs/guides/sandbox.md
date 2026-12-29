@@ -8,6 +8,7 @@ An audit of what agents reach for is on by default. It blocks and prompts nothin
 ```yaml
 sandbox:
   mode: observe          # observe (default) or off
+  claude-in-chrome: false # default: claude-in-chrome tool calls are recorded as would-block
   web-ports: ["47821", "3000-3999"]
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]

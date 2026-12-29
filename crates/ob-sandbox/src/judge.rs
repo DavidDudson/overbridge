@@ -5,6 +5,8 @@ use ob_glob::wildcard;
 use crate::access::{Access, Ctx};
 use crate::config::{Action, Kind, Mode, SandboxSection};
 
+const CHROME_PREFIX: &str = "mcp__claude-in-chrome__";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Allow,
@@ -134,6 +136,16 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
             "net",
             Verdict::WouldPrompt,
             "network access outside overbridge",
+        ),
+        Kind::Tool if target.starts_with(CHROME_PREFIX) && cfg.claude_in_chrome => verdict(
+            "claude-in-chrome",
+            Verdict::Allow,
+            "sandbox.claude-in-chrome is on",
+        ),
+        Kind::Tool if target.starts_with(CHROME_PREFIX) => verdict(
+            "claude-in-chrome",
+            Verdict::WouldBlock,
+            "sandbox.claude-in-chrome is off",
         ),
         Kind::Tool => verdict("tool", Verdict::WouldPrompt, "a tool outside overbridge"),
     }
@@ -283,6 +295,27 @@ mod tests {
         let got = judge(&on(), &access(Kind::Fs, target), &ctx).unwrap();
 
         assert_eq!(got.rule, rule_id);
+    }
+
+    #[rstest]
+    #[case::off(false, Verdict::WouldBlock)]
+    #[case::on(true, Verdict::Allow)]
+    fn claude_in_chrome_tools_follow_the_setting(
+        #[case] claude_in_chrome: bool,
+        #[case] want: Verdict,
+    ) {
+        let cfg = SandboxSection {
+            claude_in_chrome,
+            ..on()
+        };
+        let got = judge(
+            &cfg,
+            &access(Kind::Tool, "mcp__claude-in-chrome__navigate"),
+            &CTX,
+        )
+        .unwrap();
+
+        assert_eq!((got.rule.as_str(), got.verdict), ("claude-in-chrome", want));
     }
 
     #[test]

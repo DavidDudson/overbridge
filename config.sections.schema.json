@@ -1202,6 +1202,11 @@
             "/proc/self"
           ]
         },
+        "claude-in-chrome": {
+          "description": "Whether agents may use the `claude-in-chrome` tools; off records each call as would-block.",
+          "type": "boolean",
+          "default": false
+        },
         "log-allowed": {
           "description": "Keep allowed accesses too, so the Stats counts show the share that passes.",
           "type": "boolean",

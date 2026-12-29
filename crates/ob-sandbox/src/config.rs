@@ -90,6 +90,8 @@ pub struct SandboxSection {
     pub allow_exec: Vec<String>,
     /// Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
     pub allow_paths: Vec<String>,
+    /// Whether agents may use the `claude-in-chrome` tools; off records each call as would-block.
+    pub claude_in_chrome: bool,
     /// Keep allowed accesses too, so the Stats counts show the share that passes.
     pub log_allowed: bool,
     /// Rules tried before the built-in ones.
@@ -154,6 +156,7 @@ impl Default for SandboxSection {
             ]
             .map(str::to_owned)
             .to_vec(),
+            claude_in_chrome: false,
             log_allowed: false,
             rules: Vec::new(),
         }
@@ -179,6 +182,7 @@ mod tests {
 
         assert_eq!(section.mode, Mode::Observe);
         assert_eq!(section.web_ports, ["47821"]);
+        assert!(!section.claude_in_chrome);
     }
 
     #[test]

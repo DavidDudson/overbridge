@@ -74,6 +74,7 @@ sandbox.mode: observe  # default
 sandbox.web-ports: ["47821"]  # default
 sandbox.allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]  # default
 sandbox.allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]  # default
+sandbox.claude-in-chrome: false  # default
 sandbox.log-allowed: false  # default
 sandbox.rules: []  # default
 mux.hidden-poll: 30s  # default
