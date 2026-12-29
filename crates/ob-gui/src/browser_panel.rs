@@ -66,7 +66,9 @@ impl AutoOpen {
     pub(crate) fn observe(&mut self, rows: &[AppRow], browsers: &[CheckoutBrowser]) {
         let running: BTreeSet<_> = rows
             .iter()
-            .filter(|row| settings(browsers, &row.workspace, &row.repo).auto && ready(row).is_some())
+            .filter(|row| {
+                settings(browsers, &row.workspace, &row.repo).auto && ready(row).is_some()
+            })
             .map(|row| (row.workspace.clone(), row.repo.clone(), row.id.clone()))
             .collect();
 
@@ -278,11 +280,7 @@ mod tests {
 
     #[test]
     fn a_hidden_browser_closes_after_its_minutes_unless_they_are_zero() {
-        let cases = [
-            (599, 10, false),
-            (600, 10, true),
-            (60_000, 0, false),
-        ];
+        let cases = [(599, 10, false), (600, 10, true), (60_000, 0, false)];
 
         for (seconds, minutes, closes) in cases {
             assert_eq!(expired(Duration::from_secs(seconds), minutes), closes);
@@ -315,7 +313,11 @@ mod tests {
 
         assert_eq!(
             [dir("w1"), dir("w2")],
-            ["/root/.overbridge/browser/web/w1", "/root/.overbridge/browser/web/w2"].map(PathBuf::from)
+            [
+                "/root/.overbridge/browser/web/w1",
+                "/root/.overbridge/browser/web/w2"
+            ]
+            .map(PathBuf::from)
         );
     }
 }

@@ -7,31 +7,31 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Entity, FocusHandle, Focusable as _,
-    ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _,
-    Pixels, Point, RenderImage, ScrollEvent, Styled as _, StyledImage as _, Subscription,
-    Task, Window, canvas, div, img, px, rgb,
+    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Entity, FocusHandle,
+    Focusable as _, ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
+    ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, Styled as _, StyledImage as _,
+    Subscription, Task, Window, canvas, div, img, px, rgb,
 };
 use gpui_component::input::{InputEvent, InputState};
 use ob_browser::{
     BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, Modifiers, MouseEvent,
     MouseKind, ScreencastConfig, args, normalize_url, window_class,
 };
-use ob_proto::gui::CheckoutBrowser;
 use ob_gui_api::control_ids::{
     BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_START, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
+use ob_proto::gui::CheckoutBrowser;
 
 use super::{PAD, Shell, docked_host, header_host, key_of, split_view};
-use crate::diff_column::Placement;
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen};
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::text_field::TextField;
+use crate::diff_column::Placement;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::screens::Screen;
@@ -120,7 +120,8 @@ fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
 
 /// Whether the screen is one that draws a workspace's sides.
 const fn listed(shell: &Shell) -> bool {
-    matches!(shell.controller.screen(), Screen::Fleet | Screen::Armada) && shell.open_tab().is_none()
+    matches!(shell.controller.screen(), Screen::Fleet | Screen::Armada)
+        && shell.open_tab().is_none()
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
@@ -149,7 +150,8 @@ pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
     }
     drain_retired(shell, cx);
     if let Some(rows) = shell.header.apps.read() {
-        shell.browser
+        shell
+            .browser
             .auto
             .observe(rows, shell.header.apps.browsers());
     }
@@ -276,7 +278,10 @@ fn close_idle(shell: &mut Shell) {
         .iter()
         .filter(|(ws, live)| {
             live.hidden_since.is_some_and(|since| {
-                browser_panel::expired(since.elapsed(), idle_close_minutes(browsers, ws, &live.repo))
+                browser_panel::expired(
+                    since.elapsed(),
+                    idle_close_minutes(browsers, ws, &live.repo),
+                )
             })
         })
         .map(|(ws, _)| ws.clone())
@@ -733,7 +738,12 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let live = shell.browser.sessions.get(ws);
     let buttons = [
         ("browser-back", Lucide::ArrowLeft, "Back", BROWSER_BACK),
-        ("browser-forward", Lucide::ArrowRight, "Forward", BROWSER_FORWARD),
+        (
+            "browser-forward",
+            Lucide::ArrowRight,
+            "Forward",
+            BROWSER_FORWARD,
+        ),
         ("browser-reload", Lucide::RotateCw, "Reload", BROWSER_RELOAD),
     ]
     .map(|(id, icon, name, control)| {
@@ -775,12 +785,9 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .sessions
         .get(ws)
         .and_then(|live| live.image.clone());
-    let measure = canvas(
-        move |area, _, _| bounds.set(Some(area)),
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .size_full();
+    let measure = canvas(move |area, _, _| bounds.set(Some(area)), |_, (), _, _| {})
+        .absolute()
+        .size_full();
     let mut page = div()
         .id("browser-page")
         .relative()
@@ -872,9 +879,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
 /// The muted line shown with no page, and the start of an app that would give one.
 fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let off = target(shell, ws)
-        .is_some_and(|at| {
-            browser_panel::settings(shell.header.apps.browsers(), ws, &at.repo).off
-        });
+        .is_some_and(|at| browser_panel::settings(shell.header.apps.browsers(), ws, &at.repo).off);
     let failed = shell.browser.failed.contains_key(ws);
     let line = if off {
         "The browser is off for this repo"
@@ -896,12 +901,14 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .flatten()
         .map(|row| {
             let weak = cx.weak_entity();
-            Button::new("browser-start", format!("Start {}", row.label), &shell.theme).on_press(
-                BROWSER_START,
-                move |_, _, cx| {
-                    let _gone = weak.update(cx, |shell, cx| header_host::press_app(shell, &row, cx));
-                },
+            Button::new(
+                "browser-start",
+                format!("Start {}", row.label),
+                &shell.theme,
             )
+            .on_press(BROWSER_START, move |_, _, cx| {
+                let _gone = weak.update(cx, |shell, cx| header_host::press_app(shell, &row, cx));
+            })
         });
 
     div()

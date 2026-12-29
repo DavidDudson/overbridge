@@ -1692,7 +1692,10 @@ mod tests {
         controller.leader_press(&key("space", Modifiers::CTRL));
         let leader = controller.leader_press(&key("b", Modifiers::NONE));
 
-        assert_eq!((palette, leader), (Outcome::Browser, Some(Outcome::Browser)));
+        assert_eq!(
+            (palette, leader),
+            (Outcome::Browser, Some(Outcome::Browser))
+        );
     }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");

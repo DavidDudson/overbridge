@@ -110,11 +110,17 @@ impl BrowserPane {
     }
 
     pub fn back(&mut self) {
-        self.send("Runtime.evaluate", json!({ "expression": "history.back()" }));
+        self.send(
+            "Runtime.evaluate",
+            json!({ "expression": "history.back()" }),
+        );
     }
 
     pub fn forward(&mut self) {
-        self.send("Runtime.evaluate", json!({ "expression": "history.forward()" }));
+        self.send(
+            "Runtime.evaluate",
+            json!({ "expression": "history.forward()" }),
+        );
     }
 
     pub fn reload(&mut self) {

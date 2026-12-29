@@ -23,7 +23,10 @@ fn a_checkout_with_no_app_still_says_its_browser_is_off() {
         &root.join(".overbridge/state.json"),
         r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{}}}}}"#,
     );
-    put(&root.join("w1/web/overbridge.yml"), "browser: {mode: off}\n");
+    put(
+        &root.join("w1/web/overbridge.yml"),
+        "browser: {mode: off}\n",
+    );
 
     let off: Vec<_> = read(root)
         .browsers
