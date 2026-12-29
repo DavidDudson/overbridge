@@ -94,8 +94,6 @@ Change one value with `overbridge config set <key> <value> [--repo name]`, such 
 `overbridge config set defaults.ide zed`. It keeps comments, refuses unknown keys, and validates the
 file before it writes.
 
-Global settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sidebar width (12 to 80).
-
 ## Notes
 
 - `overbridge rm --force` discards uncommitted work. Confirm with the user before using it.

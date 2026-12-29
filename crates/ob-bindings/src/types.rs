@@ -3,7 +3,6 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BindingPane {
-    Sidebar,
     Tickets,
     Prs,
     /// The desktop window's chords.
@@ -13,7 +12,6 @@ pub enum BindingPane {
 impl BindingPane {
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::Sidebar => "sidebar",
             Self::Tickets => "tickets",
             Self::Prs => "prs",
             Self::Window => "gui",

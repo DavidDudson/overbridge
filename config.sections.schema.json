@@ -1337,25 +1337,6 @@
       "x-reload": "hot",
       "x-scope": "root"
     },
-    "mux": {
-      "additionalProperties": false,
-      "title": "MuxSection",
-      "description": "Accepted for old configs and ignored.",
-      "type": "object",
-      "properties": {
-        "hidden-poll": {
-          "description": "A duration with units: ms, s, m, h or d, largest first (30s, 1h30m).",
-          "type": "string",
-          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
-          "examples": [
-            "30s"
-          ],
-          "default": "30s"
-        }
-      },
-      "x-reload": "restart",
-      "x-scope": "root"
-    },
     "armada": {
       "additionalProperties": false,
       "title": "ArmadaSection",

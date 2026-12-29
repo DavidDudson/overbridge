@@ -2,7 +2,6 @@
 //!
 //! Porting a command only adds a registry row.
 
-mod mux_section;
 pub mod sections;
 
 use std::ffi::OsString;
