@@ -15,7 +15,8 @@ use ob_history::store::file_for;
 use ob_proc::usage::{self, GroupKind};
 use serde::{Deserialize, Serialize};
 
-use crate::{gpu, machine_darwin};
+use crate::gpu;
+use ob_proc::darwin;
 
 /// `USAGE_PASS_MS`.
 pub const USAGE_PASS_MS: f64 = 10_000.0;
@@ -155,6 +156,27 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
     })
 }
 
+/// The machine on macOS, shaped like a `/proc` sample; CPU is a share, not ticks.
+fn read_darwin(now: f64, cores: f64, run: darwin::Run<'_>) -> Option<MachineRaw> {
+    let memory = darwin::memory(run)?;
+
+    Some(MachineRaw {
+        at: now,
+        cpu: CpuTimes {
+            busy: 0.0,
+            total: 0.0,
+        },
+        cpu_percent: darwin::cpu_percent(cores, run),
+        mem_total_kb: memory.total_kb,
+        mem_avail_kb: memory.avail_kb,
+        swap_total_kb: memory.swap_total_kb,
+        swap_free_kb: memory.swap_free_kb,
+        swap_pages: memory.swap_pages,
+        psi: None,
+        gpu_percent: None,
+    })
+}
+
 /// The machine sample the usage series records: `/proc` on Linux, `sysctl` and `vm_stat` on macOS. The reclaim pass
 /// reads `read_machine` alone, so its machine loop stays off where there is no `/proc`.
 #[must_use]
@@ -165,13 +187,13 @@ pub fn sample_machine(now: f64) -> Option<MachineRaw> {
             .and_then(|count| u32::try_from(count.get()).ok())
             .map_or(1.0, f64::from);
         (
-            machine_darwin::read(now, cores, &machine_darwin::run)?,
-            gpu::darwin(&machine_darwin::run),
+            read_darwin(now, cores, &darwin::run)?,
+            gpu::darwin(&darwin::run),
         )
     } else {
         (
             read_machine(now)?,
-            gpu::linux(Path::new("/sys/class/drm"), &machine_darwin::run),
+            gpu::linux(Path::new("/sys/class/drm"), &darwin::run),
         )
     };
     Some(MachineRaw { gpu_percent, ..raw })
@@ -180,14 +202,14 @@ pub fn sample_machine(now: f64) -> Option<MachineRaw> {
 /// Each process's GPU share now, where the machine reports it.
 #[must_use]
 pub fn sample_processes() -> Option<BTreeMap<u32, f64>> {
-    gpu::processes(Path::new("/sys/class/drm"), &machine_darwin::run)
+    gpu::processes(Path::new("/sys/class/drm"), &darwin::run)
 }
 
 /// The one-minute load average.
 #[must_use]
 pub fn load1() -> Option<f64> {
     if cfg!(target_os = "macos") {
-        return machine_darwin::load1(&machine_darwin::run);
+        return darwin::load1(&darwin::run);
     }
     read("/proc/loadavg")?
         .split_whitespace()

@@ -29,7 +29,7 @@ paths:
 - Count `max-parallel` per lane, and have `holds_heavy` name every cap that holds a heavy ticket but not a light one, or a light check waits behind it.
 - Attribute a queue-order wait in `headMs` by running `decide` on the first unstarted ticket ahead; add no ticket field for it.
 - Gate heavy checks on `MemAvailable` less the recorded peak, never on swap in use or memory PSI alone. Never hold a check with no recorded peak, or the first run of an idle queue.
-- Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
+- Measure a check only from its own cgroup scope, or on macOS `/usr/bin/time -l` (`crates/ob-checkq/src/cgroup.rs`; its peak is the largest single process); where the probe fails, run the command unwrapped and record no usage.
 - Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.
 - Start the sccache server (`crates/ob-checkq/src/sccache.rs`) from the check process before the run's scope, never inside it, and only when nothing answers: a second server takes over a Unix socket. Count its process group's CPU against the stall of a run that uses it.
 - Give every run its own jobserver FIFO (`crates/ob-checkq/src/jobserver.rs`) and count a run's tokens only while its record is locked; never share one FIFO, which a killed run drains.
@@ -63,7 +63,7 @@ paths:
 - Tag Rust job rows `impl: "rust"`.
 - Cover a new job row in `crates/ob/tests/job_rows.rs`.
 
-- Read process data only through `crates/ob-proc` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
+- Read process data only through `crates/ob-proc` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly. Read this machine's load, CPU and free memory through `ob_proc::darwin` on macOS, branching on `cfg!`, never `#[cfg]`.
 - Attribute a process to the workspace whose `OVERBRIDGE_NAME` it set, not an inherited one. Count neither the multiplexer, its ancestors nor the server as part of a workspace.
 - Keep the CPU tiers in order: untouched processes, interface, daemon, orchestrator, workspace agents, workspace subprocesses. Only raise a nice value, and treat a process that starts an agent as the agent.
 - Leave a workspace with no class in its top cache without a target.
