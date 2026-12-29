@@ -304,13 +304,14 @@ fn your_prs(views: &mut Views) {
             "app",
             41,
             "Retry rate limited fetches",
-            json!({"decision": "APPROVED"}),
+            json!({"decision": "APPROVED", "decor": {"fields": {"size": "S"}}}),
         ),
         row(
             "app",
             42,
             "Read the server's delay",
-            json!({"branch": "feat/delay", "base": "main"}),
+            json!({"branch": "feat/delay", "base": "main",
+            "decor": {"fields": {"size": "XL"}, "badges": [{"text": "hot"}]}}),
         ),
         row(
             "app",
@@ -332,6 +333,7 @@ fn your_prs(views: &mut Views) {
         ),
     ];
     set(&mut views.prs, "rows", Value::Array(rows.into()));
+    set(&mut views.prs, "columns", json!(["size"]));
 }
 
 fn held_review() -> Value {

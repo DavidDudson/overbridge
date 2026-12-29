@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: your pull requests with a size column and a badge from the configured decorators."
+width = 1280
+height = 720
+video = "gui-pr-decorators-5810b034.mp4"
+video_sha256 = "5810b034804a5cb0e87633183a3b425c8fcb8d6f03acbea6bd0bea20d2215499"
+poster = "gui-pr-decorators-7aea8c08.png"
+poster_sha256 = "7aea8c087e505dd5334c41e4ccea5d1e67f0493bc1d6882715dc58eb937bb8d9"
