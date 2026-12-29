@@ -51,6 +51,28 @@ pub fn strip_ansi(text: &str) -> String {
     out
 }
 
+/// [`strip_ansi`] for text about to be redacted.
+///
+/// An introducer before a lowercase letter, space, quote or another introducer is stray and dropped alone, so a token
+/// right after it is not read as part of a sequence.
+#[must_use]
+pub fn strip_ansi_for_redaction(text: &str) -> String {
+    let next = text.chars().skip(1).map(Some).chain([None]);
+    let kept: String = text
+        .chars()
+        .zip(next)
+        .filter(|&(letter, next)| {
+            !matches!(letter, '\u{1b}' | '\u{9b}')
+                || !matches!(
+                    next,
+                    Some('a'..='z' | ' ' | '"' | '\'' | '\u{1b}' | '\u{9b}')
+                )
+        })
+        .map(|(letter, _)| letter)
+        .collect();
+    strip_ansi(&kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +98,22 @@ mod tests {
         ];
         for (text, want) in cases {
             assert_eq!(strip_ansi(text), want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn redaction_stripping_keeps_the_text_after_a_stray_introducer() {
+        let cases = [
+            ("\u{1b}ghp", "ghp"),
+            ("\u{9b}ghp", "ghp"),
+            ("\u{1b}\u{1b}ghp", "ghp"),
+            ("\u{1b} ghp", " ghp"),
+            ("\u{1b}\"x\"", "\"x\""),
+            ("a\u{1b}\u{1b}[31mb", "ab"),
+            ("a\u{1b}[38:2:1:2:3mb\u{9b}0mc", "abc"),
+        ];
+        for (text, want) in cases {
+            assert_eq!(strip_ansi_for_redaction(text), want, "{text:?}");
         }
     }
 }

@@ -8,7 +8,7 @@ mod paste;
 mod width;
 mod words;
 
-pub use ansi::strip_ansi;
+pub use ansi::{strip_ansi, strip_ansi_for_redaction};
 pub use boxes::{box_bottom, box_divider, box_row, box_top};
 pub use color::{Color, bold, colorize, dim, inverse};
 pub use input::Input;

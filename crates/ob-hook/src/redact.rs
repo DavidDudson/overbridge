@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use ob_shellview::js::{self, group, replace_with};
 use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
+use ob_termtext::strip_ansi_for_redaction;
 use regress::{Match, Regex};
 
 const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'",;]+"#;
@@ -14,12 +15,6 @@ struct Rule {
     to: &'static str,
 }
 
-static ANSI: LazyLock<Regex> = LazyLock::new(|| {
-    js::re(
-        r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])",
-        "",
-    )
-});
 static CONTROL: LazyLock<Regex> = LazyLock::new(|| js::re(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", ""));
 
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
@@ -87,12 +82,9 @@ fn expand(to: &str, found: &Match, text: &str) -> String {
 
 /// `text` made safe to store.
 pub(crate) fn redact_output(text: &str) -> String {
-    let plain = replace_with(
-        &CONTROL,
-        &replace_with(&ANSI, text, true, |_| String::new()),
-        true,
-        |_| String::new(),
-    );
+    let plain = replace_with(&CONTROL, &strip_ansi_for_redaction(text), true, |_| {
+        String::new()
+    });
 
     RULES.iter().fold(plain, |out, rule| {
         replace_with(&rule.re, &out, true, |found| expand(rule.to, found, &out))
@@ -120,6 +112,21 @@ mod tests {
     )]
     fn blanks(#[case] text: &str, #[case] want: &str) {
         assert_eq!(redact_output(text), want);
+    }
+
+    #[rstest]
+    #[case::colon_colour_code("ghp_0123456789\x1b[38:2:1:2:3mabcdefghij")]
+    #[case::eight_bit_csi("ghp_0123456789\u{9b}31mabcdefghij")]
+    fn a_token_split_by_a_colour_code_is_redacted(#[case] text: &str) {
+        assert_eq!(redact_output(text), "***");
+    }
+
+    #[rstest]
+    #[case::escape("\x1bghp_0123456789abcdefghij")]
+    #[case::eight_bit_csi("\u{9b}ghp_0123456789abcdefghij")]
+    #[case::escape_space("\x1b ghp_0123456789abcdefghij")]
+    fn a_token_after_a_stray_introducer_is_redacted(#[case] text: &str) {
+        assert_eq!(redact_output(text).trim_start(), "***");
     }
 
     #[rstest]
