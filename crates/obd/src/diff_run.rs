@@ -2,8 +2,9 @@
 //!
 //! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
 //! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
-//! tells the frontends when it moved, whoever moved it.
+//! tells the frontends when it moved, whoever moved it. A look runs git only when [`watch_stamp`] moved or the last read is `REREAD` old.
 
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
-use ob_worktree::{DiffHost, Failure, Git as _, SystemGit};
+use ob_worktree::{DiffHost, Failure, Git as _, SystemGit, file_stamp, git_stamp};
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 
@@ -36,6 +37,9 @@ const GIT_LIMIT: Duration = Duration::from_secs(10);
 
 /// How often a watched workspace's diff is read again.
 const POLL: Duration = Duration::from_secs(2);
+
+/// The longest a watched diff goes unread; an edit made outside the agent moves nothing a stamp sees.
+const REREAD: Duration = Duration::from_secs(30);
 
 /// How long after its last read a workspace's diff stays watched.
 const WATCH_TTL: Duration = Duration::from_secs(300);
@@ -74,10 +78,12 @@ impl DiffHandle {
     pub fn new(root: PathBuf) -> Self {
         let held_root = root.clone();
         let risk_root = root.clone();
+        let stamp_root = root.clone();
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
             .with_held(move |ws| held_marks(&held_root, ws))
-            .with_risks(move |ws| risk_marks(&risk_root, ws));
+            .with_risks(move |ws| risk_marks(&risk_root, ws))
+            .with_stamp(REREAD, move |ws| Some(watch_stamp(&stamp_root, ws)));
         Self {
             host: Arc::new(host),
             root,
@@ -204,20 +210,39 @@ fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
     })
 }
 
+/// What a watched diff is read from, as far as the file system alone can tell: the repos' git files, the edit signal, the
+/// held findings and the review marks.
+fn watch_stamp(root: &Path, ws: &str) -> u64 {
+    let meta = crate::files::meta_dir(root);
+    let record = record_of(root, ws);
+    let marked = ["localReview", "repos"].map(|key| {
+        let value = record.as_ref().and_then(|record| record.get(key));
+        value.map(Value::to_string)
+    });
+    let mut hasher = DefaultHasher::new();
+    git_stamp(&root.join(ws)).hash(&mut hasher);
+    edits_marks(root, ws)
+        .map(|edits| edits.seq)
+        .hash(&mut hasher);
+    file_stamp(&meta.join("review-held").join(format!("{ws}.json"))).hash(&mut hasher);
+    marked.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn record_of(root: &Path, ws: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")).ok()?;
+    let state = serde_json::from_str::<Value>(&text).ok()?;
+    state.get("workspaces")?.get(ws).cloned()
+}
+
 fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
-    let Ok(text) = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")) else {
-        return Vec::new();
-    };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    let Some(record) = state.get("workspaces").and_then(|all| all.get(ws)) else {
+    let Some(record) = record_of(root, ws) else {
         return Vec::new();
     };
     let git = SystemGit::new(GIT_LIMIT);
     let run = |repo: &str, args: &[&str]| git.run(&root.join(ws).join(repo), args, "");
     current_risks(
-        record,
+        &record,
         &|repo| run(repo, &["rev-parse", "HEAD"]).ok(),
         &|repo, file| run(repo, &["diff", "--quiet", "HEAD", "--", file]).is_err(),
     )
@@ -440,6 +465,38 @@ mod tests {
                 }),
                 None
             ]
+        );
+    }
+
+    #[test]
+    fn the_stamp_moves_with_the_edit_signal_the_held_findings_and_the_review_marks() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = crate::files::meta_dir(root.path());
+        std::fs::create_dir_all(meta.join("diff-focus")).expect("focus dir");
+        std::fs::create_dir_all(meta.join("review-held")).expect("held dir");
+        let write = |file: &str, text: &str| std::fs::write(meta.join(file), text).expect("write");
+        let stamp = || watch_stamp(root.path(), "w");
+        let none = stamp();
+        write("diff-focus/w.json", r#"{"seq":1,"recent":[]}"#);
+        let edited = stamp();
+        write("review-held/w.json", "{}");
+        let held = stamp();
+        write("state.json", r#"{"workspaces":{"w":{"localReview":{}}}}"#);
+        let marked = stamp();
+        write(
+            "state.json",
+            r#"{"workspaces":{"w":{"localReview":{}},"v":{}}}"#,
+        );
+        let elsewhere = stamp();
+
+        assert_eq!(
+            [
+                none == edited,
+                edited == held,
+                held == marked,
+                marked == elsewhere
+            ],
+            [false, false, false, true]
         );
     }
 

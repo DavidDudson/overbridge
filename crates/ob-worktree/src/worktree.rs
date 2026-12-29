@@ -66,7 +66,16 @@ struct Watch {
     seen: Option<u64>,
     /// Kept so the poll compares with the same PR base as the last read.
     base: Option<String>,
+    /// The stamp the last poll read under, and when; `None` makes the next poll read.
+    polled: Option<(u64, Instant)>,
 }
+
+/// A watched diff to read again, against its PR base.
+struct Due {
+    base: Option<String>,
+}
+
+type Stamp = Box<dyn Fn(&str) -> Option<u64> + Send + Sync>;
 
 type ContextLines = Box<dyn Fn(&Path) -> u32 + Send + Sync>;
 
@@ -82,6 +91,8 @@ pub struct DiffHost<G: Git> {
     watched: Mutex<HashMap<(String, Scope), Watch>>,
     held: HeldReader,
     risks: RiskReader,
+    stamp: Stamp,
+    reread: Duration,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,6 +121,12 @@ fn plain(name: &str) -> bool {
 
 fn inseparable(_: Inseparable) -> Failure {
     Failure::new("a nearby staged or unstaged change cannot be separated from this hunk")
+}
+
+/// What a read under `stamp` leaves for the next poll; a repo git could not read is tried again on it.
+fn polled(view: &DiffView, stamp: Option<u64>, now: Instant) -> Option<(u64, Instant)> {
+    let whole = view.repos.iter().all(|repo| repo.error.is_none());
+    stamp.filter(|_| whole).map(|stamp| (stamp, now))
 }
 
 fn fingerprint(view: &DiffView) -> u64 {
@@ -146,6 +163,8 @@ impl<G: Git> DiffHost<G> {
             watched: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
             risks: Box::new(|_| Vec::new()),
+            stamp: Box::new(|_| None),
+            reread: Duration::ZERO,
         }
     }
 
@@ -169,6 +188,18 @@ impl<G: Git> DiffHost<G> {
     #[must_use]
     pub fn with_risks(mut self, risks: impl Fn(&str) -> Vec<Risk> + Send + Sync + 'static) -> Self {
         self.risks = Box::new(risks);
+        self
+    }
+
+    /// A poll reads a diff again only when `stamp` moved or its last read is `reread` old. With no stamp every poll reads.
+    #[must_use]
+    pub fn with_stamp(
+        mut self,
+        reread: Duration,
+        stamp: impl Fn(&str) -> Option<u64> + Send + Sync + 'static,
+    ) -> Self {
+        self.stamp = Box::new(stamp);
+        self.reread = reread;
         self
     }
 
@@ -475,22 +506,28 @@ impl<G: Git> DiffHost<G> {
         pr_base: Option<&str>,
         now: Instant,
     ) -> Result<DiffView, Failure> {
+        let stamp = (self.stamp)(ws);
         let view = self.read(ws, scope, pr_base)?;
         let base = pr_base.map(str::to_owned);
         if scope == Scope::Committed {
             return Ok(view);
         }
         let print = fingerprint(&view);
+        let polled = polled(&view, stamp, now);
         locked(&self.watched)
             .entry((ws.to_owned(), scope))
             .and_modify(|watch| {
                 watch.last_read = now;
-                watch.base.clone_from(&base);
+                if watch.base != base {
+                    watch.base.clone_from(&base);
+                    watch.polled = None;
+                }
             })
             .or_insert(Watch {
                 last_read: now,
                 seen: Some(print),
                 base,
+                polled,
             });
         Ok(view)
     }
@@ -589,14 +626,16 @@ impl<G: Git> DiffHost<G> {
     pub fn changed(&self, now: Instant, ttl: Duration) -> Vec<String> {
         let mut moved = Vec::new();
         for key in self.expire(now, ttl) {
-            let pr_base = locked(&self.watched)
-                .get(&key)
-                .and_then(|watch| watch.base.clone());
+            // Taken before the read, so a change during it is read again.
+            let stamp = (self.stamp)(&key.0);
+            let Some(Due { base: pr_base }) = self.due(&key, stamp, now) else {
+                continue;
+            };
             let Ok(view) = self.read(&key.0, key.1, pr_base.as_deref()) else {
                 continue;
             };
             let print = fingerprint(&view);
-            if self.note_seen(&key, print) {
+            if self.note_seen(&key, print, polled(&view, stamp, now)) {
                 moved.push(key.0);
             }
         }
@@ -613,13 +652,25 @@ impl<G: Git> DiffHost<G> {
         keys
     }
 
-    fn note_seen(&self, key: &(String, Scope), print: u64) -> bool {
+    /// `None` when nothing says the diff of `key` may have moved.
+    fn due(&self, key: &(String, Scope), stamp: Option<u64>, now: Instant) -> Option<Due> {
+        let (polled, base) = locked(&self.watched)
+            .get(key)
+            .map(|watch| (watch.polled, watch.base.clone()))?;
+        let fresh = polled.is_some_and(|(seen, at)| {
+            Some(seen) == stamp && now.saturating_duration_since(at) < self.reread
+        });
+        (!fresh).then_some(Due { base })
+    }
+
+    fn note_seen(&self, key: &(String, Scope), print: u64, polled: Option<(u64, Instant)>) -> bool {
         let mut watched = locked(&self.watched);
         let Some(watch) = watched.get_mut(key) else {
             return false;
         };
         let moved = watch.seen != Some(print);
         watch.seen = Some(print);
+        watch.polled = polled;
         drop(watched);
         moved
     }
@@ -633,6 +684,7 @@ impl<G: Git> DiffHost<G> {
 #[cfg(test)]
 mod tests {
     use std::sync::Barrier;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -644,6 +696,78 @@ mod tests {
     use ob_proto::gui::HunkIndex;
 
     const LIMIT: Duration = Duration::from_secs(10);
+
+    /// A git that runs nothing: its diff is `text`, and it counts its calls.
+    #[derive(Clone, Default)]
+    struct FakeGit {
+        calls: Arc<AtomicUsize>,
+        text: Arc<Mutex<String>>,
+    }
+
+    impl Git for FakeGit {
+        fn run(&self, _: &Path, args: &[&str], _: &str) -> Result<String, Failure> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let diff = args.contains(&"diff");
+            Ok(if diff {
+                locked(&self.text).clone()
+            } else {
+                String::new()
+            })
+        }
+
+        fn run_indexed(
+            &self,
+            dir: &Path,
+            _: &Path,
+            args: &[&str],
+            stdin: &str,
+        ) -> Result<String, Failure> {
+            self.run(dir, args, stdin)
+        }
+    }
+
+    #[test]
+    fn a_poll_runs_git_only_when_the_stamp_moved_or_the_read_grew_old() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(root.path().join("w").join("r").join(".git")).expect("repo");
+        let git = FakeGit::default();
+        let stamp = Arc::new(AtomicU64::new(1));
+        let seen = Arc::clone(&stamp);
+        let host = DiffHost::new(root.path().to_path_buf(), git.clone(), 0)
+            .with_stamp(Duration::from_secs(30), move |_| {
+                Some(seen.load(Ordering::SeqCst))
+            });
+        let start = Instant::now();
+        let poll = |secs: u64| {
+            git.calls.store(0, Ordering::SeqCst);
+            let moved = host.changed(start + Duration::from_secs(secs), Duration::from_secs(300));
+            (git.calls.load(Ordering::SeqCst) > 0, !moved.is_empty())
+        };
+        let _view = host.view("w", Scope::Uncommitted, start).expect("view");
+
+        let first = poll(2);
+        let idle = poll(4);
+        locked(&git.text).push_str("+a\n");
+        let unstamped = poll(6);
+        stamp.store(2, Ordering::SeqCst);
+        let stamped = poll(8);
+        locked(&git.text).push_str("+b\n");
+        let young = poll(37);
+        let old = poll(38);
+
+        // (git ran, the diff moved)
+        assert_eq!(
+            [first, idle, unstamped, stamped, young, old],
+            [
+                (false, false),
+                (false, false),
+                (false, false),
+                (true, true),
+                (false, false),
+                (true, true),
+            ]
+        );
+    }
 
     #[test]
     fn a_diff_view_survives_rkyv_and_a_cut_reply_is_rejected() {
