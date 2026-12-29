@@ -2,7 +2,7 @@ exit 0
 adding docs to fresh
 post-add (fresh/docs): echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2
 hooked fresh docs
-fresh has no tab outside tmux. Run `overbridge up` to open it
+fresh: the server is disabled, so no agent runs. Unset OVERBRIDGE_NO_SERVER and run `overbridge up`
 --- out
 fresh
 --- state

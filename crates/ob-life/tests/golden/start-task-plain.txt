@@ -1,6 +1,7 @@
 exit 0
 adding app to spike
 spike/app → task/spike
+spike: its agent runs on the server
 --- out
 spike
 --- state

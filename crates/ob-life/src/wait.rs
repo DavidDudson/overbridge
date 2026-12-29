@@ -95,7 +95,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "an agent can register waits only for its own workspace",
         ));
     }
-    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+    if ORCHESTRATION.contains(&ws.as_str()) {
         return Err(Failure::say("an orchestration tab cannot wait"));
     }
     let waits = parsed

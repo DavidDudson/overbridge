@@ -1,6 +1,7 @@
-exit 1
-layout: generated tmux script
-overbridge: repos.toml: sidebar.width must be an integer from 12 to 200
+exit 0
+
+--- out
+nothing waiting
 --- state
 {
   "version": 1,

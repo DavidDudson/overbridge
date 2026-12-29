@@ -1,80 +1,41 @@
-//! `new` over a real bare clone, fixture root and tmux: folder, state, trust, files, worktrees, background tab, and refusals that change nothing.
+//! `new` over a real bare clone, fixture root and fake obd: folder, state, trust, files, worktrees, the agent's start, and refusals that change nothing.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
-mod exe;
-mod tmux;
+mod fake_obd;
 
-use common::{Ran, Res, World, drive, world};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
+use common::{Opts, Ran, Res, World, drive_with, world};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use tmux::{Server, args};
 
-/// A multiplexer with no session: every tmux call fails.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
-
-/// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
-fn fake_self(world: &World) -> Res<String> {
-    let path = world.root.join("fake-ob");
-    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-
-    Ok(path.to_string_lossy().into_owned())
-}
-
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
-    }
-}
-
-fn new(world: &World, mux: &dyn ob_life::Session, words: &[&str]) -> Res<Ran> {
+fn new(world: &World, obd: Option<&FakeObd>, words: &[&str]) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let home = format!("{root}/home");
-    let own = fake_self(world)?;
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?
         .to_string_lossy()
         .into_owned();
-    let mut all = vec!["new"];
-    all.extend_from_slice(words);
+    let all: Vec<String> = std::iter::once("new")
+        .chain(words.iter().copied())
+        .map(str::to_owned)
+        .collect();
 
-    drive(
+    drive_with(
         world,
         None,
-        &args(&all),
-        mux,
-        &[
-            ("HOME", home.as_str()),
-            ("XDG_CACHE_HOME", "/nonexistent"),
-            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-            ("OVERBRIDGE_PACKAGE", package.as_str()),
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-        ],
+        &all,
+        Opts {
+            extra: &[
+                ("HOME", home.as_str()),
+                ("XDG_CACHE_HOME", "/nonexistent"),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+                ("OVERBRIDGE_PACKAGE", package.as_str()),
+            ],
+            obd: obd.map(|obd| &obd.api),
+            ..Opts::default()
+        },
     )
 }
 
@@ -84,23 +45,13 @@ fn state(world: &World) -> Res<Value> {
     )?)?)
 }
 
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
 #[test]
-fn creates_the_workspace_with_worktrees_trust_and_a_background_tab() -> Res<()> {
-    let server = Server::start("new");
-    session(&server)?;
+fn creates_the_workspace_with_worktrees_trust_and_starts_its_agent() -> Res<()> {
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
     let world = world("add")?;
     let folder = world.root.join("fresh");
 
-    let ran = new(&world, &server.client("ob"), &["fresh", "-r", "docs"])?;
+    let ran = new(&world, Some(&obd), &["fresh", "-r", "docs"])?;
 
     assert_eq!((ran.code, ran.out.as_str()), (0, "fresh"));
     assert!(ran.err.contains("adding docs to fresh"), "{}", ran.err);
@@ -111,13 +62,12 @@ fn creates_the_workspace_with_worktrees_trust_and_a_background_tab() -> Res<()> 
         state(&world)?["workspaces"]["fresh"]["repos"],
         json!({"docs": {}})
     );
-    assert_eq!(windows(&server), ["@root", "fresh"]);
     assert_eq!(
-        server
-            .tmux(&["display-message", "-p", "-t", "ob", "#{window_name}"])
-            .stdout
-            .trim(),
-        "@root"
+        obd.typed(),
+        [(
+            "/agent/ensure/fresh".to_owned(),
+            r#"{"prompt":"","resume":false}"#.to_owned()
+        )]
     );
     let trusted: Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join("claude-config/.claude.json"),
@@ -132,11 +82,9 @@ fn creates_the_workspace_with_worktrees_trust_and_a_background_tab() -> Res<()> 
 
 #[test]
 fn refusals_say_why_and_change_nothing() -> Res<()> {
-    let server = Server::start("new-refused");
-    session(&server)?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
     let world = world("add")?;
     let before = state(&world)?;
-    let client = server.client("ob");
 
     for (words, want) in [
         (
@@ -153,28 +101,27 @@ fn refusals_say_why_and_change_nothing() -> Res<()> {
             "overbridge: --agent: unknown agent \"nope\". Use one of claude",
         ),
     ] {
-        let ran = new(&world, &client, &words)?;
+        let ran = new(&world, Some(&obd), &words)?;
 
         assert_eq!((ran.code, ran.err.as_str()), (1, want), "{words:?}");
     }
     assert_eq!(state(&world)?, before);
     assert!(!world.root.join("fresh").exists());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), Vec::<(String, String)>::new());
 
     Ok(())
 }
 
 #[test]
-fn outside_tmux_it_still_creates_the_workspace_and_says_how_to_open_its_tab() -> Res<()> {
+fn with_the_server_disabled_it_still_creates_the_workspace_and_says_no_agent_runs() -> Res<()> {
     let world = world("add")?;
-    let mux = Client::new(NoTmux, Options::default());
 
-    let ran = new(&world, &mux, &["fresh"])?;
+    let ran = new(&world, None, &["fresh"])?;
 
     assert_eq!((ran.code, ran.out.as_str()), (0, "fresh"));
     assert_eq!(
         ran.err,
-        "fresh has no tab outside tmux. Run `overbridge up` to open it"
+        "fresh: the server is disabled, so no agent runs. Unset OVERBRIDGE_NO_SERVER and run `overbridge up`"
     );
     assert!(state(&world)?["workspaces"]["fresh"].is_object());
 
@@ -190,9 +137,8 @@ fn creates_of_one_name_at_once_make_one_workspace() -> Res<()> {
         let runs: Vec<_> = (0..6)
             .map(|_| {
                 scope.spawn(|| {
-                    let mux = Client::new(NoTmux, Options::default());
                     gate.wait();
-                    new(&world, &mux, &["race"])
+                    new(&world, None, &["race"])
                         .map(|ran| (ran.code, ran.err))
                         .map_err(|fault| fault.to_string())
                 })

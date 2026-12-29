@@ -693,7 +693,6 @@ fn every_route_has_a_golden_case() {
             "open",
             "panel",
             "--toggle",
-            "widths",
             // `local-review clear` is pinned by `local_review_clear_drops_only_the_mark_that_was_shown` below
             "local-review",
             "clear",

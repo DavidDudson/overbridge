@@ -1,5 +1,5 @@
 exit 1
-overbridge: could not switch to @root: no tab @root
+overbridge: no tab 'root'
 --- state
 {
   "version": 1,

@@ -10,7 +10,6 @@ mod git_hook;
 mod git_hook_main;
 mod handoff;
 mod hooks;
-mod keep;
 mod launch;
 mod local_work;
 mod plugins;
@@ -18,7 +17,6 @@ mod precommit;
 mod problems;
 mod repo_role;
 mod scaffold;
-mod verify;
 
 pub use admin::{admin_name, admin_prompt};
 pub use agent_settings::{
@@ -35,10 +33,6 @@ pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, scratch_env};
 pub use git_hook_main::git_hook_main;
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
-pub use keep::{
-    Conversation, Plan, REOPEN_COOLDOWN_MS, Reopen, agent_command, ensure_agent_pane, find_pane,
-    pane_title, placement, plan_reopen,
-};
 pub use launch::{
     CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, LaunchRole, ModelVerdict,
     ProbeRun, code_mode_default, effort_fault, env_name_fault, is_empty_launch, launch_effort,
@@ -67,7 +61,4 @@ pub use repo_role::record_repo_role;
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
     scaffold_orchestration, scaffold_plugins,
-};
-pub use verify::{
-    AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
 };

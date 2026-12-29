@@ -3,12 +3,10 @@
 
 use crate::journal;
 use ob_automation::{Log, Note};
-use ob_ws::LaunchRole;
 use std::cell::RefCell;
 
 use ob_fs::inbox::Notice;
 use ob_gh::{PrListCache, PrListKind};
-use ob_mux::TabFocus;
 use ob_proto::state::State;
 use ob_sweep::{
     PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewTick,
@@ -16,19 +14,14 @@ use ob_sweep::{
 };
 use serde_json::{Value, json};
 
-use crate::add::scaffold;
-use crate::checkout::{Options, checkout};
+use crate::Ctx;
 use crate::failure::Failure;
 use crate::hosted::SessionApi as _;
-use crate::names::{self, free_name};
-use crate::new::{Origin, create_workspace};
-use crate::opening::{Opening, open_tab};
+use crate::names::free_name;
 use crate::order::pid_alive;
-use crate::rm::remove_workspace;
 use crate::send::tell;
-use crate::state::{read_state_value, read_workspace, with_state, workspace};
+use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::{remove_because, said};
-use crate::{Ctx, RemoveError, RemoveIo, Session};
 
 /// Why the removal of a finished review environment is recorded.
 const CAUSE: &str = "cleanup";
@@ -82,73 +75,10 @@ fn refresh_list(ctx: &Ctx<'_>) -> bool {
 /// The world a review tick acts in. The rule asks through `&self`, so the context sits in a cell.
 struct World<'run, 'ctx> {
     ctx: RefCell<&'run mut Ctx<'ctx>>,
-    session: &'run dyn Session,
-}
-
-impl World<'_, '_> {
-    /// Put the new environment on the PR's branch and start its agent; the caller undoes it on failure.
-    fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
-        let ReviewOpen { row, repo, ws } = open;
-
-        // creating the workspace just fetched the repo
-        let options = Options {
-            fetch: false,
-            ..Options::plain()
-        };
-
-        checkout(ctx, (ws, repo), &format!("#{}", row.number), &options)?;
-        let since = i64::try_from(ctx.now_ms)
-            .ok()
-            .and_then(ob_cli::prlist_rows::iso)
-            .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
-
-        with_state(ctx, |_ctx, state| {
-            let review = review_record(row, &since);
-
-            workspace(state, ws)?.insert("review".to_owned(), review);
-
-            Ok(())
-        })?;
-        scaffold(ctx, ws)?;
-        let record = read_workspace(ctx, ws)?;
-        let opened = open_tab(
-            ctx,
-            &Opening {
-                ws,
-                record: &record,
-                prompt: Some(prompt),
-                resume: false,
-                focus: TabFocus::Background,
-                role: LaunchRole::Implementer,
-            },
-        )?;
-
-        if opened.ok {
-            return Ok(());
-        }
-
-        Err(Failure::say(format!(
-            "could not open {ws}'s tab: {}",
-            opened.error.as_deref().unwrap_or("no reason given")
-        )))
-    }
 }
 
 fn asked_of_me(row: &Value) -> bool {
     row.get("reviewRequested").and_then(Value::as_bool) != Some(false)
-}
-
-fn review_record(row: &ReviewRow, since: &str) -> Value {
-    let mut review =
-        json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
-
-    for (key, value) in [("head", &row.head), ("base", &row.base)] {
-        if let (Some(value), Some(fields)) = (value, review.as_object_mut()) {
-            fields.insert(key.to_owned(), json!(value));
-        }
-    }
-
-    review
 }
 
 fn fault(failure: Failure) -> PortError {
@@ -160,43 +90,8 @@ impl ReviewPort for World<'_, '_> {
         free_name(&self.ctx.borrow(), wanted).map_err(fault)
     }
 
-    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
-        let mut held = self.ctx.borrow_mut();
-        let ctx: &mut Ctx<'_> = &mut held;
-
-        if !ctx.mux.in_session() {
-            return Err(PortError::new(
-                "no multiplexer session to open the review in",
-            ));
-        }
-
-        // a failed create undoes itself, and the name it lost may be another's
-        create_workspace(
-            ctx,
-            &open.ws,
-            std::slice::from_ref(&open.repo),
-            None,
-            Origin::Fresh(None),
-        )
-        .map_err(fault)?;
-
-        Self::build(ctx, open, prompt).map_err(|failure| {
-            // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it
-            let mut io = RemoveIo {
-                err: &mut *ctx.err,
-                mux: ctx.mux,
-                var: ctx.var,
-                obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
-            };
-
-            match remove_workspace(ctx.env, &open.ws, true, &mut io) {
-                // nothing is left of it, so the next tick may ask for the name again
-                Ok(()) => drop(names::forget(&ctx.env.meta(), &open.ws)),
-                Err(RemoveError::Failed(_)) => {}
-            }
-
-            fault(failure)
-        })
+    fn open(&self, _open: &ReviewOpen, _prompt: &str) -> Result<(), PortError> {
+        Err(PortError::new("no terminal session to open the review in"))
     }
 
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
@@ -219,16 +114,11 @@ impl ReviewPort for World<'_, '_> {
     }
 
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError> {
-        Ok(remove_because(&self.ctx.borrow(), self.session, ws, CAUSE))
+        Ok(remove_because(&self.ctx.borrow(), ws, CAUSE))
     }
 
     fn focused(&self) -> Option<String> {
-        let held = self.ctx.borrow();
-
-        held.mux
-            .in_session()
-            .then(|| held.mux.current_tab())
-            .flatten()
+        None
     }
 }
 
@@ -257,7 +147,7 @@ fn record(log: &Log, report: &ReviewReport) {
 }
 
 /// One review tick; the report as JSON, its log lines on stderr.
-pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Failure> {
+pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Value, Failure> {
     let config = config_of(ctx)?;
 
     if !config.enabled {
@@ -281,7 +171,6 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
     let now = ctx.now_ms;
     let world = World {
         ctx: RefCell::new(ctx),
-        session,
     };
     let report = review_tick(
         &ReviewTick {
@@ -364,23 +253,5 @@ mod tests {
         );
 
         Ok(())
-    }
-
-    #[test]
-    fn a_review_record_keeps_the_pr_head_and_base() {
-        let row = ReviewRow {
-            repo: "o/r".to_owned(),
-            number: 7,
-            url: "u".to_owned(),
-            draft: false,
-            head: Some("abc".to_owned()),
-            base: Some("feat/a".to_owned()),
-            group: None,
-        };
-
-        assert_eq!(
-            review_record(&row, "t"),
-            json!({"slug": "o/r", "pr": 7, "status": "preparing", "since": "t", "head": "abc", "base": "feat/a"})
-        );
     }
 }

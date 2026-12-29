@@ -40,11 +40,11 @@ fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<(), Failure> {
     let tabs = tabbed(ctx)?;
     let pause = |delay| SystemPace.pause(delay);
 
-    for (name, _start) in &tabs {
+    for name in &tabs {
         scaffold(ctx, name)?;
     }
     // the orchestration tab that runs an agent; obd keeps it up once started
-    let agents = std::iter::once("@root").chain(tabs.iter().map(|(name, _start)| name.as_str()));
+    let agents = std::iter::once("@root").chain(tabs.iter().map(String::as_str));
 
     for name in agents {
         let plain = (None, true, LaunchRole::Implementer);
@@ -71,14 +71,14 @@ fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
 
     if parsed.flag("fresh") {
         return Err(Failure::say(
-            "`up --fresh` rebuilds a tmux session, which the window replaces. Run `overbridge up`",
+            "`up --fresh` is gone: the window shows what runs. Run `overbridge up`",
         ));
     }
 
     match parsed.positionals.as_slice() {
         [] => gui(ctx),
         [name] => {
-            if !ctx.mux.in_session() && ctx.obd.is_none() {
+            if ctx.obd.is_none() {
                 return Err(Failure::say(
                     "overbridge up <name> needs the server. Start it with `overbridge serve`",
                 ));

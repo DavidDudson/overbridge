@@ -1,5 +1,4 @@
-//! Tabs in sidebar listing and numbering order: orchestration tabs, then workspaces with a tab, in multiplexer tab
-//! order within each section: main, local review, review environments, watched.
+//! The sidebar's listing and numbering order of workspaces, by section: main, local review, review environments, watched.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -10,7 +9,6 @@ use serde_json::{Map, Value};
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::heads::read_head_sha;
-use crate::layout::ORCHESTRATION;
 use crate::state::{js_key_order, mapping_or_empty, read_state_value};
 
 /// How long a removal with no worker pid counts as in flight.
@@ -36,12 +34,6 @@ const SECTIONS: [Section; 4] = [
     Section::Reviews,
     Section::Watching,
 ];
-
-/// The orchestration tabs, which have no number.
-#[must_use]
-pub(crate) const fn pinned() -> usize {
-    ORCHESTRATION.len()
-}
 
 /// [`ob_fs::liveness::pid_alive`] for a pid read from JSON.
 pub(crate) fn pid_alive(pid: u64) -> bool {
@@ -127,8 +119,8 @@ fn section_of(
     }
 }
 
-/// Every tab the sidebar lists, in its order; `tabs` is the multiplexer's own order.
-pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>, Failure> {
+/// Every workspace the sidebar lists, in its order.
+pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>) -> Result<Vec<String>, Failure> {
     let state = read_state_value(ctx)?;
     let all = state
         .as_ref()
@@ -140,11 +132,6 @@ pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>
     let watching = state
         .as_ref()
         .map_or_else(BTreeSet::new, |root| watched(ctx, root));
-    let rank = |name: &String| {
-        tabs.iter()
-            .position(|tab| tab == name)
-            .unwrap_or(tabs.len())
-    };
     let mut shown: Vec<(&String, Section)> = Vec::new();
 
     for name in names {
@@ -159,21 +146,13 @@ pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>
 
         shown.push((name, section_of(ctx, name, &record, &watching, approved)));
     }
-    shown.sort_by_key(|(name, _)| rank(name));
-
-    let mut list: Vec<String> = ORCHESTRATION
-        .iter()
-        .map(|(tab, _pane)| (*tab).to_owned())
-        .collect();
-
-    for section in SECTIONS {
-        list.extend(
+    Ok(SECTIONS
+        .into_iter()
+        .flat_map(|section| {
             shown
                 .iter()
-                .filter(|(_, found)| *found == section)
-                .map(|(name, _)| (*name).clone()),
-        );
-    }
-
-    Ok(list)
+                .filter(move |(_, found)| *found == section)
+                .map(|(name, _)| (*name).clone())
+        })
+        .collect())
 }

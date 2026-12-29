@@ -1,14 +1,12 @@
 //! [`crate::hosted`]'s transport: [`ob_daemon_http`] over obd's socket, one connection per call.
 //!
-//! A call reads its whole answer under `CALL_TIMEOUT`; an attach streams the body with no read limit, since a session
-//! may stay quiet as long as the agent thinks.
+//! A call reads its whole answer under `CALL_TIMEOUT`.
 
-use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ob_daemon_http::{Limits, Request, connect, exchange, receive, send};
+use ob_daemon_http::{Limits, Request, exchange};
 
 use crate::hosted::{Reply, SessionApi};
 
@@ -25,7 +23,6 @@ const GH_READ_TIMEOUT: Duration = Duration::from_secs(330);
 pub struct SocketApi {
     sock: PathBuf,
     headers: Vec<(String, String)>,
-    holders: Option<PathBuf>,
     revive: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -33,7 +30,6 @@ impl std::fmt::Debug for SocketApi {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("SocketApi")
             .field("sock", &self.sock)
-            .field("holders", &self.holders)
             .finish_non_exhaustive()
     }
 }
@@ -44,22 +40,14 @@ impl SocketApi {
         Self {
             sock,
             headers,
-            holders: None,
             revive: None,
         }
     }
 
-    /// Starts the server again with `revive` when a pane waits for it.
+    /// Starts the server again with `revive` when a call for an agent needs it.
     #[must_use]
     pub fn reviving(mut self, revive: Arc<dyn Fn() + Send + Sync>) -> Self {
         self.revive = Some(revive);
-        self
-    }
-
-    /// Knows the sessions whose holders keep their files in `dir`.
-    #[must_use]
-    pub fn holding(mut self, dir: PathBuf) -> Self {
-        self.holders = Some(dir);
         self
     }
 
@@ -95,27 +83,6 @@ impl SessionApi for SocketApi {
             status: answer.head.status,
             body: String::from_utf8_lossy(&answer.body).into_owned(),
         })
-    }
-
-    fn attach(&self, ws: &str) -> Option<Box<dyn Read>> {
-        let path = format!("/session/{ws}/attach");
-        let request = Request {
-            method: "GET",
-            path: &path,
-            headers: &self.fields(),
-            body: Some(&[]),
-        };
-        let mut stream = connect(&self.sock, CALL_TIMEOUT).ok()?;
-        send(&mut stream, &request).ok()?;
-        let (head, body) = receive(BufReader::new(stream)).ok()?;
-
-        (head.status == 200).then(|| -> Box<dyn Read> { Box::new(body) })
-    }
-
-    fn held(&self, id: &str) -> bool {
-        self.holders
-            .as_deref()
-            .is_some_and(|dir| ob_pty::holder::held(dir, id))
     }
 
     fn revive(&self) {

@@ -1,7 +1,7 @@
 //! `GET /ws/<ws>/spawn/agent` answered in obd.
 //!
 //! The spec is what `ob_launch::spawn_spec` builds, run on a blocking thread under a limit (30 s):
-//! building it prepares the launch exactly as the tmux pane does (the `@root` and `@explore` tabs
+//! building it prepares the launch as obd does for a hosted agent (the `@root` and `@explore` tabs
 //! too, which need no workspace). 400 `bad workspace name` for a name that does not decode, 404 `no
 //! workspace <ws>` for one the state does not hold, 502 `{error}` when the build fails.
 

@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -56,39 +54,19 @@ fn world(state: &str) -> (tempfile::TempDir, Env) {
 
 const ONE: &str = r#"{"version":1,"workspaces":{"w":{"repos":{"app":{"branch":"b"}}}}}"#;
 
-/// The overlay, opened or refused.
-struct Overlays(Cell<u32>, Result<(), Failure>);
-
-impl Overlay for Overlays {
-    fn show(&self, env: &Env, ws: &str) -> Result<(), Failure> {
-        self.open(env, ws)
-    }
-
-    fn open(&self, _env: &Env, _ws: &str) -> Result<(), Failure> {
-        self.0.set(self.0.get().saturating_add(1));
-
-        self.1.clone()
-    }
-}
-
 fn shown(env: &Env, git: &dyn DiffGit, args: &[&str]) -> (Exit, String) {
-    over(env, git, &Overlays(Cell::new(0), Ok(())), args).0
+    over(env, git, args).0
 }
 
-/// Run with this overlay: the exit and what went to stdout, and what went to stderr.
-fn over(
-    env: &Env,
-    git: &dyn DiffGit,
-    overlay: &Overlays,
-    args: &[&str],
-) -> ((Exit, String), String) {
+/// The exit and what went to stdout, and what went to stderr.
+fn over(env: &Env, git: &dyn DiffGit, args: &[&str]) -> ((Exit, String), String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut io = Io {
         now_ms: 0,
         out: &mut out,
         err: &mut err,
     };
-    let exit = run(env, git, overlay, args, &mut io);
+    let exit = run(env, git, args, &mut io);
 
     (
         (exit, String::from_utf8(out).expect("utf8")),
@@ -267,7 +245,7 @@ fn a_bad_command_line_is_refused_in_typescripts_words(#[case] args: &[&str], #[c
     };
 
     assert_eq!(
-        over(&env, &git, &Overlays(Cell::new(0), Ok(())), args),
+        over(&env, &git, args),
         (
             (Exit::Code(1), String::new()),
             format!("overbridge: {want}\n")
@@ -291,21 +269,6 @@ fn a_toggle_flips_the_saved_view_wherever_it_stands_and_shows_nothing() {
         std::fs::read_to_string(env.meta().join("diff-view/w.json")).unwrap_or_default(),
         r#"{"scope":"branch","mode":"full","relaxed":false}"#
     );
-}
-
-#[rstest]
-#[case(Ok(()), (Exit::Code(0), ""))]
-#[case(Err("could not open the diff viewer".into()), (Exit::Code(1), "overbridge: could not open the diff viewer\n"))]
-fn the_overlay_opens_instead_of_printing(
-    #[case] answer: Result<(), Failure>,
-    #[case] want: (Exit, &str),
-) {
-    let (_d, env) = world(ONE);
-    let overlay = Overlays(Cell::new(0), answer);
-    let ((exit, out), err) = over(&env, &Flaky, &overlay, &["--overlay"]);
-
-    assert_eq!((exit, out, err), (want.0, String::new(), want.1.to_owned()));
-    assert_eq!(overlay.0.get(), 1);
 }
 
 #[test]

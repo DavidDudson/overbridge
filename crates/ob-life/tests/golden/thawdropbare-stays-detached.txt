@@ -1,5 +1,5 @@
 exit 0
-w3 has no tab outside tmux. Run `overbridge up` to open it
+w3: the server is disabled, so no agent runs. Unset OVERBRIDGE_NO_SERVER and run `overbridge up`
 w3 thawed
 --- state
 {

@@ -1,6 +1,7 @@
 exit 0
 adding app to gh-app-5
 gh-app-5/app → 5-fix-the-thing
+gh-app-5: its agent runs on the server
 --- out
 gh-app-5
 --- state

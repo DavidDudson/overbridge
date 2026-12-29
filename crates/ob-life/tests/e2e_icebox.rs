@@ -1,66 +1,43 @@
-//! `icebox`, `relaunch` and `model` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
+//! `icebox`, `relaunch` and `model` against a fixture root and a stand-in server: the workspace is marked, its handoff written and its agent ended.
 
 mod common;
-mod exe;
-mod tmux;
+mod fake_obd;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-use tmux::{Server, args};
 
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
-    }
+fn server() -> Res<FakeObd> {
+    Ok(FakeObd::serving(&[
+        "/agent/ensure/w1",
+        "/session/workspace/w1/reap",
+    ])?)
 }
 
-fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
-    run_as(server, world, words, &[])
+fn run(obd: &FakeObd, world: &World, words: &[&str]) -> Res<Ran> {
+    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+    drive_with(
+        world,
+        None,
+        &words,
+        Opts {
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )
 }
 
-fn run_as(server: &Server, world: &World, words: &[&str], vars: &[(&str, &str)]) -> Res<Ran> {
-    drive(world, None, &args(words), &server.client("ob"), vars)
+/// What a server is asked when `w1`'s agent is ended.
+fn reaped() -> [(String, String); 1] {
+    [("/session/workspace/w1/reap".to_owned(), String::new())]
 }
 
 fn state(world: &World) -> Res<Value> {
     Ok(serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?)
-}
-
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
-/// A stand-in for `ob` that stays up, for the reopened tab's panes: one that exits takes its window before it is split.
-fn stub_own_command(world: &World) -> Res<String> {
-    let script = world.root.join("ob");
-
-    exe::write(&script, "#!/bin/sh\nexec cat\n")?;
-
-    Ok(script.to_string_lossy().into_owned())
 }
 
 /// Give w1's worktree a remote-tracking ref, so its one commit counts as pushed.
@@ -79,18 +56,12 @@ fn pushed(world: &World) -> Res<()> {
 }
 
 #[test]
-fn an_iceboxed_workspace_is_marked_with_its_handoff_and_its_tab_closes() -> Res<()> {
-    let server = Server::start("icebox");
-    session(&server)?;
-    assert!(
-        server
-            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w1", "cat"])
-            .ok
-    );
+fn an_iceboxed_workspace_is_marked_with_its_handoff_and_its_agent_ends() -> Res<()> {
+    let obd = server()?;
     let world = world("go")?;
     pushed(&world)?;
 
-    let ran = run(&server, &world, &["icebox", "w1"])?;
+    let ran = run(&obd, &world, &["icebox", "w1"])?;
     let after = state(&world)?;
     let mark = &after["workspaces"]["w1"]["iceboxed"];
     let handoff = mark["handoff"].as_str().unwrap_or_default().to_owned();
@@ -116,23 +87,22 @@ fn an_iceboxed_workspace_is_marked_with_its_handoff_and_its_tab_closes() -> Res<
             && text.contains("feat/x"),
         "{text}"
     );
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), reaped());
 
     Ok(())
 }
 
 #[test]
 fn what_cannot_be_iceboxed_is_refused_and_left_as_it_was() -> Res<()> {
-    let server = Server::start("icebox-refused");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
     let file = world.root.join(".overbridge/state.json");
     let before = std::fs::read_to_string(&file)?;
 
-    let unsaved = run(&server, &world, &["icebox", "w1"])?;
-    let again = run(&server, &world, &["icebox", "w4"])?;
-    let ghost = run(&server, &world, &["icebox", "ghost"])?;
-    let usage = run(&server, &world, &["icebox"])?;
+    let unsaved = run(&obd, &world, &["icebox", "w1"])?;
+    let again = run(&obd, &world, &["icebox", "w4"])?;
+    let ghost = run(&obd, &world, &["icebox", "ghost"])?;
+    let usage = run(&obd, &world, &["icebox"])?;
 
     assert_eq!(
         (unsaved.code, unsaved.err.as_str()),
@@ -157,59 +127,18 @@ fn what_cannot_be_iceboxed_is_refused_and_left_as_it_was() -> Res<()> {
         )
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);
-
-    Ok(())
-}
-
-#[test]
-fn the_tab_the_command_runs_in_hands_over_to_the_one_that_waits_before_it_closes() -> Res<()> {
-    let server = Server::start("icebox-own");
-    session(&server)?;
-
-    for name in ["w2", "w1"] {
-        assert!(
-            server
-                .tmux(&["new-window", "-t", "ob", "-n", name, "cat"])
-                .ok
-        );
-    }
-    let world = world("go")?;
-    pushed(&world)?;
-    std::fs::create_dir_all(world.root.join(".overbridge/agent"))?;
-    std::fs::write(
-        world.root.join(".overbridge/agent/w2.json"),
-        "{\"state\":\"waiting\",\"at\":4102444800000}\n",
-    )?;
-
-    let ran = run(&server, &world, &["icebox", "w1"])?;
-    let active = server
-        .tmux(&["display-message", "-p", "-t", "=ob:", "#{window_name}"])
-        .stdout;
-
-    assert_eq!(ran.code, 0, "{}", ran.err);
-    assert_eq!(windows(&server), ["@root", "w2"]);
-    assert_eq!(active.trim(), "w2");
+    assert_eq!(obd.typed(), []);
 
     Ok(())
 }
 
 #[test]
 fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
-    let server = Server::start("model");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
     pushed(&world)?;
-    let own = stub_own_command(&world)?;
 
-    let ran = run_as(
-        &server,
-        &world,
-        &["model", "w1", "opus"],
-        &[
-            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-            ("OVERBRIDGE_SELF", own.as_str()),
-        ],
-    )?;
+    let ran = run(&obd, &world, &["model", "w1", "opus"])?;
     let after = state(&world)?;
     let launch = &after["workspaces"]["w1"]["launch"];
     let out = ran.out.clone();
@@ -233,18 +162,17 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
 
 #[test]
 fn a_change_for_the_next_turn_is_stored_and_cleared_one_setting_at_a_time() -> Res<()> {
-    let server = Server::start("when-idle");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
 
     let set = run(
-        &server,
+        &obd,
         &world,
         &["model", "w1", "opus", "--effort", "low", "--when-idle"],
     )?;
     let after_set = state(&world)?["workspaces"]["w1"]["launch"]["args"].clone();
     let cleared = run(
-        &server,
+        &obd,
         &world,
         &["model", "w1", "--effort", "default", "--when-idle"],
     )?;
@@ -268,15 +196,14 @@ fn a_change_for_the_next_turn_is_stored_and_cleared_one_setting_at_a_time() -> R
 
 #[test]
 fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Res<()> {
-    let server = Server::start("relaunch");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
     let before = state(&world)?;
 
-    let iceboxed = run(&server, &world, &["relaunch", "w4"])?;
-    let usage = run(&server, &world, &["relaunch"])?;
-    let env = run(&server, &world, &["relaunch", "w1", "--env", "A=1"])?;
-    let bad = run(&server, &world, &["model", "w1", "-x"])?;
+    let iceboxed = run(&obd, &world, &["relaunch", "w4"])?;
+    let usage = run(&obd, &world, &["relaunch"])?;
+    let env = run(&obd, &world, &["relaunch", "w1", "--env", "A=1"])?;
+    let bad = run(&obd, &world, &["model", "w1", "-x"])?;
 
     assert_eq!(iceboxed.code, 1);
     assert!(
@@ -313,11 +240,10 @@ fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Re
 
 #[test]
 fn waiting_for_the_inbox_is_its_own_reason_and_keeps_unsaved_work() -> Res<()> {
-    let server = Server::start("icebox-wait-inbox");
-    session(&server)?;
     let world = world("go")?;
+    let words = ["icebox", "w1", "--wait-inbox"].map(str::to_owned);
 
-    let ran = run(&server, &world, &["icebox", "w1", "--wait-inbox"])?;
+    let ran = drive(&world, None, &words, &[])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(

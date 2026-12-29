@@ -1,4 +1,4 @@
-//! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a reopened pane, tab or server session (last conversation) or a recreated
+//! `watch effect deliver`: a watched PR's task goes to a running agent's inbox, a server session (last conversation) or a recreated
 //! workspace on the PR's branch. A conflict may merge and push with no agent (`watch.auto-sync`). A reopened agent starts on a
 //! new conversation or the last one by what woke it (`watch.session`).
 
@@ -9,19 +9,17 @@ use ob_automation::Note;
 use ob_fs::inbox::Notice;
 use ob_fs::{Pace as _, SystemPace};
 use ob_inbox::{Raise, raise};
-use ob_mux::TabFocus;
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
 use ob_watch::{Cause, CauseKind, LastSession, Sessions, WatchConfig};
 use ob_ws::LaunchRole;
-use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::{GIT_LIMIT, add_repo, scaffold};
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
-use crate::layout::{agent_dir, own_command};
+use crate::layout::own_command;
 use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::relaunch::agent_running;
@@ -144,34 +142,25 @@ fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
     pushed
 }
 
-/// Open `ws`'s tab in the background with `prompt`; a refusal fails, so the trigger stays unfired.
-fn open_or_fail(
+/// Start `ws`'s agent with `prompt`; a refusal fails, so the trigger stays unfired.
+pub(crate) fn open_or_fail(
     ctx: &mut Ctx<'_>,
     ws: &str,
     (role, resume): (LaunchRole, bool),
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
-    let record = record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("no workspace '{ws}'")))?;
-    let opened = open_tab(
+    record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("no workspace '{ws}'")))?;
+
+    open_tab(
         ctx,
         &Opening {
             ws,
-            record: &record,
             prompt,
             resume,
-            focus: TabFocus::Background,
             role,
         },
-    )?;
-
-    if opened.ok {
-        return Ok(());
-    }
-
-    Err(Failure::say(format!(
-        "could not open {ws}'s tab: {}",
-        opened.error.as_deref().unwrap_or("no reason given")
-    )))
+    )
+    .map_err(|why| Failure::say(format!("could not open {ws}'s tab: {why}")))
 }
 
 /// Recreate a removed watched workspace: same name, agent and launch, holding the PR's branch.
@@ -198,7 +187,6 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
     if let Err(fault) = held {
         let mut io = RemoveIo {
             err: &mut *ctx.err,
-            mux: ctx.mux,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
         };
@@ -223,53 +211,6 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
     }
 
     scaffold(ctx, ws)
-}
-
-/// Whether the agent pane of `ws` is up.
-pub(crate) fn has_agent_pane(ctx: &Ctx<'_>, ws: &str) -> bool {
-    let title = format!("{ws} · claude");
-
-    ctx.mux
-        .list_panes()
-        .iter()
-        .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
-}
-
-/// Bring back the tab or agent pane of `ws`, on its last conversation when `resume`, starting on `prompt`; what was done.
-pub(crate) fn reopen(
-    ctx: &mut Ctx<'_>,
-    ws: &str,
-    record: &Record,
-    (role, prompt, resume): (LaunchRole, Option<&str>, bool),
-) -> Result<String, Failure> {
-    if !ctx.mux.tabs().iter().any(|tab| tab == ws) {
-        open_or_fail(ctx, ws, (role, resume), prompt)?;
-
-        return Ok(format!("reopened {ws}'s tab"));
-    }
-    let cwd = agent_dir(ctx, ws, &repo_names(record)?);
-    let own = own_command(ctx);
-    let reopen = Reopen {
-        ws,
-        cwd: &cwd,
-        own: &own,
-        now_ms: ctx.now_ms,
-        role,
-        prompt,
-        conversation: if resume {
-            Conversation::Continue
-        } else {
-            Conversation::Fresh
-        },
-    };
-
-    if ensure_agent_pane(ctx.mux, &reopen, &mut None) {
-        Ok(format!("reopened {ws}'s agent"))
-    } else {
-        Err(Failure::say(format!(
-            "{ws} has a tab but its agent pane did not open"
-        )))
-    }
 }
 
 /// The inbox notice of a watch message: that of its most urgent cause.
@@ -318,9 +259,9 @@ pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> String 
         .map_or_else(String::new, |why| format!("; tasks not written: {why}"))
 }
 
-/// Whether an agent can be brought up: in a tmux session, or on the server where there is no tmux.
-pub(crate) fn can_open(ctx: &Ctx<'_>) -> bool {
-    ctx.mux.in_session() || headless(ctx).is_some()
+/// Whether an agent can be brought up on the server.
+pub(crate) const fn can_open(ctx: &Ctx<'_>) -> bool {
+    headless(ctx).is_some()
 }
 
 /// Start the agent of `ws` on the server on `prompt`; one already running is told through its inbox.
@@ -347,17 +288,17 @@ fn hand_to_server(
     }
 }
 
-/// Tell the live agent of `ws` `prompt`, or bring it back in its tab, pane or server session; what was done.
+/// Tell the live agent of `ws` `prompt`, or start it on the server; what was done.
 pub(crate) fn deliver_to(
-    ctx: &mut Ctx<'_>,
+    ctx: &Ctx<'_>,
     ws: &str,
     role: LaunchRole,
     prompt: &str,
     causes: &[Cause],
 ) -> Result<String, Failure> {
-    if !can_open(ctx) {
-        return Err(Failure::say(format!("no tmux session to open {ws} in")));
-    }
+    let Some(api) = headless(ctx) else {
+        return Err(Failure::say(format!("no server to start {ws}'s agent on")));
+    };
     let record =
         record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("{ws} is not a workspace")))?;
 
@@ -373,13 +314,7 @@ pub(crate) fn deliver_to(
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
-    let server = headless(ctx).filter(|_| !ctx.mux.in_session());
-    let listening = if server.is_some() {
-        agent_running(ctx, ws)
-    } else {
-        ctx.mux.tabs().iter().any(|tab| tab == ws) && has_agent_pane(ctx, ws)
-    };
-    if listening {
+    if agent_running(ctx, ws) {
         let missed = raise_causes(ctx, ws, causes);
         tell(ctx, ws, notice_of(causes), prompt)?;
 
@@ -389,13 +324,7 @@ pub(crate) fn deliver_to(
         ));
     }
 
-    if let Some(api) = server {
-        return hand_to_server(ctx, api, (ws, role), prompt, causes);
-    }
-    let resume = resumes(ctx, ws, causes)?;
-    let done = reopen(ctx, ws, &record, (role, Some(prompt), resume))?;
-
-    Ok(done + &raise_causes(ctx, ws, causes))
+    hand_to_server(ctx, api, (ws, role), prompt, causes)
 }
 
 /// Fail for a workspace a paused armada holds: nothing from the watch starts or wakes its agent.
@@ -414,10 +343,10 @@ pub(crate) fn deliver(
     prompt: &str,
     causes: &[Cause],
 ) -> Result<String, Failure> {
-    // outside a session a tab opens nothing and still says ok, so the task would be lost
+    // with no server nothing starts and the open still says ok, so the task would be lost
     if !can_open(ctx) {
         return Err(Failure::say(format!(
-            "no tmux session to open {} in",
+            "no server to start {}'s agent on",
             entry.ws
         )));
     }
@@ -443,7 +372,6 @@ pub(crate) fn deliver(
         if sync && auto_sync(ctx, entry) {
             let mut io = RemoveIo {
                 err: &mut *ctx.err,
-                mux: ctx.mux,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
             };

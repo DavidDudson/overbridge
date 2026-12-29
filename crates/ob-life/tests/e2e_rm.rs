@@ -1,49 +1,48 @@
-//! `rm` with real tmux, worktrees and process: tab closes, worktrees and state go, workspace processes stop,
+//! `rm` with real worktrees and processes: the agent's session ends, worktrees and state go, workspace processes stop,
 //! and a refusal or failure leaves what it reports.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
-mod tmux;
+mod fake_obd;
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Child, Command, Stdio};
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive_with, world};
+use fake_obd::FakeObd;
 use ob_life::{RemoveError, RemoveIo, remove_workspace};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-use tmux::{Server, args};
 
-fn session(server: &Server, tabs: &[&str]) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if !made.ok {
-        return Err(format!("tmux could not start: {}", made.stderr).into());
-    }
-
-    for tab in tabs {
-        let opened = server.tmux(&["new-window", "-d", "-t", "ob", "-n", tab, "cat"]);
-
-        assert!(opened.ok, "{}", opened.stderr);
-    }
-
-    Ok(())
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
-    drive(world, None, &args(words), &server.client("ob"), &[])
+/// An obd that knows the sessions of the workspaces these tests remove.
+fn obd() -> Res<FakeObd> {
+    Ok(FakeObd::serving(&[
+        "/session/workspace/w1/reap",
+        "/session/workspace/w5/reap",
+        "/session/workspace/w9/reap",
+    ])?)
+}
+
+fn run(obd: &FakeObd, world: &World, words: &[&str]) -> Res<Ran> {
+    drive_with(
+        world,
+        None,
+        &args(words),
+        Opts {
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )
+}
+
+/// The calls that ended sessions, in order.
+fn ended(obd: &FakeObd) -> Vec<String> {
+    obd.typed().into_iter().map(|(path, _body)| path).collect()
 }
 
 fn workspaces(world: &World) -> Res<Vec<String>> {
@@ -73,15 +72,6 @@ fn local_branches(world: &World) -> Res<Vec<String>> {
         .collect())
 }
 
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
 fn registered(world: &World) -> Res<String> {
     let listed = Command::new("git")
         .arg("-C")
@@ -102,14 +92,13 @@ fn running_as(world: &World, ws: &str) -> Res<Child> {
         .spawn()?)
 }
 
-/// What the removal of `w1` leaves of it: no branch, no state, no tab, no folder and no registered worktree.
-fn assert_w1_is_gone(server: &Server, world: &World) -> Res<()> {
+/// What the removal of `w1` leaves of it: no branch, no state, no folder and no registered worktree.
+fn assert_w1_is_gone(world: &World) -> Res<()> {
     assert!(
         !local_branches(world)?.contains(&"feat/x".to_owned()),
         "the removed workspace's branch is deleted with it"
     );
     assert_eq!(workspaces(world)?, ["w2", "w6"]);
-    assert_eq!(windows(server), ["@root", "w2"]);
     assert!(!world.root.join("w1").exists(), "the folder is gone");
     assert!(
         !registered(world)?.contains("/w1/app"),
@@ -120,14 +109,13 @@ fn assert_w1_is_gone(server: &Server, world: &World) -> Res<()> {
 }
 
 #[test]
-fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> Res<()> {
-    let server = Server::start("rm-all");
-    session(&server, &["w1", "w2"])?;
+fn a_removed_workspace_loses_its_session_worktree_and_state_and_what_ran_in_it() -> Res<()> {
+    let obd = obd()?;
     let world = world("rm")?;
     let mut app = running_as(&world, "w1")?;
     let mut other = running_as(&world, "w2")?;
 
-    let got = run(&server, &world, &["rm", "w1"])?;
+    let got = run(&obd, &world, &["rm", "w1"])?;
 
     assert_eq!(
         (got.code, got.err.contains("removed w1")),
@@ -144,7 +132,8 @@ fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> 
         "{}",
         got.err
     );
-    assert_w1_is_gone(&server, &world)?;
+    assert_eq!(ended(&obd), ["/session/workspace/w1/reap"]);
+    assert_w1_is_gone(&world)?;
     assert!(
         other.try_wait()?.is_none(),
         "another workspace's process keeps running"
@@ -157,18 +146,17 @@ fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> 
 
 #[test]
 fn uncommitted_work_stops_the_removal_until_it_is_forced() -> Res<()> {
-    let server = Server::start("rm-dirty");
-    session(&server, &["w1"])?;
+    let obd = obd()?;
     let world = world("rmdirty")?;
 
-    let refused = run(&server, &world, &["rm", "w1"])?;
+    let refused = run(&obd, &world, &["rm", "w1"])?;
 
     assert_eq!(refused.code, 1);
     assert_eq!(
         refused.err,
         "overbridge: w1 has uncommitted changes in: app (use --force to discard)"
     );
-    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(ended(&obd), Vec::<String>::new());
     assert!(
         world.root.join("w1/app/dirty.txt").exists(),
         "the refused removal kept the file"
@@ -178,7 +166,7 @@ fn uncommitted_work_stops_the_removal_until_it_is_forced() -> Res<()> {
     std::fs::create_dir_all(&history)?;
     std::fs::write(history.join("w1.jsonl"), "")?;
 
-    let forced = run(&server, &world, &["rm", "-f", "w1"])?;
+    let forced = run(&obd, &world, &["rm", "-f", "w1"])?;
     assert!(
         std::fs::read_to_string(history.join("w1.jsonl"))?.contains(r#""kind":"removed""#),
         "the removal ends the lifecycle timing"
@@ -189,22 +177,21 @@ fn uncommitted_work_stops_the_removal_until_it_is_forced() -> Res<()> {
         !world.root.join("w1").exists(),
         "the forced removal deleted the folder"
     );
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(ended(&obd), ["/session/workspace/w1/reap"]);
 
     Ok(())
 }
 
 #[test]
 fn a_worktree_git_will_not_remove_leaves_the_rest_gone_and_says_so() -> Res<()> {
-    let server = Server::start("rm-partial");
-    session(&server, &["w5"])?;
+    let obd = obd()?;
     let world = world("rmpartial")?;
 
-    let got = run(&server, &world, &["rm", "w5"])?;
+    let got = run(&obd, &world, &["rm", "w5"])?;
 
     assert_eq!(got.code, 1);
     assert!(
-        got.err.starts_with("overbridge: w5 is partly removed (the app worktrees are gone, its tab, agent and processes stopped). Cause: removing the lib worktree failed:"),
+        got.err.starts_with("overbridge: w5 is partly removed (the app worktrees are gone, its agent and processes stopped). Cause: removing the lib worktree failed:"),
         "{}",
         got.err
     );
@@ -217,15 +204,13 @@ fn a_worktree_git_will_not_remove_leaves_the_rest_gone_and_says_so() -> Res<()> 
         workspaces(&world)?.contains(&"w5".to_owned()),
         "state still lists it"
     );
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(ended(&obd), ["/session/workspace/w5/reap"]);
 
     Ok(())
 }
 
 #[test]
 fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<()> {
-    let server = Server::start("rm-lib");
-    session(&server, &[])?;
     let dirty = world("rmdirty")?;
     let orphan = world("rmorphan")?;
     let env = |world: &World| ob_cli::Env {
@@ -233,12 +218,10 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
         cwd: world.root.clone(),
         name: None,
     };
-    let client = server.client("ob");
     let var = |_name: &str| None;
     let mut err = Vec::new();
     let mut io = RemoveIo {
         err: &mut err,
-        mux: &client,
         var: &var,
         obd: None,
     };
@@ -293,11 +276,10 @@ fn chmod(path: &std::path::Path, mode: u32) -> Res<()> {
 
 #[test]
 fn a_force_cluster_is_the_force_flag() -> Res<()> {
-    let server = Server::start("rm-ff");
-    session(&server, &["w1"])?;
+    let obd = obd()?;
     let world = world("rmdirty")?;
 
-    let got = run(&server, &world, &["rm", "w1", "-ff"])?;
+    let got = run(&obd, &world, &["rm", "w1", "-ff"])?;
 
     assert_eq!(got.code, 0, "{}", got.err);
     assert!(!world.root.join("w1").exists());
@@ -307,8 +289,7 @@ fn a_force_cluster_is_the_force_flag() -> Res<()> {
 
 #[test]
 fn an_invalid_life_config_refuses_before_anything_is_stopped() -> Res<()> {
-    let server = Server::start("rm-badcfg");
-    session(&server, &["w1"])?;
+    let obd = obd()?;
     let world = world("rm")?;
     let mut app = running_as(&world, "w1")?;
     let file = world.root.join("config.yml");
@@ -317,7 +298,7 @@ fn an_invalid_life_config_refuses_before_anything_is_stopped() -> Res<()> {
     config.push_str("\nlife:\n  remove:\n    git-timeouts: 1s\n");
     std::fs::write(&file, config)?;
 
-    let got = run(&server, &world, &["rm", "w1"])?;
+    let got = run(&obd, &world, &["rm", "w1"])?;
 
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(
@@ -326,7 +307,7 @@ fn an_invalid_life_config_refuses_before_anything_is_stopped() -> Res<()> {
         got.err
     );
     assert!(app.try_wait()?.is_none(), "the process was not stopped");
-    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(ended(&obd), Vec::<String>::new());
     assert!(workspaces(&world)?.contains(&"w1".to_owned()));
     assert!(world.root.join("w1").exists());
     app.kill()?;
@@ -340,15 +321,14 @@ fn an_orphan_folder_that_cannot_be_listed_refuses_before_a_process_is_stopped() 
     if bypasses_permissions() {
         return Ok(());
     }
-    let server = Server::start("rm-orphan-unreadable");
-    session(&server, &[])?;
+    let obd = obd()?;
     let world = world("rmorphan")?;
     let mut app = running_as(&world, "w9")?;
     let folder = world.root.join("w9");
 
     std::fs::write(folder.join("notes.txt"), "keep")?;
     chmod(&folder, 0o311)?;
-    let got = run(&server, &world, &["rm", "w9"]);
+    let got = run(&obd, &world, &["rm", "w9"]);
     chmod(&folder, 0o755)?;
     let got = got?;
 
@@ -371,13 +351,12 @@ fn a_file_that_cannot_be_deleted_fails_the_removal_and_keeps_the_state() -> Res<
     if bypasses_permissions() {
         return Ok(());
     }
-    let server = Server::start("rm-stuck");
-    session(&server, &["w1"])?;
+    let obd = obd()?;
     let world = world("rm")?;
     let top = world.root.join(".overbridge/top");
 
     chmod(&top, 0o555)?;
-    let got = run(&server, &world, &["rm", "w1"]);
+    let got = run(&obd, &world, &["rm", "w1"]);
     chmod(&top, 0o755)?;
     let got = got?;
 
@@ -466,13 +445,12 @@ fn with_local_work(world: &World) -> Res<()> {
 
 #[test]
 fn a_backup_holds_the_commit_the_edit_and_the_new_file_and_the_workspace_goes() -> Res<()> {
-    let server = Server::start("rm-backup");
-    session(&server, &["w1", "w2"])?;
+    let obd = obd()?;
     let world = world("rm")?;
     with_local_work(&world)?;
     let seen = listed_digest(&world, "w1")?;
 
-    let got = run(&server, &world, &["rm", "w1", "--backup", &seen])?;
+    let got = run(&obd, &world, &["rm", "w1", "--backup", &seen])?;
 
     assert_eq!(got.code, 0, "{}", got.err);
     let remote = origin(&world, ".src");
@@ -499,15 +477,14 @@ fn a_backup_holds_the_commit_the_edit_and_the_new_file_and_the_workspace_goes() 
         "one"
     );
     assert!(!world.root.join("w1").exists());
-    assert_eq!(windows(&server), ["@root", "w2"]);
+    assert_eq!(ended(&obd), ["/session/workspace/w1/reap"]);
 
     Ok(())
 }
 
 #[test]
 fn a_rejected_push_removes_nothing() -> Res<()> {
-    let server = Server::start("rm-backup-reject");
-    session(&server, &["w5"])?;
+    let obd = obd()?;
     let world = world("rmmulti")?;
     identity(&world, "app")?;
     identity(&world, "lib")?;
@@ -518,7 +495,7 @@ fn a_rejected_push_removes_nothing() -> Res<()> {
     chmod(&hook, 0o755)?;
     let seen = listed_digest(&world, "w5")?;
 
-    let got = run(&server, &world, &["rm", "w5", "--backup", &seen])?;
+    let got = run(&obd, &world, &["rm", "w5", "--backup", &seen])?;
 
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(
@@ -532,7 +509,7 @@ fn a_rejected_push_removes_nothing() -> Res<()> {
     assert!(world.root.join("w5/app/a.txt").exists());
     assert!(world.root.join("w5/lib/b.txt").exists());
     assert!(workspaces(&world)?.contains(&"w5".to_owned()));
-    assert_eq!(windows(&server), ["@root", "w5"]);
+    assert_eq!(ended(&obd), Vec::<String>::new());
 
     Ok(())
 }
@@ -552,8 +529,7 @@ fn a_refused_backup_keeps_the_worktree(
     #[case] digest: Option<&str>,
     #[case] why: &str,
 ) -> Res<()> {
-    let server = Server::start(&format!("rm-backup-{variant}-{setup}"));
-    session(&server, &["w1"])?;
+    let obd = obd()?;
     let world = world(variant)?;
     with_local_work(&world)?;
 
@@ -585,7 +561,7 @@ fn a_refused_backup_keeps_the_worktree(
         None => listed_digest(&world, "w1")?,
     };
 
-    let got = run(&server, &world, &["rm", "w1", "--backup", &seen])?;
+    let got = run(&obd, &world, &["rm", "w1", "--backup", &seen])?;
 
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(got.err.contains(why), "{}", got.err);

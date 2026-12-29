@@ -5062,7 +5062,6 @@ dependencies = [
  "ob-meter",
  "ob-migrate",
  "ob-mods",
- "ob-mux",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5070,10 +5069,12 @@ dependencies = [
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
+ "ob-section",
  "ob-stack",
  "ob-state",
  "ob-testkit",
  "ob-top-run",
+ "ob-units",
  "ob-view",
  "ob-work",
  "ob-ws",
@@ -5083,6 +5084,8 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "rustix",
+ "schemars",
+ "serde",
  "serde_json",
  "tempfile",
 ]
@@ -5873,7 +5876,6 @@ dependencies = [
  "ob-inbox",
  "ob-launch",
  "ob-meter",
- "ob-mux",
  "ob-proc",
  "ob-proto",
  "ob-pty",
@@ -6002,24 +6004,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tempfile",
-]
-
-[[package]]
-name = "ob-mux"
-version = "0.1.0-dev"
-dependencies = [
- "ob-fs",
- "ob-meter",
- "ob-section",
- "ob-shellview",
- "ob-spawn",
- "ob-units",
- "pretty_assertions",
- "rstest",
- "schemars",
- "serde",
- "serde_json",
  "tempfile",
 ]
 
@@ -6552,7 +6536,6 @@ dependencies = [
  "ob-inbox",
  "ob-localreview",
  "ob-meter",
- "ob-mux",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
@@ -6607,7 +6590,6 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
- "ob-mux",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
@@ -6670,7 +6652,6 @@ dependencies = [
  "ob-localreview",
  "ob-lsp",
  "ob-meter",
- "ob-mux",
  "ob-perf",
  "ob-prlist",
  "ob-proc",

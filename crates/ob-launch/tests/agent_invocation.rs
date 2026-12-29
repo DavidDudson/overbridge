@@ -1,13 +1,11 @@
-//! `first_launch` over `golden/agent-invocation.json`'s worlds: spawn spec, kept files, git hooks written and stderr.
+//! `first_launch_in` over `golden/agent-invocation.json`'s worlds: spawn spec, kept files, git hooks written and stderr.
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ob_cli::Env;
-use ob_life::{Io, Vars, first_launch};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
+use ob_launch::{Site, Vars, first_launch_in};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -21,15 +19,6 @@ const KEPT: [&str; 3] = [
     ".overbridge/agent/w1.shell",
     "claude-config/.claude.json",
 ];
-
-/// Every tmux call fails: a launch never touches the multiplexer.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
 
 fn write_file(path: &Path, text: &str) -> Res<()> {
     if let Some(parent) = path.parent() {
@@ -155,7 +144,7 @@ fn launch_vars(root: &Path, package: &Path, case: &Value) -> Vars {
 }
 
 /// What one case's launch gave, in the shape the recorder keeps it (without the world).
-fn launched(name: &str, case: &Value) -> Res<Value> {
+fn launched(case: &Value) -> Res<Value> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?.join("root");
     let package = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -176,21 +165,13 @@ fn launched(name: &str, case: &Value) -> Res<Value> {
         cwd: root.clone(),
         name: None,
     };
-    let mux = Client::new(NoTmux, Options::default());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut err = Vec::new();
     let lookup = vars.clone();
-    let result = first_launch(
-        &env,
-        &mut Io {
-            now_ms: 0,
-            out: &mut out,
-            err: &mut err,
-            mux: &mux,
+    let result = first_launch_in(
+        &mut Site {
+            env: &env,
             var: &|key| lookup.get(key).cloned(),
-            host: None,
-            obd: None,
-            stdin: &String::new,
-            before_window: &|| {},
+            err: &mut err,
         },
         ws,
         &extra,
@@ -229,8 +210,6 @@ fn launched(name: &str, case: &Value) -> Res<Value> {
         .replace(&root.display().to_string(), "@ROOT@")
         .replace(&package.display().to_string(), "@PKG@");
 
-    assert!(out.is_empty(), "{name} printed on stdout");
-
     Ok(serde_json::from_str(&text)?)
 }
 
@@ -239,7 +218,7 @@ fn every_world_launches_as_the_typescript_did() -> Res<()> {
     let golden: Value = serde_json::from_str(GOLDEN)?;
 
     for (name, case) in golden.as_object().ok_or("golden")? {
-        let got = launched(name, case)?;
+        let got = launched(case)?;
         let want: serde_json::Map<String, Value> = ["spec", "error", "files", "hooks", "stderr"]
             .iter()
             .filter_map(|key| {

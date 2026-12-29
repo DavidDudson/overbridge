@@ -3,7 +3,6 @@
 use ob_ws::LaunchRole;
 use std::path::Path;
 
-use ob_mux::TabFocus;
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
@@ -12,7 +11,7 @@ use crate::args::parse_strict_short;
 use crate::failure::Failure;
 use crate::names;
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_state_value, read_workspace, with_state, workspaces_of};
+use crate::state::{read_state_value, with_state, workspaces_of};
 
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
@@ -224,16 +223,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
 
     create_workspace(ctx, name, parsed.all("repo"), agent, Origin::Fresh(None))?;
-    let record = read_workspace(ctx, name)?;
-
     require_tab(
         ctx,
         &Opening {
             ws: name,
-            record: &record,
             prompt: None,
             resume: false,
-            focus: TabFocus::Background,
             role: LaunchRole::Implementer,
         },
     )?;

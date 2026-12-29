@@ -1,8 +1,5 @@
 exit 1
-could not open a tab for fresh: error connecting to /tmp/ob-golden (No such file or directory). Retrying
-could not open a tab for fresh: error connecting to /tmp/ob-golden (No such file or directory). Retrying
-could not open a tab for fresh: error connecting to /tmp/ob-golden (No such file or directory)
-overbridge: fresh exists but its tab did not open (error connecting to /tmp/ob-golden (No such file or directory)). Open it with: overbridge tab fresh
+overbridge: fresh exists but its agent did not start (the server answered 404). Open it with: overbridge tab fresh
 --- state
 {
   "version": 1,

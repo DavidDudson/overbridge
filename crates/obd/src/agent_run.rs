@@ -81,7 +81,7 @@ async fn tab_body(root: &Path, (tab, encoded): (&str, &str), id: &str) -> Result
     }))
 }
 
-/// The body the tmux pane sends for the same agent (`ob-life`'s `hosted`).
+/// The session spawn body of a workspace's agent.
 async fn workspace_body(
     root: &Path,
     (ws, encoded): (&str, &str),
@@ -147,7 +147,7 @@ impl Ask {
         }
     }
 
-    /// The arguments of the first start, as the tmux pane passes them.
+    /// The arguments of the first start.
     fn extra(&self) -> Vec<String> {
         let resume = self.resume.then(|| "--continue".to_owned());
         let prompt = (!self.prompt.is_empty()).then(|| ["--".to_owned(), self.prompt.clone()]);

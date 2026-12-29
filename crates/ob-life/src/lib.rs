@@ -8,12 +8,10 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_mux::{Mux, TabLayout};
 
 mod add;
 mod admin;
 mod agent_exec;
-mod agent_invocation;
 mod args;
 mod armada;
 mod block;
@@ -26,8 +24,6 @@ mod caller;
 mod capacity;
 mod checkout;
 mod checkout_pr;
-mod claude;
-mod claude_host;
 mod cleanup;
 mod cleanup_gather;
 mod cleanup_log;
@@ -41,19 +37,13 @@ mod failure;
 mod go;
 mod gui;
 mod heads;
-mod host;
 mod hosted;
 mod hosted_net;
 mod icebox;
 mod inbox_wake;
 mod keep;
 mod keep_fault;
-mod keep_tabs;
-mod keys;
 mod layout;
-mod layout_choice;
-mod layout_fit;
-mod layout_pane;
 mod light_read;
 mod lsp_optin;
 mod merge_cancel;
@@ -93,7 +83,6 @@ mod start_agent;
 mod start_branch;
 mod start_many;
 mod state;
-mod supervisor;
 mod tab;
 mod thaw;
 mod top_sweep;
@@ -112,21 +101,12 @@ mod watch_waits;
 mod watch_wake;
 mod window;
 
-pub use agent_invocation::{
-    AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
-};
-pub use claude::{OrchestrationLaunch, orchestration_launch};
-pub use claude_host::{host_propose, propose_open};
 pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
-pub use host::tmux;
-pub use hosted::{
-    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input, resize,
-    run_hosted, session_running, terminate,
-};
+pub use hosted::{Reply, SessionApi, enabled};
 pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
 pub use rm_apps::stop_apps;
-pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
+pub use rm_begin::{Begin, BeginIo, SpawnError, begin_removal, worker_spawner};
 pub use rm_recheck::{cleanup_refusal, workspace_cleanable};
 
 use failure::Failure;
@@ -142,7 +122,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["branches", "prune"],
     &["cleanup"],
     &["send"],
-    &["layout"],
     &["diff", "patch"],
     &["go"],
     &["tab"],
@@ -153,13 +132,11 @@ pub const ROUTES: &[&[&str]] = &[
     &["wait"],
     &["armada"],
     &["relaunch"],
-    &["claude"],
     &["agent-exec"],
     &["gui"],
     &["up"],
     &["admin"],
     &["model"],
-    &["keys"],
     &["pr"],
     &["review", "approve"],
     &["review", "dismiss"],
@@ -170,21 +147,13 @@ pub const ROUTES: &[&[&str]] = &[
     &["watch", "wake"],
 ];
 
-/// A multiplexer that lists and drives tabs and opens a workspace's tab.
-pub trait Session: Mux + TabLayout {}
-
-impl<Client: Mux + TabLayout> Session for Client {}
-
-/// What a command runs against: the clock, the two streams and the multiplexer.
+/// What a command runs against: the clock, the two streams.
 pub struct Io<'io> {
     pub now_ms: u64,
     pub out: &'io mut dyn Write,
     pub err: &'io mut dyn Write,
-    pub mux: &'io dyn Session,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
-    /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
-    pub host: Option<&'io SocketApi>,
     /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
     pub obd: Option<&'io SocketApi>,
     /// What was piped to the command, read when a command asks.
@@ -201,16 +170,13 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-/// What every command needs besides its arguments: where it runs, when, where it prints and the multiplexer it drives.
+/// What every command needs besides its arguments: where it runs, when, where it prints.
 pub(crate) struct Ctx<'ctx> {
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,
     pub(crate) out: &'ctx mut dyn Write,
     pub(crate) err: &'ctx mut dyn Write,
-    pub(crate) mux: &'ctx dyn Mux,
-    pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
-    pub(crate) host: Option<&'ctx SocketApi>,
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn(),
@@ -239,10 +205,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         now_ms: io.now_ms,
         out: &mut *io.out,
         err: &mut *io.err,
-        mux: io.mux,
-        tabs: io.mux,
         var: io.var,
-        host: io.host,
         obd: io.obd,
         stdin: io.stdin,
         before_window: io.before_window,
@@ -252,7 +215,6 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
 /// Run `args` (the words from the command name on): the exit code, or `None` when this crate cannot answer them.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let session = io.mux;
 
     if let ["review", "dismiss", rest @ ..] = words.as_slice() {
         return Some(review_dismiss::run(env, rest, io));
@@ -263,12 +225,12 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let mut ctx = ctx_of(env, io);
 
     if let ["top", "sweep", rest @ ..] = words.as_slice() {
-        let done = top_sweep::run(&mut ctx, session, rest);
+        let done = top_sweep::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }
     if let ["keep", rest @ ..] = words.as_slice() {
-        let done = keep::run(&mut ctx, session, rest);
+        let done = keep::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }
@@ -277,28 +239,17 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
         return finish(&mut ctx, done);
     }
-    if let ["claude", rest @ ..] = words.as_slice() {
-        // `claude` has no fallback: an unreadable state is reported, and ends the pane with a message
-        let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {
-            Failure::Fallback => {
-                Failure::say("could not read the workspace state to start the agent")
-            }
-            said @ (Failure::Message(_) | Failure::Reported) => said,
-        });
-
-        return finish(&mut ctx, done);
-    }
     if let ["rm", rest @ ..] = words.as_slice()
         && rest.contains(&"--begin")
     {
-        let done = rm_begin_cmd::run(&ctx, session, rest).map(|()| 0);
+        let done = rm_begin_cmd::run(&ctx, rest).map(|()| 0);
 
         return finish(&mut ctx, done);
     }
     if let ["watch", rest @ ..] = words.as_slice() {
         let done = match rest {
             ["wake", ..] => watch_wake::run(&mut ctx, rest),
-            _ => watch_cmd::run(&mut ctx, session, rest),
+            _ => watch_cmd::run(&mut ctx, rest),
         }
         .map(|()| 0);
 
@@ -329,10 +280,6 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
-        ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
-        ["layout", "fit", rest @ ..] => layout_fit::run(&ctx, rest),
-        ["layout", "pane", rest @ ..] => layout_pane::run(&ctx, rest),
-        ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
@@ -343,7 +290,6 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["wait", rest @ ..] => wait::run(&mut ctx, rest),
         ["relaunch", rest @ ..] => relaunch::run(&mut ctx, rest),
         ["model", rest @ ..] => model::run(&mut ctx, rest),
-        ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
         ["agent-spawn-spec", rest @ ..] => spawn_spec::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),

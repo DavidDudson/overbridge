@@ -25,12 +25,10 @@ use crate::args::parse;
 use crate::caller::{Caller, current_caller};
 use crate::failure::Failure;
 use crate::icebox::rows;
-use crate::layout::{ORCHESTRATION, tab_spec};
-use crate::opening::{Opening, log, require_tab, verify_agent};
+use crate::layout::ORCHESTRATION;
+use crate::opening::{Opening, log, require_tab};
 use crate::order::{is_removing, pid_alive};
 use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state, workspace};
-use crate::watch_deliver::has_agent_pane;
-use ob_mux::TabFocus;
 
 const USAGE: &str = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [--keep-launch] [-- agent args]";
 
@@ -80,9 +78,9 @@ fn live_launcher(ctx: &Ctx<'_>, ws: &str) -> Option<Launcher> {
         .filter(|launcher| pid_alive(launcher.pid.into()) && pid_alive(launcher.child.into()))
 }
 
-/// Whether `ws` has an agent that could still take an event: a live launcher, or an agent pane in its tab.
+/// Whether `ws` has an agent that could still take an event: a live launcher.
 pub(crate) fn agent_running(ctx: &Ctx<'_>, ws: &str) -> bool {
-    live_launcher(ctx, ws).is_some() || has_agent_pane(ctx, ws)
+    live_launcher(ctx, ws).is_some()
 }
 
 /// Refuse a forbidden relaunch before any write. Returns whether the caller runs in `ws`'s own tab, and its supervisor.
@@ -93,7 +91,7 @@ fn assert_relaunchable(
     opts: &Options<'_>,
     caller: &Caller,
 ) -> Result<(bool, Option<Launcher>), Failure> {
-    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+    if ORCHESTRATION.contains(&ws) {
         return Err(Failure::say(format!(
             "{ws} is an orchestration tab. It restarts its own Claude when Claude exits"
         )));
@@ -221,14 +219,13 @@ const REWAKE_PROMPT: &str = "overbridge restarted this session so inbox notices 
 
 /// What stands between a stranded session and its restart.
 struct Seen {
-    focused: bool,
     resting: bool,
     held: bool,
 }
 
-/// Whether a stranded session may be restarted: nobody is looking at it and it is not working.
+/// Whether a stranded session may be restarted: it is not working.
 const fn may_restart(seen: &Seen) -> bool {
-    !seen.focused && seen.resting && !seen.held
+    seen.resting && !seen.held
 }
 
 /// Restart an idle Claude that nothing can wake, once, with fresh settings. Returns whether it was asked to restart.
@@ -239,11 +236,10 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
         return Ok(false);
     }
     let record = read_workspace(ctx, ws)?;
-    let held = ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws)
+    let held = ORCHESTRATION.contains(&ws)
         || is_removing(&record, ctx.now_ms)
         || record.get("iceboxed").is_some_and(|mark| !mark.is_null())
         || agent_of(&record)? != "claude";
-    let focused = ctx.mux.in_session() && ctx.mux.current_tab().as_deref() == Some(ws);
     let state = agent_state(
         &meta,
         ws,
@@ -255,7 +251,6 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
     };
 
     let seen = Seen {
-        focused,
         // a missing or expired state may be a long call, so only a recorded rest counts
         resting: state.is_some() && at_rest(state.as_deref()),
         held,
@@ -364,9 +359,7 @@ pub(crate) fn relaunch(
     .map_err(|failed| Failure::say(failed.to_string()))?
     .display()
     .to_string();
-    // a repos.toml or agent fault that would fail the tab must fail before the launch settings are stored
     let prompt = thaw_first_message(opts.prompt);
-    let dir = tab_spec_cwd(ctx, ws, record, &prompt)?;
     let stored = if is_empty_launch(&opts.launch) {
         None
     } else {
@@ -378,11 +371,6 @@ pub(crate) fn relaunch(
     if let Some(supervisor) = launcher
         && signal_supervisor(ctx, ws, supervisor, &prompt, opts.session)
     {
-        // from the agent's own tab the restart stops this very process, so there is nothing left to wait with
-        if !in_own_tab {
-            verify_agent(ctx, ws, &dir, Some(&prompt))?;
-        }
-
         return Ok(handoff);
     }
 
@@ -392,55 +380,16 @@ pub(crate) fn relaunch(
         )));
     }
 
-    if ctx.mux.in_session() && ctx.mux.tabs().contains(&ws.to_owned()) {
-        let _closed = ctx.mux.close_tab(ws);
-    }
-    let fresh = read_workspace(ctx, ws)?;
     let opening = Opening {
         ws,
-        record: &fresh,
         prompt: Some(&prompt),
         resume: opts.session == SessionMode::Continue,
-        focus: TabFocus::Foreground,
         role: LaunchRole::Implementer,
     };
 
     require_tab(ctx, &opening)?;
-    let dir = tab_spec_cwd_of(ctx, ws, &fresh, &prompt, opts.session)?;
-
-    verify_agent(ctx, ws, &dir, Some(&prompt))?;
 
     Ok(handoff)
-}
-
-fn tab_spec_cwd(ctx: &Ctx<'_>, ws: &str, record: &Record, prompt: &str) -> Result<String, Failure> {
-    Ok(tab_spec(
-        ctx,
-        ws,
-        record,
-        (LaunchRole::Implementer, Some(prompt)),
-        true,
-    )?
-    .main
-    .cwd)
-}
-
-fn tab_spec_cwd_of(
-    ctx: &Ctx<'_>,
-    ws: &str,
-    record: &Record,
-    prompt: &str,
-    session: SessionMode,
-) -> Result<String, Failure> {
-    Ok(tab_spec(
-        ctx,
-        ws,
-        record,
-        (LaunchRole::Implementer, Some(prompt)),
-        session == SessionMode::Continue,
-    )?
-    .main
-    .cwd)
 }
 
 /// `overbridge relaunch`.
@@ -507,20 +456,15 @@ mod tests {
     use super::{Seen, may_restart};
 
     #[test]
-    fn only_an_unwatched_idle_workspace_is_restarted() {
+    fn only_an_idle_workspace_is_restarted() {
         let cases = [
-            ((false, true, false), true),
-            ((true, true, false), false),
-            ((false, false, false), false),
-            ((false, true, true), false),
+            ((true, false), true),
+            ((false, false), false),
+            ((true, true), false),
         ];
 
-        for ((focused, resting, held), expected) in cases {
-            let seen = Seen {
-                focused,
-                resting,
-                held,
-            };
+        for ((resting, held), expected) in cases {
+            let seen = Seen { resting, held };
 
             assert_eq!(may_restart(&seen), expected);
         }

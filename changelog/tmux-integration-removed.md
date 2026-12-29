@@ -1,0 +1,10 @@
++++
+title = "The tmux integration is gone"
+description = "overbridge runs no tmux command. The layout, keys, widths and claude commands are removed, and diff focus no longer takes --open."
+date = 2026-12-29
+
+[extra]
+group = "changed"
+breaking = true
+docs = "migrations/gui-only.md"
++++
