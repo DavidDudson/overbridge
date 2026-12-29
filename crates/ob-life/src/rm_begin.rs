@@ -140,7 +140,7 @@ fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
         host: None,
         obd: None,
         stdin: &String::new,
-        before_window: &|| {},
+        before_window: &|| Ok(()),
     };
 
     attention_tabs(&ctx).unwrap_or_else(|_unordered| {

@@ -443,7 +443,7 @@ mod tests {
             host: None,
             obd: None,
             stdin: &String::new,
-            before_window: &|| {},
+            before_window: &|| Ok(()),
         };
         let ran = crate::supervisor::Ran {
             code: 0,

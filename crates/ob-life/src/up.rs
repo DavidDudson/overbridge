@@ -25,9 +25,10 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<i32, Failure> {
         return Err(Failure::say(GUI_MISSING));
     };
 
+    // a usable server comes first: it holds the agents
+    (ctx.before_window)().map_err(Failure::say)?;
+
     if let Some(api) = headless(ctx) {
-        // an older server is replaced first, so the agents start on the one that stays
-        (ctx.before_window)();
         // an agent that did not start is logged, and the window still opens to show it
         start_sessions(ctx, api)?;
     }
