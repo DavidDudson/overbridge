@@ -37,8 +37,9 @@ fn choose(role: &Value, limits: Option<Limits>) -> Planning {
     chosen
 }
 
-/// The choice for a launch of `ws` starting now, recorded so a view can show it. None, and the record is
-/// marked past planning, when this launch is no planning run or no `planning` role is set.
+/// The choice for a launch of `ws` starting now, recorded so a view can show it. None when this launch is
+/// no planning run or no `planning` role is set: any recorded choice is cleared, and a launch past
+/// planning marks the record done.
 pub(crate) fn at_launch(meta: &Path, ws: &str, root: &Value, now_ms: f64) -> Option<Planning> {
     let role = root.pointer("/agentRoles/planning");
     let applies = planning::applies(meta, ws);
