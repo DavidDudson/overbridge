@@ -10,7 +10,7 @@ pub fn file_stamp(path: &Path) -> Option<(SystemTime, u64)> {
     Some((meta.modified().ok()?, meta.len()))
 }
 
-/// The stamps of the git files of every repo folder in `ws_dir`: a stage, a commit, a checkout and [`mark_patched`] each
+/// The stamps of the git files of every repo folder in `ws_dir`: a stage, a commit, a checkout and a reverted hunk each
 /// change one. Any other edit to a worktree file changes none.
 #[must_use]
 pub fn git_stamp(ws_dir: &Path) -> Vec<(PathBuf, Option<(SystemTime, u64)>)> {

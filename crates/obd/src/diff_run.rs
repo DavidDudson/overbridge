@@ -2,7 +2,7 @@
 //!
 //! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
 //! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
-//! tells the frontends when it moved, whoever moved it. A look runs git only when [`watch_stamp`] moved or the last read is `REREAD` old.
+//! tells the frontends when it moved, whoever moved it. A look runs git only when `watch_stamp` moved or the last read is `REREAD` old.
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
