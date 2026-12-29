@@ -217,7 +217,7 @@ One line per internal-error fingerprint in the window, after the denial lines, m
 
 `error` holds:
 
-- **`component`**: the process or job (`server`, `sidebar`, `watch`, `sweep`, ...). **`message`**: the newest message, redacted.
+- **`component`**: the process or job (`server`, `watch`, `sweep`, ...). **`message`**: the newest message, redacted.
 - **`fingerprint`**: a stable id for component, normalised message and top stack frame. Key a case on it, since counts and times change between exports.
 - **`count`**: occurrences in the window. **`first_seen`**, **`last_seen`**: ISO 8601 times.
 - **`workspaces`**, **`workspace_names`**: the workspaces it was reported for, when it had one.

@@ -22,7 +22,7 @@ just gui-run waiting    # one build, no watcher
 | `waiting`, `ci-failing` | agents waiting for input; failing, conflicting and merged PRs |
 | `errors`, `old-server`, `offline` | 500 replies, 404 views, a dropped connection |
 | `action-fails` | views load, an action fails |
-| `groups`, `headers` | one workspace per sidebar group; one per pane header case |
+| `groups`, `headers` | one workspace per workspace-list group; one per pane header case |
 | `requests`, `vacant` | open requests; no workspace and a work list |
 | `restoring`, `orchestrator`, `finished` | agents still attaching; the orchestrator; the Finished screen |
 
@@ -34,7 +34,7 @@ Scenarios don't set the window size; `just gui-shot <scenario> 800x600` renders 
 just gui-dev-live
 ```
 
-Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/tmp` with its own socket. The root is seeded from the sidebar fixture (two workspaces, their agent and turn files). A `gh` shim on PATH answers reads with an empty list and refuses writes, and the daemon runs with a clean environment, so nothing of yours is read or changed. The root is removed when the window closes. The pane views that need caches or a request store (PRs, requests, proposals, review) are empty here: use the stub for those. There is no tmux or session host, so terminal panes cannot attach.
+Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/tmp` with its own socket. The root is seeded from the workspace list fixture (two workspaces, their agent and turn files). A `gh` shim on PATH answers reads with an empty list and refuses writes, and the daemon runs with a clean environment, so nothing of yours is read or changed. The root is removed when the window closes. The pane views that need caches or a request store (PRs, requests, proposals, review) are empty here: use the stub for those. There is no tmux or session host, so terminal panes cannot attach.
 
 ## Theme
 

@@ -3,7 +3,7 @@ title = "The daemon"
 weight = 5
 +++
 
-`overbridge serve` runs `obd`, one long-running daemon per workspaces root. It owns the top-panel refresh: the panel, the agent hook and the merged-PR sweep all ask it, so several triggers inside a minute cause one refresh.
+`overbridge serve` runs `obd`, one long-running daemon per workspaces root. It owns the pull request refresh: the window, the agent hook and the merged-PR sweep all ask it, so several triggers inside a minute cause one refresh.
 
 - Clients start it on demand, and it exits after 10 minutes with no request and no open connection or session.
 - `overbridge gui` waits for a server before it opens the window: it starts one when none answers, restarts one that hangs, and says why when none can start.

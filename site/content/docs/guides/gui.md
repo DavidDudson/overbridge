@@ -70,11 +70,10 @@ The Work screen suggests the tickets with nothing in the way. **Loop** on a sugg
 
 ## Starting work
 
-An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket. None of these needs tmux.
-
+An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket.
 The ⋯ menu and the command palette also hold the selected workspace until another workspace or a PR (`owner/name#number` or its URL) lets it go, and add a repository to it. **New admin workspace…** in the palette takes an optional name and repositories. The drop control on a local-review row of the Reviews screen clears the mark.
 
-With no tmux installed, `overbridge go <n>|<name>` and `overbridge next` move the open window.
+`overbridge go <n>|<name>` and `overbridge next` move the open window.
 
 ## Needs you
 
@@ -86,7 +85,7 @@ A banner above a held workspace's pane says why it is held, what it waits on and
 
 ## More menu
 
-The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [top panel buttons](@/docs/reference/manual.md#top-panel-buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
+The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [top panel buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
 
 To change the window, see [GUI development](@/docs/guides/gui-development.md).
 
