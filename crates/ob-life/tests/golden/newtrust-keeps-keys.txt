@@ -668,9 +668,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   waits in the queue again. `unchanged since last run` on a result means the code did not change. Fix the code before you rerun.
 - Waiting: end the turn after you start a subagent or a background command. Its end wakes you, and so do a queued check (exit 75), a detached
   script and the PR watch. Never call `Poll` to wait. For anything else, run `overbridge wait fresh --until <condition>` (repeat `--until` for more),
-  then end the turn. Conditions: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>` (it has an open PR), `issue-merged:<issue>`,
-  `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>` and `after:<time>` (`30m`, `2h`). A command that starts with `sleep`
-  is killed at its timeout, not moved to the background.
+  then end the turn. Conditions: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>. A command that starts with `sleep` is killed at its timeout, not moved to the background.
 - Every result stays in your context. Keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or
   `--grep <regex>`), and never return a whole log or file.
 

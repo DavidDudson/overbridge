@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use ob_config::Approvals;
+use ob_proto::state::WAIT_FORMS;
 use serde_json::Value as Json;
 
 const BRIEF: &str = include_str!("brief.md");
@@ -215,6 +216,7 @@ pub fn render_brief(brief: &Brief<'_>) -> String {
         BRIEF,
         &[
             ("ws", brief.workspace),
+            ("waits", WAIT_FORMS),
             ("dir", &dir),
             ("agent_dir", &agent_dir),
             (
