@@ -327,6 +327,7 @@ mod tests {
             hold: None,
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         }
     }
 
@@ -361,6 +362,7 @@ mod tests {
     fn a_lane_starts_its_waiters_first_in_whatever_their_requeue() {
         let first = Ticket {
             requeued_at_ms: Some(9),
+            armada: None,
             ..laned(item(1, 1, Kind::Waiting), "a")
         };
         let second = laned(item(2, 2, Kind::Waiting), "a");
@@ -374,6 +376,7 @@ mod tests {
     fn a_requeued_ticket_sorts_behind_one_queued_while_it_waited() {
         let waited = Ticket {
             requeued_at_ms: Some(5),
+            armada: None,
             ..item(1, 1, Kind::Waiting)
         };
         let later = item(2, 3, Kind::Waiting);

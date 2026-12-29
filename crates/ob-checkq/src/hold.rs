@@ -179,6 +179,7 @@ mod tests {
             }),
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         };
         let live = [
             ticket("a", "lint", "web"),

@@ -158,7 +158,8 @@ fn removing(item: &Value, now: u64) -> bool {
 
 /// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is
 /// not known yet gets no target: a guessed class could renice it past what a later pass can undo.
-fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String)> {
+fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String, u32)> {
+    let armadas = ob_fs::armada_priority::read(meta);
     let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|time| serde_json::from_str(&time).ok());
@@ -174,7 +175,7 @@ fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String)>
         .filter(|(_, item)| item.get("iceboxed").is_none() && !removing(item, now))
         .filter_map(|(ws, _)| {
             let name = tops.get(ws)?.get("priority")?.as_str()?.to_owned();
-            (!name.is_empty()).then(|| (ws.clone(), name))
+            (!name.is_empty()).then(|| (ws.clone(), name, armadas.of_workspace(ws)))
         })
         .collect()
 }
@@ -264,7 +265,7 @@ impl priority::Config for SystemPriority<'_> {
             .unwrap_or(true)
     }
 
-    fn classes(&self) -> Vec<(String, String)> {
+    fn classes(&self) -> Vec<(String, String, u32)> {
         live_classes(&self.meta, &self.tops, now_ms())
     }
 
@@ -489,7 +490,7 @@ mod tests {
         let now = 4_102_444_800_000;
         assert_eq!(
             live_classes(meta, &tops, now),
-            [("live".to_owned(), "low".to_owned())]
+            [("live".to_owned(), "low".to_owned(), 2)]
         );
     }
 }
