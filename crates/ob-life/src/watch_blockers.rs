@@ -195,11 +195,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let mut acted = tell_ends(ctx, &state, gone, &reads);
     acted |= tell_gone(ctx, &state, gone);
     // a wait that ended just now holds nothing up
-    let ended = if acted {
-        read_state_value(ctx)?
-    } else {
-        None
-    };
+    let ended = if acted { read_state_value(ctx)? } else { None };
     let left: Option<State> = ended
         .map(serde_json::from_value)
         .transpose()
