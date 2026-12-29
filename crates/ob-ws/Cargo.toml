@@ -17,6 +17,7 @@ ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
+ob-spawn = { path = "../ob-spawn" }
 ob-turn = { path = "../ob-turn" }
 serde_json.workspace = true
 toml.workspace = true
