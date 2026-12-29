@@ -135,3 +135,35 @@ fn a_check_arriving_mid_build_stops_it_and_the_commit_is_tried_again() {
     file.check(&["--warm"]);
     assert_eq!(ran(&file), ["start", "start"]);
 }
+
+#[test]
+fn a_term_ends_the_build_and_the_commit_is_tried_again() {
+    let (file, _origin) = warming("echo $$ >> ROOT/ran; sleep 30");
+    let mut warm = std::process::Command::new(env!("CARGO_BIN_EXE_check_child"))
+        .args(["--warm"])
+        .current_dir(file.root())
+        .envs(&file.vars)
+        .spawn()
+        .unwrap();
+    let wait_for = |done: &mut dyn FnMut() -> bool| {
+        (0..400).any(|_| {
+            std::thread::park_timeout(Duration::from_millis(25));
+            done()
+        })
+    };
+    assert!(wait_for(&mut || ran(&file).len() == 1));
+    let term = std::process::Command::new("kill")
+        .arg(warm.id().to_string())
+        .status()
+        .unwrap();
+    assert!(term.success());
+
+    assert!(wait_for(&mut || warm.try_wait().unwrap().is_some()));
+    let build = ran(&file).remove(0);
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &build])
+        .status()
+        .unwrap();
+    assert!(!alive.success(), "the build outlived the warm-up");
+    assert!(!file.meta().join("warm").join("app.sha").exists());
+}

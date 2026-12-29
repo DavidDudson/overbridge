@@ -10,6 +10,22 @@ use std::time::{Duration, Instant};
 const EVERY: Duration = Duration::from_mins(1);
 /// Longer than the child's own limit on a build, so the child ends its commands itself.
 const CHILD_LIMIT: Duration = Duration::from_mins(35);
+/// Longer than the child takes to end its build.
+const STOP_GRACE_MS: u64 = 5_000;
+
+/// TERM first, so the child ends its build, which runs in a group of its own.
+async fn stop(group: Option<u32>) {
+    let Some(pid) = group else {
+        return;
+    };
+    let ended = tokio::task::spawn_blocking(move || {
+        ob_checkq::run::kill_group(i64::from(pid), STOP_GRACE_MS);
+    });
+
+    if let Err(why) = ended.await {
+        tracing::warn!("check --warm could not be stopped: {why}");
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct Warm {
@@ -73,7 +89,7 @@ impl Warm {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
+            .process_group(0);
         let started = Instant::now();
         let spawned = crate::meter::ask(&mut cmd).spawn();
         let child = match spawned {
@@ -85,6 +101,7 @@ impl Warm {
             }
         };
 
+        let group = child.id();
         match tokio::time::timeout(CHILD_LIMIT, child.wait_with_output()).await {
             Ok(Ok(mut out)) => {
                 crate::meter::child("check --warm", started, &mut out.stderr);
@@ -93,7 +110,10 @@ impl Warm {
                 }
             }
             Ok(Err(why)) => tracing::warn!("check --warm could not finish: {why}"),
-            Err(_late) => tracing::warn!("check --warm timed out"),
+            Err(_late) => {
+                tracing::warn!("check --warm timed out");
+                stop(group).await;
+            }
         }
 
         true

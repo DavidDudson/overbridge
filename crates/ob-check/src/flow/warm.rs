@@ -14,11 +14,12 @@ use ob_cli::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_section::Section as _;
 
-use super::{Exit, HELD_ENV, Sources, Who, caps_of, check_env, ignore, modes, refused};
+use super::{Exit, HELD_ENV, Sources, Watcher, Who, caps_of, check_env, ignore, modes, refused};
 use crate::args::{self, shell};
+use crate::flow_heavy::is_heavy;
 use crate::queue::{SystemHost, split_live};
 
-/// How long the commands of one commit may take; the server's own limit on this child is longer.
+/// How long the commands of one commit may take.
 const LIMIT: Duration = Duration::from_mins(30);
 const GIT_LIMIT: Duration = Duration::from_mins(2);
 const POLL: Duration = Duration::from_millis(200);
@@ -38,6 +39,8 @@ struct Pass<'a> {
     /// `<meta>/warm`: the worktrees, the last built commits and the logs.
     dir: PathBuf,
     sources: Sources<'a>,
+    /// Holds the stop signal, if one arrived.
+    watcher: Watcher,
 }
 
 pub(super) fn run<'a>(env: &'a Env, sources: Sources<'a>, log: &mut dyn FnMut(&str)) -> Exit {
@@ -57,13 +60,23 @@ pub(super) fn run<'a>(env: &'a Env, sources: Sources<'a>, log: &mut dyn FnMut(&s
         return Exit::Code(0);
     };
 
-    let pass = Pass { env, dir, sources };
+    let watcher = Watcher::start(KILL_GRACE_MS);
+    let pass = Pass {
+        env,
+        dir,
+        sources,
+        watcher,
+    };
 
+    // one build a pass, so each has the whole limit; the next pass takes the next repo
     for (repo, commands) in &section.repos {
-        if let Err(why) = pass.warm(repo, commands, log) {
-            log(&format!("overbridge check --warm: {repo}: {why}"));
+        match pass.warm(repo, commands, log) {
+            Ok(false) => {}
+            Ok(true) => break,
+            Err(why) => log(&format!("overbridge check --warm: {repo}: {why}")),
         }
     }
+    pass.watcher.finish();
 
     Exit::Code(0)
 }
@@ -86,20 +99,26 @@ fn busy(env: &Env) -> bool {
 }
 
 impl Pass<'_> {
+    /// True when a check is queued or running, or this process was told to stop.
+    fn must_yield(&self) -> bool {
+        self.watcher.signo() != 0 || busy(self.env)
+    }
+
+    /// True when it started a build.
     fn warm(
         &self,
         repo: &str,
         commands: &[String],
         log: &mut dyn FnMut(&str),
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let Self { env, dir, .. } = self;
 
         let spec = modes::repo_spec(env, repo).map_err(|error| error.to_string())?;
         let bare = ob_git::bare_path(&env.root, repo);
 
         // cloned by the first workspace, never by this
-        if !bare.is_dir() || busy(env) {
-            return Ok(());
+        if !bare.is_dir() || self.must_yield() {
+            return Ok(false);
         }
         let branch = ob_git::default_branch(&env.root, &spec, GIT_LIMIT)
             .map_err(|error| error.to_string())?;
@@ -119,11 +138,14 @@ impl Pass<'_> {
         let done = std::fs::read_to_string(&record).unwrap_or_default();
 
         if done == head()? {
-            return Ok(());
+            return Ok(false);
         }
         let tree = dir.join(repo);
 
         if !tree.exists() {
+            // git still lists a worktree whose folder was deleted by hand
+            ob_git::git_text(&bare, &["worktree", "prune"], GIT_LIMIT)
+                .ok_or_else(|| "could not prune worktrees".to_owned())?;
             ob_git::add_worktree(&env.root, &spec, &tree, GIT_LIMIT, &mut |line| log(line))
                 .map_err(|error| error.to_string())?;
         }
@@ -140,7 +162,7 @@ impl Pass<'_> {
         let ended = self.build(&tree, repo, commands)?;
 
         if ended == Ended::Yielded {
-            return Ok(());
+            return Ok(true);
         }
         ob_fs::write_atomic(&record, sha.as_bytes()).map_err(|error| error.to_string())?;
         let short = sha.get(..10).unwrap_or(&sha);
@@ -153,39 +175,42 @@ impl Pass<'_> {
 
         log(&format!("overbridge check --warm: {repo} {short}: {said}"));
 
-        Ok(())
+        Ok(true)
     }
 
     /// The commands in the repo's dev shell, with the environment a check there gets.
     fn build(&self, tree: &Path, repo: &str, commands: &[String]) -> Result<Ended, String> {
-        let Self { env, dir, sources } = self;
+        let Self {
+            env, dir, sources, ..
+        } = self;
 
         let why = |stop: args::Stop| match stop {
             args::Stop::Refuse(text) => text,
         };
         let config = args::repo_config(env, tree, repo).map_err(why)?;
         let spec = shell::Spec::from_config(&config);
-        let who = Who {
-            ws: "",
-            repo,
-            review: false,
-            heavy: false,
-        };
-        let vars = check_env(&caps_of(&config), &who, &env.meta(), sources.vars);
         let output =
             File::create(dir.join(format!("{repo}.log"))).map_err(|error| error.to_string())?;
         let deadline = Instant::now().checked_add(LIMIT);
 
         for command in commands {
-            if busy(env) {
+            if self.must_yield() {
                 return Ok(Ended::Yielded);
             }
+            let argv = vec!["sh".to_owned(), "-c".to_owned(), command.clone()];
+            let who = Who {
+                ws: "",
+                repo,
+                review: false,
+                heavy: is_heavy(&argv),
+            };
+            let vars = check_env(&caps_of(&config), &who, &env.meta(), sources.vars);
             let inv = shell::invocation(
                 repo,
                 tree,
                 spec.as_ref(),
                 shell::Invocation {
-                    cmd: vec!["sh".to_owned(), "-c".to_owned(), command.clone()],
+                    cmd: argv,
                     cwd: tree.to_path_buf(),
                     env: Vec::new(),
                     stdout: None,
@@ -224,7 +249,7 @@ impl Pass<'_> {
             if let Some(status) = child.try_wait().map_err(fault)? {
                 return Ok(ended_as(status.success()));
             }
-            let yielded = busy(self.env);
+            let yielded = self.must_yield();
             let ended = if yielded {
                 Ended::Yielded
             } else {
