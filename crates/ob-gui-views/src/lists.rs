@@ -2661,7 +2661,7 @@ mod tests {
             pane.lines()[2]
                 .spans
                 .iter()
-                .any(|span| span.mark == Some(crate::Mark::Silenced))
+                .any(|span| span.mark == Some(Mark::Silenced))
         );
 
         press(&mut pane, &["x"]);
