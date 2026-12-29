@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The leader then b shows the dev server's page beside the agent, then the agent scrolls it, types a search and opens another page, all in the same tab."
+width = 1280
+height = 720
+video = "gui-shared-browser-b6519e64.mp4"
+video_sha256 = "b6519e649b3a0e904a86ee71b62a784da27e9a3f9967eda35de94c14b6c2fc32"
+poster = "gui-shared-browser-050ec8f2.png"
+poster_sha256 = "050ec8f253240d893bb6bf73151fca22ffa6856b77105290bbd16047060584b2"

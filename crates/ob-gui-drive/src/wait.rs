@@ -11,10 +11,52 @@ pub(crate) const HOVER_DWELL: Duration = Duration::from_millis(700);
 pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_millis(10);
 
-/// The window's frame count and the passing of time.
+/// What the window logs, and the passing of time.
 pub(crate) trait Watch {
     fn frames(&mut self) -> Result<u64, String>;
+    /// The `state` lines of the last whole frame, without the prefix.
+    fn state(&mut self) -> Result<Vec<String>, String>;
     fn pause(&mut self, time: Duration);
+}
+
+/// The `state` lines written before the last `frame` line of `log`, so never half a frame's.
+pub(crate) fn last_state(log: &str) -> Vec<String> {
+    let lines: Vec<&str> = log.lines().collect();
+    let Some(end) = lines.iter().rposition(|line| *line == "frame") else {
+        return Vec::new();
+    };
+    let before = lines.get(..end).unwrap_or_default();
+    let start = before
+        .iter()
+        .rposition(|line| *line == "frame")
+        .map_or(0, |at| at.saturating_add(1));
+
+    before
+        .iter()
+        .skip(start)
+        .filter_map(|line| line.strip_prefix("state "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Returns once a `state` line contains `want`, else names what the window last drew.
+pub(crate) fn expect(watch: &mut impl Watch, want: &str) -> Result<(), String> {
+    let mut spent = Duration::ZERO;
+    loop {
+        let drawn = watch.state()?;
+        if drawn.iter().any(|line| line.contains(want)) {
+            return Ok(());
+        }
+        if spent >= LIMIT {
+            return Err(format!(
+                "not drawn within {}s; the window drew:\n  {}",
+                LIMIT.as_secs(),
+                drawn.join("\n  ")
+            ));
+        }
+        watch.pause(TICK);
+        spent = spent.saturating_add(TICK);
+    }
 }
 
 /// Returns once at least `dwell` has passed and the window has stopped drawing. With `redraw`, it must first have drawn since `before`.
@@ -67,11 +109,38 @@ mod tests {
             Ok(self.frames)
         }
 
+        fn state(&mut self) -> Result<Vec<String>, String> {
+            Ok(last_state(if self.tick < self.draws_until {
+                "state screen work\nframe\n"
+            } else {
+                "state screen work\nframe\nstate screen fleet\nframe\nstate screen perf\n"
+            }))
+        }
+
         fn pause(&mut self, _: Duration) {
             self.tick = self.tick.saturating_add(1);
             if self.tick <= self.draws_until {
                 self.frames = self.frames.saturating_add(1);
             }
+        }
+    }
+
+    #[test]
+    fn an_expected_line_is_waited_for_in_whole_frames_only() {
+        let cases = [
+            ("screen fleet", Ok(())),
+            (
+                "screen perf",
+                Err("not drawn within 10s; the window drew:\n  screen fleet".into()),
+            ),
+        ];
+        for (want, result) in cases {
+            let mut fake = Fake {
+                tick: 0,
+                draws_until: 5,
+                frames: 0,
+            };
+            assert_eq!(expect(&mut fake, want), result);
         }
     }
 

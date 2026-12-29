@@ -1,6 +1,7 @@
 //! GUI diff pane state, no toolkit: the renderer behind `Pane` reads `DiffState` and sends it `Move`s.
 
 mod anchor;
+mod code_ref;
 mod comments;
 mod copy;
 mod edited;
@@ -21,6 +22,7 @@ mod trail;
 mod viewing;
 mod wrap;
 
+pub use code_ref::{CodeRef, CommitRange, Missed};
 pub use comments::{Comment, Comments, Side, Typed, locate, type_into};
 pub use findings::Findings;
 pub use focus::{FileFocus, reasons, safe_to_skip, why_hidden};

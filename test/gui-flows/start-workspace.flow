@@ -1,0 +1,33 @@
+# Start a ticket from the work list and watch its agent run: `just gui-record start-workspace`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key F4
+expect screen work
+wait 800
+move 311 324
+click
+wait 800
+move 1035 444
+click
+expect workspace gh-app-1 busy
+move 178 21
+click
+expect screen fleet
+move 63 236
+click
+wait 500
+move 110 275
+click
+expect focus gh-app-1
+move 600 500
+wait 800
+type Retry the planner
+key Return
+expect term * Reading src/planner/retry.rs
+wait 1200
+advance agent-edit
+expect term * Tests passed
+wait 2000

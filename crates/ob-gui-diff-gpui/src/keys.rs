@@ -129,6 +129,7 @@ pub const fn scope_label(scope: Scope) -> &'static str {
         Scope::Uncommitted => "Uncommitted",
         Scope::Committed => "Committed",
         Scope::Turn => "Last turn",
+        Scope::Commits => "Commits",
     }
 }
 
@@ -137,7 +138,7 @@ pub const fn next_scope(scope: Scope) -> Scope {
     match scope {
         Scope::Branch => Scope::Uncommitted,
         Scope::Uncommitted => Scope::Turn,
-        Scope::Committed | Scope::Turn => Scope::Branch,
+        Scope::Committed | Scope::Turn | Scope::Commits => Scope::Branch,
     }
 }
 

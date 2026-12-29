@@ -57,6 +57,8 @@ The size menu beside the address bar sets the page's real viewport: Fill (the si
 
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
 
+With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
+
 ## Cinema and Full
 
 The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.
@@ -85,6 +87,12 @@ On Fleet, a workspace with artifacts has an artifacts icon in its header, above 
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
+## Diff colours
+
+Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+
+{{<demo name="gui-diff-colours" />}}
+
 ## Diff header
 
 The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
@@ -108,6 +116,10 @@ The buttons under the list act on the selected pull request, with or without a w
 The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
 
 {{<demo name="gui-pr-decorators" />}}
+
+Pick a held review finding on the Reviews screen and the diff scrolls to its lines and selects them. When the diff does not hold them, it says so.
+
+{{<demo name="gui-diff-focus" />}}
 
 ## Refused checks
 

@@ -22,26 +22,30 @@ pub(super) fn centre((width, height): (u32, u32)) -> Point {
 }
 
 /// The orbit a body is on and its place along it; `None` for the black hole in the middle.
-fn place(body: Body) -> Option<(usize, u8)> {
-    let index = Body::ALL
-        .iter()
-        .position(|each| *each == body)
-        .and_then(|index| u8::try_from(index).ok())?;
+///
+/// Busy pairs sit far apart, so craft cross the screen. The weights are the moves in one history export:
+/// stage changes and check runs (out to the check's planet and back, a quarter of them by way of the queue).
+/// Implement leads by far, then its trips to plan, test, review, pull request, lint and merge. The table is
+/// the assignment of these slots with the longest weighted mean trip. It is fixed, so no planet moves when
+/// the history grows; rarely visited bodies take the short inner orbit.
+const fn place(body: Body) -> Option<(usize, u8)> {
     match body {
         Body::Merge => None,
-        Body::Review | Body::PullRequest | Body::Ci | Body::AiReview | Body::HumanReview => {
-            Some((1, index.saturating_sub(ORBITS[0].2)))
-        }
-        Body::Plan
-        | Body::Implement
-        | Body::CheckQueue
-        | Body::Lint
-        | Body::Typecheck
-        | Body::Format
-        | Body::Test
-        | Body::Build
-        | Body::Other
-        | Body::Icebox => Some((0, index)),
+        Body::Ci => Some((0, 0)),
+        Body::CheckQueue => Some((0, 1)),
+        Body::Review => Some((0, 2)),
+        Body::Plan => Some((0, 3)),
+        Body::Test => Some((0, 4)),
+        Body::Lint => Some((0, 5)),
+        Body::PullRequest => Some((0, 6)),
+        Body::Other => Some((0, 7)),
+        Body::AiReview => Some((0, 8)),
+        Body::Implement => Some((0, 9)),
+        Body::Format => Some((1, 0)),
+        Body::Typecheck => Some((1, 1)),
+        Body::Build => Some((1, 2)),
+        Body::Icebox => Some((1, 3)),
+        Body::HumanReview => Some((1, 4)),
     }
 }
 
@@ -114,4 +118,68 @@ pub(super) fn seat(
     // a body near an edge would seat craft off the screen
     let bottom = f64::from(size.1) - 14.0;
     (Point::new(at.across, at.down.min(bottom).max(8.0)), angle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{body_at, centre};
+    use crate::body::Body;
+
+    const DESIGN: (u32, u32) = (640, 360);
+
+    const SAMPLES: u32 = 2520;
+
+    /// Seconds until the two orbits repeat together, about three and a half hours.
+    fn cycle() -> impl Iterator<Item = f64> {
+        (0..SAMPLES).map(|tick| f64::from(tick) * 5.0)
+    }
+
+    fn apart(one: Body, other: Body, clock: f64) -> f64 {
+        let (from, to) = (body_at(one, clock, DESIGN), body_at(other, clock, DESIGN));
+        (from.across - to.across).hypot(from.down - to.down)
+    }
+
+    /// Every body with each one after it.
+    fn pairs() -> impl Iterator<Item = (Body, Body)> {
+        Body::ALL.into_iter().enumerate().flat_map(|(index, one)| {
+            Body::ALL
+                .into_iter()
+                .skip(index.saturating_add(1))
+                .map(move |other| (one, other))
+        })
+    }
+
+    #[test]
+    fn no_two_bodies_ever_overlap() {
+        for (clock, (one, other)) in
+            cycle().flat_map(|clock| pairs().map(move |pair| (clock, pair)))
+        {
+            let room = f64::from(one.radius()) + f64::from(other.radius());
+            let gap = apart(one, other, clock);
+            assert!(gap > room, "{one:?} and {other:?} {gap} apart at {clock}");
+        }
+    }
+
+    #[test]
+    fn busy_trips_from_implement_cross_the_screen() {
+        let trips = [
+            (Body::Plan, 380.0),
+            (Body::Test, 380.0),
+            (Body::Review, 300.0),
+            (Body::PullRequest, 300.0),
+            (Body::Lint, 300.0),
+        ];
+        for (other, least) in trips {
+            let total: f64 = cycle()
+                .map(|clock| apart(Body::Implement, other, clock))
+                .sum();
+            let mean = total / f64::from(SAMPLES);
+            assert!(mean > least, "{other:?} {mean}");
+        }
+    }
+
+    #[test]
+    fn merge_is_the_middle() {
+        assert_eq!(body_at(Body::Merge, 90.0, DESIGN), centre(DESIGN));
+    }
 }
