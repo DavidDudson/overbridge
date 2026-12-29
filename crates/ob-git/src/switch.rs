@@ -54,31 +54,68 @@ fn has_ref(wt: &Path, reference: &str, limit: Duration) -> bool {
     .is_ok()
 }
 
+/// Whether git may run hooks. With `core.hooksPath` relative, a hook is a file of the worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hooks {
+    Run,
+    Off,
+}
+
+impl Hooks {
+    /// Go before the git subcommand.
+    #[must_use]
+    pub const fn args(self) -> &'static [&'static str] {
+        match self {
+            Self::Run => &[],
+            Self::Off => &["-c", "core.hooksPath=/dev/null"],
+        }
+    }
+}
+
+fn hooked(hooks: Hooks, wt: &Path, args: &[&str], limit: Duration) -> Result<(), GitFailure> {
+    let tree = wt.to_string_lossy();
+    let all: Vec<&str> = hooks
+        .args()
+        .iter()
+        .copied()
+        .chain(["-C", &tree])
+        .chain(args.iter().copied())
+        .collect();
+    must(None, &all, limit)?;
+
+    Ok(())
+}
+
 /// The local branch if it exists, else track origin's, else create it from `base`.
 ///
 /// # Errors
 /// The `git switch` that failed.
-pub fn switch_to(wt: &Path, branch: &str, base: &str, limit: Duration) -> Result<(), GitFailure> {
-    let tree = wt.to_string_lossy();
+pub fn switch_to(
+    wt: &Path,
+    branch: &str,
+    base: &str,
+    hooks: Hooks,
+    limit: Duration,
+) -> Result<(), GitFailure> {
     let remote = format!("origin/{branch}");
 
     if has_ref(wt, &format!("refs/heads/{branch}"), limit) {
-        must(None, &["-C", &tree, "switch", branch], limit)?;
+        hooked(hooks, wt, &["switch", branch], limit)
     } else if has_ref(wt, &format!("refs/remotes/{remote}"), limit) {
-        must(
-            None,
-            &["-C", &tree, "switch", "-c", branch, "--track", &remote],
+        hooked(
+            hooks,
+            wt,
+            &["switch", "-c", branch, "--track", &remote],
             limit,
-        )?;
+        )
     } else {
-        must(
-            None,
-            &["-C", &tree, "switch", "--no-track", "-c", branch, base],
+        hooked(
+            hooks,
+            wt,
+            &["switch", "--no-track", "-c", branch, base],
             limit,
-        )?;
+        )
     }
-
-    Ok(())
 }
 
 /// Leave `wt` on a detached HEAD, freeing its branch.
@@ -101,20 +138,18 @@ pub fn fetch_pull_head(
     wt: &Path,
     number: u64,
     reference: &str,
+    hooks: Hooks,
     limit: Duration,
 ) -> Result<(), GitFailure> {
-    must(
-        None,
+    hooked(
+        hooks,
+        wt,
         &[
-            "-C",
-            &wt.to_string_lossy(),
             "fetch",
             "--quiet",
             "origin",
             &format!("+pull/{number}/head:{reference}"),
         ],
         limit,
-    )?;
-
-    Ok(())
+    )
 }

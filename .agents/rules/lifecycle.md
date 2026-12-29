@@ -33,6 +33,7 @@ paths:
 - Inject the clock, liveness probe and git into `precommit.rs`. Do not call them directly.
 - Write the forwarding hook scripts of `git_env.rs` at 0755 in a 0700 folder.
 - `hooks.rs` runs `hooks.<name>` with `sh -c` in the worktree and stops at the first failure. An unreadable config logs and passes.
+- A review workspace (`ob_ws::is_review`) holds someone else's PR: run nothing from its worktrees unasked. Run no hook, pass `Hooks::Off` to git that changes its files, and start its agent in the workspace folder with `--setting-sources user`, no dev shell and no repo config. Write the `review` mark before the first checkout of the PR.
 
 - Keep `item brief` and `start` branch-name decisions on the same rules (`start_branch.rs`). A workspace that already holds the item keeps its name.
 - Skip `isIceboxed` in any code that lists workspaces for tabs. `entries()` and `workspaceNames()` leave them out.
