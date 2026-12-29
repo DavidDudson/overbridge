@@ -187,6 +187,7 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
             pr: plan("pr", "number").and_then(Value::as_u64),
             branch: plan("scope", "branch").and_then(Value::as_str),
             run: text("run"),
+            sha: plan("scope", "head").and_then(Value::as_str),
         },
         now,
     );
