@@ -13,6 +13,7 @@ mod caches;
 pub mod cards;
 mod change;
 pub mod components;
+pub mod departures;
 mod facts;
 pub mod find;
 pub mod finished;

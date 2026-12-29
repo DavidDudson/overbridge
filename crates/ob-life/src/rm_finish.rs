@@ -124,7 +124,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         },
     );
-    let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims));
+    let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims), &claims);
     let stage = recorded_stage(&meta, ws, job.created);
     let mut io = RemoveIo {
         err: &mut *ctx.err,

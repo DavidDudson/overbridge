@@ -2505,6 +2505,31 @@ pub struct UnreadableArmada {
     pub error: String,
 }
 
+wire_enum! {
+    /// How a removed workspace left.
+    DepartureOutcome {
+        Merged => "merged",
+        Closed => "closed",
+        Removed => "removed",
+    }
+}
+
+/// One removed workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Departure {
+    pub ws: String,
+    pub outcome: DepartureOutcome,
+    /// In epoch milliseconds.
+    #[serde(rename = "atMs")]
+    pub at_ms: u64,
+}
+
+/// `GET /view/departures`: the workspaces removed lately, the last removed first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Departures {
+    pub departures: Vec<Departure>,
+}
+
 /// The armada item a workspace works on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RowArmada {
