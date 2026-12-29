@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::AnalyticsError;
 
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 6] = [
 "
 CREATE TABLE cursor (
     source TEXT PRIMARY KEY,
@@ -135,6 +135,22 @@ CREATE TRIGGER click_daily_rollup AFTER INSERT ON click BEGIN
     INSERT INTO click_daily (day, id, screen, input, count)
     VALUES (new.ts - new.ts % 86400, new.id, new.screen, new.input, 1)
     ON CONFLICT (day, id, screen, input) DO UPDATE SET count = count + 1;
+END;
+",
+    "
+ALTER TABLE click_daily ADD COLUMN last_ms INTEGER NOT NULL DEFAULT 0;
+UPDATE click_daily SET last_ms = coalesce(
+    (SELECT max(at_ms) FROM click
+     WHERE click.id = click_daily.id AND click.screen = click_daily.screen AND click.input = click_daily.input
+       AND click.ts - click.ts % 86400 = click_daily.day),
+    day * 1000
+);
+DROP TRIGGER click_daily_rollup;
+CREATE TRIGGER click_daily_rollup AFTER INSERT ON click BEGIN
+    INSERT INTO click_daily (day, id, screen, input, count, last_ms)
+    VALUES (new.ts - new.ts % 86400, new.id, new.screen, new.input, 1, new.at_ms)
+    ON CONFLICT (day, id, screen, input)
+    DO UPDATE SET count = count + 1, last_ms = max(last_ms, excluded.last_ms);
 END;
 ",
 ];

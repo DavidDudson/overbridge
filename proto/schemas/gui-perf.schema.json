@@ -230,6 +230,32 @@
       ],
       "type": "object"
     },
+    "PerfControl": {
+      "description": "One control's clicks on one screen: `count` within the window, `last_ms` (epoch ms) ever.",
+      "properties": {
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "lastMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "screen",
+        "count",
+        "lastMs"
+      ],
+      "type": "object"
+    },
     "PerfCost": {
       "description": "Cost over the turns that could be priced.",
       "properties": {
@@ -2190,6 +2216,16 @@
         "$ref": "#/$defs/PerfCommand"
       },
       "type": "array"
+    },
+    "controls": {
+      "description": "The controls with a click ever, per screen; absent when the click store could not be read.",
+      "items": {
+        "$ref": "#/$defs/PerfControl"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "dashboard": {
       "$ref": "#/$defs/PerfDashboard"

@@ -716,6 +716,19 @@ pub struct Perf {
     pub errors: Vec<PerfError>,
     #[serde(default)]
     pub calls: Vec<PerfCall>,
+    /// The controls with a click ever, per screen; absent when the click store could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controls: Option<Vec<PerfControl>>,
+}
+
+/// One control's clicks on one screen: `count` within the window, `last_ms` (epoch ms) ever.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfControl {
+    pub id: String,
+    pub screen: String,
+    pub count: i64,
+    pub last_ms: i64,
 }
 
 wire_enum! {

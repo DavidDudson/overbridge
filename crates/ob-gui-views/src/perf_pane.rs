@@ -45,6 +45,7 @@ pub enum PerfView {
     Machine,
     Trends,
     Procs,
+    Controls,
     Checks,
     QueueHours,
     CheckRuns,
@@ -87,6 +88,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Idle, "Idle claims"),
             row(PerfView::Machine, "Machine"),
             row(PerfView::Procs, "Procs"),
+            row(PerfView::Controls, "Button use"),
         ],
     ),
     (
@@ -317,6 +319,7 @@ impl PerfPane {
             | PerfView::Idle
             | PerfView::Machine
             | PerfView::Procs
+            | PerfView::Controls
             | PerfView::Checks
             | PerfView::QueueHours
             | PerfView::CheckRuns
@@ -497,6 +500,7 @@ impl PerfPane {
             | PerfView::Machine
             | PerfView::Trends
             | PerfView::Procs
+            | PerfView::Controls
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Stages
@@ -578,6 +582,7 @@ impl PerfPane {
                 | PerfView::Machine
                 | PerfView::Trends
                 | PerfView::Procs
+                | PerfView::Controls
                 | PerfView::Checks
                 | PerfView::Commands
                 | PerfView::Calls
@@ -838,6 +843,7 @@ impl PerfPane {
             | PerfView::Machine
             | PerfView::Trends
             | PerfView::Procs
+            | PerfView::Controls
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Calls
@@ -1182,7 +1188,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..22 {
+        for _ in 0..23 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1203,6 +1209,7 @@ mod tests {
                 "Idle claims",
                 "Machine",
                 "Procs",
+                "Button use",
                 "Checks",
                 "Queue by hour",
                 "Check runs",

@@ -28,6 +28,7 @@ mod lists;
 mod matches;
 mod perf_cards;
 mod perf_checks;
+mod perf_controls;
 mod perf_dashboard;
 mod perf_fmt;
 mod perf_history;

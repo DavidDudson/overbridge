@@ -81,6 +81,7 @@ impl History {
             | PerfView::Machine
             | PerfView::Trends
             | PerfView::Procs
+            | PerfView::Controls
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Stages

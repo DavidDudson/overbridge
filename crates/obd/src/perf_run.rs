@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
+use ob_proto::gui::perf::PerfControl;
 use serde_json::{Map, Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -97,6 +98,33 @@ impl PerfHandle {
 
     pub(crate) fn meta(&self) -> &std::path::Path {
         &self.inner.meta
+    }
+
+    /// The controls clicked in the last `secs`, or ever; none when the click store cannot be read.
+    pub(crate) fn controls(&self, secs: Option<i64>) -> Option<Vec<PerfControl>> {
+        let analytics = self
+            .inner
+            .analytics
+            .get()
+            .filter(|found| found.caught_up())?;
+        let since = secs.map(|secs| (now_ms() / 1000).saturating_sub(secs));
+        let used = analytics
+            .reader()
+            .ok()?
+            .used(since)
+            .inspect_err(|err| tracing::warn!("analytics read: {err}"))
+            .ok()?;
+
+        Some(
+            used.into_iter()
+                .map(|row| PerfControl {
+                    id: row.id,
+                    screen: row.screen,
+                    count: row.count,
+                    last_ms: row.last_ms,
+                })
+                .collect(),
+        )
     }
 
     pub(crate) fn views(&self) -> &PerfViews {
