@@ -1,11 +1,9 @@
 import { atom, memberOf, read, update } from 'claude-code'
 
 import {
-  absOf,
-  bashChanges,
   ChangeKind,
   changedIn,
-  changeOf,
+  changesOf,
   clip,
   CollapsedKind,
   collapsedParts,
@@ -30,7 +28,6 @@ import {
   Outcome,
   outcomeOf,
   parseFenceDiff,
-  relTo,
   rowOf,
   shownClock,
   Tone,
@@ -40,6 +37,7 @@ import {
   turnParts,
 } from './summary.mjs'
 import { createPollGate, PollCost, pollPlanOf } from './poll-gate.mjs'
+import { createScriptLedger, scriptRows } from './repl-rows.mjs'
 
 const files = atom({ plugin: 'compact-work', key: 'files' }, [], {
   shape: 'files-1',
@@ -62,6 +60,17 @@ const callMs = atom({ plugin: 'compact-work', key: 'callMs' }, 0, {
   shape: 'callMs-1',
 })
 
+/** A REPL script's row data, one member per REPL call id. */
+const scriptOf = atom({ plugin: 'compact-work', key: 'scriptOf' }, null, {
+  shape: 'scriptOf-1',
+})
+/** The REPL call an inner call belongs to, one member per inner call id; such a call draws under its script's row. */
+const parentOf = atom({ plugin: 'compact-work', key: 'parentOf' }, '', {
+  shape: 'parentOf-1',
+})
+
+const ledger = createScriptLedger()
+
 const MAX_TURNS = 200
 
 /** Tags live in this module, so rows drawn before a reload show in full. */
@@ -83,6 +92,11 @@ const idOf = (call) => {
   const id = call.tool_use_id
   return typeof id === 'string' ? id : undefined
 }
+
+const isOwned = async ($, id) => id !== undefined && (await read($, memberOf(parentOf, { requestId: id }))) !== ''
+
+const scriptAt = async ($, call) =>
+  call.tool === ToolName.Repl && idOf(call) !== undefined ? read($, memberOf(scriptOf, { requestId: idOf(call) })) : null
 
 const timeOf = async ($, id) => {
   if (id === undefined) {
@@ -140,6 +154,7 @@ const INSTRUCTION = [
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
   'Text you write between a tool result and your next tool call can reach the user only as a one-line summary. Never put a table or anything else they must read in full there: put it in the reply that ends the turn, or, when they need it to answer a question, as plain text in the AskUserQuestion option descriptions (Markdown tables do not render there).',
   'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
+  'Give every REPL call a `description` saying why it runs: its row shows that and what the script did, never the code.',
   'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
   'Results of commands and scripts you start arrive on their own when they end; end the turn or call Poll once instead of a loop, and put what you need from a result in the script\'s return value so the REPL row shows it.',
   'A wait a skill step requires needs no ask: Poll while your subagents and the CodeRabbit review run, and call propose_review straight away, since the user decides in the pane it opens.',
@@ -185,58 +200,6 @@ const COLLAPSED_COLOR = {
 const TAIL_COLOR = {
   [Outcome.Warn]: 'warning',
   [Outcome.Failed]: 'error',
-}
-
-/** Splits a shell command line into words, honouring quotes and backslash escapes. */
-const words = (line) => {
-  const out = []
-  let cur = ''
-  let quote = ''
-  let isOpen = false
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-
-    if (quote) {
-      if (ch === quote) quote = ''
-      else if (ch === '\\' && quote === '"' && i + 1 < line.length) cur += line[++i]
-      else cur += ch
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-      isOpen = true
-    } else if (ch === '\\' && i + 1 < line.length) {
-      cur += line[++i]
-      isOpen = true
-    } else if (/\s/.test(ch)) {
-      if (cur || isOpen) out.push(cur)
-      cur = ''
-      isOpen = false
-    } else {
-      cur += ch
-      isOpen = true
-    }
-  }
-
-  if (cur || isOpen) out.push(cur)
-
-  return out
-}
-
-/** Paths a plain `rm` or `git rm` command removes (recursive forms and globs are skipped). */
-const removedBy = (command, cwd) => {
-  const out = []
-
-  for (const part of command.split(/&&|;|\|\|/)) {
-    const [first, ...rest] = words(part)
-    const args = first === 'git' && rest[0] === 'rm' ? rest.slice(1) : first === 'rm' ? rest : undefined
-
-    if (!args || args.some(a => /^-\w*[rR]/.test(a))) continue
-
-    for (const tok of args)
-      if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok)) out.push(absOf(cwd, tok))
-  }
-
-  return out
 }
 
 const merge = (list, c) => {
@@ -289,7 +252,7 @@ const openFile = ($, path, via) =>
   void $.process.run(['overbridge', 'diff', 'open', `--${via}`, path]).catch(() => undefined)
 
 /** One row as parts, with the buttons for the file it changed. */
-const rowView = ($, e, row, state, key, callId, startedAt, ms) => {
+const rowView = ($, e, row, state, key, callId, startedAt, ms, indent = INDENT) => {
   const { Box, Button, Text } = $.ui.resolve(e)
   const focus = row.focus
   const clock = state === Outcome.Running ? '' : shownClock(ms)
@@ -297,7 +260,7 @@ const rowView = ($, e, row, state, key, callId, startedAt, ms) => {
   return (
     <Box>
       <Text>
-        <Text>{INDENT}</Text>
+        <Text>{indent}</Text>
         <Text color={GLYPH_COLOR[state]}>{GLYPH[state]} </Text>
         <Text color={TONE_COLOR[row.tone]} bold>{row.verb}</Text>
         {row.target ? <Text>  {row.target}</Text> : null}
@@ -310,6 +273,19 @@ const rowView = ($, e, row, state, key, callId, startedAt, ms) => {
       {focus ? <Button key={`eye:${key}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, editArgs(callId, focus, startedAt))} /> : null}
       {focus ? <Button key={`edit:${key}`} plain label=" ✎" dimColor onPress={() => openFile($, focus, 'editor')} /> : null}
       {focus ? <Button key={`web:${key}`} plain label=" ↗" dimColor onPress={() => openFile($, focus, 'web')} /> : null}
+    </Box>
+  )
+}
+
+/** A script's row, with its failed calls and changed files under it. */
+const scriptView = ($, e, call, script, startedAt, callMs) => {
+  const { Box } = $.ui.resolve(e)
+  const id = idOf(call)
+  const { state, head, under } = scriptRows(call.input, script)
+  return (
+    <Box flexDirection="column">
+      {rowView($, e, head, state, `script:${id}`, id, startedAt, script.ms ?? callMs)}
+      {under.map((u, i) => rowView($, e, u.row, u.state, `script:${id}:${i}`, u.id, startedAt, undefined, INDENT + INDENT))}
     </Box>
   )
 }
@@ -337,16 +313,22 @@ const drawGroup = async ($, e, next) => {
 
   // Past-turn rows go one by one: a group can run on past a turn boundary (a Poll that started a new turn), and the calls after it still draw.
   const past = await Promise.all(calls.map(c => isPastRow($, idOf(c))))
-  const visible = visibleCalls(calls, past, isQuiet)
+  const owned = await Promise.all(calls.map(c => isOwned($, idOf(c))))
+  const visible = visibleCalls(calls, past.map((p, i) => p || owned[i]), isQuiet)
   if (visible.length === 0) return <Box />
   const times = await Promise.all(visible.map(c => timeOf($, idOf(c))))
 
   if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
     const cwd = await cwdOf($)
     const startedAt = (await read($, turn)).startedAt
+    const scripts = await Promise.all(visible.map(c => scriptAt($, c)))
     return (
       <Box flexDirection="column">
         {visible.map((c, i) => {
+          if (scripts[i]) {
+            readFold.breakRun()
+            return scriptView($, e, c, scripts[i], startedAt, times[i])
+          }
           const id = String(c.tool_use_id ?? i)
           const row = rowOf(c, cwd)
           const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
@@ -363,7 +345,7 @@ const drawGroup = async ($, e, next) => {
 
   readFold.breakRun()
   const state = groupOutcome(visible)
-  const groupMs = times.reduce<number>((n, ms) => n + (ms ?? 0), 0)
+  const groupMs = times.reduce((n, ms) => n + (ms ?? 0), 0)
   const groupClock = state === Outcome.Running ? '' : shownClock(groupMs)
 
   return (
@@ -406,6 +388,16 @@ export const register = (on, options) => {
   // Each main-loop row is tagged with its turn; a typed prompt opens the next turn, which collapses the one before.
   on('session.append', async ($, e, next) => {
     if (e.agentId === undefined) {
+      for (const block of Array.isArray(e.message?.content) ? e.message.content : []) {
+        if (block.type === 'tool_use' && block.name === ToolName.Repl) tracker.tag(block.id)
+      }
+      const { scripts, owned } = ledger.append(e)
+      for (const [id, script] of scripts) {
+        await update($, memberOf(scriptOf, { requestId: id }), () => ({ ...script, kids: [...script.kids] }))
+      }
+      for (const [id, parent] of owned) {
+        await update($, memberOf(parentOf, { requestId: id }), () => parent)
+      }
       if (e.door === Door.Prompt) {
         const moved = tracker.onPrompt(e.uuid)
         if (moved && collapses) {
@@ -509,6 +501,9 @@ export const register = (on, options) => {
       }
     }
     const isFailed = ran.deny !== undefined || ran.isError === true
+    if (isMain && callId !== undefined) {
+      ledger.note({ id: callId, tool: e.tool, input, output: ran.deny ?? ran.result, isErrored: isFailed, cwd })
+    }
     if (isGated && !isFree) {
       pollGate.ran(plan, startedMs, Date.now())
     }
@@ -528,7 +523,7 @@ export const register = (on, options) => {
     const result = ran.result && typeof ran.result === 'object' ? ran.result : undefined
 
     if (isEditTool(e.tool) && result) {
-      const c = changeOf(e.tool, result, cwd, input)
+      const [c] = changesOf(e.tool, input, result, cwd)
       if (c) {
         await update($, files, list => merge(list, c))
         await noteFiles([c.path])
@@ -536,10 +531,7 @@ export const register = (on, options) => {
         focusDiff($, c.path)
       }
     } else if (e.tool === ToolName.Bash && typeof input.command === 'string') {
-      const fromDiff = result ? bashChanges(result, cwd) : []
-      const changed = fromDiff.length
-        ? fromDiff
-        : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
+      const changed = changesOf(e.tool, input, result, cwd)
       await update($, files, list => changed.reduce(merge, list))
       await noteFiles(changed.map(c => c.path))
       await noteLines(changed)
@@ -561,7 +553,12 @@ export const register = (on, options) => {
     const { Box } = $.ui.resolve(e)
     const call = e.props
     if (isExposedTool(call.tool)) return next(e)
-    if (isQuiet(call) || (await isPastRow($, e.props.tool_use_id))) return <Box />
+    if (isQuiet(call) || (await isPastRow($, e.props.tool_use_id)) || (await isOwned($, e.props.tool_use_id))) return <Box />
+    const script = await scriptAt($, call)
+    if (script) {
+      readFold.breakRun()
+      return scriptView($, e, call, script, (await read($, turn)).startedAt, await timeOf($, e.props.tool_use_id))
+    }
     const cwd = await cwdOf($)
     const row = rowOf(call, cwd)
     const state = outcomeOf(call)

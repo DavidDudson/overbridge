@@ -467,7 +467,7 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 - Folder: `~/.claude/mods` (`$CLAUDE_CONFIG_DIR/mods`), or `mods-dir` (root only).
 - An edit to a linked mod applies after `/reload-plugins`; a new mod loads in workspaces started afterwards.
-- Bundled mods (such as `compact-work`) load from the package; your mod of the same name overrides one. `bundled-mods: false` turns them off.
+- Bundled mods (such as `compact-work`, whose REPL rows say why a script ran and what it did) load from the package; your mod of the same name overrides one. `bundled-mods: false` turns them off.
 - A mod's hooks run outside the workspace guard, so `install`, `update` and `rm` refuse to run under Claude.
 
 ## Agent

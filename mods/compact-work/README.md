@@ -9,10 +9,13 @@ prompt and no status line entry.
   A failed call is cut to its exit code and last line (`✗ Bash  tsc · exit 1 · TS2322: ...`); a run whose output reports failed tests behind
   exit 0 is a warning (`! Bash  just test · tests failed`). Paths are relative to the cwd and cut from the front. Result blocks stay hidden;
   ctrl+o shows them.
+- A REPL script's row names why it ran (its `description`, never the code) and sums up the calls it made: `✗ Run  Updating the row summary ·
+  2 commands · read 1 · edited 1 +4/-1 · 1 failed - 0:14`. Its failed calls (with their first error line) and changed files draw under it;
+  the rest stays behind ctrl+o. When two scripts end at once their calls cannot be told apart, so each draws its own row.
 - Repeat updates of one file in a request fold into the first row (`✓ Update  a.ts +9/-3 · 3 edits`); the later ones draw nothing.
 - A run of identical Read rows (polling one output file, say) folds into its first row (`✓ Read  …/tasks/b1.output · 1 line ×56`). Another
   tool row, or a read whose range or content differs, ends the run. Like the update fold, the first row shows the count when it next renders.
-- The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
+- The mod adds a prompt instruction asking Claude for a `description` on every REPL call, and one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
 - It also tells Claude to keep tables and other must-read text out of the gap between a tool result and the next call. Claude Code can
   show text written there as a one-line `· summary` and keep nothing else, with or without the mod, so no render hook can bring it back.
