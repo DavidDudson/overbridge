@@ -1,6 +1,7 @@
 //! One session on obd's PTY host per opened workspace, started on first use.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
@@ -30,12 +31,10 @@ enum Slot {
 
 /// `OVERBRIDGE_ROOT`, else `~/workspaces`.
 pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
-    lookup("OVERBRIDGE_ROOT")
-        .filter(|root| !root.is_empty())
-        .map_or_else(
-            || PathBuf::from(lookup("HOME").unwrap_or_default()).join("workspaces"),
-            PathBuf::from,
-        )
+    ob_fs::resolve_root(
+        lookup("OVERBRIDGE_ROOT").as_deref().map(OsStr::new),
+        Path::new(&lookup("HOME").unwrap_or_default()),
+    )
 }
 
 fn socket(root: &Path) -> PathBuf {

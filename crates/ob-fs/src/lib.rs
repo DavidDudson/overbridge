@@ -30,7 +30,7 @@ pub use cast::{
 pub use error::{FsError, LockError};
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace, set_stale_aside};
-pub use meta::{MetaDir, resolve_root};
+pub use meta::{MetaDir, find_root, resolve_root};
 pub use progress::update_progress;
 pub use readonly::is_read_only;
 pub use rolling::{FILE_MAX_BYTES, FILES_KEPT, RollingLog};

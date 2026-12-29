@@ -1,6 +1,7 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
 use ob_cli::worklist_board::Scope;
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -80,11 +81,10 @@ impl Config {
         uid: u32,
         tmp: &Path,
     ) -> Self {
-        let root = env("OVERBRIDGE_ROOT").map_or_else(
-            || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
-            PathBuf::from,
+        let root = ob_fs::resolve_root(
+            env("OVERBRIDGE_ROOT").as_deref().map(OsStr::new),
+            Path::new(&env("HOME").unwrap_or_default()),
         );
-        let root = fs::canonicalize(&root).unwrap_or(root);
         Self {
             root,
             stem: stem.to_owned(),

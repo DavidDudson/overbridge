@@ -44,11 +44,22 @@ impl AsRef<Path> for MetaDir {
     }
 }
 
-/// `OVERBRIDGE_ROOT` or `<home>/workspaces`, with symlinks resolved once it exists.
+/// `OVERBRIDGE_ROOT` or `<home>/workspaces`, with symlinks resolved once it exists. An empty value is unset.
 pub fn resolve_root(env_root: Option<&OsStr>, home: &Path) -> PathBuf {
-    let dir = env_root.map_or_else(|| home.join("workspaces"), PathBuf::from);
+    let dir = env_root
+        .filter(|root| !root.is_empty())
+        .map_or_else(|| home.join("workspaces"), PathBuf::from);
     let absolute = std::path::absolute(&dir).unwrap_or(dir);
     fs::canonicalize(&absolute).unwrap_or(absolute)
+}
+
+/// [`resolve_root`] for a caller whose `HOME` may be unset: `None` when neither variable names a root.
+#[must_use]
+pub fn find_root(env_root: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    let env_root = env_root.filter(|root| !root.is_empty());
+
+    (env_root.is_some() || home.is_some())
+        .then(|| resolve_root(env_root, Path::new(home.unwrap_or_default())))
 }
 
 #[cfg(test)]
@@ -81,5 +92,31 @@ mod tests {
         let link = real.join("link");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         assert_eq!(resolve_root(Some(link.as_os_str()), Path::new("/h")), real);
+    }
+
+    #[test]
+    fn an_empty_or_unset_root_is_workspaces_under_home() {
+        for (env_root, home, resolved, found) in [
+            (Some("/r"), Some("/h"), "/r", Some("/r")),
+            (Some("/r"), None, "/r", Some("/r")),
+            (Some(""), Some("/h"), "/h/workspaces", Some("/h/workspaces")),
+            (None, Some("/h"), "/h/workspaces", Some("/h/workspaces")),
+        ] {
+            let env_root = env_root.map(OsStr::new);
+            let under = Path::new(home.unwrap_or_default());
+
+            assert_eq!(
+                resolve_root(env_root, under),
+                Path::new(resolved),
+                "{env_root:?} {home:?}"
+            );
+            assert_eq!(
+                find_root(env_root, home.map(OsStr::new)),
+                found.map(PathBuf::from),
+                "{env_root:?} {home:?}"
+            );
+        }
+        assert_eq!(find_root(None, None), None);
+        assert_eq!(find_root(Some(OsStr::new("")), None), None);
     }
 }
