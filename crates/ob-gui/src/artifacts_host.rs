@@ -14,7 +14,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
-use super::{PAD, Shell, header_row, split_view};
+use super::{PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
 use crate::click_log::Press as _;
@@ -619,6 +619,15 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .into_any_element()
 }
 
+/// The picked artifact's file, or its title when it has none.
+pub(super) fn location(shell: &Shell) -> Option<String> {
+    shell
+        .artifacts
+        .model
+        .row()
+        .map(|row| row.path.clone().unwrap_or_else(|| row.title.clone()))
+}
+
 /// The side's body: the header with a tab per artifact, then the picked one.
 pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
@@ -650,7 +659,11 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
                 window.focus(&shell.focus, cx);
             });
         })
-        .child(header(shell, ws, cx))
+        .children(
+            view_mode_host::full(shell)
+                .is_none()
+                .then(|| header(shell, ws, cx)),
+        )
         .child(body)
         .into_any_element()
 }

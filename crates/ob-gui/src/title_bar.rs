@@ -28,6 +28,7 @@ pub(crate) struct TitleBar {
     active: usize,
     theme: Theme,
     trailing: Option<AnyElement>,
+    focused: Option<AnyElement>,
     on_screen: Option<OnScreen>,
     on_settings: Option<OnClick>,
     on_help: Option<OnClick>,
@@ -41,6 +42,7 @@ impl TitleBar {
             active,
             theme: theme.clone(),
             trailing: None,
+            focused: None,
             on_screen: None,
             on_settings: None,
             on_help: None,
@@ -51,6 +53,12 @@ impl TitleBar {
     /// Before the settings button.
     pub(crate) fn trailing(mut self, controls: impl IntoElement) -> Self {
         self.trailing = Some(controls.into_any_element());
+        self
+    }
+
+    /// In place of the screens and buttons; the window's own controls stay.
+    pub(crate) fn focused(mut self, row: impl IntoElement) -> Self {
+        self.focused = Some(row.into_any_element());
         self
     }
 
@@ -134,13 +142,16 @@ impl RenderOnce for TitleBar {
                 None => window.remove_window(),
             }
         };
-        Bar::new()
+        let bar = Bar::new()
             .h(px(f32::from(size::TITLE_BAR)))
             .bg(paint(&theme, Some(Token::Deck)))
             .pr(px(f32::from(space::S8)))
-            .on_close_window(close)
-            .child(
-                div()
+            .on_close_window(close);
+        if let Some(focused) = self.focused {
+            return bar.child(focused);
+        }
+        bar.child(
+            div()
                     .flex()
                     .flex_1()
                     .w_0()
@@ -162,7 +173,7 @@ impl RenderOnce for TitleBar {
                     .children(self.trailing)
                     .children(settings)
                     .child(help),
-            )
+        )
     }
 }
 
