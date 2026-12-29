@@ -158,6 +158,8 @@ impl Actions {
                 | Action::ReviewDismiss
                 | Action::ThreadReply
                 | Action::ThreadResolve
+                | Action::PendingComment
+                | Action::PendingSubmit
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry
