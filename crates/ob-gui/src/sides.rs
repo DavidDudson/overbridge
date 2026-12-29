@@ -2,7 +2,7 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_SHELL,
-    SPLIT_TURNS,
+    SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ pub(crate) enum Content {
     Editor,
     Turns,
     Artifacts,
+    Tasks,
 }
 
 impl Content {
@@ -28,10 +29,11 @@ impl Content {
             Self::Editor => SPLIT_EDITOR,
             Self::Turns => SPLIT_TURNS,
             Self::Artifacts => SPLIT_ARTIFACTS,
+            Self::Tasks => SPLIT_TASKS,
         }
     }
 
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -39,6 +41,7 @@ impl Content {
         Self::Editor,
         Self::Turns,
         Self::Artifacts,
+        Self::Tasks,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -50,6 +53,7 @@ impl Content {
             Self::Editor => "Editor",
             Self::Turns => "Turns",
             Self::Artifacts => "Artifacts",
+            Self::Tasks => "Tasks",
         }
     }
 }
@@ -141,6 +145,15 @@ impl Sides {
             Side::Left
         };
         self.side_of(Content::Claude).unwrap_or(not_diff)
+    }
+
+    /// The tasks take the side beside the agent, unless one shows them already.
+    #[must_use]
+    pub(crate) fn with_tasks(self) -> Self {
+        if self.shows(Content::Tasks) {
+            return self;
+        }
+        self.picked(self.beside_agent(), Content::Tasks)
     }
 
     /// The turns take Claude's side or the one without the diff, which can then follow them.

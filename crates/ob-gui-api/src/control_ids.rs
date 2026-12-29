@@ -60,6 +60,7 @@ controls! {
     SPLIT_EDITOR => "split.editor",
     SPLIT_TURNS => "split.turns",
     SPLIT_ARTIFACTS => "split.artifacts",
+    SPLIT_TASKS => "split.tasks",
     SPLIT_SHOW_BOTH => "split.show-both",
     SPLIT_SHOW_LEFT => "split.show-left",
     SPLIT_SHOW_RIGHT => "split.show-right",
