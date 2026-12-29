@@ -624,3 +624,61 @@ fn a_feature_branch_app_that_cannot_start_here_is_refused_and_listed_with_a_hint
         "overbridge: web only runs on a feature branch; app is on its default branch\n"
     );
 }
+
+#[test]
+fn an_app_of_a_read_only_checkout_starts_and_stops_with_no_workspace_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = Env {
+        root: dir.path().to_path_buf(),
+        cwd: dir.path().to_path_buf(),
+        name: None,
+    };
+    let checkout = dir.path().join("@explore").join("app");
+    std::fs::create_dir_all(&checkout).unwrap();
+    std::fs::write(
+        checkout.join("overbridge.yml"),
+        "apps:\n  - id: web\n    start: serve\n",
+    )
+    .unwrap();
+    let host = Fake {
+        cwd: Some(checkout),
+        // a record rejects pid 1
+        next_pid: Cell::new(10),
+        ..Fake::default()
+    };
+    let act = |action: &str| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let words = [
+            "web",
+            action,
+            "--ws",
+            "@explore",
+            "--repo",
+            "app",
+            "--no-wait",
+        ];
+        let exit = run(
+            &env,
+            &host,
+            Starter::User,
+            &words,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert!(
+            matches!(exit, Exit::Code(0)),
+            "{}",
+            String::from_utf8_lossy(&err)
+        );
+    };
+
+    act("start");
+    act("stop");
+
+    assert_eq!(host.ran.borrow().as_slice(), ["serve"]);
+    assert_eq!(host.alive.borrow().len(), 0);
+}

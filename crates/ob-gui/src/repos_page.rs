@@ -37,11 +37,24 @@ pub(crate) struct Main<'a> {
 
 fn checked_words(checkout: Option<&RepoCheckout>, now: u64) -> String {
     checkout
-        .and_then(|checkout| checkout.checked_at)
+        .and_then(|checkout| Some((checkout.checked_at?, checkout.note.is_some())))
         .map_or_else(
             || "Getting the latest main\u{2026}".to_owned(),
-            |at| format!("Latest main, checked {}", status_bar::since(at, now)),
+            |(at, left_behind)| {
+                let what = if left_behind {
+                    "Checked"
+                } else {
+                    "Latest main, checked"
+                };
+
+                format!("{what} {}", status_bar::since(at, now))
+            },
         )
+}
+
+/// The folder is there to open and to run apps from.
+const fn there(checkout: &RepoCheckout) -> bool {
+    checkout.checked_at.is_some() && !checkout.dir.is_empty()
 }
 
 fn editor_name(command: &str) -> &str {
@@ -76,12 +89,20 @@ fn app_words(entry: &Entry, now: u64) -> String {
 
 /// Starts the editor on the folder, reaped off the window's thread.
 pub(crate) fn edit(editor: &str, dir: &PathBuf) -> Result<(), String> {
-    let mut child = Command::new(editor)
-        .arg(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
+    let start = |command: &str| {
+        Command::new(command)
+            .arg(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    };
+    let mut child = start(editor)
+        // some distributions install Zed as `zeditor`
+        .or_else(|error| match (editor, error.kind()) {
+            ("zed", std::io::ErrorKind::NotFound) => start("zeditor"),
+            _ => Err(error),
+        })
         .map_err(|error| format!("could not start {editor}: {error}"))?;
     std::thread::spawn(move || child.wait());
 
@@ -108,8 +129,7 @@ fn button(selector: String, label: impl Into<SharedString>, theme: &Theme) -> (D
 fn actions(main: &Main<'_>, theme: &Theme, on_intent: &OnIntent) -> Div {
     let open = main.checkout.and_then(|checkout| {
         let editor = checkout.editor.clone()?;
-        // the folder is there once a sync has ended
-        checkout.checked_at?;
+        there(checkout).then_some(())?;
         let dir = PathBuf::from(&checkout.dir);
         let on_intent = Rc::clone(on_intent);
         let (slot, press) = button(
@@ -189,10 +209,8 @@ pub(crate) fn section(main: &Main<'_>, now: u64, theme: &Theme, on_intent: &OnIn
         .filter(|(repo, _)| repo == main.repo)
         .map(|(_, why)| ink(Token::Ink, why.clone(), theme));
     // nothing is known to run until the checkout is there
-    let synced = main
-        .checkout
-        .is_some_and(|checkout| checkout.checked_at.is_some());
-    let nothing = (synced && main.apps.is_empty()).then(|| muted(NOTHING_TO_RUN));
+    let nothing =
+        (main.checkout.is_some_and(there) && main.apps.is_empty()).then(|| muted(NOTHING_TO_RUN));
 
     div()
         .flex()
@@ -253,14 +271,20 @@ mod tests {
             ..synced.clone()
         };
         let at = synced.checked_at.expect("synced");
+        let moved = RepoCheckout {
+            note: None,
+            ..synced.clone()
+        };
 
         assert_eq!(
             [
+                checked_words(Some(&moved), at + 180_000),
                 checked_words(Some(&synced), at + 180_000),
                 checked_words(Some(&first), at),
             ],
             [
                 "Latest main, checked 3m ago",
+                "Checked 3m ago",
                 "Getting the latest main\u{2026}",
             ]
         );

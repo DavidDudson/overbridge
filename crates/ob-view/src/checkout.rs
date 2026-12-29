@@ -62,10 +62,13 @@ pub fn checkout(input: Input) -> RepoCheckout {
             .synced
             .as_ref()
             .and_then(|synced| note(&input.repo, synced)),
-        editor: input.ide.map(|name| match name.as_str() {
-            "vscode" => "code".to_owned(),
-            _ => name,
-        }),
+        editor: input
+            .ide
+            .filter(|name| name != "none")
+            .map(|name| match name.as_str() {
+                "vscode" => "code".to_owned(),
+                _ => name,
+            }),
         repo: input.repo,
         dir: input.dir,
     }
@@ -76,7 +79,25 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Synced, note};
+    use super::{Input, Synced, checkout, note};
+
+    #[rstest]
+    #[case::vs_code("vscode", Some("code"))]
+    #[case::other("zed", Some("zed"))]
+    #[case::none("none", None)]
+    fn the_editor_is_the_command_of_the_configured_ide(
+        #[case] ide: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let input = Input {
+            repo: "web".to_owned(),
+            dir: String::new(),
+            synced: None,
+            ide: Some(ide.to_owned()),
+        };
+
+        assert_eq!(checkout(input).editor.as_deref(), want);
+    }
 
     #[rstest]
     #[case::moved(true, "", None)]

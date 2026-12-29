@@ -147,10 +147,14 @@ fn input(root: &Path, repo: String, synced: Option<Synced>) -> Input {
         .ok()
         .and_then(|config| Some(config.get("ide")?.get("name")?.as_str()?.to_owned()));
 
+    let dir = ob_apps::explore_dir(root, &repo);
+
     Input {
-        dir: ob_apps::explore_dir(root, &repo)
-            .to_string_lossy()
-            .into_owned(),
+        dir: if dir.is_dir() {
+            dir.to_string_lossy().into_owned()
+        } else {
+            String::new()
+        },
         repo,
         synced,
         ide,
@@ -160,7 +164,13 @@ fn input(root: &Path, repo: String, synced: Option<Synced>) -> Input {
 pub(crate) async fn reply(core: &Core, repo: &str) -> Option<Reply> {
     let root = core.view()?.root.clone();
 
-    if !ob_view::read::registry(&root).contains_key(repo) {
+    let (registered, name) = (root.clone(), repo.to_owned());
+    let known = tokio::task::spawn_blocking(move || {
+        ob_view::read::registry(&registered).contains_key(&name)
+    })
+    .await;
+
+    if !known.unwrap_or(false) {
         return Some(Reply::json(404, &json!({ "error": "no such repo" })));
     }
     let (synced, start) = core.checkouts().read(repo, Instant::now());
