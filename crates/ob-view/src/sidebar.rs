@@ -422,7 +422,7 @@ fn grouping(
         held: match standing {
             // an open tab is iceboxed or paused only at rest
             Some(HoldStanding::Iceboxed) if tabless || at_rest => Held::Iceboxed,
-            Some(HoldStanding::Paused) => Held::Paused,
+            Some(HoldStanding::Paused) if tabless || at_rest => Held::Paused,
             Some(HoldStanding::LocalReview) => Held::LocalReview,
             _ => Held::No,
         },
@@ -775,5 +775,29 @@ mod tests {
             groups,
             [row("logged-out", "paused"), row("by-hand", "iceboxed")]
         );
+    }
+
+    #[test]
+    fn an_open_tab_put_to_sleep_is_paused_only_at_rest() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": { "asking": {}, "resting": {}, "working": {} } },
+            "agents": {
+                "asking": { "state": "waiting" },
+                "resting": { "state": "idle" },
+                "working": { "state": "busy" }
+            },
+            "holds": { "asleep": { "asking": 1, "resting": 1, "working": 1 } }
+        }))
+        .expect("input");
+
+        let paused: Vec<String> = sidebar(&input)
+            .workspaces
+            .into_iter()
+            .filter(|row| row.group.as_deref() == Some("paused"))
+            .map(|row| row.ws)
+            .collect();
+
+        assert_eq!(paused, ["resting"]);
     }
 }

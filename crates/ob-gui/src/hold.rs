@@ -95,7 +95,7 @@ fn check_waits(hold: &Hold) -> Vec<HoldWait> {
         .collect()
 }
 
-/// One with no tab has nothing to thaw.
+/// Only one with no tab can be thawed; a `Stranded` hold keeps its tab.
 fn stranded(hold: &Hold) -> HoldFace {
     let tabless = hold.reason != HoldReason::Stranded;
 

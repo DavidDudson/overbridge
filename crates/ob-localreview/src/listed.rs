@@ -81,6 +81,8 @@ pub struct Probe<'a> {
     pub alive: &'a dyn Fn(u32) -> bool,
     /// `head_of(ws, repo)` is the commit a worktree is at.
     pub head_of: &'a dyn Fn(&str, &str) -> Option<String>,
+    /// `items_of(armada)` is its items, true for a stalled one.
+    pub items_of: &'a dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
 }
 
 impl std::fmt::Debug for Probe<'_> {
@@ -155,7 +157,7 @@ pub fn review_row(
         if let Some(ice) = &item.iceboxed {
             let held = record
                 .as_object()
-                .and_then(|record| record_standing(record, |_| None))
+                .and_then(|record| record_standing(record, probe.items_of))
                 .unwrap_or(Standing::Iceboxed)
                 .phrase();
             let reason = ice.reason.as_deref().unwrap_or("no reason");
@@ -286,11 +288,38 @@ mod tests {
                     now_ms: 0,
                     alive: &|_| false,
                     head_of: &|_, _| Some(head.to_owned()).filter(|sha| !sha.is_empty()),
+                    items_of: &|_| None,
                 },
             );
 
             assert_eq!(found.err(), expected, "{record}");
         }
+    }
+
+    #[test]
+    fn a_workspace_on_a_stalled_armada_item_is_refused_as_iceboxed() {
+        let record = json!({
+            "localReview": {"at": "t", "heads": {"app": "aaa"}},
+            "iceboxed": {"since": "t", "reason": "blocked",
+                "blocked": {"armada": "night", "onItem": "app#7"}},
+        });
+
+        let found = review_row(
+            &json!({}),
+            "w",
+            &record,
+            Probe {
+                now_ms: 0,
+                alive: &|_| false,
+                head_of: &|_, _| None,
+                items_of: &|_| Some(BTreeMap::from([("app#7".to_owned(), true)])),
+            },
+        );
+
+        assert_eq!(
+            found.err(),
+            Some(Unlisted::Iceboxed("iceboxed (blocked)".to_owned()))
+        );
     }
 
     #[test]
@@ -303,6 +332,7 @@ mod tests {
                 now_ms: 0,
                 alive: &|_| false,
                 head_of: &|_, _| None,
+                items_of: &|_| None,
             },
         );
 

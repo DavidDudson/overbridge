@@ -211,7 +211,20 @@ pub(crate) fn thaw(
         record,
         (LaunchRole::Implementer, prompt, true),
         TabFocus::Foreground,
-    )
+    )?;
+
+    if record.get("stranded").is_none_or(Value::is_null) {
+        return Ok(());
+    }
+
+    // a person revived it: waits that cannot be met must not ice it again at the next rest
+    with_state(ctx, |_ctx, state| {
+        let record = workspace(state, ws)?;
+        record.shift_remove("waits");
+        record.shift_remove("stranded");
+
+        Ok(())
+    })
 }
 
 /// `thaw` opening the tab with `focus`: the check wake thaws in the background.

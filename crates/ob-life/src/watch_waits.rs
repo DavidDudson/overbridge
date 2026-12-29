@@ -74,7 +74,7 @@ fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
     })
 }
 
-/// Mark or unmark each workspace whose waits can no longer be met. It is not woken: only a person revives it.
+/// Set or drop the stranded mark of `ws`. A stranded workspace is not woken: only a person revives it.
 fn mark_stranded(ctx: &mut Ctx<'_>, ws: &str, why: Option<&str>) -> Result<(), Failure> {
     let at = ob_time::iso_text(ctx.now_ms);
 

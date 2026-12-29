@@ -629,12 +629,12 @@ pub(crate) fn pause(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     hold(ctx, asked, &parsed, Some("paused"))
 }
 
-/// Freeze `asked`. `inbox` is the word to report when an inbox event is to resume it.
+/// Freeze `asked`; with `inbox_wait_verb`, an inbox event resumes it.
 fn hold(
     ctx: &mut Ctx<'_>,
     asked: &str,
     parsed: &Parsed,
-    inbox: Option<&str>,
+    inbox_wait_verb: Option<&str>,
 ) -> Result<(), Failure> {
     let ws = require_ws(ctx, Some(asked))?;
     let record = read_workspace(ctx, &ws)?;
@@ -655,7 +655,7 @@ fn hold(
         &ws,
         &record,
         &Freezing {
-            reason: if inbox.is_some() {
+            reason: if inbox_wait_verb.is_some() {
                 "inbox-wait"
             } else {
                 "frozen"
@@ -667,7 +667,7 @@ fn hold(
         },
     )?;
 
-    let done = inbox.unwrap_or("iceboxed");
+    let done = inbox_wait_verb.unwrap_or("iceboxed");
 
     drop(writeln!(ctx.out, "{done} {ws}. The handoff is at {path}"));
 

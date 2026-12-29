@@ -159,6 +159,10 @@ pub(crate) fn hold_of(
     let why = stranded.map(str::to_owned);
     let held = |iceboxed: &IceboxIn| {
         let hold = iced(ws, iceboxed, holds);
+        // only an inbox wait hangs on the waits; checks and blockers wake it anyway
+        let why = why
+            .clone()
+            .filter(|_| matches!(stored_reason(iceboxed), IceboxReason::InboxWait));
         let gone = hold.gone || why.is_some();
         let lost = iceboxed
             .blocked
@@ -169,7 +173,7 @@ pub(crate) fn hold_of(
 
         Hold {
             standing: Some(wire_standing(stored_reason(iceboxed).standing(gone))),
-            why: why.clone().or(lost),
+            why: why.or(lost),
             gone,
             ..hold
         }
@@ -249,6 +253,27 @@ mod tests {
             let standing = held(record.clone()).and_then(|hold| hold.standing);
 
             assert_eq!(standing, Some(want), "{record}");
+        }
+    }
+
+    #[test]
+    fn unmet_waits_leave_dead_only_what_they_would_resume() {
+        let holds = Holds::default();
+        let cases = [
+            ("inbox-wait", (HoldStanding::Iceboxed, true)),
+            ("check-wait", (HoldStanding::Paused, false)),
+        ];
+
+        for (reason, want) in cases {
+            let iceboxed: IceboxIn =
+                serde_json::from_value(json!({ "reason": reason })).expect("record");
+            let hold = hold_of("w", Some(&iceboxed), Some("closed"), &holds).expect("held");
+
+            assert_eq!(
+                (hold.standing, hold.gone),
+                (Some(want.0), want.1),
+                "{reason}"
+            );
         }
     }
 

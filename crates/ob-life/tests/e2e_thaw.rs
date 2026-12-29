@@ -316,6 +316,46 @@ fn wake_w4(
 }
 
 #[test]
+fn a_manual_thaw_of_a_stranded_workspace_drops_the_waits_that_cannot_be_met() -> Res<()> {
+    let server = Server::start("stranded");
+    session(&server)?;
+    let world = world("go")?;
+    let mut marked = state(&world)?;
+    let record = marked
+        .pointer_mut("/workspaces/w4")
+        .and_then(Value::as_object_mut)
+        .ok_or("no w4 record")?;
+    record.insert(
+        "iceboxed".to_owned(),
+        serde_json::json!({"since": "2026-01-01T00:00:00Z", "reason": "inbox-wait"}),
+    );
+    record.insert(
+        "waits".to_owned(),
+        serde_json::json!([{"kind": "after", "since": "2026-01-01T00:00:00Z"}]),
+    );
+    record.insert(
+        "stranded".to_owned(),
+        serde_json::json!({"at": "2026-01-01T00:00:00Z", "why": "closed"}),
+    );
+    std::fs::write(
+        world.root.join(".overbridge/state.json"),
+        serde_json::to_string_pretty(&marked)?,
+    )?;
+
+    let ran = run(&server, &world, &["thaw", "w4"])?;
+    let thawed = state(&world)?["workspaces"]["w4"].clone();
+
+    assert_eq!(
+        (ran.code, thawed.get("waits"), thawed.get("stranded")),
+        (0, None, None),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
 fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
     let waiting = wake_w4(
         "wake-waiting",

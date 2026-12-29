@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 #[case::nothing(json!({}), false, None)]
 #[case::waits(json!({"waits": [{"kind": "a-newer-kind", "since": "x"}]}), false, Some(Standing::Paused))]
 #[case::stranded(json!({"waits": [{"kind": "after", "since": "x"}], "stranded": {"at": "x", "why": "w"}}), false, Some(Standing::Iceboxed))]
+#[case::stranded_inbox_wait(json!({"iceboxed": {"since": "x", "reason": "inbox-wait"}, "stranded": {"at": "x", "why": "w"}}), false, Some(Standing::Iceboxed))]
+#[case::stranded_check_wait(json!({"iceboxed": {"since": "x", "reason": "check-wait"}, "stranded": {"at": "x", "why": "w"}}), false, Some(Standing::Paused))]
 #[case::old_hand_icebox(json!({"iceboxed": {"since": "x"}}), false, Some(Standing::Iceboxed))]
 #[case::old_block(json!({"iceboxed": {"since": "x", "blocked": {"on": {"ws": "b"}}}}), false, Some(Standing::Paused))]
 #[case::gone_block(json!({"iceboxed": {"since": "x", "blocked": {"gone": {"at": "x", "why": "w"}}}}), false, Some(Standing::Iceboxed))]

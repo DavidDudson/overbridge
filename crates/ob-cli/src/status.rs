@@ -466,7 +466,7 @@ fn workspace_rows(
         agent,
         iceboxed,
         reason,
-        standing: status_facts::standing(&meta, work, logged_out),
+        standing: status_facts::standing(&meta, ws, work, logged_out),
         logged_out,
         stranded: work
             .get("stranded")
@@ -552,7 +552,7 @@ fn claim_row(
     })
 }
 
-/// How long a workspace is held for, then why.
+/// How a workspace is held (its standing), then why.
 fn held_note(standing: &str, reason: &str, stranded: &str) -> String {
     let why = [reason, stranded]
         .into_iter()

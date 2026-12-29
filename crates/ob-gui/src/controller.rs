@@ -1886,7 +1886,7 @@ mod tests {
             .iter()
             .map(|card| card.ws.as_str())
             .collect();
-        assert_eq!(names, ["ws2", "ws1"]);
+        assert_eq!(names, ["ws1", "ws2"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
     }
 

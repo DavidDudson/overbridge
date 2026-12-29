@@ -2,7 +2,7 @@
 //! the label of a block.
 
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_proto::state::{Standing, record_standing};
 use serde_json::{Map, Value};
@@ -262,6 +262,7 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
 /// that nothing holds.
 pub(crate) fn standing(
     meta: &Path,
+    ws: &str,
     work: &Map<String, Value>,
     logged_out: bool,
 ) -> Option<&'static str> {
@@ -271,7 +272,18 @@ pub(crate) fn standing(
         return Some(Standing::Paused.word());
     }
 
+    // an open tab is held only at rest: a registered wait does not stop a working agent
+    if !held && !at_rest(meta, ws) {
+        return None;
+    }
+
     record_standing(work, |armada| ob_fs::armada_items(meta, armada)).map(Standing::word)
+}
+
+fn at_rest(meta: &Path, ws: &str) -> bool {
+    let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
+
+    ob_fs::liveness::turn_over(meta, ws, now, &ob_fs::liveness::pid_alive)
 }
 
 /// What a blocked workspace waits on, or that its blocker went without merging.
@@ -406,6 +418,7 @@ mod tests {
     #[case::logged_out(json!({"repos": {}}), true, Some("paused"))]
     #[case::logged_out_and_held_by_hand(json!({"iceboxed": {"since": "t"}}), true, Some("iceboxed"))]
     #[case::running(json!({"repos": {}}), false, None)]
+    #[case::waiting_at_rest(json!({"waits": [{"kind": "after", "since": "t"}]}), false, Some("paused"))]
     fn a_standing_reads_the_armada_and_the_login(
         #[case] work: Value,
         #[case] logged_out: bool,
@@ -419,7 +432,17 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(standing(meta.path(), record(&work), logged_out), want);
+        assert_eq!(standing(meta.path(), "w", record(&work), logged_out), want);
+    }
+
+    #[test]
+    fn a_working_agent_with_a_wait_is_not_paused() {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("agent")).unwrap();
+        std::fs::write(meta.path().join("agent/w.json"), r#"{"state":"busy"}"#).unwrap();
+        let work = json!({"waits": [{"kind": "after", "since": "t"}]});
+
+        assert_eq!(standing(meta.path(), "w", record(&work), false), None);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use ob_gui_api::{ArmadaHead, Card};
 use ob_proto::gui::{ArmadaStatus, Armadas};
-use ob_state::{Block, Group};
+use ob_state::Group;
 
 use crate::sidebar::{Arrangement, Decorations, arranged};
 use crate::state_plate::PlateState;
@@ -157,8 +157,11 @@ fn crew<'a>(head: &'a ArmadaHead, cards: &'a [Card]) -> impl Iterator<Item = &'a
 /// Its workspaces that wait on the user; a stalled item is counted apart.
 pub(crate) fn needs_you(head: &ArmadaHead, cards: &[Card]) -> usize {
     crew(head, cards)
-        .filter_map(group)
-        .filter(|group| group.block() == Block::NeedsYou && *group != Group::Stuck)
+        .filter(|card| {
+            group(card).is_some_and(|group| {
+                group.waits_on_user(card.face.logged_out) && group != Group::Stuck
+            })
+        })
         .count()
 }
 
@@ -279,6 +282,22 @@ mod tests {
         let found: Vec<Option<String>> = heads(&view).into_iter().map(|head| head.focus).collect();
 
         assert_eq!(found, [Some("a".to_owned()), None, None]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_logged_out_member_waits_on_you() -> Result<(), serde_json::Error> {
+        let found = heads(&view(&serde_json::json!([armada(
+            "a",
+            &[item(1, "running", "asleep"), item(2, "running", "expired")]
+        )]))?);
+        let mut cards = list(&[("asleep", "paused"), ("expired", "paused")])?;
+
+        for card in cards.iter_mut().filter(|card| card.ws == "expired") {
+            card.face.logged_out = true;
+        }
+
+        assert_eq!(needs_you(&found[0], &cards), 1);
         Ok(())
     }
 

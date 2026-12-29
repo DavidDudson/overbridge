@@ -321,7 +321,9 @@ pub fn record_standing(
     if let Some(held) = record.get("iceboxed").filter(|held| !held.is_null()) {
         return Some(
             Iceboxed::deserialize(held).map_or(Standing::Iceboxed, |ice| {
-                ice.standing(stranded || ice.lost(items_of))
+                let unmet = stranded && ice.waits_would_resume();
+
+                ice.standing(unmet || ice.lost(items_of))
             }),
         );
     }
@@ -375,12 +377,12 @@ impl Workspace {
     /// such as a stalled armada item.
     #[must_use]
     pub fn standing(&self, lost: bool) -> Option<Standing> {
-        let dead = lost || self.stranded().is_some();
+        let stranded = self.stranded().is_some();
 
         match &self.iceboxed {
-            Some(ice) => Some(ice.standing(dead)),
+            Some(ice) => Some(ice.standing(lost || (stranded && ice.waits_would_resume()))),
             None if self.waits.as_ref().is_some_and(|waits| !waits.is_empty()) => {
-                Some(IceboxReason::InboxWait.standing(dead))
+                Some(IceboxReason::InboxWait.standing(lost || stranded))
             }
             None => None,
         }
@@ -388,6 +390,11 @@ impl Workspace {
 }
 
 impl Iceboxed {
+    /// Whether only its waits resume it, so that unmet waits leave it dead. A check or a blocker wakes it anyway.
+    fn waits_would_resume(&self) -> bool {
+        matches!(self.reason(), IceboxReason::InboxWait)
+    }
+
     /// Whether the armada item it is blocked on is stalled or gone.
     #[must_use]
     pub fn lost(&self, items_of: impl Fn(&str) -> Option<BTreeMap<String, bool>>) -> bool {

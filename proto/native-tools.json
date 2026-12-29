@@ -956,7 +956,7 @@
       "cli": [
         "pause"
       ],
-      "description": "Pause a workspace until its next inbox event: stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept."
+      "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept."
     },
     {
       "positionals": [

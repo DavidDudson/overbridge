@@ -433,7 +433,8 @@ impl LspHandle {
         let Some(found) = locate(&self.root, probe) else {
             return refuse(403, "the path is not inside a workspace worktree");
         };
-        if let Some(reason) = refusal(&found.ws, state) {
+        let items_of = |armada: &str| ob_fs::armada_items(&self.meta, armada);
+        if let Some(reason) = refusal(&found.ws, state, &items_of) {
             return refuse(403, reason);
         }
         let entry = match (&body.lang, &body.file) {
@@ -622,7 +623,7 @@ fn status(handle: &LspHandle) -> Reply {
         state
             .workspaces
             .keys()
-            .filter(|ws| refusal(ws, Some(&state)).is_none())
+            .filter(|ws| refusal(ws, Some(&state), &|_| None).is_none())
             .cloned()
             .collect()
     });
