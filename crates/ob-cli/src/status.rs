@@ -184,7 +184,10 @@ impl Row {
             self.flag("lsp").then(|| "lsp".to_owned()),
             Some(held_note(
                 self.text("standing"),
-                self.text("reason"),
+                match self.text("reason") {
+                    "" if !self.text("login").is_empty() => "login expired",
+                    reason => reason,
+                },
                 self.text("stranded"),
             )),
             self.json
@@ -380,6 +383,7 @@ struct Header<'a> {
     reason: Option<String>,
     standing: Option<&'static str>,
     stranded: Option<String>,
+    logged_out: bool,
     facts: Facts,
 }
 
@@ -408,6 +412,9 @@ impl Header<'_> {
         }
         if let Some(standing) = self.standing {
             job.insert("standing".to_owned(), standing.into());
+        }
+        if self.logged_out {
+            job.insert("login".to_owned(), "expired".into());
         }
         if let Some(why) = &self.stranded {
             job.insert("stranded".to_owned(), why.as_str().into());
@@ -452,12 +459,15 @@ fn workspace_rows(
         .map_err(|Malformed| shape("agent"))?
         .unwrap_or("claude");
     let (iceboxed, reason) = icebox(work.get("iceboxed")).ok_or_else(|| shape("iceboxed"))?;
+    let meta = env.root.join(".overbridge");
+    let logged_out = ob_fs::login::waiting(&meta).iter().any(|name| name == ws);
     let header = Header {
         ws,
         agent,
         iceboxed,
         reason,
-        standing: status_facts::standing(work),
+        standing: status_facts::standing(&meta, work, logged_out),
+        logged_out,
         stranded: work
             .get("stranded")
             .and_then(|mark| mark.get("why"))

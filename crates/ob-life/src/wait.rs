@@ -14,7 +14,7 @@ use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
 use crate::order::is_removing;
-use crate::state::{read_workspace, require_ws, with_state, workspace};
+use crate::state::{held_phrase, read_workspace, require_ws, with_state, workspace};
 use crate::wait_reads::wait_reads;
 use crate::{Ctx, next_major};
 
@@ -126,7 +126,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let record = read_workspace(ctx, &ws)?;
 
     if record.contains_key("iceboxed") {
-        return Err(Failure::say(format!("{ws} is already iceboxed")));
+        let held = held_phrase(&ctx.env.meta(), &record);
+
+        return Err(Failure::say(format!("{ws} is already {held}")));
     }
     if is_removing(&record, ctx.now_ms) {
         return Err(Failure::say(format!("{ws} is being removed")));

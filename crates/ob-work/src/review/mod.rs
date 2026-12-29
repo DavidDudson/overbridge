@@ -52,6 +52,7 @@ mod writers;
 mod writers_tests;
 
 use ob_cli::Env;
+use ob_proto::state::{Standing, record_standing};
 use serde_json::Value;
 
 use crate::{Exit, Io};
@@ -161,6 +162,20 @@ fn review_of(env: &Env, ws: &str) -> Option<(String, i64)> {
         review.get("slug")?.as_str()?.to_owned(),
         review.get("pr")?.as_i64()?,
     ))
+}
+
+fn held_word(env: &Env, ws: &str) -> &'static str {
+    let meta = env.meta();
+    let state = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+
+    state
+        .as_ref()
+        .and_then(|state| state.get("workspaces")?.get(ws)?.as_object())
+        .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(&meta, armada)))
+        .unwrap_or(Standing::Iceboxed)
+        .phrase()
 }
 
 fn asleep(env: &Env, ws: &str) -> bool {

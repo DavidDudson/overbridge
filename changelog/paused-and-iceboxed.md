@@ -7,4 +7,5 @@ date = 2026-12-29
 group = "changed"
 breaking = true
 docs = "migrations/paused-iceboxed.md"
+media = "demos/gui-paused-iceboxed-7d388ce7.mp4"
 +++

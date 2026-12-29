@@ -119,7 +119,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
 
                 drop(writeln!(
                     ctx.err,
-                    "{ws} could not be iceboxed for local review: {why}"
+                    "{ws} could not be held for local review: {why}"
                 ));
                 let why = format!("failed: {why}");
                 journal(ctx).note(&Note::idle(("watch", "freeze"), &why).ws(&ws));

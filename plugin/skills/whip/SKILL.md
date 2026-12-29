@@ -31,7 +31,7 @@ mcp__overbridge__whip_plan {}
 It reads the state file, git in each claimed worktree and one cached `pr-state` per repo (it judges every layer of a stack). It prints a row per workspace: `ws`, `agent`, `send`, `reason`, `lines`, `proposals` and `prs`. It sends nothing. `"draft-hold-hours": N` overrides the root `watch.draft-hold-hours` (24; 0 holds none).
 
 - `send: true`: `lines` are the findings, in the order the message lists them. These are proposals waiting on the user, draft, conflict, review feedback, behind, red build, uncommitted changes, commits with no PR, and item not yet shipped.
-- `send: false`: `reason` says why it is done or waiting. Values are `detached, no claim`, `on main, no changes`, `merged`, `mergeable, awaiting merge`, `CI running`, `pending (blocked)`, `pending (UNKNOWN)`, `held draft` and `iceboxed`.
+- `send: false`: `reason` says why it is done or waiting. Values are `detached, no claim`, `on main, no changes`, `merged`, `mergeable, awaiting merge`, `CI running`, `pending (blocked)`, `pending (UNKNOWN)`, `held draft` and, for a held workspace, `paused`, `iceboxed` or `in local review`.
 - When `reason` is `held draft`, say "held draft" in the table's reason. The plan leaves out a held draft's draft, conflict, behind and red-build lines, because a fix only starts CI on a draft nobody is moving. The user wakes one from @prs (`W`) or asks its workspace directly.
 - A workspace with proposals is never skipped.
 
@@ -54,7 +54,7 @@ Each entry has a `decision`:
 | decision | what to do |
 | --- | --- |
 | `silenced` | nothing: the user silenced it, and the record says so |
-| `claimed` | nothing here: steps 1 and 2 cover its workspace (if the reason has `iceboxed`, say `overbridge thaw <ws>` brings it back) |
+| `claimed` | nothing here: steps 1 and 2 cover its workspace (if the reason has `paused`, `iceboxed` or `in local review`, say `overbridge thaw <ws>` brings it back) |
 | `watched` | nothing: the watch reopens its workspace when a trigger fires |
 | `waiting` | nothing: CI, a reviewer or the merge queue |
 | `pickup` | start a workspace for it (below) |

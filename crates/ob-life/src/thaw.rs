@@ -223,7 +223,7 @@ pub(crate) fn thaw_in(
     focus: TabFocus,
 ) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
-        return Err(Failure::say(format!("{ws} is not iceboxed")));
+        return Err(Failure::say(format!("{ws} is not paused or iceboxed")));
     };
     let dropped = dropped_of(ws, iceboxed)?;
 

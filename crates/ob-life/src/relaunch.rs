@@ -28,6 +28,7 @@ use crate::icebox::rows;
 use crate::layout::{ORCHESTRATION, tab_spec};
 use crate::opening::{Opening, log, require_tab, verify_agent};
 use crate::order::{is_removing, pid_alive};
+use crate::state::held_phrase;
 use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state, workspace};
 use crate::watch_deliver::has_agent_pane;
 use ob_mux::TabFocus;
@@ -103,7 +104,8 @@ fn assert_relaunchable(
     }
     if !opts.when_idle && record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         return Err(Failure::say(format!(
-            "{ws} is iceboxed. `overbridge thaw {ws}` starts its agent"
+            "{ws} is {}. `overbridge thaw {ws}` starts its agent",
+            held_phrase(&ctx.env.meta(), record)
         )));
     }
     let agent = agent_of(record)?;

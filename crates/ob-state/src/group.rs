@@ -158,6 +158,13 @@ impl Group {
         }
     }
 
+    /// Whether a workspace in this group waits on the user. A logged-out one is paused, as it
+    /// resumes by itself, yet only the user can `/login`.
+    #[must_use]
+    pub fn waits_on_user(self, logged_out: bool) -> bool {
+        self.block() == Block::NeedsYou || (logged_out && self == Self::Paused)
+    }
+
     /// The block the group is in.
     #[must_use]
     pub const fn block(self) -> Block {
@@ -281,10 +288,14 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
     if facts.removing {
         return Group::Done;
     }
+    // nothing runs until the user logs in, and it resumes by itself then
+    if facts.headline == "pending.login" || has(facts, &["login"]) {
+        return Group::Paused;
+    }
 
     let table: [(&[&str], Group); 6] = [
         (&["comment-approval"], Group::CommentProposals),
-        (&["login", "permission", "question"], Group::WaitingForInput),
+        (&["permission", "question"], Group::WaitingForInput),
         (&["plan-approval"], Group::PlanToApprove),
         (&["request"], Group::Requests),
         (&["stuck-failure"], Group::Stuck),
@@ -298,7 +309,7 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
 
     match facts.headline {
         "pending.comments" => Group::CommentProposals,
-        "pending.login" | "pending.permission" | "pending.question" => Group::WaitingForInput,
+        "pending.permission" | "pending.question" => Group::WaitingForInput,
         "pending.plan" => Group::PlanToApprove,
         "pending.request" => Group::Requests,
         "pending.stuck" | "failure.unsaved" => Group::Stuck,
@@ -374,7 +385,9 @@ mod tests {
 
     #[test]
     fn a_state_lands_in_its_group() {
-        let table: [Case<'_>; 23] = [
+        let table: [Case<'_>; 25] = [
+            ("pending.login", &[("login", 5)], Group::Paused),
+            ("pending.login", &[], Group::Paused),
             ("pending.plan", &[], Group::PlanToApprove),
             (
                 "run.working",
@@ -422,6 +435,24 @@ mod tests {
 
         for (headline, pending, want) in table {
             assert_eq!(group_of(&facts(headline, pending)), want, "{headline}");
+        }
+    }
+
+    #[test]
+    fn a_logged_out_paused_workspace_still_waits_on_the_user() {
+        let table = [
+            (Group::Paused, true, true),
+            (Group::Paused, false, false),
+            (Group::Iceboxed, true, false),
+            (Group::PlanToApprove, false, true),
+        ];
+
+        for (group, logged_out, want) in table {
+            assert_eq!(
+                group.waits_on_user(logged_out),
+                want,
+                "{group:?} {logged_out}"
+            );
         }
     }
 

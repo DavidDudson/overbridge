@@ -702,7 +702,7 @@ fn nudge_unit<Param: WatchPort>(
     // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when
     // its reason lets one in
     if unreachable(&unit.item, ctx.config) {
-        record_held(port, unit, "iceboxed, and a nudge may not thaw it");
+        record_held(port, unit, "held, and a nudge may not thaw it");
         return;
     }
 

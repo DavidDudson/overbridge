@@ -7,6 +7,7 @@ use ob_proc::tree::runs_agent;
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::state::held_phrase;
 use crate::state::read_workspace;
 
 const USAGE: &str = "usage: overbridge send <workspace> <text>";
@@ -60,15 +61,23 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if name.is_empty() || text.is_empty() {
         return Err(Failure::say(USAGE));
     }
-    let iceboxed = !runs_agent(name) && read_workspace(ctx, name)?.contains_key("iceboxed");
+    let held = if runs_agent(name) {
+        None
+    } else {
+        let record = read_workspace(ctx, name)?;
+
+        record
+            .contains_key("iceboxed")
+            .then(|| held_phrase(&ctx.env.meta(), &record))
+    };
 
     if message.is_empty() {
         return Err(Failure::say(format!("{USAGE}: the message is empty")));
     }
 
-    if iceboxed {
+    if let Some(held) = held {
         return Err(Failure::say(format!(
-            "{name} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {name}`"
+            "{name} is {held}, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
     tell(ctx, name, Notice::Message, message)?;

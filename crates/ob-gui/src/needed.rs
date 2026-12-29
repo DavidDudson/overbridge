@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use gpui::Task;
 use ob_gui_api::Card;
 use ob_proto::gui::PrRow;
-use ob_state::{Block, Group, Rank};
+use ob_state::{Group, Rank};
 
 use crate::controls::button;
 use crate::lucide::Lucide;
@@ -204,8 +204,9 @@ fn agents<'a>(sources: &Sources<'a>) -> impl Iterator<Item = Needed> + 'a {
         .iter()
         .filter(|card| !mergeable(card))
         .filter_map(|card| {
-            let group = group_of(card)
-                .filter(|group| group.block() == Block::NeedsYou && *group != Group::Stuck)?;
+            let group = group_of(card).filter(|group| {
+                group.waits_on_user(card.face.logged_out) && *group != Group::Stuck
+            })?;
             let since = card.waiting_since.unwrap_or(u64::MAX);
 
             Some((Rank { group, since }, card))
@@ -386,6 +387,26 @@ mod tests {
                 (Section::Mergeable, workspace("ship")),
                 (Section::Reviews, Spot::Url("u8".to_owned())),
             ]
+        );
+    }
+
+    #[test]
+    fn a_logged_out_workspace_is_needed_though_paused() {
+        let mut logged_out = card("logged-out", "paused", 1);
+        logged_out.face.logged_out = true;
+        let cards = [logged_out, card("waiting", "paused", 1)];
+
+        let items = needed(&Sources {
+            cards: &cards,
+            question: None,
+            ready: Vec::new(),
+            gated: Vec::new(),
+            reviews: Vec::new(),
+        });
+
+        assert_eq!(
+            listed(&items),
+            vec![(Section::Agents, workspace("logged-out"))]
         );
     }
 

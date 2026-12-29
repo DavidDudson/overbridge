@@ -748,4 +748,32 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn an_expired_login_is_paused_unless_held_by_hand() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": {
+                "logged-out": {},
+                "by-hand": { "iceboxed": { "since": "x" } }
+            } },
+            "agents": {
+                "logged-out": { "state": "login" },
+                "by-hand": { "state": "login" }
+            }
+        }))
+        .expect("input");
+
+        let groups: Vec<(String, Option<String>)> = sidebar(&input)
+            .workspaces
+            .into_iter()
+            .map(|row| (row.ws, row.group))
+            .collect();
+        let row = |ws: &str, group: &str| (ws.to_owned(), Some(group.to_owned()));
+
+        assert_eq!(
+            groups,
+            [row("logged-out", "paused"), row("by-hand", "iceboxed")]
+        );
+    }
 }

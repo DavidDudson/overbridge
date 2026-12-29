@@ -69,7 +69,11 @@ pub fn refusal(ws: &str, state: Option<&State>) -> Option<&'static str> {
     } else if item.removing.is_some() {
         Some("the workspace is being removed")
     } else if item.iceboxed.is_some() {
-        Some("the workspace is iceboxed")
+        Some(match item.held_phrase(|_| None) {
+            "paused" => "the workspace is paused",
+            "in local review" => "the workspace is in local review",
+            _ => "the workspace is iceboxed",
+        })
     } else if item.lsp.is_none() {
         Some(NOT_OPTED_IN)
     } else {

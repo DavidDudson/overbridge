@@ -106,7 +106,8 @@ pub(super) fn ask(
         return fail(
             io,
             &format!(
-                "{ws} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {ws}`"
+                "{ws} is {}, so no agent is running. Thaw it first with `overbridge thaw {ws}`",
+                super::held_word(env, &ws)
             ),
         );
     }

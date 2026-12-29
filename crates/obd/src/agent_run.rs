@@ -184,7 +184,10 @@ pub(crate) async fn answer(
     if !name.starts_with('@') && session_run::iceboxed(&meta_dir(&view.root), &name) {
         return failure(
             409,
-            &format!("{name} is iceboxed. Thaw it to start its agent"),
+            &format!(
+                "{name} is {}. Thaw it to start its agent",
+                session_run::held_phrase(&meta_dir(&view.root), &name)
+            ),
         );
     }
     let built = if name.starts_with('@') {

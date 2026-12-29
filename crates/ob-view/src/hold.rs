@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{Hold, HoldPr, HoldReading, HoldReason, HoldStanding};
-use ob_proto::state::{Blocked, IceboxReason, Standing};
+use ob_proto::state::{Blocked, IceboxReason, Standing, item_lost};
 use ob_worklist::epoch_ms;
 use serde::Deserialize;
 use serde_json::Value;
@@ -120,7 +120,7 @@ fn unless_lost(hold: Hold, holds: &Holds) -> Hold {
         .as_ref()
         .and_then(|name| holds.armadas.get(name))
         .zip(hold.item.as_ref())
-        .is_some_and(|(items, item)| items.get(item).copied().unwrap_or(true));
+        .is_some_and(|(items, item)| item_lost(items, item));
 
     Hold {
         gone: hold.gone || lost,

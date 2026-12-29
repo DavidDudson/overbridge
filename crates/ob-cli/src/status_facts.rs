@@ -4,8 +4,7 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ob_proto::state::{IceboxReason, Iceboxed, Standing};
-use serde::Deserialize as _;
+use ob_proto::state::{Standing, record_standing};
 use serde_json::{Map, Value};
 
 /// How long a removal with no worker pid counts as in flight.
@@ -259,21 +258,20 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     }
 }
 
-/// Whether a held or waiting workspace resumes by itself; None for any other.
-pub(crate) fn standing(work: &Map<String, Value>) -> Option<&'static str> {
-    let stranded = work.get("stranded").is_some_and(truthy);
-    let held = work.get("iceboxed").filter(|row| !row.is_null());
-    let waits = work.get("waits").and_then(Value::as_array);
+/// Whether a held or waiting workspace resumes by itself; None for any other. An expired login pauses a workspace
+/// that nothing holds.
+pub(crate) fn standing(
+    meta: &Path,
+    work: &Map<String, Value>,
+    logged_out: bool,
+) -> Option<&'static str> {
+    let held = work.get("iceboxed").is_some_and(|row| !row.is_null());
 
-    held.map(|record| {
-        Iceboxed::deserialize(record).map_or(Standing::Iceboxed, |record| record.standing(stranded))
-    })
-    .or_else(|| {
-        waits
-            .filter(|waits| !waits.is_empty())
-            .map(|_| IceboxReason::InboxWait.standing(stranded))
-    })
-    .map(Standing::word)
+    if logged_out && !held {
+        return Some(Standing::Paused.word());
+    }
+
+    record_standing(work, |armada| ob_fs::armada_items(meta, armada)).map(Standing::word)
 }
 
 /// What a blocked workspace waits on, or that its blocker went without merging.
@@ -399,6 +397,29 @@ mod tests {
             [&bare, &added].map(|work| cleanup(dir.path(), "w", record(work))),
             [Some("filed".to_owned()), None]
         );
+    }
+
+    #[rstest]
+    #[case::stalled_item(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#7"}}}), false, Some("iceboxed"))]
+    #[case::item_dropped(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#9"}}}), false, Some("iceboxed"))]
+    #[case::live_item(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#8"}}}), false, Some("paused"))]
+    #[case::logged_out(json!({"repos": {}}), true, Some("paused"))]
+    #[case::logged_out_and_held_by_hand(json!({"iceboxed": {"since": "t"}}), true, Some("iceboxed"))]
+    #[case::running(json!({"repos": {}}), false, None)]
+    fn a_standing_reads_the_armada_and_the_login(
+        #[case] work: Value,
+        #[case] logged_out: bool,
+        #[case] want: Option<&str>,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("armada")).unwrap();
+        std::fs::write(
+            meta.path().join("armada/night.json"),
+            r#"{"items":[{"repo":"app","id":"7","status":"stalled"},{"repo":"app","id":"8","status":"running"}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(standing(meta.path(), record(&work), logged_out), want);
     }
 
     #[test]

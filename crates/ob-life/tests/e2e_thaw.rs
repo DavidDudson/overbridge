@@ -169,7 +169,7 @@ fn a_workspace_that_is_not_iceboxed_is_refused_and_a_bad_call_prints_the_usage()
 
     assert_eq!(
         (warm.code, warm.err.as_str()),
-        (1, "overbridge: w1 is not iceboxed")
+        (1, "overbridge: w1 is not paused or iceboxed")
     );
     assert_eq!(
         (usage.code, usage.err.as_str()),

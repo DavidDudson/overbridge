@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{ReviewRow, Risk};
-use ob_proto::state::review_approved;
+use ob_proto::state::{Standing, record_standing, review_approved};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -50,7 +50,7 @@ pub enum Unlisted {
     Unreadable(String),
     #[error("it has no local-review mark. Run local_review_ready")]
     NoMark,
-    #[error("it is iceboxed ({0}). Thaw it")]
+    #[error("it is {0}. Thaw it")]
     Iceboxed(String),
     #[error("it is being removed")]
     Removing,
@@ -153,9 +153,18 @@ pub fn review_row(
         let mark = item.local_review.as_ref().ok_or(Unlisted::NoMark)?;
 
         if let Some(ice) = &item.iceboxed {
-            return Err(Unlisted::Iceboxed(
-                ice.reason.clone().unwrap_or_else(|| "no reason".to_owned()),
-            ));
+            let held = record
+                .as_object()
+                .and_then(|record| record_standing(record, |_| None))
+                .unwrap_or(Standing::Iceboxed)
+                .phrase();
+            let reason = ice.reason.as_deref().unwrap_or("no reason");
+
+            return Err(Unlisted::Iceboxed(if reason == held {
+                held.to_owned()
+            } else {
+                format!("{held} ({reason})")
+            }));
         }
 
         if item
@@ -226,7 +235,7 @@ mod tests {
                 None,
             ),
             (
-                json!({ "repos": claimed, "localReview": mark, "iceboxed": { "reason": "paused" } }),
+                json!({ "repos": claimed, "localReview": mark, "iceboxed": { "since": "t0", "reason": "paused" } }),
                 "aaa",
                 Some(Unlisted::Iceboxed("paused".to_owned())),
             ),

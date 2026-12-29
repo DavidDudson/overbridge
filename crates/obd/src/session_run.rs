@@ -356,6 +356,13 @@ fn stored(meta: &Path, ws: &str) -> Option<Workspace> {
         .and_then(|state| state.workspaces.get(ws).cloned())
 }
 
+/// How a message names a held workspace's state, as in `<ws> is paused`.
+pub(crate) fn held_phrase(meta: &Path, ws: &str) -> &'static str {
+    stored(meta, ws).map_or("iceboxed", |workspace| {
+        workspace.held_phrase(|armada| ob_fs::armada_items(meta, armada))
+    })
+}
+
 /// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
 #[must_use]
 pub fn ended_for_good(meta: &Path, ws: &str) -> bool {

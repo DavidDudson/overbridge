@@ -25,7 +25,7 @@ use crate::next::{attention_tabs, landing_tab};
 use crate::opening::{log, sidebar_pane};
 use crate::order::is_removing;
 use crate::session_agent;
-use crate::state::{read_workspace, repo_names, require_ws, with_state, workspace};
+use crate::state::{held_phrase, read_workspace, repo_names, require_ws, with_state, workspace};
 use crate::up::headless;
 use crate::{Ctx, next_major};
 
@@ -98,7 +98,9 @@ fn refuse(
         return Err(Failure::say(format!("{ws} is being removed")));
     }
     if record.contains_key("iceboxed") {
-        return Err(Failure::say(format!("{ws} is already iceboxed")));
+        let held = held_phrase(&ctx.env.meta(), record);
+
+        return Err(Failure::say(format!("{ws} is already {held}")));
     }
     // a pause keeps the worktrees as they are, so nothing in them can be lost
     let unsaved = if for_checks || how.reason == IceboxReason::ArmadaPaused.as_str() {
@@ -409,7 +411,9 @@ fn drop_worktrees(ctx: &mut Ctx<'_>, ws: &str, repos: &[String]) -> Result<(), F
         with_state(ctx, |_ctx, state| {
             let current = workspace(state, ws)?;
             let Some(Value::Object(iceboxed)) = current.get_mut("iceboxed") else {
-                return Err(Failure::say(format!("{ws} is no longer iceboxed")));
+                return Err(Failure::say(format!(
+                    "{ws} is no longer paused or iceboxed"
+                )));
             };
             let dropped = iceboxed
                 .entry("dropped")
@@ -575,11 +579,13 @@ pub(crate) fn freeze(
         fields.insert("blocked".to_owned(), blocked.clone());
     }
 
-    with_state(ctx, |_ctx, state| {
+    with_state(ctx, |ctx, state| {
         let current = workspace(state, ws)?;
 
         if current.contains_key("iceboxed") {
-            return Err(Failure::say(format!("{ws} is already iceboxed")));
+            let held = held_phrase(&ctx.env.meta(), current);
+
+            return Err(Failure::say(format!("{ws} is already {held}")));
         }
         current.insert("iceboxed".to_owned(), mark);
 

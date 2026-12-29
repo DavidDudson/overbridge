@@ -46,7 +46,7 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
     };
     let offline = (server == Server::Disconnected).then_some(DOWN);
     let frozen = offline.or_else(|| card.iceboxed.then(|| held_word(card)));
-    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not iceboxed"));
+    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not held"));
 
     [
         of("Open in editor", Action::Edit, None),
@@ -114,7 +114,7 @@ mod tests {
             (
                 card(Some(7), false),
                 true,
-                [None, None, None, None, Some("not iceboxed"), None],
+                [None, None, None, None, Some("not held"), None],
             ),
             (
                 card(Some(7), false),
@@ -124,7 +124,7 @@ mod tests {
                     Some("not in PR lists"),
                     None,
                     None,
-                    Some("not iceboxed"),
+                    Some("not held"),
                     None,
                 ],
             ),

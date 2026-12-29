@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use ob_fs::{FsError, LockError, LockPolicy, SystemPace, UpdateError, update_json};
+use ob_proto::state::{Standing, record_standing};
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -37,6 +38,13 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
 /// A copy of workspace `name`'s record, read without the lock.
 pub(crate) fn read_workspace(ctx: &Ctx<'_>, name: &str) -> Result<Record, Failure> {
     ob_launch::read_workspace(ctx.env, name)
+}
+
+/// How a message names a held workspace's state, as in `<ws> is paused`.
+pub(crate) fn held_phrase(meta: &Path, record: &Record) -> &'static str {
+    record_standing(record, |armada| ob_fs::armada_items(meta, armada))
+        .unwrap_or(Standing::Iceboxed)
+        .phrase()
 }
 
 /// The parsed `state.json`, read without the lock; none when there is no file.

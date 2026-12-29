@@ -31,7 +31,7 @@ pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
             row.group
                 .as_deref()
                 .and_then(Group::from_key)
-                .is_some_and(|group| group.block() == Block::NeedsYou)
+                .is_some_and(|group| group.waits_on_user(logged_out(row)))
         })
         .flat_map(|row| [row.item_url.clone(), row.item.clone()])
         .flatten()
@@ -538,6 +538,10 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
     }
 }
 
+fn logged_out(row: &SidebarRow) -> bool {
+    row.agent.state.as_str() == "login"
+}
+
 fn face(row: &SidebarRow) -> Face {
     let state = row.state.as_ref();
 
@@ -582,6 +586,7 @@ fn face(row: &SidebarRow) -> Face {
             edits: turn.edits.unwrap_or(0),
         }),
         inbox: row.inbox_unread.unwrap_or(0),
+        logged_out: logged_out(row),
         task_tally: task_tally(row),
         tallies: tallies(row),
         hold: row.hold.as_ref().map(crate::hold::words),
