@@ -187,6 +187,15 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     )
 }
 
+/// Registers a claude.ai artifact link the person pasted with `workspace`.
+#[must_use]
+pub fn artifact_link_call(workspace: &str, url: &str) -> ActionCall {
+    ActionCall::new(
+        Action::ArtifactLink,
+        [("workspace", workspace.into()), ("url", url.into())],
+    )
+}
+
 /// Asks the agent of `workspace` to ship, signed as the person's own request so it runs without asking.
 #[must_use]
 pub fn ship_request_call(workspace: &str) -> ActionCall {

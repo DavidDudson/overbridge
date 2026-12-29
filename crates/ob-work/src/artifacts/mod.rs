@@ -2,6 +2,7 @@
 //! A failure is `overbridge: <message>`, exit 1.
 
 mod gui;
+mod links;
 mod manifests;
 mod markdown;
 mod scan;
@@ -31,13 +32,14 @@ impl Failure {
     }
 }
 
-const KINDS: &str = "plan, test-plan, handoff, review, pr-body, check, scratch";
+const KINDS: &str = "plan, test-plan, handoff, review, pr-body, check, scratch, link";
 
 fn usage() -> String {
     format!(
         "usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]
        overbridge artifacts view <id> [--ws name] [--raw]
        overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]
+       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>
 kinds: {KINDS}"
     )
 }
@@ -304,7 +306,7 @@ fn add(ctx: &Ctx<'_>, source: Option<&str>, flags: &Flags, io: &mut Io<'_>) -> R
         .filter(|kind| Kind::REGISTERABLE.contains(kind));
     let Some(kind) = kind else {
         return Err(Failure::new(format!(
-            "add needs --kind pr-body|test-plan|plan|scratch\n{}",
+            "add needs --kind pr-body|test-plan|plan|scratch|link\n{}",
             usage()
         )));
     };
@@ -317,6 +319,19 @@ fn add(ctx: &Ctx<'_>, source: Option<&str>, flags: &Flags, io: &mut Io<'_>) -> R
         return Err(Failure::new(format!("no workspace '{ws}'")));
     }
     let content = match source {
+        Some(url) if kind == Kind::Link => {
+            if links::urls(url).next() != Some(url) {
+                return Err(Failure::new(format!(
+                    "not a claude.ai artifact link: {url}"
+                )));
+            }
+            url.to_owned()
+        }
+        _ if kind == Kind::Link => {
+            return Err(Failure::new(
+                "add --kind link needs the artifact's url".to_owned(),
+            ));
+        }
         None | Some("-") => {
             let mut text = String::new();
             std::io::stdin()

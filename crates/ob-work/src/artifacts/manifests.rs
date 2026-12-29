@@ -76,6 +76,7 @@ impl Manifest<'_> {
             source,
             path: file,
             body,
+            url: None,
         }
     }
 

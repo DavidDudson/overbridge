@@ -16,6 +16,7 @@ wire_enum! {
         Scratch => "scratch",
         Evidence => "evidence",
         Design => "design",
+        Link => "link",
     }
 }
 
@@ -25,6 +26,7 @@ pub enum ArtifactCategory {
     Evidence,
     Plans,
     Designs,
+    Links,
     Reviews,
     Checks,
     Handoffs,
@@ -32,10 +34,11 @@ pub enum ArtifactCategory {
 }
 
 impl ArtifactCategory {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Evidence,
         Self::Plans,
         Self::Designs,
+        Self::Links,
         Self::Reviews,
         Self::Checks,
         Self::Handoffs,
@@ -48,6 +51,7 @@ impl ArtifactCategory {
             ArtifactKind::Evidence => Self::Evidence,
             ArtifactKind::Plan | ArtifactKind::TestPlan => Self::Plans,
             ArtifactKind::Design => Self::Designs,
+            ArtifactKind::Link => Self::Links,
             ArtifactKind::Review => Self::Reviews,
             ArtifactKind::Check => Self::Checks,
             ArtifactKind::Handoff => Self::Handoffs,
@@ -61,6 +65,7 @@ impl ArtifactCategory {
             Self::Evidence => "Evidence",
             Self::Plans => "Plans",
             Self::Designs => "Designs",
+            Self::Links => "Claude artifacts",
             Self::Reviews => "Reviews",
             Self::Checks => "Checks",
             Self::Handoffs => "Handoffs",
@@ -71,7 +76,10 @@ impl ArtifactCategory {
     /// What the user comes for is open until folded; the rest is folded until opened.
     #[must_use]
     pub const fn open_at_first(self) -> bool {
-        matches!(self, Self::Evidence | Self::Plans | Self::Designs)
+        matches!(
+            self,
+            Self::Evidence | Self::Plans | Self::Designs | Self::Links
+        )
     }
 }
 
@@ -137,6 +145,9 @@ pub struct ArtifactRow {
     /// Markdown; only the view of one artifact carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The claude.ai page of a `link` artifact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// `artifacts[/<ws>[/<id>]]`: newest first.

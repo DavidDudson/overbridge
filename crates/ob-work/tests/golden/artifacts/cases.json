@@ -326,7 +326,7 @@
    "/tmp/ob-artifacts-golden/in.md"
   ],
   "stdout": "",
-  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch|link\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -339,7 +339,7 @@
    "/tmp/ob-artifacts-golden/in.md"
   ],
   "stdout": "",
-  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch|link\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -398,7 +398,7 @@
    "artifacts"
   ],
   "stdout": "",
-  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -408,7 +408,7 @@
    "bogus"
   ],
   "stdout": "",
-  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -419,7 +419,7 @@
    "extra"
   ],
   "stdout": "",
-  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -431,7 +431,7 @@
    "nope"
   ],
   "stdout": "",
-  "stderr": "overbridge: unknown kind nope\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: unknown kind nope\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },
@@ -486,7 +486,7 @@
    "view"
   ],
   "stdout": "",
-  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts add --kind link [--title text] [--ws name] <claude.ai artifact url>\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch, link\n",
   "exit": 1,
   "added": []
  },

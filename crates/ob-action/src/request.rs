@@ -22,6 +22,8 @@ pub enum Action {
     /// Restarts on the handoff, resuming the session.
     Relaunch,
     Send,
+    /// Registers a claude.ai artifact link with a workspace.
+    ArtifactLink,
     /// Puts a signed ship request in a workspace's inbox; its agent runs it without asking (a human decision). obd does it itself: no command does.
     ShipRequest,
     /// Sends again an inbox message delivery gave up on (a human decision). obd does it itself: no command does.
@@ -114,7 +116,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 66] = [
+const ALL: [Action; 67] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -123,6 +125,7 @@ const ALL: [Action; 66] = [
     Action::Thaw,
     Action::Relaunch,
     Action::Send,
+    Action::ArtifactLink,
     Action::ShipRequest,
     Action::InboxRetry,
     Action::RequestApprove,
@@ -201,6 +204,7 @@ impl Action {
             Self::Thaw => "thaw",
             Self::Relaunch => "relaunch",
             Self::Send => "send",
+            Self::ArtifactLink => "artifact-link",
             Self::ShipRequest => "ship-request",
             Self::InboxRetry => "inbox-retry",
             Self::RequestApprove => "request-approve",
@@ -584,6 +588,7 @@ fn top_args(
         | Action::Thaw
         | Action::Relaunch
         | Action::Send
+        | Action::ArtifactLink
         | Action::ShipRequest
         | Action::InboxRetry
         | Action::BindingRun
@@ -628,6 +633,20 @@ fn top_args(
         | Action::FixMain
         | Action::AgentStop => {}
     }
+    Ok(())
+}
+
+fn send_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "text"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    push_typed(args, line)
+}
+
+fn link_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "url"])?;
+    line.extend(["--kind".to_owned(), "link".to_owned()]);
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    line.push(word(args, "url")?.to_owned());
     Ok(())
 }
 
@@ -1038,6 +1057,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewSummary => vec!["review".to_owned(), "summary".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
+        Action::ArtifactLink => vec!["artifacts".to_owned(), "add".to_owned()],
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
         Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
         Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
@@ -1185,11 +1205,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::Rm => rm_args(args, &mut line)?,
         Action::RmBackup => backup_args(args, &mut line)?,
-        Action::Send => {
-            only(args, &["workspace", "text"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            push_typed(args, &mut line)?;
-        }
+        Action::Send => send_args(args, &mut line)?,
+        Action::ArtifactLink => link_args(args, &mut line)?,
         Action::AppStart
         | Action::AppStop
         | Action::AppRestart
@@ -1699,6 +1716,7 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), &["send", "w1", "--", "--force"])]
+    #[case("artifact-link", json!({"workspace": "w1", "url": "https://claude.ai/artifact/abcdefgh"}), &["artifacts", "add", "--kind", "link", "--ws", "w1", "https://claude.ai/artifact/abcdefgh"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "-shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "-shorter", "--ws", "w1"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("new", json!({"name": "spike", "repo": "app"}), &["new", "spike", "--repo", "app"])]
