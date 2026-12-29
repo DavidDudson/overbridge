@@ -5422,6 +5422,7 @@ dependencies = [
  "ob-diff",
  "ob-proto",
  "pretty_assertions",
+ "serde",
  "similar 3.3.0",
 ]
 

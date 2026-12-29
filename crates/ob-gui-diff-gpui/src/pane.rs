@@ -20,7 +20,7 @@ use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
     CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
-    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts,
+    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, Viewed, head_parts,
     line_breaks, list_rows, pending_only, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
@@ -483,6 +483,11 @@ impl DiffPane {
     pub fn toggle_everything(&mut self) {
         self.refused = None;
         self.state.toggle_everything(self.rows);
+    }
+
+    /// Keeps viewed marks from now on: `reviews` names each file's review.
+    pub fn set_viewed(&mut self, reviews: Vec<String>, viewed: Viewed) {
+        self.state.set_viewed(reviews, viewed, self.rows);
     }
 
     pub fn toggle_relaxed(&mut self) {
@@ -1736,6 +1741,11 @@ impl DiffPane {
             self.state.current_file(),
             self.state.files().len(),
         );
+        let place = if self.state.caught_up() && self.state.current_file().is_none() {
+            "Nothing changed since your last view".to_owned()
+        } else {
+            place
+        };
         let row = self
             .line()
             .child(self.part(Token::InkBright, &place))
@@ -1993,6 +2003,17 @@ impl DiffPane {
         }
     }
 
+    /// False where there is nothing for the command to act on.
+    fn applies(&self, command: Command) -> bool {
+        let opens = command != Command::OpenHidden
+            || self.state.on_hidden_file()
+            || self.state.on_thread()
+            || self.state.on_item()
+            || self.state.on_gap();
+        let views = !matches!(command, Command::Viewed | Command::SinceView);
+        opens && (views || self.state.keeps_viewed())
+    }
+
     /// A comment on the pending review, or a command on a thread; `None` runs as any command does.
     fn run_annotation(&mut self, command: Command) -> Option<KeyOutcome> {
         if let Command::Comment(side) = command {
@@ -2023,12 +2044,7 @@ impl DiffPane {
         if let Some(outcome) = self.run_annotation(command) {
             return outcome;
         }
-        if command == Command::OpenHidden
-            && !self.state.on_hidden_file()
-            && !self.state.on_thread()
-            && !self.state.on_item()
-            && !self.state.on_gap()
-        {
+        if !self.applies(command) {
             return KeyOutcome::Ignored;
         }
         self.drop_stale_column();
@@ -2057,6 +2073,7 @@ impl DiffPane {
         }
         let effect = apply(&mut self.state, command, self.rows);
         self.keep_in_view();
+        self.refused = unmarked(command, &effect);
         if effect == Effect::Follow {
             self.follow = !self.follow;
             if !self.writing() {
@@ -2068,6 +2085,12 @@ impl DiffPane {
         }
         KeyOutcome::Consumed
     }
+}
+
+/// Why a press to mark something viewed marked nothing.
+fn unmarked(command: Command, effect: &Effect) -> Option<&'static str> {
+    (command == Command::Viewed && *effect == Effect::None)
+        .then_some("Nothing here can be marked viewed: a binary change is not in the diff")
 }
 
 fn off_thread(job: Job, mail: Mail, window: &Window, cx: &App) {

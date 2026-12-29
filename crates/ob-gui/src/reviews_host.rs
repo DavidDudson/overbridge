@@ -51,10 +51,16 @@ pub(super) struct ReviewsHost {
 }
 
 impl ReviewsHost {
-    pub(super) fn new(root: PathBuf, daemon: Option<Daemon>) -> Self {
+    /// `kept` is where the viewed marks are saved; none keeps them until the window closes.
+    pub(super) fn new(root: PathBuf, daemon: Option<Daemon>, kept: Option<PathBuf>) -> Self {
+        let pane = ReviewHost::new(root, daemon);
+        let (pane, diff) = match kept {
+            Some(kept) => (pane.keeping(kept.clone()), ReviewDiff::keeping(kept)),
+            None => (pane, ReviewDiff::default()),
+        };
         Self {
-            pane: ReviewHost::new(root, daemon),
-            diff: ReviewDiff::default(),
+            pane,
+            diff,
             held_scroll: ScrollHandle::new(),
         }
     }

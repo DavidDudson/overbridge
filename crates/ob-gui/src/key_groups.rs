@@ -101,6 +101,8 @@ const REVIEWS: &[Row] = &[
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Mark the hunk or file viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
@@ -278,6 +280,8 @@ const DIFF: &[Row] = &[
     row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Review: mark the hunk or file viewed"),
+    row(&["L"], "Review: only what is left since your last view"),
     row(&["r"], "Reply to the thread under the cursor, else refresh"),
     row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
@@ -327,6 +331,8 @@ const CHUNKS: &[Row] = &[
     UP,
     row(&[" "], "Page down"),
     row(&["c"], "Add a note"),
+    row(&["V"], "Mark the chunk viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["s"], "Send the notes"),
     row(&["y"], "Approve"),
     row(&["r"], "Refresh"),
@@ -761,6 +767,8 @@ mod tests {
                         || (key.name == "b" && key.modifiers == Modifiers::NONE)
                         || (matches!(key.name.as_str(), "h" | "p")
                             && key.modifiers == Modifiers::NONE)
+                        || (matches!(key.name.as_str(), "v" | "l")
+                            && key.modifiers == Modifiers::SHIFT)
                 }),
             ),
             (

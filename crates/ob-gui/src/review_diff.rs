@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
-use ob_gui_diff_gpui::{DiffPane, Effect, Event, Mode, Pick};
+use ob_gui_diff_gpui::{DiffPane, Effect, Event, Mode, Pick, Viewed};
 use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldFinding, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
@@ -13,6 +14,7 @@ use ob_gui_views::{ActionCall, PendingLines};
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
+use crate::viewed_file;
 
 /// A write to the pending review that needs no confirmation, or why it was not sent.
 pub(crate) struct Post {
@@ -143,6 +145,10 @@ pub(crate) struct ReviewDiff {
     stale: bool,
     shown: Shown,
     span: Span,
+    /// The viewed marks, by `pr:<repo>#<number>`.
+    viewed: Viewed,
+    /// Where they are kept; none in a stub window, which keeps them until it closes.
+    kept: Option<PathBuf>,
 }
 
 fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
@@ -234,6 +240,25 @@ fn head_of(target: &ReviewTarget) -> PrHead {
 }
 
 impl ReviewDiff {
+    /// Keeps the viewed marks under `root`, starting from those already there.
+    pub(crate) fn keeping(root: PathBuf) -> Self {
+        Self {
+            viewed: viewed_file::load(&root),
+            kept: Some(root),
+            ..Self::default()
+        }
+    }
+
+    /// Each file's review, as the sections lay the files out.
+    fn file_reviews(sections: &[(String, u64, usize)]) -> Vec<String> {
+        sections
+            .iter()
+            .flat_map(|(repo, number, files)| {
+                std::iter::repeat_n(format!("pr:{repo}#{number}"), *files)
+            })
+            .collect()
+    }
+
     /// Draws the held findings and moves to the one picked in their list.
     pub(crate) fn sync(&mut self, held: &HeldPane) {
         self.mark(held.model());
@@ -415,6 +440,7 @@ impl ReviewDiff {
             *count = count.saturating_add(here.count());
             counts
         });
+        pane.set_viewed(Self::file_reviews(&sections), self.viewed.clone());
         pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
         self.sections = sections;
@@ -567,12 +593,14 @@ impl ReviewDiff {
             return (true, None);
         }
         if !self.full() {
-            if matches!(key.name.as_str(), "h" | "p")
-                && key.modifiers == Modifiers::NONE
+            let plain = matches!(key.name.as_str(), "h" | "p") && key.modifiers == Modifiers::NONE;
+            let viewing =
+                matches!(key.name.as_str(), "v" | "l") && key.modifiers == Modifiers::SHIFT;
+            if (plain || viewing)
                 && let Some(pane) = &mut self.pane
             {
                 pane.key(key);
-                return (true, None);
+                return (true, self.take_copy());
             }
             if toggles && self.pane.is_some() {
                 self.shown = Shown::Full;
@@ -733,7 +761,8 @@ impl ReviewDiff {
             | Effect::Reload
             | Effect::Edit { .. }
             | Effect::ThreadReply { .. }
-            | Effect::ThreadResolve { .. } => {}
+            | Effect::ThreadResolve { .. }
+            | Effect::Viewed { .. } => {}
         }
     }
 
@@ -811,6 +840,13 @@ impl ReviewDiff {
                 | Effect::Follow
                 | Effect::Reload
                 | Effect::Edit { .. } => copied,
+                Effect::Viewed { review, seen } => {
+                    if let Some(root) = &self.kept {
+                        viewed_file::keep(root, &review, seen.clone());
+                    }
+                    self.viewed.insert(review, seen);
+                    copied
+                }
                 Effect::ThreadReply {
                     thread,
                     about,

@@ -1,0 +1,7 @@
+description = "On the Reviews screen, a hunk marked viewed folds away, and the since-last-view scope leaves only what is new."
+width = 1280
+height = 720
+video = "gui-viewed-cb9d6ec9.mp4"
+video_sha256 = "cb9d6ec994c610b810395005e8e35e57c36a3b1e4e7a541cdea5125bf3e39f2a"
+poster = "gui-viewed-2274846d.png"
+poster_sha256 = "2274846d4b603460755e91647d3af373de114718ec46ff71a40cb472ebc0b1e1"

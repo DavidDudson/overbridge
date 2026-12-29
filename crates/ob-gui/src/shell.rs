@@ -642,7 +642,7 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
+            reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
@@ -1403,11 +1403,13 @@ impl Shell {
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
+                // only the review diff keeps viewed marks
                 Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
                 | Effect::PendingSave { .. }
                 | Effect::PendingDiscard { .. }
                 | Effect::PendingSubmit { .. }
+                | Effect::Viewed { .. }
                 | Effect::None => {}
             }
         }
