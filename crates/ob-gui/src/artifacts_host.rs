@@ -14,6 +14,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
@@ -76,7 +77,8 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
-    if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
+    let out = popout_host::out(shell, Panel::Artifacts);
+    if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
     {
         shell.read_view(key, cx);
@@ -113,6 +115,9 @@ pub(super) fn read(
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Artifacts, cx) {
+        return;
+    }
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
@@ -123,7 +128,10 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     };
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (side, sides.restored(shell.artifacts.replaced)),
+        (Some(side), _) => (
+            side,
+            sides.restored(popout_host::in_column(shell, shell.artifacts.replaced)),
+        ),
         (None, Some(side)) => (side, Content::Artifacts),
         (None, None) => (sides.beside_agent(), Content::Artifacts),
     };
@@ -316,6 +324,17 @@ fn act(
 }
 
 /// The scope, the form and the editor, behind the header's menu.
+fn edit_at_home(
+    shell: &mut Shell,
+    (ws, path): (String, String),
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.edit_path(&ws, (path.as_ref(), None), window, cx);
+    });
+}
+
 fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let model = &shell.artifacts.model;
     let (all, source) = (model.all(), model.as_source());
@@ -341,7 +360,7 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
                 let own = shell.controller.workspaces().focused().map(str::to_owned);
                 let place = if ws == "@root" { own } else { Some(ws.clone()) };
                 if let Some(place) = place {
-                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                    edit_at_home(shell, (place, path.clone()), window, cx);
                 }
             },
         )
@@ -609,8 +628,11 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                let folder = shell.root.join(&ws);
-                shell.start_editor(&ws, (&folder, None), window, cx);
+                let ws = ws.clone();
+                popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+                    let folder = shell.root.join(&ws);
+                    shell.start_editor(&ws, (&folder, None), window, cx);
+                });
             });
         },
     );
@@ -661,8 +683,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             });
         })
         .children(
-            view_mode_host::full(shell)
-                .is_none()
+            (popout_host::out(shell, Panel::Artifacts) || view_mode_host::full(shell).is_none())
                 .then(|| header(shell, ws, cx)),
         )
         .child(body)

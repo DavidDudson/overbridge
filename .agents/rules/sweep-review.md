@@ -30,7 +30,7 @@ paths:
 - Read state in panes with `tryReadState`. Writers keep `readState`, so a file `withState` cannot parse is never overwritten.
 
 - Open no review workspace for a reviews row with `reviewRequested: false` (a dropped approval nobody re-requested), and leave such rows out of the `@prs` table and badge.
-- Post a review only from `review/post.rs`, with `gh` injected.
+- Post a held review only from `review/post.rs`, with `gh` injected. It submits the viewer's pending review with it. Without a held review, obd's `pending-submit` submits it.
 - Keep `post|approve|toggle|dismiss|ask|draft` and `summary --write` user-only in `BASH_RULES`; an agent stores an overall comment only when asked. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.
