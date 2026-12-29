@@ -824,7 +824,7 @@
       "cli": [
         "tab"
       ],
-      "description": "Start a workspace's agent when it has none, else focus it."
+      "description": "Start a workspace's agent when it has none."
     },
     {
       "positionals": [
@@ -1366,7 +1366,7 @@
         "local-review",
         "status"
       ],
-      "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab."
+      "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the screen."
     },
     {
       "positionals": [],

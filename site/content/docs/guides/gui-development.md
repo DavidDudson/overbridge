@@ -34,7 +34,7 @@ Scenarios don't set the window size; `just gui-shot <scenario> 800x600` renders 
 just gui-dev-live
 ```
 
-Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/tmp` with its own socket. The root is seeded from the workspace list fixture (two workspaces, their agent and turn files). A `gh` shim on PATH answers reads with an empty list and refuses writes, and the daemon runs with a clean environment, so nothing of yours is read or changed. The root is removed when the window closes. The pane views that need caches or a request store (PRs, requests, proposals, review) are empty here: use the stub for those. There is no tmux or session host, so terminal panes cannot attach.
+Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/tmp` with its own socket. The root is seeded from `proto/fixtures/gui-input/gui-sidebar.full.json` (two workspaces, their agent and turn files). A `gh` shim on PATH answers reads with an empty list and refuses writes, and the daemon runs with a clean environment, so nothing of yours is read or changed. The root is removed when the window closes. The pane views that need caches or a request store (PRs, requests, proposals, review) are empty here: use the stub for those. There is no session host, so terminal panes cannot attach.
 
 ## Theme
 

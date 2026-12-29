@@ -699,7 +699,7 @@
           },
           {
             "name": "tab",
-            "description": "Start a workspace's agent when it has none, else focus it.",
+            "description": "Start a workspace's agent when it has none.",
             "inputSchema": {
               "type": "object",
               "properties": {

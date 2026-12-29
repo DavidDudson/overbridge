@@ -864,7 +864,7 @@
           },
           {
             "name": "local_review_status",
-            "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab.",
+            "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the screen.",
             "inputSchema": {
               "type": "object",
               "properties": {

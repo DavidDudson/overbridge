@@ -52,7 +52,7 @@ cd overbridge
 cargo build --release --locked -p ob -p obd -p ob-hook -p ob-gui
 ```
 
-The binaries are in `target/release`. `ob-gui` needs the system libraries the [GUI guide](@/docs/guides/gui.md) lists. Keep the checkout, which holds the plugins, link `target/release/ob` as `overbridge` from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
+The binaries are in `target/release`. `ob-gui` needs the system libraries the [GUI guide](@/docs/guides/gui.md) lists. Keep the checkout, which holds the plugins, link `target/release/ob` as `overbridge`, and `target/release/ob-gui`, from a folder on your PATH, and set `OVERBRIDGE_SELF=overbridge` in your shell profile.
 
 </div>
 </div>
