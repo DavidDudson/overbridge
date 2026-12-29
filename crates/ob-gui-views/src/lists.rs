@@ -1280,8 +1280,11 @@ impl PrsPane {
         self.refresh.take()
     }
 
+    /// One key can queue several calls, so a later success never hides an earlier failure.
     pub fn posted(&mut self, result: Result<(), String>) {
-        self.refused = result.err();
+        if let Err(why) = result {
+            self.refused = Some(why);
+        }
     }
 
     fn entries(&self) -> Vec<(Stage, Vec<Entry<'_>>)> {
@@ -1462,11 +1465,15 @@ impl PrsPane {
             .selected_entry()
             .and_then(|entry| entry.stack.first().map(|row| row.url.clone()))
         else {
-            self.refused = Some("This PR is not part of a stack".to_owned());
             return;
         };
-        if !self.expanded.remove(&bottom) {
-            self.expanded.insert(bottom.clone());
+        let layers: Vec<String> = self
+            .selected_entry()
+            .map_or_default(|entry| entry.stack.iter().map(|row| row.url.clone()).collect());
+        if layers.iter().any(|url| self.expanded.contains(url)) {
+            self.expanded.retain(|url| !layers.contains(url));
+        } else {
+            self.expanded.extend(layers);
         }
         self.reselect(Some(&bottom));
     }
@@ -1476,12 +1483,15 @@ impl PrsPane {
             return;
         };
         if name == "x" {
-            let calls: Vec<ActionCall> = entry
-                .own()
+            let own = entry.own();
+            let silence = own.iter().any(|row| row.silenced != Some(true));
+            let calls: Vec<ActionCall> = own
                 .iter()
                 .rev()
+                .filter(|row| (row.silenced != Some(true)) == silence)
                 .map(|row| silence_toggle_call(&row.url))
                 .collect();
+            self.refused = None;
             self.queued = calls;
         } else {
             self.open = Some(Goto::Url(entry.row.url.clone()));
@@ -1496,7 +1506,10 @@ impl PrsPane {
         let ws = row.review.as_ref().map(|env| env.ws.clone());
         match name {
             "o" => self.open = Some(Goto::Url(url)),
-            "x" => self.call = Some(silence_toggle_call(&url)),
+            "x" => {
+                self.refused = None;
+                self.call = Some(silence_toggle_call(&url));
+            }
             _enter => match ws {
                 Some(ws) => self.open = Some(Goto::Workspace(ws)),
                 None => self.refused = Some("This PR has no review workspace".to_owned()),
@@ -1513,17 +1526,23 @@ fn yours_line(entry: &Entry<'_>) -> ViewLine {
         (Some(_), false, 0) => "▾ ",
         (Some(_), false, _) => "    ",
     };
+    let muted = entry.own().iter().any(|row| row.silenced == Some(true));
+    let silenced = muted.then(|| Span::mark(crate::Mark::Silenced, Token::InkMuted));
+    let title = if muted { Token::InkMuted } else { Token::Ink };
     let above = entry.stack.len().saturating_sub(1);
     let stacked = entry
         .folded
         .then(|| Span::new(format!("  +{above} stacked"), Token::InkMuted));
     ViewLine {
-        spans: [
-            Span::new(format!("{mark}{}#{}", pr.repo, pr.number), Token::InkMuted),
-            Span::new(format!(" {}", pr.title), Token::Ink),
+        spans: std::iter::once(Span::new(
+            format!("{mark}{}#{}", pr.repo, pr.number),
+            Token::InkMuted,
+        ))
+        .chain(silenced)
+        .chain([
+            Span::new(format!(" {}", pr.title), title),
             Span::new(format!("  {}", pr.author), Token::InkMuted),
-        ]
-        .into_iter()
+        ])
         .chain(stacked)
         .collect(),
         selected: false,
@@ -2590,10 +2609,15 @@ mod tests {
     }
 
     fn stacked_pane() -> PrsPane {
+        stack_of(&[])
+    }
+
+    fn stack_of(silenced: &[u64]) -> PrsPane {
         let row = |number: u64, branch: &str, base: &str| {
             json!({
                 "repo": "app", "number": number, "title": "t", "url": format!("u{number}"),
                 "author": "dev", "draft": false, "updatedAt": "", "branch": branch, "base": base,
+                "silenced": silenced.contains(&number),
             })
         };
         let rows = [row(1, "a", "main"), row(2, "b", "a")];
@@ -2628,6 +2652,29 @@ mod tests {
         press(&mut pane, &["j", " "]);
         assert_eq!(texts(&pane.lines()), folded);
         assert_eq!(selected(&pane.lines()), [2]);
+    }
+
+    #[test]
+    fn x_on_a_half_silenced_stack_silences_the_rest_and_keeps_a_failure_shown() {
+        let mut pane = stack_of(&[2]);
+        assert!(
+            pane.lines()[2]
+                .spans
+                .iter()
+                .any(|span| span.mark == Some(crate::Mark::Silenced))
+        );
+
+        press(&mut pane, &["x"]);
+        let calls: Vec<ActionCall> = std::iter::from_fn(|| pane.take_call()).collect();
+        assert_eq!(calls, [silence_toggle_call("u1")]);
+
+        pane.posted(Err("disk full".to_owned()));
+        pane.posted(Ok(()));
+        assert!(
+            texts(&pane.lines())
+                .iter()
+                .any(|line| line.contains("disk full"))
+        );
     }
 
     #[rstest]

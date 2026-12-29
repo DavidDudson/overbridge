@@ -9,6 +9,7 @@ use std::path::Path;
 
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, gh_facts};
+use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_gh::{
     ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, scan_mentions, system_clock,
 };
@@ -548,6 +549,13 @@ fn toggle_store(
     now_ms: u64,
 ) -> Result<&'static str, SilenceError> {
     let path = meta.join("silenced.json");
+    std::fs::create_dir_all(meta).map_err(|event| event.to_string())?;
+    let _lock = StateLock::acquire(
+        &meta.join("silenced.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(|event| event.to_string())?;
     let store = read_store_for_write(&path)?;
     let mentions = read_mentions(meta).by_url;
     let now = i64::try_from(now_ms)
@@ -579,7 +587,6 @@ fn toggle_store(
         .map(|(unit, (name, at))| (unit.clone(), json!({ "state": name, "at": at })))
         .collect();
 
-    std::fs::create_dir_all(meta).map_err(|event| event.to_string())?;
     ob_fs::write_json(&path, &json!({ "items": items })).map_err(|event| event.to_string())?;
 
     Ok(state)

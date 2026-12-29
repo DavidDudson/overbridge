@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use ob_prlist::StageFacts;
 use ob_proto::gui::{PrRow, Prs};
+use serde_json::Value;
 
 use crate::requests::Command;
 
@@ -129,7 +130,7 @@ impl<'model> Entry<'model> {
     }
 }
 
-/// [`sections`] with each stack kept together, folded unless `expanded` holds its bottom PR's URL. A stack takes the most
+/// [`sections`] with each stack kept together, folded unless `expanded` holds one of its URLs. A stack takes the most
 /// urgent stage of its layers, so folding never hides what needs the user.
 #[must_use]
 pub fn listing<'model>(
@@ -155,10 +156,10 @@ pub fn listing<'model>(
                 };
                 return Some((stage_of(pr), vec![alone]));
             };
-            let bottom = stack.first().filter(|layer| std::ptr::eq(layer.row, pr))?;
+            stack.first().filter(|layer| std::ptr::eq(layer.row, pr))?;
             let rows: Vec<&PrRow> = stack.iter().map(|layer| layer.row).collect();
             let stage = rows.iter().map(|row| stage_of(row)).min()?;
-            let folded = !expanded.contains(&bottom.row.url);
+            let folded = !stack.iter().any(|layer| expanded.contains(&layer.row.url));
             let shown = stack.iter().take(if folded { 1 } else { stack.len() });
             let entries = shown
                 .map(|layer| Entry {
@@ -182,6 +183,23 @@ pub fn listing<'model>(
     }
 
     out
+}
+
+/// A forced read that failed over a cached list answers 200 with the error beside the old rows.
+///
+/// # Errors
+///
+/// The server's reason the list could not be read again.
+pub fn refresh_outcome(body: &str) -> Result<(), String> {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|reply| {
+            reply
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .map_or(Ok(()), Err)
 }
 
 /// `overbridge` arguments that start a workspace on the PR.
@@ -220,6 +238,17 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::fresh(r#"{"served":"fresh"}"#, None)]
+    #[case::stale_after_a_failed_read(
+        r#"{"served":"stale","error":"rate limited"}"#,
+        Some("rate limited")
+    )]
+    #[case::not_json("ok", None)]
+    fn a_refresh_reply_names_its_failure(#[case] body: &str, #[case] why: Option<&str>) {
+        assert_eq!(refresh_outcome(body).err().as_deref(), why);
+    }
 
     fn pr(number: u64) -> PrRow {
         PrRow {

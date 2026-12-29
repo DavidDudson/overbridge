@@ -453,6 +453,11 @@ impl Tabs {
             .map(|call| (Tab::Prs, call))
     }
 
+    /// A list read answers only the list, never a held review's write.
+    pub(crate) fn refreshed(&mut self, result: Result<(), String>) {
+        self.prs.posted(result);
+    }
+
     pub(crate) const fn take_prs_refresh(&mut self) -> Option<PrKind> {
         self.prs.take_refresh()
     }

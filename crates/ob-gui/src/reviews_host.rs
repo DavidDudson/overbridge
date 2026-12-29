@@ -27,7 +27,7 @@ use ob_gui_api::control_ids::{REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
 use ob_gui_diff_gpui::{OnPick, Pick};
-use ob_gui_views::{ActionCall, PrKind, ViewLine};
+use ob_gui_views::{ActionCall, PrKind, ViewLine, refresh_outcome};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -521,7 +521,7 @@ fn refresh_prs(this: &Shell, kind: PrKind, cx: &Context<'_, Shell>) {
             .spawn(async move { post_refresh(daemon.as_ref(), kind) })
             .await;
         this.update(cx, |shell, cx| {
-            shell.tabs.posted(Tab::Prs, result.map(|()| String::new()));
+            shell.tabs.refreshed(result);
             shell.read_tab(Tab::Prs, cx);
             cx.notify();
         })
@@ -538,8 +538,10 @@ fn post_refresh(daemon: Option<&Daemon>, kind: PrKind) -> Result<(), String> {
     daemon
         .ok_or_else(|| DOWN.to_owned())?
         .within(REFRESH_LIMIT)
-        .post(&format!("/refresh/prlist/{list}?force=1"))
-        .map_err(|error| format!("Refresh: {error}"))
+        .post_reply(&format!("/refresh/prlist/{list}?force=1"))
+        .map_err(|error| error.to_string())
+        .and_then(|body| refresh_outcome(&body))
+        .map_err(|why| format!("Refresh: {why}"))
 }
 
 fn load_review_diff(this: &Shell, job: DiffJob, cx: &Context<'_, Shell>) {
