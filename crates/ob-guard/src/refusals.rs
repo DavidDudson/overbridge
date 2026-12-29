@@ -82,9 +82,25 @@ fn too_long(what: &str, text: &str) -> String {
     )
 }
 
-/// `--flag value`, `--flag=value` or `-f value`.
-fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
-    args.iter().enumerate().find_map(|(idx, arg)| {
+/// `--flag value`, `--flag=value` or `-f value`. A word `claims` names takes the next one as its value.
+fn flag_value<'a>(
+    args: &'a [String],
+    long: &str,
+    short: &str,
+    claims: impl Fn(&str) -> bool,
+) -> Option<&'a str> {
+    let unclaimed = args
+        .iter()
+        .enumerate()
+        .scan(false, |value, (idx, arg)| {
+            let is_value = std::mem::replace(value, false);
+            *value = !is_value && (arg == long || arg == short || claims(arg));
+
+            Some((!is_value).then_some((idx, arg)))
+        })
+        .flatten();
+
+    unclaimed.into_iter().find_map(|(idx, arg)| {
         if arg == long || arg == short {
             Some(args.get(idx.saturating_add(1)).map(String::as_str))
         } else if let Some(value) = arg.strip_prefix(&format!("{long}=")) {
@@ -114,14 +130,20 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
                 args.first().map(String::as_str) == Some("pr")
                     && matches!(args.get(1).map(String::as_str), Some("create" | "edit"))
             })
-            .and_then(|_| flag_value(&inv.args, "--title", "-t"))
+            .and_then(|args| {
+                let verb = args.get(1).map_or("", String::as_str);
+
+                flag_value(&inv.args, "--title", "-t", |word| {
+                    crate::gh_write::takes_value(verb, word)
+                })
+            })
             .map(first_line)
             .filter(|text| text.encode_utf16().count() > TITLE_MAX_UTF16)
             .map(|text| too_long("the PR title", text));
 
         title.or_else(|| {
             (inv.program == "git" && inv.args.iter().any(|arg| arg == "commit"))
-                .then(|| flag_value(&inv.args, "--message", "-m"))
+                .then(|| flag_value(&inv.args, "--message", "-m", |_| false))
                 .flatten()
                 .map(first_line)
                 .filter(|str_val| str_val.encode_utf16().count() > TITLE_MAX_UTF16)

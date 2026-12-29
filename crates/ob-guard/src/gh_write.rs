@@ -146,6 +146,7 @@ const VALUE_FLAGS: &[&str] = &[
     "-T",
     "--template",
     "--recover",
+    "--in",
     "--subject",
     "--author-email",
     "--match-head-commit",
@@ -326,6 +327,7 @@ mod tests {
     #[case::url_in_field("gh api -f body=https://github.com/o/r/pull/9 repos/o/r/issues/6", Some((vec![6], false)))]
     #[case::through_overbridge("overbridge gh api -X POST repos/o/r/issues/4/comments", Some((vec![4], false)))]
     #[case::read_through_overbridge("overbridge gh api repos/o/r/pulls/5", None)]
+    #[case::repo_name_is_a_number("overbridge gh pr ready --in 123 12", Some((vec![12], false)))]
     #[case::merge_through_overbridge("overbridge gh pr merge 12 --in app", Some((vec![12], false)))]
     #[case::create_through_overbridge("overbridge gh pr create --in app --fill", Some((vec![], true)))]
     #[case::other("ls", None)]

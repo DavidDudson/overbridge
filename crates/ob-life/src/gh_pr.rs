@@ -45,7 +45,7 @@ fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>),
 fn reads_stdin(words: &[String]) -> bool {
     words
         .iter()
-        .any(|word| word == "--body-file=-" || word == "-F-")
+        .any(|word| matches!(word.as_str(), "--body-file=-" | "-F-" | "-F=-"))
         || words.windows(2).any(|pair| {
             matches!(pair, [flag, value] if (flag == "--body-file" || flag == "-F") && value == "-")
         })
@@ -79,17 +79,43 @@ fn absolute_files(verb: &str, words: Vec<String>, from: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The repo `-R` points `gh` at.
-fn repo_flag(words: &[String]) -> Option<&str> {
+/// The words that are not another flag's value.
+fn unclaimed(words: &[String]) -> impl Iterator<Item = (usize, &str)> {
+    let verb = words.get(1).map_or("", String::as_str);
+
     words
         .iter()
         .enumerate()
-        .find_map(|(at, word)| match word.as_str() {
-            "-R" | "--repo" => words.get(at.saturating_add(1)).map(String::as_str),
-            other => other
-                .strip_prefix("--repo=")
-                .or_else(|| other.strip_prefix("-R")),
+        .scan(false, move |value, (at, word)| {
+            let is_value = std::mem::replace(value, false);
+            *value = !is_value && takes_value(verb, word);
+
+            Some((!is_value).then_some((at, word.as_str())))
         })
+        .flatten()
+}
+
+/// The repo `-R` points `gh` at.
+fn repo_flag(words: &[String]) -> Option<&str> {
+    unclaimed(words).find_map(|(at, word)| match word {
+        "-R" | "--repo" => words.get(at.saturating_add(1)).map(String::as_str),
+        other => other.strip_prefix("--repo=").or_else(|| {
+            other
+                .strip_prefix("-R")
+                .map(|slug| slug.trim_start_matches('='))
+        }),
+    })
+}
+
+/// The repo of a PR named by its URL, which `gh` puts before `-R` and the folder's origin.
+fn url_repo(words: &[String]) -> Option<String> {
+    unclaimed(words).find_map(|(_, word)| {
+        let (slug, _) = word
+            .strip_prefix("https://github.com/")?
+            .split_once("/pull/")?;
+
+        Some(slug.to_owned())
+    })
 }
 
 fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> String {
@@ -179,8 +205,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     let done = GhProcess::default().run_bytes(&call);
 
     // a failed write may still have changed something
-    let slug = repo_flag(&words)
-        .map(str::to_owned)
+    let slug = url_repo(&words)
+        .or_else(|| repo_flag(&words).map(str::to_owned))
         .or_else(|| slug_of(&dir));
     if let (Some(obd), Some(slug), Some(write)) = (ctx.obd, slug, pr_write(&words)) {
         drop(obd.call(
@@ -199,8 +225,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     if code == 0
         && verb == "create"
         && let Some((ws, repo)) = &held
-        && let Err(Failure::Message(why)) = pr_record::run(ctx, &[repo, "--ws", ws])
+        && let Err(failure) = pr_record::run(ctx, &[repo, "--ws", ws])
     {
+        let why = match failure {
+            Failure::Message(why) => why,
+            Failure::Reported | Failure::Fallback => "the workspace state was not read".to_owned(),
+        };
         drop(writeln!(
             ctx.err,
             "overbridge: the PR is open but not recorded: {why}. Run `overbridge pr {repo}`"
@@ -235,6 +265,28 @@ mod tests {
         let (got, repo) = split_in(verb, words).ok().unwrap();
 
         assert_eq!((got, repo.as_deref()), (owned(kept), named));
+    }
+
+    #[rstest]
+    #[case::separate("pr merge -R o/r 1", Some("o/r"))]
+    #[case::equals("pr merge -R=o/r 1", Some("o/r"))]
+    #[case::a_title("pr edit --title -Rother/x --repo o/r", Some("o/r"))]
+    #[case::url("pr merge -R a/b https://github.com/o/r/pull/12", Some("o/r"))]
+    #[case::url_in_a_body("pr edit --body https://github.com/o/r/pull/5", None)]
+    fn names_the_repo_the_write_goes_to(#[case] line: &str, #[case] want: Option<&str>) {
+        let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        let got = url_repo(&words).or_else(|| repo_flag(&words).map(str::to_owned));
+
+        assert_eq!(got.as_deref(), want);
+    }
+
+    #[rstest]
+    #[case::equals(&["-F=-"], true)]
+    #[case::joined(&["-F-"], true)]
+    #[case::pair(&["--body-file", "-"], true)]
+    #[case::file(&["-F", "pr.md"], false)]
+    fn forwards_stdin_for_a_body_read_from_it(#[case] words: &[&str], #[case] want: bool) {
+        assert_eq!(reads_stdin(&owned(words)), want);
     }
 
     #[rstest]

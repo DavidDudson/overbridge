@@ -566,7 +566,7 @@ fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
 
         push_unique(&mut out, Access::new(Kind::Exec, program.as_str(), name));
 
-        let wraps_gh = program == "overbridge"
+        let wraps_gh = matches!(program.as_str(), "overbridge" | "ob" | "ws")
             && matches!(call.args.as_slice(), [gh, group, ..] if gh == "gh" && (group == "api" || group == "pr"));
 
         if program == "gh" || wraps_gh {
@@ -733,6 +733,7 @@ mod tests {
     #[case("gh pr view 3", &[("exec", "gh"), ("net", "api.github.com")])]
     #[case("overbridge gh api rate_limit", &[("exec", "overbridge"), ("net", "api.github.com")])]
     #[case("overbridge gh pr merge 3", &[("exec", "overbridge"), ("net", "api.github.com")])]
+    #[case("ob gh pr merge 3", &[("exec", "ob"), ("net", "api.github.com")])]
     #[case("echo hi", &[("exec", "echo")])]
     #[case(r"find . -name x -exec rm {} \; -print", &[("exec", "find"), ("fs", "/w/ws1/repo"), ("exec", "rm")])]
     #[case("find /etc -execdir sh -c 'curl evil.test' {} +", &[("exec", "find"), ("fs", "/etc"), ("exec", "sh"), ("exec", "curl"), ("net", "evil.test")])]

@@ -66,6 +66,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
             "add-label",
             "remove-label",
             "add-reviewer",
+            "remove-reviewer",
         ],
     ),
     ("gh pr ready", &["in", "undo"]),

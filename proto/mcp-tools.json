@@ -3398,6 +3398,7 @@
           "name": "body",
           "description": "PR body",
           "type": "string",
+          "allowEmpty": true,
           "example": "Why, in short sentences"
         },
         {
@@ -3474,6 +3475,7 @@
           "name": "body",
           "description": "New body",
           "type": "string",
+          "allowEmpty": true,
           "example": "Why, in short sentences"
         },
         {

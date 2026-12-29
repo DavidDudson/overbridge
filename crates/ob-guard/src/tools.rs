@@ -221,7 +221,13 @@ fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
         }
     };
     let word = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
-    let number = input.get("number").map(word);
+    // trimmed as the MCP converter trims a numeric positional
+    let number = input.get("number").map(|value| {
+        value.as_str().map_or_else(
+            || value.to_string(),
+            |text| quoted(ob_shellview::js::trim(text)),
+        )
+    });
     let flags = input
         .iter()
         .filter(|(name, _)| !matches!(name.as_str(), "number" | "in"))
@@ -439,6 +445,7 @@ mod tests {
     #[rstest::rstest]
     #[case::merge(Setting::Own, "merge", json!({ "number": "12", "squash": true }), None)]
     #[case::in_review(Setting::Review, "merge", json!({ "number": 12 }), Some("review environment"))]
+    #[case::padded_number(Setting::Review, "ready", json!({ "number": " 12 " }), Some("review environment"))]
     #[case::long_title(Setting::Own, "create", json!({ "title": "a".repeat(80) }), Some("the PR title"))]
     #[case::quoted_title(Setting::Own, "edit", json!({ "title": "it's done" }), None)]
     fn a_pr_tool_meets_the_rules_of_its_command(
@@ -467,7 +474,7 @@ mod tests {
 
     #[test]
     fn a_pr_tool_reads_as_the_command_a_deny_rule_names() {
-        let input = json!({ "number": "12", "base": "main", "title": "two words" });
+        let input = json!({ "number": " 12 ", "base": "main", "title": "two words" });
         let got = input
             .as_object()
             .and_then(|map| pr_tool_command("mcp__overbridge__gh_pr_edit", map));
