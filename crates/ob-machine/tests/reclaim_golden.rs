@@ -1,13 +1,13 @@
 //! Golden cases in `proto/fixtures/reclaim/cases.json` (the source of truth, edited by hand when
 //! the rule changes).
-use ob_proc::usage;
-use obd::pressure::{
+use ob_machine::pressure::{
     self, Candidates, MachineConfig, Why, assess, deprioritise_targets, describe_action,
     machine_line, rank_victims, victims_of,
 };
-use obd::pressure_state::{Paused, PressureState, Sleeper};
-use obd::reclaim::{self, Machine, clip, heavy_roots, is_heavy_proc, program_of};
-use obd::usage_record::MachineSample;
+use ob_machine::pressure_state::{Paused, PressureState, Sleeper};
+use ob_machine::reclaim::{self, Machine, clip, heavy_roots, is_heavy_proc, program_of};
+use ob_machine::usage_record::MachineSample;
+use ob_proc::usage;
 use std::collections::HashMap;
 
 use pretty_assertions::assert_eq;

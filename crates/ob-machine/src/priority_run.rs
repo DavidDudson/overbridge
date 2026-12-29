@@ -5,10 +5,11 @@
 //! are in `priority`.
 
 use crate::pass;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_automation::Note;
@@ -22,7 +23,7 @@ use crate::pressure_state::{patch_doc, read_doc};
 use tokio::runtime::Handle;
 
 use crate::priority::{self, BackgroundPolicy, WORKSPACE_ENV};
-use crate::top_store::TopStore;
+use crate::tops::TopData;
 use crate::usage_pass::server_pid;
 use ob_fs::liveness::pid_alive;
 
@@ -64,7 +65,7 @@ fn run_bounded(program: &str, args: &[String]) {
             return;
         }
     };
-    crate::job_record::count_child();
+    ob_meter::count_child();
     if wait_within(&mut child, CALL_LIMIT).is_none() {
         tracing::debug!(program, "stopped: over the call limit or unreadable");
     }
@@ -158,7 +159,7 @@ fn removing(item: &Value, now: u64) -> bool {
 
 /// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is
 /// not known yet gets no target: a guessed class could renice it past what a later pass can undo.
-fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String, u32)> {
+fn live_classes(meta: &Path, tops: &dyn TopData, now: u64) -> Vec<(String, String, u32)> {
     let armadas = ob_fs::armada_priority::read(meta);
     let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
         .ok()
@@ -174,7 +175,7 @@ fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String, 
         .iter()
         .filter(|(_, item)| item.get("iceboxed").is_none() && !removing(item, now))
         .filter_map(|(ws, _)| {
-            let name = tops.get(ws)?.get("priority")?.as_str()?.to_owned();
+            let name = tops.top(ws)?.get("priority")?.as_str()?.to_owned();
             (!name.is_empty()).then(|| (ws.clone(), name, armadas.of_workspace(ws)))
         })
         .collect()
@@ -188,6 +189,8 @@ pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
         .ok()
 }
 
+static NO_TOPS: BTreeMap<String, Arc<Value>> = BTreeMap::new();
+
 #[derive(Debug)]
 pub struct SystemPriority<'c> {
     meta: PathBuf,
@@ -200,7 +203,7 @@ pub struct SystemPriority<'c> {
     /// The usage pass's scan of this tick, when there was one: the same processes without a second
     /// `/proc` read.
     shared: Option<Vec<EnvProc>>,
-    tops: TopStore,
+    tops: &'c dyn TopData,
 }
 
 /// None when a process lacks its `stat` fields (the `ps` path).
@@ -246,12 +249,12 @@ impl<'c> SystemPriority<'c> {
             classes: priority::Class::from_config(layers.check_classes()),
             cache,
             shared,
-            tops: TopStore::default(),
+            tops: &NO_TOPS,
         })
     }
 
     #[must_use]
-    pub fn holding(mut self, tops: TopStore) -> Self {
+    pub fn holding(mut self, tops: &'c dyn TopData) -> Self {
         self.tops = tops;
         self
     }
@@ -266,7 +269,7 @@ impl priority::Config for SystemPriority<'_> {
     }
 
     fn classes(&self) -> Vec<(String, String, u32)> {
-        live_classes(&self.meta, &self.tops, now_ms())
+        live_classes(&self.meta, self.tops, now_ms())
     }
 
     fn priority_classes(&self) -> Vec<priority::Class> {
@@ -374,7 +377,7 @@ fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
 #[derive(Debug, Clone, Copy)]
 pub struct Seen<'a> {
     pub shared: Option<&'a [ProcInfo]>,
-    pub tops: &'a TopStore,
+    pub tops: &'a dyn TopData,
 }
 
 /// One priority pass.
@@ -390,7 +393,7 @@ pub fn run(
     seen: Seen<'_>,
 ) -> Result<priority::Report, pass::Failure> {
     let mut deps = SystemPriority::new(root, meta, rt, cache, seen.shared.and_then(env_procs_of))?
-        .holding(seen.tops.clone());
+        .holding(seen.tops);
     priority::apply(&mut deps).ok_or_else(|| "could not list processes".into())
 }
 
@@ -473,7 +476,7 @@ mod tests {
     fn only_live_workspaces_with_a_known_class_get_a_target() {
         let tmp = tempfile::tempdir().unwrap();
         let meta = tmp.path();
-        let tops = TopStore::default();
+        let mut tops = BTreeMap::new();
         fs::write(
             meta.join("state.json"),
             r#"{"version":1,"workspaces":{"live":{},"ice":{"iceboxed":{"since":"x"}},"gone":{"removing":{"since":"2100-01-01T00:00:00Z"}},"new":{},"blank":{}}}"#,
@@ -485,7 +488,10 @@ mod tests {
             ("gone", r#"{"priority":"low"}"#),
             ("blank", r#"{"priority":""}"#),
         ] {
-            tops.offer(ws, serde_json::from_str(cache).unwrap());
+            tops.insert(
+                ws.to_owned(),
+                Arc::new(serde_json::from_str(cache).unwrap()),
+            );
         }
         let now = 4_102_444_800_000;
         assert_eq!(

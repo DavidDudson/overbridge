@@ -1,7 +1,7 @@
 //! The live stats export: when one is due and the one-at-a-time loop around it, pure over injected
 //! deps.
 
-use crate::pass;
+use ob_machine::pass;
 use std::time::Duration;
 
 use serde::Serialize;

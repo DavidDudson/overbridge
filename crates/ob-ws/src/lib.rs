@@ -15,6 +15,7 @@ mod local_work;
 mod plugins;
 mod precommit;
 mod problems;
+mod proposals;
 mod repo_role;
 mod scaffold;
 
@@ -57,6 +58,7 @@ pub use problems::{
     KnownMarketplace, PluginProblems, bundled_mod_problems, hollow_plugin_problems,
     parse_known_marketplaces, plugin_problems, required_skill_problems, skill_dirs,
 };
+pub use proposals::open_proposals;
 pub use repo_role::record_repo_role;
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,

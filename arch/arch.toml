@@ -65,6 +65,7 @@ ob-history-native = 3
 ob-ids = 1
 ob-job = 2
 ob-lsp = 3
+ob-machine = 4        # the passes and reaper: `obd` schedules them, `obd-cmd` runs one on request
 ob-life = 6           # the CLI front's command set: only `ob` depends on it, and it reads the item providers of ob-work
 ob-meter = 1
 ob-decor = 2

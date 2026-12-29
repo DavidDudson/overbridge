@@ -6,8 +6,8 @@
 //! limit.
 
 use crate::live::MachineStore;
-use crate::pass;
 use crate::prlist_store::PrListStore;
+use ob_machine::pass;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -31,11 +31,10 @@ use tokio::runtime::Handle;
 use tracing::Level;
 
 use crate::handler::Core;
-use crate::reclaim_run::iso;
 use crate::top_store::TopStore;
 use crate::wake_live;
 use crate::wake_run::Refusal;
-use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
+use crate::watch_facts::{agent_facts, claimed_cache, pending_wakes};
 use crate::watch_host::{SystemGit, agent_up, claims_from_state, git_clean};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
@@ -44,6 +43,8 @@ use crate::watch_tick::{
     WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
+use ob_machine::reclaim_run::iso;
+use ob_ws::open_proposals;
 
 /// How long the snapshot, a read or a one-line effect may run.
 const READ_MS: u64 = 60_000;

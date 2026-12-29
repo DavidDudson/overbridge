@@ -49,7 +49,7 @@ ob-view = { path = "../ob-view" }
 ob-watch = { path = "../ob-watch" }
 ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
-obd = { path = "../obd" }
+ob-daemon-proto = { path = "../ob-daemon-proto" }
 rustix.workspace = true
 schemars.workspace = true
 serde.workspace = true

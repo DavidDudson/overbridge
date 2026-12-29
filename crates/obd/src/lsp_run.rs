@@ -28,7 +28,7 @@ use crate::lsp_life::{
 use crate::lsp_route::{
     Call, DiagnosticsBody, QueryBody, diagnostics_reply, init_options, reply_of,
 };
-use crate::pressure_state::read_pressure;
+use ob_machine::pressure_state::read_pressure;
 
 /// How long the `initialize` exchange may take. Indexing happens after it, so a server that cannot answer is stuck.
 const INITIALIZE_DEADLINE: Duration = Duration::from_secs(30);

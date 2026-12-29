@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_fs::{Pace, SystemPace};
+use ob_machine::usage_pass::{Against, COMPARABLE_MS, sample};
+use ob_machine::usage_record::sample_processes;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{Group, Snapshot};
-use obd::usage_pass::{Against, COMPARABLE_MS, sample};
-use obd::usage_record::sample_processes;
 
 use crate::{Exit, Io, Stored, jsnum, scan};
 

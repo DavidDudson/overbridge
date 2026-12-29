@@ -2,9 +2,9 @@
 //! rule changes).
 use std::collections::{HashMap, HashSet};
 
+use ob_machine::pass;
+use ob_machine::reap::{self, TmpFile, dead_tmp_files, reap};
 use ob_proc::model::ProcInfo;
-use obd::pass;
-use obd::reap::{self, TmpFile, dead_tmp_files, reap};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 

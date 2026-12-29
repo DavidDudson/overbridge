@@ -67,6 +67,7 @@ ob-job = { path = "../ob-job" }
 ob-localreview = { path = "../ob-localreview" }
 ob-launch = { path = "../ob-launch" }
 ob-lsp = { path = "../ob-lsp" }
+ob-machine = { path = "../ob-machine" }
 ob-meter = { path = "../ob-meter" }
 ob-pty = { path = "../ob-pty" }
 ob-perf = { path = "../ob-perf" }
