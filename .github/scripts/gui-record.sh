@@ -20,6 +20,9 @@ shot=${GUI_RECORD_SHOT:-$(dirname "${BASH_SOURCE[0]}")/gui-shot.sh}
 name=$(basename "$flow" .flow)
 
 header() { sed -n "s/^[[:space:]]*$1[[:space:]]\{1,\}\([^[:space:]]*\)[[:space:]]*$/\1/p" "$flow" | tail -1; }
+headers='^[[:space:]]*(scenario|size|gif-fps|gif-width|gif-max-bytes)([[:space:]]|$)'
+extra=$(grep -E "$headers" "$flow" | grep -vE '^[[:space:]]*[a-z-]+[[:space:]]+[^[:space:]]+[[:space:]]*$' || true)
+[ -z "$extra" ] || die "a header line takes one value: $extra"
 scenario=$(header scenario)
 size=$(header size)
 fps=$(header gif-fps)
@@ -40,7 +43,7 @@ rm -f "$video" "$gif" "$poster" "$failed" # a failed run leaves nothing stale
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # the header lines become comments, so a step keeps its line number
-sed -E 's/^[[:space:]]*(scenario|size|gif-fps|gif-width|gif-max-bytes)([[:space:]]|$)/# &/' "$flow" >"$work/steps"
+sed -E "s/$headers/# &/" "$flow" >"$work/steps"
 
 # the stub only: no root of the caller's reaches the window
 env -u GUI_SHOT_ROOT GUI_SHOT_STEPS="$work/steps" GUI_SHOT_RECORD="$work/raw.mp4" "$shot" "$scenario" "$poster" "$size" || {

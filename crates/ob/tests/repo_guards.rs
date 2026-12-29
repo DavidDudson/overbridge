@@ -1145,6 +1145,7 @@ fn gui_record(flow: &str, status: &str) -> Result<(i32, String, Vec<String>), St
 #[case::writes_all_three("scenario full\nsize 64x48\n", "0", 0, "", &["tour.gif", "tour.mp4", "tour.png"])]
 #[case::failed_step_keeps_the_last_frame("scenario full\nsize 64x48\n", "3", 3, "tour.flow failed", &["tour-failed.png"])]
 #[case::gif_over_the_limit("scenario full\nsize 64x48\ngif-max-bytes 3\n", "0", 1, "over the 3 byte limit", &["tour.gif", "tour.mp4", "tour.png"])]
+#[case::trailing_text_on_a_header("scenario full\nsize 64x48\ngif-max-bytes 3 # tiny\n", "0", 1, "takes one value", &[])]
 #[case::no_scenario("size 64x48\n", "0", 1, "needs a line: scenario", &[])]
 #[case::odd_size("scenario full\nsize 63x48\n", "0", 1, "needs a line: size", &[])]
 fn gui_record_writes_the_media_or_says_why(
