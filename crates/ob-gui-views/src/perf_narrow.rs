@@ -70,12 +70,12 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Checks
         | PerfView::CheckRuns
         | PerfView::Procs
-        | PerfView::Controls
         | PerfView::Commands
         | PerfView::Calls
         | PerfView::Denials
         | PerfView::Errors => true,
         PerfView::Dashboard
+        | PerfView::Controls
         | PerfView::Machine
         | PerfView::Trends
         | PerfView::Stages
