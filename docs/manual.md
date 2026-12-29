@@ -218,6 +218,16 @@ agent-launch:
 - `overbridge claude <name>` supervises the agent. `OVERBRIDGE_NO_SUPERVISOR=1` before `up` turns it off; relaunch then reopens the tab.
 - A Claude process that exits is restarted with `--continue` (not after `/exit`).
 
+To have an agent write a handoff at a phase boundary, set a context threshold in the root `config.yml`:
+
+```yaml
+work:
+  handoff:
+    context-pct: 70
+```
+
+`overbridge phase` then prints the instruction when it changes the phase or stack layer and the context window is more than that percent full. It says nothing with no reading from the last 10 minutes. Unset is off.
+
 ### Models and roles
 
 | Command | Does |

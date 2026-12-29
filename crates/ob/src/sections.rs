@@ -14,6 +14,7 @@ use ob_release::ReleaseSection;
 use ob_sandbox::SandboxSection;
 use ob_stack::StackSection;
 use ob_state::StateSection;
+use ob_work::config::WorkSection;
 
 /// In `config show` order.
 #[must_use]
@@ -31,6 +32,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<ArmadaSection>(),
         SectionInfo::of::<AutomationSection>(),
         SectionInfo::of::<ReleaseSection>(),
+        SectionInfo::of::<WorkSection>(),
     ]
 }
 
