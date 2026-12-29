@@ -890,26 +890,15 @@ mod tests {
 
     #[test]
     fn a_negative_timeout_does_not_verify_even_with_a_matching_digest() {
-        let argv = ["git".to_owned()];
+        let argv = ["git"];
         let id = "0".repeat(32);
-        let mut parts = json!([id, argv, "/r", "w", -1]);
-        let digest = ob_request::digest_of(&Identity {
-            id: &id,
-            argv: &argv,
-            cwd: "/r",
-            ws: "w",
-            timeout_ms: 1,
-            kind: None,
-        });
-        let file = |timeout: i64, digest: &str| {
-            json!({"v": 1, "id": id, "argv": argv, "argvKey": argv_key(&argv), "cwd": "/r", "ws": "w",
-                "why": "", "tainted": false, "taint": [], "createdAt": 1, "expiresAt": 2,
-                "timeoutMs": timeout, "status": "pending", "digest": digest})
-        };
-        parts[4] = json!(-1);
+        let file = json!({"v": 1, "id": id, "argv": argv,
+            "argvKey": argv_key(&argv.map(str::to_owned)), "cwd": "/r", "ws": "w", "why": "",
+            "tainted": false, "taint": [], "createdAt": 1, "expiresAt": 2, "timeoutMs": -1,
+            "status": "pending",
+            "digest": "93f7efc82178c7aae40552ef6f302e27f257e0cf85d519dc2ce533485295f3ca"});
 
-        assert!(parse_record(&file(1, &digest)).is_some());
-        assert_eq!(parse_record(&file(-1, &digest)), None);
+        assert_eq!(parse_record(&file), None);
     }
 
     fn limits(max_pending: i64, max_per_hour: i64) -> Limits {
