@@ -106,7 +106,8 @@ pub(super) fn ask(
         return fail(
             io,
             &format!(
-                "{ws} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {ws}`"
+                "{ws} is {}, so no agent is running. Thaw it first with `overbridge thaw {ws}`",
+                super::held_word(env, &ws)
             ),
         );
     }
@@ -135,7 +136,7 @@ pub(super) fn ask(
     let sent = ob_inbox::push(
         &meta,
         &ws,
-        Notice::Message,
+        Notice::Message(ob_inbox::caller()),
         &prompt(id, &about, &question),
         &SystemPace,
     );

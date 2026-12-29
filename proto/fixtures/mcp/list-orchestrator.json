@@ -366,7 +366,11 @@
                 },
                 "icebox": {
                   "type": "boolean",
-                  "description": "Also freeze the workspace until a condition is met [boolean, e.g. true]"
+                  "description": "Old name of pause, refused from the next major release [boolean, e.g. true]"
+                },
+                "pause": {
+                  "type": "boolean",
+                  "description": "Also pause the workspace until a condition is met [boolean, e.g. true]"
                 }
               },
               "required": [
@@ -787,7 +791,7 @@
           },
           {
             "name": "icebox",
-            "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work, unless wait-inbox=true without prune or drop-worktree (checks then keep running).",
+            "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -798,6 +802,34 @@
                 "wait-inbox": {
                   "type": "boolean",
                   "description": "An inbox event thaws it; unsaved work is kept [boolean, e.g. true]"
+                },
+                "prune": {
+                  "type": "boolean",
+                  "description": "Delete the repo's icebox.prune paths (untracked only) [boolean, e.g. true]"
+                },
+                "drop-worktree": {
+                  "type": "boolean",
+                  "description": "Remove worktrees, keep branches [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "pause",
+            "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
                 },
                 "prune": {
                   "type": "boolean",
@@ -1506,7 +1538,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane without a workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
+            "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1739,7 +1771,7 @@
               "properties": {
                 "component": {
                   "type": "string",
-                  "description": "server, sidebar, panes, watch, sweep, reclaim, priority, usage or reap [string]"
+                  "description": "server, watch, sweep, reclaim, priority, usage or reap [string]"
                 },
                 "lines": {
                   "anyOf": [

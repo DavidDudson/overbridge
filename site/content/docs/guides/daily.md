@@ -17,7 +17,8 @@ weight = 3
 | see every workspace | `overbridge status --all` |
 | switch workspaces | `Alt-1` to `Alt-9` |
 | nudge unfinished workspaces | `/whip` in the orchestrator |
-| pause a workspace | `overbridge icebox <name>`, then `overbridge thaw <name>` |
+| pause a workspace until a check, review, CI or blocker event | `overbridge pause <name>` |
+| icebox a workspace until you thaw it | `overbridge icebox <name>`, then `overbridge thaw <name>` |
 | restart an agent | `overbridge relaunch <name>` |
 | change its model | `overbridge model <name> <model>` |
 | run a set of items in order | `/armada` in the orchestrator |

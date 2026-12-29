@@ -19,6 +19,7 @@ use crate::opening::{Opening, log, open_tab, tab_command};
 use crate::rm::{RemoveIo, claims_of, limits, listed_workspaces, millis, remove_workspace};
 use crate::rm_apps::stop_apps;
 use crate::rm_cache::{Record, claimed_cache, held_top, pr_fate, sidebar_label};
+use crate::rm_facts;
 use crate::rm_outcome::{Removal, ending_of};
 use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, recorded_stage};
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
@@ -114,6 +115,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
         held.as_ref(),
     ));
     let record = read_record(env, ws)?;
+    rm_facts::keep_prs(ctx, ws, &record, now_ms());
     let ending = ending_of(
         env,
         ws,
@@ -124,7 +126,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         },
     );
-    let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims));
+    let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims), &claims);
     let stage = recorded_stage(&meta, ws, job.created);
     let mut io = RemoveIo {
         err: &mut *ctx.err,

@@ -17,8 +17,10 @@ on:
 permissions:
   contents: read
 
+# On main a newer push replaces the waiting run, so a burst of merges cannot bury the head's run. A rerun on main
+# gets its own group, so rerunning an older commit cannot replace it.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'push' && github.run_attempt > 1 && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -143,6 +145,11 @@ jobs:
       - run: just gui-test
       - run: just gui-smoke
         timeout-minutes: 10
+      - name: Build Overbridge.app
+        run: |
+          packaging/macos/app.sh "$RUNNER_TEMP" target/ci/ob-gui 0.0.0
+          plutil -lint "$RUNNER_TEMP/Overbridge.app/Contents/Info.plist"
+          test -s "$RUNNER_TEMP/Overbridge.app/Contents/Resources/Overbridge.icns"
 
   # The non-GUI compile gates share one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
   # macOS-only compile or lint error fails its own PR without a macOS runner.

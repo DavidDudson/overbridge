@@ -391,6 +391,49 @@ fn end_of(ws: &str, waits: &[Wait], reads: &WaitReads, now_ms: u64) -> Option<Wa
     })
 }
 
+/// Why none of `waits` can be met any more; `Err` when a read failed, so nothing is known.
+fn hopeless(waits: &[Wait], reads: &WaitReads, now_ms: u64) -> Result<Option<String>, ()> {
+    let verdicts: Vec<WaitVerdict> = waits
+        .iter()
+        .map(|wait| wait_verdict(wait, reads, now_ms))
+        .collect();
+
+    if verdicts.contains(&WaitVerdict::Unread) {
+        return Err(());
+    }
+    let all_gone = verdicts
+        .iter()
+        .all(|verdict| matches!(verdict, WaitVerdict::Gone(_)));
+
+    Ok(verdicts
+        .into_iter()
+        .find_map(|verdict| match verdict {
+            WaitVerdict::Gone(why) => Some(why),
+            WaitVerdict::Pending | WaitVerdict::Unread | WaitVerdict::Met(_) => None,
+        })
+        .filter(|_| all_gone))
+}
+
+/// The workspaces whose stranded mark is out of date: the new reason, or `None` to drop the mark.
+pub fn stranding(
+    state: &State,
+    removing: impl Fn(&Workspace) -> bool,
+    reads: &WaitReads,
+    now_ms: u64,
+) -> Vec<(String, Option<String>)> {
+    state
+        .workspaces
+        .iter()
+        .filter(|(_, workspace)| !removing(workspace))
+        .filter_map(|(ws, workspace)| {
+            let waits = workspace.waits.as_deref()?;
+            let why = hopeless(waits, reads, now_ms).ok()?;
+
+            (why.as_deref() != workspace.stranded()).then(|| (ws.clone(), why))
+        })
+        .collect()
+}
+
 /// Workspaces with waits, skipping those being removed.
 pub fn waiting(
     state: &State,
@@ -413,6 +456,64 @@ pub fn wait_ends(
     waiting(state, removing)
         .filter_map(|(ws, waits)| end_of(ws, waits, reads, now_ms))
         .collect()
+}
+
+#[cfg(test)]
+mod stranding_tests {
+    use std::collections::BTreeMap;
+
+    use ob_proto::state::{State, Workspace};
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::{WaitReads, stranding};
+
+    #[rstest]
+    #[case::one_still_pending(&[1, 9], false, None)]
+    #[case::every_wait_gone(&[1, 2], false, Some("o/r#1 does not exist"))]
+    #[case::already_marked(&[1], true, None)]
+    #[case::came_back(&[9], true, Some(""))]
+    #[case::unread_keeps_the_mark(&[1, 3], true, None)]
+    fn a_workspace_is_stranded_only_when_no_wait_can_be_met(
+        #[case] numbers: &[u64],
+        #[case] marked: bool,
+        // the reason the one change sets, or "" where it clears the mark
+        #[case] want: Option<&str>,
+    ) {
+        let waits: Vec<_> = numbers
+            .iter()
+            .map(|number| {
+                let at = if *number == 9 { u64::MAX } else { 0 };
+                if *number == 9 {
+                    json!({"kind": "after", "since": "x", "at": at})
+                } else {
+                    json!({"kind": "pr-merged", "since": "x", "slug": "o/r", "number": number})
+                }
+            })
+            .collect();
+        let mut record = json!({ "created": "x", "repos": {}, "waits": waits });
+        if marked {
+            record["stranded"] = json!({"at": "x", "why": "o/r#1 does not exist"});
+        }
+        let workspace: Workspace = serde_json::from_value(record).expect("a workspace");
+        let state = State {
+            workspaces: BTreeMap::from([("w".to_owned(), workspace)]),
+            ..State::default()
+        };
+        let reads = WaitReads {
+            items: BTreeMap::from([("o/r".to_owned(), BTreeMap::from([(1, None), (2, None)]))]),
+            ..WaitReads::default()
+        };
+        let want: Vec<_> = want
+            .map(|why| {
+                let why = (!why.is_empty()).then(|| why.to_owned());
+                ("w".to_owned(), why)
+            })
+            .into_iter()
+            .collect();
+
+        assert_eq!(stranding(&state, |_| false, &reads, 1), want);
+    }
 }
 
 #[cfg(test)]

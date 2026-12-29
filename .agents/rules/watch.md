@@ -22,6 +22,7 @@ paths:
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line.
 - Nudge through the workspace's inbox. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
 - Thaw an iceboxed workspace only through the inbox: senders write an event and the `inbox-wake` effect alone thaws it. Which events thaw it is decided in `crates/ob-watch/src/wake.rs`. Delivering a task may still start the agent of one that is not iceboxed.
+- A paused workspace has a live trigger; one with a dead trigger is iceboxed. Derive which only through `IceboxReason::standing` in `ob-proto`, never from the reason string. A paused one still carries the stored `iceboxed` mark, and every rule that skips iceboxed workspaces covers it. Behind `next_major`, a dead trigger never wakes its workspace.
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.

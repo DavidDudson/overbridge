@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_fs::inbox::{Event, holds, read as read_events, update};
+use ob_fs::inbox::{Event, Route, Sender, holds, read as read_events, update};
 use ob_fs::{Pace, SystemPace};
 use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
@@ -265,22 +265,24 @@ fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>)
             .and_then(|since| u64::try_from(since.as_millis()).ok())
             .unwrap_or_default();
 
-        let _marked = update(meta, ws, pace, |all| marked_read(all, &ids, now));
+        let _marked = update(meta, ws, pace, |all| {
+            marked_read(all, &ids, Route::Wait, now)
+        });
     }
 
     Exit::Code(0)
 }
 
 /// `events` with `ids` marked read at `now`, and the ones read a day ago or more dropped.
-fn marked_read(events: Vec<Event>, ids: &[String], now: u64) -> Vec<Event> {
+fn marked_read(events: Vec<Event>, ids: &[String], route: Route, now: u64) -> Vec<Event> {
     events
         .into_iter()
-        .map(|mut event| {
+        .map(|event| {
             if event.read_at_ms.is_none() && ids.contains(&event.id) {
-                event.read_at_ms = Some(now);
+                event.read_by(route, now)
+            } else {
+                event
             }
-
-            event
         })
         .filter(|event| {
             event
@@ -297,7 +299,10 @@ fn read(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
         let now = io.now_ms;
         let ids: Vec<String> = events.iter().map(|event| event.id.clone()).collect();
 
-        let _marked = update(meta, ws, &SystemPace, |all| marked_read(all, &ids, now));
+        // a command the agent runs, so it arrives during that call
+        let _marked = update(meta, ws, &SystemPace, |all| {
+            marked_read(all, &ids, Route::ToolCall, now)
+        });
     }
     let line = if flags.json {
         json!(events).to_string()
@@ -330,6 +335,8 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     let Some(event) = Event::new(id, &category, io.now_ms, summary, body) else {
         return refuse(io, USAGE);
     };
+    // a command agents and their scripts run; a person sends with `send`
+    let event = event.from_sender(Sender::Agent);
     let priority = event.priority();
     let fresh = !holds(meta, ws, &event.id);
     let asked = kind_of(&category).map(|kind| Raise {

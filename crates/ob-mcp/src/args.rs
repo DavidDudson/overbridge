@@ -246,9 +246,16 @@ fn push_flag(
     argv: &mut Vec<String>,
     bad: Bad<'_>,
 ) -> Result<(), ArgError> {
-    if matches!(val, None | Some(Json::Null | Json::Bool(false)))
-        || val.and_then(Json::as_str) == Some("")
-    {
+    let empty = val.and_then(Json::as_str) == Some("");
+
+    if empty && file.allow_empty {
+        argv.push(format!("--{}", file.name));
+        argv.push(String::new());
+
+        return Ok(());
+    }
+
+    if matches!(val, None | Some(Json::Null | Json::Bool(false))) || empty {
         return Ok(());
     }
 

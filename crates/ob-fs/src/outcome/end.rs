@@ -31,6 +31,32 @@ pub struct End {
     pub follow_ups: Vec<String>,
     /// Absent when the steps could not be read.
     pub steps: Vec<EndStep>,
+    /// The repos it held.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    /// Its ticket.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    /// Totals of its history, which is trimmed later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Cost>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Cost {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_ms: Option<u64>,
+    /// On a prompt, a question or the next turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<u64>,
+    /// Percent of the context window in use at the last reading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_pct: Option<u64>,
 }
 
 impl End {

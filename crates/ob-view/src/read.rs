@@ -24,9 +24,9 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, facts, find, finished, held, inbox,
-    progress, proposals, prs, reading, releases, repos, requests, script, state as card, steps,
-    tasks, top, turns, worklist,
+    armada_summary, armadas, automation, caches, components, departures, facts, find, finished,
+    held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
+    state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -476,6 +476,13 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
         }
         Err(err) => Err(ViewError::State(err.to_string())),
     }
+}
+
+fn departures_view(meta: &Path) -> Result<Value, ViewError> {
+    let input = departures::Input::deserialize(state(meta)?)
+        .map_err(|err| ViewError::State(err.to_string()))?;
+
+    model(&departures::departures(&input))
 }
 
 fn releases_view(meta: &Path) -> Result<Value, ViewError> {
@@ -1096,11 +1103,21 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+/// A stored key as its wire name.
+fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
+    serde_json::from_value(Value::String(key)).ok()
+}
+
 fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
     let events = ob_fs::inbox::read(meta, &ws)
         .into_iter()
         .map(|event| inbox::EventIn {
             category: event.category().to_owned(),
+            id: event.id,
+            body: event.body,
+            report_path: event.report_path,
+            sender: event.sender.and_then(named),
+            route: event.route.and_then(named),
             summary: event.summary,
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,
@@ -1337,8 +1354,82 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
         .collect()
 }
 
-fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewError> {
+/// The claimed PRs, as `(owner/name in lower case, number)`, whose workspace is not idle. An unreadable `state.json` claims none.
+#[must_use]
+pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String, u64)> {
+    let Ok(read) = state_in(meta) else {
+        return BTreeSet::new();
+    };
+    let waiting = waiting_requests(meta, probe.now_ms);
+    // a claim names a repo as registered, the PR list as `owner/name`
+    let registry = meta.parent().map_or_default(ob_config::registry);
+    let slug_of = |name: &str| {
+        registry
+            .iter()
+            .find(|(registered, _)| registered.as_str() == name)
+            .map_or_else(|| name.to_owned(), |(_, slug)| slug.clone())
+            .to_lowercase()
+    };
+    let busy = |ws: &str| {
+        let agent = agent_detail(meta, ws, probe);
+        let seen = facts::gather(
+            meta,
+            ws,
+            agent.as_ref(),
+            &read,
+            facts::Live {
+                requests: waiting.get(ws).copied().unwrap_or(0),
+                alive: probe.alive,
+                held: tops.get(ws).map(Arc::as_ref),
+            },
+        );
+        let state = ob_state::derive(&seen, probe.now_ms).state;
+
+        !ob_state::at_rest(&state) || !state.pending.is_empty()
+    };
+
+    read.workspaces
+        .iter()
+        .filter(|(_, workspace)| {
+            workspace
+                .repos
+                .iter()
+                .any(|(_, claim)| claim.pr.is_some() || claim.branch.is_some())
+        })
+        .filter(|(ws, _)| busy(ws))
+        .flat_map(|(_, workspace)| workspace.repos.iter())
+        .flat_map(|(repo, claim)| {
+            // a claim covers the whole stack its PR sits in
+            let stacks = meta
+                .parent()
+                .and_then(|root| ob_stacks::display_stacks(root, repo).ok())
+                .unwrap_or_default();
+            let slug = slug_of(repo);
+
+            ob_stacks::cover(&stacks, &[claim.branch.as_deref()], &[claim.pr])
+                .prs
+                .into_iter()
+                .map(move |pr| (slug.clone(), pr))
+        })
+        .collect()
+}
+
+fn prs_view(
+    meta: &Path,
+    kind: &str,
+    probe: Probe<'_>,
+    settings: &Settings,
+) -> Result<Value, ViewError> {
     let mut input = caches::prs(meta, kind, settings.lists.get(kind));
+
+    if kind == "prs" {
+        let busy = busy_prs(meta, probe, &settings.tops);
+
+        input.rows.iter_mut().for_each(|found| {
+            let key = (found.row.repo.to_lowercase(), found.row.number);
+            found.row.busy = busy.contains(&key).then_some(true);
+        });
+    }
 
     input.review_env = settings.review_env;
     model(&prs::prs(input))
@@ -1473,6 +1564,7 @@ pub fn view_with(
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("releases", None) => releases_view(meta),
+        ("departures", None) => departures_view(meta),
         ("automation", arg) => {
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
@@ -1502,7 +1594,7 @@ pub fn view_with(
             input.facts = facts(&input.cache.rows);
             model(&worklist::worklist(input))
         }
-        ("prs", Some(kind @ ("prs" | "reviews"))) => prs_view(meta, kind, settings),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => prs_view(meta, kind, probe, settings),
         _ => Err(no_view()),
     }
 }

@@ -116,8 +116,10 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     }
 }
 
+/// Merges the layers of one repo's config, low to high.
+///
 /// Built-in defaults, then the root `defaults`, then `owners.<owner>`, then the repo's own file (`repo_raw`, parsed from
-/// `file`; none when there is no file), then the root's `repos.<repo>`.
+/// `file`; none when there is no file), then the app file's `repos.<repo>`, then the root's `repos.<repo>`.
 ///
 /// `owner` is the GitHub owner of the repo's remote,
 /// read by the caller from `repos.toml`.
@@ -149,6 +151,7 @@ pub fn resolve_config(
         .as_deref()
         .and_then(|other| layers.owners.get(other).map(|line| (other, line)));
     let over = repo.and_then(|res| layers.repos.get(res).map(|line| (res, line)));
+    let app = repo.and_then(|res| layers.app_repos.get(res).map(|line| (res, line)));
     let mut sources: Vec<String> = Vec::new();
 
     if layers.defaults.is_some() {
@@ -161,6 +164,10 @@ pub fn resolve_config(
 
     if repo_raw.is_some() {
         sources.push(file.to_owned());
+    }
+
+    if let Some((res, _)) = app {
+        sources.push(format!("{} (repos.{res})", crate::APP_SETTINGS_FILE));
     }
 
     if let Some((res, _)) = over {
@@ -177,15 +184,11 @@ pub fn resolve_config(
     let file_layer = ide_as_mapping(without_root_file_sections(without_root_only_timeout(
         repo_raw,
     )));
+    let app_layer = ide_as_mapping(app.map(|(_, line)| line.clone()));
     let top = ide_as_mapping(over.map(|(_, line)| line.clone()));
-    let merged = overlay(
-        overlay(
-            overlay(base.as_ref(), owner_layer.as_ref()).as_ref(),
-            file_layer.as_ref(),
-        )
-        .as_ref(),
-        top.as_ref(),
-    );
+    let merged = [owner_layer, file_layer, app_layer, top]
+        .iter()
+        .fold(base, |under, over| overlay(under.as_ref(), over.as_ref()));
     let mut config = validate_config(
         merged.as_ref(),
         &label,

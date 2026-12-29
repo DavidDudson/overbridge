@@ -158,16 +158,6 @@ Reload: hot. Set from: the root config.yml only.
 | `sandbox.log-allowed` | boolean | `false` | Keep allowed accesses too, so the Stats counts show the share that passes. |
 | `sandbox.rules` | array | `[]` | Rules tried before the built-in ones. |
 
-## mux
-
-Accepted for old configs and ignored.
-
-Reload: restart. Set from: the root config.yml only.
-
-| key | type | default | description |
-|---|---|---|---|
-| `mux.hidden-poll` | string (such as 30s) | `"30s"` | A duration with units: ms, s, m, h or d, largest first (30s, 1h30m). |
-
 ## armada
 
 The `armada:` section.

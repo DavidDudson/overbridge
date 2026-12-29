@@ -1,0 +1,20 @@
+{
+  "name": "bash-redirect-app-settings",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo {} > /w/app-settings.json"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/app-settings.json is outside workspace ws1. Only /w/ws1 is accessible"
+  }
+}

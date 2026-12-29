@@ -19,4 +19,5 @@ paths:
 - Decide the model and effort picker's words and its `model` calls in `agent_picker.rs`; a new model or effort level is a row of its tables.
 - Answer a pending orchestrator question from the thread only by typing its number into the `agent-@root` terminal, never through `send`, and only for a single-select question asked alone with no option previews, where a digit alone answers. A digit answers only while the `@root` prompt is blank; otherwise it types into the prompt.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
+- Give a `REPL` script's call a `parent` in `claude.rs` only when one `REPL` call's script was delivered before it; otherwise leave it at the top level.
 - `gui-chat.enabled` stays off by default.

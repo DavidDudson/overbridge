@@ -41,7 +41,7 @@ pub struct CleanupRecord {
     pub cause: String,
     /// The progress stage the work had reached, when it is known.
     pub stage: Option<String>,
-    /// `open` or `merged`, when the PRs are known.
+    /// `open`, `merged` or `closed`, when the PRs are known.
     pub pr: Option<String>,
 }
 

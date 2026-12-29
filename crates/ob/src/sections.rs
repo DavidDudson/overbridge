@@ -15,8 +15,6 @@ use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
 
-use crate::mux_section::MuxSection;
-
 /// In `config show` order.
 #[must_use]
 pub fn all() -> Vec<SectionInfo> {
@@ -29,7 +27,6 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<ChatSection>(),
         SectionInfo::of::<StackSection>(),
         SectionInfo::of::<SandboxSection>(),
-        SectionInfo::of::<MuxSection>(),
         SectionInfo::of::<ArmadaSection>(),
         SectionInfo::of::<AutomationSection>(),
         SectionInfo::of::<ReleaseSection>(),

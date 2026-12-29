@@ -217,9 +217,19 @@ fn pr_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// A CI failure or a conflict while a check, CI or a background shell is under way.
+/// A CI failure, a conflict or requested changes while a check, CI or a background shell is under way.
 fn under_way_scenarios() -> Vec<Scenario> {
     vec![
+        (
+            "changes requested while CI runs",
+            vec![
+                start(),
+                opened(),
+                gh(GhEvent::ChangesRequested),
+                ci(CiEvent::Running { done: 1, total: 2 }),
+            ],
+            want("CI running · 1/2", &["agent idle", "changes requested"]),
+        ),
         (
             "conflict while CI runs",
             vec![

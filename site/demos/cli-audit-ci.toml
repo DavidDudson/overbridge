@@ -1,0 +1,7 @@
+description = "In a terminal, the jq program behind the audit-ci skill turns recorded CI runs into red rate, wall clock, critical path, billed minutes and failure causes."
+width = 1280
+height = 720
+video = "cli-audit-ci-5a3d481a.mp4"
+video_sha256 = "5a3d481a5be04d65afbd1a446eeea31cb4d1a7872b0d9fd2ef96798da25b3326"
+poster = "cli-audit-ci-bdc09513.png"
+poster_sha256 = "bdc095131d3e0db09382cbcb70d421f097661e409f2e46d95feb27268f855618"

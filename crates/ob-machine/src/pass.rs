@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::job_record::JobUse;
+use ob_meter::JobUse;
 
 /// The passes, in run order: usage first (reclaim and its machine loop read its sample), reap before reclaim so its
 /// process list is not read stale after reclaim has ended build trees.
@@ -20,9 +20,12 @@ pub enum Name {
     Priority,
     /// Writes to the issue tracker what workspaces claim.
     Tracker,
-    /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable.
+    /// The live stats export: not a tick pass (it has its own timer, `EXPORT_TICK`), but ownable.
     Export,
 }
+
+/// How often the live stats export runs.
+pub const EXPORT_TICK: Duration = Duration::from_secs(15);
 
 /// The tick passes, in run order.
 pub const PASS_ORDER: [Name; 5] = [
@@ -47,7 +50,7 @@ impl Name {
             Self::Usage => Duration::from_secs(10),
             Self::Reap | Self::Tracker => Duration::from_secs(60),
             Self::Reclaim | Self::Priority => Duration::from_secs(20),
-            Self::Export => crate::export::TICK,
+            Self::Export => EXPORT_TICK,
         }
     }
 

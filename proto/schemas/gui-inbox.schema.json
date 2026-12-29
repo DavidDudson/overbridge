@@ -1,5 +1,16 @@
 {
   "$defs": {
+    "InboxRoute": {
+      "examples": [
+        "tool-call",
+        "turn-end",
+        "prompt",
+        "wait",
+        "wake",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "InboxRow": {
       "properties": {
         "ageSecs": {
@@ -7,11 +18,62 @@
           "minimum": 0,
           "type": "integer"
         },
+        "atMs": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "body": {
+          "default": "",
+          "type": "string"
+        },
         "category": {
+          "type": "string"
+        },
+        "id": {
+          "default": "",
           "type": "string"
         },
         "read": {
           "type": "boolean"
+        },
+        "readAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reportPath": {
+          "description": "The file holding the whole of a long message or a check's output.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InboxRoute"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How it reached the agent, once read."
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InboxSender"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent on an event an earlier release added."
         },
         "stuck": {
           "description": "Delivery gave up on it and nobody has read it.",
@@ -29,6 +91,17 @@
         "stuck"
       ],
       "type": "object"
+    },
+    "InboxSender": {
+      "examples": [
+        "watch",
+        "check-queue",
+        "orchestrator",
+        "you",
+        "agent",
+        "unknown"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -39,6 +112,13 @@
         "$ref": "#/$defs/InboxRow"
       },
       "type": "array"
+    },
+    "handled": {
+      "default": 0,
+      "description": "How many of the events have been read.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "ws": {
       "type": "string"

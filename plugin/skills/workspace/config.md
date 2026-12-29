@@ -6,7 +6,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 - Run `commands.lint`, `typecheck`, `test` and `build` as `overbridge check <repo> -- <cmd>`. It queues them across workspaces and runs several at once while the CPU and load allow, in the same dev shell.
 - `overbridge app` lists the apps the repo declares. `overbridge app <id> start|stop|restart|status|log` runs them.
 - `mcp__overbridge__item_from_branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
-- The top panel and sidebar show this state. Do not edit `.overbridge/` under the workspaces root by hand.
+- The window shows this state. Do not edit `.overbridge/` under the workspaces root by hand.
 
 ## Check commands
 

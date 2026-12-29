@@ -65,7 +65,8 @@ async fn tick_opt(beat: &mut Option<tokio::time::Interval>) {
 /// What the pass ticker shares between its ticks.
 pub(crate) struct PassState {
     pub(crate) busy: Arc<std::sync::atomic::AtomicBool>,
-    pub(crate) last: Arc<std::sync::Mutex<std::collections::HashMap<crate::pass::Name, Duration>>>,
+    pub(crate) last:
+        Arc<std::sync::Mutex<std::collections::HashMap<ob_machine::pass::Name, Duration>>>,
     pub(crate) epoch: Instant,
 }
 
@@ -82,13 +83,13 @@ pub(crate) fn stop_upstream(upstream: Option<&Upstream>, ours: bool) {
 /// The passes this daemon runs: the export only while `perf.live-export` leaves it on.
 #[must_use]
 pub(crate) fn owned_passes(
-    asked: &[crate::pass::Name],
+    asked: &[ob_machine::pass::Name],
     live_export: bool,
-) -> Vec<crate::pass::Name> {
+) -> Vec<ob_machine::pass::Name> {
     asked
         .iter()
         .copied()
-        .filter(|item| live_export || *item != crate::pass::Name::Export)
+        .filter(|item| live_export || *item != ob_machine::pass::Name::Export)
         .collect()
 }
 

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::actions::DOWN;
 use crate::agent_picker;
+use crate::card_menu::held_word;
 use crate::pr_merge;
 use crate::status_bar::Server;
 
@@ -320,7 +321,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
             down.clone(),
         )
     }));
-    let frozen = card.iceboxed.then(|| "iceboxed".to_owned());
+    let frozen = card.iceboxed.then(|| held_word(card).to_owned());
     rows.push(model(
         facts.settings,
         down.clone().or_else(|| frozen.clone()),

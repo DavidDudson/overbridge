@@ -6,7 +6,7 @@
 mod agent_env;
 mod program;
 
-pub use agent_env::{is_session_marker, scrub_command, scrub_env};
+pub use agent_env::{APP_WINDOW_VAR, is_session_marker, scrub_command, scrub_env};
 pub use program::{find_program, is_executable};
 
 use std::io::{ErrorKind, Read, Write as _};

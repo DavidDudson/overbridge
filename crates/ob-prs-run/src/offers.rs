@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use ob_cli::Env;
 use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
@@ -126,8 +126,23 @@ fn marks_of(state: &State, rows: &[PrRow]) -> HashMap<String, WatchMark> {
 }
 
 #[must_use]
-pub fn menu_prs(env: &Env, list: ListFetch, urls: &[String]) -> Vec<TopMenuPr> {
-    let rows = cached_rows(list);
+pub fn menu_prs(
+    env: &Env,
+    list: ListFetch,
+    urls: &[String],
+    busy: &BTreeSet<(String, u64)>,
+) -> Vec<TopMenuPr> {
+    let rows: Vec<PrRow> = cached_rows(list)
+        .into_iter()
+        .map(|row| {
+            let held = busy.contains(&(row.repo.to_lowercase(), row.number));
+
+            PrRow {
+                busy: held.then_some(true),
+                ..row
+            }
+        })
+        .collect();
     let state = read_state(env);
     let marks = state
         .as_ref()

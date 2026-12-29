@@ -27,6 +27,8 @@ pub struct PrRow {
     pub ci: Option<String>,
     /// GitHub's `reviewDecision`.
     pub decision: Option<String>,
+    /// The workspace on the PR is not idle.
+    pub busy: Option<bool>,
 }
 
 impl PrRow {

@@ -1,5 +1,6 @@
 //! `overbridge gui [args]`: opens the native window. A bare `up` shares the launch rules (`OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`).
 
+use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -45,7 +46,8 @@ pub(crate) fn which(path: &str, name: &str) -> Option<String> {
 
 /// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside `ob` or on `PATH`.
 pub(crate) fn resolve(ctx: &Ctx<'_>) -> Option<String> {
-    (ctx.var)("OVERBRIDGE_GUI_BIN")
+    (ctx.var)(ob_spawn::APP_WINDOW_VAR)
+        .or_else(|| (ctx.var)("OVERBRIDGE_GUI_BIN"))
         .filter(|path| !path.is_empty())
         .or_else(|| beside_self((ctx.var)("OVERBRIDGE_SELF").as_deref(), "ob-gui"))
         .or_else(|| (ctx.var)("PATH").and_then(|path| which(&path, "ob-gui")))
@@ -76,7 +78,7 @@ pub(crate) fn open_window(
     let runtime = (ctx.var)("XDG_RUNTIME_DIR")
         .filter(|dir| !dir.is_empty())
         .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    let socket = obd::files::socket_path(
+    let socket = ob_daemon_proto::files::socket_path(
         &ctx.env.root,
         "server",
         rustix::process::getuid().as_raw(),
@@ -95,10 +97,22 @@ pub(crate) fn open_window(
         window.env("OB_GUI_THEME", theme);
     }
 
+    let failed = |fault| Failure::say(format!("could not run {program}: {fault}"));
+
+    // Overbridge.app's window takes over this process, which macOS knows as the running app.
+    if in_app_bundle(program) {
+        return Err(failed(window.exec()));
+    }
+
     window
         .status()
         .map(|status| status.code().unwrap_or(1))
-        .map_err(|fault| Failure::say(format!("could not run {program}: {fault}")))
+        .map_err(failed)
+}
+
+/// Whether `program` is the window inside a macOS app bundle.
+fn in_app_bundle(program: &str) -> bool {
+    program.contains(".app/Contents/MacOS/")
 }
 
 /// `overbridge gui [args]`: the window's exit code. A window that cannot open says why on stderr, with no prefix.
@@ -108,7 +122,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     match resolve(ctx) {
         None => Ok(say(ctx, GUI_MISSING)),
         Some(program) => {
-            (ctx.before_window)().map_err(Failure::say)?;
+            // Finder shows no stderr, so the app opens anyway and its window says the server is down.
+            if let Err(why) = (ctx.before_window)() {
+                if !in_app_bundle(&program) {
+                    return Err(Failure::say(why));
+                }
+                drop(writeln!(ctx.err, "{why}"));
+            }
             open_window(ctx, &table, &program, words)
         }
     }
@@ -138,6 +158,17 @@ mod tests {
         );
         assert_eq!(beside_self(Some("ob"), "ob-gui"), None);
         assert_eq!(beside_self(None, "ob-gui"), None);
+    }
+
+    #[test]
+    fn only_a_bundled_window_takes_over_the_process() {
+        for (program, bundled) in [
+            ("/Applications/Overbridge.app/Contents/MacOS/ob-gui", true),
+            ("/opt/homebrew/bin/ob-gui", false),
+            ("ob-gui", false),
+        ] {
+            assert_eq!(in_app_bundle(program), bundled, "{program}");
+        }
     }
 
     #[test]

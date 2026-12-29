@@ -69,6 +69,7 @@ impl<'row> Facts<'row> {
 pub(crate) fn stage_of(facts: &Facts<'_>) -> Stage {
     let decision = facts.word("decision");
     let ci = facts.word("ci");
+    let asked = decision == Some("CHANGES_REQUESTED") || facts.human_threads() > 0;
 
     if facts.flag("merged") {
         Stage::Merged
@@ -78,7 +79,7 @@ pub(crate) fn stage_of(facts: &Facts<'_>) -> Stage {
         Stage::Conflict
     } else if ci == Some("failure") {
         Stage::Failing
-    } else if decision == Some("CHANGES_REQUESTED") || facts.human_threads() > 0 {
+    } else if asked && !facts.flag("busy") {
         Stage::Changes
     } else if facts.word("mergeState") == Some("BEHIND") {
         Stage::Behind
@@ -86,7 +87,8 @@ pub(crate) fn stage_of(facts: &Facts<'_>) -> Stage {
         Stage::Draft
     } else if ci == Some("pending") {
         Stage::Running
-    } else if decision == Some("REVIEW_REQUIRED")
+    } else if asked
+        || decision == Some("REVIEW_REQUIRED")
         || facts.word("mergeState") == Some("BLOCKED")
         || facts.flag("gated")
     {
@@ -131,6 +133,13 @@ fn next_step(facts: &Facts<'_>) -> (String, bool) {
         Stage::Draft if facts.word("ci") == Some("pending") => step("wait: CI", false),
         Stage::Draft => step("mark ready", true),
         Stage::Running => step("wait: CI", false),
+        Stage::Review
+            if facts.flag("busy")
+                && (facts.word("decision") == Some("CHANGES_REQUESTED")
+                    || facts.human_threads() > 0) =>
+        {
+            step("wait: agent", false)
+        }
         Stage::Review if facts.word("decision") != Some("REVIEW_REQUIRED") => {
             step("blocked by rules", true)
         }
@@ -166,6 +175,7 @@ mod tests {
     #[case::changes_requested(json!({"decision": "CHANGES_REQUESTED"}), "changes", "address review", true)]
     #[case::one_thread(json!({"humanThreads": 1}), "changes", "reply to 1 thread", true)]
     #[case::two_threads(json!({"humanThreads": 2}), "changes", "reply to 2 threads", true)]
+    #[case::busy_holds_the_changes(json!({"decision": "CHANGES_REQUESTED", "busy": true}), "review", "wait: agent", false)]
     #[case::behind(json!({"mergeState": "BEHIND", "draft": true}), "behind", "update branch", true)]
     #[case::draft_waiting(json!({"draft": true, "ci": "pending"}), "draft", "wait: CI", false)]
     #[case::draft_ready_to_mark(json!({"draft": true, "ci": "success"}), "draft", "mark ready", true)]

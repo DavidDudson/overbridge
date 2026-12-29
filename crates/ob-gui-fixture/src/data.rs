@@ -215,8 +215,10 @@ fn armada(views: &mut Views, fixture: &str) {
             let why = json!({"reason": "blocked", "armada": member.get("name"), "item": blocker, "gone": gone});
             set(card, "hold", why);
         } else if let Some(fields) = card.as_object_mut() {
-            fields.remove("hold");
-            if fields.get("group") == Some(&json!("iceboxed")) {
+            let was_waiting = fields
+                .remove("hold")
+                .is_some_and(|hold| hold.get("reason") == Some(&json!("blocked")));
+            if was_waiting || fields.get("group") == Some(&json!("iceboxed")) {
                 fields.insert("group".to_owned(), json!("waiting-for-input"));
             }
         }
@@ -450,7 +452,7 @@ type Row = (
 );
 
 #[rustfmt::skip]
-const LOGIN_ROW: Row = ("waiting-for-input", "login", "pending.login", "login expired", Some(("login", "run /login in any agent")));
+const LOGIN_ROW: Row = ("paused", "login", "pending.login", "login expired", Some(("login", "run /login in any agent")));
 
 const LOGGED_OUT: [(&str, &str); 3] = [
     ("checkout-totals", "Round checkout totals once"),
@@ -459,7 +461,7 @@ const LOGGED_OUT: [(&str, &str); 3] = [
 ];
 
 #[rustfmt::skip]
-const GROUPS: [Row; 16] = [
+const GROUPS: [Row; 18] = [
     ("comment-proposals", "idle", "pending.comments", "2 comment proposals", Some(("comment-approval", "Approve 2 comments?"))),
     ("waiting-for-input", "waiting", "pending.question", "asks a question", Some(("question", "Keep the old flag?"))),
     ("plan-to-approve", "waiting", "pending.plan", "plan to approve", Some(("plan-approval", "Approve the plan?"))),
@@ -475,6 +477,8 @@ const GROUPS: [Row; 16] = [
     ("waiting-on-others", "idle", "wait.review", "waiting on review", None),
     ("idle", "idle", "rest.idle", "idle", None),
     ("done", "done", "rest.merged", "merged", None),
+    ("paused", "idle", "rest.paused", "paused", None),
+    ("local-review", "idle", "rest.paused", "local review", None),
     ("iceboxed", "idle", "rest.idle", "iceboxed", None),
 ];
 
@@ -1178,6 +1182,8 @@ mod tests {
                 "waiting-on-others",
                 "idle",
                 "done",
+                "paused",
+                "local-review",
                 "iceboxed",
             ]
         );

@@ -5,7 +5,7 @@
 [layer-names]
 0 = "leaves: matching primitives the pure parsers build on, and ob-fs, the shared on-disk protocol"
 1 = "values: ids, units, wire types and pure parsers"
-2 = "ports: adapters to files, processes, git, GitHub, tmux, config and history"
+2 = "ports: adapters to files, processes, git, GitHub, config and history"
 3 = "policy: decisions and views built on ports"
 4 = "commands: the logic of one CLI command"
 5 = "daemon: obd and what it hosts"
@@ -65,6 +65,7 @@ ob-history-native = 3
 ob-ids = 1
 ob-job = 2
 ob-lsp = 3
+ob-machine = 4        # the passes and reaper: `obd` schedules them, `obd-cmd` runs one on request
 ob-life = 6           # the CLI front's command set: only `ob` depends on it, and it reads the item providers of ob-work
 ob-meter = 1
 ob-decor = 2

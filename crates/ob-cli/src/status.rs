@@ -182,7 +182,14 @@ impl Row {
             (agent != "claude").then(|| agent.to_owned()),
             self.flag("removing").then(|| "removing".to_owned()),
             self.flag("lsp").then(|| "lsp".to_owned()),
-            Some(self.text("reason").to_owned()),
+            Some(held_note(
+                self.text("standing"),
+                match self.text("reason") {
+                    "" if !self.text("login").is_empty() => "login expired",
+                    reason => reason,
+                },
+                self.text("stranded"),
+            )),
             self.json
                 .get("cleanup")
                 .and_then(Value::as_str)
@@ -374,6 +381,9 @@ struct Header<'a> {
     agent: &'a str,
     iceboxed: bool,
     reason: Option<String>,
+    standing: Option<&'static str>,
+    stranded: Option<String>,
+    logged_out: bool,
     facts: Facts,
 }
 
@@ -399,6 +409,15 @@ impl Header<'_> {
         job.insert("iceboxed".to_owned(), self.iceboxed.into());
         if let Some(row) = &self.reason {
             job.insert("reason".to_owned(), row.as_str().into());
+        }
+        if let Some(standing) = self.standing {
+            job.insert("standing".to_owned(), standing.into());
+        }
+        if self.logged_out {
+            job.insert("login".to_owned(), "expired".into());
+        }
+        if let Some(why) = &self.stranded {
+            job.insert("stranded".to_owned(), why.as_str().into());
         }
 
         job
@@ -440,11 +459,20 @@ fn workspace_rows(
         .map_err(|Malformed| shape("agent"))?
         .unwrap_or("claude");
     let (iceboxed, reason) = icebox(work.get("iceboxed")).ok_or_else(|| shape("iceboxed"))?;
+    let meta = env.root.join(".overbridge");
+    let logged_out = ob_fs::login::waiting(&meta).iter().any(|name| name == ws);
     let header = Header {
         ws,
         agent,
         iceboxed,
         reason,
+        standing: status_facts::standing(&meta, ws, work, logged_out),
+        logged_out,
+        stranded: work
+            .get("stranded")
+            .and_then(|mark| mark.get("why"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         facts: status_facts::of(&env.root, ws, work),
     };
     let repos = member(work, "repos", |row| row.as_object().cloned())
@@ -522,6 +550,21 @@ fn claim_row(
         json: job,
         stack: found,
     })
+}
+
+/// How a workspace is held (its standing), then why.
+fn held_note(standing: &str, reason: &str, stranded: &str) -> String {
+    let why = [reason, stranded]
+        .into_iter()
+        .filter(|why| !why.is_empty() && *why != standing && *why != "frozen")
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    match (standing, why.as_str()) {
+        ("", _) => reason.to_owned(),
+        (_, "") => standing.to_owned(),
+        _ => format!("{standing}: {why}"),
+    }
 }
 
 /// Whether the workspace is iceboxed and the label shown for it; None when the record is not a mapping.

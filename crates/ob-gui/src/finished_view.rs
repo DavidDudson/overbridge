@@ -9,10 +9,14 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
 };
 use gpui_component::text::TextView;
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
-use ob_gui_views::{FinishedPane, LinkTarget, link_target, step_state};
+use ob_gui_views::{
+    FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
+    row_facts, step_state,
+};
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
 use crate::check_icon::check_icon;
@@ -39,6 +43,37 @@ fn when(at: u64) -> String {
     wall_time(at, status_bar::epoch_ms(), &TimeZone::system())
 }
 
+/// Calendar days from `at` to now, in the local zone.
+fn days_ago(at: u64, zone: &TimeZone) -> i32 {
+    let date = |ms: u64| {
+        let ms = i64::try_from(ms).ok()?;
+
+        Some(
+            Timestamp::from_millisecond(ms)
+                .ok()?
+                .to_zoned_datetime(zone.clone())
+                .date(),
+        )
+    };
+
+    date(at)
+        .zip(date(status_bar::epoch_ms()))
+        .and_then(|(then, now)| Some(then.until(now).ok()?.get_days()))
+        .unwrap_or(i32::MAX)
+}
+
+/// The list child that draws the row `row`, past the day headings.
+pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
+    let zone = TimeZone::system();
+    let groups = pane
+        .rows()
+        .unwrap_or_default()
+        .iter()
+        .map(|row| age_group(days_ago(row.at, &zone)));
+
+    child_of_row(groups, row)
+}
+
 fn list_row(
     index: usize,
     row: &FinishedRow,
@@ -49,6 +84,7 @@ fn list_row(
     let ws = row.ws.clone();
     let on_select = Rc::clone(on_select);
     let title = row.title.clone().unwrap_or_else(|| row.ws.clone());
+    let ticket = row.item.clone().unwrap_or_else(|| row.ws.clone());
 
     div()
         .flex()
@@ -64,7 +100,15 @@ fn list_row(
         .child(
             ink(
                 Token::InkMuted,
-                format!("{} · {}", row.ws, when(row.at)),
+                row_facts(&row.repos, row.priority.as_deref()),
+                theme,
+            )
+            .truncate(),
+        )
+        .child(
+            ink(
+                Token::InkMuted,
+                format!("{ticket} · {}", when(row.at)),
                 theme,
             )
             .truncate(),
@@ -213,6 +257,26 @@ fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
         )
 }
 
+fn cost(summary: &FinishedSummary, theme: &Theme) -> Div {
+    let rows = cost_rows(&summary.facts).map(|(name, value)| {
+        div()
+            .flex()
+            .gap(px(f32::from(space::S8)))
+            .child(
+                ink(Token::InkMuted, name, theme)
+                    .flex_none()
+                    .w(px(f32::from(size::STEP_NAME))),
+            )
+            .child(ink(Token::Ink, value, theme))
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .child(ink(Token::InkBright, "Cost", theme).typeset(text::LABEL_STRONG))
+        .children(rows)
+}
+
 fn summary(summary: &FinishedSummary, theme: &Theme) -> Div {
     let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
     let facts = format!("{} · {} · {}", summary.ws, summary.ended, when(summary.at));
@@ -227,8 +291,18 @@ fn summary(summary: &FinishedSummary, theme: &Theme) -> Div {
                 .flex()
                 .flex_col()
                 .child(ink(Token::InkBright, title, theme).typeset(text::READING))
-                .child(ink(Token::InkMuted, facts, theme)),
+                .child(ink(Token::InkMuted, facts, theme))
+                .children(header_lines(&summary.facts).map(|line| ink(Token::Ink, line, theme)))
+                .children(summary.facts.pr_url.clone().map(|url| {
+                    let github = FinishedLink {
+                        label: "Open on GitHub".to_owned(),
+                        target: url,
+                    };
+
+                    link(format!("finished-{}-github", summary.ws), &github, theme)
+                })),
         )
+        .child(cost(summary, theme))
         .children(
             summary
                 .steps
@@ -253,18 +327,25 @@ pub(crate) fn screen(
         None | Some(_) => None,
     };
     let selected = pane.selected();
+    let zone = TimeZone::system();
+    let mut heading = "";
     let list = rows
         .unwrap_or_default()
         .iter()
         .enumerate()
-        .map(|(index, row)| {
-            list_row(
+        .flat_map(|(index, row)| {
+            let group = age_group(days_ago(row.at, &zone));
+            let head = (group != heading).then(|| said(group, theme).into_any_element());
+
+            heading = group;
+            head.into_iter().chain([list_row(
                 index,
                 row,
                 selected == Some(row.ws.as_str()),
                 theme,
                 on_select,
             )
+            .into_any_element()])
         });
     let reading = || {
         (selected.is_some() && pane.errors().next().is_none())

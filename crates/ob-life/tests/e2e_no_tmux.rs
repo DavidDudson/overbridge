@@ -62,7 +62,7 @@ fn a_removal_that_fails_on_the_server_starts_the_agent_again() -> Res<()> {
 }
 
 #[rstest]
-#[case::waiting_on_checks(&["icebox", "fresh", "--wait-inbox"], "check-result")]
+#[case::waiting_on_checks(&["pause", "fresh"], "check-result")]
 #[case::blocked(&["block", "fresh", "--on", "other"], "next-stack")]
 fn a_paused_agent_is_stopped_and_its_inbox_event_starts_it_again(
     #[case] pause: &[&str],

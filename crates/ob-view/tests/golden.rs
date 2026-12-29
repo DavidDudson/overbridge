@@ -104,6 +104,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-automation" => build(&input, &file, |index: ob_view::automation::Input| {
                 ob_view::automation::automation(index)
             }),
+            "gui-departures" => build(&input, &file, |index: ob_view::departures::Input| {
+                ob_view::departures::departures(&index)
+            }),
             "gui-releases" => build(&input, &file, |index: ob_view::releases::Input| {
                 ob_view::releases::releases(index)
             }),
@@ -189,7 +192,7 @@ fn a_state_a_newer_hook_writes_shows_as_unknown_in_the_sidebar() -> Result<(), S
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
-            { "ws": "w", "agent": { "state": "unknown" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed", "hold": { "reason": "blocked", "workspace": "x" } }
+            { "ws": "w", "agent": { "state": "unknown" }, "repos": [], "iceboxed": true, "blocked": true, "group": "paused", "hold": { "reason": "blocked", "standing": "paused", "workspace": "x" } }
         ] })
     );
     Ok(())

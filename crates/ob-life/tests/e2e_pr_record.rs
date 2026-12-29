@@ -351,3 +351,38 @@ fn a_failed_lookup_keeps_its_claim_and_records_the_others() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_pr_created_through_overbridge_is_recorded() -> Res<()> {
+    let world = world("")?;
+    let sandbox = tempfile::tempdir()?;
+    let bin = sandbox.path().join("bin");
+    let spec: Value = serde_json::from_str(
+        r#"{"state":{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}},"catalogJson":{},"heads":{"w1/app":"feat/x"},"prs":{}}"#,
+    )?;
+    build(&world, &spec, &bin)?;
+    exe::write(
+        &bin.join("gh"),
+        "#!/bin/sh\ncase \"$*\" in\n  'pr create --fill') echo https://github.com/o/r/pull/7;;\n  'pr view feat/x --json number') echo '{\"number\":7}';;\n  *) exit 1;;\nesac\n",
+    )?;
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let words = ["gh", "pr", "create", "--in", "app", "--fill"].map(str::to_owned);
+    let ran = drive(&world, Some("w1"), &words, &[("PATH", path.as_str())])?;
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str()),
+        (0, "https://github.com/o/r/pull/7"),
+        "{}",
+        ran.err
+    );
+    assert_eq!(state["workspaces"]["w1"]["repos"]["app"]["pr"], 7);
+
+    Ok(())
+}

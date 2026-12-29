@@ -56,7 +56,7 @@ open_enum! {
 
 open_enum! {
     /// What became of a removed workspace's PR.
-    PrFate { Open => "open", Merged => "merged" }
+    PrFate { Open => "open", Merged => "merged", Closed => "closed" }
 }
 
 open_enum! {
@@ -270,7 +270,153 @@ pub struct Iceboxed {
     pub extra: Extra,
 }
 
+/// How a held or waiting workspace comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Standing {
+    /// A live trigger resumes it by itself.
+    Paused,
+    /// Only a person revives it.
+    Iceboxed,
+    /// It waits for a local review.
+    LocalReview,
+}
+
+impl Standing {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Paused => "paused",
+            Self::Iceboxed => "iceboxed",
+            Self::LocalReview => "local review",
+        }
+    }
+
+    /// The words that follow `<workspace> is`.
+    #[must_use]
+    pub const fn phrase(self) -> &'static str {
+        match self {
+            Self::Paused => "paused",
+            Self::Iceboxed => "iceboxed",
+            Self::LocalReview => "in local review",
+        }
+    }
+}
+
+/// Whether the armada item `item` (`repo#id`) will not land by itself. `items` is its armada's items, true for a
+/// stalled one; a missing item was dropped from it.
+#[must_use]
+pub fn item_lost(items: &BTreeMap<String, bool>, item: &str) -> bool {
+    items.get(item).copied().unwrap_or(true)
+}
+
+/// The standing of a stored workspace record. `items_of` reads an armada's items; an armada it cannot read says nothing.
+#[must_use]
+pub fn record_standing(
+    record: &serde_json::Map<String, serde_json::Value>,
+    items_of: impl Fn(&str) -> Option<BTreeMap<String, bool>>,
+) -> Option<Standing> {
+    let stranded = record.get("stranded").is_some_and(|mark| !mark.is_null());
+
+    if let Some(held) = record.get("iceboxed").filter(|held| !held.is_null()) {
+        return Some(
+            Iceboxed::deserialize(held).map_or(Standing::Iceboxed, |ice| {
+                let unmet = stranded && ice.waits_would_resume();
+
+                ice.standing(unmet || ice.lost(items_of))
+            }),
+        );
+    }
+
+    record
+        .get("waits")
+        .and_then(serde_json::Value::as_array)
+        .filter(|waits| !waits.is_empty())
+        .map(|_| IceboxReason::InboxWait.standing(stranded))
+}
+
+impl IceboxReason {
+    /// The one derivation of a held workspace's standing. `dead` says its trigger can no longer fire.
+    #[must_use]
+    pub const fn standing(&self, dead: bool) -> Standing {
+        match self {
+            Self::LocalReview => Standing::LocalReview,
+            Self::Blocked | Self::Paused | Self::CheckWait | Self::InboxWait if !dead => {
+                Standing::Paused
+            }
+            Self::Blocked
+            | Self::Paused
+            | Self::CheckWait
+            | Self::InboxWait
+            | Self::Frozen
+            | Self::ArmadaPaused
+            | Self::Unrecognized(_) => Standing::Iceboxed,
+        }
+    }
+}
+
+impl Workspace {
+    /// How a message about a held workspace names it, as in `<workspace> is paused`.
+    #[must_use]
+    pub fn held_phrase(
+        &self,
+        items_of: impl Fn(&str) -> Option<BTreeMap<String, bool>>,
+    ) -> &'static str {
+        let lost = self.iceboxed.as_ref().is_some_and(|ice| ice.lost(items_of));
+
+        self.standing(lost).unwrap_or(Standing::Iceboxed).phrase()
+    }
+
+    /// Why the watch found that none of its waits can be met any more.
+    #[must_use]
+    pub fn stranded(&self) -> Option<&str> {
+        self.extra.get("stranded")?.get("why")?.as_str()
+    }
+
+    /// None for a workspace that is neither held nor waiting. `lost` is a dead trigger that state does not record,
+    /// such as a stalled armada item.
+    #[must_use]
+    pub fn standing(&self, lost: bool) -> Option<Standing> {
+        let stranded = self.stranded().is_some();
+
+        match &self.iceboxed {
+            Some(ice) => Some(ice.standing(lost || (stranded && ice.waits_would_resume()))),
+            None if self.waits.as_ref().is_some_and(|waits| !waits.is_empty()) => {
+                Some(IceboxReason::InboxWait.standing(lost || stranded))
+            }
+            None => None,
+        }
+    }
+}
+
 impl Iceboxed {
+    /// Whether only its waits resume it, so that unmet waits leave it dead. A check or a blocker wakes it anyway.
+    fn waits_would_resume(&self) -> bool {
+        matches!(self.reason(), IceboxReason::InboxWait)
+    }
+
+    /// Whether the armada item it is blocked on is stalled or gone.
+    #[must_use]
+    pub fn lost(&self, items_of: impl Fn(&str) -> Option<BTreeMap<String, bool>>) -> bool {
+        self.blocked
+            .as_ref()
+            .and_then(|on| {
+                let items = items_of(on.armada.as_deref()?)?;
+                let item = on.extra.get("onItem")?.as_str()?;
+
+                Some(item_lost(&items, item))
+            })
+            .unwrap_or(false)
+    }
+
+    /// `lost` is a dead trigger that the record does not say.
+    #[must_use]
+    pub fn standing(&self, lost: bool) -> Standing {
+        let gone = self.blocked.as_ref().is_some_and(|on| on.gone.is_some());
+
+        self.reason().standing(lost || gone)
+    }
+
     /// The icebox reason; a record without one is blocked if it names a blocker, else frozen.
     #[must_use]
     pub fn reason(&self) -> IceboxReason {

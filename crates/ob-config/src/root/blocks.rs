@@ -35,6 +35,7 @@ pub(super) fn assemble(
         defaults,
         owners,
         repos,
+        app_repos: Obj::new(),
         check_classes,
         json: Value::Object(json),
     }
@@ -68,13 +69,6 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
         .filter(|data| !data.is_empty())
     {
         out.insert("modsDir".into(), dir.into());
-    }
-
-    if let Some(path) = pred
-        .string(raw, "tmux-conf", "", false)
-        .filter(|func| !func.is_empty())
-    {
-        out.insert("tmuxConf".into(), path.into());
     }
 
     if let Some(val) = raw.get("bundled-mods")

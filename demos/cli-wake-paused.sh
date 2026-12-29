@@ -23,7 +23,7 @@ STUB
   pause 1
   run "overbridge new checkout-button -r webshop"
   pause 5
-  run "overbridge icebox checkout-button --wait-inbox"
+  run "overbridge pause checkout-button"
   pause 6
   run "cp $DEMO_WORK/event.json $DEMO_WORK/ws/.overbridge/inbox/checkout-button.json   # a check finishes"
   pause 4

@@ -127,6 +127,8 @@ pub struct RootLayers {
     pub(crate) defaults: Option<Obj>,
     pub(crate) owners: Obj,
     pub(crate) repos: Obj,
+    /// `repos` of the app file, under `repos`.
+    pub(crate) app_repos: Obj,
     pub(crate) check_classes: Value,
     json: Value,
 }
@@ -328,7 +330,10 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     };
     let mut pred = Problems::new(false);
 
-    pred.unknown_keys(raw, &root_keys(pred.next_major), "");
+    // `mux` was a section: accept it without listing it among the keys to use.
+    let mut listed = raw.clone();
+    listed.retain(|key, _| key != "mux");
+    pred.unknown_keys(&listed, &root_keys(pred.next_major), "");
 
     if let Some(val) = raw.get("version")
         && val.as_i64() != Some(CONFIG_VERSION)

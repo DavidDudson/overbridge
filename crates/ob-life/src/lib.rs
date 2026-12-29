@@ -34,6 +34,7 @@ mod cleanup_tracker;
 pub mod config;
 mod diff_patch;
 mod failure;
+mod gh_pr;
 mod go;
 mod gui;
 mod heads;
@@ -66,6 +67,7 @@ mod rm_backup;
 mod rm_begin;
 mod rm_begin_cmd;
 mod rm_cache;
+mod rm_facts;
 mod rm_finish;
 mod rm_folder;
 mod rm_orphan;
@@ -130,6 +132,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["thaw"],
     &["next"],
     &["icebox"],
+    &["pause"],
     &["block"],
     &["wait"],
     &["armada"],
@@ -140,6 +143,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["admin"],
     &["model"],
     &["pr"],
+    &["gh", "pr"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -195,6 +199,11 @@ impl Ctx<'_> {
     }
 }
 
+/// Whether the next major's behaviour is on.
+pub(crate) fn next_major(ctx: &Ctx<'_>) -> bool {
+    ob_proc::next_major() || (ctx.var)("OVERBRIDGE_NEXT").as_deref() == Some("1")
+}
+
 /// Where lifecycle passes say what they did.
 pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
     ob_cli::automation_log(&ctx.env.root, &ctx.env.meta())
@@ -226,6 +235,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     let mut ctx = ctx_of(env, io);
 
+    if let ["gh", "pr", rest @ ..] = words.as_slice() {
+        let done = gh_pr::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["top", "sweep", rest @ ..] = words.as_slice() {
         let done = top_sweep::run(&mut ctx, rest);
 
@@ -287,6 +301,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
+        ["pause", rest @ ..] => icebox::pause(&mut ctx, rest),
         ["armada", rest @ ..] => armada::run(&mut ctx, rest),
         ["block", rest @ ..] => block::run(&mut ctx, rest),
         ["wait", rest @ ..] => wait::run(&mut ctx, rest),

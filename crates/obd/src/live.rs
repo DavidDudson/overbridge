@@ -2,8 +2,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
 
-use crate::pressure_state::PressureState;
-use crate::priority;
+use ob_machine::pressure_state::PressureState;
+use ob_machine::priority;
 
 #[derive(Debug, Default)]
 struct Parts {

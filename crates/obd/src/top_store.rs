@@ -50,6 +50,12 @@ fn at_of(cache: &Value) -> Option<i64> {
 #[derive(Debug, Default, Clone)]
 pub struct TopStore(Arc<Mutex<BTreeMap<String, Arc<Value>>>>);
 
+impl ob_machine::tops::TopData for TopStore {
+    fn top(&self, ws: &str) -> Option<Arc<Value>> {
+        Self::get(self, ws)
+    }
+}
+
 impl TopStore {
     fn held(&self) -> MutexGuard<'_, BTreeMap<String, Arc<Value>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)

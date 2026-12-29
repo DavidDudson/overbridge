@@ -13,7 +13,7 @@ use ob_checkq::wake_tick::{
     Step,
 };
 use ob_fs::SystemPace;
-use ob_fs::inbox::{self, Event};
+use ob_fs::inbox::{self, Event, Route};
 use ob_inbox::{Raise, raise};
 use ob_proto::agent::AgentState;
 use ob_proto::state::TaskKind;
@@ -354,7 +354,9 @@ fn deliver_ready(
     }
     if !*pane_open {
         quiet(patch(tick.meta, ws, id, |event| {
-            event.read_at_ms.get_or_insert(now);
+            if event.read_at_ms.is_none() {
+                *event = event.clone().read_by(Route::Wake, now);
+            }
         }));
     }
     without(tick.meta, ws, ready);
@@ -444,12 +446,7 @@ fn wake_one(
                     pending_commands(&file)
                 ),
             )?;
-            journal(
-                tick,
-                ws,
-                Note::done,
-                "iceboxed to wait for its queued checks",
-            );
+            journal(tick, ws, Note::done, "paused to wait for its queued checks");
             report.iceboxed.push(ws.to_owned());
 
             Ok(())

@@ -17,9 +17,9 @@ use ob_view::sidebar::Marks;
 use serde::Deserialize as _;
 use serde_json::Value;
 
-use crate::pressure::MachineConfig;
-use crate::pressure_state::PressureState;
-use crate::usage_record::MachineSample;
+use ob_machine::pressure::MachineConfig;
+use ob_machine::pressure_state::PressureState;
+use ob_machine::usage_record::MachineSample;
 
 fn json_at(file: &Path) -> Value {
     std::fs::read_to_string(file)

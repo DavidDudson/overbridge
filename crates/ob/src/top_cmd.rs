@@ -49,7 +49,19 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
     let limit = std::time::Duration::from_secs(5);
     let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, limit, crate::worklist_cmd::top(ws));
-    let prs = |urls: &[String]| ob_prs_run::menu_prs(&env, crate::worklist_cmd::list, urls);
+    let prs = |urls: &[String]| {
+        let probe = ob_view::read::Probe {
+            now_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|since| u64::try_from(since.as_millis()).ok())
+                .unwrap_or_default(),
+            alive: &ob_fs::liveness::pid_alive,
+        };
+        let busy = ob_view::read::busy_prs(&env.meta(), probe, &ob_view::read::Tops::new());
+
+        ob_prs_run::menu_prs(&env, crate::worklist_cmd::list, urls, &busy)
+    };
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let code = ob_top_run::run(
         &env,

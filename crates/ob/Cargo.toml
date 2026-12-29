@@ -40,21 +40,17 @@ ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
 ob-stack = { path = "../ob-stack" }
 ob-release = { path = "../ob-release" }
-ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-prs-run = { path = "../ob-prs-run" }
 ob-view = { path = "../ob-view" }
 ob-top-run = { path = "../ob-top-run" }
-ob-units = { path = "../ob-units" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-sandbox = { path = "../ob-sandbox" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
 obd-cmd = { path = "../obd-cmd" }
 rustix.workspace = true
-schemars.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

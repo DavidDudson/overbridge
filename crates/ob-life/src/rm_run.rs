@@ -48,12 +48,6 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if parsed.flag("background-finish") {
         return finish_removal(ctx, name);
     }
-    let mut io = RemoveIo {
-        err: &mut *ctx.err,
-        var: ctx.var,
-        obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
-    };
-
     if parsed.flag("local") {
         if parsed.flag("force") || parsed.value("backup").is_some() {
             return Err(Failure::say(USAGE));
@@ -69,7 +63,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         (None, false) => "rm",
     };
     let meta = ctx.env.meta();
-    let ending = ending_now(ctx.env, name, cause, io.obd);
+    let ending = ending_now(ctx, name, cause);
+    let mut io = RemoveIo {
+        err: &mut *ctx.err,
+        var: ctx.var,
+        obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+    };
     let removed = match (parsed.value("backup"), parsed.flag("force")) {
         (Some(_), true) => return Err(Failure::say(USAGE)),
         (Some(seen), false) => remove_backed_up(ctx.env, name, seen, &mut io),

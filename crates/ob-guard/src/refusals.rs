@@ -82,9 +82,25 @@ fn too_long(what: &str, text: &str) -> String {
     )
 }
 
-/// `--flag value`, `--flag=value` or `-f value`.
-fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
-    args.iter().enumerate().find_map(|(idx, arg)| {
+/// `--flag value`, `--flag=value` or `-f value`. A word `claims` names takes the next one as its value.
+fn flag_value<'a>(
+    args: &'a [String],
+    long: &str,
+    short: &str,
+    claims: impl Fn(&str) -> bool,
+) -> Option<&'a str> {
+    let unclaimed = args
+        .iter()
+        .enumerate()
+        .scan(false, |value, (idx, arg)| {
+            let is_value = std::mem::replace(value, false);
+            *value = !is_value && (arg == long || arg == short || claims(arg));
+
+            Some((!is_value).then_some((idx, arg)))
+        })
+        .flatten();
+
+    unclaimed.into_iter().find_map(|(idx, arg)| {
         if arg == long || arg == short {
             Some(args.get(idx.saturating_add(1)).map(String::as_str))
         } else if let Some(value) = arg.strip_prefix(&format!("{long}=")) {
@@ -104,19 +120,30 @@ fn first_line(text: &str) -> &str {
 /// A commit message read from a file (`-F`) is not checked.
 pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     calls.iter().find_map(|inv| {
-        let pr = inv.program == "gh"
-            && inv.args.first().map(String::as_str) == Some("pr")
-            && matches!(inv.args.get(1).map(String::as_str), Some("create" | "edit"));
-        let title = pr
-            .then(|| flag_value(&inv.args, "--title", "-t"))
-            .flatten()
+        let args = match inv.program.as_str() {
+            "gh" => Some(inv.args.as_slice()),
+            "overbridge" | "ws" | "ob" => crate::gh_write::own_gh(&inv.args),
+            _ => None,
+        };
+        let title = args
+            .filter(|args| {
+                args.first().map(String::as_str) == Some("pr")
+                    && matches!(args.get(1).map(String::as_str), Some("create" | "edit"))
+            })
+            .and_then(|args| {
+                let verb = args.get(1).map_or("", String::as_str);
+
+                flag_value(&inv.args, "--title", "-t", |word| {
+                    crate::gh_write::takes_value(verb, word)
+                })
+            })
             .map(first_line)
             .filter(|text| text.encode_utf16().count() > TITLE_MAX_UTF16)
             .map(|text| too_long("the PR title", text));
 
         title.or_else(|| {
             (inv.program == "git" && inv.args.iter().any(|arg| arg == "commit"))
-                .then(|| flag_value(&inv.args, "--message", "-m"))
+                .then(|| flag_value(&inv.args, "--message", "-m", |_| false))
                 .flatten()
                 .map(first_line)
                 .filter(|str_val| str_val.encode_utf16().count() > TITLE_MAX_UTF16)
@@ -254,6 +281,7 @@ mod tests {
     #[case::attached(&format!("git commit -m{}", "a".repeat(80)), true)]
     #[case::long_title(&format!("gh pr create --title '{}'", "a".repeat(80)), true)]
     #[case::equals(&format!("gh pr edit --title={}", "a".repeat(80)), true)]
+    #[case::through_overbridge(&format!("overbridge gh pr create --in app --title '{}'", "a".repeat(80)), true)]
     #[case::body_only(&format!("git commit -m 'short\n\n{}'", "a".repeat(200)), false)]
     #[case::file("git commit -F msg.txt", false)]
     fn titles(#[case] cmd: &str, #[case] refused: bool) {

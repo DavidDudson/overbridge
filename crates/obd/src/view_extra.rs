@@ -5,6 +5,7 @@
 //! `review` lists the workspaces whose local-review mark still holds, newest first.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -89,6 +90,7 @@ fn review_rows(
     now_ms: u64,
     alive: &dyn Fn(u32) -> bool,
     head_of: &dyn Fn(&str, &str) -> Option<String>,
+    items_of: &dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
 ) -> Vec<ReviewRow> {
     let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
         return Vec::new();
@@ -97,6 +99,7 @@ fn review_rows(
         now_ms,
         alive,
         head_of,
+        items_of,
     };
     let mut rows: Vec<ReviewRow> = workspaces
         .iter()
@@ -122,9 +125,13 @@ pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> 
         serde_json::from_str(&text).map_err(|err| Unreadable(format!("state.json: {err}")))?;
     let root = meta.parent().unwrap_or(meta);
     let git = ob_git::Git::default();
-    let rows = review_rows(&state, epoch_ms(now), &pid_alive, &|ws, repo| {
-        git.head_sha(&worktree_path(root, ws, repo))
-    });
+    let rows = review_rows(
+        &state,
+        epoch_ms(now),
+        &pid_alive,
+        &|ws, repo| git.head_sha(&worktree_path(root, ws, repo)),
+        &|armada| ob_fs::armada_items(meta, armada),
+    );
 
     serde_json::to_value(Review { rows }).map_err(|err| Unreadable(err.to_string()))
 }
@@ -159,10 +166,16 @@ mod tests {
     }
 
     fn rows(alive: bool) -> Vec<(String, String, String, Vec<String>, bool)> {
-        review_rows(&state(), NOW, &|_| alive, &|_, _| Some("aaa".to_owned()))
-            .into_iter()
-            .map(|row| (row.ws, row.summary, row.since, row.claims, row.iceboxed))
-            .collect()
+        review_rows(
+            &state(),
+            NOW,
+            &|_| alive,
+            &|_, _| Some("aaa".to_owned()),
+            &|_| None,
+        )
+        .into_iter()
+        .map(|row| (row.ws, row.summary, row.since, row.claims, row.iceboxed))
+        .collect()
     }
 
     fn row(
@@ -209,7 +222,13 @@ mod tests {
 
     #[test]
     fn a_risk_keeps_its_lines() {
-        let found = review_rows(&state(), NOW, &|_| false, &|_, _| Some("aaa".to_owned()));
+        let found = review_rows(
+            &state(),
+            NOW,
+            &|_| false,
+            &|_, _| Some("aaa".to_owned()),
+            &|_| None,
+        );
         let risks: Vec<_> = found
             .iter()
             .find(|read| read.ws == "ws-10")
