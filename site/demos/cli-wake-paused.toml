@@ -1,0 +1,7 @@
+description = "In a terminal, a workspace is paused until its inbox has news, its agent stops on the server, and a finished check starts it again."
+width = 1280
+height = 720
+video = "cli-wake-paused-f744a14e.mp4"
+video_sha256 = "f744a14eca78d458acb0d9e43f5d29694bd9bf7f6f58c2616ffde782ee476e21"
+poster = "cli-wake-paused-b5a1a162.png"
+poster_sha256 = "b5a1a1624ebdf8e7d07b70585122bd42f56af7154250d347dd6f7de4fc56ccbc"

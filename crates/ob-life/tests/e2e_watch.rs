@@ -5,6 +5,8 @@ mod exe;
 mod fake_list;
 mod fake_obd;
 
+use rstest::rstest;
+
 use common::{Opts, Res, drive, drive_with, world};
 use fake_list::FakeList;
 use fake_obd::FakeObd;
@@ -368,6 +370,81 @@ fn review_env_off_does_nothing() -> Res<()> {
     )?;
 
     assert_eq!(ran.out, r#"{"ok":true,"value":null}"#, "{}", ran.err);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::opened(5, (1, 0), Some("feat/five"))]
+#[case::undone_when_the_pr_cannot_be_checked_out(99, (0, 1), None)]
+fn a_requested_review_gets_an_environment_with_its_agent_on_the_server(
+    #[case] number: u64,
+    #[case] counts: (usize, usize),
+    #[case] branch: Option<&str>,
+) -> Res<()> {
+    let world = world("checkout")?;
+    std::fs::write(
+        world.root.join("config.yml"),
+        "review-env:\n  enabled: true\n",
+    )?;
+    std::fs::create_dir_all(world.root.join("claude-config"))?;
+    // the reviews list names GitHub repos, which the registry matches by url
+    let registry = world.root.join("repos.toml");
+    let repos = std::fs::read_to_string(&registry)?
+        .lines()
+        .map(|line| {
+            if line.starts_with("url") {
+                r#"url = "git@github.com:o/app.git""#
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&registry, repos)?;
+    let rows = serde_json::json!({"at": now_ms()?, "rows": [{
+        "repo": "o/app", "number": number, "url": "https://github.com/o/r/pull/5", "draft": false
+    }]});
+    let list = FakeList::start("reviews", rows.to_string())?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    let path = format!(
+        "{}:{}",
+        world.root.join("bin").display(),
+        std::env::var("PATH")?
+    );
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "reviews"]),
+        Opts {
+            extra: &[
+                ("PATH", path.as_str()),
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: "{}",
+            obd: Some(&list.api),
+            ..Opts::default()
+        },
+    )?;
+
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+    let env = &state["workspaces"][format!("review-app-{number}")];
+    let report: serde_json::Value = serde_json::from_str(&ran.out)?;
+    let count = |key: &str| report["value"][key].as_array().map_or(0, Vec::len);
+    assert_eq!(
+        (
+            (count("opened"), count("failed")),
+            env["repos"]["app"]["branch"].as_str()
+        ),
+        (counts, branch),
+        "{} {}",
+        ran.out,
+        ran.err
+    );
 
     Ok(())
 }

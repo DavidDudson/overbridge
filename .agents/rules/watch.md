@@ -49,5 +49,5 @@ paths:
 - Read gh-stack catalogs only through `ob-stacks`. An unreadable catalog is a `StackError` so a claim never fails open.
 - Widen a claim to every layer of its stack with `cover`.
 - Pick a branch's holder as the first workspace in name order whose claim overlaps.
-- Treat a live supervisor pid as a running agent (`agent_up`) and the workspace the window shows as focused. The tick runs no review pass.
+- Treat a live supervisor pid as a running agent (`agent_up`) and the workspace the window shows as focused. Run the review pass after the armada pass, with the watch off too while `review-env.enabled`; its agents start on the server.
 - Send each `deliver` and `nudge` effect with its `causes`; each cause opens or reopens its task. An effect without `causes` opens none.

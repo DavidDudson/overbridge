@@ -157,10 +157,15 @@ struct StackFacts {
 pub(crate) struct Facts {
     watch: Value,
     github_orgs: Vec<String>,
+    reviews_on: bool,
     focused: Option<String>,
     workspaces: BTreeMap<String, WsFacts>,
     repos: BTreeMap<String, Option<String>>,
     stacks: BTreeMap<String, StackFacts>,
+}
+
+fn reviews_on(cfg: &Value) -> bool {
+    cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true))
 }
 
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
@@ -202,6 +207,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     Ok(json!({
         "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
         "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
+        "reviewsOn": reviews_on(cfg),
         "wakesOn": wakes_on,
         "focused": ob_fs::gui_focus::shown(meta).flatten(),
         "workspaces": workspaces,
@@ -800,7 +806,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
     let enabled = port.config().enabled;
-    if !enabled {
+    if !enabled && !port.facts.reviews_on {
         wake_from_inbox(&port, &run.meta, enabled);
         return Beat::Skipped;
     }
@@ -813,6 +819,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     });
     port.soft("blockers", "the PR blocker pass");
     port.soft("armada", "the armada pass");
+    if port.facts.reviews_on {
+        port.soft("reviews", "the review tick");
+    }
     // last, so an event written this beat wakes this beat
     wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
@@ -966,6 +975,19 @@ mod tests {
 
         assert_eq!((first, calls(dir.path()).len()), (4, 4));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn reviews_are_on_only_when_review_env_is_enabled() {
+        let on = |cfg| reviews_on(&cfg);
+
+        assert_eq!(
+            [
+                on(json!({ "reviewEnv": { "enabled": true } })),
+                on(json!({}))
+            ],
+            [true, false]
+        );
     }
 
     #[test]

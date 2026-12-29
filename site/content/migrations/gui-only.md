@@ -27,11 +27,6 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
   - `priority`, `reclaim` (`reclaim resume` stays), `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
   - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
-Not yet available:
-
-- `block` and `icebox --wait-inbox` are refused, since nothing would wake a paused agent. Armada items that are blocked keep their agent running.
-- The watch opens no review environments.
-
 Not yet in the window:
 
 - PR list actions on a row, open and silence for your own PRs, stack expand, refresh and decorator columns ([#3206 PR list parity with the TUI PRs pane](https://github.com/DavidDudson/overbridge/issues/3206)).

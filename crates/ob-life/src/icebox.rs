@@ -494,12 +494,6 @@ pub(crate) fn freeze(
 
     let for_checks = how.for_checks();
 
-    // nothing would wake a paused workspace's agent, so it keeps running
-    if (for_checks || how.blocked.is_some()) && headless(ctx).is_some() {
-        return Err(Failure::say(format!(
-            "{ws} stays running: nothing would wake it"
-        )));
-    }
     refuse(ctx, ws, record, &repos, how)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
