@@ -612,7 +612,6 @@ impl Shell {
         let requests =
             RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -643,7 +642,7 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews,
+            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
