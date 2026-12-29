@@ -2,7 +2,9 @@
 //! selection; the renderer draws them.
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, StepMark};
-use ob_proto::gui::{Finished, FinishedRow, FinishedStep, FinishedSummary, StepStatus};
+use ob_proto::gui::{
+    Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+};
 
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, is_hidden, plain, workspace};
@@ -57,6 +59,9 @@ fn clean_row(row: &FinishedRow) -> FinishedRow {
         title: row.title.as_deref().map(plain),
         ended: plain(&row.ended),
         at: row.at,
+        repos: row.repos.iter().map(|repo| plain(repo)).collect(),
+        item: row.item.as_deref().map(plain),
+        priority: row.priority.as_deref().map(plain),
     }
 }
 
@@ -87,10 +92,26 @@ fn clean_step(step: &FinishedStep) -> FinishedStep {
     }
 }
 
+fn clean_facts(facts: &FinishedFacts) -> FinishedFacts {
+    let text = |value: &Option<String>| value.as_deref().map(plain);
+
+    FinishedFacts {
+        repos: facts.repos.iter().map(|repo| plain(repo)).collect(),
+        item: text(&facts.item),
+        priority: text(&facts.priority),
+        pr_title: text(&facts.pr_title),
+        pr_url: facts.pr_url.clone(),
+        pr_state: text(&facts.pr_state),
+        by: text(&facts.by),
+        ..facts.clone()
+    }
+}
+
 fn clean_summary(summary: &FinishedSummary) -> FinishedSummary {
     FinishedSummary {
         title: summary.title.as_deref().map(plain),
         ended: plain(&summary.ended),
+        facts: clean_facts(&summary.facts),
         steps: summary.steps.iter().map(clean_step).collect(),
         ..summary.clone()
     }

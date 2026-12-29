@@ -24,7 +24,7 @@ use crate::lock::{LockPolicy, StateLock, SystemPace};
 mod end;
 mod sections;
 
-pub use end::{End, EndStep, finish};
+pub use end::{Cost, End, EndStep, finish};
 pub use sections::{Checks, Disposition, Finding, Proposal, PullRequest, Review};
 
 pub const MAX_ITEMS: usize = 100;
@@ -230,6 +230,10 @@ impl Layer {
             next.state = next.state.or(old.state);
             next.review = next.review.or(old.review);
             next.checks = next.checks.or(old.checks);
+            next.title = next.title.or(old.title);
+            next.by = next.by.or(old.by);
+            next.additions = next.additions.or(old.additions);
+            next.deletions = next.deletions.or(old.deletions);
         }
         self.pr = Some(next);
     }

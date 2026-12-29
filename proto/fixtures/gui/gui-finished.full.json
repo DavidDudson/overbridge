@@ -9,7 +9,12 @@
       "ws": "w1",
       "title": "Cache the list",
       "ended": "merged",
-      "at": 1000
+      "at": 1000,
+      "repos": [
+        "app"
+      ],
+      "item": "1",
+      "priority": "High"
     },
     {
       "ws": "w3",

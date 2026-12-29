@@ -33,7 +33,12 @@
             "state": "not-needed",
             "reason": "no bot"
           }
-        ]
+        ],
+        "repos": [
+          "app"
+        ],
+        "item": "1",
+        "priority": "High"
       },
       "layers": {
         "app@1-cache": {

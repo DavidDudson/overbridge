@@ -623,6 +623,53 @@ pub struct FinishedRow {
     pub ended: String,
     /// When it ended, else when its record last changed, epoch ms.
     pub at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    /// Its ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+}
+
+/// What a removed workspace left of itself; an absent fact was not recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FinishedFacts {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
+    /// `merged` or `closed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_state: Option<String>,
+    /// Who merged or closed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// Lines over every PR; absent when any PR's count is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_pct: Option<u64>,
+    /// The PRs' CI checks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks_passed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks_failed: Option<u64>,
 }
 
 /// One finished workspace with what became of every step.
@@ -633,6 +680,8 @@ pub struct FinishedSummary {
     pub title: Option<String>,
     pub ended: String,
     pub at: u64,
+    #[serde(default)]
+    pub facts: FinishedFacts,
     pub steps: Vec<FinishedStep>,
 }
 

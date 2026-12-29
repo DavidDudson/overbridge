@@ -13,6 +13,25 @@
           "description": "How it ended, in one line.",
           "type": "string"
         },
+        "item": {
+          "description": "Its ticket.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "title": {
           "type": [
             "string",

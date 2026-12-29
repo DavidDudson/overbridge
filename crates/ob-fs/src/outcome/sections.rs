@@ -66,6 +66,15 @@ pub struct PullRequest {
     /// GitHub's review decision.
     pub review: Option<String>,
     pub checks: Option<Checks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Who merged it, else who closed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub additions: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deletions: Option<u64>,
 }
 
 impl Review {

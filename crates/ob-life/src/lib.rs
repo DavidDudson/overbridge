@@ -67,6 +67,7 @@ mod rm_backup;
 mod rm_begin;
 mod rm_begin_cmd;
 mod rm_cache;
+mod rm_facts;
 mod rm_finish;
 mod rm_folder;
 mod rm_orphan;
