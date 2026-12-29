@@ -260,10 +260,10 @@ fn graph((from, to): (i64, i64), plot: Plot<'_>) -> Graph {
             let middle = to.saturating_sub(from) as f64 * share;
             let ago = age(to, from.saturating_add(middle as i64));
 
-            let title = match total.filter(|_| stacks) {
-                Some(total) => format!("{ago} ago  \u{b7}  {}", show(total.get())),
-                None => format!("{ago} ago"),
-            };
+            let title = total.filter(|_| stacks).map_or_else(
+                || format!("{ago} ago"),
+                |total| format!("{ago} ago  \u{b7}  {}", show(total.get())),
+            );
 
             Bucket { title, tick: ago }
         })
