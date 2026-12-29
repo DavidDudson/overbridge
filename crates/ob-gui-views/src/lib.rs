@@ -134,7 +134,7 @@ pub use top::{
 };
 pub use top_pane::{ButtonView, Intent, LineView, TopPane, TopView};
 pub use turns::{OpenDiff, Row as TurnRow, Shut, open_diff, tree};
-pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
+pub use turns_pane::{DiffTarget, Selected, TurnsIntent, TurnsPane};
 pub use usage_chips::{
     Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
 };

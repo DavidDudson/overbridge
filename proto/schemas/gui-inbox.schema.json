@@ -82,6 +82,15 @@
         "summary": {
           "type": "string"
         },
+        "turnAt": {
+          "description": "The start of the turn that handled it, where one was running or claimed it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "why": {
           "description": "Why its sender sent it, where it said.",
           "type": [

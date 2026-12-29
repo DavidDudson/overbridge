@@ -183,6 +183,8 @@ mod focus_host;
 mod header_host;
 #[path = "header_row.rs"]
 mod header_row;
+#[path = "inbox_host.rs"]
+mod inbox_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
 #[path = "list_search.rs"]
@@ -516,6 +518,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
+    inbox: inbox_host::InboxHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -607,9 +610,7 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let refused = requests_refused(under_agent(), launch.stub.as_ref());
-        let requests =
-            RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
+        let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         Self {
             needed: needed::Menu::default(),
@@ -667,6 +668,7 @@ impl Shell {
             more: MoreHost::default(),
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
+            inbox: inbox_host::InboxHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -5385,7 +5387,7 @@ impl Shell {
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
         } else if let Some(docked) = docked_host::chord(event) {
-            docked_host::toggle(self, docked, cx);
+            inbox_host::toggle_panel(self, docked, cx);
         } else {
             return false;
         }
@@ -7318,6 +7320,7 @@ impl Render for Shell {
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
+        inbox_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);
@@ -7353,6 +7356,11 @@ fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
         cursor_blink: section.cursor_blink && !options.report_frames,
         ..section
     }
+}
+
+fn requests_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> RequestsHost {
+    let refused = requests_refused(under_agent(), stub);
+    RequestsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {

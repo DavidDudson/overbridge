@@ -21,6 +21,8 @@ const ROOM_MIN: usize = 1_000;
 const POLL: Duration = Duration::from_secs(1);
 /// The process list is read every this many polls.
 const ALIVE_EVERY: u64 = 5;
+/// How long a turn's end may take to close its turn, which the end of a turn races.
+const CLOSE_POLLS: u64 = 6;
 const HEADER: &str = "overbridge inbox (each event is delivered once, so act on it now):";
 
 /// The unread events for this call, marked read. Only the main Claude of a workspace or orchestration tab gets them, never a subagent.
@@ -74,6 +76,8 @@ pub struct Waiter<'a> {
     pub alive: &'a dyn Fn() -> bool,
     /// Epoch milliseconds.
     pub now: &'a dyn Fn() -> u64,
+    /// Starts a turn: a woken Claude fires no prompt hook to start one.
+    pub start_turn: &'a dyn Fn(),
 }
 
 impl std::fmt::Debug for Waiter<'_> {
@@ -103,12 +107,14 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         alive,
         now,
         turn_ended,
+        start_turn,
     } = *waiting;
     let waiter = ob_fs::inbox::waiter_path(meta, ws);
     let token = own.to_string();
 
     fs::create_dir_all(meta.join("inbox")).ok()?;
     fs::write(&waiter, &token).ok()?;
+    let held = turn_ended && ob_fs::inbox::has_unread(meta, ws);
     let mut polls = 0_u64;
 
     loop {
@@ -122,16 +128,27 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             return None;
         }
         // a wake during a login outage only fails again
-        if ob_fs::login::expired(meta) {
+        if ob_fs::login::expired(meta)
+            || !ob_fs::inbox::has_unread(meta, ws)
+            || (held && polls < CLOSE_POLLS && ob_fs::inbox::open_turn(meta, ws).is_some())
+        {
         } else if let Some(events) = {
-            // the state a Stop hook writes may not be there yet, so the first look does not read it
-            let route = if turn_ended && polls == 0 {
-                Route::TurnEnd
-            } else if read_state(meta, ws, now()) == Some(State::Busy) {
-                Route::ToolCall
-            } else {
-                Route::Wake
+            // events held for a turn's end never read the state: the Stop hook may not have written it yet
+            let state = (!held).then(|| read_state(meta, ws, now())).flatten();
+            let route = match (held, state) {
+                (true, _) => Route::TurnEnd,
+                (false, Some(State::Busy)) => Route::ToolCall,
+                (false, _) => Route::Wake,
             };
+            // the first look of any other waiter races the hook it was spawned beside, which records the turn itself
+            let may_start = turn_ended || polls > 0;
+            // an idle agent's open turn was interrupted
+            if may_start
+                && route != Route::ToolCall
+                && (state == Some(State::Idle) || ob_fs::inbox::open_turn(meta, ws).is_none())
+            {
+                start_turn();
+            }
 
             ob_fs::inbox::take_unread(
                 meta,
@@ -166,6 +183,7 @@ mod tests {
     use std::time::SystemTime;
 
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
 
@@ -192,6 +210,7 @@ mod tests {
             turn_ended: false,
             alive: &|| alive,
             now: &|| 2,
+            start_turn: &|| {},
         };
 
         wait(&waiting, pace)
@@ -324,6 +343,7 @@ mod tests {
             turn_ended: false,
             alive: &|| alive.get(),
             now: &|| 2,
+            start_turn: &|| {},
         };
 
         assert_eq!(wait(&waiting, &pace), None);
@@ -373,12 +393,48 @@ mod tests {
                 turn_ended,
                 alive: &|| true,
                 now: &|| 2,
+                start_turn: &|| {},
             };
 
             assert!(wait(&waiting, &pace).is_some());
             let got = ob_fs::inbox::read(meta.path(), "w1").remove(0).route;
             assert_eq!(got.as_deref(), Some(route));
         }
+    }
+
+    #[rstest]
+    #[case::woken(State::Idle, r#"[{"at":1,"end":{}}]"#, 1)]
+    #[case::woken_after_an_interrupted_turn(State::Idle, r#"[{"at":1}]"#, 1)]
+    #[case::during_a_turn(State::Busy, r#"[{"at":1}]"#, 0)]
+    fn a_waiter_starts_a_turn_only_for_a_wake(
+        #[case] state: State,
+        #[case] ring: &str,
+        #[case] want: u32,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        fs::create_dir_all(meta.path().join("turn")).unwrap();
+        fs::write(meta.path().join("turn/w1.ring.json"), ring).unwrap();
+        record_state(meta.path(), "w1", state, 2, &Activity::default()).unwrap();
+        let started = std::cell::Cell::new(0_u32);
+        let waiting = Waiter {
+            meta: meta.path(),
+            ws: "w1",
+            own: 7,
+            turn_ended: false,
+            alive: &|| true,
+            now: &|| 2,
+            start_turn: &|| started.set(started.get().saturating_add(1)),
+        };
+
+        let arrives = || {
+            if !ob_fs::inbox::has_unread(meta.path(), "w1") {
+                push(meta.path());
+            }
+        };
+
+        assert!(wait(&waiting, &Fake { on_pause: arrives }).is_some());
+        assert_eq!(started.get(), want);
     }
 
     #[test]
