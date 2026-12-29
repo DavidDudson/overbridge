@@ -42,7 +42,7 @@ controls! {
     TITLE_SETTINGS => "title.settings",
     TITLE_SHORTCUTS => "title.shortcuts",
     TITLE_CLOSE_WINDOW => "title.close-window",
-    TITLE_ARTIFACTS => "title.artifacts",
+    HEADER_ARTIFACTS => "header.artifacts",
     HEADER_BROWSER => "header.browser",
     TITLE_REQUESTS => "title.requests",
     TITLE_PROPOSALS => "title.proposals",

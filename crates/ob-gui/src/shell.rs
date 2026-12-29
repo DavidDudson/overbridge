@@ -2663,7 +2663,6 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
-            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
