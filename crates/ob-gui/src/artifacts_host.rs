@@ -174,7 +174,7 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
             .absolute()
             .top_full()
             .right_0()
-            .child(deferred(list(shell, cx)))
+            .child(deferred(list(shell, cx)).with_priority(1))
     });
     let weak = cx.weak_entity();
 
