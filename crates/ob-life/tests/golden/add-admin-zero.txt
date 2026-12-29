@@ -100,7 +100,11 @@ comments
       "NotebookEdit",
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(overbridge gh pr create:*)",
+      "mcp__overbridge__gh_pr_create",
+      "Bash(overbridge gh pr merge:*)",
+      "mcp__overbridge__gh_pr_merge"
     ]
   },
   "autoMode": {
@@ -381,7 +385,11 @@ comments
       "NotebookEdit",
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(overbridge gh pr create:*)",
+      "mcp__overbridge__gh_pr_create",
+      "Bash(overbridge gh pr merge:*)",
+      "mcp__overbridge__gh_pr_merge"
     ]
   },
   "autoMode": {

@@ -82,13 +82,10 @@ pub(crate) fn gh_calls(command: &str) -> Vec<Vec<String>> {
 fn args_of(call: &Invocation) -> Vec<Vec<String>> {
     match call.program.as_str() {
         "gh" => vec![call.args.clone()],
-        // `overbridge gh api` is `gh api`, so it writes and posts reviews the same way
-        "overbridge" | "ws" | "ob" => match call.args.as_slice() {
-            [gh, rest @ ..] if gh == "gh" && rest.first().is_some_and(|word| word == "api") => {
-                vec![rest.to_vec()]
-            }
-            _ => Vec::new(),
-        },
+        "overbridge" | "ws" | "ob" => own_gh(&call.args)
+            .map(<[String]>::to_vec)
+            .into_iter()
+            .collect(),
         "eval" => gh_calls(&call.args.join(" ")),
         // wrappers that run their words as a command: from a `gh` word on, or one quoted script
         "find" | "flock" | "watch" => call.args.iter().position(|word| word == "gh").map_or_else(
@@ -104,6 +101,90 @@ fn args_of(call: &Invocation) -> Vec<Vec<String>> {
         ),
         _ => Vec::new(),
     }
+}
+
+/// The `gh` words of an overbridge command that runs the real `gh`: `gh api` and the PR writes.
+pub(crate) fn own_gh(args: &[String]) -> Option<&[String]> {
+    match args {
+        [gh, rest @ ..] if gh == "gh" => match rest {
+            [api, ..] if api == "api" => Some(rest),
+            [pr, verb, ..]
+                if pr == "pr" && matches!(verb.as_str(), "create" | "edit" | "ready" | "merge") =>
+            {
+                Some(rest)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Flags of the `gh pr` write verbs whose next word is a value.
+const VALUE_FLAGS: &[&str] = &[
+    "-t",
+    "--title",
+    "-b",
+    "--body",
+    "-F",
+    "--body-file",
+    "-B",
+    "--base",
+    "-H",
+    "--head",
+    "-a",
+    "--assignee",
+    "-l",
+    "--label",
+    "-m",
+    "--milestone",
+    "-p",
+    "--project",
+    "-r",
+    "--reviewer",
+    "-R",
+    "--repo",
+    "-T",
+    "--template",
+    "--recover",
+    "--in",
+    "--subject",
+    "--author-email",
+    "--match-head-commit",
+    "--add-assignee",
+    "--add-label",
+    "--add-project",
+    "--add-reviewer",
+    "--remove-assignee",
+    "--remove-label",
+    "--remove-project",
+    "--remove-reviewer",
+];
+
+/// Whether `word` after `gh pr <verb>` takes the next word as its value.
+#[must_use]
+pub fn takes_value(verb: &str, word: &str) -> bool {
+    // `-m` is --merge and `-r` --rebase there, not --milestone and --reviewer
+    VALUE_FLAGS.contains(&word) && !(verb == "merge" && matches!(word, "-m" | "-r"))
+}
+
+/// The words that are neither a flag's value.
+fn positionals<'word>(verb: &str, words: &[&'word str]) -> Vec<&'word str> {
+    words
+        .iter()
+        .scan(false, |value, &word| {
+            let is_value = std::mem::replace(value, false);
+            *value = !is_value && takes_value(verb, word);
+
+            Some((!is_value && !word.starts_with('-')).then_some(word))
+        })
+        .flatten()
+        .collect()
+}
+
+/// What the words of one `gh pr` call write.
+#[must_use]
+pub fn pr_write(args: &[String]) -> Option<Write> {
+    gh_call(args)
 }
 
 /// `args` without `-R owner/repo` in any spelling, which may sit before or after any subcommand.
@@ -124,6 +205,13 @@ fn gh_call(args: &[String]) -> Option<Write> {
 
     match words.as_slice() {
         ["api", rest @ ..] => api_write(rest),
+        [
+            "pr",
+            verb @ ("create" | "edit" | "ready" | "merge"),
+            rest @ ..,
+        ] => Some(Write::one(
+            item_number(&positionals(verb, rest)).filter(|_| *verb != "create"),
+        )),
         ["issue" | "pr", verb, rest @ ..] if ITEM_VERBS.contains(verb) => {
             Some(Write::one(item_number(rest).filter(|_| *verb != "create")))
         }
@@ -239,6 +327,9 @@ mod tests {
     #[case::url_in_field("gh api -f body=https://github.com/o/r/pull/9 repos/o/r/issues/6", Some((vec![6], false)))]
     #[case::through_overbridge("overbridge gh api -X POST repos/o/r/issues/4/comments", Some((vec![4], false)))]
     #[case::read_through_overbridge("overbridge gh api repos/o/r/pulls/5", None)]
+    #[case::repo_name_is_a_number("overbridge gh pr ready --in 123 12", Some((vec![12], false)))]
+    #[case::merge_through_overbridge("overbridge gh pr merge 12 --in app", Some((vec![12], false)))]
+    #[case::create_through_overbridge("overbridge gh pr create --in app --fill", Some((vec![], true)))]
     #[case::other("ls", None)]
     fn writes(#[case] command: &str, #[case] want: Option<(Vec<u64>, bool)>) {
         let want = want.map(|(numbers, wide)| Write { numbers, wide });

@@ -112,6 +112,10 @@ comments
       "Bash(gh stack submit:*)",
       "Bash(gh stack sync:*)",
       "Bash(gh stack rebase:*)"
+    ],
+    "ask": [
+      "Bash(overbridge gh pr merge:*)",
+      "mcp__overbridge__gh_pr_merge"
     ]
   },
   "autoMode": {
@@ -385,6 +389,10 @@ comments
       "Bash(gh stack submit:*)",
       "Bash(gh stack sync:*)",
       "Bash(gh stack rebase:*)"
+    ],
+    "ask": [
+      "Bash(overbridge gh pr merge:*)",
+      "mcp__overbridge__gh_pr_merge"
     ]
   },
   "autoMode": {
