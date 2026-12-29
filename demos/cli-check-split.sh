@@ -4,7 +4,7 @@ poster_at_seconds=30
 
 if [ -n "${DEMO_WORK:-}" ]; then
   (
-    cd "$DEMO_WORK/src/webshop"
+    cd "$DEMO_WORK/src/webshop" || exit 1
     printf '[workspace]\nmembers = ["cart", "checkout"]\nresolver = "2"\n' >Cargo.toml
     for name in cart checkout; do
       mkdir -p "$name/src"
@@ -12,7 +12,7 @@ if [ -n "${DEMO_WORK:-}" ]; then
       printf '#[test]\nfn totals() {}\n' >"$name/src/lib.rs"
     done
     printf 'target\n' >.gitignore
-    cargo generate-lockfile --offline -q
+    cargo generate-lockfile --offline -q || exit 1
     echo 'check-split: true' >overbridge.yml
     git add -A
     git commit -q -m packages
