@@ -1,12 +1,13 @@
 //! The workspace inbox, `<meta>/inbox/<ws>.json`, under the `mkdir` lock its writers take.
 
 use crate::hex;
+use std::collections::BTreeSet;
 use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use hmac::{Hmac, KeyInit as _, Mac as _};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
@@ -15,6 +16,11 @@ use crate::{LockError, Pace, SystemPace, set_stale_aside, write_atomic_mode};
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 const LOCK_STALE: Duration = Duration::from_secs(10);
 const LOCK_POLL: Duration = Duration::from_millis(10);
+
+/// The newest read events a file keeps.
+const READ_KEPT: usize = 50;
+/// The newest removed ids a file remembers, so none of them is added again.
+const TRIMMED_KEPT: usize = 1000;
 
 #[must_use]
 pub fn path(meta: &Path, ws: &str) -> PathBuf {
@@ -257,7 +263,7 @@ pub fn read(meta: &Path, ws: &str) -> Vec<Event> {
         .collect()
 }
 
-/// Unknown events are kept, and a file left with no event is removed. False when the lock was not got or the file not written.
+/// Unknown events are kept, a trimmed id is not added again, and a file that holds nothing is removed. False when the lock was not got or the file not written.
 #[must_use]
 pub fn update(
     meta: &Path,
@@ -283,8 +289,10 @@ pub fn update(
         return false;
     };
     next.append(&mut unknown);
+    let trimmed = Trimmed::load(&file);
+    next.retain(|event| !trimmed.holds(text_of(event, "id")));
 
-    if next.is_empty() {
+    if next.is_empty() && trimmed.count == 0 {
         fs::remove_file(&file).is_ok() || !file.exists()
     } else {
         save(&file, &next)
@@ -295,10 +303,76 @@ fn is_unread(event: &Value) -> bool {
     event.get("readAtMs").and_then(Value::as_u64).is_none()
 }
 
-fn events(file: &Path) -> Vec<Value> {
+fn root(file: &Path) -> Option<Value> {
     fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+}
+
+/// The read events removed from a file: how many, and the newest ids.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Trimmed {
+    count: u64,
+    ids: Vec<String>,
+}
+
+impl Trimmed {
+    fn load(file: &Path) -> Self {
+        root(file)
+            .and_then(|mut root| serde_json::from_value(root.get_mut("trimmed")?.take()).ok())
+            .unwrap_or_default()
+    }
+
+    fn holds(&self, id: &str) -> bool {
+        self.ids.iter().any(|held| held == id)
+    }
+
+    fn with(self, removed: Vec<String>) -> Self {
+        let count = self
+            .count
+            .saturating_add(u64::try_from(removed.len()).unwrap_or(u64::MAX));
+        let mut ids = self.ids;
+        ids.extend(removed);
+        let ids = ids.split_off(ids.len().saturating_sub(TRIMMED_KEPT));
+
+        Self { count, ids }
+    }
+}
+
+/// How many read events of `ws` were removed.
+#[must_use]
+pub fn trimmed_count(meta: &Path, ws: &str) -> u64 {
+    Trimmed::load(&path(meta, ws)).count
+}
+
+/// The events to keep and the ids of the oldest read ones past [`READ_KEPT`], oldest first. Unknown events stay.
+fn trim(events: &[Value]) -> (Vec<&Value>, Vec<String>) {
+    let mut read: Vec<(u64, usize)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, event)| Some((parse_event(event)?.read_at_ms?, at)))
+        .collect();
+    read.sort_unstable();
+    let excess = read.len().saturating_sub(READ_KEPT);
+    let removed: Vec<usize> = read.into_iter().take(excess).map(|(_, at)| at).collect();
+    let gone: BTreeSet<usize> = removed.iter().copied().collect();
+    let kept = events
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| !gone.contains(at))
+        .map(|(_, event)| event)
+        .collect();
+    let ids = removed
+        .iter()
+        .filter_map(|at| events.get(*at))
+        .map(|event| text_of(event, "id").to_owned())
+        .collect();
+
+    (kept, ids)
+}
+
+fn events(file: &Path) -> Vec<Value> {
+    root(file)
         .and_then(|mut root| root.get_mut("events")?.as_array_mut().map(std::mem::take))
         .unwrap_or_default()
 }
@@ -671,7 +745,14 @@ fn lock(file: &Path, pace: &impl Pace) -> Option<Lock> {
 }
 
 fn save(file: &Path, events: &[Value]) -> bool {
-    let text = format!("{}\n", json!({ "events": events }));
+    let (kept, removed) = trim(events);
+    let trimmed = Trimmed::load(file).with(removed);
+    let root = if trimmed.count == 0 {
+        json!({ "events": kept })
+    } else {
+        json!({ "events": kept, "trimmed": trimmed })
+    };
+    let text = format!("{root}\n");
 
     write_atomic_mode(file, text.as_bytes(), 0o600).is_ok()
 }
@@ -731,7 +812,9 @@ pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bo
     };
     let mut held = events(&file);
 
-    if held.iter().any(|event| text_of(event, "id") == once.id) {
+    if held.iter().any(|event| text_of(event, "id") == once.id)
+        || Trimmed::load(&file).holds(once.id)
+    {
         return true;
     }
     held.push(json!({
@@ -759,9 +842,9 @@ pub fn holds_unread(meta: &Path, ws: &str, id: &str) -> bool {
 
 #[must_use]
 pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
-    events(&path(meta, ws))
-        .iter()
-        .any(|event| text_of(event, "id") == id)
+    let file = path(meta, ws);
+
+    events(&file).iter().any(|event| text_of(event, "id") == id) || Trimmed::load(&file).holds(id)
 }
 
 /// The new id; none when it was not written.
@@ -1385,6 +1468,66 @@ mod tests {
                 (first, Some("turn-end".to_owned())),
                 (second, Some("wait".to_owned()))
             ]
+        );
+    }
+
+    #[test]
+    fn a_write_trims_the_oldest_read_events_and_never_adds_one_again() {
+        let meta = tempfile::tempdir().unwrap();
+        let read: Vec<Value> = (0..52)
+            .map(|at| {
+                let mut old = event(&format!("e{at}"), 6, "old");
+                old["readAtMs"] = json!(at);
+                old
+            })
+            .chain([event("unread", 6, "new")])
+            .collect();
+        seed(meta.path(), &json!(read));
+        let once = Once {
+            id: "e0",
+            category: "info",
+            priority: 6,
+            summary: "again",
+            body: "",
+            sender: Sender::Watch,
+        };
+
+        assert!(update(meta.path(), "w1", &SystemPace, |all| all));
+        assert!(push_once(meta.path(), "w1", &once, &SystemPace));
+        assert!(update(meta.path(), "w1", &SystemPace, |mut all| {
+            all.extend(Event::new(
+                "e1".to_owned(),
+                "info",
+                1,
+                "again".to_owned(),
+                String::new(),
+            ));
+            all
+        }));
+
+        let ids: Vec<String> = read_ids(meta.path());
+        assert_eq!(
+            (ids.len(), ids[0].as_str(), ids[50].as_str()),
+            (51, "e2", "unread")
+        );
+        assert_eq!(trimmed_count(meta.path(), "w1"), 2);
+        assert!(holds(meta.path(), "w1", "e0") && holds(meta.path(), "w1", "e1"));
+        assert_eq!(holds_unread(meta.path(), "w1", "e0"), false);
+    }
+
+    fn read_ids(meta: &Path) -> Vec<String> {
+        read(meta, "w1").into_iter().map(|event| event.id).collect()
+    }
+
+    #[test]
+    fn the_remembered_ids_are_bounded_and_the_count_is_not() {
+        let removed = (0..1002).map(|at| format!("e{at}")).collect();
+
+        let got = Trimmed::default().with(removed);
+
+        assert_eq!(
+            (got.count, got.ids.len(), got.ids[0].as_str()),
+            (1002, 1000, "e2")
         );
     }
 

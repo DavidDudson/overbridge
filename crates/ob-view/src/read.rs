@@ -1125,7 +1125,14 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
         })
         .collect();
 
-    model(&inbox::inbox(&inbox::Input { ws, now_ms, events }))
+    let trimmed = ob_fs::inbox::trimmed_count(meta, &ws);
+
+    model(&inbox::inbox(&inbox::Input {
+        ws,
+        now_ms,
+        trimmed,
+        events,
+    }))
 }
 
 /// The programs of the checks still queued or running.
