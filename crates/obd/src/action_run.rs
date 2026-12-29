@@ -852,6 +852,25 @@ mod tests {
     }
 
     #[test]
+    fn an_inbox_retry_without_the_human_token_is_refused() {
+        let (plain, runs, _seen) = counting();
+        let handle = plain.with_human(Arc::new(|given| given == "s3cret"));
+        let body = serde_json::to_vec(&json!({
+            "version": 1,
+            "action": "inbox-retry",
+            "args": { "workspace": "w1", "id": "check-result-1" },
+            "idempotencyKey": "k7",
+            "clientId": "agent",
+        }))
+        .unwrap();
+
+        let (reply, _key) = answer(&handle, &body);
+
+        println!("inbox-retry, no token: {} {}", reply.status, parsed(&reply));
+        assert_eq!((reply.status, runs.load(Ordering::SeqCst)), (403, 0));
+    }
+
+    #[test]
     fn a_human_decision_runs_only_with_the_daemons_token() {
         let (plain, runs, seen) = counting();
         let handle = plain.with_human(Arc::new(|given| given == "s3cret"));
