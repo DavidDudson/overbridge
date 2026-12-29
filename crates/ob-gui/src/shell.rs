@@ -1401,7 +1401,12 @@ impl Shell {
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
+                Effect::ThreadReply { .. }
+                | Effect::ThreadResolve { .. }
+                | Effect::PendingSave { .. }
+                | Effect::PendingDiscard { .. }
+                | Effect::PendingSubmit { .. }
+                | Effect::None => {}
             }
         }
         full
