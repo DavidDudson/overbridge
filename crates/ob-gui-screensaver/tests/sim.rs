@@ -499,3 +499,21 @@ fn a_settled_craft_animates(#[case] status: Status, #[case] stage: Stage) {
         .collect();
     assert_eq!(frames.len(), 6);
 }
+
+#[test]
+fn a_counted_craft_leaves_unseen() {
+    let crowd = |last: Status| {
+        fleet(
+            (0..23)
+                .map(|index| Ship {
+                    status: if index == 22 { last } else { Status::Idle },
+                    ..ship(&format!("w{index}"), Body::CheckQueue)
+                })
+                .collect(),
+        )
+    };
+    let mut sim = Sim::new(5, SIZE, Motion::Full);
+    sim.sync(&crowd(Status::Idle));
+    sim.sync(&crowd(Status::Merged));
+    assert!(!drawn(&sim, "w22"));
+}

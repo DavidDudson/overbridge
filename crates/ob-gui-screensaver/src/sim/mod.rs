@@ -179,7 +179,8 @@ impl Change {
 
     /// See off the craft of merged or closed work.
     fn retire(&mut self, key: &Key, way: Way) {
-        if let Some(was) = self.old.remove(key) {
+        // a counted craft was never drawn, so it has no way out to show
+        if let Some(was) = self.old.remove(key).filter(|was| !was.hidden()) {
             self.leaving.push(leave(was, way, self.falls));
             self.falls = self.falls.saturating_add(u32::from(way == Way::Fall));
         }
@@ -205,6 +206,7 @@ fn leave(flyer: Flyer, way: Way, turn: u32) -> Flyer {
     Flyer {
         exit: Some(Exit::new(way, flyer.at, flyer.angle, delay)),
         escorts: None,
+        trail: VecDeque::new(),
         ..flyer
     }
 }
@@ -241,15 +243,16 @@ fn sparks(
             colour: palette::SKY_BLUE,
         }
     });
-    let smoke = (flyer.status == Status::Failing && seed.next() < dt * 5.0).then(|| {
-        let ember = seed.next() < 0.3;
-        Particle {
-            at: flyer.at.moved(seed.between(-3.0, 3.0), 0.0),
-            velocity: Point::new(seed.between(-2.0, 2.0), -6.0),
-            life: 1.6,
-            colour: if ember { palette::RED } else { palette::FAINT },
-        }
-    });
+    let smoke = (flyer.status == Status::Failing && !flyer.hidden() && seed.next() < dt * 5.0)
+        .then(|| {
+            let ember = seed.next() < 0.3;
+            Particle {
+                at: flyer.at.moved(seed.between(-3.0, 3.0), 0.0),
+                velocity: Point::new(seed.between(-2.0, 2.0), -6.0),
+                life: 1.6,
+                colour: if ember { palette::RED } else { palette::FAINT },
+            }
+        });
     [exhaust, smoke]
 }
 
