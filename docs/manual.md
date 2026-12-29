@@ -257,6 +257,7 @@ agent-roles:
 | `implementer` | every workspace agent |
 | `reviewer` | the `default`-model personas of a review panel |
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
+| `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
 A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
