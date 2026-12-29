@@ -27,8 +27,8 @@ overbridge repo add <name> <git-url> [--branch main]
 overbridge repo ls
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
-                                          # branch, in a new tab running /loop-item; focuses an existing
-                                          # one's tab, or opens it when it has none
+                                          # branch, with an agent running /loop-item; an existing one
+                                          # gets its agent started if none runs
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
                                           # (`<slug>-3f9a` or the like when the name was used: take the name `start` prints)
@@ -42,7 +42,7 @@ overbridge start ... --agent claude               # the new workspace's agent: C
                                           # its agent
 overbridge send <name> <text>                     # put a message in a workspace's inbox for its agent
 overbridge new <name> -r <repo> [-r <repo>...]    # by hand; name it for its work item; opens its tab
-overbridge tab <name> [--prompt text]             # reopen a workspace's closed tab (focuses it when open)
+overbridge tab <name> [--prompt text]             # start a workspace's agent when it has none (thaws an iceboxed one)
 overbridge add <repo> --ws <name>                 # add another repo to an existing workspace
 overbridge rm <name> --local                      # lists work only on this machine, with its digest
 overbridge rm <name> --backup <digest>            # pushes that work to backup branches, then removes

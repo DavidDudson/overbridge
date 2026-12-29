@@ -29,7 +29,7 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | --- | --- |
 | `overbridge init` | create the workspaces root |
 | `overbridge up` | start each workspace's agent on the [server](../site/content/docs/concepts/server.md) and open the window. `up <name>` adds one workspace. `--fresh` is refused |
-| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists is focused |
+| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists gets its agent started if none runs |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
 | `overbridge start app --many 12 13 14` | one workspace per item in parallel (`--jobs n`), paced by machine pressure and the check queue. Tunables: [`life.start-many`](config-sections-reference.md#life) |
@@ -611,7 +611,7 @@ Linux (x86_64, aarch64) and macOS (Apple silicon). On macOS the filesystem ignor
 
 Every variable, its default and its effect: [Environment](https://daviddudson.github.io/overbridge/docs/reference/environment/).
 
-Hooks and custom commands also get variables: see [Hooks](#hooks), [Top panel buttons](#top-panel-buttons), [Key bindings](#key-bindings) and [Extending](#extending).
+Hooks and custom commands also get variables: see [Hooks](#hooks), [Buttons](#buttons), [Key bindings](#key-bindings) and [Extending](#extending).
 
 ## Limits
 
@@ -958,9 +958,9 @@ repos:
 
 Each runs with `sh -c` in the worktree, stdout to stderr, stopping at the first failure. Variables: `OVERBRIDGE_HOOK`, `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM`, `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`. A failing `post-*` hook warns; a failing `pre-remove` stops `rm` unless `--force`.
 
-### Top panel buttons
+### Buttons
 
-`buttons` adds buttons per workspace repo (`defaults`, `owners`, `repos`). Root only.
+`buttons` adds buttons above the agent, per workspace repo (`defaults`, `owners`, `repos`). Root only.
 
 ```yaml
 defaults:
@@ -980,7 +980,7 @@ defaults:
 | `id`, `label` | required, `id` unique |
 | `url` or `run` | open a URL (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) or run a detached command; not both |
 | `status` | command run on refresh; prints text, or `{ "text", "color" }` (`red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `grey`). The button is hidden until it prints |
-| `side` | `right` (default) or `left` |
+| `side` | `right` (default) or `left`; the window does not use it |
 
 Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM` and `OVERBRIDGE_PR_JSON` (a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`). A `status` result is kept up to 5 minutes while the PR is unchanged; `r` reruns. Buttons have no keys.
 
@@ -1026,13 +1026,13 @@ bindings:
 
 | Field | Meaning |
 | --- | --- |
-| key | one printable non-space character the pane does not use; `config check` on the root file refuses a taken one |
+| key | one printable non-space character the screen does not use; `config check` on the root file refuses a taken one |
 | `label` | required, shown in legends and `?` help |
 | `run` | `sh -c` in the root, stopped after 30 s |
 | `send` | text for an inbox (`to: "@root"`, else the row's workspace); not starting with `!`. A slash command arrives as text, not run |
 | `prompt` | ask for input first: `$OVERBRIDGE_INPUT`, and appended to `send`. Empty does nothing |
 
-| Pane | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
+| Screen | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
 | --- | --- |
 | gui | `OVERBRIDGE_NAME` (the focused workspace) |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
@@ -1060,7 +1060,7 @@ bindings:
 
 `config check` on the root file refuses a chord the window already takes; if `[keys] leader` is another chord, the leader wins. There is no `prompt`. The window reads the chords when it starts, when Work opens and after a chord runs.
 
-One binding runs per pane at a time. `?` lists them. The block is reread on refresh, help or an unbound key.
+One binding runs per list at a time. `?` lists them.
 
 ### Project MCP servers
 
@@ -1429,10 +1429,10 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 | `overbridge server stop [--force]`, `restart` | |
 
 - A newer client restarts it; an upgrade that deletes its files makes it exit.
-- A GitHub rate limit pauses every `gh` read until the reset; panes show cached data. A hung server is replaced after 30 s.
+- A GitHub rate limit pauses every `gh` read until the reset; the window shows cached data. A hung server is replaced after 30 s.
 - **Reap** (every minute): kills processes of removed workspaces; a folder they recreated is moved to `<meta>/reaped` for seven days. `overbridge reap --dry-run`; `reap: false` off. `reap.log` records kills.
 - **Reclaim** (every 20 s): a workspace over `reclaim.cpu-percent` or `memory-percent` for `samples` passes has its heavy build or test trees killed, and its agent is told to use CI or ask. `overbridge reclaim`, `reclaim apply --dry-run`, `reclaim: false`.
-- **Machine pressure** (`reclaim.machine`): when the whole machine is hot (CPU, memory, swap or Linux PSI), one step per `cooldown-seconds`: renice, pause (icebox a workspace with nothing unsaved, idle ones first; `pause: false` skips it), SIGSTOP, then kill, lowest priority class and biggest tree first. A workspace still idle-paused after `pause-die-seconds` (0 never) is removed. Agents, overbridge, tmux, the server, the top class and `protect` entries are never touched. Sleepers resume one at a time when calm; `overbridge reclaim resume` does it by hand; `dry-run` logs to `<meta>/pressure.log`.
+- **Machine pressure** (`reclaim.machine`): when the whole machine is hot (CPU, memory, swap or Linux PSI), one step per `cooldown-seconds`: renice, pause (icebox a workspace with nothing unsaved, idle ones first; `pause: false` skips it), SIGSTOP, then kill, lowest priority class and biggest tree first. A workspace still idle-paused after `pause-die-seconds` (0 never) is removed. Agents, overbridge, the server, the top class and `protect` entries are never touched. Sleepers resume one at a time when calm; `overbridge reclaim resume` does it by hand; `dry-run` logs to `<meta>/pressure.log`.
 
 ## Review findings
 

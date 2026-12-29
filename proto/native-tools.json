@@ -177,7 +177,7 @@
       "cli": [
         "phase"
       ],
-      "description": "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it."
+      "description": "Record where this workspace's work is (plan, implement, mob-review) for the workspace card; clear=true removes it."
     },
     {
       "positionals": [
@@ -829,7 +829,7 @@
       "cli": [
         "tab"
       ],
-      "description": "Open a workspace's tab when it has none, else focus it."
+      "description": "Start a workspace's agent when it has none."
     },
     {
       "positionals": [
@@ -928,7 +928,7 @@
       "cli": [
         "icebox"
       ],
-      "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool."
+      "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, stop its agent. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool."
     },
     {
       "positionals": [
@@ -956,7 +956,7 @@
       "cli": [
         "pause"
       ],
-      "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept."
+      "description": "Pause a workspace until a check, review, CI or blocker inbox event (not info, message or agent-done): stop apps, write a handoff, stop its agent. Claims, unsaved work and checks are kept."
     },
     {
       "positionals": [
@@ -1343,7 +1343,7 @@
         "local-review",
         "ready"
       ],
-      "description": "Mark this workspace's committed work done and awaiting the user's local review, instead of asking \"should I ship?\". The sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark."
+      "description": "Mark this workspace's committed work done and awaiting the user's local review, instead of asking \"should I ship?\". The window lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark."
     },
     {
       "positionals": [],
@@ -1399,7 +1399,7 @@
         "local-review",
         "status"
       ],
-      "description": "Say whether the user's Local review tab lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab."
+      "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the screen."
     },
     {
       "positionals": [],
@@ -2593,7 +2593,7 @@
         "propose",
         "review"
       ],
-      "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue."
+      "description": "Show the user the proposals one at a time in the window and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the review, or timedOut=true after the wait; call again to continue."
     },
     {
       "positionals": [],
