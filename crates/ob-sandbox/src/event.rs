@@ -82,6 +82,7 @@ mod tests {
             root: "/w",
             ws: "ws1",
             home: "/home/u",
+            projects: &[],
         },
         agent: "claude",
         now: 7,
