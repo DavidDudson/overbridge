@@ -1,5 +1,17 @@
 {
   "$defs": {
+    "CheckKind": {
+      "examples": [
+        "lint",
+        "types",
+        "format",
+        "test",
+        "build",
+        "other",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "Layer": {
       "description": "Where a PR sits in its stack.",
       "properties": {
@@ -70,6 +82,17 @@
     "StateCard": {
       "description": "What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.",
       "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The longest-running local check, else the longest-queued one; absent with neither."
+        },
         "chips": {
           "items": {
             "$ref": "#/$defs/StateLine"
@@ -84,6 +107,15 @@
             "$ref": "#/$defs/StatePending"
           },
           "type": "array"
+        },
+        "problems": {
+          "description": "Failing checks, open review findings and threads, and merge conflicts; zero is left out.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "progress": {
           "anyOf": [
@@ -101,6 +133,23 @@
         "headline",
         "chips",
         "pending"
+      ],
+      "type": "object"
+    },
+    "StateCheck": {
+      "description": "A workspace's running or queued local check.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "running": {
+          "description": "False while it waits in the queue.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "running"
       ],
       "type": "object"
     },

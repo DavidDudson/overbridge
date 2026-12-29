@@ -8,12 +8,13 @@ use std::path::Path;
 use ob_proto::gui::{PrStatus, StateBarCell, StateProgress, TopLink};
 use ob_state::{
     CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus as BarStatus,
-    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState,
-    StepFacts, StepNotes, bar, least_advanced, progress_of, steps_of,
+    ProblemPr, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName,
+    ReviewerState, StepFacts, StepNotes, bar, least_advanced, problem_count, progress_of, steps_of,
 };
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::sidebar::CheckIn;
 use crate::{caches, steps};
 
 /// Version of `<meta>/progress/<ws>.json` whose checks are read.
@@ -182,6 +183,23 @@ fn pr_of(link: &TopLink) -> Option<ProgressPr> {
     })
 }
 
+/// `rows` is your PR list, the one place bot threads are counted.
+fn problem_of(link: &TopLink, rows: &[CheckIn]) -> Option<ProblemPr> {
+    let top = link.pr.as_ref()?;
+    let row = rows
+        .iter()
+        .find(|row| row.repo == top.repo && row.number == top.number);
+    let failing = top.checks.as_ref().map_or(0, |checks| checks.failing.len());
+
+    Some(ProblemPr {
+        pr: pr_of(link)?,
+        failing: u32::try_from(failing).unwrap_or(u32::MAX),
+        bot_threads: row
+            .and_then(|row| row.bot_threads)
+            .map_or(0, |count| u32::try_from(count).unwrap_or(u32::MAX)),
+    })
+}
+
 /// Wire name.
 fn name_of<Named: Serialize>(named: &Named) -> String {
     serde_json::to_value(named)
@@ -261,4 +279,24 @@ pub(crate) fn of(
             .unwrap_or_else(|| progress_of(&base)),
         facts,
     )
+}
+
+/// The count of problems over every claimed PR, else over pre-PR work.
+#[must_use]
+pub(crate) fn problems(meta: &Path, ws: &str, held: Option<&Value>, rows: &[CheckIn]) -> u32 {
+    let cache = caches::top(held, ws).cache;
+    let base = ProgressFacts {
+        phase: phase_record(meta, ws),
+        local: local_facts(meta, ws),
+        pr: None,
+        merged: !cache.merged.is_empty(),
+        busy: false,
+    };
+    let prs: Vec<ProblemPr> = cache
+        .links
+        .iter()
+        .filter_map(|link| problem_of(link, rows))
+        .collect();
+
+    problem_count(&base, &prs)
 }

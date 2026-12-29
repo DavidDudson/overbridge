@@ -41,6 +41,9 @@ pub struct CheckFacts {
     pub ahead: u32,
     /// The command group.
     pub group: Option<String>,
+    /// The whole command.
+    pub command: String,
+    pub running_since_ms: Option<i64>,
 }
 
 /// The claimed PR, from the one derivation of what a PR waits for.

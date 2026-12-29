@@ -201,7 +201,7 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
 
     assert_eq!(version(&mut view), Some(json!(env!("CARGO_PKG_VERSION"))));
     version(&mut want);
-    assert_eq!(view, want);
+    assert_eq!(view, plain(want));
     Ok(())
 }
 
@@ -294,8 +294,69 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
     assert_eq!(field(field(&card, "headline")?, "key")?, "pending.plan");
     assert_eq!(texts, ["check queued · 2nd", "watching"]);
     assert_eq!(
+        field(&card, "check")?,
+        &json!({"kind": "lint", "running": false})
+    );
+    assert_eq!(
         field(&card, "pending")?[0],
         json!({"kind": "plan-approval", "count": 1, "since": NOW})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_row_counts_its_problems_and_shows_its_longest_running_check() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({
+            "version": 1,
+            "workspaces": {"ws1": {"admin": {}, "repos": {"app": {"branch": "b", "pr": 7}}}}
+        }),
+    )?;
+    for (pid, command, since) in [(1, "cargo build", 9), (2, "vitest run a.ts", 5)] {
+        put(
+            meta,
+            &format!("check-queue/{pid}.json"),
+            &json!({
+                "pid": pid, "ws": "ws1", "command": command, "queuedAtMs": pid, "runningSinceMs": since
+            }),
+        )?;
+    }
+    put(
+        meta,
+        "top/ws1.json",
+        &json!({"at": NOW, "links": [{
+            "label": "#7", "url": "u", "status": "failing",
+            "pr": {
+                "repo": "app", "number": 7, "title": "t", "draft": false, "stack": [], "humanThreads": 2,
+                "checks": {"passed": 0, "pending": 0, "failing": ["lint"]}
+            }
+        }]}),
+    )?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({"rows": [{"repo": "app", "number": 7, "botThreads": 3}]}),
+    )?;
+
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| true,
+    };
+    let sidebar = view_with(meta, "sidebar", probe, &held(meta), &|_| Facts::default())
+        .map_err(|err| err.to_string())?;
+    let row = field(&sidebar, "workspaces")?.get(0).ok_or("no row")?;
+    let card = field(row, "state")?;
+
+    assert_eq!(field(row, "admin")?, true);
+    assert_eq!(field(card, "problems")?, 6);
+    assert_eq!(
+        field(card, "check")?,
+        &json!({"kind": "test", "running": true})
     );
     Ok(())
 }
