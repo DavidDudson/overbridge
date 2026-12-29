@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use ob_fs::{Pace, SystemPace, write_atomic_mode};
+use ob_request::{Identity, Kind, argv_key};
 use ob_request_policy::{CLAIM_MAX, WHY_MAX, argv_problem};
 use serde_json::{Map, Value, json};
-use sha2::{Digest as _, Sha256};
 
 /// Approving it allows one tool call and runs nothing.
-pub(crate) const PERMISSION_KIND: &str = "permission";
+pub(crate) const PERMISSION_KIND: &str = Kind::Permission.word();
 
 /// Past its timeout plus this, a running request reads as failed: its runner is gone.
 const RUNNER_SLACK_MS: i64 = 60_000;
@@ -172,34 +172,16 @@ fn is_id(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn sha256_hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
-}
-
-/// Hash of the argv as JSON.
-pub(crate) fn argv_key_of(argv: &[String]) -> String {
-    sha256_hex(&json!(argv).to_string())
-}
-
-/// Covers the id, argv, folder, workspace and lifetime.
-pub(crate) fn digest_of(record: &Record) -> String {
-    let mut parts = vec![
-        json!(record.id),
-        json!(record.argv),
-        json!(record.cwd),
-        json!(record.ws),
-        json!(record.timeout_ms),
-    ];
-
-    if record.permission {
-        parts.push(json!(PERMISSION_KIND));
-    }
-
-    sha256_hex(&Value::Array(parts).to_string())
+/// None for a negative timeout, which no approval can bind.
+pub(crate) fn digest_of(record: &Record) -> Option<String> {
+    Some(ob_request::digest_of(&Identity {
+        id: &record.id,
+        argv: &record.argv,
+        cwd: &record.cwd,
+        ws: &record.ws,
+        timeout_ms: u64::try_from(record.timeout_ms).ok()?,
+        kind: record.permission.then_some(Kind::Permission),
+    }))
 }
 
 fn text_field(raw: &Map<String, Value>, key: &str) -> Option<String> {
@@ -241,9 +223,9 @@ pub(crate) fn parse_record(raw: &Value) -> Option<Record> {
     let raw = raw.as_object()?;
 
     let record = fields_of(raw)?;
-    let key_ok = text_field(raw, "argvKey")? == argv_key_of(&record.argv);
+    let key_ok = text_field(raw, "argvKey")? == argv_key(&record.argv);
 
-    (key_ok && record.digest == digest_of(&record)).then_some(record)
+    (key_ok && digest_of(&record).as_ref() == Some(&record.digest)).then_some(record)
 }
 
 /// The caller checks the keys and digest.
@@ -567,11 +549,11 @@ fn js_trim(text: &str) -> &str {
 }
 
 fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -> Option<String> {
-    let key = argv_key_of(new.argv);
+    let key = argv_key(new.argv);
     let denied = all.iter().find(|found| {
         !found.permission
             && found.status == Status::Denied
-            && argv_key_of(&found.argv) == key
+            && argv_key(&found.argv) == key
             && now.saturating_sub(found.decided_at.unwrap_or(found.created_at)) < BLOCK_MS
     });
 
@@ -643,7 +625,7 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
     file.insert("v".to_owned(), json!(1));
     file.insert("id".to_owned(), json!(id));
     file.insert("argv".to_owned(), json!(new.argv));
-    file.insert("argvKey".to_owned(), json!(argv_key_of(new.argv)));
+    file.insert("argvKey".to_owned(), json!(argv_key(new.argv)));
     file.insert("cwd".to_owned(), json!(new.cwd));
     file.insert("ws".to_owned(), json!(new.ws));
     file.insert("why".to_owned(), json!(clean_text(new.why, WHY_MAX)));
@@ -774,7 +756,7 @@ pub(crate) fn audit_line(
 pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: &[(&str, Value)]) {
     let mut fields = vec![
         ("program", json!(record.argv.first())),
-        ("argvKey", json!(argv_key_of(&record.argv))),
+        ("argvKey", json!(argv_key(&record.argv))),
         ("tainted", json!(record.tainted)),
     ];
 
@@ -905,6 +887,30 @@ mod tests {
         assert_eq!((count, left), (2, vec!["w2".to_owned()]));
     }
     const MIN_MS: i64 = 60_000;
+
+    #[test]
+    fn a_negative_timeout_does_not_verify_even_with_a_matching_digest() {
+        let argv = ["git".to_owned()];
+        let id = "0".repeat(32);
+        let mut parts = json!([id, argv, "/r", "w", -1]);
+        let digest = ob_request::digest_of(&Identity {
+            id: &id,
+            argv: &argv,
+            cwd: "/r",
+            ws: "w",
+            timeout_ms: 1,
+            kind: None,
+        });
+        let file = |timeout: i64, digest: &str| {
+            json!({"v": 1, "id": id, "argv": argv, "argvKey": argv_key(&argv), "cwd": "/r", "ws": "w",
+                "why": "", "tainted": false, "taint": [], "createdAt": 1, "expiresAt": 2,
+                "timeoutMs": timeout, "status": "pending", "digest": digest})
+        };
+        parts[4] = json!(-1);
+
+        assert!(parse_record(&file(1, &digest)).is_some());
+        assert_eq!(parse_record(&file(-1, &digest)), None);
+    }
 
     fn limits(max_pending: i64, max_per_hour: i64) -> Limits {
         Limits {
