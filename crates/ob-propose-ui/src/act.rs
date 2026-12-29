@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ob_propose::{
     ApplyMode, Batch, ChangeProposal, Decision, ModelError, ReplyTarget, Status, decide,
-    parse_patch, read_batch, rewrite_reply, update_batch,
+    read_batch, rewrite_reply, update_batch,
 };
 
 /// What the user does with a proposal.
@@ -20,8 +20,6 @@ pub struct ActDeps<'deps> {
     pub ws: &'deps str,
     /// Applies the diff; returns the error message.
     pub apply: &'deps dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
-    /// Opens the editor at the line and waits; returns the error message.
-    pub edit: &'deps dyn Fn(&Path, u64) -> Option<String>,
     pub alive: &'deps dyn Fn(u32) -> bool,
     /// False when it could not.
     pub type_text: &'deps dyn Fn(&str) -> bool,
@@ -55,12 +53,12 @@ fn noted_message(status: Status, id: u64, file: &str, note: &str) -> String {
     )
 }
 
-const fn pending(error: String, applied: Option<bool>) -> Decision {
+const fn pending(error: String) -> Decision {
     Decision {
         status: Status::Pending,
         note: None,
         error: Some(error),
-        applied,
+        applied: None,
         reported: None,
     }
 }
@@ -139,7 +137,7 @@ fn post(
             note: note.map(str::to_owned),
             ..settled(Status::Approved, false)
         },
-        |why| pending(why, None),
+        pending,
     );
 
     set(deps, proposal, &decision, None)
@@ -174,7 +172,7 @@ fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: Option<&str>) ->
             };
             set(deps, proposal, &decision, undo)
         }
-        Err(why) => set(deps, proposal, &pending(why, None), None),
+        Err(why) => set(deps, proposal, &pending(why), None),
     }
 }
 
@@ -194,29 +192,15 @@ fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: Option<&str>) -> Op
             };
             set(deps, proposal, &decision, undo)
         },
-        |text| set(deps, proposal, &pending(text, None), None),
+        |text| set(deps, proposal, &pending(text), None),
     )
 }
 
 fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
-    let parsed = match parse_patch(&proposal.diff) {
-        Ok(parsed) => parsed,
-        Err(error) => return set(deps, proposal, &pending(error.to_string(), None), None),
-    };
-    let undo = match apply_once(deps, proposal) {
-        Ok(undo) => undo,
-        Err(why) => return set(deps, proposal, &pending(why, None), None),
-    };
-
-    let edited = (deps.edit)(
-        &Path::new(&proposal.dir).join(&proposal.file),
-        parsed.first_change,
-    );
-
-    edited.map_or_else(
-        || set(deps, proposal, &settled(Status::Edited, true), undo),
-        |text| set(deps, proposal, &pending(text, undo.map(|_| true)), undo),
-    )
+    match apply_once(deps, proposal) {
+        Ok(undo) => set(deps, proposal, &settled(Status::Edited, true), undo),
+        Err(why) => set(deps, proposal, &pending(why), None),
+    }
 }
 
 fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<Batch> {

@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, Front, GUARD, LIFE, MIGRATE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
-    SERVER, WORK, front, is_mcp, migrates_first, route,
+    CLIENTS, DAEMON, Front, GUARD, LIFE, MIGRATE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST,
+    Route, SERVER, WORK, front, is_mcp, migrates_first, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -836,7 +836,6 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         ob_inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
     };
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
-    let edit = |_file: &std::path::Path, _line: u64| None;
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             &env,
@@ -850,7 +849,6 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         meta: &meta,
         ws: &ws,
         apply: &apply,
-        edit: &edit,
         alive: &alive,
         type_text: &type_text,
         send: &send,
