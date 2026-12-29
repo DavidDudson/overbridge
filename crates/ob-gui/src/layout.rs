@@ -191,11 +191,6 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
-/// The turns' one-line summary while no side shows them.
-pub(crate) fn summary_height() -> f32 {
-    f32::from(size::DRAWER_PAD).mul_add(2.0, f32::from(size::TOOL_ROW)) + 1.0
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PanelPlace {
     Beside,

@@ -6,13 +6,12 @@
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use ob_browser::{ChildProcess, Shared, bind, guard_requests, serve, socket_path};
+use ob_browser::{ChildProcess, Hub, Shared, bind, guard_requests, serve, socket_path};
 
 use super::{Fail, Machine, Target};
 use crate::{Exit, Io};
@@ -58,13 +57,13 @@ pub(crate) fn hold(args: &[&str], io: &mut Io<'_>) -> Exit {
         Vec::new(),
     )
     .in_parent_group();
-    let Ok((_pid, input, output)) = browser.launch_piped() else {
+    let Ok((pid, input, output)) = browser.launch_piped() else {
         std::fs::remove_file(socket).unwrap_or_default();
 
         return say(io, "the browser did not start with its debugging pipe");
     };
 
-    serve(&listener, output, input);
+    serve(&listener, output, input, &Hub::new(pid));
     std::fs::remove_file(socket).unwrap_or_default();
 
     Exit::Code(0)
@@ -76,7 +75,7 @@ pub(crate) fn attach(args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(socket) = socket_arg(args) else {
         return Exit::Fallback;
     };
-    let stream = match UnixStream::connect(socket) {
+    let stream = match ob_browser::connect(Path::new(socket)) {
         Ok(stream) => stream,
         Err(error) => return say(io, &format!("{socket}: {error}")),
     };
@@ -123,6 +122,8 @@ pub(super) fn wrapper(machine: &dyn Machine, socket: &Path) -> Result<PathBuf, F
             "a path with a quote or a newline cannot be used".to_owned(),
         ));
     };
+    ob_browser::private_folder(socket)
+        .map_err(|error| Fail(format!("{}: {error}", socket.display())))?;
     let path = socket.with_extension("attach");
     let script = format!("#!/bin/sh\nexec {exe} browser attach --socket {sock} <&3 >&4\n");
 

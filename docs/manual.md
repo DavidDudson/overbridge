@@ -1108,7 +1108,7 @@ A root `guard` block applies to every workspace.
 | `read-root-config` | default `true`: agents may Read, Grep and Glob the root `config.yml`; keep secrets out of it |
 | `deny` | `{ pattern, reason }` regexes on Bash commands |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
-| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it |
+| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
 
 ```yaml
 guard:

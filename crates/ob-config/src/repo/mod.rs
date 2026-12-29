@@ -4,6 +4,7 @@ use self::project_management::project_management;
 use crate::approvals::APPROVAL_KINDS;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
+use crate::pr_open::PrOpen;
 use crate::problems::Problems;
 use ob_shellview::CheckKind;
 use serde_json::{Value, json};
@@ -103,7 +104,9 @@ const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
-const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully", "local-review"];
+const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully", "local-review", "pr-open"];
+const PR_OPEN_ROOT_ONLY: &str =
+    "only allowed in the root config.yml, so a checked-out branch can't open its PR as ready";
 const REVIEW_KEYS: &[&str] = &[
     "personas",
     "exclude",
@@ -795,6 +798,14 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             _ if !root => pred.add("agent.local-review", LOCAL_REVIEW_ROOT_ONLY),
             Some(on) => put_in(config, &["agent", "localReview"], on.into()),
             None => pred.add("agent.local-review", "expected true or false"),
+        }
+    }
+
+    if let Some(open) = def(settings, "pr-open") {
+        match open.as_str().and_then(PrOpen::from_name) {
+            _ if !root => pred.add("agent.pr-open", PR_OPEN_ROOT_ONLY),
+            Some(mode) => put_in(config, &["agent", "prOpen"], mode.name().into()),
+            None => pred.add("agent.pr-open", "expected draft, ready or ready-on-green"),
         }
     }
 }
