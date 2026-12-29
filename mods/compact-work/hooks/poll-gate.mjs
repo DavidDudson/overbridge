@@ -15,11 +15,8 @@ export const PollCost = {
   Poll: 'poll',
 }
 
-/** Calls whose wait needs no ask: any subagent, the CodeRabbit review, and the user deciding in the diff pane. */
+/** Calls whose wait needs no ask while they run: a subagent, the CodeRabbit review, and the user deciding in the diff pane. */
 const REQUIRED_WAIT_TOOLS = new Set([ToolName.Agent, 'mcp__overbridge__review_coderabbit', 'mcp__overbridge__propose_review'])
-
-/** How long a launched background agent frees Polls when its end is never seen. */
-export const AGENT_WAIT_MS = 30 * 60_000
 
 /** What a call's input says about polling before it runs. */
 
@@ -94,8 +91,8 @@ const denialText = (waitedMs, plannedMs) => {
   const planned = plannedMs > 0 ? `, and this call would wait ${formatSeconds(plannedMs)} more` : ''
   return [
     `compact-work: ${spent}${planned}, past the ${formatSeconds(POLL_BUDGET_MS)} limit.`,
-    'Ask the user with AskUserQuestion before polling any longer: say what you are waiting for, why, and for how long.',
-    'Poll again only after they agree, or end the turn and let the result arrive on its own.',
+    'End the turn and let the result arrive on its own.',
+    'To keep polling instead, first ask the user with AskUserQuestion: say what you are waiting for, why, and for how long.',
   ].join(' ')
 }
 
@@ -109,29 +106,22 @@ const questionText = (input) =>
 export const createPollGate = () => {
   const state = { waitedMs: 0, coveredUntilMs: 0, isGranted: false, isRefused: false }
 
-  /** Ids of required-wait calls in flight and of the background agents they launched. A user prompt leaves them: they still run. */
-  const pending = new Map()
-  const isWaiting = (nowMs) => [...pending.values()].some(untilMs => nowMs < untilMs)
-  const isFree = (plan, nowMs) => plan.cost === PollCost.None || (plan.cost === PollCost.Poll && isWaiting(nowMs))
+  /** Ids of required-wait calls in flight. A user prompt leaves them: they still run. A launched background agent is not one, since its end wakes the session. */
+  const pending = new Set()
+  const isFree = (plan) => plan.cost === PollCost.None || (plan.cost === PollCost.Poll && pending.size > 0)
 
   return {
     isFree,
     callStarted(tool, callId) {
       if (REQUIRED_WAIT_TOOLS.has(tool)) {
-        pending.set(callId, Infinity)
+        pending.add(callId)
       }
     },
-    callEnded(callId, result, nowMs) {
+    callEnded(callId) {
       pending.delete(callId)
-      if (result?.status === 'async_launched' && typeof result.agentId === 'string') {
-        pending.set(result.agentId, nowMs + AGENT_WAIT_MS)
-      }
     },
-    agentEnded(agentId) {
-      pending.delete(agentId)
-    },
-    denialFor(plan, nowMs) {
-      if (isFree(plan, nowMs) || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
+    denialFor(plan) {
+      if (isFree(plan) || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
         return undefined
       }
       state.isRefused = true

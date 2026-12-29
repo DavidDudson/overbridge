@@ -5,13 +5,11 @@ use std::collections::BTreeMap;
 use ob_gh::GhItem;
 use ob_gh::ItemKind;
 use ob_ids::{GithubTarget, GithubUrl};
+pub use ob_proto::state::WAIT_FORMS;
 use ob_proto::state::{PrBlocker, State, Wait, WaitKind, Workspace};
 use ob_time::parse_utc;
 
 use crate::blocker::{BlockReads, parse_pr_blocker, seen_of};
-
-/// What the shell shows when a condition cannot be read.
-pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
 
 /// What the watch's last read says of a default branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
