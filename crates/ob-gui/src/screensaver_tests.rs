@@ -1,7 +1,13 @@
+use std::path::PathBuf;
+
 use gpui::{Modifiers, MouseButton, ScrollDelta, TestAppContext, VisualTestContext, point, px};
+use ob_gui_api::Theme;
+use ob_terminal_gpui::PaneKind;
 use pretty_assertions::assert_eq;
 
 use super::*;
+use crate::terminals::Terminals;
+use crate::test_ptyd::{Attach, fake_host};
 
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let (shell, cx) = super::super::tests::bare_shell(cx);
@@ -87,6 +93,30 @@ fn the_palette_starts_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     assert!(showing(&shell, cx));
+}
+
+#[gpui::test]
+fn a_terminal_underneath_sends_no_frames_while_it_shows(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let root = PathBuf::from("/tmp").join(format!("obg-saver-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).unwrap_or_default();
+    fake_host(&root, [Attach::Hold]);
+    let (shell, cx) = shell(cx);
+
+    let visible = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.terminals.ensure("ws1", PaneKind::Claude, cx);
+            let before = shell.terminals.is_visible("agent-ws1");
+            open(shell, window, cx);
+            before
+        })
+    });
+    cx.run_until_parked();
+    let after = shell.read_with(cx, |shell, _| shell.terminals.is_visible("agent-ws1"));
+
+    assert_eq!([visible, after], [Some(true), Some(false)]);
+    std::fs::remove_dir_all(&root).expect("removes");
 }
 
 #[gpui::test]
