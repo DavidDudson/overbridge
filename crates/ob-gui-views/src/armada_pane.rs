@@ -271,16 +271,16 @@ fn priority_of(armada: &Armada) -> u32 {
     armada.priority.unwrap_or(2)
 }
 
-/// A card between two others in their row covers the whole line that joins them.
+/// A line between columns runs behind any card standing between them, in the rows it spans.
 fn covered(places: &[(f32, f32)], from: usize, to: usize) -> bool {
     let (Some(&(start, row)), Some(&(end, level))) = (places.get(from), places.get(to)) else {
         return false;
     };
+    let rows = row.min(level)..=row.max(level);
 
-    row.total_cmp(&level).is_eq()
-        && places
-            .iter()
-            .any(|&(left, top)| top.total_cmp(&row).is_eq() && start < left && left < end)
+    places
+        .iter()
+        .any(|&(left, top)| start < left && left < end && rows.contains(&top))
 }
 
 /// The unlanded blockers no line shows: one a card covers, or one the armada does not list.
@@ -883,21 +883,41 @@ mod tests {
 
     #[test]
     fn a_card_names_only_the_blockers_no_line_shows() {
-        let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false, "items": [
+        let same_row = vec![
             item(1, "pending", &[]),
             item(2, "pending", &[1]),
             item(3, "pending", &[1, 2, 99]),
-        ]}], "bad": []});
-        let mut pane = ArmadaPane::default();
-        pane.refresh(&Body(view.to_string()));
-        let graph = pane.graph().expect("picked");
-        let named: Vec<_> = graph
-            .nodes
-            .iter()
-            .map(|node| facts(node).into_iter().find(|fact| fact.0 == "Also after"))
-            .collect();
+        ];
+        let across_rows = vec![
+            item(1, "pending", &[]),
+            item(2, "pending", &[1]),
+            item(3, "pending", &[1]),
+            item(4, "pending", &[2]),
+            item(5, "pending", &[1, 3]),
+        ];
+        let named = |items| {
+            let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false,
+                "items": items}], "bad": []});
+            let mut pane = ArmadaPane::default();
+            pane.refresh(&Body(view.to_string()));
+            pane.graph()
+                .expect("picked")
+                .nodes
+                .iter()
+                .map(|node| {
+                    facts(node)
+                        .into_iter()
+                        .find(|fact| fact.0 == "Also after")
+                        .map(|fact| fact.1.to_owned())
+                })
+                .collect::<Vec<_>>()
+        };
 
-        assert_eq!(named, [None, None, Some(("Also after", "#1, app#99"))]);
+        assert_eq!(named(same_row), [None, None, Some("#1, app#99".to_owned())]);
+        assert_eq!(
+            named(across_rows),
+            [None, None, None, None, Some("#1".to_owned())]
+        );
     }
 
     fn facts(node: &GraphNode) -> Vec<(&str, &str)> {
