@@ -8,6 +8,7 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
@@ -23,9 +24,9 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
-    proposals, prs, reading, releases, repos, requests, script, state as card, steps, tasks, top,
-    turns, worklist,
+    armada_summary, armadas, automation, caches, components, facts, find, finished, held, inbox,
+    progress, proposals, prs, reading, releases, repos, requests, script, state as card, steps,
+    tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -363,15 +364,19 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
 
 /// Every armada file, by name. A missing folder is none; an unreadable or misshapen file is left out.
 fn stored_armadas(meta: &Path) -> Vec<armadas::Stored> {
-    armada_files(meta)
+    armada_records(&meta.join("armada"))
+}
+
+fn armada_records(folder: &Path) -> Vec<armadas::Stored> {
+    armada_files(folder)
         .into_iter()
         .filter_map(|(_, read)| read.ok())
         .collect()
 }
 
 /// Each armada file under its name: what it holds, or why it could not be read.
-fn armada_files(meta: &Path) -> Vec<(String, Result<armadas::Stored, String>)> {
-    let mut files: Vec<PathBuf> = fs::read_dir(meta.join("armada"))
+fn armada_files(folder: &Path) -> Vec<(String, Result<armadas::Stored, String>)> {
+    let mut files: Vec<PathBuf> = fs::read_dir(folder)
         .into_iter()
         .flatten()
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -397,12 +402,14 @@ fn armada_files(meta: &Path) -> Vec<(String, Result<armadas::Stored, String>)> {
 }
 
 fn armadas_view(meta: &Path) -> armadas::Input {
-    let (read, unreadable): (Vec<_>, Vec<_>) = armada_files(meta)
+    let folder = meta.join("armada");
+    let (read, unreadable): (Vec<_>, Vec<_>) = armada_files(&folder)
         .into_iter()
         .partition(|(_, read)| read.is_ok());
 
     armadas::Input {
         armadas: read.into_iter().filter_map(|(_, read)| read.ok()).collect(),
+        closed: armada_records(&folder.join("closed")),
         slugs: meta.parent().map_or_else(BTreeMap::new, repo_slugs),
         unreadable: unreadable
             .into_iter()
@@ -570,6 +577,101 @@ fn is_retained(file: &str) -> bool {
         && path
             .components()
             .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// The open armada `name`, else the last one closed under that name.
+fn armada_summary_view(
+    meta: &Path,
+    name: &str,
+    draw: &Draw<'_>,
+    probe: Probe<'_>,
+) -> Result<Value, ViewError> {
+    let missing = || ViewError::State(format!("no armada {name}"));
+    let folder = meta.join("armada");
+    let name = Some(name)
+        .filter(|name| is_name(name))
+        .ok_or_else(missing)?;
+    let open = armada_files(&folder);
+    // a broken open file must not pass the last closed run off as the current one
+    if let Some((_, Err(why))) = open.iter().find(|(file, _)| file == name) {
+        return Err(ViewError::State(why.clone()));
+    }
+    let armada = open
+        .into_iter()
+        .filter_map(|(_, read)| read.ok())
+        .find(|armada| armada.name == name)
+        .or_else(|| {
+            armada_records(&folder.join("closed"))
+                .into_iter()
+                .filter(|armada| armada.name == name)
+                .max_by_key(|armada| armada.closed_at)
+        })
+        .ok_or_else(missing)?;
+    let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
+    let work = armada
+        .items
+        .iter()
+        .filter_map(|item| {
+            let until = item.landed_at.or(armada.closed_at);
+
+            Some((item.workspace.clone()?, item.started_at, until))
+        })
+        .map(|(ws, started, until)| {
+            let held = armada_summary::Work {
+                record: is_name(&ws)
+                    .then(|| ob_fs::outcome::read(meta, &ws).ok().flatten())
+                    .flatten(),
+                steps: live.contains(&ws).then(|| live_steps(draw, &ws, probe)),
+                tokens: started
+                    .and_then(|since| tokens_between(meta, &ws, since, until.unwrap_or(u64::MAX))),
+            };
+
+            (ws, held)
+        })
+        .collect();
+
+    model(&armada_summary::summary(&armada_summary::Input {
+        armada,
+        work,
+        slugs: armadas_view(meta).slugs,
+        now: draw.now,
+    }))
+}
+
+/// The steps as the workspace's card draws them.
+fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
+    let busy = agent_detail(draw.meta, ws, probe)
+        .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
+    let drawn = progress::of(draw.meta, ws, draw.held(ws), busy, &draw.step_facts(ws));
+
+    serde_json::to_value(drawn)
+        .ok()
+        .as_ref()
+        .and_then(|drawn| drawn.pointer("/steps/list")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|step| EndStep::deserialize(step).ok())
+        .collect()
+}
+
+/// Input, output and cache tokens of every turn and subagent from `since` to `until`; none with no
+/// such record.
+fn tokens_between(meta: &Path, ws: &str, since: u64, until: u64) -> Option<u64> {
+    history_since(meta, ws, Some(since))
+        .iter()
+        .filter(|record| record["at"].as_u64().is_some_and(|at| at <= until))
+        .filter_map(|record| match record["kind"].as_str()? {
+            "usage" => Some(record),
+            "subagent" => record.get("usage"),
+            _ => None,
+        })
+        .map(|usage| {
+            ["input", "output", "cacheCreate", "cacheRead"]
+                .iter()
+                .filter_map(|key| usage[*key].as_u64())
+                .sum::<u64>()
+        })
+        .reduce(u64::saturating_add)
 }
 
 fn model<Out: serde::Serialize>(made: &Out) -> Result<Value, ViewError> {
@@ -1381,6 +1483,7 @@ pub fn view_with(
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
+        ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),
         ("repos", None) => model(&repos::repos(repos_view(meta, probe.now_ms))),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {

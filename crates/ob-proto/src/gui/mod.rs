@@ -2327,10 +2327,114 @@ pub struct Repos {
     pub repos: Vec<Repo>,
 }
 
+/// An armada that closed, whose summary is still read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ClosedArmada {
+    pub name: String,
+    /// In epoch milliseconds.
+    #[serde(rename = "closedAt")]
+    pub closed_at: u64,
+    pub total: u32,
+}
+
+/// Steps of one ticket or of them all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SummarySteps {
+    pub done: u32,
+    pub total: u32,
+    pub failed: u32,
+}
+
+/// Local checks: every run, and the commands whose last run did not pass.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SummaryChecks {
+    pub run: u64,
+    pub failed: u64,
+}
+
+/// A ticket's pull request with its CI and review state, as last read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SummaryPr {
+    pub number: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// `merged`, `closed` or how the open PR stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// GitHub's review decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default)]
+    pub passed: u64,
+    #[serde(default)]
+    pub pending: u64,
+    /// The names of the failing CI checks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing: Vec<String>,
+}
+
+/// One ticket of an armada's summary; a figure is absent when nothing recorded it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArmadaSummaryRow {
+    pub key: String,
+    pub title: String,
+    pub status: ArmadaStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    /// The workspace was removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+    /// Its finished record is still held.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recorded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<SummarySteps>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<SummaryPr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<SummaryChecks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+    /// From the ticket's start to it landing, or to now.
+    #[serde(rename = "tookMs", default, skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u64>,
+    /// What it needs from the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+}
+
+/// The rows summed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArmadaTotals {
+    pub steps: SummarySteps,
+    pub checks: SummaryChecks,
+    pub prs: u32,
+    #[serde(rename = "prsFailing")]
+    pub prs_failing: u32,
+    pub tokens: u64,
+    /// From the armada's creation to it closing, or to now.
+    #[serde(rename = "tookMs", default, skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u64>,
+    pub needs: u32,
+}
+
+/// `GET /view/armadas/<name>`: what one armada, open or closed, did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArmadaSummary {
+    pub name: String,
+    #[serde(rename = "closedAt", default, skip_serializing_if = "Option::is_none")]
+    pub closed_at: Option<u64>,
+    pub totals: ArmadaTotals,
+    pub rows: Vec<ArmadaSummaryRow>,
+}
+
 /// `GET /view/armadas`: every armada, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Armadas {
     pub armadas: Vec<Armada>,
+    /// The closed armadas, the last closed first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closed: Vec<ClosedArmada>,
     /// The armadas whose file the server could not read, which the list leaves out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable: Vec<UnreadableArmada>,

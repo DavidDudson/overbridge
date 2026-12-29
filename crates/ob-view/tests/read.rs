@@ -1396,3 +1396,57 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
     assert!(first["reasons"].to_string().contains("class urgent"));
     Ok(())
 }
+
+#[test]
+fn an_armada_summary_reads_the_last_closed_record_and_counts_tokens_since_the_ticket_began() -> Res
+{
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let closed = |closed_at: u64, title: &str| {
+        json!({"name": "night", "mode": "pr", "created_at": 1000, "closed_at": closed_at,
+            "items": [{"repo": "app", "id": "1", "title": title, "status": "merged",
+                "workspace": "w1", "started_at": NOW - 1000, "landed_at": NOW}]})
+    };
+    put(
+        meta,
+        "armada/closed/night.2000.json",
+        &closed(2000, "first run"),
+    )?;
+    put(
+        meta,
+        "armada/closed/night.3000.json",
+        &closed(3000, "last run"),
+    )?;
+    let usage = |at: u64, input: u64| {
+        json!({"kind": "usage", "ws": "w1", "at": at, "input": input, "output": 1,
+            "cacheCreate": 2, "cacheRead": 3})
+        .to_string()
+    };
+    fs::create_dir_all(meta.join("history")).map_err(|err| err.to_string())?;
+    fs::write(
+        meta.join("history/w1.jsonl"),
+        format!(
+            "{}\n{}\n{}\n",
+            usage(NOW - 5000, 500),
+            usage(NOW - 500, 10),
+            usage(NOW + 500, 900)
+        ),
+    )
+    .map_err(|err| err.to_string())?;
+
+    let view = get(meta, "armadas/night").map_err(|err| err.to_string())?;
+
+    assert_eq!(view["closedAt"], json!(3000));
+    assert_eq!(view["rows"][0]["title"], json!("last run"));
+    assert_eq!(view["rows"][0]["removed"], json!(true));
+    assert_eq!(view["totals"]["tokens"], json!(16));
+    assert!(matches!(
+        get(meta, "armadas/other"),
+        Err(ViewError::State(_))
+    ));
+    fs::write(meta.join("armada/night.json"), "{").map_err(|err| err.to_string())?;
+    assert!(
+        matches!(get(meta, "armadas/night"), Err(ViewError::State(why)) if why.contains("night.json"))
+    );
+    Ok(())
+}

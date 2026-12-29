@@ -65,6 +65,8 @@ const FINISHED_SUMMARY: &str =
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
+const ARMADA_SUMMARY: &str =
+    include_str!("../../../proto/fixtures/gui/gui-armada-summary.full.json");
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
@@ -623,6 +625,7 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
+    put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
@@ -980,6 +983,7 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/armadas",
+                "/view/armadas/night",
                 "/view/artifacts",
                 "/view/artifacts/ws1",
                 "/view/artifacts/ws1/1a2b3c4d",

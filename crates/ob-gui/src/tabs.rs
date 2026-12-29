@@ -302,6 +302,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
+            ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Repos => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
@@ -345,12 +346,12 @@ impl Tabs {
             Tab::Audit => self.audit.view_keys(),
             Tab::Changelog => self.changelog.view_keys(),
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
-            Tab::Prs
-            | Tab::Requests
-            | Tab::Running
-            | Tab::Repos
-            | Tab::Armada
-            | Tab::Orchestrator => tab.views(),
+            Tab::Armada => tab
+                .views()
+                .into_iter()
+                .chain(self.armada.summary_key())
+                .collect(),
+            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -407,6 +408,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
             ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
+            ViewKey::ArmadaSummary(_) => self.armada.refresh_summary(&fetch, key),
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Repos

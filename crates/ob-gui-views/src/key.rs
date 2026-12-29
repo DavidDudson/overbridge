@@ -97,6 +97,8 @@ pub enum ViewKey {
     /// The removed workspaces.
     Finished,
     FinishedSummary(String),
+    /// One armada's summary, open or closed.
+    ArmadaSummary(String),
     /// A workspace's task list, read while an indicator popover shows it.
     Tasks(String),
     /// A workspace's inbox, read while an indicator popover shows it.
@@ -230,6 +232,7 @@ impl ViewKey {
             Self::Releases => "/view/releases".to_owned(),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
+            Self::ArmadaSummary(name) => format!("/view/armadas/{name}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
             Self::Inbox(ws) => format!("/view/inbox/{ws}"),
             Self::WsChecks(ws) => format!("/view/ws-checks/{ws}"),
@@ -303,6 +306,7 @@ mod tests {
     #[case::releases(ViewKey::Releases, "/view/releases")]
     #[case::finished(ViewKey::Finished, "/view/finished")]
     #[case::finished_summary(ViewKey::FinishedSummary("w1".to_owned()), "/view/finished/w1")]
+    #[case::armada_summary(ViewKey::ArmadaSummary("night".to_owned()), "/view/armadas/night")]
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     #[case::tasks(ViewKey::Tasks("w1".to_owned()), "/view/tasks/w1")]
     #[case::inbox(ViewKey::Inbox("w1".to_owned()), "/view/inbox/w1")]
