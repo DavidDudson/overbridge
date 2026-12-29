@@ -4,11 +4,12 @@ paths:
   - "crates/ob-gui-diff-gpui/**"
   - "crates/ob-terminal-gpui/**"
   - "crates/ob-gui-api/src/theme.rs"
+  - "crates/ob-gui-screensaver/**"
   - "crates/ob-gui-api/src/metrics.rs"
   - "crates/ob-gui/assets/**"
 ---
 
-- Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs`. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
+- Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs` and `ob-gui-screensaver/src/palette.rs`, which holds the always-dark screensaver art's own colours. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
 - Give every clickable element `clickable` or `clickable_unless` (`crates/ob-gui/src/controls/clickable.rs`), and no other element a pointer cursor or a hover fill. Controls in `controls/` and the diff pane, which cannot reach that trait, set their own.
 - Take every press through `on_press` with a row in `crates/ob-gui-api/src/control_ids.rs`, so the click log records it. An id says what the control does and never holds text from the screen.
 - Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph, a focused terminal cursor and the title bar bell's short flash move.
