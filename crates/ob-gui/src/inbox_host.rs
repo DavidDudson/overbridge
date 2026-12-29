@@ -22,6 +22,8 @@ pub(super) struct InboxHost {
     read: Read<Inbox>,
     /// The rows opened or closed by hand, for the workspace asked.
     chosen: BTreeMap<String, bool>,
+    /// The workspace `chosen` belongs to.
+    chosen_for: String,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: Option<String>,
     /// What the inbox side replaced, to put back when it closes.
@@ -54,7 +56,10 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if shell.inbox.asked.as_deref() == Some(&ws) {
         return;
     }
-    shell.inbox.chosen.clear();
+    if shell.inbox.chosen_for != ws {
+        shell.inbox.chosen.clear();
+        shell.inbox.chosen_for.clone_from(&ws);
+    }
     shell.inbox.asked = Some(ws.clone());
     shell.read_view(ViewKey::Inbox(ws.clone()), cx);
     // the menu says whether the PR is watched
@@ -127,12 +132,17 @@ fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'
         shell.notice = Some("Its turn is no longer kept".to_owned());
         return;
     }
+    let split = split_view::split_sides(shell);
+    let hidden = split.is_some_and(|sides| !sides.shows(Content::Turns));
+    // the editor keeps its side, so the turns could only take the inbox's
+    if hidden && split_view::editor_runs(shell, &ws) {
+        shell.notice = Some("Close the editor to see its turn".to_owned());
+        return;
+    }
     shell.overlay = Overlay::None;
-    if let Some(sides) = split_view::split_sides(shell) {
+    if let Some(sides) = split {
         let sides = match sides.side_of(Content::Inbox) {
-            Some(inbox) if !sides.shows(Content::Turns) && !split_view::editor_runs(shell, &ws) => {
-                sides.picked(inbox.across(), Content::Turns)
-            }
+            Some(inbox) if hidden => sides.picked(inbox.across(), Content::Turns),
             _ => shell.sides_with_turns(sides, &ws),
         };
         split_view::set_sides(shell, sides, cx);

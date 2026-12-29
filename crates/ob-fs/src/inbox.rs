@@ -638,14 +638,15 @@ pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms
     save(&file, &held)
 }
 
-/// The newest turn of `<meta>/turn/<ws>.ring.json` (`ob-turn` writes it): its start, and when the one before it ended.
+/// The newest turn of `<meta>/turn/<ws>.ring.json` (`ob-turn` writes it): its start, whether it is open, and when the one before it ended.
 fn newest_turn(meta: &Path, ws: &str) -> Option<(u64, bool, u64)> {
     let ring = root(&meta.join("turn").join(format!("{ws}.ring.json")))?;
     let mut turns = ring.as_array()?.iter().rev();
     let last = turns.next()?;
     let before = turns
         .next()
-        .and_then(|turn| turn.get("endedAt")?.as_u64())
+        // an interrupted turn has no end time, so its start bounds what came after it
+        .and_then(|turn| turn.get("endedAt").or_else(|| turn.get("at"))?.as_u64())
         .unwrap_or_default();
 
     Some((last.get("at")?.as_u64()?, last.get("end").is_none(), before))

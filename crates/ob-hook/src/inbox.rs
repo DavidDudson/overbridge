@@ -133,16 +133,20 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             || (held && polls < CLOSE_POLLS && ob_fs::inbox::open_turn(meta, ws).is_some())
         {
         } else if let Some(events) = {
-            // the state a Stop hook writes may not be there yet, so the first look does not read it
-            let route = if held {
-                Route::TurnEnd
-            } else if read_state(meta, ws, now()) == Some(State::Busy) {
-                Route::ToolCall
-            } else {
-                Route::Wake
+            // events held for a turn's end never read the state: the Stop hook may not have written it yet
+            let state = (!held).then(|| read_state(meta, ws, now())).flatten();
+            let route = match (held, state) {
+                (true, _) => Route::TurnEnd,
+                (false, Some(State::Busy)) => Route::ToolCall,
+                (false, _) => Route::Wake,
             };
-
-            if route != Route::ToolCall && ob_fs::inbox::open_turn(meta, ws).is_none() {
+            // the first look of any other waiter races the hook it was spawned beside, which records the turn itself
+            let may_start = turn_ended || polls > 0;
+            // an idle agent's open turn was interrupted
+            if may_start
+                && route != Route::ToolCall
+                && (state == Some(State::Idle) || ob_fs::inbox::open_turn(meta, ws).is_none())
+            {
                 start_turn();
             }
 
@@ -399,19 +403,19 @@ mod tests {
     }
 
     #[rstest]
-    #[case::woken(State::Idle, 1)]
-    #[case::during_a_turn(State::Busy, 0)]
-    fn a_waiter_starts_a_turn_only_for_a_wake(#[case] state: State, #[case] want: u32) {
+    #[case::woken(State::Idle, r#"[{"at":1,"end":{}}]"#, 1)]
+    #[case::woken_after_an_interrupted_turn(State::Idle, r#"[{"at":1}]"#, 1)]
+    #[case::during_a_turn(State::Busy, r#"[{"at":1}]"#, 0)]
+    fn a_waiter_starts_a_turn_only_for_a_wake(
+        #[case] state: State,
+        #[case] ring: &str,
+        #[case] want: u32,
+    ) {
         let meta = tempfile::tempdir().unwrap();
         fs::create_dir_all(meta.path().join("inbox")).unwrap();
         fs::create_dir_all(meta.path().join("turn")).unwrap();
-        fs::write(
-            meta.path().join("turn/w1.ring.json"),
-            r#"[{"at":1,"end":{}}]"#,
-        )
-        .unwrap();
+        fs::write(meta.path().join("turn/w1.ring.json"), ring).unwrap();
         record_state(meta.path(), "w1", state, 2, &Activity::default()).unwrap();
-        push(meta.path());
         let started = std::cell::Cell::new(0_u32);
         let waiting = Waiter {
             meta: meta.path(),
@@ -423,7 +427,13 @@ mod tests {
             start_turn: &|| started.set(started.get().saturating_add(1)),
         };
 
-        assert!(wait(&waiting, &Fake { on_pause: || {} }).is_some());
+        let arrives = || {
+            if !ob_fs::inbox::has_unread(meta.path(), "w1") {
+                push(meta.path());
+            }
+        };
+
+        assert!(wait(&waiting, &Fake { on_pause: arrives }).is_some());
         assert_eq!(started.get(), want);
     }
 
