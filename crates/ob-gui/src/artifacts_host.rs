@@ -324,6 +324,17 @@ fn act(
 }
 
 /// The scope, the form and the editor, behind the header's menu.
+fn edit_at_home(
+    shell: &mut Shell,
+    (ws, path): (String, String),
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.edit_path(&ws, (path.as_ref(), None), window, cx);
+    });
+}
+
 fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let model = &shell.artifacts.model;
     let (all, source) = (model.all(), model.as_source());
@@ -349,10 +360,7 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
                 let own = shell.controller.workspaces().focused().map(str::to_owned);
                 let place = if ws == "@root" { own } else { Some(ws.clone()) };
                 if let Some(place) = place {
-                    let path = path.clone();
-                    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
-                        shell.edit_path(&place, (path.as_ref(), None), window, cx);
-                    });
+                    edit_at_home(shell, (place, path.clone()), window, cx);
                 }
             },
         )

@@ -1115,7 +1115,7 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
         )
     });
     assert_eq!(written, [("why".to_owned(), false)]);
-    assert_eq!((kept, logged), (written.clone(), true));
+    assert_eq!((kept, logged), (written, true));
 
     // the artifacts' own window takes a comment too
     let main = cx.update(|window, _| window.window_handle());
@@ -1139,7 +1139,7 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
             shell
         )
         .len()),
-        written.len() + 1
+        2
     );
 }
 

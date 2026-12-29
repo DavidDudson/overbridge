@@ -88,10 +88,10 @@ pub(super) fn saved_sides(shell: &Shell) -> Sides {
     Panel::ALL
         .into_iter()
         .fold(shell.diff_column.sides, |sides, panel| {
-            match shell.popouts.get(panel) {
-                Some(popout) => sides.picked(popout.side, panel.content()),
-                None => sides,
-            }
+            shell
+                .popouts
+                .get(panel)
+                .map_or(sides, |popout| sides.picked(popout.side, panel.content()))
         })
 }
 
