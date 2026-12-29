@@ -129,7 +129,7 @@ demo-gui name:
     .github/scripts/demo.sh record gui {{name}}
 
 demo-tui name:
-    cargo build -p ob
+    cargo build -p ob -p ob-hook
     .github/scripts/demo.sh record tui {{name}}
 
 # Uploads the recorded media to the `demos` release; the manifest in site/demos/ is what you commit.
