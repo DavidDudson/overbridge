@@ -482,14 +482,36 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
     tick::release(ctx, name, &gone)
 }
 
-/// The items whose workspace stays: every one, or with `workspaces` those that landed or could not be removed.
-fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Vec<Item> {
-    items
-        .iter()
-        .filter(|item| {
-            let Some(ws) = item.workspace.as_deref().filter(|_| !item.status.landed()) else {
-                return true;
-            };
+/// Why removing the armada leaves the workspace of `item` alone, as `rm --backup` does.
+fn held_back(ctx: &Ctx<'_>, item: &Item, ws: &str) -> Result<Option<&'static str>, Failure> {
+    let Some(record) = shelve::record_of(ctx, ws)? else {
+        return Ok(None);
+    };
+    let marked = |key: &str| record.get(key).is_some_and(|mark| !mark.is_null());
+    // the armada froze it itself, so nobody set it aside
+    let own_freeze = item.frozen || matches!(item.shelf, Some(Shelf::Frozen));
+
+    Ok(if marked("admin") {
+        Some("an admin workspace")
+    } else if marked("review") {
+        Some("a review workspace")
+    } else {
+        (marked("iceboxed") && !own_freeze).then_some("iceboxed")
+    })
+}
+
+/// Removes each unlanded workspace; returns the items whose workspace stays.
+fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Result<Vec<Item>, Failure> {
+    let mut kept = Vec::new();
+
+    for item in items {
+        let Some(ws) = item.workspace.as_deref().filter(|_| !item.status.landed()) else {
+            kept.push(item.clone());
+            continue;
+        };
+        let why = if let Some(why) = held_back(ctx, item, ws)? {
+            why.to_owned()
+        } else {
             let mut io = RemoveIo {
                 err: &mut *ctx.err,
                 var: ctx.var,
@@ -497,16 +519,16 @@ fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Vec<Item> {
             };
 
             match remove_workspace(ctx.env, ws, false, &mut io) {
-                Ok(()) => false,
-                Err(RemoveError::Failed(why)) => {
-                    drop(writeln!(ctx.out, "kept {ws}: {why}"));
-
-                    true
-                }
+                Ok(()) => continue,
+                Err(RemoveError::Failed(why)) => why,
             }
-        })
-        .cloned()
-        .collect()
+        };
+
+        drop(writeln!(ctx.out, "kept {ws}: {why}"));
+        kept.push(item.clone());
+    }
+
+    Ok(kept)
 }
 
 fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure> {
@@ -514,7 +536,7 @@ fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure
     let _held = tick::hold(ctx)?;
     let armada = store::read(ctx, name)?;
     let kept = if workspaces {
-        remove_members(ctx, &armada.items)
+        remove_members(ctx, &armada.items)?
     } else {
         armada.items.clone()
     };

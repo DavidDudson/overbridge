@@ -2949,7 +2949,7 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Armada, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
@@ -2978,9 +2978,12 @@ impl Shell {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             // asked from outside the pane, whose own note may not be drawn
-            Reply::Paused => {
-                if let Err(why) = &result {
-                    self.report(why);
+            Reply::Armada => {
+                match &result {
+                    Err(why) => self.report(why),
+                    Ok(said) => armadas::kept(said)
+                        .into_iter()
+                        .for_each(|kept| self.report(kept)),
                 }
                 self.tabs.posted(Tab::Armada, result);
             }
@@ -6929,7 +6932,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
-    Paused,
+    Armada,
     Review(String),
     Bound(Tab),
     Looped,

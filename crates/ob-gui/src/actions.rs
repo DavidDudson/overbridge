@@ -263,6 +263,7 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::ArmadaRm
     ) {
         pending.within(START_WAIT).run()
     } else {

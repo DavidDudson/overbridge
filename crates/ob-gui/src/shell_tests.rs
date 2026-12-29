@@ -2244,6 +2244,7 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
 fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
@@ -2272,7 +2273,10 @@ fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext
         cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
         cx.run_until_parked();
         // "Disband…": the third row of the menu opened at the pointer
-        cx.simulate_click(at + gpui::point(px(44.0), px(79.0)), gpui::Modifiers::default());
+        cx.simulate_click(
+            at + gpui::point(px(44.0), px(79.0)),
+            gpui::Modifiers::default(),
+        );
         cx.run_until_parked();
         let asked = cx.update(Window::has_active_dialog);
         cx.simulate_keystrokes("escape");

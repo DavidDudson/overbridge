@@ -18,6 +18,16 @@ pub(crate) fn pause_entry(head: &ArmadaHead) -> Option<(&'static str, bool)> {
     })
 }
 
+/// The workspaces a removal left behind, from what it printed.
+pub(crate) fn kept(said: &str) -> Option<String> {
+    let kept: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("kept "))
+        .collect();
+
+    (!kept.is_empty()).then(|| kept.join("\n"))
+}
+
 /// The two ways an armada ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ending {
@@ -46,13 +56,13 @@ pub(crate) fn ending_ask(head: &ArmadaHead, ending: Ending) -> Ask {
         (Ending::Disband, None) => ("Disband", "The grouping goes.".to_owned()),
         (Ending::Disband, Some(spaces)) => (
             "Disband",
-            format!("The grouping goes. Nothing happens to {spaces}: work carries on."),
+            format!("The grouping goes. Work carries on in {spaces}, paused or blocked included."),
         ),
         (Ending::Remove, None) => ("Remove", "It has no workspaces to remove.".to_owned()),
         (Ending::Remove, Some(spaces)) => (
             "Remove",
             format!(
-                "Removes the armada and {spaces}. Uncommitted or unpushed work keeps a workspace. Pull requests stay open."
+                "Removes the armada and {spaces}. A workspace with unsaved work, or one you iceboxed, is kept and a paused one carries on. Pull requests stay open."
             ),
         ),
     };
@@ -271,19 +281,28 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_names_only_what_it_kept() {
+        assert_eq!(
+            super::kept("kept w-5: iceboxed\nremoved armada epic\n").as_deref(),
+            Some("kept w-5: iceboxed")
+        );
+        assert_eq!(super::kept("removed armada epic\n"), None);
+    }
+
+    #[test]
     fn an_ending_says_what_happens_to_the_workspaces() {
         let cases = [
             (Ending::Disband, 0, "The grouping goes."),
             (
                 Ending::Disband,
                 2,
-                "The grouping goes. Nothing happens to its 2 workspaces: work carries on.",
+                "The grouping goes. Work carries on in its 2 workspaces, paused or blocked included.",
             ),
             (Ending::Remove, 0, "It has no workspaces to remove."),
             (
                 Ending::Remove,
                 1,
-                "Removes the armada and its workspace. Uncommitted or unpushed work keeps a workspace. Pull requests stay open.",
+                "Removes the armada and its workspace. A workspace with unsaved work, or one you iceboxed, is kept and a paused one carries on. Pull requests stay open.",
             ),
         ];
 

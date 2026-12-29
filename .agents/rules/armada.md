@@ -24,6 +24,6 @@ paths:
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
 - An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.
-- `armada rm` keeps the workspaces. With `--workspaces` it removes each unlanded one by the unforced `rm`, and releases those it could not remove.
+- `armada rm` keeps the workspaces. With `--workspaces` it removes each unlanded one by the unforced `rm`, and releases those it could not remove. It never removes an admin or review workspace, or one iceboxed by anything but the armada.
 - Keep the armada skill asking the user before `armada create`.
 - Close an armada only on `Armada::closable`: move it to `<meta>/armada/closed/` after telling the orchestrator, so no live read holds its items.

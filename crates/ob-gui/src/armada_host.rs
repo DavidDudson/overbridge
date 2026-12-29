@@ -83,7 +83,7 @@ pub(super) fn end(
     dialog
         .on_press(control, move |_, cx| {
             let call = armada_rm_call(&name, workspaces);
-            let _gone = shell.update(cx, |shell, cx| shell.post_reply(Reply::Paused, call, cx));
+            let _gone = shell.update(cx, |shell, cx| shell.post_reply(Reply::Armada, call, cx));
         })
         .open(&this.theme, window, cx);
 }

@@ -89,7 +89,7 @@ The GUI offers Pause and Resume in the menu of an armada's head in the workspace
 
 Right-click an armada's head, its flag in the collapsed sidebar or its line on the Armada screen. Both choices ask first.
 
-- **Disband** drops the grouping and keeps the workspaces (`overbridge armada rm <name>`).
-- **Remove** also removes its unlanded workspaces (`overbridge armada rm <name> --workspaces`). One with uncommitted or unpushed work stays, and pull requests stay open.
+- **Disband** drops the grouping and keeps the workspaces (`overbridge armada rm <name>`). Paused or blocked ones carry on.
+- **Remove** also removes its unlanded workspaces (`overbridge armada rm <name> --workspaces`). One with uncommitted or unpushed work, or one you iceboxed, stays, and pull requests stay open.
 
 No pause only holds new starts: an armada left unpaused keeps starting unblocked items.

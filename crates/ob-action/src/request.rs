@@ -1336,7 +1336,6 @@ fn event_id(args: &Map<String, Value>) -> Result<&str, Refusal> {
     }
 }
 
-/// `armada focus <name> [<item>]`, where no item clears the focus, or `armada priority <name> <n>`.
 /// `relaunch <workspace> --keep-launch`.
 fn relaunch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace"])?;
@@ -1345,6 +1344,8 @@ fn relaunch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
     Ok(())
 }
 
+/// `armada focus <name> [<item>]`, where no item clears the focus, `armada priority <name> <n>`, or
+/// `armada rm <name> [--workspaces]`.
 fn armada_args(
     action: Action,
     args: &Map<String, Value>,

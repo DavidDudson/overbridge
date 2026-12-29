@@ -523,7 +523,6 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
 fn lock_path(ctx: &Ctx<'_>) -> PathBuf {
     store::dir(ctx).join("tick.lock")
 }
@@ -536,6 +535,7 @@ pub(super) fn hold(ctx: &Ctx<'_>) -> Result<StateLock, Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
+/// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
 pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(), Failure> {
     for item in items {
         let Some(ws) = item.workspace.as_deref() else {
