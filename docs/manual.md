@@ -441,6 +441,15 @@ Nothing waits on CI: agents push and stop, and the watch brings them back. The g
 
 A hook paces subagents across all workspaces: a new one waits while `max-running` (6) run or every core is over `max-cpu-percent` busy (85), and is refused after `wait-seconds` (600). Set them under `agent-gate` in the root `config.yml`, or `agent-gate: false`.
 
+### Page and video images
+
+Both write to the scratch folder's `media` with no network. Without `--out`, a run never replaces an earlier image.
+
+| Command | Does |
+| --- | --- |
+| `overbridge render <page.html> [--size WxH] [--out name]` | render a local page to PNG in `<scratch>/media` with no network. Linux with `bwrap` 0.10+ and `chromium` (or `OVERBRIDGE_BROWSER_BIN`). The input is a file in the workspace or scratch folder; for a Zola site, build with `zola build -u file://$PWD/site/public` |
+| `overbridge frames <video> (--at s,... \| --every s) [--crop WxH+X+Y] [--out name]` | frames of a local video as PNGs in `<scratch>/media` with no network, at most 100. Linux with `bwrap` 0.10+ and `ffmpeg` |
+
 ### Audited commands
 
 Each acts only for the bound workspace and is recorded in its history.
@@ -451,8 +460,6 @@ Each acts only for the bound workspace and is recorded in its history.
 | `overbridge plan page <plan.json> [--check]` | check a plan manifest and write `plan.html`. Refuses open questions, a `ui` change with no design, an `api` or `db` change with no example, a `perf` change with under three baseline runs |
 | `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` | publish a PR's evidence (screenshot, recording, perf, transcript, diagram; [format](../plugin/skills/ship-pr/receipts.md)). Refuses missing evidence, a `changed` entry with no `before`, or a file that looks like a credential. Needs `pr-artifacts: true`, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview |
 | `overbridge pr reply <thread-id> (--body t \| --body-file f\|-)`, `pr resolve <thread-id>` | answer or resolve a bot's review thread on a claimed PR. A thread a person wrote in is refused, as is a review environment |
-| `overbridge render <page.html> [--size WxH] [--out name]` | render a local page to PNG in `<scratch>/media` with no network. Linux with `bwrap` and `chromium` (or `OVERBRIDGE_BROWSER_BIN`). The input is a file in the workspace or scratch folder; for a Zola site, build with `zola build -u file://$PWD/site/public` |
-| `overbridge frames <video> (--at s,... \| --every s) [--crop WxH+X+Y] [--out name]` | frames of a local video as PNGs in `<scratch>/media` with no network, at most 100. Linux with `bwrap` and `ffmpeg` |
 | `overbridge scratch-tree <repo> <rev>`, `scratch-tree ls`, `scratch-tree rm <path>` | throwaway detached worktree in the scratch folder (at most five) |
 
 ### Skill extensions

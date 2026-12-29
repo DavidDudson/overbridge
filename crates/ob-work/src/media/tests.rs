@@ -8,11 +8,13 @@ use rstest::rstest;
 
 use super::*;
 
-/// Records each sandboxed run and writes the files its last argument names, as the programs would.
+/// Records each sandboxed run and writes the output it names, as the programs would.
 #[derive(Default)]
 struct Fake {
     runs: RefCell<Vec<Vec<String>>>,
     missing: Option<&'static str>,
+    /// Frames a `%03d` output gets; 0 counts as 1.
+    frames: usize,
 }
 
 impl Machine for Fake {
@@ -24,15 +26,26 @@ impl Machine for Fake {
         "chromium".to_owned()
     }
 
-    fn run(&self, _: &Path, args: &[String], _: Duration) -> std::io::Result<Output> {
+    fn run(&self, _: &Path, args: &[String], out: &File, _: Duration) -> std::io::Result<Output> {
         self.runs.borrow_mut().push(args.to_vec());
         let shot = args
             .iter()
             .find_map(|arg| arg.strip_prefix("--screenshot="));
         let target = shot.or_else(|| args.last().map(String::as_str));
 
+        let folder = std::fs::read_link(format!("/proc/self/fd/{}", out.as_raw_fd()))?;
+
         if let Some(target) = target {
-            std::fs::File::create(target.replace("%03d", "001"))?.write_all(b"png")?;
+            let host = target.replacen(sandbox::OUT, &folder.display().to_string(), 1);
+            let count = if host.contains("%03d") {
+                self.frames.max(1)
+            } else {
+                1
+            };
+
+            for index in 1..=count {
+                File::create(host.replace("%03d", &format!("{index:03}")))?.write_all(b"png")?;
+            }
         }
 
         Ok(Output {
@@ -100,12 +113,16 @@ impl World {
     }
 }
 
-/// The folders `bwrap` may write.
-fn writable(world: &World, argv: &[String]) -> Vec<String> {
-    argv.windows(2)
-        .filter(|pair| pair.first().is_some_and(|flag| flag == "--bind"))
-        .filter_map(|pair| pair.get(1))
-        .map(|dir| dir.replace(&world.scratch().display().to_string(), "<scratch>"))
+/// Where `bwrap` mounts the folders it may write.
+fn writable(argv: &[String]) -> Vec<String> {
+    argv.windows(3)
+        .filter(|words| {
+            words
+                .first()
+                .is_some_and(|flag| flag == "--bind-fd" || flag == "--bind")
+        })
+        .filter_map(|words| words.get(2))
+        .cloned()
         .collect()
 }
 
@@ -129,7 +146,7 @@ fn writes_into_scratch_with_no_network(
     for argv in machine.runs.borrow().iter() {
         assert!(argv.contains(&"--unshare-all".to_owned()));
         assert!(!argv.contains(&"--share-net".to_owned()));
-        assert_eq!(writable(&world, argv), ["<scratch>/media"]);
+        assert_eq!(writable(argv), ["/out"]);
     }
 
     Ok(())
@@ -142,6 +159,54 @@ fn a_symlinked_temp_folder_is_refused() -> std::io::Result<()> {
 
     std::fs::remove_dir_all(&temp)?;
     std::os::unix::fs::symlink(world.root.join("w1"), &temp)?;
+    let (exit, _) = world.run(&machine, Kind::Render, &["page.html"]);
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(machine.runs.borrow().is_empty());
+
+    Ok(())
+}
+
+#[test]
+fn a_second_input_of_the_same_name_keeps_the_first_image() -> std::io::Result<()> {
+    let (world, machine) = (World::new()?, Fake::default());
+
+    world.run(&machine, Kind::Render, &["page.html"]);
+
+    assert_eq!(
+        world.run(&machine, Kind::Render, &["page.html"]),
+        (Exit::Code(0), "<scratch>/media/page-2.png\n".to_owned())
+    );
+
+    Ok(())
+}
+
+#[test]
+fn more_than_the_frame_cap_is_refused_and_leaves_nothing() -> std::io::Result<()> {
+    let world = World::new()?;
+    let machine = Fake {
+        frames: 101,
+        ..Fake::default()
+    };
+
+    assert_eq!(
+        world.run(&machine, Kind::Frames, &["demo.mp4", "--every", "1"]),
+        (
+            Exit::Code(1),
+            "overbridge: frames: --every 1 gives more than 100 frames; raise it\n".to_owned()
+        )
+    );
+    assert_eq!(std::fs::read_dir(world.scratch().join("media"))?.count(), 0);
+
+    Ok(())
+}
+
+#[test]
+fn a_symlinked_media_folder_is_refused() -> std::io::Result<()> {
+    let (world, machine) = (World::new()?, Fake::default());
+
+    std::fs::create_dir_all(world.scratch())?;
+    std::os::unix::fs::symlink(world.root.join("w1"), world.scratch().join("media"))?;
     let (exit, _) = world.run(&machine, Kind::Render, &["page.html"]);
 
     assert_eq!(exit, Exit::Code(1));

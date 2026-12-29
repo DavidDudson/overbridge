@@ -3,6 +3,8 @@
 //! Both run the external program under `bwrap` (see [`sandbox`]): no network, the workspace and its scratch folder
 //! read-only, and only `<scratch>/media` writable. Without `bwrap` they refuse. Machine access goes through [`Machine`].
 
+use std::fs::File;
+use std::os::fd::AsRawFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
@@ -13,20 +15,20 @@ use crate::audited::{Mode700 as _, bound_workspace, fail, resolve};
 use crate::{Exit, Io};
 
 mod sandbox;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;
 
 const RENDER_USAGE: &str =
     "usage: overbridge render <page.html> [--size <width>x<height>] [--out <name>]";
 const FRAMES_USAGE: &str = "usage: overbridge frames <video> (--at <seconds,...> | --every <seconds>) [--crop <width>x<height>+<x>+<y>] [--out <name>]";
 const DEFAULT_SIZE: (u32, u32) = (1280, 800);
-/// Longest window side, in pixels.
+/// Longest side of a window or crop, in pixels.
 const MAX_SIDE: u32 = 8192;
 /// Most frames one run writes.
 const MAX_FRAMES: usize = 100;
 const RENDER_LIMIT: Duration = Duration::from_secs(60);
 const FRAMES_LIMIT: Duration = Duration::from_secs(120);
-/// The browser binary, overridden by this variable.
+/// The variable that overrides the browser binary.
 const BROWSER_VAR: &str = "OVERBRIDGE_BROWSER_BIN";
 
 /// The machine the programs run on.
@@ -35,7 +37,14 @@ pub(crate) trait Machine {
     fn find(&self, name: &str) -> Option<PathBuf>;
     /// The browser to render with.
     fn browser(&self) -> String;
-    fn run(&self, program: &Path, args: &[String], limit: Duration) -> std::io::Result<Output>;
+    /// Runs `program` with the folder `out` open on its fd 0.
+    fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        out: &File,
+        limit: Duration,
+    ) -> std::io::Result<Output>;
 }
 
 pub(crate) struct System;
@@ -60,8 +69,14 @@ impl Machine for System {
             .unwrap_or_else(|| "chromium".to_owned())
     }
 
-    fn run(&self, program: &Path, args: &[String], limit: Duration) -> std::io::Result<Output> {
-        ob_spawn::output_within(Command::new(program).args(args), limit)
+    fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        out: &File,
+        limit: Duration,
+    ) -> std::io::Result<Output> {
+        ob_spawn::output_reading(Command::new(program).args(args), out.try_clone()?, limit)
     }
 }
 
@@ -118,7 +133,7 @@ fn words<'a>(kind: Kind, args: &[&'a str]) -> Option<Words<'a>> {
 }
 
 /// `<width>x<height>`, each from 1 to [`MAX_SIDE`].
-fn size_of(text: &str) -> Option<(u32, u32)> {
+fn dimensions(text: &str) -> Option<(u32, u32)> {
     let side = |part: &str| {
         part.parse::<u32>()
             .ok()
@@ -132,7 +147,7 @@ fn size_of(text: &str) -> Option<(u32, u32)> {
 /// The `ffmpeg` crop filter for `<width>x<height>+<x>+<y>`.
 fn crop_filter(text: &str) -> Option<String> {
     let (size, offset) = text.split_once('+')?;
-    let (width, height) = size_of(size)?;
+    let (width, height) = dimensions(size)?;
     let (left, top) = offset.split_once('+')?;
     let (left, top) = (left.parse::<u32>().ok()?, top.parse::<u32>().ok()?);
 
@@ -194,11 +209,13 @@ fn place(env: &Env) -> Result<Place, Fail> {
         .mode_700()
         .create(temp.join("scratch"))
         .map_err(|why| refuse(format!("cannot make the scratch folder: {why}")))?;
-    let scratch = ob_git::trusted_scratch_root(&env.meta(), ws)
-        .ok_or_else(|| refuse("the scratch folder is not a plain folder"))?;
+    if ob_git::trusted_scratch_root(&env.meta(), ws).is_none() {
+        return Err(refuse("the scratch folder is not a plain folder"));
+    }
     let temp = std::fs::canonicalize(temp)
         .map_err(|why| refuse(format!("no temp folder for workspace {ws}: {why}")))?;
-    let media = scratch.join("media");
+    // built from the checked `temp`, so it names no symlink that [`Folder::open`] could accept
+    let media = temp.join("scratch").join("media");
 
     if std::fs::symlink_metadata(&media).is_err() {
         std::fs::DirBuilder::new()
@@ -235,6 +252,48 @@ impl Place {
     }
 }
 
+/// The writable folder, held open: a later swap of its path redirects neither a delete nor the bind.
+struct Folder {
+    handle: File,
+}
+
+impl Folder {
+    fn open(path: &Path) -> Result<Self, Fail> {
+        let refused = || refuse(format!("{} is not a plain folder", path.display()));
+        let handle = File::open(path).map_err(|_why| refused())?;
+        let folder = Self { handle };
+        let real = std::fs::read_link(folder.fd()).map_err(|_why| refused())?;
+
+        if real == path {
+            Ok(folder)
+        } else {
+            Err(refused())
+        }
+    }
+
+    fn fd(&self) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.handle.as_raw_fd()))
+    }
+
+    /// `file` as this process reaches it.
+    fn host(&self, file: &str) -> PathBuf {
+        self.fd().join(file)
+    }
+
+    /// The first of `name`, `name-2`, ... that no earlier run took.
+    fn unused(&self, name: &str, file: impl Fn(&str) -> String) -> Result<String, Fail> {
+        std::iter::once(name.to_owned())
+            .chain((2..1000).map(|count| format!("{name}-{count}")))
+            .find(|name| std::fs::symlink_metadata(self.host(&file(name))).is_err())
+            .ok_or_else(|| refuse(format!("every name like {name} is taken; pass --out")))
+    }
+}
+
+/// `file` as the sandboxed program reaches it.
+fn inside(file: &str) -> String {
+    format!("{}/{file}", sandbox::OUT)
+}
+
 /// One sandboxed program ready to run.
 struct Sandboxed<'a> {
     machine: &'a dyn Machine,
@@ -269,14 +328,13 @@ impl<'a> Sandboxed<'a> {
         })
     }
 
-    fn run(&self, args: &[String], limit: Duration) -> Result<(), Fail> {
+    fn run(&self, out: &Folder, args: &[String], limit: Duration) -> Result<(), Fail> {
         let path = self
             .program
             .parent()
             .map_or_default(|dir| format!("{}:/usr/bin:/bin", dir.display()));
         let reach = sandbox::Reach {
             read: [&self.place.workspace, &self.place.temp],
-            write: &self.place.media,
             path: &path,
         };
         let done = self
@@ -284,6 +342,7 @@ impl<'a> Sandboxed<'a> {
             .run(
                 &self.bwrap,
                 &sandbox::argv(&reach, &self.program, args),
+                &out.handle,
                 limit,
             )
             .map_err(|why| refuse(why.to_string()))?;
@@ -317,20 +376,26 @@ fn render(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
     let found = words(Kind::Render, args).ok_or_else(|| refuse(RENDER_USAGE))?;
     let input = found.input.ok_or_else(|| refuse(RENDER_USAGE))?;
     let (width, height) = match found.size {
-        Some(text) => size_of(text).ok_or_else(|| refuse(RENDER_USAGE))?,
+        Some(text) => dimensions(text).ok_or_else(|| refuse(RENDER_USAGE))?,
         None => DEFAULT_SIZE,
     };
     let place = place(env)?;
     let page = place.input(&env.cwd, input)?;
-    let out = place
-        .media
-        .join(format!("{}.png", name_of(found.out, &page)?));
+    let name = name_of(found.out, &page)?;
     let url =
         url::Url::from_file_path(&page).map_err(|()| refuse(format!("no file URL for {input}")))?;
     let browser = Sandboxed::new(machine, env, &machine.browser(), &place)?;
 
-    clear(&out);
+    let folder = Folder::open(&place.media)?;
+    let name = match found.out {
+        Some(_) => name,
+        None => folder.unused(&name, |name| format!("{name}.png"))?,
+    };
+    let file = format!("{name}.png");
+
+    clear(&folder.host(&file));
     browser.run(
+        &folder,
         &[
             "--headless".to_owned(),
             "--disable-gpu".to_owned(),
@@ -339,16 +404,16 @@ fn render(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
             "--virtual-time-budget=5000".to_owned(),
             "--user-data-dir=/tmp/profile".to_owned(),
             format!("--window-size={width},{height}"),
-            format!("--screenshot={}", out.display()),
+            format!("--screenshot={}", inside(&file)),
             url.into(),
         ],
         RENDER_LIMIT,
     )?;
-    if !written(&out) {
+    if !written(&folder.host(&file)) {
         return Err(refuse("the browser wrote no image"));
     }
 
-    Ok(vec![out])
+    Ok(vec![place.media.join(file)])
 }
 
 /// When the frames are taken.
@@ -389,7 +454,6 @@ fn frames(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
     let place = place(env)?;
     let video = place.input(&env.cwd, input)?;
     let name = name_of(found.out, &video)?;
-    let numbered = |index: usize| place.media.join(format!("{name}-{index:03}.png"));
     let ffmpeg = Sandboxed::new(machine, env, "ffmpeg", &place)?;
     let quiet = || {
         ["-nostdin", "-v", "error", "-y"]
@@ -397,16 +461,24 @@ fn frames(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
             .to_vec()
     };
     let source = || ["-i".to_owned(), video.display().to_string()];
+    let folder = Folder::open(&place.media)?;
+    let name = match found.out {
+        Some(_) => name,
+        None => folder.unused(&name, |name| format!("{name}-001.png"))?,
+    };
+    let numbered = |index: usize| format!("{name}-{index:03}.png");
+    // one past the cap shows that a run would have been cut short
+    let slots = || 1..=MAX_FRAMES + 1;
+    let has = |index: usize| written(&folder.host(&numbered(index)));
+    let wipe = || slots().for_each(|index| clear(&folder.host(&numbered(index))));
 
-    for index in 1..=MAX_FRAMES {
-        clear(&numbered(index));
-    }
+    wipe();
     match times {
         Times::At(times) => times
             .iter()
             .zip(1..)
             .map(|(time, index)| {
-                let out = numbered(index);
+                let file = numbered(index);
                 let mut args = quiet();
 
                 args.extend(["-ss".to_owned(), time.to_string()]);
@@ -415,16 +487,17 @@ fn frames(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
                 if let Some(filter) = &crop {
                     args.extend(["-vf".to_owned(), filter.clone()]);
                 }
-                args.push(out.display().to_string());
-                ffmpeg.run(&args, FRAMES_LIMIT)?;
+                args.push(inside(&file));
+                ffmpeg.run(&folder, &args, FRAMES_LIMIT)?;
 
-                written(&out)
-                    .then_some(out)
+                has(index)
+                    .then(|| place.media.join(file))
                     .ok_or_else(|| refuse(format!("no frame at {time}s")))
             })
             .collect(),
         Times::Every(step) => {
-            let mut filter = format!("fps=1/{step}");
+            // `round=up` takes the frame at 0, step, 2 x step; the default takes one half a step late
+            let mut filter = format!("fps=1/{step}:start_time=0:round=up");
             let mut args = quiet();
 
             if let Some(crop) = &crop {
@@ -432,18 +505,18 @@ fn frames(env: &Env, machine: &dyn Machine, args: &[&str]) -> Result<Vec<PathBuf
             }
             args.extend(source());
             args.extend(["-vf".to_owned(), filter, "-frames:v".to_owned()]);
-            args.push(MAX_FRAMES.to_string());
-            args.push(
-                place
-                    .media
-                    .join(format!("{name}-%03d.png"))
-                    .display()
-                    .to_string(),
-            );
-            ffmpeg.run(&args, FRAMES_LIMIT)?;
-            let out: Vec<PathBuf> = (1..=MAX_FRAMES)
-                .map(numbered)
-                .take_while(|path| written(path))
+            args.push((MAX_FRAMES + 1).to_string());
+            args.push(inside(&format!("{name}-%03d.png")));
+            ffmpeg.run(&folder, &args, FRAMES_LIMIT)?;
+            if has(MAX_FRAMES + 1) {
+                wipe();
+                return Err(refuse(format!(
+                    "--every {step} gives more than {MAX_FRAMES} frames; raise it"
+                )));
+            }
+            let out: Vec<PathBuf> = slots()
+                .take_while(|index| has(*index))
+                .map(|index| place.media.join(numbered(index)))
                 .collect();
 
             if out.is_empty() {

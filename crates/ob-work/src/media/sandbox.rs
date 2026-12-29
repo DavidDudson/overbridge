@@ -4,7 +4,7 @@ use std::path::Path;
 
 /// Read-only system folders a program needs to start and find its fonts.
 const SYSTEM_DIRS: [&str; 8] = [
-    "/nix",
+    "/nix/store",
     "/usr",
     "/bin",
     "/lib",
@@ -14,17 +14,21 @@ const SYSTEM_DIRS: [&str; 8] = [
     "/run/current-system",
 ];
 
+/// Where the writable folder sits inside the sandbox: a path nobody else can redirect.
+pub(super) const OUT: &str = "/out";
+
+/// The fd `bwrap` inherits the writable folder on; naming an open folder, not a path, leaves nothing to swap.
+const OUT_FD: &str = "0";
+
 /// What the sandbox lets the program reach.
 pub(super) struct Reach<'a> {
     /// The workspace and its temp folder.
     pub(super) read: [&'a Path; 2],
-    /// The only folder the program can write.
-    pub(super) write: &'a Path,
     /// The `PATH` the program sees.
     pub(super) path: &'a str,
 }
 
-/// The `bwrap` arguments that run `program` with `args` inside `reach`: every namespace is new, so there is no network.
+/// The `bwrap` arguments, with the one writable folder open on fd 0, that run `program` with `args` inside `reach`: every namespace is new, so there is no network.
 pub(super) fn argv(reach: &Reach<'_>, program: &Path, args: &[String]) -> Vec<String> {
     let text = |path: &Path| path.display().to_string();
     let mut out: Vec<String> = [
@@ -55,7 +59,7 @@ pub(super) fn argv(reach: &Reach<'_>, program: &Path, args: &[String]) -> Vec<St
     for dir in reach.read {
         out.extend(["--ro-bind".to_owned(), text(dir), text(dir)]);
     }
-    out.extend(["--bind".to_owned(), text(reach.write), text(reach.write)]);
+    out.extend(["--bind-fd", OUT_FD, OUT].map(str::to_owned));
     out.push("--".to_owned());
     out.push(text(program));
     out.extend_from_slice(args);
