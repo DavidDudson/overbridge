@@ -87,7 +87,9 @@ The diff header switches what is compared and the layout. **Churn** shows how ma
 
 ## Your pull requests
 
-The Reviews screen lists your own pull requests beside the reviews asked of you. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack and `r` reads the list again. A silenced row is marked, and an action that fails stays on screen until the next one.
+The Reviews screen's sidebar lists the reviews asked of you, and your own pull requests under **Yours**, as cards in folding sections. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
+
+{{<demo name="gui-review-sidebar" />}}
 
 {{<demo name="gui-pr-list" />}}
 

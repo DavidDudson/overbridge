@@ -2938,6 +2938,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
             .pane()
             .is_some_and(|pane| pane.rows() > 1)
     });
+    let carded = cx.debug_bounds("pr-app#7").is_some();
     cx.simulate_keystrokes("shift-d");
     cx.run_until_parked();
     let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
@@ -2955,8 +2956,8 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     });
 
     assert_eq!(
-        (read, full, away, back, compact),
-        (true, true, false, false, true)
+        (read, carded, full, away, back, compact),
+        (true, true, true, false, false, true)
     );
 }
 
