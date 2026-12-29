@@ -155,9 +155,7 @@ pub(super) fn apply(
     }
 }
 
-fn parsed<T: serde::de::DeserializeOwned>(
-    body: &Result<String, FetchError>,
-) -> Result<T, String> {
+fn parsed<T: serde::de::DeserializeOwned>(body: &Result<String, FetchError>) -> Result<T, String> {
     body.as_ref()
         .map_err(ToString::to_string)
         .and_then(|text| serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}")))

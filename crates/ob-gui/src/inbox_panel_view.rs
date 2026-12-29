@@ -49,12 +49,16 @@ fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
                 )
                 .child(div().text_color(muted).child(one.line.clone())),
         );
-    let head = head.clickable(theme).on_press(INBOX_PANEL_ROW, move |_, window, cx| {
-        on_row(&id, open, window, cx);
-    });
+    let head = head
+        .clickable(theme)
+        .on_press(INBOX_PANEL_ROW, move |_, window, cx| {
+            on_row(&id, open, window, cx);
+        });
     let detail = open.then(|| {
         div()
-            .pl(px(f32::from(space::S12).mul_add(2.0, f32::from(size::PRIORITY_ICON))))
+            .pl(px(
+                f32::from(space::S12).mul_add(2.0, f32::from(size::PRIORITY_ICON))
+            ))
             .pr(px(f32::from(space::S12)))
             .pb(px(f32::from(space::S8)))
             .text_color(muted)

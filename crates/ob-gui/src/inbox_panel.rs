@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use ob_gui_api::Token;
 use ob_proto::gui::{Inbox, InboxRoute, InboxRow, InboxSender};
 
-use crate::indicators::{age, clean, NOTHING};
+use crate::indicators::{NOTHING, age, clean};
 use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +138,13 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
         .collect();
     let arrived = event.read_at_ms.map_or_else(
         || format!("How it arrived: {}", delivery(event)),
-        |read| format!("How it arrived: {}, {}", delivery(event), since(read, now_ms)),
+        |read| {
+            format!(
+                "How it arrived: {}, {}",
+                delivery(event),
+                since(read, now_ms)
+            )
+        },
     );
     let report = event
         .report_path

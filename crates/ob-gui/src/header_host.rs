@@ -436,7 +436,11 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
     popover_host::feed(this, input, cx);
 }
 
-pub(super) fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &mut Context<'_, Shell>) {
+pub(super) fn peek_indicator(
+    this: &mut Shell,
+    act: indicators_view::Act,
+    cx: &mut Context<'_, Shell>,
+) {
     let input = match act {
         // an icon opens its panel; the popover stays for the pointer
         indicators_view::Act::Press(kind) => {

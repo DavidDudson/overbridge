@@ -59,10 +59,7 @@ fn unread_are_open_and_ordered_by_kind_then_time() {
     assert_eq!(
         runs(got),
         [
-            (
-                "Unread",
-                unread.map(|id| (id.to_owned(), true)).to_vec()
-            ),
+            ("Unread", unread.map(|id| (id.to_owned(), true)).to_vec()),
             ("Earlier", vec![("earlier".to_owned(), false)]),
         ]
     );
@@ -71,7 +68,10 @@ fn unread_are_open_and_ordered_by_kind_then_time() {
 #[test]
 fn a_row_the_user_toggled_stays_as_chosen() {
     let read = inbox(
-        &json!([event("info", "new", 1, false), event("info", "old", 1, true)]),
+        &json!([
+            event("info", "new", 1, false),
+            event("info", "old", 1, true)
+        ]),
         1,
     );
     let chosen = BTreeMap::from([("new".to_owned(), false), ("old".to_owned(), true)]);
