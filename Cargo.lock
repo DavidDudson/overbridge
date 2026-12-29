@@ -5195,6 +5195,7 @@ dependencies = [
 name = "ob-browser"
 version = "0.1.0-dev"
 dependencies = [
+ "base64 0.23.1",
  "ob-fs",
  "ob-gui-api",
  "ob-spawn",
@@ -6313,6 +6314,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-proto",
  "ob-spawn",
+ "percent-encoding",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -6531,6 +6533,7 @@ dependencies = [
 name = "ob-work"
 version = "0.1.0-dev"
 dependencies = [
+ "base64 0.23.1",
  "jiff 1.1.1",
  "ob-action",
  "ob-apps",
@@ -6690,6 +6693,7 @@ dependencies = [
  "ob-watch",
  "ob-work",
  "ob-ws",
+ "percent-encoding",
  "pretty_assertions",
  "regex",
  "regress",

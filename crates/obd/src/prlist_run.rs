@@ -18,6 +18,7 @@ use ob_gh::{
     RateBudget, RateGate, gate_rows, handle_refresh_prlist, probe_notifs, read_full_rows,
     read_notif_state, read_probe, scan_mentions, system_clock, write_notif_state,
 };
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use tokio::task::JoinSet;
 
@@ -73,15 +74,15 @@ pub fn force_of(query: Option<&str>) -> bool {
         .is_some_and(|value| value == "1")
 }
 
+/// All but the RFC 3986 unreserved characters.
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
 fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|second| match second {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(second).to_string()
-            }
-            _ => format!("%{second:02X}"),
-        })
-        .collect()
+    utf8_percent_encode(text, QUERY_VALUE).to_string()
 }
 
 /// Minutes of config in, whole milliseconds out; a negative or huge value is clamped first.
@@ -517,6 +518,14 @@ mod tests {
 
     use super::*;
     use crate::version::BuildId;
+
+    #[test]
+    fn a_query_value_keeps_only_unreserved_characters() {
+        assert_eq!(
+            encode("o/r-_.~!*'() é"),
+            "o%2Fr-_.~%21%2A%27%28%29%20%C3%A9"
+        );
+    }
 
     #[tokio::test]
     async fn perf_views_sweep_keep_and_wake_are_served_when_there_is_no_upstream_to_front() {
