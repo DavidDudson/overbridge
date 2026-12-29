@@ -186,4 +186,3 @@ pub(super) fn clip_ansi(text: &str, width: usize) -> String {
 
     out
 }
-

@@ -85,8 +85,7 @@ fn a_repo_whose_config_cannot_be_read_offers_nothing() {
         cwd: root,
         name: None,
     };
-    let got =
-        System::new(&env, &held).snapshot("w1", &workspace_scope(&env, "w1"));
+    let got = System::new(&env, &held).snapshot("w1", &workspace_scope(&env, "w1"));
 
     assert_eq!((got.custom.len(), got.apps.len()), (0, 0));
 }

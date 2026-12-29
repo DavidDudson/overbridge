@@ -32,7 +32,8 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
 #[must_use]
 pub fn caller_name(args: &[OsString]) -> String {
     let tables = [
-        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE, DAEMON, SANDBOX, SERVER,
+        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE,
+        DAEMON, SANDBOX, SERVER,
     ];
     // `gh` is one route; its reads are named too, so the ledger tells them apart
     let reads: &[Ported] = &[

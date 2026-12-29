@@ -64,7 +64,14 @@ pub fn presses(snap: &Snapshot) -> Vec<(char, Press)> {
         .map(|((at, app), key)| {
             let live = matches!(app.status, AppStatus::Running | AppStatus::Starting);
 
-            (key, if live { Press::Stop(at) } else { Press::Start(at) })
+            (
+                key,
+                if live {
+                    Press::Stop(at)
+                } else {
+                    Press::Start(at)
+                },
+            )
         });
 
     links.chain(apps).collect()

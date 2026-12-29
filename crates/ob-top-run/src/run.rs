@@ -4,9 +4,9 @@ use ob_cli::Env;
 use ob_proto::gui::{TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton, TopMenuPr};
 use ob_top_cmd::{Press, Snapshot, custom_labels, editor_command, presses};
 
+use crate::custom_button_for;
 use crate::read::{System, Tops, workspace_scope};
 use crate::top_run::{Detached, run_button};
-use crate::custom_button_for;
 
 /// The command that stands in for one that is not installed.
 const ALT_COMMANDS: &[(&str, &str)] = &[("zed", "zeditor")];
@@ -299,8 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_keys_open_links_and_toggle_apps() -> Result<(), serde_json::Error>
-    {
+    fn the_menu_keys_open_links_and_toggle_apps() -> Result<(), serde_json::Error> {
         let snap: Snapshot = serde_json::from_str(
             r#"{"ws":"w1","dir":"/w/w1","ide":null,"editor":"zed","custom":[],
             "links":[{"label":"api#3","url":"https://pr.test/3","status":null,"item":null}],

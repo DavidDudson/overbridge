@@ -193,7 +193,11 @@ mod tests {
             clock.set(now);
             mtime.set(at);
 
-            assert_eq!(Limits::of(&cache.layers()).git, Duration::from_secs(want), "{now}");
+            assert_eq!(
+                Limits::of(&cache.layers()).git,
+                Duration::from_secs(want),
+                "{now}"
+            );
             assert_eq!(reads.get(), count, "{now}");
         }
     }

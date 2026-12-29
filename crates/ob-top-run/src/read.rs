@@ -55,10 +55,7 @@ pub fn read_cache(held: Option<Value>) -> Cache {
         .and_then(|found| serde_json::from_value(found.clone()).ok())
         .unwrap_or_default();
 
-    Cache {
-        links,
-        buttons,
-    }
+    Cache { links, buttons }
 }
 
 /// The workspace folder and each claimed repo's checkout and claim, in state order.

@@ -57,7 +57,10 @@ fn a_bare_overbridge_and_up_open_the_window_without_tmux() -> Result<(), Box<dyn
     let opened = (Some(0), "window\n".to_owned(), String::new(), false);
 
     assert_eq!(
-        (run(World::WithTheWindow, &[])?, run(World::WithTheWindow, &["up"])?),
+        (
+            run(World::WithTheWindow, &[])?,
+            run(World::WithTheWindow, &["up"])?
+        ),
         (opened.clone(), opened)
     );
 

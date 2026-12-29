@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use ob_cli::Env;
 use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
+use ob_proto::state::State;
 use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
-use ob_proto::state::State;
 use ob_watch::{PrFacts, watch_marks};
 use serde_json::Value;
 

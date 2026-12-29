@@ -223,7 +223,9 @@ async fn an_owning_daemon_samples_usage() {
     item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
-    entry.core().set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let mut changes = entry.core().events().subscribe(HEARTBEAT, None);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
@@ -645,7 +647,9 @@ async fn the_perf_views_are_read_over_the_socket() {
     entry
         .core()
         .set_perf(crate::perf_run::PerfHandle::new(dir.path()));
-    entry.core().set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut statuses = Vec::new();
@@ -669,7 +673,9 @@ async fn a_handed_work_list_is_read_back_over_the_socket() {
     let dir = short_tmp();
     let item = cfg(dir.path(), 100, "v1", None);
     let entry = start(&item, true).unwrap();
-    entry.core().set_view(crate::view_run::ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
     let batch = r#"{"at":7,"notes":["n"],"reads":[]}"#;
 
@@ -734,4 +740,3 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
             .unwrap();
     assert_eq!(input["input"]["workspaces"][0]["name"], "back");
 }
-

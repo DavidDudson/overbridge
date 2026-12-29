@@ -88,13 +88,7 @@ fn the_snapshot_matches_what_the_typescript_drew() {
     for case in cases() {
         let want: Snapshot =
             serde_json::from_value(case.raw["expected"].clone()).expect("expected snapshot");
-        let got = snapshot(
-            &case.ws,
-            &case.scope,
-            &case.cache,
-            &case.reads,
-            &case.env,
-        );
+        let got = snapshot(&case.ws, &case.scope, &case.cache, &case.reads, &case.env);
 
         assert_eq!(got, want, "case {}", case.raw["name"]);
     }

@@ -11,7 +11,6 @@ use ob_mux::{Exec, MuxPane, exec};
 use ob_pty::supervise::read_launcher;
 use serde_json::Value;
 
-
 /// The longest one git call may run. The TS `run` waits 15 minutes, which would hold a whole tick.
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
