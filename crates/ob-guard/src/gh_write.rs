@@ -162,8 +162,8 @@ const VALUE_FLAGS: &[&str] = &[
 /// Whether `word` after `gh pr <verb>` takes the next word as its value.
 #[must_use]
 pub fn takes_value(verb: &str, word: &str) -> bool {
-    // `-m` is --merge there, not --milestone
-    VALUE_FLAGS.contains(&word) && !(verb == "merge" && word == "-m")
+    // `-m` is --merge and `-r` --rebase there, not --milestone and --reviewer
+    VALUE_FLAGS.contains(&word) && !(verb == "merge" && matches!(word, "-m" | "-r"))
 }
 
 /// The words that are neither a flag's value.

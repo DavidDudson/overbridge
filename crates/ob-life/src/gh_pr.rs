@@ -52,20 +52,21 @@ fn reads_stdin(words: &[String]) -> bool {
 }
 
 /// `gh` may run in another folder than the caller's, so the files it is told to read are made absolute.
-fn absolute_files(words: Vec<String>, from: &Path) -> Vec<String> {
+fn absolute_files(verb: &str, words: Vec<String>, from: &Path) -> Vec<String> {
     let at = |file: &str| match file {
         "-" => file.to_owned(),
         _ => from.join(file).to_string_lossy().into_owned(),
     };
+    let names_file = |flag: &str| matches!(flag, "-F" | "--body-file" | "--recover");
 
     words
         .into_iter()
-        .scan(false, |value, word| {
-            if std::mem::replace(value, false) {
-                return Some(at(&word));
+        .scan(None, |value_of, word| {
+            if let Some(file) = value_of.take() {
+                return Some(if file { at(&word) } else { word });
             }
-            *value = matches!(word.as_str(), "-F" | "--body-file" | "--recover");
-            let joined = ["--body-file=", "--recover=", "-F"]
+            *value_of = takes_value(verb, &word).then(|| names_file(&word));
+            let joined = ["--body-file=", "--recover=", "-F=", "-F"]
                 .iter()
                 .find_map(|flag| {
                     word.strip_prefix(flag)
@@ -168,7 +169,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     {
         return Err(Failure::say(hold.reason));
     }
-    let words = absolute_files(words, &ctx.env.cwd);
+    let words = absolute_files(verb, words, &ctx.env.cwd);
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
     let path = (ctx.var)("PATH");
     let call = GhCall::new(&words, LIMIT)
@@ -244,6 +245,7 @@ mod tests {
         "pr edit --body https://github.com/o/r/issues/5",
         "/gh/invalidate?repo=o/r&ws=w"
     )]
+    #[case::rebase_flag("pr merge -r 12", "/gh/invalidate?repo=o/r&ws=w&numbers=12")]
     #[case::created("pr create --fill", "/gh/invalidate?repo=o/r&ws=w")]
     fn drops_what_the_write_changed(#[case] line: &str, #[case] want: &str) {
         let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
@@ -255,8 +257,13 @@ mod tests {
     #[rstest]
     #[case::pair(&["--body-file", "pr.md"], &["--body-file", "/c/pr.md"])]
     #[case::joined(&["--body-file=pr.md", "-Fn.md"], &["--body-file=/c/pr.md", "-F/c/n.md"])]
+    #[case::equals(&["-F=pr.md", "-F=-"], &["-F=/c/pr.md", "-F=-"])]
+    #[case::a_body_that_looks_joined(&["--body", "-Fixes it"], &["--body", "-Fixes it"])]
     #[case::stdin_and_rooted(&["-F", "-", "--recover", "/r"], &["-F", "-", "--recover", "/r"])]
     fn reads_files_from_the_callers_folder(#[case] words: &[&str], #[case] want: &[&str]) {
-        assert_eq!(absolute_files(owned(words), Path::new("/c")), owned(want));
+        assert_eq!(
+            absolute_files("create", owned(words), Path::new("/c")),
+            owned(want)
+        );
     }
 }
