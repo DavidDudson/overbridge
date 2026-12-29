@@ -13,8 +13,15 @@ struct Command {
 const COMMANDS: [Command; 2] = [
     Command {
         id: "pipe-to-shell",
-        pattern: r"(?i)\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b.*[^|]\|\s*(?:(?:sudo|env)(?:\s+-\S+)*\s+)?(?:\S*/)?(?:sh|bash|zsh|dash|fish|node|perl|ruby|python[0-9.]*|iex|invoke-expression)\b",
-        message: "pipes a download into a shell or interpreter",
+        pattern: r#"(?ix)
+            \b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b .* [^|] \|&?\s*
+                (?:(?:sudo|env)(?:\s+(?:-u\s+\S+|-\S+|\w+=\S*))*\s+)?
+                (?:\S*/)?(?:sh|bash|zsh|dash|fish|node|perl|ruby|python[0-9.]*|iex|invoke-expression)\b
+            | \b(?:sh|bash|zsh|source)\s+<\(\s*(?:curl|wget)\b
+            | \b(?:sh|bash|zsh)\s+-c\s+["']?\$\(\s*(?:curl|wget)\b
+            | \b(?:iex|invoke-expression)\s*\(\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b
+        "#,
+        message: "runs a download in a shell or interpreter",
     },
     Command {
         id: "permission-bypass",
@@ -23,11 +30,22 @@ const COMMANDS: [Command; 2] = [
     },
 ];
 
-/// Zero-width, bidi-control, variation-supplement and tag characters.
+/// Zero-width, bidi-control, filler, variation-selector, tag and control characters (tab and line ends pass).
 const fn is_hidden(found: char) -> bool {
     matches!(
         found,
-        '\u{ad}'
+        '\0'..='\u{8}'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{e}'..='\u{1f}'
+            | '\u{7f}'..='\u{9f}'
+            | '\u{ad}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0d}'
+            | '\u{ffa0}'
+            | '\u{fff9}'..='\u{fffb}'
             | '\u{34f}'
             | '\u{61c}'
             | '\u{180e}'

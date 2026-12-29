@@ -1,6 +1,6 @@
 # persona-ui-input fixtures
 
-Test data for this persona's catalogues. Cite a value, string or file from here as a finding's failing input, or try it in the running app. Strings in the tables and code blocks are byte-exact; some hold invisible characters (non-breaking space, zero-width space, byte order mark, zero-width joiner, right-to-left override). Copy them, never retype them.
+Test data for this persona's catalogues. Cite a value, string or file from here as a finding's failing input, or try it in the running app. Strings in the tables and code blocks are byte-exact; some hold a non-breaking space or emoji joiners, so copy them, never retype them. A `\uXXXX` stands for that one character: enter the character in a field, not the escape (in a JS string literal the escape is already correct).
 
 Case ids by file: `FM-` [forms.md](forms.md), `IN-` [text-input.md](text-input.md), `DS-` [value-display.md](value-display.md), `NV-` [url-state.md](url-state.md), `UP-` [file-upload.md](file-upload.md). Rule numbers are persona-ui-input's.
 
@@ -42,7 +42,7 @@ For lengths, run `max` and `max + 1` twice: once in ASCII and once with emoji (`
 
 ### Strings to paste into every text field a change touches
 
-Paste each one into every text field the diff touches. A row names each invisible character (in brackets or in the last column). A `\uXXXX` stands for that one character: enter the character, not the escape. Copy the rest of the string from this file; never retype it.
+Paste each one into every text field the diff touches. A row names each invisible character (in brackets or in the last column). Copy the string from this file; never retype it.
 
 | # | Input | What it probes |
 | --- | --- | --- |
