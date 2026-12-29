@@ -79,17 +79,34 @@ fn paths(listing: &str) -> impl Iterator<Item = &str> {
     listing.split('\0').filter(|path| !path.is_empty())
 }
 
-/// Whether `word` of a command picks out `spec`: its path or a tail of it, or its name without
-/// extensions, as `cargo test --test <name>` takes.
+/// Whether `word` of a command is the path of `spec` or a tail of it.
 fn names(word: &str, spec: &str) -> bool {
     let word = word.trim_start_matches("./");
-    let spec = Path::new(spec);
-    let stem = spec
+
+    word.contains('.') && Path::new(spec).ends_with(word)
+}
+
+/// Whether `target`, as `cargo test --test <target>` takes it, is the file name of `spec`.
+fn is_target(target: &str, spec: &str) -> bool {
+    Path::new(spec)
         .file_name()
         .and_then(|name| name.to_str())
-        .and_then(|name| name.split('.').next());
+        .and_then(|name| name.split('.').next())
+        == Some(target)
+}
 
-    (word.contains('.') && spec.ends_with(word)) || stem == Some(word)
+/// The values of the `--test` flags of `command`.
+fn test_targets(command: &[String]) -> impl Iterator<Item = &str> {
+    let split = command
+        .iter()
+        .zip(command.iter().skip(1))
+        .filter(|(flag, _)| *flag == "--test")
+        .map(|(_, value)| value.as_str());
+    let joined = command
+        .iter()
+        .filter_map(|word| word.strip_prefix("--test="));
+
+    split.chain(joined)
 }
 
 /// The one changed spec the run is about.
@@ -100,14 +117,21 @@ fn judged<'a>(command: &[String], specs: &'a [String], is: &TestPaths) -> Result
     let named: Vec<&str> = specs
         .iter()
         .map(String::as_str)
-        .filter(|spec| command.iter().any(|word| names(word, spec)))
+        .filter(|spec| {
+            command.iter().any(|word| names(word, spec))
+                || test_targets(command).any(|target| is_target(target, spec))
+        })
         .collect();
     let unchanged = command
         .iter()
-        .find(|word| is.spec(word) && !specs.iter().any(|spec| names(word, spec)));
+        .map(String::as_str)
+        .find(|word| is.spec(word) && !specs.iter().any(|spec| names(word, spec)))
+        .or_else(|| {
+            test_targets(command).find(|target| !specs.iter().any(|spec| is_target(target, spec)))
+        });
 
     match (named.as_slice(), unchanged, specs) {
-        (_, Some(word), _) => Err(Error::UnchangedSpec(word.clone())),
+        (_, Some(word), _) => Err(Error::UnchangedSpec(word.to_owned())),
         ([one], None, _) => Ok(one),
         ([], None, [only]) => Ok(only),
         _ => Err(Error::Unnamed(specs.join(", "))),
@@ -163,7 +187,8 @@ fn copy(from: &Path, to: &Path, path: &str) -> Result<(), Error> {
         .map_err(Error::io(&target))
 }
 
-/// Remove the base trees that runs which were killed left behind.
+/// Remove the base trees that runs which were killed left behind. One that cannot be removed, such as
+/// another repo's, is reported and left.
 fn sweep(root: &Path, scratch: &Path) -> Result<(), Error> {
     for entry in std::fs::read_dir(scratch).map_err(Error::io(scratch))? {
         let entry = entry.map_err(Error::io(scratch))?;
@@ -175,10 +200,12 @@ fn sweep(root: &Path, scratch: &Path) -> Result<(), Error> {
 
         if dead {
             let at = entry.path();
-            git(
+            if let Err(why) = git(
                 root,
                 &["worktree", "remove", "--force", &at.to_string_lossy()],
-            )?;
+            ) {
+                say(&why.to_string());
+            }
         }
     }
 
@@ -338,6 +365,8 @@ mod tests {
     #[case::by_stem(&["cargo", "test", "--test", "b"], &BOTH, Some("web/tests/b.rs"))]
     #[case::only_one(&["cargo", "test"], &["web/tests/b.rs"], Some("web/tests/b.rs"))]
     #[case::none_of_two(&["cargo", "test"], &BOTH, None)]
+    #[case::a_package_is_no_spec(&["cargo", "test", "-p", "a"], &BOTH, None)]
+    #[case::unchanged_target(&["cargo", "test", "--test", "c"], &["web/tests/b.rs"], None)]
     #[case::two_named(&["vitest", "a.spec.ts", "tests/b.rs"], &BOTH, None)]
     #[case::unchanged_named(&["vitest", "c.spec.ts"], &["web/src/a.spec.ts"], None)]
     fn the_spec_judged(

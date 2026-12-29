@@ -22,16 +22,17 @@ fn target(source: &Path, root: &Path, base: &Path) -> PathBuf {
         .unwrap_or_else(|| source.to_path_buf())
 }
 
-/// Fill `to` with a link for each entry of `from`, going one level into `@scope` folders.
+/// Fill `to` with a link for each entry of `from`, going into `@scope` and `.bin` folders.
 fn link_entries(from: &Path, to: &Path, root: &Path, base: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(to).map_err(Error::io(to))?;
     for entry in std::fs::read_dir(from).map_err(Error::io(from))? {
         let entry = entry.map_err(Error::io(from))?;
         let (source, link) = (entry.path(), to.join(entry.file_name()));
-        let scope = entry.file_name().to_string_lossy().starts_with('@')
+        let name = entry.file_name();
+        let nested = (name.to_string_lossy().starts_with('@') || name == ".bin")
             && entry.file_type().is_ok_and(|kind| kind.is_dir());
 
-        if scope {
+        if nested {
             link_entries(&source, &link, root, base)?;
         } else {
             std::os::unix::fs::symlink(target(&source, root, base), &link)
@@ -77,17 +78,27 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let top = temp.path().canonicalize().unwrap();
         let (root, base) = (top.join("repo"), top.join("base"));
-        for dir in ["packages/own", "node_modules/@scope", "node_modules/dep"] {
+        for dir in [
+            "packages/own",
+            "node_modules/.bin",
+            "node_modules/@scope",
+            "node_modules/dep",
+        ] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         std::fs::create_dir_all(&base).unwrap();
         std::os::unix::fs::symlink("../../packages/own", root.join("node_modules/@scope/own"))
             .unwrap();
 
+        std::fs::write(root.join("packages/own/cli.js"), "").unwrap();
+        std::os::unix::fs::symlink("../@scope/own/cli.js", root.join("node_modules/.bin/own"))
+            .unwrap();
+
         link_modules(["node_modules/"].into_iter(), &root, &base).unwrap();
 
         let linked = |name: &str| base.join("node_modules").join(name).read_link().unwrap();
         assert_eq!(linked("@scope/own"), base.join("packages/own"));
+        assert_eq!(linked(".bin/own"), base.join("packages/own/cli.js"));
         assert_eq!(linked("dep"), root.join("node_modules/dep"));
     }
 }
