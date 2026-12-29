@@ -5,7 +5,7 @@ mod pane;
 mod rows;
 mod syntax;
 
-pub use keys::{Command, Effect, SCOPES, apply, command, next_scope, scope_label};
+pub use keys::{Command, Effect, Event, SCOPES, apply, command, next_scope, scope_label};
 pub use ob_diffview::Mode;
 pub use ob_gui_diff::{DiffPrefs, Seen, Viewed};
 pub use pane::{DiffConfig, DiffPane, OnPick, Pick};

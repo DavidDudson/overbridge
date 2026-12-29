@@ -77,6 +77,14 @@ impl Command {
     }
 }
 
+/// What submitting a pending review says about the change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    Comment,
+    Approve,
+    RequestChanges,
+}
+
 /// The shell carries it out; the pane runs nothing itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -106,6 +114,27 @@ pub enum Effect {
     ThreadResolve {
         thread: String,
         about: String,
+    },
+    /// Keep a comment in the pending review of `about`, a PR; `id` edits one.
+    PendingSave {
+        about: String,
+        path: String,
+        line: u64,
+        start: Option<u64>,
+        start_left: bool,
+        left: bool,
+        id: Option<String>,
+        body: String,
+    },
+    PendingDiscard {
+        about: String,
+        id: String,
+    },
+    /// Submit the pending review of `about` with its `count` comments.
+    PendingSubmit {
+        about: String,
+        event: Event,
+        count: usize,
     },
     Edit {
         file: usize,

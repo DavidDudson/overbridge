@@ -82,6 +82,18 @@ enum On {
     Risk(usize),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrLines {
+    /// The PR, as `owner/repo#number` or the name its section has.
+    pub repo: String,
+    pub path: String,
+    pub line: u64,
+    pub start: Option<u64>,
+    /// The first line is on the removed side.
+    pub start_left: bool,
+    pub left: bool,
+}
+
 #[derive(Debug, Clone)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -1537,6 +1549,10 @@ impl DiffState {
         self.relayout(height);
     }
 
+    pub const fn clear_selection(&mut self) {
+        self.mark = None;
+    }
+
     pub const fn toggle_selection(&mut self) {
         self.mark = match self.mark {
             Some(_) => None,
@@ -1565,7 +1581,43 @@ impl DiffState {
 
     #[must_use]
     pub fn draft_comment(&self, side: Side) -> Option<Comment> {
-        let row = self.layout.row(self.cursor)?;
+        self.draft_at(self.cursor, side)
+    }
+
+    /// The lines of rows `from` to `to` a PR comment would cover, in either order. None unless
+    /// both ends are lines of one file. With no `side`, each row's own.
+    #[must_use]
+    pub fn pr_lines(&self, from: usize, to: usize, side: Option<Side>) -> Option<PrLines> {
+        let (first, last) = (from.min(to), from.max(to));
+        let side = side.unwrap_or(Side::New);
+        let start = self.draft_at(first, side)?;
+        let end = self.draft_at(last, side)?;
+        let file = hunk_of(self.layout.row(last)?)?.file;
+        if hunk_of(self.layout.row(first)?)?.file != file {
+            return None;
+        }
+        let mut before = 0_usize;
+        let section = self.repos.iter().find(|section| {
+            before = before.saturating_add(section.files);
+            file < before
+        })?;
+        let line = u64::try_from(end.no).ok()?;
+        let crossed = start.side != end.side;
+
+        Some(PrLines {
+            repo: format!("{}#{}", section.name, section.head.as_ref()?.number),
+            path: end.path,
+            line,
+            start: u64::try_from(start.no)
+                .ok()
+                .filter(|start| crossed || *start < line),
+            start_left: start.side == Side::Old,
+            left: end.side == Side::Old,
+        })
+    }
+
+    fn draft_at(&self, at: usize, side: Side) -> Option<Comment> {
+        let row = self.layout.row(at)?;
         let line = match (row, anchor_of(row)) {
             (Row::Gap { .. }, _) => return None,
             (

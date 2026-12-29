@@ -1404,6 +1404,9 @@ impl Shell {
                 // only the review diff keeps viewed marks
                 Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
+                | Effect::PendingSave { .. }
+                | Effect::PendingDiscard { .. }
+                | Effect::PendingSubmit { .. }
                 | Effect::Viewed { .. }
                 | Effect::None => {}
             }

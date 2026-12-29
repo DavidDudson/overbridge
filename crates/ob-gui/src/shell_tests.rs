@@ -796,6 +796,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
         ci: None,
         updated: String::new(),
         since: None,
+        head: None,
     };
     let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
     let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
