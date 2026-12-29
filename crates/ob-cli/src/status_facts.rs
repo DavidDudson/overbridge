@@ -226,6 +226,12 @@ pub(crate) fn waits_line(waits: &Value) -> String {
                 }),
         };
         let kind = text(wait, "kind").unwrap_or_default();
+        let target = match (target, text(wait, "workflow"), text(wait, "branch")) {
+            (Some(repo), Some(workflow), Some(branch)) => {
+                Some(format!("{repo}/{workflow}@{branch}"))
+            }
+            (target, ..) => target,
+        };
 
         target.map_or_else(|| kind.clone(), |target| format!("{kind} {target}"))
     };

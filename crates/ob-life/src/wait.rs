@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 
 use ob_proto::state::Wait;
-use ob_watch::{BlockReads, WAIT_FORMS, WaitVerdict, describe_wait, parse_wait, wait_verdict};
+use ob_watch::{
+    BlockReads, Runs, WAIT_FORMS, WaitReads, WaitVerdict, describe_wait, parse_wait, run_key,
+    wait_verdict,
+};
 use serde_json::json;
 
 use crate::args::parse;
@@ -45,12 +48,10 @@ fn live_reads(ctx: &Ctx<'_>, waits: &[Wait]) -> BlockReads {
 }
 
 /// Why one of `waits` must not be left waiting.
-fn met_already(ctx: &Ctx<'_>, waits: &[Wait]) -> Option<String> {
-    let reads = wait_reads(ctx, waits.iter(), live_reads(ctx, waits));
-
+fn met_already(ctx: &Ctx<'_>, waits: &[Wait], reads: &WaitReads) -> Option<String> {
     waits
         .iter()
-        .find_map(|wait| match wait_verdict(wait, &reads, ctx.now_ms) {
+        .find_map(|wait| match wait_verdict(wait, reads, ctx.now_ms) {
             WaitVerdict::Pending => None,
             WaitVerdict::Unread => Some(format!(
                 "could not read GitHub to check the wait for {}. Try again",
@@ -59,6 +60,27 @@ fn met_already(ctx: &Ctx<'_>, waits: &[Wait]) -> Option<String> {
             WaitVerdict::Met(why) => Some(format!("nothing to wait for: {why}")),
             WaitVerdict::Gone(why) => Some(format!("it can never happen: {why}")),
         })
+}
+
+/// The runs that had already finished, which the waits do not count: the agent may have waited for one of them.
+fn finished_already(waits: &[Wait], reads: &WaitReads) -> String {
+    waits
+        .iter()
+        .filter_map(|wait| {
+            let Runs::Finished(runs) = reads.runs.get(&run_key(wait)?)? else {
+                return None;
+            };
+            let run = runs.first()?;
+
+            Some(format!(
+                ". A run of {} already finished at {}: {} ({}). This waits for the next one",
+                wait.workflow.as_deref()?,
+                ob_time::iso_text(run.at),
+                run.conclusion,
+                run.url
+            ))
+        })
+        .collect()
 }
 
 /// Set or, with none, drop the waits of `ws`.
@@ -133,7 +155,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if is_removing(&record, ctx.now_ms) {
         return Err(Failure::say(format!("{ws} is being removed")));
     }
-    if let Some(why) = met_already(ctx, &waits) {
+    let reads = wait_reads(ctx, waits.iter(), live_reads(ctx, &waits), true);
+
+    if let Some(why) = met_already(ctx, &waits, &reads) {
         return Err(Failure::say(why));
     }
     let named = waits
@@ -149,7 +173,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if !(pauses || parsed.flag("icebox")) {
         drop(writeln!(
             ctx.out,
-            "{ws} waits for {named}. An inbox event says when"
+            "{ws} waits for {named}. An inbox event says when{}",
+            finished_already(&waits, &reads)
         ));
 
         return Ok(());

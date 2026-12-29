@@ -404,6 +404,44 @@ fn a_default_branch_wait_follows_the_watchs_own_read() -> Res<()> {
 }
 
 #[test]
+fn a_run_wait_ends_on_the_run_that_finishes_after_it() -> Res<()> {
+    let world = world("go")?;
+    pushed(&world)?;
+    let (bin, path) = fake_gh("OPEN", "SUCCESS")?;
+    let listed = |runs: Value| {
+        std::fs::write(
+            bin.path().join("reply.json"),
+            json!({ "workflow_runs": runs }).to_string(),
+        )
+    };
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.tool]\nurl = \"git@github.com:acme/tool.git\"\n",
+    )?;
+    listed(json!([]))?;
+
+    let registered = run_as(
+        &world,
+        &["wait", "w2", "--until", "run-done:tool/release.yml@main"],
+        &[("PATH", &path)],
+    )?;
+    listed(json!([{
+        "status": "completed", "conclusion": "success",
+        "updated_at": "2999-01-01T00:00:00Z", "html_url": "https://x/1"
+    }]))?;
+    tick(&world, &path)?;
+    let events = inbox(&world, "w2")?;
+
+    assert_eq!(registered.code, 0, "{}", registered.err);
+    assert!(
+        events.contains("release.yml on main of tool finished: success (https://x/1)"),
+        "{events}"
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_repo_not_found_for_a_day_is_told_once_and_the_block_stays() -> Res<()> {
     let world = world("go")?;
     pushed(&world)?;

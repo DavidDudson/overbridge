@@ -89,6 +89,7 @@ open_enum! {
         IssueClosed => "issue-closed",
         MainPasses => "main-passes",
         CpuBelow => "cpu-below",
+        RunDone => "run-done",
     }
 }
 
@@ -230,8 +231,9 @@ pub struct Blocked {
     pub extra: Extra,
 }
 
-/// One condition a workspace waits for; the first one met wakes it. `slug` and `number` name a PR or issue,
-/// `repo` a registered repo. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
+/// One condition a workspace waits for; the first one met wakes it.
+///
+/// `slug` and `number` name a PR or issue, `repo` a registered repo, with `workflow` and `branch` (a branch or tag) for a workflow run. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Wait {
     pub kind: WaitKind,
@@ -249,6 +251,10 @@ pub struct Wait {
     pub percent: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -170,6 +170,7 @@ Workspaces
                                         longer be: pr-merged:<pr>, pr-broken:<pr> (CI fails or conflicts),
                                         pr-passes:<pr>, issue-pr:<issue> (has an open PR), issue-merged:<issue>,
                                         issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>,
+                                        run-done:<repo>/<workflow.yml>@<branch or tag> (a run finishes),
                                         after:<30m|2h|1d|ISO UTC time>
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
                                         note that the blocker merged (the merged-PR sweep does this). A blocker

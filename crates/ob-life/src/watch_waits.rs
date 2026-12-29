@@ -107,6 +107,7 @@ pub(crate) fn tell_ends(
         ctx,
         waiting(state, &removing).flat_map(|(_ws, waits)| waits),
         items.clone(),
+        false,
     );
 
     let holds_dead = next_major(ctx);

@@ -7,17 +7,72 @@ use ob_gh::ItemKind;
 use ob_ids::{GithubTarget, GithubUrl};
 use ob_proto::state::{PrBlocker, State, Wait, WaitKind, Workspace};
 use ob_time::parse_utc;
+use serde_json::Value;
 
 use crate::blocker::{BlockReads, parse_pr_blocker, seen_of};
 
 /// What the shell shows when a condition cannot be read.
-pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
+pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow file such as release.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
 
 /// What the watch's last read says of a default branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MainBranch {
     Unread,
     State(String),
+}
+
+/// A finished workflow run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinishedRun {
+    /// When it last changed, epoch ms.
+    pub at: u64,
+    pub conclusion: String,
+    pub url: String,
+}
+
+/// What a read says of one workflow's runs on a branch or tag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Runs {
+    UnknownRepo,
+    NoWorkflow,
+    /// Newest first.
+    Finished(Vec<FinishedRun>),
+}
+
+/// A repo name, a workflow file and a branch or tag.
+pub type RunKey = (String, String, String);
+
+/// The run a wait names.
+#[must_use]
+pub fn run_key(wait: &Wait) -> Option<RunKey> {
+    Some((
+        wait.repo.clone()?,
+        wait.workflow.clone()?,
+        wait.branch.clone()?,
+    ))
+}
+
+/// The finished runs in a reply of GitHub's runs list; `None` when it is not one.
+#[must_use]
+pub fn parse_runs(reply: &str) -> Option<Vec<FinishedRun>> {
+    let reply: Value = serde_json::from_str(reply).ok()?;
+    let text = |run: &Value, key: &str| run.get(key)?.as_str().map(str::to_owned);
+
+    Some(
+        reply
+            .get("workflow_runs")?
+            .as_array()?
+            .iter()
+            .filter(|run| text(run, "status").as_deref() == Some("completed"))
+            .filter_map(|run| {
+                Some(FinishedRun {
+                    at: parse_utc(&text(run, "updated_at")?)?,
+                    conclusion: text(run, "conclusion").unwrap_or_else(|| "unknown".to_owned()),
+                    url: text(run, "html_url")?,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// Everything a condition can be judged on.
@@ -32,6 +87,8 @@ pub struct WaitReads {
     pub cpu: Vec<(u64, f64)>,
     /// The longest time between two samples before the window starts over.
     pub cpu_gap_ms: u64,
+    /// Each workflow read that answered.
+    pub runs: BTreeMap<RunKey, Runs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +145,28 @@ fn issue(target: &str, wait: Wait) -> Option<Wait> {
     })
 }
 
+/// `<repo>/<workflow file or id>@<branch or tag>`.
+fn run_done(target: &str, wait: Wait) -> Option<Wait> {
+    let (repo, rest) = target.split_once('/')?;
+    let (workflow, branch) = rest.split_once('@')?;
+    let plain = workflow
+        .chars()
+        .all(|letter| letter.is_ascii_alphanumeric() || "._-".contains(letter));
+    let yaml = std::path::Path::new(workflow)
+        .extension()
+        .is_some_and(|ext| ext == "yml" || ext == "yaml");
+    let named = yaml || workflow.chars().all(|letter| letter.is_ascii_digit());
+
+    (!repo.is_empty() && !workflow.is_empty() && plain && named && !branch.is_empty()).then(|| {
+        Wait {
+            repo: Some(repo.to_owned()),
+            workflow: Some(workflow.to_owned()),
+            branch: Some(branch.to_owned()),
+            ..wait
+        }
+    })
+}
+
 /// The wait `text` names, registered at `now_ms`.
 #[must_use]
 pub fn parse_wait(text: &str, now_ms: u64) -> Option<Wait> {
@@ -101,6 +180,8 @@ pub fn parse_wait(text: &str, now_ms: u64) -> Option<Wait> {
         repo: None,
         percent: None,
         window: None,
+        workflow: None,
+        branch: None,
         extra: ob_proto::Extra::new(),
     };
     let pr = |kind| {
@@ -122,6 +203,7 @@ pub fn parse_wait(text: &str, now_ms: u64) -> Option<Wait> {
             repo: Some(target.to_owned()),
             ..wait(WaitKind::MainPasses)
         }),
+        "run-done" => run_done(target, wait(WaitKind::RunDone)),
         "cpu-below" => {
             let (percent, window) = target.split_once('/')?;
 
@@ -171,6 +253,12 @@ pub fn describe_wait(wait: &Wait) -> String {
         WaitKind::IssueMerged => format!("a PR for {} to merge", pr()),
         WaitKind::IssueClosed => format!("{} to close", pr()),
         WaitKind::MainPasses => format!("the default branch of {} to pass", repo()),
+        WaitKind::RunDone => format!(
+            "{} to finish on {} of {}",
+            wait.workflow.as_deref().unwrap_or("?"),
+            wait.branch.as_deref().unwrap_or("?"),
+            repo()
+        ),
         WaitKind::CpuBelow => format!(
             "CPU to average below {}% for {}m",
             wait.percent.unwrap_or_default(),
@@ -255,6 +343,7 @@ fn issue_verdict(wait: &Wait, name: &str, item: &GhItem) -> WaitVerdict {
         | WaitKind::MainPasses
         | WaitKind::After
         | WaitKind::CpuBelow
+        | WaitKind::RunDone
         | WaitKind::Unrecognized(_) => WaitVerdict::Pending,
     }
 }
@@ -304,6 +393,34 @@ fn main_verdict(wait: &Wait, reads: &WaitReads) -> WaitVerdict {
     }
 }
 
+/// Met by a run that finished after the wait began; GitHub's times have whole seconds.
+fn run_verdict(wait: &Wait, reads: &WaitReads) -> WaitVerdict {
+    let Some(key) = run_key(wait) else {
+        return WaitVerdict::Unread;
+    };
+    let (repo, workflow, branch) = &key;
+
+    match reads.runs.get(&key) {
+        None => WaitVerdict::Unread,
+        Some(Runs::UnknownRepo) => {
+            WaitVerdict::Gone(format!("{repo} is not a registered GitHub repo"))
+        }
+        Some(Runs::NoWorkflow) => WaitVerdict::Gone(format!("{repo} has no workflow {workflow}")),
+        Some(Runs::Finished(runs)) => parse_utc(&wait.since)
+            .and_then(|since| {
+                runs.iter().find(|run| {
+                    run.at >= since.saturating_sub(since.checked_rem(1_000).unwrap_or(0))
+                })
+            })
+            .map_or(WaitVerdict::Pending, |run| {
+                WaitVerdict::Met(format!(
+                    "{workflow} on {branch} of {repo} finished: {} ({})",
+                    run.conclusion, run.url
+                ))
+            }),
+    }
+}
+
 #[must_use]
 pub fn wait_verdict(wait: &Wait, reads: &WaitReads, now_ms: u64) -> WaitVerdict {
     let with_item =
@@ -318,6 +435,7 @@ pub fn wait_verdict(wait: &Wait, reads: &WaitReads, now_ms: u64) -> WaitVerdict 
             with_item(issue_verdict)
         }
         WaitKind::MainPasses => main_verdict(wait, reads),
+        WaitKind::RunDone => run_verdict(wait, reads),
         WaitKind::After => match wait.at {
             Some(at) if now_ms >= at => {
                 WaitVerdict::Met(format!("the time {} passed", ob_time::iso_text(at)))
@@ -525,7 +643,10 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{MainBranch, WaitReads, WaitVerdict, end_of, parse_wait, wait_verdict};
+    use super::{
+        MainBranch, Runs, WaitReads, WaitVerdict, end_of, parse_runs, parse_wait, run_key,
+        wait_verdict,
+    };
 
     fn reads(item: Option<serde_json::Value>) -> WaitReads {
         let item: Option<GhItem> = item.map(|item| serde_json::from_value(item).expect("an item"));
@@ -647,6 +768,49 @@ mod tests {
         };
 
         assert_eq!(word(&wait_verdict(&wait, &reads, now)), expected);
+    }
+
+    fn listed(status: &str, at: &str) -> Runs {
+        let reply = json!({"workflow_runs": [{
+            "status": status, "conclusion": "failure", "updated_at": at, "html_url": "u"
+        }]});
+
+        Runs::Finished(parse_runs(&reply.to_string()).expect("a list"))
+    }
+
+    // registered at 00:00:10.500
+    #[rstest]
+    #[case::finished_after(Some(listed("completed", "1970-01-01T00:00:11Z")), "met")]
+    #[case::finished_that_second(Some(listed("completed", "1970-01-01T00:00:10Z")), "met")]
+    #[case::finished_before(Some(listed("completed", "1970-01-01T00:00:09Z")), "pending")]
+    #[case::still_running(Some(listed("in_progress", "1970-01-01T00:00:11Z")), "pending")]
+    #[case::no_workflow(Some(Runs::NoWorkflow), "gone")]
+    #[case::unknown_repo(Some(Runs::UnknownRepo), "gone")]
+    #[case::read_failed(None, "unread")]
+    fn a_run_wait_needs_a_run_that_finishes_after_it(
+        #[case] runs: Option<Runs>,
+        #[case] expected: &str,
+    ) {
+        let wait = parse_wait("run-done:app/release.yml@main", 10_500).expect("a wait");
+        let reads = WaitReads {
+            runs: run_key(&wait).into_iter().zip(runs).collect(),
+            ..WaitReads::default()
+        };
+
+        assert_eq!(word(&wait_verdict(&wait, &reads, 0)), expected);
+    }
+
+    #[rstest]
+    #[case("run-done:app/release.yml@v1.2", Some("v1.2"))]
+    #[case("run-done:app/42@feat/x@y", Some("feat/x@y"))]
+    #[case("run-done:app/release.yml", None)]
+    #[case("run-done:app/release@main", None)]
+    #[case("run-done:app/a?b.yml@main", None)]
+    #[case("run-done:release.yml@main", None)]
+    fn a_run_wait_is_parsed(#[case] text: &str, #[case] branch: Option<&str>) {
+        let wait = parse_wait(text, 0);
+
+        assert_eq!(wait.and_then(|wait| wait.branch).as_deref(), branch);
     }
 
     #[rstest]

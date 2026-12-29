@@ -362,7 +362,7 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
+                  "description": "Conditions, the first one met wakes: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or URL), issue-pr:<issue>, issue-merged:<issue>, issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window>, after:<30m, 2h, 1d or ISO UTC time>, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"pr-passes:acme/app#12\",\"after:2h\"]]"
                 },
                 "icebox": {
                   "type": "boolean",
