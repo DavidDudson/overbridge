@@ -72,7 +72,7 @@ pub struct ClassTarget {
     pub nice: i32,
     pub background: bool,
     /// Added to the nice of the workspace's subprocesses, never to its agent's: a nice cannot be
-    /// lowered again as the work nears shipping, and only subprocesses are short-lived.
+    /// lowered again as the work nears shipping, so a long-lived agent must not get it.
     #[serde(default, skip_serializing_if = "no_lag")]
     pub lag: i32,
 }
@@ -407,11 +407,14 @@ fn walk<'a>(
     let stuck = procs
         .iter()
         .filter(|item| {
-            item.nice > subprocess_nice(target.nice).saturating_add(target.lag)
-                && input
-                    .class_nices
-                    .iter()
-                    .any(|nice| [*nice, subprocess_nice(*nice)].contains(&item.nice))
+            let plain = subprocess_nice(target.nice);
+            // an earlier, larger lag stays on a running process
+            item.nice > plain.saturating_add(target.lag)
+                && (item.nice <= plain.saturating_add(MAX_LAG)
+                    || input
+                        .class_nices
+                        .iter()
+                        .any(|nice| [*nice, subprocess_nice(*nice)].contains(&item.nice)))
         })
         .count();
     let before: &[u32] = input

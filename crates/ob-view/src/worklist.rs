@@ -20,10 +20,10 @@ pub struct Facts {
     /// One per cached row, in cache order.
     #[serde(default)]
     pub classes: Vec<Option<RowClass>>,
-    /// By link.
     /// Each row's distance from shipping (`ob_fs::closeness`), in cache order.
     #[serde(default)]
     pub behind: Vec<u32>,
+    /// By link.
     #[serde(default)]
     pub silenced: HashSet<String>,
     #[serde(default)]

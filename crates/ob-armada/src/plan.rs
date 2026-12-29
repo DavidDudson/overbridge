@@ -16,7 +16,8 @@ pub struct Limits<'repo> {
     pub freezes: bool,
     /// A repo's stacking and its most layers, `0` for no cap.
     pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
-    /// An item's ticket priority, lower first: it picks which of the ready items goes.
+    /// An item's place among the ready ones, lower first: its ticket priority, then closeness to
+    /// shipping.
     pub class: &'repo dyn Fn(&Item) -> usize,
 }
 

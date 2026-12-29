@@ -50,6 +50,8 @@ const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
+/// Room for closeness to shipping under a ticket's class, above `closeness::NOT_STARTED`.
+const BEHIND_SPAN: usize = 8;
 
 /// How `repo` stacks and how deep, from its committed config.
 type Stackings = BTreeMap<String, (Stacking, u32)>;
@@ -872,12 +874,14 @@ fn pass(
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let ranks = ranks(ctx, &armada);
     let meta = ctx.env.meta();
-    // the ticket's class first, then how close its work is to shipping
     let class = |item: &Item| {
-        let rank = ranks.get(&item.key()).copied().unwrap_or(usize::MAX >> 8);
+        let rank = ranks
+            .get(&item.key())
+            .copied()
+            .unwrap_or(usize::MAX / BEHIND_SPAN);
         let behind = usize::try_from(behind(&meta, item)).unwrap_or(0);
 
-        rank.saturating_mul(8).saturating_add(behind)
+        rank.saturating_mul(BEHIND_SPAN).saturating_add(behind)
     };
     let limits = Limits {
         max_parallel: room(ctx)?,

@@ -390,8 +390,8 @@ pub struct Candidates<'a> {
     pub machine: Machine,
     /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): lower goes first. Unknown classes are the default's.
     pub class_rank: &'a dyn Fn(&str) -> usize,
-    /// A workspace's distance from shipping (`ob_fs::closeness`): within a class, the furthest goes
-    /// first as a victim.
+    /// A workspace's distance from shipping (`ob_fs::closeness`): within a class (and, for victims, a
+    /// victim kind) the furthest goes first.
     pub behind: &'a dyn Fn(&str) -> u32,
     pub class_count: usize,
     pub config: &'a MachineConfig,
@@ -413,8 +413,10 @@ pub fn is_protected_ws(ws: &str, item: &Candidates<'_>) -> bool {
         || (item.class_count > 1 && class_of((item.class_rank)(ws)) == 0)
 }
 
-/// Victims worst first: lowest priority class, then a check before a build tool before anything else, then the biggest
-/// by the scarce resource, then the shortest-running (the least work lost).
+/// Victims worst first.
+///
+/// Lowest priority class, then a check before a build tool before anything else, then the furthest
+/// from shipping, then the biggest by the scarce resource, then the shortest-running (the least work lost).
 #[must_use]
 pub fn rank_victims(victims: &[Victim], item: &Candidates<'_>, memory: bool) -> Vec<Victim> {
     let share = |value: &Victim| {

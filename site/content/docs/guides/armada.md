@@ -67,7 +67,7 @@ It orders armada starts and thaws, the check queue, CPU priority, memory pressur
 Where armada and ticket priority are equal, work closer to shipping goes first: a PR in review, then a PR in CI, checks and local review, implementing, planning, and last work not started. It never overrides a priority.
 
 - In the check queue each step is worth five minutes of waiting, so work not started is delayed by 30 minutes at most.
-- CPU priority applies it to a workspace's build and test processes only.
+- CPU priority applies it to what a workspace runs besides its agent. A process already running keeps its CPU priority when the work gets closer to shipping.
 - Among armadas of one priority, one with frozen work closest to shipping goes first, then the one with the fewest items left.
 
 A change takes effect without a restart, with these limits:
