@@ -244,6 +244,7 @@ fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure
         priority: 5,
         summary: "your armada moved",
         body,
+        sender: ob_fs::inbox::Sender::Orchestrator,
     };
 
     let told = holds(&ctx.env.meta(), ws, id);
@@ -790,6 +791,7 @@ fn tell_closed(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
         priority: 5,
         summary: "an armada closed",
         body: &body,
+        sender: ob_fs::inbox::Sender::Orchestrator,
     };
 
     if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace) {
@@ -908,6 +910,7 @@ fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
                 priority: 1,
                 summary: "an armada item is stuck",
                 body: &one.body,
+                sender: ob_fs::inbox::Sender::Orchestrator,
             };
 
             !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)

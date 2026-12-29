@@ -6,28 +6,50 @@
       "summary": "auth main is red",
       "ageSecs": 300,
       "read": false,
-      "stuck": true
+      "stuck": true,
+      "id": "info-2",
+      "atMs": 1800000600000,
+      "body": "auth-tests has failed on main.",
+      "sender": "orchestrator"
     },
     {
       "category": "ci-failure",
       "summary": "auth-tests failed",
       "ageSecs": 840,
       "read": false,
-      "stuck": false
+      "stuck": false,
+      "id": "ci-1",
+      "atMs": 1800000060000,
+      "body": "",
+      "sender": "watch"
     },
     {
       "category": "check-result",
       "summary": "cargo test: 31 passed",
       "ageSecs": 600,
       "read": true,
-      "stuck": false
+      "stuck": false,
+      "id": "check-1",
+      "atMs": 1800000300000,
+      "body": "",
+      "reportPath": "/ws/tmp/auth-test.log",
+      "sender": "check-queue",
+      "route": "tool-call",
+      "readAtMs": 1800000400000
     },
     {
       "category": "info",
       "summary": "Read an hour ago",
       "ageSecs": 900,
       "read": true,
-      "stuck": false
+      "stuck": false,
+      "id": "info-1",
+      "atMs": 1800000000000,
+      "body": "",
+      "sender": "watch",
+      "route": "turn-end",
+      "readAtMs": 1800000100000
     }
-  ]
+  ],
+  "handled": 2
 }

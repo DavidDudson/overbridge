@@ -1096,11 +1096,21 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+/// A stored key as its wire name.
+fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
+    serde_json::from_value(Value::String(key)).ok()
+}
+
 fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
     let events = ob_fs::inbox::read(meta, &ws)
         .into_iter()
         .map(|event| inbox::EventIn {
             category: event.category().to_owned(),
+            id: event.id,
+            body: event.body,
+            report_path: event.report_path,
+            sender: event.sender.and_then(named),
+            route: event.route.and_then(named),
             summary: event.summary,
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,

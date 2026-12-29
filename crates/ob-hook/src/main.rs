@@ -68,8 +68,8 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     };
     let meta = env.meta();
     // a subagent's call must not become the session's waiter, and a tool call leaves a live one alone
-    let subagent =
-        serde_json::from_slice::<Value>(&raw).is_ok_and(|input| input.get("agent_id").is_some());
+    let input = serde_json::from_slice::<Value>(&raw).unwrap_or_default();
+    let subagent = input.get("agent_id").is_some();
     let only_if_none = args.iter().any(|arg| arg == "--if-none");
 
     if subagent
@@ -81,6 +81,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
         meta: &meta,
         ws,
         own,
+        turn_ended: input.get("hook_event_name").and_then(Value::as_str) == Some("Stop"),
         alive: &|| ob_fs::liveness::pid_alive(claude),
         now: &now_ms,
     };

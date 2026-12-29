@@ -7,10 +7,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_fs::Pace;
+use ob_fs::inbox::Route;
 use serde_json::Value;
 
 use crate::env::Env;
-use crate::state::{Activity, State, record_state};
+use crate::state::{Activity, State, read_state, record_state};
 use crate::util::str_field;
 
 /// Claude caps one hook string at 10,000 characters.
@@ -40,7 +41,22 @@ pub(crate) fn context(
     {
         return None;
     }
-    let events = ob_fs::inbox::take_unread(&env.meta(), ws, room, pace, now_ms).ok()??;
+    let route = match event {
+        "UserPromptSubmit" => Route::Prompt,
+        "SessionStart" => Route::Wake,
+        _ => Route::ToolCall,
+    };
+    let events = ob_fs::inbox::take_unread(
+        &env.meta(),
+        ws,
+        ob_fs::inbox::Delivery {
+            limit: room,
+            now_ms,
+            route: &|_| route,
+        },
+        pace,
+    )
+    .ok()??;
 
     Some(format!("{HEADER}\n{events}"))
 }
@@ -49,6 +65,8 @@ pub(crate) fn context(
 pub struct Waiter<'a> {
     pub meta: &'a Path,
     pub ws: &'a str,
+    /// Whether the end of a turn started it, so what it finds at once was held for that end.
+    pub turn_ended: bool,
     /// This process, so a newer waiter can replace it.
     pub own: u32,
     /// Whether its Claude is still running.
@@ -83,6 +101,7 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         own,
         alive,
         now,
+        turn_ended,
     } = *waiting;
     let waiter = ob_fs::inbox::waiter_path(meta, ws);
     let token = own.to_string();
@@ -103,7 +122,28 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         }
         // a wake during a login outage only fails again
         if ob_fs::login::expired(meta) {
-        } else if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
+        } else if let Some(events) = {
+            // the state a Stop hook writes may not be there yet, so the first look does not read it
+            let route = if turn_ended && polls == 0 {
+                Route::TurnEnd
+            } else if read_state(meta, ws, now()) == Some(State::Busy) {
+                Route::ToolCall
+            } else {
+                Route::Wake
+            };
+
+            ob_fs::inbox::take_unread(
+                meta,
+                ws,
+                ob_fs::inbox::Delivery {
+                    limit: LIMIT,
+                    now_ms: now(),
+                    route: &|_| route,
+                },
+                pace,
+            )
+            .ok()?
+        } {
             // a woken turn fires no prompt hook, so say here that it is working
             drop(record_state(
                 meta,
@@ -148,6 +188,7 @@ mod tests {
             meta,
             ws: "w1",
             own: 7,
+            turn_ended: false,
             alive: &|| alive,
             now: &|| 2,
         };
@@ -254,6 +295,7 @@ mod tests {
             meta: meta.path(),
             ws: "w1",
             own: 7,
+            turn_ended: false,
             alive: &|| alive.get(),
             now: &|| 2,
         };
@@ -279,6 +321,41 @@ mod tests {
     }
 
     #[test]
+    fn a_waiter_records_how_the_event_reached_claude() {
+        // a turn's end started it, state while it looks, whether the event is there at once
+        let cases = [
+            (true, State::Busy, true, "turn-end"),
+            (true, State::Idle, false, "wake"),
+            (false, State::Idle, true, "wake"),
+            (false, State::Busy, true, "tool-call"),
+        ];
+
+        for (turn_ended, state, at_once, route) in cases {
+            let meta = tempfile::tempdir().unwrap();
+            fs::create_dir_all(meta.path().join("inbox")).unwrap();
+            record_state(meta.path(), "w1", state, 2, &Activity::default()).unwrap();
+            if at_once {
+                push(meta.path());
+            }
+            let pace = Fake {
+                on_pause: || push(meta.path()),
+            };
+            let waiting = Waiter {
+                meta: meta.path(),
+                ws: "w1",
+                own: 7,
+                turn_ended,
+                alive: &|| true,
+                now: &|| 2,
+            };
+
+            assert!(wait(&waiting, &pace).is_some());
+            let got = ob_fs::inbox::read(meta.path(), "w1").remove(0).route;
+            assert_eq!(got.as_deref(), Some(route));
+        }
+    }
+
+    #[test]
     fn a_woken_session_reads_as_busy() {
         let meta = tempfile::tempdir().unwrap();
         fs::create_dir_all(meta.path().join("inbox")).unwrap();
@@ -286,9 +363,6 @@ mod tests {
         let pace = Fake { on_pause: || {} };
 
         assert!(run_wait(meta.path(), true, &pace).is_some());
-        assert_eq!(
-            crate::state::read_state(meta.path(), "w1", 2),
-            Some(State::Busy)
-        );
+        assert_eq!(read_state(meta.path(), "w1", 2), Some(State::Busy));
     }
 }

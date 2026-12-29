@@ -135,7 +135,7 @@ pub(super) fn ask(
     let sent = ob_inbox::push(
         &meta,
         &ws,
-        Notice::Message,
+        Notice::Message(ob_inbox::caller()),
         &prompt(id, &about, &question),
         &SystemPace,
     );

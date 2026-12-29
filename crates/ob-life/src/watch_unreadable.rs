@@ -54,6 +54,7 @@ pub(crate) fn tell_unreadable(
             priority: 2,
             summary: &summary,
             body: &body,
+            sender: ob_fs::inbox::Sender::Watch,
         };
 
         if push_once(&ctx.env.meta(), ws, &once, &SystemPace) {

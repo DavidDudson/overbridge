@@ -2031,6 +2031,29 @@ pub struct TaskStatus {
 pub struct Inbox {
     pub ws: String,
     pub events: Vec<InboxRow>,
+    /// How many of the events have been read.
+    #[serde(default)]
+    pub handled: u64,
+}
+
+wire_enum! {
+    InboxSender {
+        Watch => "watch",
+        CheckQueue => "check-queue",
+        Orchestrator => "orchestrator",
+        You => "you",
+        Agent => "agent",
+    }
+}
+
+wire_enum! {
+    InboxRoute {
+        ToolCall => "tool-call",
+        TurnEnd => "turn-end",
+        Prompt => "prompt",
+        Wait => "wait",
+        Wake => "wake",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2042,6 +2065,23 @@ pub struct InboxRow {
     pub read: bool,
     /// Delivery gave up on it and nobody has read it.
     pub stuck: bool,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub at_ms: u64,
+    #[serde(default)]
+    pub body: String,
+    /// The file holding the whole of a long message or a check's output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_path: Option<String>,
+    /// Absent on an event an earlier release added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<InboxSender>,
+    /// How it reached the agent, once read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<InboxRoute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<u64>,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.

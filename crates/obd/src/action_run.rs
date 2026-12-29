@@ -912,9 +912,18 @@ mod tests {
 
         assert_eq!(ran.error, error);
         assert_eq!(
-            ob_fs::inbox::take_unread(meta.path(), ws, 1000, &ob_fs::SystemPace, 9)
-                .unwrap()
-                .is_some_and(|text| text.starts_with(ob_fs::inbox::VERIFIED_SHIP)),
+            ob_fs::inbox::take_unread(
+                meta.path(),
+                ws,
+                ob_fs::inbox::Delivery {
+                    limit: 1000,
+                    now_ms: 9,
+                    route: &|_| ob_fs::inbox::Route::ToolCall
+                },
+                &ob_fs::SystemPace
+            )
+            .unwrap()
+            .is_some_and(|text| text.starts_with(ob_fs::inbox::VERIFIED_SHIP)),
             error.is_empty()
         );
     }

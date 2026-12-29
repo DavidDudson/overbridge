@@ -37,6 +37,7 @@ paths:
 - Add a corpus case for each new decorator config rule.
 
 - Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`.
+- State an event's `Sender` where it is added and its `Route` where it is marked read. Keep both keys optional on read.
 - Record a finished check batch as a `check-result` event before delivering it. Keep refusal backoff (`attempts`, `retryAtMs`) on the event, since every watch tick is its own process.
 - Stop delivering after `GIVE_UP_ATTEMPTS` or `GIVE_UP_AFTER_MS`; leave the event unread.
 - Order unread events by priority (lower acts first), then age.

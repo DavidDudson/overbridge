@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::SystemTime;
 
-use ob_fs::inbox::{self, Notice, Once};
+use ob_fs::inbox::{self, Notice, Once, Sender};
 use ob_fs::{LockPolicy, Pace, UpdateError, update_json_then};
 use ob_history::store::file_for;
 use ob_proto::Extra;
@@ -202,10 +202,18 @@ pub fn push_fresh(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl
 #[must_use]
 pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> bool {
     if ob_proc::under_agent() {
-        return push(meta, ws, Notice::Message, body, pace);
+        return push(meta, ws, Notice::Message(Sender::Agent), body, pace);
     }
     inbox::push_typed(meta, ws, body, pace)
-        .is_some_and(|id| ask(meta, ws, (Notice::Message, body), id, pace))
+        .is_some_and(|id| ask(meta, ws, (Notice::Message(Sender::You), body), id, pace))
+}
+
+/// Who this process sends as.
+#[must_use]
+pub fn caller() -> Sender {
+    let tab = std::env::var("OVERBRIDGE_TAB").ok();
+
+    Sender::of_caller(ob_proc::under_agent(), tab.as_deref())
 }
 
 /// Open the task a stored notice asks for; always true.
@@ -217,7 +225,7 @@ fn ask(
     pace: &impl Pace,
 ) -> bool {
     let title = match notice {
-        Notice::Message => format!("answer: {}", title_of(body)),
+        Notice::Message(_) => format!("answer: {}", title_of(body)),
         Notice::Proposal => format!("change your proposal: {}", title_of(body)),
         Notice::Task | Notice::Conflict | Notice::Ci | Notice::Info => return true,
     };

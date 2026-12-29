@@ -572,6 +572,7 @@ fn report_background(meta: &Path, ws: &str, id: &str) {
         priority,
         summary: &format!("background agent finished: {description}"),
         body: "",
+        sender: ob_fs::inbox::Sender::Agent,
     };
 
     let _stored = ob_inbox::push_once(meta, ws, &once, &SystemPace);
