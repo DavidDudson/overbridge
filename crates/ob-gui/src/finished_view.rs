@@ -11,6 +11,7 @@ use gpui::{
 use gpui_component::text::TextView;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use ob_gui_api::control_ids::{FINISHED_LINK, FINISHED_SELECT};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
@@ -20,6 +21,7 @@ use ob_gui_views::{
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
 use crate::check_icon::check_icon;
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -115,7 +117,9 @@ fn list_row(
         )
         .id(("finished-row", index))
         .clickable_unless(picked, theme)
-        .on_click(move |_, window, cx| on_select(&ws, window, cx))
+        .on_press(FINISHED_SELECT, move |_, window, cx| {
+            on_select(&ws, window, cx);
+        })
         .bg(paint(
             theme,
             Some(if picked { Token::Selected } else { Token::Deck }),
@@ -133,7 +137,7 @@ fn link(id: String, link: &FinishedLink, theme: &Theme) -> gpui::AnyElement {
         .underline()
         .id(gpui::SharedString::from(id))
         .clickable(theme)
-        .on_click(move |_, _, cx| match link_target(&target) {
+        .on_press(FINISHED_LINK, move |_, _, cx| match link_target(&target) {
             Some(LinkTarget::Web(url)) => cx.open_url(url),
             Some(LinkTarget::File(path)) => {
                 if let Err(error) = open_link(path) {

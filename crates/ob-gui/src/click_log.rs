@@ -2,7 +2,7 @@
 //! writes it, and a full queue drops it, so a press never waits on the disk.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 use gpui::{App, ClickEvent, Global, StatefulInteractiveElement, Window};
@@ -41,9 +41,9 @@ impl ClickLog {
     }
 }
 
-fn write_all(queued: Receiver<ClickRecord>, meta: PathBuf) {
+fn write_all(queued: Receiver<ClickRecord>, meta: &Path) {
     for record in queued {
-        if let Err(error) = ob_job::clicks::append(&meta, &record) {
+        if let Err(error) = ob_job::clicks::append(meta, &record) {
             log::warn!("click log: {error}");
         }
     }
@@ -54,7 +54,7 @@ pub(crate) fn install(meta: PathBuf, cx: &mut App) {
     let (log, queued) = ClickLog::new();
     let writer = std::thread::Builder::new()
         .name("click-log".to_owned())
-        .spawn(move || write_all(queued, meta));
+        .spawn(move || write_all(queued, &meta));
     match writer {
         Ok(_) => cx.set_global(log),
         Err(error) => log::warn!("click log: {error}"),

@@ -6,8 +6,8 @@ use gpui::{
 };
 use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
-    ARTIFACTS_EDITOR, ARTIFACTS_OPEN_FILE, ARTIFACTS_SCOPE, ARTIFACTS_SOURCE, ARTIFACTS_TAB,
-    ControlId, TITLE_ARTIFACTS,
+    ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE, ARTIFACTS_PLAY, ARTIFACTS_SCOPE,
+    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, TITLE_ARTIFACTS,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -16,6 +16,7 @@ use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
 use super::{PAD, Shell, header_row, split_view};
 use crate::artifacts::Model;
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -251,7 +252,7 @@ fn head(
         .py(px(f32::from(space::S4)))
         .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
         .clickable(&shell.theme)
-        .on_click(move |_, _, cx| {
+        .on_press(ARTIFACTS_FOLD, move |_, _, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 shell.artifacts.model.fold(category);
                 cx.notify();
@@ -275,7 +276,7 @@ fn entry(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> AnyElemen
         .truncate()
         .text_color(rgb(shell.theme.color(Token::Ink).hex()))
         .clickable(&shell.theme)
-        .on_click(move |_, window, cx| {
+        .on_press(ARTIFACTS_SELECT, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| open(shell, &id, window, cx));
         })
         .child(row.title.replace(char::is_control, " "))
@@ -567,7 +568,7 @@ fn media(path: &str, theme: &Theme) -> Option<AnyElement> {
                 .mt(px(PAD))
                 .clickable(theme)
                 .child("▶ Play recording")
-                .on_click(move |_, _, cx| cx.open_with_system(&path))
+                .on_press(ARTIFACTS_PLAY, move |_, _, cx| cx.open_with_system(&path))
                 .into_any_element(),
         ),
         _ => None,

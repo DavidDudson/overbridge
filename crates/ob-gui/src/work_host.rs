@@ -284,8 +284,7 @@ fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
     });
 
     Control::button(
-        "work-matches-toggle",
-        WORK_MATCHES,
+        ("work-matches-toggle", WORK_MATCHES),
         label,
         None,
         &this.theme,

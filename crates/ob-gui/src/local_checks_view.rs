@@ -6,10 +6,12 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use ob_gui_api::control_ids::CHECKS_LOCAL;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::check_icon;
+use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -43,6 +45,7 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
         .on_hover(move |over, window, cx| hover(Act::OverButton(*over), window, cx))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cx.stop_propagation();
+            click_log::record(CHECKS_LOCAL, window, cx);
             press(Act::Press, window, cx);
         })
         .children(

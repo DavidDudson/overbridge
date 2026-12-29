@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Stateful, Styled as _,
+    Window, div, px, rgb,
 };
 use ob_gui_api::control_ids::TOP_BUTTON;
 use ob_gui_api::metrics::{radius, size, space};
@@ -13,6 +13,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::{ButtonView, LineView, Tone, TopView};
 
 use crate::actions::DOWN;
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::view_header::{Control, ViewHeader, button_width};
@@ -67,7 +68,9 @@ fn dot(theme: &Theme, token: Token) -> Div {
 fn clicked(element: Stateful<Div>, click: Click, on_click: &OnClick) -> Stateful<Div> {
     let on_click = Rc::clone(on_click);
 
-    element.on_click(move |_, window, cx| on_click(click, window, cx))
+    element.on_press(click.control(), move |_, window, cx| {
+        on_click(click, window, cx);
+    })
 }
 
 fn facts(row: &LineView) -> String {

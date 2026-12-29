@@ -77,8 +77,7 @@ pub(crate) fn press_entry(
 impl Control {
     /// A button in the row, filled while what it toggles is on.
     pub(crate) fn button(
-        id: impl Into<ElementId>,
-        control: ControlId,
+        (id, control): (impl Into<ElementId>, ControlId),
         label: String,
         on: Option<bool>,
         theme: &Theme,
@@ -105,8 +104,7 @@ impl Control {
 
     /// A segmented control in the row, and its choices as entries in the menu.
     pub(crate) fn choice(
-        id: &'static str,
-        control: ControlId,
+        (id, control): (&'static str, ControlId),
         labels: &[&'static str],
         selected: usize,
         theme: &Theme,

@@ -8,12 +8,13 @@ use gpui::{
     App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use ob_gui_api::control_ids::REPOS_FAILED_RUN;
+use ob_gui_api::control_ids::{REPOS_ALL, REPOS_COMMIT, REPOS_FAILED_RUN, REPOS_SELECT};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, MainCi, MainState, Theme, Token};
 use ob_gui_views::FetchError;
 use ob_proto::gui::{MainCheckResult, Repo, RepoState, Repos};
 
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -233,7 +234,7 @@ fn all_row(picked: bool, theme: &Theme, on_pick: &OnPick) -> impl IntoElement + 
         .id("repos-all")
         .debug_selector(|| "repos-all".to_owned())
         .clickable_unless(picked, theme)
-        .on_click(move |_, window, cx| on_pick(None, window, cx))
+        .on_press(REPOS_ALL, move |_, window, cx| on_pick(None, window, cx))
 }
 
 fn list_row(
@@ -263,7 +264,9 @@ fn list_row(
         .id(id)
         .debug_selector(move || selector.to_string())
         .clickable_unless(picked, theme)
-        .on_click(move |_, window, cx| on_pick(Some(repo.clone()), window, cx))
+        .on_press(REPOS_SELECT, move |_, window, cx| {
+            on_pick(Some(repo.clone()), window, cx);
+        })
 }
 
 fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl IntoElement + use<> {
@@ -304,7 +307,9 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
         .id(id)
         .debug_selector(move || selector.to_string())
         .clickable(theme)
-        .on_click(move |_, window, cx| on_pick(Some(repo.clone()), window, cx))
+        .on_press(REPOS_SELECT, move |_, window, cx| {
+            on_pick(Some(repo.clone()), window, cx);
+        })
 }
 
 fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
@@ -317,7 +322,7 @@ fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
                 .underline()
                 .id("repos-commit")
                 .clickable(theme)
-                .on_click(move |_, _, cx| cx.open_url(&url))
+                .on_press(REPOS_COMMIT, move |_, _, cx| cx.open_url(&url))
                 .into_any_element(),
             None => shown.into_any_element(),
         }

@@ -5,8 +5,8 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
-    APPS_MENU, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE,
-    PR_OPEN,
+    APPS_MENU, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
+    PR_MERGE, PR_OPEN,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
@@ -14,6 +14,7 @@ use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
 use crate::apps_menu::{Menu, Row};
 use crate::apps_menu_view::{self, Panel};
 use crate::ci_view;
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -204,7 +205,7 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
         div()
             .id("pr-checks-hover")
             .clickable(theme)
-            .on_click(move |_, window, cx| {
+            .on_press(PR_CHECKS_PIN, move |_, window, cx| {
                 pin(Press::PinChecks, window, cx);
             })
             .flex()

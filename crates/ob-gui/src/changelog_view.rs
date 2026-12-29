@@ -32,8 +32,7 @@ pub(crate) fn controls(pane: &ChangelogPane, theme: &Theme, on_side: &OnSide) ->
     });
 
     vec![Control::choice(
-        "changelog-side",
-        CHANGELOG_SIDE,
+        ("changelog-side", CHANGELOG_SIDE),
         &LABELS,
         selected,
         theme,

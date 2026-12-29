@@ -2,13 +2,16 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
+    Styled as _, Window, div, px, relative, rgb,
 };
-use ob_gui_api::control_ids::{WORK_LOOP_ALL, WORK_LOOP_AT_ONCE, WORK_LOOP_STOP, WORK_PICK_START};
+use ob_gui_api::control_ids::{
+    WORK_LOOP_ALL, WORK_LOOP_AT_ONCE, WORK_LOOP_STOP, WORK_PICK_OPEN, WORK_PICK_START,
+};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{LoopControl, MOST_AT_ONCE, Mark, Pick, Picks, Span};
 
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::segmented_control::SegmentedControl;
@@ -116,7 +119,7 @@ fn pick_row(
         .truncate()
         .clickable(theme)
         .text_color(paint(Token::InkBright))
-        .on_click(move |_, window, cx| open(&key, window, cx))
+        .on_press(WORK_PICK_OPEN, move |_, window, cx| open(&key, window, cx))
         .child(pick.title);
     let buttons = pick.start.into_iter().map(|offer| {
         let start = Rc::clone(start);

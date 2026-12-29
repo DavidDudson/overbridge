@@ -1,5 +1,6 @@
 //! The window glue of both reviews: the chunk pane over a tab and the Reviews screen.
 
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -21,7 +22,7 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
-use ob_gui_api::control_ids::{REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN};
+use ob_gui_api::control_ids::{REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
 use ob_gui_diff_gpui::{OnPick, Pick};
@@ -319,10 +320,13 @@ fn ask_box(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
                 Some(if asking { Token::Focus } else { Token::Line }),
             ))
             .clickable(&this.theme)
-            .on_click(cx.listener(|shell, _: &ClickEvent, _, cx| {
-                shell.tabs.held().ask();
-                cx.notify();
-            }))
+            .on_press(
+                REVIEW_ASK,
+                cx.listener(|shell, _: &ClickEvent, _, cx| {
+                    shell.tabs.held().ask();
+                    cx.notify();
+                }),
+            )
             .into_any_element(),
     )
 }

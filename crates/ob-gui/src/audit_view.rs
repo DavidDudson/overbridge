@@ -12,14 +12,15 @@ use gpui_component::select::SelectEvent;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{
-    AUDIT_ACTION, AUDIT_ALL_TIME, AUDIT_CLEAR, AUDIT_OLDER, AUDIT_OUTCOME, AUDIT_WINDOW,
-    AUDIT_WORKSPACE, ControlId,
+    AUDIT_ACTION, AUDIT_ALL_TIME, AUDIT_CLEAR, AUDIT_FOLLOW, AUDIT_OLDER, AUDIT_OUTCOME,
+    AUDIT_WINDOW, AUDIT_WORKSPACE, ControlId,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{AuditPane, Goto, PerfWindow};
 use ob_proto::gui::{AutomationOutcome, AutomationRow};
 
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -139,7 +140,7 @@ fn link(id: ElementId, label: String, goto: Goto, theme: &Theme, on_act: &OnAct)
         .underline()
         .truncate()
         .clickable(theme)
-        .on_click(move |_, window, cx| {
+        .on_press(AUDIT_FOLLOW, move |_, window, cx| {
             on_act(Act::Follow(goto.clone()), window, cx);
         })
         .into_any_element()
@@ -345,16 +346,14 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
             on_pick: Rc::new(move |action, window, cx| by_action(Act::Action(action), window, cx)),
         }),
         Control::choice(
-            "audit-outcome",
-            AUDIT_OUTCOME,
+            ("audit-outcome", AUDIT_OUTCOME),
             &OUTCOMES.map(|(label, _)| label),
             outcome,
             theme,
             &outcome_picked,
         ),
         Control::choice(
-            "audit-window",
-            AUDIT_WINDOW,
+            ("audit-window", AUDIT_WINDOW),
             &WINDOWS,
             window,
             theme,
@@ -397,8 +396,7 @@ fn centred(title: &'static str, note: &'static str, theme: &Theme) -> Div {
 }
 
 fn button(
-    control: ControlId,
-    id: &'static str,
+    (id, control): (&'static str, ControlId),
     label: &'static str,
     theme: &Theme,
     on_act: &OnAct,
@@ -431,8 +429,7 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
                 theme,
             )
             .child(button(
-                AUDIT_CLEAR,
-                "audit-clear",
+                ("audit-clear", AUDIT_CLEAR),
                 "Clear filters",
                 theme,
                 on_act,
@@ -450,8 +447,7 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
                 theme,
             )
             .child(button(
-                AUDIT_ALL_TIME,
-                "audit-all",
+                ("audit-all", AUDIT_ALL_TIME),
                 "Show all time",
                 theme,
                 on_act,
@@ -481,8 +477,7 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
             .justify_center()
             .p(px(f32::from(space::S8)))
             .child(button(
-                AUDIT_OLDER,
-                "audit-older",
+                ("audit-older", AUDIT_OLDER),
                 "Load older",
                 theme,
                 on_act,

@@ -7,7 +7,7 @@ use gpui::{
 use gpui_component::input::InputState;
 use ob_gui_api::control_ids::{
     PERF_CHIP, PERF_CLEAR, PERF_FINDINGS, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS, PERF_SPLIT,
-    PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER, PERF_WINDOW,
+    PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER, PERF_VIEW, PERF_WINDOW,
 };
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
@@ -19,6 +19,7 @@ use ob_gui_views::{
 };
 use ob_proto::gui::perf::PerfChip;
 
+use crate::click_log::Press as _;
 use crate::context_gauge::ContextGauge;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::text_field::TextField;
@@ -132,7 +133,9 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                         .bg(paint(fill))
                         .text_color(paint(ink))
                         .clickable_unless(on, theme)
-                        .on_click(move |_, window, cx| pick(Pick::View(view), window, cx))
+                        .on_press(PERF_VIEW, move |_, window, cx| {
+                            pick(Pick::View(view), window, cx);
+                        })
                         .child(div().flex_1().child(row.label))
                         .children(badge)
                 }))
@@ -161,8 +164,7 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
         let label = format!("Problems only {count}");
         let on_press = pressing(pick, Pick::Problems);
         Control::button(
-            ("perf-problems", 0_usize),
-            PERF_PROBLEMS,
+            (("perf-problems", 0_usize), PERF_PROBLEMS),
             label,
             Some(on),
             theme,
@@ -173,8 +175,7 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
         let label = format!("{} {count}", chip_label(*chip));
         let on_press = pressing(pick, Pick::Chip(*chip));
         Control::button(
-            ("perf-chip", at),
-            PERF_CHIP,
+            (("perf-chip", at), PERF_CHIP),
             label,
             Some(*on),
             theme,
@@ -185,8 +186,7 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
         let label = "Clear filters".to_owned();
         let on_press = pressing(pick, Pick::ClearFilters);
         Control::button(
-            ("perf-clear", 0_usize),
-            PERF_CLEAR,
+            (("perf-clear", 0_usize), PERF_CLEAR),
             label,
             None,
             theme,
@@ -202,7 +202,7 @@ fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2]
     let choice = |id, control, labels, on: bool, picked: fn(bool) -> Pick| {
         let pick = Rc::clone(pick);
         let on_select: OnChoice = Rc::new(move |at, window, cx| pick(picked(at == 1), window, cx));
-        Control::choice(id, control, labels, usize::from(on), theme, &on_select)
+        Control::choice((id, control), labels, usize::from(on), theme, &on_select)
     };
 
     [
@@ -239,8 +239,7 @@ pub(crate) fn header(
         let on_select: OnChoice =
             Rc::new(move |at, window, cx| picked(Pick::Findings(at), window, cx));
         Control::choice(
-            "perf-findings",
-            PERF_FINDINGS,
+            ("perf-findings", PERF_FINDINGS),
             &FINDINGS.map(|(_, name)| name),
             pane.findings_tab(),
             theme,
@@ -259,8 +258,7 @@ pub(crate) fn header(
             }
         });
         Control::choice(
-            "perf-sessions",
-            PERF_SESSIONS,
+            ("perf-sessions", PERF_SESSIONS),
             &SessionsBy::ALL.map(SessionsBy::label),
             selected,
             theme,
@@ -284,8 +282,7 @@ pub(crate) fn header(
             }
         });
         Control::choice(
-            "perf-window",
-            PERF_WINDOW,
+            ("perf-window", PERF_WINDOW),
             &PerfWindow::ALL.map(PerfWindow::name),
             selected,
             theme,
@@ -401,8 +398,7 @@ pub(crate) fn screen(
             let chips = panel.stages.iter().enumerate().map(|(at, (stage, on))| {
                 let on_press = pressing(pick, Pick::ToggleStage(stage.clone()));
                 Control::button(
-                    ("perf-stage", at),
-                    PERF_STAGE,
+                    (("perf-stage", at), PERF_STAGE),
                     stage.clone(),
                     Some(*on),
                     theme,

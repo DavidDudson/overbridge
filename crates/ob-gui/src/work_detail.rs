@@ -4,11 +4,12 @@ use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::control_ids::{WORK_DETAIL_OPEN, WORK_DETAIL_START};
+use ob_gui_api::control_ids::{WORK_DETAIL_JUMP, WORK_DETAIL_OPEN, WORK_DETAIL_START};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{Mark, WorkDetail};
 
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::lines_view;
@@ -89,7 +90,9 @@ pub(crate) fn work_detail(
 
             row.id(("work-detail-row", index))
                 .clickable(theme)
-                .on_click(move |_, window, cx| jump(&key, window, cx))
+                .on_press(WORK_DETAIL_JUMP, move |_, window, cx| {
+                    jump(&key, window, cx);
+                })
                 .into_any_element()
         }))
         .children(starts)

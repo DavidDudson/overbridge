@@ -3,11 +3,11 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, Div, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, PathBuilder, Pixels, Point, ScrollEvent, StatefulInteractiveElement as _,
-    Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px, rgb,
+    ParentElement as _, PathBuilder, Pixels, Point, ScrollEvent, Styled as _, Window, canvas, div,
+    point, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::control_ids::{WORK_ZOOM_FIT, WORK_ZOOM_IN, WORK_ZOOM_OUT};
+use ob_gui_api::control_ids::{WORK_NODE, WORK_ZOOM_FIT, WORK_ZOOM_IN, WORK_ZOOM_OUT};
 use ob_gui_api::metrics::graph::{
     BAR_H, BAR_W, DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP,
 };
@@ -17,6 +17,7 @@ use ob_gui_views::{
     EdgeKind, GraphEdge, GraphFrame, GraphNode, GraphView, WorkGraph, wheel_factor,
 };
 
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::view_header::{Control, OnPress, button_width, press_entry};
@@ -285,7 +286,9 @@ fn cards(graph: &WorkGraph, theme: &Theme, view: &GraphView, input: &OnInput) ->
             card(node, graph.node, theme, view)
                 .id(("work-node", index))
                 .clickable_unless(node.selected, theme)
-                .on_click(move |_, window, cx| input(GraphInput::Pick(index), window, cx))
+                .on_press(WORK_NODE, move |_, window, cx| {
+                    input(GraphInput::Pick(index), window, cx);
+                })
                 .into_any_element()
         })
         .collect()

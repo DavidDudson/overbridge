@@ -9,8 +9,8 @@ use gpui::{
     UniformListScrollHandle, Window, div, px, rgb, uniform_list,
 };
 use ob_gui_api::control_ids::{
-    CHECKS_FILTER, CHECKS_KEEP, CHECKS_KILL_CONFIRM, CHECKS_SPLIT, CHECKS_TAB, CHECKS_THRESHOLD,
-    CHECKS_WINDOW,
+    CHECKS_FILTER, CHECKS_KEEP, CHECKS_KILL_CONFIRM, CHECKS_SELECT, CHECKS_SORT, CHECKS_SPLIT,
+    CHECKS_TAB, CHECKS_THRESHOLD, CHECKS_WINDOW,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -19,6 +19,7 @@ use ob_gui_api::{
 use ob_gui_views::{CheckAct, CheckHead, CheckLine, ChecksPane, ChecksScreen, RowActs};
 
 use crate::check_icon::check_icon;
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::view_header::{
@@ -186,8 +187,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     let window = shown.window.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Window);
         Control::choice(
-            "checks-window",
-            CHECKS_WINDOW,
+            ("checks-window", CHECKS_WINDOW),
             &WINDOWS,
             selected,
             theme,
@@ -197,8 +197,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     let filters = shown.filters.iter().enumerate().map(|(at, (label, on))| {
         let on_press = pressing(pick, ChecksPick::Filter, at);
         Control::button(
-            ("checks-filter", at),
-            CHECKS_FILTER,
+            (("checks-filter", at), CHECKS_FILTER),
             (*label).to_owned(),
             Some(*on),
             theme,
@@ -208,8 +207,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     let threshold = shown.threshold.as_ref().map(|label| {
         let on_press = pressing(pick, |_| ChecksPick::Threshold, 0);
         Control::button(
-            "checks-threshold",
-            CHECKS_THRESHOLD,
+            ("checks-threshold", CHECKS_THRESHOLD),
             label.clone(),
             None,
             theme,
@@ -219,8 +217,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     let split = shown.split.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Split);
         Control::choice(
-            "checks-split",
-            CHECKS_SPLIT,
+            ("checks-split", CHECKS_SPLIT),
             shown.splits,
             selected,
             theme,
@@ -326,7 +323,9 @@ fn table(
             column(at, &shown.columns)
                 .id(("checks-column", at))
                 .clickable(theme)
-                .on_click(move |_, window, cx| pick(ChecksPick::Column(at), window, cx))
+                .on_press(CHECKS_SORT, move |_, window, cx| {
+                    pick(ChecksPick::Column(at), window, cx);
+                })
                 .child(head(found))
         }))
         .when(acting, |header| {
@@ -454,7 +453,9 @@ fn line(
             Token::Deck
         }))
         .clickable_unless(row.selected, theme)
-        .on_click(move |_, window, cx| select(ChecksPick::Row(id.clone()), window, cx))
+        .on_press(CHECKS_SELECT, move |_, window, cx| {
+            select(ChecksPick::Row(id.clone()), window, cx);
+        })
         .children(row.cells.iter().enumerate().map(|(at, cell)| {
             let base = column(at, columns).text_color(paint(row.token));
             if command == Some(at) {

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
+use crate::click_log::Press as _;
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -29,9 +30,10 @@ use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::control_ids::{
-    DIFF_CLOSE, DIFF_SCOPE, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED,
-    ORCHESTRATOR_SWITCH, SIDEBAR_TOGGLE, STATUS_CHANGELOG, TITLE_NEEDED, TITLE_PROPOSALS,
-    TITLE_REQUESTS, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
+    DIFF_CLOSE, DIFF_SCOPE, DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK,
+    EMPTY_START_SUGGESTED, EMPTY_SUGGESTION, ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE,
+    SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS,
+    TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -4293,10 +4295,13 @@ impl Shell {
             item.repo, item.id
         )))
         .clickable(&self.theme)
-        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-            this.carry_out(Outcome::Act(call.clone()), window, cx);
-            cx.notify();
-        }))
+        .on_press(
+            EMPTY_SUGGESTION,
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.carry_out(Outcome::Act(call.clone()), window, cx);
+                cx.notify();
+            }),
+        )
         .into_any_element()
     }
 
@@ -4687,7 +4692,9 @@ impl Shell {
                 .w_full()
                 .child(row)
                 .clickable(&theme)
-                .on_click(move |_, _, cx| note_line(&shell, index, cx))
+                .on_press(PROPOSAL_NOTE_LINE, move |_, _, cx| {
+                    note_line(&shell, index, cx);
+                })
                 .into_any_element()
         });
 
@@ -4947,8 +4954,9 @@ impl Shell {
     fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         self.divider("split-handle", Divider::Right(self.diff_column.px))
             .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
+            .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
+                    click_log::record(SPLIT_RESET, window, cx);
                     shell.diff_column.split = Split::default();
                     shell.save_layout(cx);
                     cx.notify();
@@ -4959,8 +4967,9 @@ impl Shell {
     fn right_handle(&self, width: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         self.divider("right-handle", Divider::Right(width))
             .on_drag(RightDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
+            .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
+                    click_log::record(DRAWER_RESET, window, cx);
                     shell.drawers.right = shell.drawers.right.reset();
                     shell.save_layout(cx);
                     cx.notify();
@@ -6686,7 +6695,7 @@ impl Shell {
                     .cursor_pointer()
                     // It lies over the summary's text, so its fill lets that show through.
                     .hover(move |style| style.bg(summary_hover))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
+                    .on_press(TURNS_TOGGLE, cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             );
 
         Some(strip.into_any_element())
@@ -7067,7 +7076,7 @@ const SUMMARY_HOVER_OPACITY: f32 = 0.6;
 
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
-        .on_click(move |_, window, cx| {
+        .on_press(TURNS_ROW, move |_, window, cx| {
             shell
                 .update(cx, |shell, cx| shell.click_turns(index, window, cx))
                 .unwrap_or_default();

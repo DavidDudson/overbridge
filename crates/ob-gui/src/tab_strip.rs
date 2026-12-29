@@ -159,6 +159,13 @@ impl TabStrip {
     }
 }
 
+fn selecting(tab: Tab, control: ControlId, index: usize, handler: OnTab, theme: &Theme) -> Tab {
+    tab.clickable(theme).on_click(move |_, window, cx| {
+        click_log::record(control, window, cx);
+        handler(index, window, cx);
+    })
+}
+
 impl RenderOnce for TabStrip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let title = self.items.get(self.active).map(|item| item.title.clone());
@@ -184,10 +191,7 @@ impl RenderOnce for TabStrip {
                 match self.on_select.clone() {
                     Some((control, handler)) => {
                         let control = own.unwrap_or(control);
-                        tab.clickable(&self.theme).on_click(move |_, window, cx| {
-                            click_log::record(control, window, cx);
-                            handler(index, window, cx);
-                        })
+                        selecting(tab, control, index, handler, &self.theme)
                     }
                     None => tab,
                 }

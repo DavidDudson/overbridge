@@ -36,8 +36,7 @@ pub(crate) fn scope_switch(
     });
 
     Control::choice(
-        "work-scope",
-        WORK_SCOPE,
+        ("work-scope", WORK_SCOPE),
         &["Mine", "Unassigned", "All"],
         on,
         theme,
@@ -67,8 +66,7 @@ pub(crate) fn group_switch(
     });
 
     Control::choice(
-        "work-group",
-        WORK_GROUP,
+        ("work-group", WORK_GROUP),
         &GROUPINGS.map(|(_, label)| label),
         on,
         theme,
@@ -84,8 +82,7 @@ pub(crate) fn blocked_toggle(
     let toggle: OnPress = Rc::new(move |window, cx| pick(!show, window, cx));
 
     Control::button(
-        "work-show-blocked",
-        WORK_SHOW_BLOCKED,
+        ("work-show-blocked", WORK_SHOW_BLOCKED),
         "Show blocked".to_owned(),
         Some(show),
         theme,
@@ -101,8 +98,7 @@ pub(crate) fn view_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        "work-view",
-        WORK_VIEW,
+        ("work-view", WORK_VIEW),
         &["List", "Graph"],
         usize::from(graph),
         theme,
@@ -118,8 +114,7 @@ pub(crate) fn level_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        "work-level",
-        WORK_LEVEL,
+        ("work-level", WORK_LEVEL),
         &["Tasks", "Epics"],
         usize::from(epic_level),
         theme,
@@ -140,8 +135,7 @@ pub(crate) fn work_bar(
         let toggle = Rc::clone(&toggle);
         let press: OnPress = Rc::new(move |window, cx| toggle(state.chip, window, cx));
         Control::button(
-            state.chip.label(),
-            WORK_FILTER,
+            (state.chip.label(), WORK_FILTER),
             format!("{} {}", state.chip.label(), state.count),
             Some(state.on),
             theme,
