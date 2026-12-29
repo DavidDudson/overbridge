@@ -142,18 +142,16 @@ impl Report<'_> {
 
             [text(one, "name").to_owned(), cr, nit, future, status]
         });
-        let skipped = items(self.plan, "skipped").iter().filter_map(|pair| {
-            let name = pair.get(0)?.as_str()?.to_owned();
-            let reason = pair.get(1).and_then(Value::as_str).unwrap_or_default();
+        let skipped = items(self.plan, "skipped").iter().map(|one| {
             let none = "—".to_owned();
 
-            Some([
-                name,
+            [
+                text(one, "name").to_owned(),
                 none.clone(),
                 none.clone(),
                 none,
-                format!("skipped ({reason})"),
-            ])
+                format!("skipped ({})", text(one, "reason")),
+            ]
         });
         let rows: Vec<[String; 5]> = ran.chain(skipped).collect();
 
@@ -191,7 +189,13 @@ impl Report<'_> {
             let body = text(found, key).trim();
 
             if !body.is_empty() {
-                out.extend([String::new(), format!("**{label}:** {body}")]);
+                // on its own lines, so a fence, list or table in it starts a block
+                out.extend([
+                    String::new(),
+                    format!("**{label}:**"),
+                    String::new(),
+                    body.to_owned(),
+                ]);
             }
         }
 
@@ -266,7 +270,7 @@ mod tests {
             "tally": [{"name": "sec", "kept": {"changeRequested": 2, "nit": 0, "future": 0}, "status": "ok"}],
             "notes": ["Merged 1."],
         });
-        let plan = json!({"skipped": [["perf", "no hot | path"]]});
+        let plan = json!({"skipped": [{"name": "perf", "reason": "no hot | path"}]});
         let decided = BTreeMap::from([("c1".to_owned(), true), ("n".to_owned(), false)]);
         let report = Report {
             aggregate: &aggregate,
@@ -302,7 +306,9 @@ mod tests {
 
 fixed · sec · bug
 
-**Problem:** Lost.
+**Problem:**
+
+Lost.
 
 ### `b.rs`
 
@@ -310,9 +316,13 @@ fixed · sec · bug
 
 open · sec · auth
 
-**Problem:** Unchecked.
+**Problem:**
 
-**Suggestion:** Check it.
+Unchecked.
+
+**Suggestion:**
+
+Check it.
 
 ## Nit (1)
 
@@ -322,7 +332,9 @@ open · sec · auth
 
 skipped · style · naming
 
-**Problem:** Vague."
+**Problem:**
+
+Vague."
         );
     }
 }

@@ -155,6 +155,8 @@ impl Dirs<'_> {
         dirs.extend(self.plan_dirs(ws));
         dirs.extend(self.scratch_dirs(ws));
         dirs.extend(self.session_dirs(ws));
+        // a review report's outcomes are read from here
+        dirs.push(self.meta().join("findings"));
 
         dirs
     }
@@ -426,12 +428,18 @@ fn finding_count(aggregate: &Value) -> usize {
         })
 }
 
-fn review_in(ws: &str, dir: &Path) -> Option<Artifact> {
-    let path = dir.join("aggregate.json");
-    let at = fs::metadata(&path)
+/// When a file was last written; none for a missing one.
+fn written(path: &Path) -> Option<f64> {
+    fs::metadata(path)
         .map(|meta| mtime_ms(&meta))
         .ok()
-        .filter(|at| *at != 0.0)?;
+        .filter(|at| *at != 0.0)
+}
+
+/// `decisions` is the findings store, so a report that gains an outcome is newer and read again.
+fn review_in(ws: &str, dir: &Path, decisions: &Path) -> Option<Artifact> {
+    let path = dir.join("aggregate.json");
+    let at = written(&path)?.max(written(decisions).unwrap_or(0.0));
     let found = parse_aggregate(&fs::read_to_string(&path).unwrap_or_default())
         .map(|aggregate| finding_count(&aggregate));
     let count = found.map_or_else(String::new, |count| {
@@ -538,10 +546,11 @@ fn newest_first(list: &mut [Artifact]) {
 /// Every artifact of `ws`, newest first.
 pub(super) fn scan_workspace(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
     let tmp = dirs.tmp(ws);
+    let decisions = crate::review::decisions_file(&dirs.meta(), ws);
     let reviews = entries(&tmp)
         .into_iter()
         .filter(|name| tmp.join(name).join("plan.json").exists())
-        .filter_map(|name| review_in(ws, &tmp.join(name)));
+        .filter_map(|name| review_in(ws, &tmp.join(name), &decisions));
     let mut all: Vec<Artifact> = Vec::new();
 
     all.extend(files_in(
@@ -600,6 +609,18 @@ pub(super) fn artifact_text(dirs: &Dirs<'_>, artifact: &Artifact) -> String {
     text
 }
 
+/// When the panel after the one that wrote `report` wrote its own.
+fn next_report(report: &Path) -> Option<f64> {
+    let after = written(report)?;
+    let runs = report.parent()?.parent()?;
+
+    entries(runs)
+        .into_iter()
+        .filter_map(|name| written(&runs.join(name).join("aggregate.json")))
+        .filter(|at| *at > after)
+        .min_by(f64::total_cmp)
+}
+
 fn render_review(dirs: &Dirs<'_>, artifact: &Artifact, aggregate: &Value) -> String {
     let plan = artifact
         .path
@@ -607,8 +628,15 @@ fn render_review(dirs: &Dirs<'_>, artifact: &Artifact, aggregate: &Value) -> Str
         .and_then(|path| fs::read_to_string(path.with_file_name("plan.json")).ok())
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or(Value::Null);
-    // decisions older than this report were about an earlier panel's finding
-    let decided = crate::review::decided(&dirs.meta(), &artifact.ws, artifact.at);
+    let decided = artifact
+        .path
+        .as_ref()
+        .and_then(|path| {
+            let span = written(path)?..next_report(path).unwrap_or(f64::INFINITY);
+
+            Some(crate::review::decided(&dirs.meta(), &artifact.ws, span))
+        })
+        .unwrap_or_default();
 
     Report {
         aggregate,
@@ -741,6 +769,49 @@ mod tests {
         assert_eq!(iso(0.0), "1970-01-01T00:00:00.000Z");
         assert_eq!(seconds(250.0), "0.3");
         assert_eq!(seconds(61_940.0), "61.9");
+    }
+
+    #[test]
+    fn a_report_takes_decisions_made_before_the_next_one_and_is_newer_for_them()
+    -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let dirs = Dirs {
+            root: root.path(),
+            claude: None,
+            now_ms: 0.0,
+        };
+        let touch = |path: &Path, text: &str, seconds: u64| -> std::io::Result<()> {
+            fs::create_dir_all(path.parent().unwrap_or(path))?;
+            fs::write(path, text)?;
+            fs::File::options()
+                .write(true)
+                .open(path)?
+                .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+        };
+        let finding = |id: &str| format!(r#"{{"id":"{id}","severity":"nit","summary":"{id}"}}"#);
+        let aggregate = format!(r#"{{"findings":[{},{}]}}"#, finding("a"), finding("b"));
+        let tmp = dirs.tmp("w");
+        for (run, seconds) in [("r1", 1000), ("r2", 2000)] {
+            touch(&tmp.join(run).join("plan.json"), "{}", seconds)?;
+            touch(&tmp.join(run).join("aggregate.json"), &aggregate, seconds)?;
+        }
+        let line = |id: &str, at: u64| {
+            format!(r#"{{"kind":"disposition","at":{at},"id":"{id}","outcome":"actioned"}}"#)
+        };
+        touch(
+            &crate::review::decisions_file(&dirs.meta(), "w"),
+            &[line("a", 1_500_000), line("b", 2_500_000)].join("\n"),
+            3000,
+        )?;
+
+        let first = scan_workspace(&dirs, "w")
+            .into_iter()
+            .find(|artifact| artifact.path.as_deref() == Some(&tmp.join("r1/aggregate.json")));
+        let first = first.ok_or_else(|| std::io::Error::other("no report"))?;
+
+        assert_eq!(first.at, 3_000_000.0);
+        assert!(artifact_text(&dirs, &first).contains("| **Total** | 2 | 1 | 0 | 1 |"));
+        Ok(())
     }
 
     #[test]

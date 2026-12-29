@@ -29,7 +29,7 @@ mod mark;
 #[cfg(test)]
 mod mark_tests;
 mod outcome;
-pub(crate) use outcome::decided;
+pub(crate) use outcome::{decided, decisions_file};
 #[cfg(test)]
 mod outcome_tests;
 mod panel;
