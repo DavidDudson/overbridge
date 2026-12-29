@@ -2380,7 +2380,7 @@ pub struct ArmadaSummaryRow {
     pub status: ArmadaStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
-    /// The workspace was removed, so it opens as a finished one.
+    /// The workspace was removed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
     /// Its finished record is still held.

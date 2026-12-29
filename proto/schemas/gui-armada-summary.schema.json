@@ -46,7 +46,7 @@
           "type": "boolean"
         },
         "removed": {
-          "description": "The workspace was removed, so it opens as a finished one.",
+          "description": "The workspace was removed.",
           "type": "boolean"
         },
         "status": {

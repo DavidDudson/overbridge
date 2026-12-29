@@ -38,7 +38,7 @@ pub struct SummaryLine {
     /// What waits on the user; empty when nothing does.
     pub needs: String,
     pub workspace: Option<String>,
-    /// Its workspace is gone, so it opens the finished record.
+    /// Its workspace is gone.
     pub removed: bool,
     /// Its finished record can be opened.
     pub recorded: bool,
