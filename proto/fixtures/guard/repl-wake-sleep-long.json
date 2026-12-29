@@ -16,6 +16,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command"
+    "reason": "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command"
   }
 }

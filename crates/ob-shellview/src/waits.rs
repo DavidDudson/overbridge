@@ -78,7 +78,9 @@ fn shell_loops(cmd: &str, depth: usize) -> bool {
     descendants(tree.root_node())
         .into_iter()
         .any(|node| match node.kind() {
-            "while_statement" => !reads_input(node, cmd) && shell_longest(node, cmd).is_some(),
+            "while_statement" => {
+                shell_longest(node, cmd).is_some_and(|seconds| while_waits(node, cmd, seconds))
+            }
             "for_statement" | "c_style_for_statement" => shell_longest(node, cmd)
                 .zip(shell_rounds(node, cmd))
                 .is_some_and(|(seconds, rounds)| too_long(rounds, seconds)),
@@ -110,11 +112,25 @@ fn inner_script<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
 fn reads_input(node: Node<'_>, source: &str) -> bool {
     node.child_by_field_name("condition")
         .is_some_and(|condition| {
-            text(condition, source)
-                .split_whitespace()
-                .find(|word| !word.contains('='))
-                == Some("read")
+            condition
+                .child_by_field_name("name")
+                .is_some_and(|name| text(name, source) == "read")
         })
+}
+
+/// A shell loop waits unless its condition bounds the rounds below the limit.
+fn while_waits(node: Node<'_>, source: &str, longest: f64) -> bool {
+    let condition = node
+        .child_by_field_name("condition")
+        .map_or("", |condition| text(condition, source));
+    let bound = ["-lt ", "-le ", "<= ", "< ", "<=", "<"]
+        .iter()
+        .find_map(|operator| condition.split_once(operator))
+        .and_then(|(left, right)| {
+            (!left.contains("SECONDS")).then(|| leading_number(right.trim_start()))?
+        });
+
+    !reads_input(node, source) && bound.is_none_or(|rounds| too_long(rounds, longest))
 }
 
 fn shell_longest(node: Node<'_>, source: &str) -> Option<f64> {
@@ -143,47 +159,63 @@ fn seconds(word: &str) -> Option<f64> {
     number.parse::<f64>().ok().map(|value| value * unit)
 }
 
-/// The rounds of a `for` loop over a numeric range or literal words, else `None`.
+/// The rounds of a `for` loop over numbers, else `None`: a loop over items only paces its work.
 fn shell_rounds(node: Node<'_>, source: &str) -> Option<u32> {
-    let header = text(node, source).split(['\n', ';']).next()?;
+    let whole = text(node, source);
     if node.kind() == "c_style_for_statement" {
-        let whole = text(node, source);
-        let bound = whole
-            .split_once('<')?
-            .1
-            .trim_start_matches('=')
-            .trim_start();
-        return leading_number(bound);
+        let header = whole.split_once("((")?.1.split_once("))")?.0;
+        let mut parts = header.split(';');
+        return counted(parts.next()?, parts.next()?);
     }
 
-    let list = header.split_once(" in ")?.1.trim();
+    let list = whole
+        .split_once(" in ")?
+        .1
+        .split(['\n', ';'])
+        .next()?
+        .trim();
     if let Some(range) = list
         .strip_prefix('{')
         .and_then(|rest| rest.strip_suffix('}'))
     {
-        let (from, to) = range.split_once("..")?;
-        return rounds_between(from, to.split("..").next()?);
+        let mut parts = range.split("..");
+        return rounds_between(parts.next()?, parts.next()?, parts.next());
     }
-    if let Some(args) = list
+    let sequence = list
         .strip_prefix("$(seq ")
         .and_then(|rest| rest.strip_suffix(')'))
-    {
+        .or_else(|| list.strip_prefix("`seq ")?.strip_suffix('`'));
+    if let Some(args) = sequence {
         let words: Vec<&str> = args.split_whitespace().collect();
         return match words.as_slice() {
             [to] => to.parse().ok(),
-            [from, to] | [from, _, to] => rounds_between(from, to),
+            [from, to] => rounds_between(from, to, None),
+            [from, step, to] => rounds_between(from, to, Some(step)),
             _ => None,
         };
     }
 
-    (!list.contains(['$', '*', '?', '`', '{']))
+    list.split_whitespace()
+        .all(|word| word.parse::<u32>().is_ok())
         .then(|| u32::try_from(list.split_whitespace().count()).ok())
         .flatten()
 }
 
-fn rounds_between(from: &str, to: &str) -> Option<u32> {
+fn rounds_between(from: &str, to: &str, step: Option<&str>) -> Option<u32> {
     let (from, to): (u32, u32) = (from.parse().ok()?, to.parse().ok()?);
-    from.abs_diff(to).checked_add(1)
+    let step = step.map_or(Some(1), |step| {
+        step.trim_start_matches('-').parse::<u32>().ok()
+    })?;
+    from.abs_diff(to).checked_div(step)?.checked_add(1)
+}
+
+/// The rounds of a counter: up to the bound its condition names, or down from where it starts.
+fn counted(start: &str, condition: &str) -> Option<u32> {
+    if let Some((_, bound)) = condition.split_once('<') {
+        return leading_number(bound.trim_start_matches('=').trim_start());
+    }
+    condition.split_once('>')?;
+    leading_number(start.split_once('=')?.1.trim_start())
 }
 
 fn leading_number(expr: &str) -> Option<u32> {
@@ -214,19 +246,35 @@ fn script_sleep(node: Node<'_>, source: &str) -> Option<f64> {
     let args: Vec<Node<'_>> = arguments.named_children(&mut cursor).collect();
     let delay = match function {
         "sleep" => args.first(),
-        "setTimeout" if in_promise(node, source) => args.get(1),
+        "setTimeout" if resolves_a_promise(node, *args.first()?, source) => args.get(1),
         _ => return None,
     }?;
 
     Some(number(*delay, source).map_or(1.0, |ms| ms / 1000.0))
 }
 
-fn in_promise(node: Node<'_>, source: &str) -> bool {
-    std::iter::successors(node.parent(), Node::parent).any(|parent| {
-        parent.kind() == "new_expression"
-            && parent
-                .child_by_field_name("constructor")
-                .is_some_and(|made| text(made, source) == "Promise")
+/// Whether `callback` only resolves the promise around `node`. A timer that rejects is a time limit.
+fn resolves_a_promise(node: Node<'_>, callback: Node<'_>, source: &str) -> bool {
+    let resolve = std::iter::successors(node.parent(), Node::parent)
+        .find(|parent| {
+            parent.kind() == "new_expression"
+                && parent
+                    .child_by_field_name("constructor")
+                    .is_some_and(|made| text(made, source) == "Promise")
+        })
+        .and_then(|promise| promise.child_by_field_name("arguments")?.named_child(0))
+        .and_then(|executor| {
+            executor
+                .child_by_field_name("parameter")
+                .or_else(|| executor.child_by_field_name("parameters")?.named_child(0))
+        })
+        .map(|param| text(param, source));
+
+    resolve.is_some_and(|resolve| {
+        let called = callback
+            .child_by_field_name("body")
+            .and_then(|body| body.child_by_field_name("function"));
+        text(called.unwrap_or(callback), source) == resolve
     })
 }
 
@@ -256,22 +304,44 @@ fn script_loop_waits(node: Node<'_>, source: &str) -> bool {
         )
     };
 
+    let condition = || {
+        node.child_by_field_name("condition")
+            .filter(|condition| condition.kind() != "empty_statement")
+            .map(|condition| text(condition, source))
+    };
+
     match node.kind() {
-        "while_statement" | "do_statement" => sleep().is_some(),
+        "while_statement" | "do_statement" => sleep().is_some_and(|seconds| {
+            let condition = condition().unwrap_or_default();
+            !walks_items(condition)
+                && condition
+                    .split_once('<')
+                    .and_then(|(_, bound)| {
+                        leading_number(bound.trim_start_matches('=').trim_start())
+                    })
+                    .is_none_or(|rounds| too_long(rounds, seconds))
+        }),
         "for_statement" => sleep().is_some_and(|seconds| {
-            node.child_by_field_name("condition")
-                .filter(|condition| condition.kind() != "empty_statement")
-                .is_none_or(|condition| {
-                    text(condition, source)
-                        .split_once('<')
-                        .and_then(|(_, bound)| {
-                            leading_number(bound.trim_start_matches('=').trim_start())
-                        })
-                        .is_some_and(|rounds| too_long(rounds, seconds))
-                })
+            condition().is_none_or(|condition| {
+                let start = node
+                    .child_by_field_name("initializer")
+                    .map_or("", |start| text(start, source));
+                !walks_items(condition)
+                    && counted(start, condition).is_some_and(|rounds| too_long(rounds, seconds))
+            })
         }),
         _ => false,
     }
+}
+
+/// `i < items.length`: the loop paces its way through a list.
+fn walks_items(condition: &str) -> bool {
+    condition.split_once('<').is_some_and(|(index, bound)| {
+        let index = index.trim_start_matches('(').trim();
+        let bound = bound.trim_start_matches('=').trim_end_matches(')').trim();
+        index.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+            && (bound.ends_with(".length") || bound.ends_with(".size"))
+    })
 }
 
 #[cfg(test)]
@@ -288,6 +358,20 @@ mod tests {
     #[case::long_seq("for i in $(seq 1 60); do sleep 1; done", true)]
     #[case::c_style("for ((i=0;i<100;i++)); do sleep 1; done", true)]
     #[case::nested_shell("timeout 90 bash -c 'until test -f x; do sleep 1; done'", true)]
+    #[case::countdown("for ((i=100;i>0;i--)); do curl x && break; sleep 5; done", true)]
+    #[case::backticks("for i in `seq 1 60`; do sleep 5; done", true)]
+    #[case::elapsed("while [ $SECONDS -lt 60 ]; do sleep 1; done", true)]
+    #[case::step_seq("for i in $(seq 0 10 60); do curl x && break; sleep 1; done", false)]
+    #[case::step_range("for i in {0..60..20}; do sleep 1; done", false)]
+    #[case::counter(
+        "i=0; while ((i<3)); do git push && break; sleep 2; ((i++)); done",
+        false
+    )]
+    #[case::words("for repo in a b c; do gh api $repo; sleep 10; done", false)]
+    #[case::ifs(
+        "cat f | while IFS=' ' read -r a; do post \"$a\"; sleep 1; done",
+        false
+    )]
     #[case::retry("for i in 1 2 3; do git push && break; sleep 2; done", false)]
     #[case::pacing("for f in *.json; do post \"$f\"; sleep 1; done", false)]
     #[case::input("cat x | while read -r line; do echo \"$line\"; sleep 1; done", false)]
@@ -311,6 +395,23 @@ mod tests {
     #[case::counted(
         "for (let i = 0; i < 60; i++) await sleep(1000)",
         Some(ScriptWait::Loop)
+    )]
+    #[case::countdown(
+        "for (let i = 60; i > 0; i--) await sleep(1000)",
+        Some(ScriptWait::Loop)
+    )]
+    #[case::deadline("while (Date.now() < end) await sleep(500)", Some(ScriptWait::Loop))]
+    #[case::walk(
+        "while (i < tabs.length) { await click(tabs[i++]); await sleep(500) }",
+        None
+    )]
+    #[case::time_limit(
+        "await Promise.race([work(), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 60000))])",
+        None
+    )]
+    #[case::resolved(
+        "await new Promise(done => setTimeout(() => done(), 45000))",
+        Some(ScriptWait::Long)
     )]
     #[case::retry("for (let i = 0; i < 3; i++) await sleep(2000)", None)]
     #[case::pacing("for (const tab of tabs) { await click(tab); await sleep(500) }", None)]
