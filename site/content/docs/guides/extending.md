@@ -58,4 +58,4 @@ Run `overbridge decorators refresh` from your own command when its output change
 
 ## Add keys, buttons and hooks
 
-[Key bindings](@/docs/reference/manual.md#key-bindings), [header buttons](@/docs/reference/manual.md#top-panel-buttons) and [hooks](@/docs/reference/manual.md#hooks) run your commands. They are read only from the root `config.yml`, so checking out a branch never runs what the branch says.
+[Key bindings](@/docs/reference/manual.md#key-bindings), [header buttons](@/docs/reference/manual.md#buttons) and [hooks](@/docs/reference/manual.md#hooks) run your commands. They are read only from the root `config.yml`, so checking out a branch never runs what the branch says.

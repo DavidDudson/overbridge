@@ -4,6 +4,11 @@ use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, div};
 use std::rc::Rc;
 
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::{
+    ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
+    DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
+    DIFF_RELOAD, DIFF_THREADS,
+};
 use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 
 use super::layout_switch;
@@ -25,9 +30,11 @@ impl DiffHeader {
     }
 }
 
-fn picks(item: Item, on_pick: &OnPick, command: Command) -> Entry {
+fn picks(item: Item, control: ControlId, on_pick: &OnPick, command: Command) -> Entry {
     let on_pick = Rc::clone(on_pick);
-    Entry::Item(item.on_click(move |window, cx| on_pick(Pick::Command(command), window, cx)))
+    Entry::Item(item.on_press(control, move |window, cx| {
+        on_pick(Pick::Command(command), window, cx);
+    }))
 }
 
 /// The three layouts, side by side in the row and as entries in the menu.
@@ -35,9 +42,10 @@ fn layout_control(id: &'static str, pane: &DiffPane, theme: &Theme, on_pick: &On
     let mode = pane.state().mode();
     let entries = layout_switch::LAYOUTS
         .iter()
-        .map(|&(listed, _, name)| {
+        .zip(layout_switch::LAYOUT_CONTROLS)
+        .map(|(&(listed, _, name), control)| {
             let item = Item::new(name).checked(listed == mode);
-            picks(item, on_pick, Command::Layout(listed))
+            picks(item, control, on_pick, Command::Layout(listed))
         })
         .collect();
     let select = Rc::clone(on_pick);
@@ -66,14 +74,14 @@ fn churn_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
             Variant::Ghost
         })
         .disabled(empty)
-        .on_click(move |_, window, cx| {
+        .on_press(DIFF_CHURN, move |_, window, cx| {
             click(Pick::Command(Command::ToggleEverything), window, cx);
         });
     let item = Item::new(label.clone()).checked(everything);
     let entry = if empty {
         Entry::Item(item.disabled("Nothing is hidden"))
     } else {
-        picks(item, on_pick, Command::ToggleEverything)
+        picks(item, DIFF_CHURN, on_pick, Command::ToggleEverything)
     };
     Control {
         width: button_width(&label),
@@ -100,7 +108,7 @@ pub(super) fn view_controls(
         let button = Button::new("diff-context", label.clone(), theme)
             .in_bar()
             .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| {
+            .on_press(DIFF_CONTEXT, move |_, window, cx| {
                 click(Pick::Command(Command::ToggleRelaxed), window, cx);
             });
         let item = Item::new(label.clone()).checked(pane.state().relaxed());
@@ -110,7 +118,7 @@ pub(super) fn view_controls(
                 .debug_selector(|| "diff-context".to_owned())
                 .child(button)
                 .into_any_element(),
-            entries: vec![picks(item, on_pick, Command::ToggleRelaxed)],
+            entries: vec![picks(item, DIFF_CONTEXT, on_pick, Command::ToggleRelaxed)],
         }
     });
     let layout = layout_control(layout_id, pane, theme, on_pick);
@@ -134,7 +142,7 @@ fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
         } else {
             Variant::Ghost
         })
-        .on_click(move |_, window, cx| {
+        .on_press(DIFF_ITEM_NAMES, move |_, window, cx| {
             click(Pick::Command(Command::ItemNames), window, cx);
         });
     Control {
@@ -145,6 +153,7 @@ fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
             .into_any_element(),
         entries: vec![picks(
             Item::new(label).checked(shown),
+            DIFF_ITEM_NAMES,
             on_pick,
             Command::ItemNames,
         )],
@@ -153,18 +162,20 @@ fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
 
 /// The settings used less, always in the menu.
 pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
-    let step = |label: &'static str, command| picks(Item::new(label), on_pick, command);
+    let step =
+        |label: &'static str, control, command| picks(Item::new(label), control, on_pick, command);
     let history = (!pane.is_read_only()).then(|| {
         [
-            step("Refresh", Command::Reload),
+            step("Refresh", DIFF_RELOAD, Command::Reload),
             Entry::Separator,
-            step("Older turn", Command::OlderTurn),
-            step("Newer turn", Command::NewerTurn),
-            step("Older edit", Command::OlderEdit),
-            step("Newer edit", Command::NewerEdit),
+            step("Older turn", DIFF_OLDER_TURN, Command::OlderTurn),
+            step("Newer turn", DIFF_NEWER_TURN, Command::NewerTurn),
+            step("Older edit", DIFF_OLDER_EDIT, Command::OlderEdit),
+            step("Newer edit", DIFF_NEWER_EDIT, Command::NewerEdit),
             Entry::Separator,
             picks(
                 Item::new("Follow edits").checked(pane.following()),
+                DIFF_FOLLOW,
                 on_pick,
                 Command::Follow,
             ),
@@ -175,10 +186,10 @@ pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
         .into_iter()
         .flatten()
         .chain([
-            picks(threads, on_pick, Command::Threads),
+            picks(threads, DIFF_THREADS, on_pick, Command::Threads),
             Entry::Separator,
-            step("Fold all", Command::FoldAll),
-            step("Expand all", Command::ExpandAll),
+            step("Fold all", DIFF_FOLD_ALL, Command::FoldAll),
+            step("Expand all", DIFF_EXPAND_ALL, Command::ExpandAll),
         ])
         .collect()
 }

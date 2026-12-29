@@ -1,0 +1,38 @@
+{
+  "$defs": {
+    "ClickInput": {
+      "examples": [
+        "mouse",
+        "keyboard"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "at": {
+      "description": "Epoch ms.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "id": {
+      "type": "string"
+    },
+    "input": {
+      "$ref": "#/$defs/ClickInput"
+    },
+    "screen": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "at",
+    "id",
+    "screen",
+    "input"
+  ],
+  "title": "ClickRecord",
+  "type": "object"
+}

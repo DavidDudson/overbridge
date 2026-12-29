@@ -19,9 +19,6 @@ use serde_json::json;
 use crate::phase::in_state;
 use crate::{Exit, Io};
 
-/// A read event stays in the file this long before a read prunes it.
-const READ_KEPT_MS: u64 = 24 * 60 * 60 * 1000;
-
 const WAIT_DEFAULT_S: u64 = 300;
 /// Under the ten minutes a tool call may take.
 const WAIT_MAX_S: u64 = 540;
@@ -273,7 +270,7 @@ fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>)
     Exit::Code(0)
 }
 
-/// `events` with `ids` marked read at `now`, and the ones read a day ago or more dropped.
+/// `events` with `ids` marked read at `now`.
 fn marked_read(events: Vec<Event>, ids: &[String], route: Route, now: u64) -> Vec<Event> {
     events
         .into_iter()
@@ -283,11 +280,6 @@ fn marked_read(events: Vec<Event>, ids: &[String], route: Route, now: u64) -> Ve
             } else {
                 event
             }
-        })
-        .filter(|event| {
-            event
-                .read_at_ms
-                .is_none_or(|at| now.saturating_sub(at) < READ_KEPT_MS)
         })
         .collect()
 }

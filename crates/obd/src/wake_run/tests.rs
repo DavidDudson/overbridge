@@ -166,6 +166,25 @@ fn finished_results_are_stored_delivered_and_marked_read() {
 }
 
 #[test]
+fn results_read_and_then_trimmed_are_not_delivered_again() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let id = rules::event_id(&[batch(true)]);
+    std::fs::create_dir_all(dir.path().join("inbox")).expect("inbox");
+    std::fs::write(
+        inbox::path(dir.path(), "w"),
+        json!({ "events": [], "trimmed": { "count": 1, "ids": [id] } }).to_string(),
+    )
+    .expect("seed");
+    seed(dir.path(), true);
+    let mut acts = Acts::default();
+
+    run(dir.path(), &plain(), 5_000, &closed(), &mut acts);
+
+    assert_eq!(acts.calls, Vec::<String>::new());
+    assert_eq!(left(dir.path()), 0);
+}
+
+#[test]
 fn a_failed_check_opens_one_ci_task_and_a_passed_one_none() {
     for (exit, outcome, titles) in [
         (0, Outcome::Passed, vec![]),

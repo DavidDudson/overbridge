@@ -62,7 +62,7 @@
             ${script}
           '';
         in
-        { inherit pkgs craneLib buildDeps common cargoArtifacts checkCommon checkArtifacts bin; };
+        { inherit pkgs craneLib buildDeps common cargoArtifacts checkCommon checkArtifacts asset bin; };
     in
     {
       packages = nixpkgs.lib.genAttrs systems (s:
@@ -98,17 +98,14 @@
             mkdir -p $out/share
             ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
           '';
-          gui = r.craneLib.buildPackage (guiCommon // {
-            cargoArtifacts = r.buildDeps guiCommon;
-            doCheck = false;
-            nativeBuildInputs = guiCommon.nativeBuildInputs ++ pkgs.lib.optional isLinux pkgs.desktop-file-utils;
-            postInstall = pkgs.lib.optionalString isLinux ''
-              install -Dm644 crates/ob-gui/assets/overbridge.desktop $out/share/applications/overbridge.desktop
+          # What both builds of the window add around its binary.
+          guiInstall = pkgs.lib.optionalString isLinux ''
+              install -Dm644 ${./crates/ob-gui/assets/overbridge.desktop} $out/share/applications/overbridge.desktop
               desktop-file-validate $out/share/applications/overbridge.desktop
               # size:drawing. The -symbolic name lets GTK recolour it; the plain name is what docks look up by app id.
               for entry in 96:full 64:full 48:full 32:small 24:small 16:16; do
                 dir=$out/share/icons/hicolor/''${entry%:*}x''${entry%:*}/apps
-                install -Dm644 crates/ob-gui/assets/icons/''${entry#*:}.svg $dir/overbridge-symbolic.svg
+                install -Dm644 ${./crates/ob-gui/assets/icons}/''${entry#*:}.svg $dir/overbridge-symbolic.svg
                 ln -s overbridge-symbolic.svg $dir/overbridge.svg
               done
             '' + ''
@@ -116,8 +113,27 @@
               # obd sends the window rkyv only when this build stamp matches its own; without it every diff read is JSON.
               wrapProgram $out/bin/ob-gui ${pkgs.lib.optionalString (self ? rev) "--set OB_GUI_BUILD_VERSION v${version} --set OB_GUI_BUILD_TIME ${toString self.lastModified}"} ${pkgs.lib.optionalString isLinux "--prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share"}
             '';
+          sourceGui = r.craneLib.buildPackage (guiCommon // {
+            cargoArtifacts = r.buildDeps guiCommon;
+            doCheck = false;
+            nativeBuildInputs = guiCommon.nativeBuildInputs ++ pkgs.lib.optional isLinux pkgs.desktop-file-utils;
+            postInstall = guiInstall;
             meta.mainProgram = "ob-gui";
           });
+          # Only the libraries the binary links: the ones it loads at run time come from the wrapper's LD_LIBRARY_PATH.
+          releaseGui = pkgs.stdenv.mkDerivation {
+            pname = "ob-gui";
+            inherit (r.common) version;
+            src = pkgs.fetchurl r.asset;
+            nativeBuildInputs = [ pkgs.autoPatchelfHook pkgs.makeWrapper pkgs.desktop-file-utils ];
+            buildInputs = [ pkgs.stdenv.cc.cc.lib pkgs.libxcb pkgs.libxkbcommon ];
+            dontStrip = true;
+            installPhase = ''
+              install -Dm755 -t $out/bin ob-gui
+            '' + guiInstall;
+            meta.mainProgram = "ob-gui";
+          };
+          gui = if r.asset == null then sourceGui else releaseGui;
         in {
         # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });

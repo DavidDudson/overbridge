@@ -5592,6 +5592,7 @@ dependencies = [
  "ob-gui-diff-gpui",
  "ob-gui-fixture",
  "ob-gui-views",
+ "ob-job",
  "ob-migrate",
  "ob-proto",
  "ob-section",

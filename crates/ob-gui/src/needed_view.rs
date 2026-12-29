@@ -7,9 +7,11 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::Icon;
+use ob_gui_api::control_ids::NEEDED_OPEN;
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -37,7 +39,9 @@ fn row(index: usize, item: &Needed, theme: &Theme, on_press: &OnPress) -> impl I
         .px(px(f32::from(space::S12)))
         .py(px(f32::from(space::S4)))
         .clickable(theme)
-        .on_click(move |_, window, cx| press(Press::Open(chosen.clone()), window, cx))
+        .on_press(NEEDED_OPEN, move |_, window, cx| {
+            press(Press::Open(chosen.clone()), window, cx);
+        })
         .child(
             Icon::new(item.icon)
                 .flex_none()

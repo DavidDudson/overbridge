@@ -6,6 +6,7 @@
 mod macros;
 
 pub mod agent;
+pub mod clicks;
 pub mod doc;
 pub mod extra;
 pub mod gui;

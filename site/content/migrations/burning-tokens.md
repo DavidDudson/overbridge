@@ -1,6 +1,6 @@
 +++
 title = "The Working group is now Burning Tokens"
-description = "The sidebar group and status for a working agent have a new name."
+description = "The workspace group and status for a working agent have a new name."
 weight = 7
 
 [extra]

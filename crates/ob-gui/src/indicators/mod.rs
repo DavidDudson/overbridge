@@ -1,5 +1,6 @@
 //! The inbox, task and acceptance criteria indicators: what each shows, and what its popover lists.
 
+use ob_gui_api::control_ids::{ControlId, WORKSPACE_CRITERIA, WORKSPACE_INBOX, WORKSPACE_TASKS};
 use ob_gui_api::{Face, Tallies, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{Inbox, TaskLeft, TaskStatus};
@@ -15,6 +16,14 @@ pub(crate) enum Kind {
 
 impl Kind {
     pub(crate) const ALL: [Self; 3] = [Self::Inbox, Self::Tasks, Self::Criteria];
+
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Inbox => WORKSPACE_INBOX,
+            Self::Tasks => WORKSPACE_TASKS,
+            Self::Criteria => WORKSPACE_CRITERIA,
+        }
+    }
 
     pub(crate) const fn icon(self) -> Lucide {
         match self {

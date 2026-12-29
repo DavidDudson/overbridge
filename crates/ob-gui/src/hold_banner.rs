@@ -2,6 +2,7 @@
 
 use gpui::{App, ClickEvent, IntoElement, ParentElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{HOLD_LINK, HOLD_THAW};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{HoldFace, HoldWait, Theme, Token};
 
@@ -29,7 +30,7 @@ pub(crate) fn banner(
             || div().child(one.text.clone()).into_any_element(),
             |click| {
                 Button::new(("hold-wait", at), one.text.clone(), theme)
-                    .on_click(click)
+                    .on_press(HOLD_LINK, click)
                     .into_any_element()
             },
         )
@@ -60,6 +61,6 @@ pub(crate) fn banner(
         .children(thaw.map(|click| {
             Button::new("hold-thaw", "Thaw", theme)
                 .variant(Variant::Primary)
-                .on_click(click)
+                .on_press(HOLD_THAW, click)
         }))
 }

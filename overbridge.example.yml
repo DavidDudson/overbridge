@@ -33,7 +33,7 @@ project-management:
 #     In review: in-progress
 #     Waiting on vendor: blocked
 
-# Apps `overbridge app` and the top panel can start and stop. Default: none.
+# Apps `overbridge app` and the window can start and stop. Default: none.
 apps:
   - id: web                    # unique within the repo
     # label: web                       # shown in the panel; default: id
@@ -163,7 +163,7 @@ check-queue:
 
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
-# `idle-days`: the sidebar suggests `overbridge icebox` for a workspace whose PRs are all drafts and idle that long
+# `idle-days`: the window suggests `overbridge icebox` for a workspace whose PRs are all drafts and idle that long
 # (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.
 icebox:
   prune: [node_modules, target]
@@ -207,7 +207,7 @@ icebox:
 # agent:
 #   local-review: true
 
-# Decorators add badges, a sort and groups to the sidebar's workspace cards, and with `lists` badges and
+# Decorators add badges, a sort and groups to the workspace cards, and with `lists` badges and
 # columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
 # { "<row key>": { "badges": [{ "text", "color" }], "sort": n, "group": "name", "fields": { "<column>": "text" } } }.
 # Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.
@@ -217,7 +217,7 @@ icebox:
 #     timeout-seconds: 10
 #     refresh-seconds: 60
 #     groups: [MINE, REVIEWING, SIDE]
-#     lists: [workspaces, tickets, prs]   # default [workspaces]: the sidebar's cards only
+#     lists: [workspaces, tickets, prs]   # default [workspaces]: the workspace cards only
 
 # Key bindings: a key a list (tickets, prs) does not use runs a command or sends text to an agent.
 # Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an

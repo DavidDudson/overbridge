@@ -664,9 +664,11 @@ access to other workspaces and direct branch switching. Do not work around it.
 - Run the narrowest check first: the one spec file or project you changed. Once it passes, widen to the project's target. Run the affected-only check last.
   After a failure, fix the cause and rerun only what failed (the failing command, or the "rerun only what failed" block that `check --changed` prints), never the full set, because each wide rerun
   waits in the queue again. `unchanged since last run` on a result means the code did not change. Fix the code before you rerun.
-- Waiting: a queued check (exit 75), a background task and a detached script each report to this session when they end. End the
-  turn and let the result wake you. Do not call `Poll` in a loop. Call `Poll` once, only when a result you started is due. Every `Poll` result stays in your
-  context. Keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or `--grep <regex>`), and never return a whole log or file.
+- Waiting: end the turn after you start a subagent or a background command. Its end wakes you, and so do a queued check (exit 75), a detached
+  script and the PR watch. Never call `Poll` to wait. For anything else, run `overbridge wait fresh --until <condition>` (repeat `--until` for more),
+  then end the turn. Conditions: pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>. A command that starts with `sleep` is killed at its timeout, not moved to the background.
+- Every result stays in your context. Keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or
+  `--grep <regex>`), and never return a whole log or file.
 
 ## Finishing a turn
 

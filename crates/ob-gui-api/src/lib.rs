@@ -2,6 +2,7 @@
 
 mod armada;
 mod ci;
+pub mod control_ids;
 mod fuzzy;
 mod geometry;
 mod header;

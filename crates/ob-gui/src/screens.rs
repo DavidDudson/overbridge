@@ -3,6 +3,10 @@
 use gpui::Keystroke;
 
 use crate::tabs::Tab;
+use ob_gui_api::control_ids::{
+    ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_CHECKS, SCREEN_FINISHED, SCREEN_FLEET,
+    SCREEN_ORCHESTRATOR, SCREEN_PERF, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING, SCREEN_WORK,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -17,6 +21,41 @@ pub(crate) enum Screen {
     Perf,
     Audit,
     Armada,
+}
+
+impl Screen {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Orchestrator => SCREEN_ORCHESTRATOR,
+            Self::Fleet => SCREEN_FLEET,
+            Self::Reviews => SCREEN_REVIEWS,
+            Self::Work => SCREEN_WORK,
+            Self::Repos => SCREEN_REPOS,
+            Self::Running => SCREEN_RUNNING,
+            Self::Checks => SCREEN_CHECKS,
+            Self::Finished => SCREEN_FINISHED,
+            Self::Perf => SCREEN_PERF,
+            Self::Audit => SCREEN_AUDIT,
+            Self::Armada => SCREEN_ARMADA,
+        }
+    }
+
+    /// What a click record calls the screen.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Orchestrator => "orchestrator",
+            Self::Fleet => "fleet",
+            Self::Reviews => "reviews",
+            Self::Work => "work",
+            Self::Repos => "repos",
+            Self::Running => "running",
+            Self::Checks => "checks",
+            Self::Finished => "finished",
+            Self::Perf => "perf",
+            Self::Audit => "audit",
+            Self::Armada => "armada",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

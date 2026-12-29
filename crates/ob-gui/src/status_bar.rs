@@ -13,6 +13,7 @@ use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
+use ob_gui_api::control_ids::{ControlId, STATUS_REPO_CI};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, LimitRisk, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
 use ob_gui_views::CheckIcon;
@@ -21,6 +22,7 @@ use ob_proto::identity::BuildId;
 use ob_units::{Duration as Span, Millis};
 
 use crate::check_icon;
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::error_log::{self, Fault};
@@ -35,7 +37,7 @@ type OnRepo = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 fn opens_repo(item: Stateful<Div>, repo: String, open: OnRepo, theme: &Theme) -> Stateful<Div> {
     item.clickable(theme)
-        .on_click(move |_, window, cx| open(&repo, window, cx))
+        .on_press(STATUS_REPO_CI, move |_, window, cx| open(&repo, window, cx))
 }
 type OnChangelog = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -319,7 +321,7 @@ pub(crate) struct StatusBar {
     theme: Theme,
     on_open: Option<OnOpen>,
     on_repo: Option<OnRepo>,
-    on_changelog: Option<OnChangelog>,
+    on_changelog: Option<(ControlId, OnChangelog)>,
 }
 
 impl StatusBar {
@@ -343,11 +345,12 @@ impl StatusBar {
     }
 
     /// Without it the version is only words.
-    pub(crate) fn on_changelog(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_changelog = Some(Rc::new(handler));
+        self.on_changelog = Some((control, Rc::new(handler)));
         self
     }
 
@@ -375,11 +378,18 @@ impl Draw {
             .debug_selector(move || selector.to_string())
             .when_some(self.on_open.clone().zip(opens), |item, (open, screen)| {
                 item.clickable(&self.theme)
-                    .on_click(move |_, window, cx| open(screen, window, cx))
+                    .on_press(screen.control(), move |_, window, cx| {
+                        open(screen, window, cx);
+                    })
             })
     }
 
-    fn version(&self, version: String, unseen: bool, open: Option<OnChangelog>) -> Stateful<Div> {
+    fn version(
+        &self,
+        version: String,
+        unseen: bool,
+        open: Option<(ControlId, OnChangelog)>,
+    ) -> Stateful<Div> {
         let unseen = unseen.then(|| {
             shaped(Mark::Dot, Token::Signal, &self.theme)
                 .debug_selector(|| "status-unseen".to_owned())
@@ -388,9 +398,9 @@ impl Draw {
         self.item("status-version", None)
             .child(version)
             .children(unseen)
-            .when_some(open, |item, open| {
+            .when_some(open, |item, (control, open)| {
                 item.clickable(&self.theme)
-                    .on_click(move |_, window, cx| open(window, cx))
+                    .on_press(control, move |_, window, cx| open(window, cx))
             })
     }
 

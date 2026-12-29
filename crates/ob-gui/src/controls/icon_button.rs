@@ -8,10 +8,12 @@ use gpui::{
 };
 use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size};
 use ob_gui_api::{Theme, Token};
 
 use super::{paint, ring_token, ringed};
+use crate::click_log;
 use crate::lucide::Lucide;
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -90,11 +92,15 @@ impl IconButton {
         self
     }
 
-    pub(crate) fn on_click(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Box::new(handler));
+        self.on_click = Some(Box::new(move |event, window, cx| {
+            click_log::record(control, window, cx);
+            handler(event, window, cx);
+        }));
         self
     }
 }

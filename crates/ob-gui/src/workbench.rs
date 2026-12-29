@@ -5,6 +5,7 @@ use gpui::{
     AnyElement, App, Div, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled,
     Window, div, px,
 };
+use ob_gui_api::control_ids::{WORKBENCH_THREAD, WORKBENCH_WORK};
 use ob_gui_api::metrics::size;
 use ob_gui_api::{Theme, Token};
 
@@ -176,7 +177,7 @@ fn side_tabs(strip: TabStrip, on_side: Option<OnSide>) -> TabStrip {
     let Some(on_side) = on_side else {
         return strip;
     };
-    strip.on_select(move |index, window, cx| {
+    strip.on_press(WORKBENCH_THREAD, move |index, window, cx| {
         let side = if index == 0 { Side::Thread } else { Side::Work };
         on_side(side, window, cx);
     })
@@ -204,7 +205,10 @@ impl RenderOnce for Workbench {
                 (thread, Some(right))
             }
             (Work::Tab, Some(slot)) => {
-                let tabs = vec![TabItem::new("Thread"), TabItem::new(slot.title)];
+                let tabs = vec![
+                    TabItem::new("Thread"),
+                    TabItem::new(slot.title).control(WORKBENCH_WORK),
+                ];
                 let active = usize::from(self.side == Side::Work);
                 let strip = side_tabs(
                     TabStrip::new("workbench-side", tabs, active, &self.theme)

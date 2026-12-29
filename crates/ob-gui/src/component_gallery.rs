@@ -10,6 +10,7 @@ use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_diff::parse_diff;
+use ob_gui_api::control_ids::GALLERY;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
@@ -151,7 +152,9 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
                 Button::new(id, label, theme).variant(variant)
             };
             [
-                button("").on_click(|_, _, _| {}).into_any_element(),
+                button("")
+                    .on_press(GALLERY, |_, _, _| {})
+                    .into_any_element(),
                 button("focused").show_focus(true).into_any_element(),
                 button("disabled").disabled(true).into_any_element(),
             ]
@@ -200,7 +203,7 @@ fn icon_buttons(theme: &Theme) -> Vec<AnyElement> {
     let button = |id: &'static str| IconButton::new(id, Lucide::Settings, "Settings", theme);
     vec![
         button("gallery-icon")
-            .on_click(|_, _, _| {})
+            .on_press(GALLERY, |_, _, _| {})
             .into_any_element(),
         button("gallery-icon-off").on(false).into_any_element(),
         button("gallery-icon-on").on(true).into_any_element(),
@@ -217,7 +220,7 @@ fn checkboxes(theme: &Theme) -> Vec<AnyElement> {
     let checkbox = |id: &'static str, label, checked| Checkbox::new(id, label, checked, theme);
     vec![
         checkbox("gallery-check-on", "On", true)
-            .on_change(|_, _, _| {})
+            .on_press(GALLERY, |_, _, _| {})
             .into_any_element(),
         checkbox("gallery-check-off", "Off", false).into_any_element(),
         checkbox("gallery-check-focused", "Focused", true)
@@ -236,7 +239,7 @@ fn switches(theme: &Theme) -> Vec<AnyElement> {
     let switch = |id: &'static str, label, checked| Switch::new(id, label, checked, theme);
     vec![
         switch("gallery-switch-on", "On", true)
-            .on_change(|_, _, _| {})
+            .on_press(GALLERY, |_, _, _| {})
             .into_any_element(),
         switch("gallery-switch-off", "Off", false).into_any_element(),
         switch("gallery-switch-focused", "Focused", true)
@@ -293,7 +296,7 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
         .in_bar()
         .into_any_element(),
         SegmentedControl::new("gallery-segments", ["Unified", "Side by side"], 0, theme)
-            .on_select(|_, _, _| {})
+            .on_press(&[GALLERY; 2], |_, _, _| {})
             .into_any_element(),
         SegmentedControl::new(
             "gallery-segments-focused",
@@ -365,7 +368,9 @@ impl RenderOnce for SelectSample {
             _ => ["Haiku", "Sonnet", "Opus"].map(SharedString::from).to_vec(),
         };
         let state = window
-            .use_keyed_state(id, cx, |window, cx| Select::state(&options, 0, window, cx))
+            .use_keyed_state(id, cx, |window, cx| {
+                Select::state(GALLERY, &options, 0, window, cx)
+            })
             .read(cx)
             .clone();
         let select = |label| Select::new(&state, &options, label, &self.theme);
@@ -647,7 +652,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
         div()
             .w(px(width))
             .h_full()
-            .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
+            .child(strip.on_press(GALLERY, |_, _, _| {}).on_close(|_, _, _| {}))
             .into_any_element()
     };
     vec![
@@ -888,7 +893,7 @@ fn tooltips(theme: &Theme) -> Vec<AnyElement> {
 fn menu_entries() -> Vec<Entry> {
     vec![
         Entry::Header("#4119 Waiting".into()),
-        Entry::Item(Item::new("Open in editor").on_click(|_, _| {})),
+        Entry::Item(Item::new("Open in editor").on_press(GALLERY, |_, _| {})),
         Entry::Item(Item::new("Open PR")),
         Entry::Item(Item::new("Follow edits").checked(true)),
         Entry::Item(Item::new("Show threads").checked(false)),
@@ -923,8 +928,10 @@ impl RenderOnce for DialogSample {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let card = self.dialog.card(&self.theme, window);
         let Self { id, dialog, theme } = self;
-        let opener = Button::new(id, "Open dialog", &theme)
-            .on_click(move |_, window, cx| dialog.clone().open(&theme, window, cx));
+        let opener =
+            Button::new(id, "Open dialog", &theme).on_press(GALLERY, move |_, window, cx| {
+                dialog.clone().open(&theme, window, cx);
+            });
         div()
             .flex()
             .flex_col()
@@ -948,10 +955,10 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
         "The branch is merged and the workspace stays open.",
         "Merge",
     )
-    .other("Open PR", |_, _| {})
+    .other("Open PR", GALLERY, |_, _| {})
     .body(|| div().child("2 commits, 9 files").into_any_element())
     .width(580)
-    .on_confirm(|_, _| {});
+    .on_press(GALLERY, |_, _| {});
     let work = LocalWork {
         ws: "w1".to_owned(),
         digest: String::new(),
@@ -984,7 +991,7 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
         &removal::removal("#4119", Some("Drop the legacy currency table"), &work),
         theme,
     )
-    .other("Remove and lose these", |_, _| {});
+    .other("Remove and lose these", GALLERY, |_, _| {});
     [
         ("gallery-dialog-discard", discard),
         ("gallery-dialog-merge", merge),
@@ -1094,7 +1101,8 @@ impl RenderOnce for PaletteSample {
         palette.update(cx, |palette, _| palette.set_theme(self.theme.clone()));
         let target = palette.clone();
         let typed = self.query;
-        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme).on_click(
+        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme).on_press(
+            GALLERY,
             move |_, window, cx| {
                 CommandPalette::open(&target, window, cx);
                 target.update(cx, |palette, cx| palette.set_query(typed, window, cx));

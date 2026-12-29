@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use gpui::{AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb};
 use ob_gui_api::Token;
+use ob_gui_api::control_ids::AGENT_START;
 use ob_gui_api::metrics::space;
 
 use super::{PAD, PaneKind, Shell, session_id};
@@ -60,7 +61,7 @@ pub(super) fn empty_pane(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> An
         let ws = ws.to_owned();
         Button::new("start-agent", "Start agent", &shell.theme)
             .variant(Variant::Primary)
-            .on_click(move |_, _, cx| {
+            .on_press(AGENT_START, move |_, _, cx| {
                 let _gone = weak.update(cx, |shell, cx| start(shell, &ws, cx));
             })
     });

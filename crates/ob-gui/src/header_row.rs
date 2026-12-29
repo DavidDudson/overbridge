@@ -11,6 +11,7 @@ use crate::controls::icon_button::IconButton;
 use crate::controls::view_header::ViewHeader;
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry};
+use ob_gui_api::control_ids::VIEW_MORE;
 
 #[derive(Default)]
 pub(super) struct HeaderRow {
@@ -44,7 +45,7 @@ pub(super) fn more(
     let shell = cx.weak_entity();
     let name = key.to_owned();
     let button = IconButton::new("view-more", Lucide::Ellipsis, "More settings", &this.theme)
-        .on_click(move |_, window, cx| {
+        .on_press(VIEW_MORE, move |_, window, cx| {
             shell
                 .update(cx, |shell, cx| click(shell, &name, &entries, window, cx))
                 .unwrap_or_default();
