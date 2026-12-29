@@ -23,7 +23,7 @@ The Apple silicon archive and Homebrew install carry `Overbridge.app`. Copy it i
 cp -R "$(brew --prefix overbridge)/libexec/Overbridge.app" /Applications/
 ```
 
-Opening it reads your login shell's environment, starts the server if none answers and opens the window. It picks up a newer `ob-gui` by itself after an upgrade. It needs the `overbridge` install it came with, and writes to `~/Library/Logs/Overbridge.log`.
+Opening it reads your login shell's environment, starts the server if none answers and opens the window. It picks up a newer `ob-gui` by itself after an upgrade. An archive installed before the app existed gets it from the next release `overbridge upgrade` installs; run `cp -R` again if a release note says the app changed. It needs the `overbridge` install it came with, and writes to `~/Library/Logs/Overbridge.log`.
 
 The app is not signed with an Apple developer certificate or notarized. Homebrew does not quarantine what a formula downloads, so it opens without a warning. A copy from an archive your browser downloaded is quarantined: allow it under System Settings, Privacy & Security, Open Anyway.
 

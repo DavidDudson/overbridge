@@ -46,7 +46,8 @@ pub(crate) fn which(path: &str, name: &str) -> Option<String> {
 
 /// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside `ob` or on `PATH`.
 pub(crate) fn resolve(ctx: &Ctx<'_>) -> Option<String> {
-    (ctx.var)("OVERBRIDGE_GUI_BIN")
+    (ctx.var)(ob_spawn::APP_WINDOW_VAR)
+        .or_else(|| (ctx.var)("OVERBRIDGE_GUI_BIN"))
         .filter(|path| !path.is_empty())
         .or_else(|| beside_self((ctx.var)("OVERBRIDGE_SELF").as_deref(), "ob-gui"))
         .or_else(|| (ctx.var)("PATH").and_then(|path| which(&path, "ob-gui")))

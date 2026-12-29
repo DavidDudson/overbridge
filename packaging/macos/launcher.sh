@@ -3,8 +3,9 @@
 # the window, the server and every agent then see the PATH a terminal does. `overbridge gui` starts the server.
 if [ "${1:-}" != --in-shell ]; then
   mkdir -p "$HOME/Library/Logs"
-  # zsh, bash and fish all take these flags; fish passes no positional parameters to -c, so the path is quoted in.
-  exec "${SHELL:-/bin/zsh}" -l -i -c "exec /bin/sh '$0' --in-shell" >"$HOME/Library/Logs/Overbridge.log" 2>&1 </dev/null
+  # zsh, bash and fish all take these flags and expand a variable in -c. A variable keeps any quote in the path intact.
+  export OB_LAUNCHER="$0"
+  exec "${SHELL:-/bin/zsh}" -l -i -c 'exec /bin/sh "$OB_LAUNCHER" --in-shell' >"$HOME/Library/Logs/Overbridge.log" 2>&1 </dev/null
 fi
 
 alert() {
@@ -28,4 +29,4 @@ if ! cmp -s "$gui" "$copy"; then
   cp "$gui" "$copy.new" && mv -f "$copy.new" "$copy" || alert "Could not update Overbridge.app. Check that you own it."
 fi
 
-OVERBRIDGE_GUI_BIN="$copy" exec "$bin/overbridge" gui
+OB_GUI_APP_BIN="$copy" exec "$bin/overbridge" gui

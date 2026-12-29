@@ -16,7 +16,7 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const PARTS: [&str; 4] = ["ob", "obd", "ob-hook", "share/overbridge"];
 
 /// Replaced when the archive has them: an older release, which `upgrade <version>` can still install, has none.
-const OPTIONAL: [&str; 1] = ["ob-gui"];
+const OPTIONAL: [&str; 2] = ["ob-gui", "Overbridge.app"];
 
 fn all_parts() -> impl Iterator<Item = &'static str> {
     PARTS.into_iter().chain(OPTIONAL)
@@ -91,7 +91,11 @@ fn replace(new: &Path, from: &Path, old: &Path) -> Res<()> {
     }
 
     if !new.exists() {
-        return fs::remove_file(from).map_err(io_fail(from));
+        // a folder was moved to `old` whole, so only a file is still here
+        if from.is_file() {
+            fs::remove_file(from).map_err(io_fail(from))?;
+        }
+        return Ok(());
     }
 
     ob_fs::move_path(new, from).map_err(|err| Fail(err.to_string()))

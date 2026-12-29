@@ -15,13 +15,13 @@ fn script(path: &Path, text: &str) {
 fn the_launcher_opens_a_bundled_copy_of_the_installed_window() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bin = dir.path().join("bin");
-    let macos = dir.path().join("Overbridge.app/Contents/MacOS");
+    let macos = dir.path().join("Sam's Apps/Overbridge.app/Contents/MacOS");
     fs::create_dir_all(&bin).expect("mkdir");
     fs::create_dir_all(&macos).expect("mkdir");
     script(&bin.join("ob-gui"), "#!/bin/sh\nexit 0\n");
     script(
         &bin.join("overbridge"),
-        "#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$OVERBRIDGE_GUI_BIN\"\n",
+        "#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$OB_GUI_APP_BIN\"\n",
     );
     let template = include_str!("../../../packaging/macos/launcher.sh");
     let launcher = macos.join("Overbridge");
