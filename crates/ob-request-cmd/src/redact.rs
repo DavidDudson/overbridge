@@ -82,7 +82,7 @@ fn build_patterns() -> Option<Patterns> {
     let plain = |pattern: &str| compile(&format!("{EDGE}{pattern}"));
 
     Some(Patterns {
-        stray: compile(r#"[\x1b\x{9b}]([a-z "'])"#)?,
+        stray: compile(r"(\x1b(?:[@-_]|\([0B])|\x{9b}[0-9:;?])|[\x1b\x{9b}]")?,
         control: compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")?,
         secrets: vec![
             (
@@ -129,10 +129,10 @@ pub(crate) fn redact_output(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return WITHHELD.to_owned();
     };
-    let kept = patterns.stray.replace_all(text, "$1");
+    let sequences = patterns.stray.replace_all(text, "$1");
     let plain = patterns
         .control
-        .replace_all(&strip_ansi(&kept), "")
+        .replace_all(&strip_ansi(&sequences), "")
         .into_owned();
 
     patterns.secrets.iter().fold(plain, |out, (pattern, to)| {
@@ -169,6 +169,8 @@ mod tests {
     #[case::private_key_flag("run --private-key hunter2 x")]
     #[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
     #[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
+    #[case::double_escape("\x1b\x1btoken=hunter2")]
+    #[case::escape_intermediate("\x1b(token=hunter2")]
     fn leaks_nothing(#[case] text: &str) {
         assert!(
             !redact_output(text).contains("hunter2"),
