@@ -54,6 +54,14 @@ pub fn block(
     if !item.after.iter().any(|after| after == on) {
         item.after.push(on.to_owned());
     }
+    if let Some(blocker) = next.item_mut(on)
+        && blocker.status == Status::Pending
+        && blocker.workspace.is_none()
+        && blocker.follows.iter().any(|filer| filer == key)
+    {
+        blocker.after.retain(|after| after != key);
+        blocker.follows.retain(|filer| filer != key);
+    }
     check(&next).map_err(BlockRefusal::List)?;
     match next.item(key).map(|item| ground(&next, item, limits)) {
         Some(Ground::Default) => return Err(BlockRefusal::Free(None)),
@@ -80,6 +88,28 @@ mod tests {
     use super::*;
     use crate::testing::{armada, put};
     use crate::{Mode, Stacking};
+
+    #[test]
+    fn a_filer_can_block_on_the_ticket_it_filed() {
+        let mut fleet = armada(Mode::Merge, &[("1", &[]), ("2", &["1"])]);
+        put(&mut fleet, "1", Status::Running);
+        if let Some(filed) = fleet.item_mut("app#2") {
+            filed.follows = vec!["app#1".to_owned()];
+            filed.after = vec!["app#1".to_owned()];
+        }
+        let repo = |_: &str| (Stacking::Branch, 0);
+        let limits = Limits {
+            max_parallel: 4,
+            open: usize::MAX,
+            now_ms: 0,
+            freezes: false,
+            repo: &repo,
+            class: &|_| 0,
+        };
+
+        assert_eq!(block(&mut fleet, "app#1", "app#2", limits), Ok(()));
+        assert_eq!(fleet.item("app#2").map(|item| item.after.len()), Some(0));
+    }
 
     #[rstest]
     #[case::queued_and_held(Mode::Merge, "app#2", Status::PrOpen, None)]

@@ -3,6 +3,7 @@ use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
+use super::popout_host::{self, Panel};
 use super::*;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
@@ -885,6 +886,154 @@ pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visual
 }
 
 #[gpui::test]
+fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                split_view::drawn_sides(shell, "work").len(),
+                split_view::sessions_shown(shell, "work").is_empty(),
+                view_mode_host::full(shell).is_some(),
+            )
+        })
+    };
+    let beside = (2, false, false);
+    let cinema = (1, true, false);
+    let full = (1, true, true);
+
+    for content in [Content::Browser, Content::Artifacts] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = Sides::default().picked(Side::Right, content);
+            cx.notify();
+        });
+
+        let seen = [
+            "shift-c", "shift-c", "shift-f", "shift-c", "escape", "shift-f", "escape",
+        ]
+        .map(|keys| press(cx, keys));
+
+        assert_eq!(
+            seen,
+            [cinema, beside, full, cinema, beside, full, beside],
+            "{content:?}"
+        );
+    }
+
+    // every chord that asks for a hidden pane ends the mode and shows it
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Browser);
+        cx.notify();
+    });
+    for chord in ["alt-a", "alt-z", "alt-d"] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.split.shows = Shows::only(Side::Left);
+            cx.notify();
+        });
+        press(cx, "shift-c");
+        assert_eq!(press(cx, chord).0, 2, "{chord}");
+    }
+    shell.update(cx, |shell, _| shell.diff_column.blur());
+    assert_eq!(press(cx, "shift-c"), cinema);
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.go_to("other", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(
+        shell.read_with(cx, |shell, _| split_view::drawn_sides(shell, "other").len()),
+        2
+    );
+}
+
+#[gpui::test]
+fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+    for panel in [Panel::Browser, Panel::Artifacts] {
+        let before = Sides::default().picked(Side::Right, panel.content());
+        let move_out = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diff_column.sides = before;
+                    popout_host::move_out(shell, panel, window, cx);
+                });
+            });
+            cx.run_until_parked();
+            cx.windows()
+        };
+
+        let windows = move_out(cx);
+        assert_eq!(
+            (windows.len(), sides(cx).shows(panel.content())),
+            (2, false),
+            "{panel:?}"
+        );
+        // the next start opens with it in the column
+        assert_eq!(
+            shell.read_with(cx, |shell, _| popout_host::saved_sides(shell)),
+            before,
+            "{panel:?}"
+        );
+        // its button and key bring the window forward, not the side back
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| match panel {
+                Panel::Browser => browser_host::toggle(shell, window, cx),
+                Panel::Artifacts => artifacts_host::toggle(shell, window, cx),
+            });
+        });
+        cx.run_until_parked();
+        assert!(!sides(cx).shows(panel.content()), "{panel:?}");
+
+        let main = cx.update(|window, _| window.window_handle());
+        for popped in windows.into_iter().filter(|window| *window != main) {
+            for ws in ["other", "work"] {
+                shell.update(cx, |shell, cx| {
+                    shell.controller.open_workspace(ws);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                assert_eq!(
+                    VisualTestContext::from_window(popped, cx).window_title(),
+                    Some(format!("{} · {ws}", panel.content().label()))
+                );
+            }
+            cx.update(|_, cx| popped.update(cx, |_, window, _| window.remove_window()))
+                .expect("the panel's window");
+        }
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+
+        // picking it in a side takes it back too
+        move_out(cx);
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = before;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+    }
+}
+
+#[gpui::test]
 fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
@@ -967,6 +1116,31 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
     });
     assert_eq!(written, [("why".to_owned(), false)]);
     assert_eq!((kept, logged), (written, true));
+
+    // the artifacts' own window takes a comment too
+    let main = cx.update(|window, _| window.window_handle());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            popout_host::move_out(shell, Panel::Artifacts, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let popped = cx.windows().into_iter().find(|window| *window != main);
+    let mut popped = VisualTestContext::from_window(popped.expect("the panel's window"), cx);
+    let block = popped
+        .debug_bounds("artifact-block-0")
+        .expect("the heading");
+    popped.simulate_click(block.center(), gpui::Modifiers::none());
+    popped.run_until_parked();
+    popped.simulate_keystrokes("o k enter");
+    popped.run_until_parked();
+    assert_eq!(
+        shell.read_with(&popped, |shell, _| artifacts_host::comments_view::held(
+            shell
+        )
+        .len()),
+        2
+    );
 }
 
 #[gpui::test]
@@ -1059,7 +1233,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    let none = cx.debug_bounds("title-artifacts").is_none();
+    let none = cx.debug_bounds("header-artifacts").is_none();
 
     shell.update(cx, |shell, cx| {
         let rows = r#"{"artifacts":[
@@ -1072,7 +1246,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     cx.run_until_parked();
 
     let picked = ["artifact-row-b", "artifact-row-a"].map(|row| {
-        let icon = cx.debug_bounds("title-artifacts").expect("an icon");
+        let icon = cx.debug_bounds("header-artifacts").expect("an icon");
         cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
         cx.run_until_parked();
         // a review starts folded behind its head
@@ -1098,6 +1272,68 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     assert_eq!(
         picked,
         ["b", "a"].map(|id| (Content::Artifacts, Some(id.to_owned())))
+    );
+}
+
+#[gpui::test]
+fn the_header_button_opens_and_closes_the_turns_in_one_pane_and_in_a_split(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+
+    for width in [700.0, 1600.0] {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+
+        let drawn = [(); 2].map(|()| {
+            let button = cx.debug_bounds("header-turns").expect("a button");
+            cx.simulate_click(button.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| split_view::turns_drawn(shell))
+        });
+
+        assert_eq!(drawn, [true, false], "{width}");
+    }
+}
+
+#[gpui::test]
+fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext| {
+        let button = cx.debug_bounds("header-turns").expect("a button");
+        cx.simulate_click(button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.turns_shown())
+    };
+
+    let opened = press(cx);
+    shell.update(cx, |shell, _| shell.focus_turns(false));
+    let closed = press(cx);
+    let reopened = press(cx);
+    shell.update(cx, |shell, cx| {
+        shell.overlay = Overlay::Composer;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let uncovered = press(cx);
+
+    assert_eq!(
+        [opened, closed, reopened, uncovered],
+        [true, false, true, true]
     );
 }
 

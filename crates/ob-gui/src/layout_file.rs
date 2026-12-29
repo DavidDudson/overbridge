@@ -6,6 +6,7 @@ use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
 use serde::{Deserialize, Serialize};
 
+use crate::browser_panel::PageSize;
 use crate::docked::Docked;
 use crate::layout::{Right, Split};
 use crate::sides::Sides;
@@ -56,6 +57,9 @@ pub(crate) struct Saved {
     /// What every diff pane shows.
     #[serde(default, rename = "diff-view", with = "SavedPrefs")]
     pub(crate) view: DiffPrefs,
+    /// The browser side's page size.
+    #[serde(default, rename = "page-size")]
+    pub(crate) page: PageSize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -96,6 +100,7 @@ pub(crate) fn save(root: &Path, saved: Saved) {
 
 #[cfg(test)]
 mod tests {
+    use ob_browser::{Emulation, Preset};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -120,6 +125,10 @@ mod tests {
                 threads_hidden: true,
                 follow: true,
                 item_names: true,
+            },
+            page: PageSize {
+                preset: Preset::Custom,
+                custom: Emulation::new(800, 600, false),
             },
         };
 
@@ -150,6 +159,7 @@ mod tests {
                 right: Right::default(),
                 diff: None,
                 view: DiffPrefs::default(),
+                page: PageSize::default(),
             }
         );
     }

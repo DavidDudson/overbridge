@@ -224,6 +224,12 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     }
 }
 
+/// Add a ticket just filed from the folder `dir` to the armada its filer works for: what to tell the
+/// filer, none when there is no such armada.
+pub fn follow_up(env: &Env, filed: &ob_work::Filed<'_>, io: &mut Io<'_>) -> Option<String> {
+    armada::follow::join(&ctx_of(env, io), filed)
+}
+
 /// Run `args` (the words from the command name on): the exit code, or `None` when this crate cannot answer them.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();

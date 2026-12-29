@@ -514,6 +514,18 @@ impl Terminals {
         self.element(id)
     }
 
+    /// The rows of each live pane last shown.
+    pub(crate) fn shown_text(&self, cx: &App) -> Vec<String> {
+        self.shown
+            .iter()
+            .filter_map(|id| match self.slots.get(id) {
+                Some(Slot::Live(pane)) if pane.is_visible() => Some(pane.text(cx)),
+                Some(Slot::Live(_) | Slot::Failed(_)) | None => None,
+            })
+            .flatten()
+            .collect()
+    }
+
     /// Leaves what is shown as it is, for one of several panes on screen.
     pub(crate) fn element(&mut self, id: &str) -> Result<AnyElement, String> {
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {

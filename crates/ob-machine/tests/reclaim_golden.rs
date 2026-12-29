@@ -236,6 +236,7 @@ fn victims_and_their_order_match_ts() -> Res<()> {
             groups: &groups,
             machine: entry,
             class_rank: &rank,
+            behind: &|_| 0,
             class_count: count(&item["classes"])?,
             config: &config,
         };
@@ -312,6 +313,7 @@ fn every_rung_of_the_ladder_matches_ts() -> Res<()> {
                 groups: &groups,
                 machine: machine(&index["machine"])?,
                 class_rank: &rank,
+                behind: &|_| 0,
                 class_count: count(&index["classes"])?,
                 config: &config,
             },
