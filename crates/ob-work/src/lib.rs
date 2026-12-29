@@ -31,7 +31,6 @@ mod diff_render;
 mod diff_show;
 mod diff_toggle;
 mod diff_ws;
-mod explore_apps;
 mod explore_sync;
 mod gh;
 mod git;
@@ -68,8 +67,6 @@ mod stack_verify;
 mod sync_main;
 mod task;
 mod ticket_decor;
-mod tty;
-pub mod turns;
 mod view;
 mod viewer;
 mod whip_plan;
@@ -80,11 +77,8 @@ mod worklist_facts;
 pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, gui_artifacts};
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
-pub use explore_apps::stop_explore_apps;
 pub use item::{ItemFacts, ItemNames, NameFault, TrackerWrite, branch_stamp, sync_tracker};
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
-pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
-pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
 pub use ticket_decor::{decorate_tickets, worklist_decor};
 pub use worklist_facts::worklist_facts;
@@ -100,10 +94,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "focus"],
     &["diff", "open"],
     &["diff", "panel"],
-    &["diff", "pane"],
-    &["diff", "viewer"],
     &["widths"],
-    &["local-review-pane"],
     &["local-review", "clear"],
     &["pr", "checks"],
     &["pr", "context"],
@@ -161,7 +152,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["prs", "triage"],
     &["explore", "sync"],
     &["sync-main"],
-    &["turns"],
     &["view"],
     &["whip", "plan"],
     &["lsp"],
@@ -307,15 +297,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "panel", rest @ ..] => {
             diff_panel::run(env, &diff_panel::Tmux, &diff_overlay::Tmux, rest, io)
         }
-        ["diff", "pane", rest @ ..] => {
-            viewer::run(env, &diff_git::Proc, viewer::Mode::Pane, rest, io)
-        }
-        ["diff", "viewer", rest @ ..] => {
-            viewer::run(env, &diff_git::Proc, viewer::Mode::Viewer, rest, io)
-        }
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, &diff_overlay::Tmux, rest, io),
-        ["turns", rest @ ..] => turns::host::run(env, rest, io),
-        ["local-review-pane", rest @ ..] => local_review::run(env, rest, io),
         ["local-review", "clear", rest @ ..] => local_review::clear(env, rest, io),
         ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
@@ -423,7 +405,6 @@ mod tests {
                 "silence",
                 "app",
                 "widths",
-                "local-review-pane",
                 "local-review",
                 "whoami",
                 "init",

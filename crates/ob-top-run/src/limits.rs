@@ -8,9 +8,6 @@ use ob_top_cmd::Failure;
 /// In ms; the config is reread after this even if its file looks unchanged.
 const RELOAD_MS: u64 = 30_000;
 
-/// Default for `timeouts.refresh-seconds`.
-const CHILD_SECONDS: u64 = 180;
-
 /// Default for `timeouts.git-seconds`.
 const GIT_SECONDS: u64 = 30;
 
@@ -23,14 +20,12 @@ pub(crate) type Layers = Result<RootLayers, Failure>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {
-    pub child: Duration,
     pub git: Duration,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            child: Duration::from_secs(CHILD_SECONDS),
             git: Duration::from_secs(GIT_SECONDS),
         }
     }
@@ -50,13 +45,8 @@ impl Limits {
         let defaults = Self::default();
 
         Self {
-            child: seconds("refresh", defaults.child),
             git: seconds("git", defaults.git),
         }
-    }
-
-    pub(crate) fn load(file: &Path) -> Self {
-        Self::of(&load(file))
     }
 }
 
@@ -142,10 +132,6 @@ impl<'a> RootCache<'a> {
 
         layers
     }
-
-    pub(crate) fn limits(&mut self) -> Limits {
-        Limits::of(&self.layers())
-    }
 }
 
 #[cfg(test)]
@@ -163,32 +149,20 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_come_from_the_timeouts_block() {
+    fn the_git_limit_comes_from_the_timeouts_block() {
         let secs = Duration::from_secs;
         let cases = [
-            (layers(&json!({})), Limits::default()),
+            (layers(&json!({})), secs(30)),
             (
-                layers(&json!({ "timeouts": { "refresh-seconds": 300, "git-seconds": 7 } })),
-                Limits {
-                    child: secs(300),
-                    git: secs(7),
-                },
+                layers(&json!({ "timeouts": { "git-seconds": 7 } })),
+                secs(7),
             ),
-            (
-                layers(&json!({ "timeouts": { "git-seconds": 9 } })),
-                Limits {
-                    child: secs(180),
-                    git: secs(9),
-                },
-            ),
-            (Err(Failure("broken".to_owned())), Limits::default()),
+            (Err(Failure("broken".to_owned())), secs(30)),
         ];
 
-        for (found, want) in cases {
-            assert_eq!(Limits::of(&found), want);
+        for (found, git) in cases {
+            assert_eq!(Limits::of(&found), Limits { git });
         }
-        assert_eq!(Limits::default().child, secs(180));
-        assert_eq!(Limits::default().git, secs(30));
     }
 
     #[test]
@@ -203,10 +177,10 @@ mod tests {
             Box::new(|_| {
                 reads.set(reads.get() + 1);
 
-                layers(&json!({ "timeouts": { "refresh-seconds": 100 + reads.get() } }))
+                layers(&json!({ "timeouts": { "git-seconds": 100 + reads.get() } }))
             }),
         );
-        // (clock ms, file mtime s, reads after the call, refresh limit after the call)
+        // (clock ms, file mtime s, reads after the call, git limit after the call)
         let steps = [
             (1_000, 1, 1, 101),
             (30_999, 1, 1, 101),
@@ -219,7 +193,11 @@ mod tests {
             clock.set(now);
             mtime.set(at);
 
-            assert_eq!(cache.limits().child, Duration::from_secs(want), "{now}");
+            assert_eq!(
+                Limits::of(&cache.layers()).git,
+                Duration::from_secs(want),
+                "{now}"
+            );
             assert_eq!(reads.get(), count, "{now}");
         }
     }

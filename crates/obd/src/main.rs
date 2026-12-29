@@ -36,7 +36,7 @@ struct Cli {
     /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable). `reclaim` has no pause rung: it never pauses or thaws a workspace.
     #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
-    /// One argv element of the command that starts `overbridge` (repeatable). If given, obd runs the watch tick and the sidebars stop starting one.
+    /// One argv element of the command that starts `overbridge` (repeatable). If given, obd runs the watch tick.
     #[arg(long = "watch-arg", allow_hyphen_values = true)]
     watch_arg: Vec<String>,
     /// One argv element of the command that runs an action's words, such as `overbridge` (repeatable). If given, obd serves `POST /v1/action`.
@@ -50,8 +50,6 @@ struct Cli {
 enum Cmd {
     /// Serve on the socket until replaced, stopped or idle (the default).
     Serve,
-    /// Run the sidebar's background duties once and exit. A sidebar starts this while the server is off.
-    SidebarDuties,
     /// Hold one agent's terminal apart from obd, so it outlives an obd restart. obd starts this.
     Hold {
         #[arg(long)]
@@ -136,17 +134,6 @@ fn run_hold(cli: &Cli) -> Option<ExitCode> {
     )
 }
 
-/// `obd sidebar-duties`: one turn of the duties; false for any other command.
-async fn run_duties(cli: &Cli, cfg: &Config) -> bool {
-    let wanted = matches!(cli.command, Some(Cmd::SidebarDuties));
-
-    if wanted {
-        obd::daemon::pane_once(cfg.id.clone(), &cfg.root).await;
-    }
-
-    wanted
-}
-
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
     let cli = Cli::parse();
@@ -177,10 +164,6 @@ async fn main() -> anyhow::Result<ExitCode> {
         .init();
 
     ob_meter::gh::init("obd", &obd::files::meta_dir(&cfg.root));
-
-    if run_duties(&cli, &cfg).await {
-        return Ok(ExitCode::SUCCESS);
-    }
 
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();

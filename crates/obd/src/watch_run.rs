@@ -986,7 +986,7 @@ mod tests {
 
         assert_eq!(
             calls(dir.path()),
-            vec!["local-review".to_owned(), "prs".to_owned()]
+            ["local-review", "prs", "blockers", "armada"].map(str::to_owned)
         );
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
@@ -1002,7 +1002,7 @@ mod tests {
         let first = calls(dir.path()).len();
         drop(beat(&run, handle.handle(), false));
 
-        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert_eq!((first, calls(dir.path()).len()), (4, 4));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 
@@ -1124,7 +1124,7 @@ mod tests {
         )
         .unwrap();
 
-        // a live supervisor is this machine's agent when it has no tmux
+        // a live supervisor is this machine's agent
         std::fs::write(
             meta.join("agent").join("ws1.launcher.json"),
             json!({ "pid": std::process::id(), "child": std::process::id() }).to_string(),

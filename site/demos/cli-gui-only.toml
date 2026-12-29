@@ -1,4 +1,4 @@
-description = "With OVERBRIDGE_NEXT=1, overbridge sidebar, top and up --fresh are refused and point at the window."
+description = "overbridge sidebar, top and up --fresh are refused and point at the window."
 width = 1280
 height = 720
 video = "cli-gui-only-0b1f872c.mp4"

@@ -1,8 +1,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ob_mux::tmux::{Direction, Mux, NewPane};
-use ob_ws::{find_pane, pane_title};
 use serde::Serialize;
 
 use crate::model::{Outcome, result_of};
@@ -155,73 +153,4 @@ fn wait(
 
         (clock.pause)(POLL);
     }
-}
-
-#[must_use]
-pub fn review_title(ws: &str) -> String {
-    format!("{} (propose)", pane_title(ws, "diff"))
-}
-
-/// Shows the review pane in `ws`'s tab in place of the diff. An error message when it could not; none when it is open.
-///
-/// `open` is the daemon's word that the review pane's session already runs.
-#[must_use]
-pub fn show_review(
-    ws: &str,
-    mux: &dyn Mux,
-    own: &[String],
-    cwd: &Path,
-    open: bool,
-) -> Option<String> {
-    let panes = mux.list_panes();
-    let title = review_title(ws);
-    let column = find_pane(&panes, ws, "diff");
-
-    // the pane is selected in every case, or the user's keys never reach it
-    if open {
-        if let Some(column) = column {
-            mux.focus_pane(&column.id);
-        }
-
-        return None;
-    }
-
-    if let Some(column) = column {
-        let mut command = own.to_vec();
-
-        command.extend(["propose-ui", "--ws", ws, "--pane"].map(str::to_owned));
-
-        if !mux.respawn_pane(&column.id, &command) {
-            return Some("could not open the review in the diff column".to_owned());
-        }
-
-        mux.focus_pane(&column.id);
-
-        return None;
-    }
-
-    let anchor = mux
-        .own_pane_id()
-        .map(str::to_owned)
-        .or_else(|| find_pane(&panes, ws, "claude").map(|pane| pane.id.clone()))
-        .unwrap_or_default();
-    let mut command = own.to_vec();
-
-    command.extend(["propose-ui", "--ws", ws].map(str::to_owned));
-
-    let opened = mux.new_pane(&NewPane {
-        anchor,
-        direction: Direction::Right,
-        title,
-        cwd: cwd.to_string_lossy().into_owned(),
-        command,
-        floating: true,
-        size: None,
-    });
-
-    (!opened).then(|| {
-        format!(
-            "could not open the review pane: run `overbridge propose-ui --ws {ws}` in a terminal"
-        )
-    })
 }

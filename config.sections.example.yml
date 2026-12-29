@@ -218,15 +218,6 @@ mux:
   # How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls.
   hidden-poll: "30s"
 
-# The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
-sidebar-run:
-  # A pane's ping that keeps the server up, or starts it, while a sidebar is open.
-  presence:
-    # Least time between two pings. A pane pings on its first poll, then at most this often.
-    every: "10s"
-    # A ping unanswered for this long triggers a server start.
-    timeout: "5s"
-
 # The `armada:` section.
 armada:
   # What unblocks an item when `armada create` names no `--mode`.

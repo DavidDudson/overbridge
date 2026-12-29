@@ -29,7 +29,6 @@ use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::pane_run::PaneHandle;
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{self, BuildId};
-use crate::view_run::ViewHandle;
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -1123,32 +1122,15 @@ fn pane_tick(core: &Arc<Core>) {
     let core = Arc::clone(core);
 
     tokio::spawn(async move {
-        pane_turn(&core, &pane, false).await;
+        pane_turn(&core, &pane).await;
         pane.done();
     });
 }
 
-/// One turn of the duties with no daemon, for a sidebar whose server is off.
-pub async fn pane_once(id: BuildId, root: &Path) {
-    let core = Core::new(id, std::process::id(), Instant::now(), None);
-
-    core.set_view(ViewHandle::new(root));
-    // with no daemon alive no view holds top data, so this one is the best there is
-    let alone = read_pid(&meta_dir(root).join("server.pid"))
-        .is_none_or(|pid| !ob_fs::liveness::pid_alive(pid));
-
-    pane_turn(
-        &core,
-        &PaneHandle::new(root, &crate::export_run::ob_program()),
-        alone,
-    )
-    .await;
-}
-
-/// The duties over the view a sidebar pane reads, so both see the same cards.
-async fn pane_turn(core: &Core, pane: &PaneHandle, alone: bool) {
+/// The duties over the served sidebar view.
+async fn pane_turn(core: &Core, pane: &PaneHandle) {
     // taken before the view, which may then hold more than this names, never less
-    let held = (!alone).then(|| core.tops().all().into_keys().collect());
+    let held = Some(core.tops().all().into_keys().collect());
     let view = cached_view(core, "sidebar", None)
         .await
         .filter(|reply| reply.status == 200)

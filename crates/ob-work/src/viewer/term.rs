@@ -9,25 +9,8 @@ pub(super) const GREEN: &str = "\u{1b}[32m";
 pub(crate) const BOLD: &str = "\u{1b}[1m";
 pub(crate) const DIM: &str = "\u{1b}[2m";
 
-/// Starts a frame that replaces the whole screen: colours reset, no autowrap, every cell blank.
-pub(super) const FRAME_START: &str = "\u{1b}[0m\u{1b}[?7l\u{1b}[2J";
-/// Ends it: autowrap back on.
-pub(super) const FRAME_END: &str = "\u{1b}[?7h";
-pub(super) const ENTER_SCREEN: &str =
-    "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
-pub(super) const LEAVE_SCREEN: &str =
-    "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
-
 pub(super) fn dim(text: &str) -> String {
     format!("{DIM}{text}{RESET}")
-}
-
-pub(super) fn bold(text: &str) -> String {
-    format!("{BOLD}{text}{RESET}")
-}
-
-pub(super) fn inverse(text: &str) -> String {
-    format!("\u{1b}[7m{text}{RESET}")
 }
 
 pub(super) use ob_termtext::{char_width, text_width};
@@ -57,27 +40,6 @@ pub(crate) fn fit(text: &str, width: usize) -> String {
     }
 
     format!("{out}…{}", " ".repeat(room.saturating_sub(used)))
-}
-
-/// The text in the width keeping its end, which is the part of a path that tells files apart.
-pub(super) fn tail_fit(text: &str, width: usize) -> String {
-    if text_width(text) <= width {
-        return fit(text, width);
-    }
-    let mut kept = String::new();
-
-    for ch in text.chars().rev() {
-        let mut next = String::from("…");
-        next.push(ch);
-        next.push_str(&kept);
-
-        if text_width(&next) > width {
-            break;
-        }
-        kept.insert(0, ch);
-    }
-
-    fit(&format!("…{kept}"), width)
 }
 
 /// Whether a character is a control character other than tab and newline, or a bidi or line-separator character.
@@ -223,71 +185,4 @@ pub(super) fn clip_ansi(text: &str, width: usize) -> String {
     out.push_str(RESET);
 
     out
-}
-
-/// Visits each cell: colour sequences (flagged, width 0) and printable characters with first column and width.
-pub(super) fn walk_cells(text: &str, mut each: impl FnMut(&str, bool, usize, usize)) {
-    let mut col = 0_usize;
-    // where the last printable character began: a zero-width one (a joiner, a variation selector) belongs to it
-    let mut last = 0_usize;
-    let mut rest = text;
-
-    while let Some(ch) = rest.chars().next() {
-        if ch == ESC {
-            let len = sgr_len(rest);
-
-            if let Some(seq) = len.and_then(|len| rest.get(..len)) {
-                each(seq, false, col, 0);
-            }
-            rest = rest.get(len.unwrap_or(1)..).unwrap_or_default();
-            continue;
-        }
-        let width = char_width(ch);
-        let mut buf = [0_u8; 4];
-
-        if !is_unsafe(ch) {
-            each(
-                ch.encode_utf8(&mut buf),
-                true,
-                if width > 0 { col } else { last },
-                width,
-            );
-        }
-
-        if width > 0 {
-            last = col;
-        }
-        col = col.saturating_add(width);
-        rest = rest.get(ch.len_utf8()..).unwrap_or_default();
-    }
-}
-
-const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn base64(bytes: &[u8]) -> String {
-    let mut out = String::new();
-
-    for chunk in bytes.chunks(3) {
-        let group = chunk.iter().enumerate().fold(0_u32, |acc, (at, byte)| {
-            acc | (u32::from(*byte) << (16_usize.saturating_sub(at.saturating_mul(8))))
-        });
-
-        for at in 0..4_usize {
-            if at > chunk.len() {
-                out.push('=');
-                continue;
-            }
-            let shift = 18_usize.saturating_sub(at.saturating_mul(6));
-            let index = usize::try_from((group >> shift) & 63).unwrap_or(0);
-
-            out.push(char::from(BASE64.get(index).copied().unwrap_or(b'A')));
-        }
-    }
-
-    out
-}
-
-/// The OSC 52 sequence that puts the text on the system clipboard (tmux forwards it with set-clipboard on).
-pub(super) fn copy_sequence(text: &str) -> String {
-    format!("\u{1b}]52;c;{}\u{7}", base64(text.as_bytes()))
 }
