@@ -152,6 +152,71 @@ export const bashChanges = (result, cwd) => {
   return [...shown, ...rest]
 }
 
+/** Splits a shell command line into words, honouring quotes and backslash escapes. */
+const words = (line) => {
+  const out = []
+  let cur = ''
+  let quote = ''
+  let isOpen = false
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+
+    if (quote) {
+      if (ch === quote) quote = ''
+      else if (ch === '\\' && quote === '"' && i + 1 < line.length) cur += line[++i]
+      else cur += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      isOpen = true
+    } else if (ch === '\\' && i + 1 < line.length) {
+      cur += line[++i]
+      isOpen = true
+    } else if (/\s/.test(ch)) {
+      if (cur || isOpen) out.push(cur)
+      cur = ''
+      isOpen = false
+    } else {
+      cur += ch
+      isOpen = true
+    }
+  }
+
+  if (cur || isOpen) out.push(cur)
+
+  return out
+}
+
+/** Paths a plain `rm` or `git rm` command removes (recursive forms and globs are skipped). */
+const removedBy = (command, cwd) => {
+  const out = []
+
+  for (const part of command.split(/&&|;|\|\|/)) {
+    const [first, ...rest] = words(part)
+    const args = first === 'git' && rest[0] === 'rm' ? rest.slice(1) : first === 'rm' ? rest : undefined
+
+    if (!args || args.some(a => /^-\w*[rR]/.test(a))) continue
+
+    for (const tok of args)
+      if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok)) out.push(absOf(cwd, tok))
+  }
+
+  return out
+}
+
+/** The files one successful call changed: an edit's own result, the engine's diff of a command, else what a plain `rm` names. */
+export const changesOf = (tool, input, result, cwd) => {
+  if (isEditTool(tool)) {
+    const c = result ? changeOf(tool, result, cwd, input) : undefined
+    return c ? [c] : []
+  }
+  if (tool !== ToolName.Bash || typeof input.command !== 'string') return []
+  const fromDiff = result ? bashChanges(result, cwd) : []
+  return fromDiff.length
+    ? fromDiff
+    : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
+}
+
 /** git and gh work a Bash command did, in a few words each (`committed 1a2b3c4`, `PR #12 created`). */
 export const gitEventsOf = (result) => {
   const op = result?.gitOperation

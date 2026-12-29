@@ -1,15 +1,17 @@
 // What a REPL script did, gathered from the calls it made. A script's inner calls name no parent, so they are tied to it by
 // transcript order: the REPL result says `(dispatched #N)`, and eval N's calls are appended after its `repl-eval` event.
-import { bashChanges, changeOf, ChangeKind, clip, errorOf, folderFile, isEditTool, isToolWrapper, Outcome, rowOf, ToolName, toneOf } from './summary.mjs'
+import { changesOf, ChangeKind, clip, errorOf, folderFile, isEditTool, isToolWrapper, Outcome, rowOf, ToolName, toneOf } from './summary.mjs'
 
 const INNER_ID = 'repl_'
 const DISPATCHED_RE = /^\(dispatched #(\d+)\)/
-const EVENT_RE = /<event\b([^>]*\bkind="repl-eval"[^>]*)>(\s*<log>[\s\S]*?<\/log>)?(\s*<error>)?/g
+const EVENT_RE = /<event\b([^>]*\bkind="repl-eval"[^>]*)>(?:\s*<log>[\s\S]*?<\/log>)*(?:\s*<error>\s*([^\n<]*))?/g
+/** A `Poll` result names its real events; anything else event-shaped in it is quoted text. */
+const NONCES_RE = /^<system>authentic event nonces for this delivery: ([^—<]*)—/
 const COMMAND_TOOLS = new Set([ToolName.Bash, 'Monitor'])
 const SEARCH_TOOLS = new Set([ToolName.Grep, ToolName.Glob])
 const VERB_OF_KIND = { [ChangeKind.Create]: 'Create', [ChangeKind.Delete]: 'Delete', [ChangeKind.Update]: 'Update' }
 
-const attrOf = (attrs, name) => new RegExp(`\\b${name}="(\\d+)"`).exec(attrs)?.[1]
+const attrOf = (attrs, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1]
 
 const blocksOf = (message) => (Array.isArray(message?.content) ? message.content : [])
 
@@ -19,8 +21,7 @@ const textOf = (content) =>
 /** One inner call, cut to what its script's row needs. */
 export const digestOf = ({ id, tool, input, output, isErrored, cwd }) => {
   const result = !isErrored && output && typeof output === 'object' ? output : undefined
-  const edit = result && isEditTool(tool) ? changeOf(tool, result, cwd, input) : undefined
-  const changes = edit ? [edit] : result && tool === ToolName.Bash ? bashChanges(result, cwd) : []
+  const changes = isErrored ? [] : changesOf(tool, input, result, cwd)
   const row = isErrored ? { ...rowOf({ tool, input }, cwd), tail: errorOf(output, { first: true }) } : undefined
   const read = tool === ToolName.Read ? String(input.file_path ?? '') : undefined
   return { id, tool, changes, row, read }
@@ -86,9 +87,10 @@ export const scriptRows = (input, script) => {
   const summary = summaryOf(script.kids)
   const why = clip(input?.description ?? '')
   const isFailed = script.errored || script.kids.some(k => k.row)
+  const tail = [why && summary, script.error].filter(Boolean).join(' · ')
   return {
     state: isFailed ? Outcome.Failed : script.done ? Outcome.Ok : Outcome.Running,
-    head: { verb: 'Run', tone: toneOf(ToolName.Repl), target: why || summary, tail: why ? summary : '' },
+    head: { verb: 'Run', tone: toneOf(ToolName.Repl), target: why || summary, tail },
     under: [
       ...script.kids.filter(k => k.row).map(k => ({ id: k.id, state: Outcome.Failed, row: k.row })),
       ...changedFiles(script.kids).map(f => ({ id: f.id, state: Outcome.Ok, row: changeRow(f) })),
@@ -105,34 +107,44 @@ export const createScriptLedger = () => {
   const evals = new Map()
   const calls = new Map()
   const open = new Set()
-  const settled = new Set()
-  const ended = new Set()
+  const seenEnds = new Set()
+  /** Scripts that ended and whose inner calls have not arrived yet. */
+  const unclaimed = new Set()
   /** The script that owns the inner calls being appended; undefined between batches, null when it cannot be told. */
   let owner
 
+  const claimNext = (id) => {
+    unclaimed.add(id)
+    owner = undefined
+  }
+
   const onEvents = (text, changed) => {
-    for (const [, attrs, , error] of text.matchAll(EVENT_RE)) {
+    const nonces = NONCES_RE.exec(text)?.[1].trim().split(/\s+/)
+    for (const [, attrs, error] of text.matchAll(EVENT_RE)) {
+      if (nonces && !nonces.includes(attrOf(attrs, 'nonce'))) continue
       const n = attrOf(attrs, 'eval')
       const id = evals.get(n)
-      if (!settled.has(n)) {
-        settled.add(n)
-        ended.add(n)
-        owner = undefined
+      if (!seenEnds.has(n)) {
+        seenEnds.add(n)
+        claimNext(id ?? null)
       }
       if (!id) continue
       const script = scripts.get(id)
       script.done = true
       script.ms = Number(attrOf(attrs, 'ms') ?? 0) || script.ms
-      script.errored ||= Boolean(error)
+      if (error !== undefined) {
+        script.errored = true
+        script.error = errorOf(error, { first: true })
+      }
       changed.add(id)
     }
   }
 
   const ownerNow = () => {
     if (owner !== undefined) return owner
-    const candidates = ended.size > 0 ? [...ended].map(n => evals.get(n)) : [...open]
-    ended.clear()
-    owner = candidates.length === 1 ? (candidates[0] ?? null) : null
+    const candidates = unclaimed.size > 0 ? [...unclaimed] : [...open]
+    unclaimed.clear()
+    owner = candidates.length === 1 ? candidates[0] : null
     return owner
   }
 
@@ -164,31 +176,29 @@ export const createScriptLedger = () => {
         }
         if (!blocks.some(b => b.id?.startsWith(INNER_ID))) {
           owner = undefined
-          ended.clear()
+          unclaimed.clear()
         }
       } else if (message?.type === 'user') {
         if (door === 'queue' && origin?.kind === 'engine') onEvents(textOf(message.content), changed)
+        if (origin?.tool === ToolName.Poll) {
+          for (const result of blocks.filter(b => b.type === 'tool_result')) onEvents(textOf(result.content), changed)
+        }
         for (const result of blocks.filter(b => b.type === 'tool_result')) {
           if (open.delete(result.tool_use_id)) {
             const n = DISPATCHED_RE.exec(textOf(result.content))?.[1]
             const script = scripts.get(result.tool_use_id)
             if (n === undefined) {
               script.done = true
-              script.errored ||= result.is_error === true
-              owner = undefined
+              if (result.is_error === true) {
+                script.errored = true
+                script.error = errorOf(textOf(result.content), { first: true })
+              }
+              claimNext(result.tool_use_id)
             } else {
               evals.set(n, result.tool_use_id)
-              settled.delete(n)
+              seenEnds.delete(n)
             }
             changed.add(result.tool_use_id)
-          } else if (origin?.tool === ToolName.Poll) {
-            for (const [, attrs, , error] of textOf(result.content).matchAll(EVENT_RE)) {
-              const id = evals.get(attrOf(attrs, 'eval'))
-              if (id && error) {
-                scripts.get(id).errored = true
-                changed.add(id)
-              }
-            }
           }
         }
       }

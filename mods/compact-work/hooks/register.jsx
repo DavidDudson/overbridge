@@ -1,11 +1,9 @@
 import { atom, memberOf, read, update } from 'claude-code'
 
 import {
-  absOf,
-  bashChanges,
   ChangeKind,
   changedIn,
-  changeOf,
+  changesOf,
   clip,
   CollapsedKind,
   collapsedParts,
@@ -30,7 +28,6 @@ import {
   Outcome,
   outcomeOf,
   parseFenceDiff,
-  relTo,
   rowOf,
   shownClock,
   Tone,
@@ -205,58 +202,6 @@ const TAIL_COLOR = {
   [Outcome.Failed]: 'error',
 }
 
-/** Splits a shell command line into words, honouring quotes and backslash escapes. */
-const words = (line) => {
-  const out = []
-  let cur = ''
-  let quote = ''
-  let isOpen = false
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-
-    if (quote) {
-      if (ch === quote) quote = ''
-      else if (ch === '\\' && quote === '"' && i + 1 < line.length) cur += line[++i]
-      else cur += ch
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-      isOpen = true
-    } else if (ch === '\\' && i + 1 < line.length) {
-      cur += line[++i]
-      isOpen = true
-    } else if (/\s/.test(ch)) {
-      if (cur || isOpen) out.push(cur)
-      cur = ''
-      isOpen = false
-    } else {
-      cur += ch
-      isOpen = true
-    }
-  }
-
-  if (cur || isOpen) out.push(cur)
-
-  return out
-}
-
-/** Paths a plain `rm` or `git rm` command removes (recursive forms and globs are skipped). */
-const removedBy = (command, cwd) => {
-  const out = []
-
-  for (const part of command.split(/&&|;|\|\|/)) {
-    const [first, ...rest] = words(part)
-    const args = first === 'git' && rest[0] === 'rm' ? rest.slice(1) : first === 'rm' ? rest : undefined
-
-    if (!args || args.some(a => /^-\w*[rR]/.test(a))) continue
-
-    for (const tok of args)
-      if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok)) out.push(absOf(cwd, tok))
-  }
-
-  return out
-}
-
 const merge = (list, c) => {
   const prev = list.find(f => f.path === c.path)
   const rest = list.filter(f => f.path !== c.path)
@@ -333,13 +278,13 @@ const rowView = ($, e, row, state, key, callId, startedAt, ms, indent = INDENT) 
 }
 
 /** A script's row, with its failed calls and changed files under it. */
-const scriptView = ($, e, call, script, startedAt) => {
+const scriptView = ($, e, call, script, startedAt, callMs) => {
   const { Box } = $.ui.resolve(e)
   const id = idOf(call)
   const { state, head, under } = scriptRows(call.input, script)
   return (
     <Box flexDirection="column">
-      {rowView($, e, head, state, `script:${id}`, id, startedAt, script.ms)}
+      {rowView($, e, head, state, `script:${id}`, id, startedAt, script.ms ?? callMs)}
       {under.map((u, i) => rowView($, e, u.row, u.state, `script:${id}:${i}`, u.id, startedAt, undefined, INDENT + INDENT))}
     </Box>
   )
@@ -382,7 +327,7 @@ const drawGroup = async ($, e, next) => {
         {visible.map((c, i) => {
           if (scripts[i]) {
             readFold.breakRun()
-            return scriptView($, e, c, scripts[i], startedAt)
+            return scriptView($, e, c, scripts[i], startedAt, times[i])
           }
           const id = String(c.tool_use_id ?? i)
           const row = rowOf(c, cwd)
@@ -578,7 +523,7 @@ export const register = (on, options) => {
     const result = ran.result && typeof ran.result === 'object' ? ran.result : undefined
 
     if (isEditTool(e.tool) && result) {
-      const c = changeOf(e.tool, result, cwd, input)
+      const [c] = changesOf(e.tool, input, result, cwd)
       if (c) {
         await update($, files, list => merge(list, c))
         await noteFiles([c.path])
@@ -586,10 +531,7 @@ export const register = (on, options) => {
         focusDiff($, c.path)
       }
     } else if (e.tool === ToolName.Bash && typeof input.command === 'string') {
-      const fromDiff = result ? bashChanges(result, cwd) : []
-      const changed = fromDiff.length
-        ? fromDiff
-        : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
+      const changed = changesOf(e.tool, input, result, cwd)
       await update($, files, list => changed.reduce(merge, list))
       await noteFiles(changed.map(c => c.path))
       await noteLines(changed)
@@ -615,7 +557,7 @@ export const register = (on, options) => {
     const script = await scriptAt($, call)
     if (script) {
       readFold.breakRun()
-      return scriptView($, e, call, script, (await read($, turn)).startedAt)
+      return scriptView($, e, call, script, (await read($, turn)).startedAt, await timeOf($, e.props.tool_use_id))
     }
     const cwd = await cwdOf($)
     const row = rowOf(call, cwd)

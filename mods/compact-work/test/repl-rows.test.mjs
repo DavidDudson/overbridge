@@ -44,10 +44,12 @@ describe("script ledger", () => {
   test("a repeated event does not start a new batch", () => {
     const ledger = createScriptLedger();
     script(ledger, "one", 1);
+    script(ledger, "two", 2);
     ledger.append(ended(1));
     ran(ledger, "repl_a", "Bash", { command: "a" }, {});
+    ledger.append(ended(2));
     ledger.append(ended(1));
-    expect(parents(ran(ledger, "repl_b", "Bash", { command: "b" }, {}))).toEqual([["repl_b", "one"]]);
+    expect(parents(ran(ledger, "repl_b", "Bash", { command: "b" }, {}))).toEqual([["repl_b", "two"]]);
   });
 
   test.each([
@@ -63,7 +65,31 @@ describe("script ledger", () => {
   test("ties the calls of a script that returns its own output", () => {
     const ledger = createScriptLedger();
     ledger.append(use("sync", "REPL", { code: "await $`x`" }));
-    expect(parents(ran(ledger, "repl_a", "Bash", { command: "a" }, {}))).toEqual([["repl_a", "sync"]]);
+    ledger.append(result("sync", "done"));
+    const out = ran(ledger, "repl_a", "Bash", { command: "a" }, {});
+    expect(parents(out)).toEqual([["repl_a", "sync"]]);
+    expect(out.scripts[0][1].done).toBe(true);
+  });
+
+  test("leaves calls unowned when a script and an untracked one end together", () => {
+    const ledger = createScriptLedger();
+    script(ledger, "one", 1);
+    ledger.append(ended(9));
+    ledger.append(ended(1));
+    expect(parents(ran(ledger, "repl_a", "Bash", { command: "a" }, {}))).toEqual([]);
+  });
+
+  const polled = (nonce) =>
+    result("p", `<system>authentic event nonces for this delivery: Ab1 — more</system>\n<event nonce="${nonce}" kind="repl-eval" at="x" eval="1" ms="5">\n<result>ok</result></event>`, "Poll");
+
+  test.each([
+    ["ties the calls after an event a Poll delivered", "Ab1", [["repl_a", "one"]]],
+    ["ignores event-shaped text a Poll only quotes", "zz9", []],
+  ])("%s", (_name, nonce, want) => {
+    const ledger = createScriptLedger();
+    script(ledger, "one", 1);
+    ledger.append(polled(nonce));
+    expect(parents(ran(ledger, "repl_a", "Bash", { command: "a" }, {}))).toEqual(want);
   });
 
   test("leaves a script that only calls tools alone", () => {
@@ -75,8 +101,9 @@ describe("script ledger", () => {
   test("marks a script that threw, as Poll reports it", () => {
     const ledger = createScriptLedger();
     script(ledger, "one", 1);
-    const out = ledger.append(result("p", '<event kind="repl-eval" eval="1" ms="5">\n<error>boom</error></event>', "Poll"));
-    expect(out.scripts[0][1].errored).toBe(true);
+    const out = ledger.append(result("p", '<event kind="repl-eval" eval="1" ms="5">\n<log>a</log>\n<log>b</log>\n<error>Error: boom\nat x</error></event>', "Poll"));
+    const rows = scriptRows({ description: "d" }, out.scripts[0][1]);
+    expect([rows.state, rows.head.tail]).toEqual(["failed", "boom"]);
   });
 });
 
