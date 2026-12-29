@@ -2251,6 +2251,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// Why its sender sent it, where it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.
@@ -3248,7 +3251,16 @@ pub struct TopMenuPr {
     /// Absent when the pull request is merged or not listed yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<TopWatch>,
+    /// What the watch gave up nudging about, on a flagged pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flagged: Option<TopFlagged>,
     pub entries: Vec<TopMenuPrEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopFlagged {
+    pub nudges: u64,
+    pub about: String,
 }
 
 wire_enum! {

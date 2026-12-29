@@ -77,7 +77,7 @@ pub use bound::Chorded;
 pub use call::{
     ActionCall, ItemStart, Verdict, add_repo_call, admin_start_call, app_call, armada_pause_call,
     armada_retry_call, block_call, check_kill_call, check_move_call, cleanup_call,
-    guess_decide_call, icebox_call, item_start, kill_call, level_mapping_call,
+    guess_decide_call, icebox_call, inbox_retry_call, item_start, kill_call, level_mapping_call,
     local_review_clear_call, new_call, proposal_decide_call, relaunch_call, review_approve_call,
     review_ask_call, review_dismiss_call, review_draft_call, review_send_call, review_summary_call,
     review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call,

@@ -13,7 +13,8 @@ use crate::watch_deliver::{
     deliver, deliver_to, notice_of, raise_causes, refuse_logged_out, refuse_paused,
 };
 use crate::watch_fault::{EffectError, remove_because, said};
-use ob_fs::inbox::Notice;
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Label, Notice, push_labelled};
 use ob_proto::state::WatchEntry;
 use ob_watch::Cause;
 
@@ -43,6 +44,30 @@ fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, Effect
 }
 
 /// The reasons of a watch message; none from an older server.
+/// Puts a nudge in the inbox under the number and reason the tick gave it, where it gave one.
+fn label_and_tell(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    notice: Notice,
+    input: &Value,
+) -> Result<(), EffectError> {
+    let prompt = field(input, "prompt")?;
+    let text = |key: &str| input.get("label")?.get(key)?.as_str();
+    let Some((summary, why)) = text("summary").zip(text("why")) else {
+        return tell(ctx, ws, notice, prompt).map_err(said);
+    };
+
+    push_labelled(
+        &ctx.env.meta(),
+        ws,
+        (notice, prompt),
+        Label { summary, why },
+        &SystemPace,
+    )
+    .map(drop)
+    .ok_or_else(|| EffectError(format!("could not write {ws}'s inbox")))
+}
+
 fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
     input.get("causes").map_or_else(
         || Ok(Vec::new()),
@@ -148,7 +173,7 @@ fn effect(ctx: &mut Ctx<'_>, kind: &str, input: &Value) -> Result<Value, EffectE
                 Notice::Info
             };
 
-            tell(ctx, ws, notice, field(input, "prompt")?).map_err(said)?;
+            label_and_tell(ctx, ws, notice, input)?;
 
             Ok(Value::Bool(true))
         }

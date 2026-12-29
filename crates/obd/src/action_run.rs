@@ -180,6 +180,29 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
     })
 }
 
+/// `inner`, with a person's retry of a given-up message done here, so no command line can ask for it.
+#[must_use]
+pub fn with_inbox_retries(meta: PathBuf, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let [name, ws, id] = words else {
+            return inner(words, scene);
+        };
+        if name != ob_action::Action::InboxRetry.name() {
+            return inner(words, scene);
+        }
+        let error = ob_fs::inbox::retry(&meta, ws, id, &ob_fs::SystemPace)
+            .err()
+            .unwrap_or_default()
+            .to_owned();
+
+        Ran {
+            ok: error.is_empty(),
+            output: String::new(),
+            error,
+        }
+    })
+}
+
 pub type AgentStopper = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 /// `inner`, with a person's agent stop done here: the session is signalled, so it stays down and the workspace stays.
@@ -972,6 +995,39 @@ mod tests {
             .is_some_and(|text| text.starts_with(ob_fs::inbox::VERIFIED_SHIP)),
             error.is_empty()
         );
+    }
+
+    #[test]
+    fn a_retry_clears_the_give_up_of_a_stuck_message_only_once() {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        std::fs::write(
+            ob_fs::inbox::path(meta.path(), "w1"),
+            r#"{"events":[{"id":"a","category":"check-result","priority":3,"atMs":1,"summary":"s","body":"b","attempts":8,"gaveUpAtMs":2}]}"#,
+        )
+        .unwrap();
+        let never: Runner = Arc::new(|_, _| Ran {
+            ok: false,
+            output: String::new(),
+            error: "ran a command".to_owned(),
+        });
+        let runner = with_inbox_retries(meta.path().to_owned(), never);
+        let retry = || {
+            let words = ["inbox-retry", "w1", "a"].map(str::to_owned);
+
+            runner(&words, &Scene::default()).error
+        };
+
+        assert_eq!(ob_fs::inbox::stuck_count(meta.path(), "w1"), 1);
+        assert_eq!(retry(), "");
+        assert_eq!(
+            (
+                ob_fs::inbox::stuck_count(meta.path(), "w1"),
+                ob_fs::inbox::waking(meta.path(), "w1").len(),
+            ),
+            (0, 1)
+        );
+        assert_eq!(retry(), "that message is not waiting for a retry");
     }
 
     #[test]

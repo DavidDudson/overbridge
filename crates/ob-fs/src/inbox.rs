@@ -138,6 +138,9 @@ pub struct Event {
     /// A [`Route`] key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
+    /// Why the sender sent it, for the person reading the inbox.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     /// Fields another writer added.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -178,6 +181,7 @@ impl Event {
             gave_up_at_ms: None,
             sender: None,
             route: None,
+            why: None,
             extra: Map::new(),
         })
     }
@@ -222,6 +226,7 @@ impl Event {
             gave_up_at_ms: None,
             sender: Some(Sender::CheckQueue.key().to_owned()),
             route: None,
+            why: None,
             extra: Map::new(),
         }
     }
@@ -251,6 +256,7 @@ fn parse_event(value: &Value) -> Option<Event> {
         gave_up_at_ms: number(take("gaveUpAtMs")),
         sender: text(take("sender")),
         route: text(take("route")),
+        why: text(take("why")),
         extra,
     })
 }
@@ -866,7 +872,7 @@ pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
 /// The new id; none when it was not written.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> Option<String> {
-    add(meta, ws, (notice, body, false), false, pace)
+    add(meta, ws, (notice, body, false), (false, None), pace)
 }
 
 /// [`push`] for an event whose workspace should start a new conversation when it is thawed for it.
@@ -878,7 +884,7 @@ pub fn push_fresh(
     body: &str,
     pace: &impl Pace,
 ) -> Option<String> {
-    add(meta, ws, (notice, body, true), false, pace)
+    add(meta, ws, (notice, body, true), (false, None), pace)
 }
 
 /// Add the message a person typed or pressed in a frontend: a ship request is signed, so the agent need not ask about it.
@@ -890,16 +896,59 @@ pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> Option
         meta,
         ws,
         (Notice::Message(Sender::You), body, false),
-        is_ship(body),
+        (is_ship(body), None),
         pace,
     )
+}
+
+/// A summary and a reason a sender gives an event, in place of its category's own summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Label<'a> {
+    pub summary: &'a str,
+    pub why: &'a str,
+}
+
+/// [`push`] for an event a person reads by what it is about.
+#[must_use]
+pub fn push_labelled(
+    meta: &Path,
+    ws: &str,
+    (notice, body): (Notice, &str),
+    label: Label<'_>,
+    pace: &impl Pace,
+) -> Option<String> {
+    add(meta, ws, (notice, body, false), (false, Some(label)), pace)
+}
+
+/// Puts an event delivery gave up on back in line: unread, with no attempts counted.
+///
+/// # Errors
+///
+/// When the inbox cannot be written, or holds no unread event `id` that delivery gave up on.
+pub fn retry(meta: &Path, ws: &str, id: &str, pace: &impl Pace) -> Result<(), &'static str> {
+    let file = path(meta, ws);
+    let _lock = lock(&file, pace).ok_or("the inbox is locked")?;
+    let mut held = events(&file);
+    let event = held
+        .iter_mut()
+        .find(|event| text_of(event, "id") == id && is_unread(event))
+        .and_then(Value::as_object_mut)
+        .filter(|event| event.contains_key("gaveUpAtMs"))
+        .ok_or("that message is not waiting for a retry")?;
+
+    for key in ["gaveUpAtMs", "attempts", "retryAtMs"] {
+        event.shift_remove(key);
+    }
+    save(&file, &held)
+        .then_some(())
+        .ok_or("the inbox could not be written")
 }
 
 fn add(
     meta: &Path,
     ws: &str,
     (notice, body, fresh): (Notice, &str, bool),
-    sign: bool,
+    (sign, label): (bool, Option<Label<'_>>),
     pace: &impl Pace,
 ) -> Option<String> {
     let file = path(meta, ws);
@@ -911,8 +960,11 @@ fn add(
 
     let mut event = json!({
         "id": id, "category": category, "priority": priority_of(category), "atMs": now_ms,
-        "summary": summary, "body": body, "sender": notice.sender().key(),
+        "summary": label.map_or(summary, |label| label.summary), "body": body, "sender": notice.sender().key(),
     });
+    if let Some((label, fields)) = label.zip(event.as_object_mut()) {
+        fields.insert("why".to_owned(), json!(label.why));
+    }
     if fresh && let Some(fields) = event.as_object_mut() {
         fields.insert("fresh".to_owned(), json!(true));
     }

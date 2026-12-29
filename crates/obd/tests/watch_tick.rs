@@ -28,6 +28,7 @@ struct Fake {
     clean: bool,
     delivered: Vec<(String, String)>,
     nudged: Vec<(String, String)>,
+    labels: Vec<String>,
     causes: Vec<ob_watch::Cause>,
     removed: Vec<String>,
     fail_delivery: Option<String>,
@@ -160,9 +161,10 @@ impl WatchActs for Fake {
     fn nudge(
         &mut self,
         ws: &str,
-        prompt: &str,
+        (prompt, label): (&str, &ob_watch::NudgeLabel),
         causes: &[ob_watch::Cause],
     ) -> Result<(), pass::Failure> {
+        self.labels.push(label.summary.clone());
         self.causes.extend_from_slice(causes);
         self.nudged.push((ws.to_owned(), prompt.to_owned()));
         Ok(())
@@ -227,6 +229,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         clean: true,
         delivered: Vec::new(),
         nudged: Vec::new(),
+        labels: Vec::new(),
         causes: Vec::new(),
         removed: Vec::new(),
         fail_delivery: None,
@@ -632,6 +635,11 @@ fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> 
             pr: 7
         }],
         "the nudge says what it is about"
+    );
+    assert_eq!(
+        file.labels,
+        ["Nudge 1 of 3: lint"],
+        "the inbox names the nudge"
     );
     assert_eq!(
         file.nudged[0].0, "ws1",
