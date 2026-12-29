@@ -204,12 +204,7 @@ pub(crate) fn thaw(
     record: &Map<String, Value>,
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
-    thaw_in(
-        ctx,
-        ws,
-        record,
-        (LaunchRole::Implementer, prompt, true),
-    )?;
+    thaw_in(ctx, ws, record, (LaunchRole::Implementer, prompt, true))?;
 
     if record.get("stranded").is_none_or(Value::is_null) {
         return Ok(());

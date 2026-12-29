@@ -261,7 +261,12 @@ fn the_next_major_release_takes_pause_and_refuses_the_old_flag() -> Res<()> {
     let world = world("go")?;
     let next = [("OVERBRIDGE_NEXT", "1")];
 
-    let old = drive(&world, None, &["icebox", "w1", "--wait-inbox"].map(str::to_owned), &next)?;
+    let old = drive(
+        &world,
+        None,
+        &["icebox", "w1", "--wait-inbox"].map(str::to_owned),
+        &next,
+    )?;
 
     assert_eq!(old.code, 1);
     assert!(
