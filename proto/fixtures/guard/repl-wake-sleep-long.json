@@ -1,0 +1,21 @@
+{
+  "name": "repl-wake-sleep-long",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "REPL",
+    "tool_input": {
+      "code": "await sleep(60_000)"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command"
+  }
+}

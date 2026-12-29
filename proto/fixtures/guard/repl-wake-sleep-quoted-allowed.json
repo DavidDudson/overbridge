@@ -1,0 +1,20 @@
+{
+  "name": "repl-wake-sleep-quoted-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "REPL",
+    "tool_input": {
+      "code": "await write('s.sh', 'while true; do sleep 60; done')"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}
