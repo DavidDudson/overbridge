@@ -148,7 +148,7 @@ pub(crate) fn lines(rows: &[Row]) -> Vec<String> {
     }
     let width = rows
         .iter()
-        .map(|row| row.job.encode_utf16().count())
+        .map(|row| ob_termtext::text_width(&row.job))
         .fold(10, usize::max);
     let mut out = vec![format!(
         "{} {} {} {} {} {} {} {} {} {} {} {} {} {}",

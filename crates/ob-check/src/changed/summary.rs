@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::sync::LazyLock;
 
+use ob_termtext::{cell as padded, text_width};
 use regress::Regex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,11 +135,6 @@ pub(crate) fn format_ms(ms: Option<i64>) -> String {
     format!("{minutes}m{seconds:02}s")
 }
 
-/// Length in UTF-16 units.
-fn width(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
 /// A left-aligned table, columns separated by two spaces.
 fn table(head: &[&str], body: &[Vec<String>]) -> Vec<String> {
     let widths: Vec<usize> = head
@@ -146,8 +142,8 @@ fn table(head: &[&str], body: &[Vec<String>]) -> Vec<String> {
         .enumerate()
         .map(|(at, name)| {
             body.iter()
-                .map(|row| row.get(at).map_or(0, |cell| width(cell)))
-                .fold(width(name), usize::max)
+                .map(|row| row.get(at).map_or(0, |cell| text_width(cell)))
+                .fold(text_width(name), usize::max)
         })
         .collect();
     let line = |cells: Vec<&str>| {
@@ -157,7 +153,7 @@ fn table(head: &[&str], body: &[Vec<String>]) -> Vec<String> {
             .map(|(at, cell)| {
                 let want = widths.get(at).copied().unwrap_or(0);
 
-                format!("{cell}{}", " ".repeat(want.saturating_sub(width(cell))))
+                padded(cell, want)
             })
             .collect();
 

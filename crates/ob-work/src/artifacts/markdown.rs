@@ -2,7 +2,9 @@
 
 use regex::Regex;
 
-use super::text::{bold, cyan, dim, len16, prefix16, strip_control, trim};
+use ob_termtext::{clip, text_width};
+
+use super::text::{bold, cyan, dim, strip_control, trim};
 
 /// Words of `text` wrapped to `width` columns; a word longer than the width is broken over rows.
 pub(super) fn wrap_text(text: &str, width: usize) -> Vec<String> {
@@ -17,11 +19,13 @@ pub(super) fn wrap_text(text: &str, width: usize) -> Vec<String> {
         let mut rest = word;
 
         while !rest.is_empty() {
-            let piece = prefix16(rest, limit);
-            // a piece is never empty: a character is at most two units and the limit is at least eight
+            let piece = clip(rest, limit);
+            // a piece is never empty: a character is at most two columns and the limit is at least eight
             rest = rest.get(piece.len()..).unwrap_or_default();
 
-            let joined = len16(&line).saturating_add(1).saturating_add(len16(piece));
+            let joined = text_width(&line)
+                .saturating_add(1)
+                .saturating_add(text_width(piece));
 
             if !line.is_empty() && joined > limit {
                 out.push(std::mem::take(&mut line));
@@ -59,7 +63,7 @@ fn hang(lead: &str, at: usize, row: &str) -> String {
     if at == 0 {
         format!("{lead}{row}")
     } else {
-        format!("{}{row}", " ".repeat(len16(lead)))
+        format!("{}{row}", " ".repeat(text_width(lead)))
     }
 }
 
@@ -111,7 +115,7 @@ pub(crate) fn render_markdown(text: &str, width: usize) -> Vec<String> {
             let lead = format!("{indent}{bullet} ");
             let rows = wrap_text(
                 found.get(3).map_or("", |words| words.as_str()),
-                width.saturating_sub(len16(&lead)),
+                width.saturating_sub(text_width(&lead)),
             );
             out.extend(
                 rows.iter()

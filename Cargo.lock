@@ -5312,6 +5312,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-state",
+ "ob-termtext",
  "ob-time",
  "ob-units",
  "pretty_assertions",
@@ -5458,6 +5459,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "ob-shellview",
+ "ob-termtext",
  "ob-time",
  "pretty_assertions",
  "serde",
@@ -5733,6 +5735,7 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "ob-table",
+ "ob-termtext",
  "ob-time",
  "predicates",
  "pretty_assertions",
@@ -5899,6 +5902,7 @@ dependencies = [
  "ob-stack",
  "ob-stacks",
  "ob-sweep",
+ "ob-termtext",
  "ob-time",
  "ob-units",
  "ob-view",
@@ -6519,6 +6523,7 @@ version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
  "serde_json",
+ "unicode-width",
 ]
 
 [[package]]

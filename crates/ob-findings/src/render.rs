@@ -1,5 +1,7 @@
 //! The text of `findings ls` and `findings stats`.
 
+use ob_termtext::{pad_start, text_width};
+
 use crate::cluster::party;
 use crate::fields::{number, shown, text, truthy};
 use crate::js;
@@ -30,20 +32,6 @@ fn shown_percent(value: Option<u64>) -> String {
     value.map_or_else(|| "\u{2014}".to_owned(), |share| format!("{share}%"))
 }
 
-fn pad_end(text: &str, width: usize) -> String {
-    format!(
-        "{text}{}",
-        " ".repeat(width.saturating_sub(js::utf16_len(text)))
-    )
-}
-
-fn pad_start(text: &str, width: usize) -> String {
-    format!(
-        "{}{text}",
-        " ".repeat(width.saturating_sub(js::utf16_len(text)))
-    )
-}
-
 fn table(head: &[String], rows: &[Vec<String>]) -> Vec<String> {
     let widths: Vec<usize> = head
         .iter()
@@ -51,8 +39,8 @@ fn table(head: &[String], rows: &[Vec<String>]) -> Vec<String> {
         .map(|(column, title)| {
             rows.iter()
                 .filter_map(|row| row.get(column))
-                .map(|cell| js::utf16_len(cell))
-                .fold(js::utf16_len(title), usize::max)
+                .map(|cell| text_width(cell))
+                .fold(text_width(title), usize::max)
         })
         .collect();
     let line = |cells: &[String]| {
@@ -62,7 +50,7 @@ fn table(head: &[String], rows: &[Vec<String>]) -> Vec<String> {
             .enumerate()
             .map(|(column, (cell, width))| {
                 if column == 0 {
-                    pad_end(cell, *width)
+                    ob_termtext::cell(cell, *width)
                 } else {
                     pad_start(cell, *width)
                 }
@@ -290,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn columns_pad_by_utf16_units() {
+    fn columns_pad_by_width() {
         let head = titles(&["", "n"]);
         let rows = vec![
             vec!["\u{1f600}".to_owned(), "1".to_owned()],

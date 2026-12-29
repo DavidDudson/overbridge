@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_git::RepoSpec;
+use ob_termtext::{cell as padded, text_width};
 use serde_json::Value;
 
 use crate::Ctx;
@@ -323,7 +324,7 @@ fn table(header: &[&str], rows: &[Vec<String>]) -> String {
                 rows.iter()
                     .map(|row| row.get(column).map_or("", String::as_str)),
             )
-            .map(|cell| cell.chars().map(char::len_utf16).sum::<usize>())
+            .map(text_width)
             .max()
             .unwrap_or(0)
     };
@@ -332,11 +333,7 @@ fn table(header: &[&str], rows: &[Vec<String>]) -> String {
         let padded: Vec<String> = cells
             .iter()
             .zip(&widths)
-            .map(|(cell, wide)| {
-                let used: usize = cell.chars().map(char::len_utf16).sum();
-
-                format!("{cell}{}", " ".repeat(wide.saturating_sub(used)))
-            })
+            .map(|(cell, wide)| padded(cell, *wide))
             .collect();
 
         format!("{}\n", padded.join("  ").trim_end())

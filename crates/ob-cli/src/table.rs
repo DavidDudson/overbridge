@@ -1,9 +1,6 @@
 //! The column layout of CLI tables.
 
-/// Length in UTF-16 code units.
-fn width(text: &str) -> usize {
-    text.encode_utf16().count()
-}
+use ob_termtext::{cell as padded, text_width as width};
 
 /// `header` and `rows` padded to their column widths, two spaces apart, each line trimmed at the end.
 #[must_use]
@@ -30,7 +27,7 @@ pub fn render(header: &[&str], rows: &[Vec<String>]) -> String {
             .enumerate()
             .map(|(index, work)| {
                 let cell = row.get(index).copied().unwrap_or_default();
-                format!("{cell}{}", " ".repeat(work.saturating_sub(width(cell))))
+                padded(cell, *work)
             })
             .collect();
         out.push_str(line.join("  ").trim_end());

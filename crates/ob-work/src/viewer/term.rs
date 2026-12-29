@@ -30,37 +30,7 @@ pub(super) fn inverse(text: &str) -> String {
     format!("\u{1b}[7m{text}{RESET}")
 }
 
-/// Private use code points: Nerd Font glyphs, one column wide in a Nerd Font Mono.
-const fn is_private_use(code: u32) -> bool {
-    matches!(code, 0xe000..=0xf8ff) || code >= 0xf0000
-}
-
-/// Columns one code point takes: 2 for emoji, 0 for variation selectors and joiners, else 1.
-const fn code_width(code: u32) -> usize {
-    if matches!(code, 0xfe0f | 0x200d) {
-        0
-    } else if is_private_use(code) {
-        1
-    } else if code >= 0x1f000
-        || matches!(
-            code,
-            0x231b | 0x23f3 | 0x2705 | 0x2753 | 0x274c | 0x26aa | 0x26ab
-        )
-    {
-        2
-    } else {
-        1
-    }
-}
-
-pub(super) fn char_width(ch: char) -> usize {
-    code_width(u32::from(ch))
-}
-
-/// Terminal columns the text takes (no escape sequences).
-pub(super) fn text_width(text: &str) -> usize {
-    text.chars().map(char_width).sum()
-}
+pub(super) use ob_termtext::{char_width, text_width};
 
 /// The text cut or padded to exactly the width in columns; a cut ends in an ellipsis.
 pub(crate) fn fit(text: &str, width: usize) -> String {

@@ -1,6 +1,6 @@
 //! `review aggregate`'s printed and saved output: findings with ids, coverage table, notes, per-reviewer tally, summary.
 
-use ob_shellview::js::utf16_len;
+use ob_termtext::{cell, pad_start, text_width};
 use serde_json::{Map, Number, Value, json};
 
 use super::aggregate::{
@@ -326,16 +326,6 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
     .to_owned()
 }
 
-fn pad(text: &str, width: usize, left: bool) -> String {
-    let fill = " ".repeat(width.saturating_sub(utf16_len(text)));
-
-    if left {
-        format!("{fill}{text}")
-    } else {
-        format!("{text}{fill}")
-    }
-}
-
 /// The coverage table: one row per reviewer that ran or was skipped, counts after the filters.
 pub(super) fn table(found: &Aggregate, plan: Option<&Plan>) -> String {
     let ran = ran_names(plan, &found.results);
@@ -379,16 +369,20 @@ pub(super) fn table(found: &Aggregate, plan: Option<&Plan>) -> String {
             format!("skipped ({reason})"),
         ]);
     }
-    let width = rows.iter().map(|row| utf16_len(&row[0])).max().unwrap_or(0);
+    let width = rows
+        .iter()
+        .map(|row| text_width(&row[0]))
+        .max()
+        .unwrap_or(0);
 
     rows.iter()
         .map(|row| {
             format!(
                 "{}  {}  {}  {}   {}",
-                pad(&row[0], width, false),
-                pad(&row[1], 2, true),
-                pad(&row[2], 3, true),
-                pad(&row[3], 6, true),
+                cell(&row[0], width),
+                pad_start(&row[1], 2),
+                pad_start(&row[2], 3),
+                pad_start(&row[3], 6),
                 row[4]
             )
         })
