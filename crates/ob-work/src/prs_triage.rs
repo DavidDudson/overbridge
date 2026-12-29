@@ -13,6 +13,7 @@ use ob_cli::prlist_refresh::{CommandGh, Held, Kind, run_with as refresh_in_proce
 use ob_cli::prlist_rows::iso;
 use ob_stacks::{cover, display_stacks};
 use ob_time::parse_utc;
+use ob_view::read::Probe;
 use ob_watch::{Holder, duplicates_of, match_watch_key};
 use ob_ws::{agent_state, at_rest};
 use serde_json::{Map, Value, json};
@@ -407,6 +408,20 @@ fn iso_of(ms: &Value) -> Option<String> {
         .ok()?)
 }
 
+fn marked_busy(mut row: Value, busy: &BTreeSet<(String, u64)>) -> Value {
+    let held = row
+        .get("repo")
+        .and_then(Value::as_str)
+        .zip(row.get("number").and_then(Value::as_u64))
+        .is_some_and(|(repo, pr)| busy.contains(&(repo.to_lowercase(), pr)));
+
+    if held && let Some(fields) = row.as_object_mut() {
+        fields.insert("busy".to_owned(), json!(true));
+    }
+
+    row
+}
+
 /// Triage every open PR from the @prs cache; `refresh_error` is a failed refresh the cache does not show.
 fn record_of(
     env: &Env,
@@ -426,11 +441,22 @@ fn record_of(
         .cloned()
         .unwrap_or_default();
     let cache = listed.unwrap_or_else(|| json!({}));
+    let busy = ob_view::read::busy_prs(
+        &env.meta(),
+        Probe {
+            now_ms,
+            alive: &pid_alive,
+        },
+        &ob_view::read::Tops::new(),
+    );
     let rows: Vec<Value> = cache
         .get("rows")
         .and_then(Value::as_array)
         .cloned()
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .map(|row| marked_busy(row, &busy))
+        .collect();
     let claims = claims_of(env, &state, &watching, now_ms);
     let world = World {
         env,
