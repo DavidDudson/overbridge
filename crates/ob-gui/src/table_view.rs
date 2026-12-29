@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use crate::check_icon::check_icon;
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::resource_icon::resource_label;
 use gpui::{
@@ -8,6 +9,7 @@ use gpui::{
     ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle,
     Window, div, point, px, rgb, uniform_list,
 };
+use ob_gui_api::control_ids::{TABLE_ROW, TABLE_SORT};
 use ob_gui_api::{
     Theme, Token,
     metrics::{size, space},
@@ -107,7 +109,7 @@ pub(crate) fn table(
             cell(column.kind)
                 .id(("table-column", at))
                 .clickable(theme)
-                .on_click(move |_, window, cx| on_column(at, window, cx))
+                .on_press(TABLE_SORT, move |_, window, cx| on_column(at, window, cx))
                 .child(resource_label(
                     column.kind.resource(),
                     heading(*column, at, table),
@@ -139,7 +141,7 @@ pub(crate) fn table(
                     .items_center()
                     .bg(if selected { fills.1 } else { fills.0 })
                     .clickable_unless(selected, &theme)
-                    .on_click(move |_, window, cx| on_row(&id, window, cx))
+                    .on_press(TABLE_ROW, move |_, window, cx| on_row(&id, window, cx))
                     .children(row.cells.iter().zip(&columns).map(|(value, column)| {
                         let base = cell(column.kind).whitespace_nowrap();
                         let paint = |token: Token| rgb(theme.color(token).hex());

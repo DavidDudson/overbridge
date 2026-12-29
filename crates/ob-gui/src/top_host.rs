@@ -3,6 +3,7 @@
 
 use std::sync::mpsc;
 
+use ob_gui_api::control_ids::{ControlId, TOP_BUTTON, TOP_LINE};
 use ob_gui_api::{Header, Key, KeyOutcome, Pane as _};
 use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 
@@ -30,6 +31,15 @@ impl Fetch for Prefetched {
 pub(crate) enum Click {
     Line(usize),
     Button(usize),
+}
+
+impl Click {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Line(_) => TOP_LINE,
+            Self::Button(_) => TOP_BUTTON,
+        }
+    }
 }
 
 pub(crate) struct TopHost {

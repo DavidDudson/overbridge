@@ -3,6 +3,11 @@ use std::rc::Rc;
 use gpui::{App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::{
+    ControlId, WORK_FILTER, WORK_GROUP_EPIC, WORK_GROUP_NEXT, WORK_GROUP_REPO, WORK_LEVEL_EPICS,
+    WORK_LEVEL_TASKS, WORK_SCOPE_ALL, WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SHOW_BLOCKED,
+    WORK_VIEW_GRAPH, WORK_VIEW_LIST,
+};
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
 
@@ -33,13 +38,18 @@ pub(crate) fn scope_switch(
     });
 
     Control::choice(
-        "work-scope",
+        ("work-scope", &SCOPE_CONTROLS),
         &["Mine", "Unassigned", "All"],
         on,
         theme,
         &select,
     )
 }
+
+const SCOPE_CONTROLS: [ControlId; 3] = [WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SCOPE_ALL];
+const GROUP_CONTROLS: [ControlId; 3] = [WORK_GROUP_REPO, WORK_GROUP_NEXT, WORK_GROUP_EPIC];
+const VIEW_CONTROLS: [ControlId; 2] = [WORK_VIEW_LIST, WORK_VIEW_GRAPH];
+const LEVEL_CONTROLS: [ControlId; 2] = [WORK_LEVEL_TASKS, WORK_LEVEL_EPICS];
 
 const GROUPINGS: [(Grouping, &str); 3] = [
     (Grouping::Repo, "By repo"),
@@ -63,7 +73,7 @@ pub(crate) fn group_switch(
     });
 
     Control::choice(
-        "work-group",
+        ("work-group", &GROUP_CONTROLS),
         &GROUPINGS.map(|(_, label)| label),
         on,
         theme,
@@ -79,7 +89,7 @@ pub(crate) fn blocked_toggle(
     let toggle: OnPress = Rc::new(move |window, cx| pick(!show, window, cx));
 
     Control::button(
-        "work-show-blocked",
+        ("work-show-blocked", WORK_SHOW_BLOCKED),
         "Show blocked".to_owned(),
         Some(show),
         theme,
@@ -95,7 +105,7 @@ pub(crate) fn view_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        "work-view",
+        ("work-view", &VIEW_CONTROLS),
         &["List", "Graph"],
         usize::from(graph),
         theme,
@@ -111,7 +121,7 @@ pub(crate) fn level_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        "work-level",
+        ("work-level", &LEVEL_CONTROLS),
         &["Tasks", "Epics"],
         usize::from(epic_level),
         theme,
@@ -132,7 +142,7 @@ pub(crate) fn work_bar(
         let toggle = Rc::clone(&toggle);
         let press: OnPress = Rc::new(move |window, cx| toggle(state.chip, window, cx));
         Control::button(
-            state.chip.label(),
+            (state.chip.label(), WORK_FILTER),
             format!("{} {}", state.chip.label(), state.count),
             Some(state.on),
             theme,

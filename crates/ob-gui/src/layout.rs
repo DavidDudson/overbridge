@@ -1,3 +1,4 @@
+use ob_gui_api::control_ids::{ControlId, SPLIT_SHOW_BOTH, SPLIT_SHOW_LEFT, SPLIT_SHOW_RIGHT};
 use ob_gui_api::metrics::{running, size};
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +54,14 @@ pub(crate) enum Shows {
 }
 
 impl Shows {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Both => SPLIT_SHOW_BOTH,
+            Self::Left => SPLIT_SHOW_LEFT,
+            Self::Right => SPLIT_SHOW_RIGHT,
+        }
+    }
+
     pub(crate) const fn only(side: Side) -> Self {
         match side {
             Side::Left => Self::Left,

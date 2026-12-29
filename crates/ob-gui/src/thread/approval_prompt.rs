@@ -6,6 +6,9 @@ use gpui::{
     App, FontFeatures, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     SharedString, Styled as _, Window, div, px,
 };
+use ob_gui_api::control_ids::{
+    APPROVAL_APPROVE, APPROVAL_DENY, APPROVAL_DENY_WITH_NOTE, ControlId,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_termtext::is_unsafe_code;
@@ -20,6 +23,16 @@ pub(crate) enum Decision {
     Approve,
     Deny,
     DenyWithNote,
+}
+
+impl Decision {
+    const fn control(self) -> ControlId {
+        match self {
+            Self::Approve => APPROVAL_APPROVE,
+            Self::Deny => APPROVAL_DENY,
+            Self::DenyWithNote => APPROVAL_DENY_WITH_NOTE,
+        }
+    }
 }
 
 /// Decision, id, label, look.
@@ -145,9 +158,9 @@ impl ApprovalPrompt {
             let id = SharedString::from(format!("{}-{name}", self.id));
             let button = Button::new(id, label, &self.theme).variant(variant);
             match self.on_decide.clone() {
-                Some(handler) => {
-                    button.on_click(move |_, window, cx| handler(decision, window, cx))
-                }
+                Some(handler) => button.on_press(decision.control(), move |_, window, cx| {
+                    handler(decision, window, cx);
+                }),
                 None => button,
             }
         });

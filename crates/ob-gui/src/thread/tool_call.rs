@@ -5,13 +5,14 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, Div, ElementId, FontFeatures, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px,
+    ParentElement as _, RenderOnce, SharedString, Stateful, Styled as _, Window, div, px,
 };
 use gpui_component::collapsible::Collapsible;
+use ob_gui_api::control_ids::{ControlId, TOOL_CALL_DIFF, TOOL_CALL_SHOW_ALL, TOOL_CALL_STOP};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -120,7 +121,7 @@ pub(crate) struct ToolCall {
     open: Option<bool>,
     all: bool,
     nested: Vec<Self>,
-    on_toggle: Option<OnToggle>,
+    on_toggle: Option<(ControlId, OnToggle)>,
     on_show_all: Option<OnClick>,
     on_stop: Option<OnClick>,
     on_diff: Option<OnClick>,
@@ -187,11 +188,12 @@ impl ToolCall {
     }
 
     /// Gets whether the call should now be open.
-    pub(crate) fn on_toggle(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(bool, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_toggle = Some(Rc::new(handler));
+        self.on_toggle = Some((control, Rc::new(handler)));
         self
     }
 
@@ -259,7 +261,7 @@ impl ToolCall {
                     .cursor_pointer()
                     .hover(move |style| style.border_color(edge).bg(hover))
                     .focus_visible(move |style| style.border_color(focus))
-                    .on_click(move |event, window, cx| {
+                    .on_press(TOOL_CALL_DIFF, move |event, window, cx| {
                         cx.stop_propagation();
                         handler(event, window, cx);
                     })
@@ -276,7 +278,7 @@ impl ToolCall {
             .map(|handler| {
                 Button::new(self.child("stop"), "Stop", &self.theme)
                     .in_bar()
-                    .on_click(move |event, window, cx| {
+                    .on_press(TOOL_CALL_STOP, move |event, window, cx| {
                         cx.stop_propagation();
                         handler(event, window, cx);
                     })
@@ -329,11 +331,11 @@ impl ToolCall {
             }))
             .children(changed)
             .children(stop)
-            .when_some(self.on_toggle.take(), |row, handler| {
+            .when_some(self.on_toggle.take(), |row, (control, handler)| {
                 row.clickable(&self.theme)
                     .tab_index(0)
                     .focus_visible(move |style| style.border_color(focus))
-                    .on_click(move |_, window, cx| handler(!open, window, cx))
+                    .on_press(control, move |_, window, cx| handler(!open, window, cx))
             })
     }
 
@@ -355,7 +357,9 @@ impl ToolCall {
             };
             Button::new(self.child("all"), label, &self.theme)
                 .variant(Variant::Ghost)
-                .on_click(move |event, window, cx| handler(event, window, cx))
+                .on_press(TOOL_CALL_SHOW_ALL, move |event, window, cx| {
+                    handler(event, window, cx);
+                })
         });
         let indent = px(f32::from(size::VERB_COLUMN.saturating_add(space::S16)));
         let block = block(indent)

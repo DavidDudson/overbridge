@@ -26,6 +26,7 @@ mod check_icon;
 mod checks_view;
 mod chords;
 mod ci_view;
+mod click_log;
 mod component_gallery;
 mod composer_host;
 mod context_gauge;
@@ -247,6 +248,14 @@ fn watch_theme(mut watch: theme_file::Watch) -> async_channel::Receiver<ob_gui_a
     receiver
 }
 
+/// `meta` is none in a stub window, which records no click.
+fn start_kit(theme: &ob_gui_api::Theme, meta: Option<PathBuf>, cx: &mut App) {
+    kit::init(theme, cx);
+    if let Some(meta) = meta {
+        click_log::install(meta, cx);
+    }
+}
+
 fn main() {
     let started = Instant::now();
     let root = terminals::root_from(|name| std::env::var(name).ok());
@@ -317,7 +326,7 @@ fn main() {
                 log::error!("{error}");
                 std::process::exit(1);
             }
-            kit::init(&theme, cx);
+            start_kit(&theme, stub.is_none().then(|| root.join(".overbridge")), cx);
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let opened = cx.open_window(
                 WindowOptions {

@@ -415,7 +415,7 @@ fn habit_advice(segment: &str) -> Option<String> {
             .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
-            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over the `pr_checks` tool), run the work in the background, or use `await sleep(ms)` in a REPL. {ADVICE_ONLY}"
+            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over the `pr_checks` tool), run the work in the background, or end your turn after `overbridge wait <workspace> --until <condition>`. {ADVICE_ONLY}"
         ));
     }
 

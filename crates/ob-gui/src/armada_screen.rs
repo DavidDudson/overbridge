@@ -8,6 +8,11 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{
+    ARMADA_CLEAR_FOCUS, ARMADA_FOCUS, ARMADA_ITEM, ARMADA_LANDED, ARMADA_LOWER,
+    ARMADA_ORCHESTRATOR, ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME, ARMADA_RETRY,
+    ARMADA_ROW, ARMADA_SELECT, ARMADA_SUMMARY, ControlId,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
@@ -16,6 +21,7 @@ use ob_gui_views::{
 };
 
 use crate::actions;
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -63,6 +69,7 @@ struct Ctx<'a> {
 }
 
 fn button(
+    control: ControlId,
     id: impl Into<SharedString>,
     label: &'static str,
     send: ArmadaInput,
@@ -73,7 +80,7 @@ fn button(
     Button::new(id.into(), label, ctx.theme)
         .variant(Variant::Secondary)
         .disabled(ctx.down)
-        .on_click(move |_, window, cx| {
+        .on_press(control, move |_, window, cx| {
             cx.stop_propagation();
             on(send.clone(), window, cx);
         })
@@ -108,6 +115,7 @@ fn empty(theme: &Theme, on: &OnArmada) -> Div {
         )
         .into_any_element(),
         button(
+            ARMADA_ORCHESTRATOR,
             "armada-orchestrator",
             "Open orchestrator",
             ArmadaInput::Orchestrator,
@@ -148,7 +156,9 @@ fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyE
 
     line.id(("armada-entry", index))
         .clickable_unless(entry.selected, theme)
-        .on_click(move |_, window, cx| on(ArmadaInput::Select(name.clone()), window, cx))
+        .on_press(ARMADA_SELECT, move |_, window, cx| {
+            on(ArmadaInput::Select(name.clone()), window, cx);
+        })
         .bg(paint(
             theme,
             Some(if entry.selected {
@@ -190,6 +200,7 @@ fn buttons(
 ) -> (Option<Button>, Option<Button>) {
     let focus = focus.map(|key| {
         button(
+            ARMADA_FOCUS,
             format!("armada-focus-{index}"),
             "Focus",
             ArmadaInput::Focus(key),
@@ -199,6 +210,7 @@ fn buttons(
     });
     let retry = retry.map(|key| {
         button(
+            ARMADA_RETRY,
             format!("armada-retry-{index}"),
             "Retry",
             ArmadaInput::Retry(key),
@@ -207,6 +219,28 @@ fn buttons(
     });
 
     (focus, retry)
+}
+
+fn pr_cell(
+    index: usize,
+    label: impl Into<SharedString>,
+    url: Option<String>,
+    ctx: &Ctx<'_>,
+) -> AnyElement {
+    let shown = cell(Token::InkBright, label, size::ITEM_PR, ctx.theme);
+    let Some(url) = url else {
+        return shown.into_any_element();
+    };
+    let on = Rc::clone(ctx.on);
+    shown
+        .underline()
+        .id(("armada-pr", index))
+        .clickable(ctx.theme)
+        .on_press(ARMADA_PR, move |_, window, cx| {
+            cx.stop_propagation();
+            on(ArmadaInput::Url(url.clone()), window, cx);
+        })
+        .into_any_element()
 }
 
 fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
@@ -224,7 +258,7 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
             cell(Token::InkBright, ws, size::ITEM_WORKSPACE, theme)
                 .id(("armada-ws", index))
                 .clickable(theme)
-                .on_click(move |_, window, cx| {
+                .on_press(ARMADA_ITEM, move |_, window, cx| {
                     cx.stop_propagation();
                     on(ArmadaInput::Item(index), window, cx);
                 })
@@ -236,24 +270,7 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         .pr
         .is_none()
         .then(|| cell(Token::InkMuted, "", size::ITEM_PR, theme));
-    let pr = row.pr.map(|(label, url)| {
-        let shown = cell(Token::InkBright, label, size::ITEM_PR, theme);
-        match url {
-            Some(url) => {
-                let on = Rc::clone(on);
-                shown
-                    .underline()
-                    .id(("armada-pr", index))
-                    .clickable(theme)
-                    .on_click(move |_, window, cx| {
-                        cx.stop_propagation();
-                        on(ArmadaInput::Url(url.clone()), window, cx);
-                    })
-                    .into_any_element()
-            }
-            None => shown.into_any_element(),
-        }
-    });
+    let pr = row.pr.map(|(label, url)| pr_cell(index, label, url, ctx));
     let (number_ink, title_ink) = if row.focus {
         (Token::FocusItem, Token::FocusItem)
     } else {
@@ -310,25 +327,34 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
         )
         .id(("armada-item", index))
         .clickable(theme)
-        .on_click(move |_, window, cx| select(ArmadaInput::Item(index), window, cx))
+        .on_press(ARMADA_ITEM, move |_, window, cx| {
+            select(ArmadaInput::Item(index), window, cx);
+        })
         .into_any_element()
 }
 
 /// A header button, off while the server is down.
-fn action(id: &'static str, label: &'static str, send: ArmadaInput, ctx: &Ctx<'_>) -> Control {
-    action_unless(ctx.down.then_some(actions::DOWN), id, label, send, ctx)
+fn action(
+    control: ControlId,
+    id: &'static str,
+    label: &'static str,
+    send: ArmadaInput,
+    ctx: &Ctx<'_>,
+) -> Control {
+    let off = ctx.down.then_some(actions::DOWN);
+    action_unless(off, (id, control), label, send, ctx)
 }
 
 fn action_unless(
     off: Option<&'static str>,
-    id: &'static str,
+    (id, pressed): (&'static str, ControlId),
     label: &'static str,
     send: ArmadaInput,
     ctx: &Ctx<'_>,
 ) -> Control {
     let on = Rc::clone(ctx.on);
     let press: OnPress = Rc::new(move |window, cx| on(send.clone(), window, cx));
-    let mut control = Control::button(id, label.to_owned(), None, ctx.theme, &press);
+    let mut control = Control::button((id, pressed), label.to_owned(), None, ctx.theme, &press);
     if let Some(reason) = off {
         control.inline = Button::new(id, label, ctx.theme)
             .variant(Variant::Ghost)
@@ -350,17 +376,24 @@ fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
             .into_any_element(),
         entries: vec![Entry::Header(label.into())],
     };
-    let step = |id, label, by, end, at_end| {
+    let step = |control, id, label, by, end, at_end| {
         let off = ctx
             .down
             .then_some(actions::DOWN)
             .or_else(|| (detail.priority == end).then_some(at_end));
 
-        action_unless(off, id, label, ArmadaInput::Reprioritise(by), ctx)
+        action_unless(
+            off,
+            (id, control),
+            label,
+            ArmadaInput::Reprioritise(by),
+            ctx,
+        )
     };
 
     [
         step(
+            ARMADA_RAISE,
             "armada-raise",
             "Raise",
             -1,
@@ -368,7 +401,14 @@ fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
             "already first",
         ),
         shown,
-        step("armada-lower", "Lower", 1, LOWEST_PRIORITY, "already last"),
+        step(
+            ARMADA_LOWER,
+            "armada-lower",
+            "Lower",
+            1,
+            LOWEST_PRIORITY,
+            "already last",
+        ),
     ]
 }
 
@@ -378,7 +418,7 @@ fn summary_toggle(shown: bool, ctx: &Ctx<'_>) -> Control {
 
     action_unless(
         None,
-        "armada-summary",
+        ("armada-summary", ARMADA_SUMMARY),
         label,
         ArmadaInput::ToggleSummary,
         ctx,
@@ -397,11 +437,28 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     };
     let pause = (!detail.finished).then(|| {
         let label = if detail.paused { "Resume" } else { "Pause" };
-        action("armada-pause", label, ArmadaInput::TogglePause, ctx)
+        let control = if detail.paused {
+            ARMADA_RESUME
+        } else {
+            ARMADA_PAUSE
+        };
+        action(
+            control,
+            "armada-pause",
+            label,
+            ArmadaInput::TogglePause,
+            ctx,
+        )
     });
     let clear = detail.focused.then(|| {
         let send = ArmadaInput::ClearFocus;
-        action("armada-clear-focus", "Clear focus", send, ctx)
+        action(
+            ARMADA_CLEAR_FOCUS,
+            "armada-clear-focus",
+            "Clear focus",
+            send,
+            ctx,
+        )
     });
     let lime = if detail.focused {
         " \u{b7} lime: the focus item"
@@ -460,7 +517,9 @@ fn work(pane: &ArmadaPane, detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
         .py(px(f32::from(space::S4)))
         .id("armada-landed")
         .clickable(theme)
-        .on_click(move |_, window, cx| on(ArmadaInput::ToggleLanded, window, cx))
+        .on_press(ARMADA_LANDED, move |_, window, cx| {
+            on(ArmadaInput::ToggleLanded, window, cx);
+        })
     });
     let remove = detail.finished.then(|| {
         ink(
@@ -519,7 +578,7 @@ fn summary_pr(row: usize, place: usize, pr: SummaryPrLine, ctx: &Ctx<'_>) -> Any
                     "armada-summary-pr-{row}-{place}"
                 )))
                 .clickable(theme)
-                .on_click(move |_, window, cx| {
+                .on_press(ARMADA_PR, move |_, window, cx| {
                     cx.stop_propagation();
                     on(ArmadaInput::Url(url.clone()), window, cx);
                 })
@@ -601,7 +660,9 @@ fn summary_row(index: usize, row: SummaryLine, ctx: &Ctx<'_>) -> AnyElement {
         .child(second)
         .id(("armada-summary-row", index))
         .clickable(theme)
-        .on_click(move |_, window, cx| open(ArmadaInput::Row(index), window, cx))
+        .on_press(ARMADA_ROW, move |_, window, cx| {
+            open(ArmadaInput::Row(index), window, cx);
+        })
         .into_any_element()
 }
 

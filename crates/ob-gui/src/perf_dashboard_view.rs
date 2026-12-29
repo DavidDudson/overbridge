@@ -4,12 +4,14 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
+use ob_gui_api::control_ids::PERF_CARD_OPEN;
 use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
 use ob_gui_views::{DashItem, DashSection, Dashboard, Opens, Tile};
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::{self, Typeset as _};
 use crate::resource_icon::resource_label;
@@ -126,7 +128,7 @@ fn card(at: usize, found: &DashSection, picked: bool, theme: &Theme, open: &OnOp
         Some(opens) => {
             let open = Rc::clone(open);
             head.clickable(theme)
-                .on_click(move |_, window, cx| open(opens, window, cx))
+                .on_press(PERF_CARD_OPEN, move |_, window, cx| open(opens, window, cx))
                 .child(
                     div()
                         .flex_none()

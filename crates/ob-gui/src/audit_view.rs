@@ -11,11 +11,18 @@ use gpui::{
 use gpui_component::select::SelectEvent;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use ob_gui_api::control_ids::{
+    AUDIT_ACTION, AUDIT_ALL_TIME, AUDIT_CLEAR, AUDIT_FOLLOW, AUDIT_OLDER, AUDIT_OUTCOME_ALL,
+    AUDIT_OUTCOME_DONE, AUDIT_OUTCOME_FAILED, AUDIT_OUTCOME_NO_OP, AUDIT_OUTCOME_SKIPPED,
+    AUDIT_WINDOW_ALL, AUDIT_WINDOW_DAY, AUDIT_WINDOW_HOUR, AUDIT_WINDOW_WEEK, AUDIT_WORKSPACE,
+    ControlId,
+};
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{AuditPane, Goto, PerfWindow};
 use ob_proto::gui::{AutomationOutcome, AutomationRow};
 
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -46,6 +53,19 @@ const OUTCOMES: [(&str, Option<AutomationOutcome>); 5] = [
     ("No-op", Some(AutomationOutcome::NoOp)),
 ];
 const WINDOWS: [&str; 4] = ["1 h", "24 h", "7 d", "All"];
+const OUTCOME_CONTROLS: [ControlId; 5] = [
+    AUDIT_OUTCOME_ALL,
+    AUDIT_OUTCOME_DONE,
+    AUDIT_OUTCOME_FAILED,
+    AUDIT_OUTCOME_SKIPPED,
+    AUDIT_OUTCOME_NO_OP,
+];
+const WINDOW_CONTROLS: [ControlId; 4] = [
+    AUDIT_WINDOW_HOUR,
+    AUDIT_WINDOW_DAY,
+    AUDIT_WINDOW_WEEK,
+    AUDIT_WINDOW_ALL,
+];
 const ALL: &str = "All";
 
 const TIME_W: f32 = 80.0;
@@ -135,7 +155,7 @@ fn link(id: ElementId, label: String, goto: Goto, theme: &Theme, on_act: &OnAct)
         .underline()
         .truncate()
         .clickable(theme)
-        .on_click(move |_, window, cx| {
+        .on_press(AUDIT_FOLLOW, move |_, window, cx| {
             on_act(Act::Follow(goto.clone()), window, cx);
         })
         .into_any_element()
@@ -225,6 +245,7 @@ type OnPick = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 struct Filter {
     name: &'static str,
+    control: ControlId,
     choices: Vec<String>,
     picked: Option<String>,
     theme: Theme,
@@ -252,8 +273,9 @@ impl RenderOnce for Filter {
             .into(),
         );
         let (made, on_pick, first) = (options.clone(), self.on_pick, options.first().cloned());
+        let control = self.control;
         let state: Entity<Entity<select::State>> = window.use_keyed_state(key, cx, |window, cx| {
-            let state = Select::state(&made, selected, window, cx);
+            let state = Select::state(control, &made, selected, window, cx);
             cx.subscribe_in(&state, window, move |_, _, event, window, cx| {
                 let SelectEvent::Confirm(value) = event;
                 let picked = value
@@ -284,7 +306,9 @@ fn filter_control(filter: Filter) -> Control {
             let checked = choice == filter.picked;
             let pick = Rc::clone(&filter.on_pick);
             let item = Item::new(label).checked(checked);
-            Entry::Item(item.on_click(move |window, cx| pick(choice.clone(), window, cx)))
+            Entry::Item(item.on_press(filter.control, move |window, cx| {
+                pick(choice.clone(), window, cx);
+            }))
         });
     let entries = std::iter::once(name).chain(choices).collect();
     Control {
@@ -323,6 +347,7 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
     vec![
         filter_control(Filter {
             name: "Workspace",
+            control: AUDIT_WORKSPACE,
             choices: pane.workspaces(),
             picked: picked.ws.clone(),
             theme: theme.clone(),
@@ -330,19 +355,26 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
         }),
         filter_control(Filter {
             name: "Action",
+            control: AUDIT_ACTION,
             choices: pane.actions(),
             picked: picked.action.clone(),
             theme: theme.clone(),
             on_pick: Rc::new(move |action, window, cx| by_action(Act::Action(action), window, cx)),
         }),
         Control::choice(
-            "audit-outcome",
+            ("audit-outcome", &OUTCOME_CONTROLS),
             &OUTCOMES.map(|(label, _)| label),
             outcome,
             theme,
             &outcome_picked,
         ),
-        Control::choice("audit-window", &WINDOWS, window, theme, &window_picked),
+        Control::choice(
+            ("audit-window", &WINDOW_CONTROLS),
+            &WINDOWS,
+            window,
+            theme,
+            &window_picked,
+        ),
     ]
 }
 
@@ -380,7 +412,7 @@ fn centred(title: &'static str, note: &'static str, theme: &Theme) -> Div {
 }
 
 fn button(
-    id: &'static str,
+    (id, control): (&'static str, ControlId),
     label: &'static str,
     theme: &Theme,
     on_act: &OnAct,
@@ -388,7 +420,7 @@ fn button(
 ) -> Button {
     let on_act = Rc::clone(on_act);
 
-    Button::new(id, label, theme).on_click(move |_, window, cx| on_act(act(), window, cx))
+    Button::new(id, label, theme).on_press(control, move |_, window, cx| on_act(act(), window, cx))
 }
 
 /// The rows under their day, or what stands in for them.
@@ -413,7 +445,7 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
                 theme,
             )
             .child(button(
-                "audit-clear",
+                ("audit-clear", AUDIT_CLEAR),
                 "Clear filters",
                 theme,
                 on_act,
@@ -430,9 +462,13 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
                 "Older entries are not shown.",
                 theme,
             )
-            .child(button("audit-all", "Show all time", theme, on_act, || {
-                Act::Window(PerfWindow::All)
-            }))
+            .child(button(
+                ("audit-all", AUDIT_ALL_TIME),
+                "Show all time",
+                theme,
+                on_act,
+                || Act::Window(PerfWindow::All),
+            ))
             .into_any_element(),
         ];
     }
@@ -456,9 +492,13 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
             .flex()
             .justify_center()
             .p(px(f32::from(space::S8)))
-            .child(button("audit-older", "Load older", theme, on_act, || {
-                Act::Older
-            }))
+            .child(button(
+                ("audit-older", AUDIT_OLDER),
+                "Load older",
+                theme,
+                on_act,
+                || Act::Older,
+            ))
             .into_any_element()
     });
 

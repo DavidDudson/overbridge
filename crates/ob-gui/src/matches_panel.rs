@@ -8,6 +8,10 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use gpui_component::input::InputState;
+use ob_gui_api::control_ids::{
+    ControlId, WORK_LEVELS_CANCEL, WORK_LEVELS_CHANGE, WORK_LEVELS_SAVE, WORK_LINK,
+    WORK_NOT_BLOCKED,
+};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{GuessLine, LEVEL_FIELDS, LevelText, Matches};
@@ -21,6 +25,16 @@ pub(crate) enum LevelsPress {
     Change,
     Save,
     Cancel,
+}
+
+impl LevelsPress {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Change => WORK_LEVELS_CHANGE,
+            Self::Save => WORK_LEVELS_SAVE,
+            Self::Cancel => WORK_LEVELS_CANCEL,
+        }
+    }
 }
 
 pub(crate) type PressLevels = dyn Fn(LevelsPress, &mut Window, &mut App);
@@ -52,10 +66,13 @@ pub(crate) fn matches_panel(
             let button = |label: &'static str, link: bool| {
                 let answer = Rc::clone(&answer);
                 let guess = guess.clone();
+                let control = if link { WORK_LINK } else { WORK_NOT_BLOCKED };
 
                 Button::new(format!("matches-{label}-{index}"), label, theme)
                     .variant(Variant::Secondary)
-                    .on_click(move |_, window, cx| answer(&guess, link, window, cx))
+                    .on_press(control, move |_, window, cx| {
+                        answer(&guess, link, window, cx);
+                    })
             };
 
             div()
@@ -133,9 +150,12 @@ fn levels_section(rows: &[LevelText], theme: &Theme, view: &LevelsView<'_>) -> g
     let press = |id: &'static str, label: &'static str, press: LevelsPress, variant: Variant| {
         let pressed = Rc::clone(&view.press);
 
-        Button::new(id, label, theme)
-            .variant(variant)
-            .on_click(move |_, window, cx| pressed(press, window, cx))
+        Button::new(id, label, theme).variant(variant).on_press(
+            press.control(),
+            move |_, window, cx| {
+                pressed(press, window, cx);
+            },
+        )
     };
     let buttons = div().flex().flex_none().gap(px(f32::from(space::S6)));
 

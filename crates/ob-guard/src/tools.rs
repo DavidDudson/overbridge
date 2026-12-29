@@ -113,6 +113,7 @@ const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
 const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
 const GLOB_TOOL: &str = "Glob";
+const REPL_TOOL: &str = "REPL";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
 
@@ -279,6 +280,12 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
         && let Some(reason) = fetch_refusal(ti)
     {
         return Verdict::Block(reason);
+    }
+
+    if tool == REPL_TOOL && ctx.check_wake {
+        return string_field(ti, "code")
+            .and_then(crate::refusals::script_wait_refusal)
+            .map_or(Verdict::Allow, |reason| Verdict::Block(reason.to_owned()));
     }
 
     if let Some(command) = pr_tool_command(tool, ti) {

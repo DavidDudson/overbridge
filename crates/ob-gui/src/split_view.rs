@@ -5,6 +5,7 @@ use gpui::{
     ParentElement as _, Styled as _, Window, div, px, rgb,
 };
 use ob_gui_api::Token;
+use ob_gui_api::control_ids::{SPLIT_CONTENT, SPLIT_OPEN_EDITOR};
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -290,7 +291,8 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
         .map(|content| {
             let weak = cx.weak_entity();
             let mark = if content == shown { "✓ " } else { "" };
-            Entry::Item(Item::new(format!("{mark}{}", content.label())).on_click(
+            Entry::Item(Item::new(format!("{mark}{}", content.label())).on_press(
+                content.control(),
                 move |window, cx| {
                     let _gone = weak.update(cx, |shell, cx| {
                         pick_content(shell, side, content, window, cx);
@@ -325,7 +327,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
             "Change what this side shows",
             &shell.theme,
         )
-        .on_click(press)
+        .on_press(SPLIT_CONTENT, press)
         .into_any_element(),
         content @ (Content::Diff
         | Content::Browser
@@ -335,7 +337,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Artifacts) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
-            .on_click(press)
+            .on_press(SPLIT_CONTENT, press)
             .into_any_element(),
     };
     let pressed = cx.weak_entity();
@@ -379,7 +381,8 @@ fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shel
 fn no_editor(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let open = Button::new("side-open-editor", "Open editor", &shell.theme).on_click(
+    let open = Button::new("side-open-editor", "Open editor", &shell.theme).on_press(
+        SPLIT_OPEN_EDITOR,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 let folder = shell.root.join(&ws);

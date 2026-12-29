@@ -6,9 +6,13 @@ use gpui::{
     div, px, svg,
 };
 use gpui_component::TitleBar as Bar;
+use ob_gui_api::control_ids::{
+    ControlId, SCREEN_FLEET, TITLE_CLOSE_WINDOW, TITLE_SETTINGS, TITLE_SHORTCUTS,
+};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::icon::FULL_PATH;
@@ -87,10 +91,14 @@ impl TitleBar {
 impl RenderOnce for TitleBar {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
-        let button = |id: &'static str, icon, name: &'static str, on_click: Option<OnClick>| {
+        let button = |id: &'static str,
+                      icon,
+                      name: &'static str,
+                      control: ControlId,
+                      on_click: Option<OnClick>| {
             let button = IconButton::new(id, icon, name, &theme);
             match on_click {
-                Some(on_click) => button.on_click(on_click),
+                Some(on_click) => button.on_press(control, on_click),
                 None => button,
             }
         };
@@ -99,6 +107,7 @@ impl RenderOnce for TitleBar {
                 "title-settings",
                 Lucide::SlidersHorizontal,
                 "Settings",
+                TITLE_SETTINGS,
                 Some(on_settings),
             )
         });
@@ -106,20 +115,30 @@ impl RenderOnce for TitleBar {
             "title-help",
             Lucide::CircleQuestionMark,
             "Keyboard shortcuts",
+            TITLE_SHORTCUTS,
             self.on_help,
         );
         let screens = TabStrip::new("title-screens", self.screens, self.active, &theme)
             .keyboard(true)
             .tall()
             .when_some(self.on_screen.map(Rc::new), |strip, on_screen| {
-                strip.on_select(move |index, window, cx| on_screen(index, window, cx))
+                strip.on_press(SCREEN_FLEET, move |index, window, cx| {
+                    on_screen(index, window, cx);
+                })
             });
         let close = self.on_close_window;
+        let close = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+            click_log::record(TITLE_CLOSE_WINDOW, window, cx);
+            match &close {
+                Some(close) => close(event, window, cx),
+                None => window.remove_window(),
+            }
+        };
         Bar::new()
             .h(px(f32::from(size::TITLE_BAR)))
             .bg(paint(&theme, Some(Token::Deck)))
             .pr(px(f32::from(space::S8)))
-            .when_some(close, |bar, close| bar.on_close_window(close))
+            .on_close_window(close)
             .child(
                 div()
                     .flex()

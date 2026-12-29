@@ -38,6 +38,6 @@ The brief never proposes a branch that exists and that no workspace claims. When
   ```
 
   It creates the item's workspace, claims the item's branch there and opens a new tab in the background
-  whose Claude runs `/loop-item <id>`. If the item already has a workspace it focuses that tab instead. Tell the
+  whose Claude runs `/loop-item <id>`. If the item already has a workspace it starts that workspace's agent if none runs. Tell the
   user which workspace and tab it opened, then **stop**: the plan and the work happen in the new tab, not here.
   If `overbridge start` refuses (the branch or issue is claimed elsewhere), stop and say which workspace holds it.
