@@ -937,10 +937,15 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
         cx.notify();
     });
     for chord in ["alt-a", "alt-z", "alt-d"] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.split.shows = Shows::only(Side::Left);
+            cx.notify();
+        });
         press(cx, "shift-c");
         assert_eq!(press(cx, chord).0, 2, "{chord}");
     }
-    press(cx, "shift-c");
+    shell.update(cx, |shell, _| shell.diff_column.blur());
+    assert_eq!(press(cx, "shift-c"), cinema);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.go_to("other", window, cx)));
     cx.run_until_parked();
     assert_eq!(

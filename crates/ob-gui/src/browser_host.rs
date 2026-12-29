@@ -630,6 +630,21 @@ fn with_live(shell: &mut Shell, run: impl FnOnce(&mut Live)) {
     }
 }
 
+/// Ends a mode, since Full draws no address bar, and puts the keyboard in it.
+pub(super) fn to_address(
+    shell: &mut Shell,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
+    view_mode_host::leave(shell, window, cx);
+    let Some((field, _)) = &shell.browser.address else {
+        return false;
+    };
+    let focus = field.read(cx).focus_handle(cx);
+    window.focus(&focus, cx);
+    true
+}
+
 /// Keys the page takes while it has the keyboard; Ctrl-L goes to the address bar.
 fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let pressed: Key = key_of(&event.keystroke);
@@ -641,13 +656,7 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         return;
     }
     if pressed.modifiers.contains(ShellModifiers::CTRL) && pressed.name == "l" {
-        // Full draws no address bar
-        if view_mode_host::full(shell).is_some() {
-            view_mode_host::leave(shell, window, cx);
-        }
-        if let Some((field, _)) = &shell.browser.address {
-            let focus = field.read(cx).focus_handle(cx);
-            window.focus(&focus, cx);
+        if to_address(shell, window, cx) {
             cx.stop_propagation();
         }
         return;

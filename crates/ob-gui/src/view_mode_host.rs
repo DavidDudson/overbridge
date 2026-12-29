@@ -113,7 +113,14 @@ fn keyed(shell: &Shell) -> Option<Content> {
     .flatten()
 }
 
-/// Shift-C, Shift-F and Esc, with the keyboard outside a terminal and a page.
+/// Whether a mode shows the browser.
+fn browsing(shell: &Shell) -> bool {
+    focused(shell)
+        .and_then(|ws| on(shell, ws))
+        .is_some_and(|(side, _)| shell.diff_column.sides.of(side) == Content::Browser)
+}
+
+/// Shift-C, Shift-F, Esc and a mode's Ctrl-L, with the keyboard outside a terminal and a page.
 pub(super) fn key(
     shell: &mut Shell,
     key: &Key,
@@ -122,6 +129,9 @@ pub(super) fn key(
 ) -> bool {
     if key.name == "escape" && key.modifiers == Modifiers::NONE {
         return leave(shell, window, cx);
+    }
+    if key.name == "l" && key.modifiers == Modifiers::CTRL && browsing(shell) {
+        return browser_host::to_address(shell, window, cx);
     }
     let Some((mode, content)) = Mode::of_key(key).zip(keyed(shell)) else {
         return false;
@@ -133,8 +143,9 @@ pub(super) fn key(
 /// The Cinema and Full buttons of a side that can have the room.
 pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
     let content = shell.diff_column.sides.of(side);
-    let split = split_view::split_sides(shell).is_some();
-    if !split || !matches!(content, Content::Browser | Content::Artifacts) {
+    let offered = split_view::split_sides(shell).is_some()
+        && focused(shell).is_some_and(|ws| open(shell, ws));
+    if !offered || !matches!(content, Content::Browser | Content::Artifacts) {
         return Vec::new();
     }
     let now = view_mode::mode_of(focused(shell).and_then(|ws| asked_in(shell, ws)), content);

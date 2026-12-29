@@ -1024,6 +1024,7 @@ impl Shell {
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
             return;
         }
         let side = self.agent_side();
@@ -1042,6 +1043,7 @@ impl Shell {
     /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
             return;
         }
         let shows = if self.diff_column.split.shows == Shows::Both {
@@ -1698,6 +1700,10 @@ impl Shell {
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.top_line_height() == 0.0 && !self.top_focused {
             return;
+        }
+        // Full draws no top row to take the keyboard
+        if view_mode_host::full(self).is_some() {
+            view_mode_host::leave(self, window, cx);
         }
         if self.top_focused {
             self.focus_top(false);
