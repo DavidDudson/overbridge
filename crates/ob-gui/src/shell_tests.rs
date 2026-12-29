@@ -1129,6 +1129,41 @@ fn the_header_button_opens_and_closes_the_turns_in_one_pane_and_in_a_split(
 }
 
 #[gpui::test]
+fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext| {
+        let button = cx.debug_bounds("header-turns").expect("a button");
+        cx.simulate_click(button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.turns_shown())
+    };
+
+    let opened = press(cx);
+    shell.update(cx, |shell, _| shell.focus_turns(false));
+    let closed = press(cx);
+    let reopened = press(cx);
+    shell.update(cx, |shell, cx| {
+        shell.overlay = Overlay::Composer;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let uncovered = press(cx);
+
+    assert_eq!(
+        [opened, closed, reopened, uncovered],
+        [true, false, true, true]
+    );
+}
+
+#[gpui::test]
 fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

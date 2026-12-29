@@ -1751,12 +1751,17 @@ impl Shell {
         cx.notify();
     }
 
+    fn turns_shown(&self) -> bool {
+        !self.overlay.covers() && split_view::turns_drawn(self)
+    }
+
     /// The header's button, which closes the turns it shows whether or not they have the keyboard.
     fn press_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if split_view::turns_drawn(self) {
+        if self.turns_shown() {
             self.close_turns(window, cx);
             cx.notify();
         } else {
+            self.focus_turns(false);
             self.toggle_turns(window, cx);
         }
     }
