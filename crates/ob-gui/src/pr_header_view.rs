@@ -85,7 +85,8 @@ pub(crate) struct MergeButton {
 /// The popover of failed jobs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failures {
-    Shown,
+    /// Epoch ms, for the time the CI still takes.
+    Shown(u64),
     Hidden,
 }
 
@@ -577,8 +578,11 @@ pub(crate) fn header(
 
     let graph = pr_header::lead(header)
         .and_then(|pr| pr.checks.as_ref())
-        .filter(|_| bar.failures == Failures::Shown)
-        .map(|checks| {
+        .zip(match bar.failures {
+            Failures::Shown(now) => Some(now),
+            Failures::Hidden => None,
+        })
+        .map(|(checks, now)| {
             let close = Rc::clone(on_press);
             let over = Rc::clone(on_press);
             let open = Rc::clone(on_press);
@@ -603,6 +607,7 @@ pub(crate) fn header(
                             })
                             .child(ci_view::failures(
                                 &checks.jobs,
+                                now,
                                 theme,
                                 &on_open,
                                 move |window, cx| panel(Press::CiPanel, window, cx),

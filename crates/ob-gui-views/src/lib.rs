@@ -82,7 +82,8 @@ pub use call::{
     kill_call, level_mapping_call, local_review_clear_call, new_call, proposal_decide_call,
     relaunch_call, review_approve_call, review_ask_call, review_dismiss_call, review_draft_call,
     review_send_call, review_summary_call, review_toggle_call, rm_backup_call, rm_call, send_call,
-    ship_request_call, silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
+    ship_request_call, silence_on_call, silence_toggle_call, start_call, thaw_call,
+    thaw_prompt_call,
 };
 pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
 pub use chart::{Bucket, Graph, Level, Marks, Point, Reading, Series, Tick};

@@ -46,7 +46,7 @@ use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
+    TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -6572,16 +6572,25 @@ impl Shell {
         }
     }
 
-    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
-        let url = self
-            .controller
+    fn pull_request_url(&self, ws: &str) -> Option<&str> {
+        self.controller
             .workspaces()
             .cards()
             .iter()
             .find(|card| card.ws == ws)
             .and_then(pull_request)
-            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
-        match url {
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number))
+    }
+
+    fn silence_review(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(call) = self.pull_request_url(ws).map(silence_on_call) {
+            self.carry_out(Outcome::Act(call), window, cx);
+            cx.notify();
+        }
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        match self.pull_request_url(ws) {
             Some(url) => cx.open_url(url),
             None => self.notice = Some(format!("No PR address for {ws}")),
         }
@@ -7221,6 +7230,13 @@ fn list_pointer(
             })
         },
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+        silence: {
+            let shell = cx.entity().downgrade();
+
+            Rc::new(move |ws, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
+            })
+        },
     }
 }
 

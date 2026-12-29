@@ -1330,6 +1330,15 @@
             "null"
           ]
         },
+        "expectedMs": {
+          "description": "How long this job usually takes; only while unfinished, and once it and every unlisted job\nwaiting on it has a usual time.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -1351,6 +1360,15 @@
         },
         "state": {
           "$ref": "#/$defs/TopJobState"
+        },
+        "tailMs": {
+          "description": "The usual time of the longest chain of jobs waiting on this one that GitHub has not listed\nyet.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "url": {
           "type": [

@@ -14,6 +14,7 @@ pub mod gh_facts;
 pub mod git;
 pub mod help;
 mod job_needs;
+mod job_times;
 mod js_text;
 mod locale;
 mod logs;

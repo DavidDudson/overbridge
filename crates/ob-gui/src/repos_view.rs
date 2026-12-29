@@ -484,7 +484,7 @@ fn ci_graph(
         on_open: &on_open,
     };
     let selector = format!("repos-ci-{}", row.repo);
-    let title = passed_words(&jobs, main.unread > 0);
+    let title = ci_view::with_left(passed_words(&jobs, main.unread > 0), &jobs, now);
 
     Some(
         div()

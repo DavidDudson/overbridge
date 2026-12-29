@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::infer::{
-    Current, INFER_MAX_AGE_MS, changed_ranges, infer_outcomes, open_ids, pending_findings,
+    Current, INFER_MAX_AGE_MS, Pending, changed_ranges, infer_outcomes, open_ids, pending_findings,
     previous_panel,
 };
 use super::writers::{append, append_history, safe_name};
@@ -59,6 +59,48 @@ pub(super) struct Scene<'a> {
     /// The history record about to be written for the panel.
     pub(super) current: &'a Value,
     pub(super) now: u64,
+}
+
+/// An actioned disposition per fixed finding, naming the newest commit since the `previous` panel that touched its file.
+fn inferred(
+    scene: &Scene<'_>,
+    previous: &Value,
+    pending: &[Pending],
+    fixed: &[String],
+) -> Vec<Value> {
+    let fixed_by = |id: &str| {
+        let since = previous.get("head")?.as_str()?;
+        let file = pending.iter().find(|one| one.id == id)?.file.as_str();
+        let range = format!("{since}..{}", scene.current.get("head")?.as_str()?);
+
+        crate::git::run(
+            Path::new(scene.top),
+            &[
+                "log",
+                "-1",
+                "--no-merges",
+                "--first-parent",
+                "--format=%H",
+                &range,
+                "--",
+                file,
+            ],
+        )
+        .filter(|sha| !sha.is_empty())
+    };
+
+    fixed
+        .iter()
+        .map(|id| {
+            let mut decision = json!({ "kind": "disposition", "at": scene.now, "ws": scene.ws, "id": id, "outcome": "actioned", "note": INFERRED_NOTE, "by": "review-inferred" });
+
+            if let (Some(sha), Some(fields)) = (fixed_by(id), decision.as_object_mut()) {
+                fields.insert("fixSha".to_owned(), json!(sha));
+            }
+
+            decision
+        })
+        .collect()
 }
 
 /// Records the earlier panel's outcomes. Writes nothing without a pending change request and a diff between the two trees; an unwritable store is
@@ -146,11 +188,7 @@ pub(super) fn settle(scene: &Scene<'_>, io: &mut Io<'_>) {
         })
         .collect();
     // dispositions first: the history outcome is what marks a finding decided, so a failed write here leaves it pending for the next panel
-    let dispositions: Vec<Value> = fixed
-        .iter()
-        .map(|id| json!({ "kind": "disposition", "at": now, "ws": ws, "id": id, "outcome": "actioned", "note": INFERRED_NOTE, "by": "review-inferred" }))
-        .collect();
-
+    let dispositions = inferred(scene, previous, &pending, &fixed);
     if !append(&meta.join("findings"), ws, &dispositions) {
         return failed(io, "the findings store cannot be written");
     }

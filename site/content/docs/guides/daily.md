@@ -23,6 +23,22 @@ weight = 3
 | change its model | `overbridge model <name> <model>` |
 | run a set of items in order | `/armada` in the orchestrator |
 
+## Spend less on planning when usage is high
+
+Planning, spikes and design gain most from a high effort, which also uses your limits fastest. A `planning` role in the root `config.yml` sets the effort for those runs from how full the limits are:
+
+```yaml
+agent-roles:
+  planning:
+    model: opus
+    effort: high
+    high-usage:
+      at: 75
+      effort: medium
+```
+
+A workspace started for an item or with `overbridge start --task` is a planning run, and so is any agent started while its phase is `plan`. It starts on `high` while both the 5-hour and weekly limits are below 75%, and on `medium` once either reaches it. `overbridge model <workspace>` and the window's model picker say which effort was chosen and why. A model or effort you set on the workspace still wins.
+
 ## Look at a page or a recording
 
 `overbridge render page.html --size 800x600` writes a local page to a PNG. `overbridge frames demo.mp4 --at 1,2` takes frames from a video, or one every few seconds with `--every`, and `--crop WxH+X+Y` cuts each one. Both need `bubblewrap`, run with no network and write to the workspace's scratch folder.

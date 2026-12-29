@@ -297,6 +297,8 @@ pub fn header_job(job: &TopJob) -> Option<HeaderJob> {
         started_at: job.started_at,
         completed_at: job.completed_at,
         needs: job.needs.iter().map(|name| plain(name)).collect(),
+        expected_ms: job.expected_ms,
+        tail_ms: job.tail_ms,
     })
 }
 

@@ -557,7 +557,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         turns: this.turns_shown(),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
-            Failures::Shown
+            Failures::Shown(status_bar::epoch_ms())
         } else {
             Failures::Hidden
         },

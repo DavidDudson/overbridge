@@ -10,8 +10,8 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{PR_CI_FOLD, PR_CI_HIDE, PR_CI_JOB, PR_CI_PANEL};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{
-    CiMark, CiState, Folds, Header, HeaderJob, JobGroup, JobState, Theme, Token, job_groups,
-    passed_words,
+    CiMark, CiState, Finish, Folds, Header, HeaderJob, JobGroup, JobState, Theme, Token, finish,
+    job_groups, passed_words,
 };
 
 use crate::click_log::Press as _;
@@ -95,6 +95,30 @@ fn elapsed(ms: u64) -> String {
     match seconds / 60 {
         0 => format!("{seconds}s"),
         minutes => format!("{minutes}m{:02}s", seconds % 60),
+    }
+}
+
+/// How long the CI still takes, in words; none when no job is left.
+fn left(jobs: &[HeaderJob], now: u64) -> Option<String> {
+    finish(jobs, now).map(|finish| match finish {
+        Finish::In(0) => "due any moment".to_owned(),
+        Finish::In(ms) => format!("about {} left", elapsed(ms)),
+        Finish::Unknown => "finish time unknown".to_owned(),
+    })
+}
+
+fn caption(said: String, theme: &Theme) -> Div {
+    div()
+        .typeset(text::CAPTION)
+        .text_color(paint(theme, Some(Token::InkMuted)))
+        .child(said)
+}
+
+/// `words`, then how long the CI still takes.
+pub(crate) fn with_left(words: String, jobs: &[HeaderJob], now: u64) -> String {
+    match left(jobs, now) {
+        Some(left) => format!("{words} \u{b7} {left}"),
+        None => words,
     }
 }
 
@@ -287,6 +311,7 @@ pub(crate) fn tree(tree: &Tree<'_>, now: u64, theme: &Theme) -> Div {
 /// The popover under the header's CI mark: how many passed, what failed and the way to the panel.
 pub(crate) fn failures(
     jobs: &[HeaderJob],
+    now: u64,
     theme: &Theme,
     on_open: &OnOpen,
     on_panel: impl Fn(&mut Window, &mut App) + 'static,
@@ -311,11 +336,11 @@ pub(crate) fn failures(
         .items_start()
         .gap(px(f32::from(space::S6)))
         .p(px(f32::from(space::S12)))
-        .child(
-            div()
-                .typeset(text::LABEL_STRONG)
-                .child(passed_words(jobs, false)),
-        )
+        .child(div().typeset(text::LABEL_STRONG).child(with_left(
+            passed_words(jobs, false),
+            jobs,
+            now,
+        )))
         .children(failed)
         .child(
             Button::new("pr-ci-open-panel", "Open CI panel", theme)
@@ -422,7 +447,7 @@ pub(crate) fn panel(
                     .child(
                         div()
                             .text_color(paint(theme, Some(Token::InkBright)))
-                            .child(title.clone()),
+                            .child(with_left(title.clone(), jobs, now)),
                     )
                     .child(tree(&drawn, now, theme))
             })
@@ -498,6 +523,7 @@ pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S8)))
+        .children(left(jobs, now).map(|left| caption(left, theme)))
         .children(groups)
 }
 
@@ -507,12 +533,36 @@ mod tests {
 
     use ob_gui_api::{Header, HeaderChecks, HeaderJob, HeaderPr, HeaderRepo, JobState};
 
-    use super::{Body, body, elapsed, shortlist};
+    use super::{Body, body, elapsed, left, shortlist};
 
     #[test]
     fn elapsed_time_reads_in_minutes_once_there_is_one() {
         assert_eq!(elapsed(59_999), "59s");
         assert_eq!(elapsed(125_000), "2m05s");
+    }
+
+    #[test]
+    fn the_time_left_reads_as_unknown_due_or_a_length() {
+        let job = |started_at, expected_ms| HeaderJob {
+            name: "test".to_owned(),
+            workflow: String::new(),
+            state: JobState::Running,
+            url: String::new(),
+            started_at: Some(started_at),
+            completed_at: None,
+            needs: Vec::new(),
+            expected_ms,
+            tail_ms: None,
+        };
+        let cases = [
+            (job(0, None), "finish time unknown"),
+            (job(0, Some(1_000)), "due any moment"),
+            (job(10_000, Some(125_000)), "about 2m05s left"),
+        ];
+
+        for (job, want) in cases {
+            assert_eq!(left(&[job], 10_000).as_deref(), Some(want));
+        }
     }
 
     #[test]
@@ -525,6 +575,8 @@ mod tests {
             started_at: None,
             completed_at: None,
             needs: Vec::new(),
+            expected_ms: None,
+            tail_ms: None,
         };
         let all = [
             job("fmt", JobState::Passed),
@@ -547,6 +599,8 @@ mod tests {
             started_at: None,
             completed_at: None,
             needs: Vec::new(),
+            expected_ms: None,
+            tail_ms: None,
         };
         let pr = |number, checks| HeaderPr {
             number,

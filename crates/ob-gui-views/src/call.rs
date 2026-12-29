@@ -214,6 +214,14 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
 pub fn silence_toggle_call(url: &str) -> ActionCall {
     ActionCall::new(Action::SilenceToggle, [("url", url.into())])
 }
+/// Silences the item, whatever it was.
+#[must_use]
+pub fn silence_on_call(url: &str) -> ActionCall {
+    ActionCall::new(
+        Action::SilenceToggle,
+        [("url", url.into()), ("on", true.into())],
+    )
+}
 /// The user's answer to a guessed blocker.
 #[must_use]
 pub fn guess_decide_call(guess: &GuessLine, link: bool) -> ActionCall {
