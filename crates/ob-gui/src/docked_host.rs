@@ -65,11 +65,7 @@ const fn dismiss(shell: &mut Shell) {
     shell.docked.return_keys = true;
 }
 
-pub(super) fn settle_keyboard(
-    shell: &mut Shell,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) {
+pub(super) fn settle_keyboard(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if std::mem::take(&mut shell.docked.return_keys) {
         shell.focus_pane(window, cx);
     }
