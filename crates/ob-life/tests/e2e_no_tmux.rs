@@ -171,13 +171,13 @@ fn effect(world: &World, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
     )
 }
 
-/// Leave one unread event of `category`, `age` ms old, in the inbox of `fresh`.
-fn write_event(world: &World, category: &str, age: u128) -> Res<()> {
+/// Leave one unread event of `category`, `age_ms` old, in the inbox of `fresh`.
+fn write_event(world: &World, category: &str, age_ms: u128) -> Res<()> {
     let inbox = world.root.join(".overbridge/inbox");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_millis();
-    let at = now.saturating_sub(age);
+    let at = now.saturating_sub(age_ms);
     std::fs::create_dir_all(&inbox)?;
     std::fs::write(
         inbox.join("fresh.json"),

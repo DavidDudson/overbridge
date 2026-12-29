@@ -154,6 +154,11 @@ pub fn review_plan(
                     .is_some_and(|review| review_key(&review.slug, review.pr) == key)
             })
             || team_only
+            || state.workspaces.values().any(|held| {
+                held.repos
+                    .get(&repo)
+                    .is_some_and(|claim| claim.pr == Some(row.number))
+            })
             || room == 0
         {
             continue;
@@ -549,6 +554,22 @@ mod tests {
             json!({}),
         );
         assert_eq!(plan(vec![row(1)], &snapshot, &config(), true).open, vec![]);
+    }
+
+    #[test]
+    fn a_pr_another_workspace_holds_gets_no_environment() {
+        let snapshot = state(
+            json!({ "mine": { "created": "x", "repos": { "app": { "branch": "b", "pr": 1 } } } }),
+            json!({}),
+        );
+        assert_eq!(
+            plan(vec![row(1), row(2)], &snapshot, &config(), true)
+                .open
+                .iter()
+                .map(|open| open.row.number)
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
     }
 
     #[test]
