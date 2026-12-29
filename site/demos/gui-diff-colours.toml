@@ -1,0 +1,7 @@
+description = "The full diff on sample data. Removed text is red and added text green with no background, and the word diff bolds the changed words."
+width = 1280
+height = 720
+video = "gui-diff-colours-58358255.mp4"
+video_sha256 = "58358255462aacfcf533b007a04e82283886ef6bf6436d38c9d0570a11095f72"
+poster = "gui-diff-colours-24a46f7a.png"
+poster_sha256 = "24a46f7ac8ff568e00a2feb8da5662597668b94f421cb280ac14a65a08e76183"

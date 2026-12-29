@@ -85,6 +85,12 @@ On Fleet, a workspace with artifacts has an artifacts icon in its header, above 
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
+## Diff colours
+
+Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+
+{{<demo name="gui-diff-colours" />}}
+
 ## Diff header
 
 The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
