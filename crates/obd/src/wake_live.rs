@@ -22,7 +22,7 @@ use crate::wake_run::{
     AgentView, Refusal, Tick, Turn, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
 };
 use crate::watch_facts::agent_facts;
-use crate::watch_host::{MuxFacts, live_mux_facts};
+use crate::watch_host::agent_up;
 use ob_fs::liveness::pid_alive;
 
 /// The marker the watch puts in front of a task.
@@ -78,7 +78,7 @@ pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<S
 
 struct Live {
     meta: PathBuf,
-    mux: MuxFacts,
+    focused: Option<String>,
     now_ms: f64,
     tickets: Vec<Ticket>,
 }
@@ -115,15 +115,11 @@ impl WakeWorld for Live {
     }
 
     fn pane_open(&self, ws: &str) -> bool {
-        self.mux.agent_up(&self.meta, ws, &|pid| pid_alive(pid))
+        agent_up(&self.meta, ws, &|pid| pid_alive(pid))
     }
 
     fn focused(&self) -> Option<String> {
-        self.mux.focused.clone()
-    }
-
-    fn in_session(&self) -> bool {
-        self.mux.in_session || self.mux.headless
+        self.focused.clone()
     }
 }
 
@@ -190,7 +186,7 @@ pub(crate) fn run(
     );
     let world = Live {
         meta: meta.to_path_buf(),
-        mux: live_mux_facts(meta),
+        focused: ob_fs::gui_focus::shown(meta).flatten(),
         now_ms: now,
         tickets,
     };
@@ -224,21 +220,17 @@ pub(crate) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pretty_assertions::assert_eq;
 
     #[test]
-    fn with_no_tmux_results_are_deliverable_and_no_pane_is_open_until_an_agent_runs() {
+    fn no_agent_counts_as_up_until_one_runs() {
         let dir = tempfile::tempdir().unwrap();
         let world = Live {
             meta: dir.path().to_path_buf(),
-            mux: MuxFacts {
-                headless: true,
-                ..MuxFacts::default()
-            },
+            focused: None,
             now_ms: 0.0,
             tickets: Vec::new(),
         };
 
-        assert_eq!((world.in_session(), world.pane_open("w1")), (true, false));
+        assert!(!world.pane_open("w1"));
     }
 }

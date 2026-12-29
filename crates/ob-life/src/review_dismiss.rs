@@ -8,7 +8,7 @@ use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::rm_cache::held_value;
 use crate::state::update_state;
-use crate::{Begin, BeginIo, Io, Landing, begin_removal, worker_spawner};
+use crate::{Begin, BeginIo, Io, begin_removal, worker_spawner};
 
 const USAGE: &str = "usage: overbridge review dismiss [--ws <name>]";
 const USER_ONLY: &str = "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
@@ -76,13 +76,10 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
         env,
         &name,
         &Begin {
-            previous: None,
-            landing: Landing::IfFocused,
             cause: Some("cleanup"),
         },
         &BeginIo {
             now_ms: io.now_ms,
-            mux: io.mux,
             spawn: &spawn,
             top: &|held| held_value(io.obd.map(|api| -> &dyn SessionApi { api }), held),
         },

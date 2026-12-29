@@ -2,6 +2,7 @@
 //!
 //! Porting a command only adds a registry row.
 
+mod mux_section;
 pub mod sections;
 
 use std::ffi::OsString;
@@ -43,6 +44,7 @@ pub fn caller_name(args: &[OsString]) -> String {
         &["gh", "prs"],
         &["gh", "search"],
         &["gh", "api"],
+        &["gh", "diff"],
     ];
     let words = tables
         .into_iter()
@@ -369,8 +371,6 @@ mod tests {
     #[case(&["tab", "w1", "--prompt", "hi"], Route::Rust)]
     #[case(&["thaw", "w1"], Route::Rust)]
     #[case(&["next"], Route::Rust)]
-    #[case(&["keys"], Route::Rust)]
-    #[case(&["keyss"], Route::External)]
     #[case(&["nexts"], Route::External)]
     #[case(&["icebox", "w1"], Route::Rust)]
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
@@ -386,8 +386,6 @@ mod tests {
     #[case(&["pr"], Route::Rust)]
     #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]
     #[case(&["tabs"], Route::External)]
-    #[case(&["layout"], Route::Rust)]
-    #[case(&["layouts"], Route::External)]
     #[case(&["release"], Route::Rust)]
     #[case(&["rm", "w1"], Route::Rust)]
     #[case(&["rm", "w1", "--force"], Route::Rust)]
@@ -397,10 +395,6 @@ mod tests {
     #[case(&["cleanup"], Route::Rust)]
     #[case(&["cleanup", "--json", "--no-fetch"], Route::Rust)]
     #[case(&["sender"], Route::External)]
-    #[case(&["claude", "w1"], Route::Rust)]
-    #[case(&["claude", "@root", "--", "--model", "opus"], Route::Rust)]
-    #[case(&["claude"], Route::Rust)]
-    #[case(&["claudes"], Route::External)]
     #[case(&["gui"], Route::Rust)]
     #[case(&["gui", "--help"], Route::Rust)]
     #[case(&["guis"], Route::External)]

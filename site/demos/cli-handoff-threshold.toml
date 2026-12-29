@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge phase asks for a handoff once context use is above the configured percentage."
+width = 1280
+height = 720
+video = "cli-handoff-threshold-1dd9e45b.mp4"
+video_sha256 = "1dd9e45ba84c162e4e1f2d7997730448803fc3c8f9fc6392e80ad302b3dc257c"
+poster = "cli-handoff-threshold-454f6be7.png"
+poster_sha256 = "454f6be755680f4319bd337d7c64f471ee60337e6163da91220acb8955af5a31"

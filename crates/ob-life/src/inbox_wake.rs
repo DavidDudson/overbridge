@@ -9,7 +9,6 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::holds;
 use ob_fs::inbox::{Once, Waiting, WakeClass, waking};
 use ob_inbox::push_once;
-use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
@@ -21,7 +20,7 @@ use crate::order::is_removing;
 use crate::relaunch::{agent_running, restart_stranded};
 use crate::state::read_workspace;
 use crate::thaw::thaw_in;
-use crate::watch_deliver::{can_open, last_if_auto, reopen, watch_config};
+use crate::watch_deliver::{can_open, last_if_auto, open_or_fail, watch_config};
 
 type Record = Map<String, Value>;
 
@@ -96,7 +95,6 @@ fn thaw_for(
         ws,
         record,
         (role_for(waiting), note, resume_for(ctx, ws, waiting)?),
-        TabFocus::Background,
     )?;
 
     Ok(true)
@@ -108,7 +106,7 @@ fn woke(ctx: &Ctx<'_>, ws: &str, action: &'static str, why: &str) {
 
 /// Wake `ws` if an unread event calls for it; whether it was woken. `restart` is off while the watch is.
 pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, Failure> {
-    if !can_open(ctx) || ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+    if !can_open(ctx) || ORCHESTRATION.contains(&ws) {
         return Ok(false);
     }
     let record = read_workspace(ctx, ws)?;
@@ -157,16 +155,8 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
     if !claim_try(ctx, ws)? {
         return Ok(false);
     }
-    reopen(
-        ctx,
-        ws,
-        &record,
-        (
-            role_for(&waiting),
-            Some(REOPENED_PROMPT),
-            resume_for(ctx, ws, &waiting)?,
-        ),
-    )?;
+    let resume = resume_for(ctx, ws, &waiting)?;
+    open_or_fail(ctx, ws, (role_for(&waiting), resume), Some(REOPENED_PROMPT))?;
     woke(
         ctx,
         ws,

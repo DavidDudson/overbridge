@@ -6,7 +6,7 @@ weight = 3
 ## Finish a workspace
 
 - **Merge.** When every pull request a workspace claims has merged, it is removed without a key press, unless it holds unsaved work.
-- **Cleanup.** The top panel's Cleanup button shows when at least one pull request is open, every other claimed branch's is merged, and nothing is uncommitted or unpushed. Press it twice within five seconds.
+- **Cleanup.** **Clean up** in the More menu shows when at least one pull request is open, every other claimed branch's is merged, and nothing is uncommitted or unpushed. Press it twice within five seconds.
 - **End the session.** `/exit` or Ctrl-D in a workspace's Claude removes it the same way. With unsaved work it stays, marked `ended · unsaved work`.
 - **Sweep.** `overbridge cleanup` reports what each workspace and orphan folder is fit for and removes nothing. The `/cleanup` skill, in the orchestrator, removes the safe ones once you confirm.
 
@@ -15,7 +15,7 @@ weight = 3
 | To | Do |
 |---|---|
 | see every workspace | `overbridge status --all` |
-| switch tabs | Alt+1 to 9 |
+| switch workspaces | `Alt-1` to `Alt-9` |
 | nudge unfinished workspaces | `/whip` in the orchestrator |
 | pause a workspace until a check, review, CI or blocker event | `overbridge pause <name>` |
 | icebox a workspace until you thaw it | `overbridge icebox <name>`, then `overbridge thaw <name>` |

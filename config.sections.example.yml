@@ -205,17 +205,19 @@ sandbox:
   # Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`.
   web-ports: ["47821"]
   # Programs that run without a prompt.
-  allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]
+  allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","date","basename","dirname","stat","file","which","sleep"]
   # Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
   allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]
+  # MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.
+  allow-mcp: []
   # Keep allowed accesses too, so the Stats counts show the share that passes.
   log-allowed: false
   # Rules tried before the built-in ones.
   rules: []
 
-# What a pane does while its tab is not the focused one.
+# Accepted for old configs and ignored.
 mux:
-  # How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls.
+  # A duration with units: ms, s, m, h or d, largest first (30s, 1h30m).
   hidden-poll: "30s"
 
 # The `armada:` section.
@@ -248,3 +250,10 @@ release:
   production-environment: "production"
   # How long a merged change may stay unreleased before it is flagged.
   stale-after: "7d"
+
+# The `work:` section.
+work:
+  # Handoffs asked for at a phase boundary.
+  handoff:
+    # A phase change with more than this percentage of the context window used tells the agent to write a handoff. Unset is off.
+    context-pct: null

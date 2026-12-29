@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use ob_action::{DiffHost, DiffView, Failure, Git, RepoTrees, TurnSpan};
+use ob_action::{DiffView, TurnSpan};
 use ob_turn::ring::{self, Trees, Turn};
 use ob_turn::snapshot::{self, Options};
+use ob_worktree::{DiffHost, Failure, Git, RepoTrees};
 
 #[derive(Debug, Default)]
 struct Record {
@@ -163,7 +164,7 @@ pub(crate) fn view<G: Git>(
 mod tests {
     use std::time::Duration;
 
-    use ob_action::SystemGit;
+    use ob_worktree::SystemGit;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

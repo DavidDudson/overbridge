@@ -44,19 +44,17 @@ pub(crate) fn world(variant: &str) -> Res<World> {
     Ok(World { _dir: dir, root })
 }
 
-/// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`; `extra` env vars override.
+/// Run `words` as workspace `bound` (none: unbound) from the root; `extra` env vars override.
 pub(crate) fn drive(
     world: &World,
     bound: Option<&str>,
     words: &[String],
-    mux: &dyn ob_life::Session,
     extra: &[(&str, &str)],
 ) -> Res<Ran> {
     drive_with(
         world,
         bound,
         words,
-        mux,
         Opts {
             extra,
             ..Opts::default()
@@ -78,7 +76,6 @@ pub(crate) fn drive_with(
     world: &World,
     bound: Option<&str>,
     words: &[String],
-    mux: &dyn ob_life::Session,
     opts: Opts<'_>,
 ) -> Res<Ran> {
     let Opts {
@@ -95,7 +92,6 @@ pub(crate) fn drive_with(
     };
     let mut vars = std::collections::HashMap::from([
         ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
-        ("OVERBRIDGE_SESSION".to_owned(), "ob-golden-none".to_owned()),
         (
             "CLAUDE_CONFIG_DIR".to_owned(),
             world
@@ -119,9 +115,7 @@ pub(crate) fn drive_with(
             now_ms,
             out: &mut out,
             err: &mut err,
-            mux,
             var: &|key| vars.get(key).cloned(),
-            host: None,
             obd,
             stdin: &|| stdin.to_owned(),
             before_window: &|| {

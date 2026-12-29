@@ -38,13 +38,12 @@ fn needs_review(ctx: &Ctx<'_>, record: &Record) -> bool {
     ob_config::needs_local_review(&ctx.env.root, repos.into_iter().flat_map(Map::keys))
 }
 
-/// Whether `record` has idled past `idle_minutes` while it waits on the review and nobody looks at it.
-fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, focused: Option<&str>, idle_minutes: u64) -> bool {
+/// Whether `record` has idled past `idle_minutes` while it waits on the review.
+fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, idle_minutes: u64) -> bool {
     let present = |key: &str| record.get(key).is_some_and(|value| !value.is_null());
 
-    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws)
+    if ORCHESTRATION.contains(&ws)
         || !present("localReview")
-        || focused == Some(ws)
         || present("review")
         || present("admin")
         || present("iceboxed")
@@ -79,20 +78,15 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
         .get("localReviewIdleMinutes")
         .and_then(Value::as_u64)
         .unwrap_or(30);
-    let focused = if ctx.mux.in_session() {
-        ctx.mux.current_tab()
-    } else {
-        None
-    };
     let Some(root) = read_state_value(ctx)? else {
         return Ok(Vec::new());
     };
     let names: Vec<String> = workspaces_of(&root)?
         .iter()
         .filter(|(ws, record)| {
-            record.as_object().is_some_and(|map| {
-                !mark_approved(&root, ws, map) && due(ctx, ws, map, focused.as_deref(), idle)
-            })
+            record
+                .as_object()
+                .is_some_and(|map| !mark_approved(&root, ws, map) && due(ctx, ws, map, idle))
         })
         .map(|(ws, _record)| ws.clone())
         .collect();

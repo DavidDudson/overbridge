@@ -82,7 +82,6 @@ pub(crate) trait WakeWorld {
     /// The workspace's agent pane is open.
     fn pane_open(&self, ws: &str) -> bool;
     fn focused(&self) -> Option<String>;
-    fn in_session(&self) -> bool;
 }
 
 pub(crate) trait WakeActs {
@@ -413,8 +412,6 @@ fn wake_one(
     }
 
     match step {
-        // no session to deliver to: keep the results, and count no refusal towards giving up
-        Step::Deliver if !world.in_session() => Ok(()),
         Step::Deliver => {
             let job = Job {
                 tick,

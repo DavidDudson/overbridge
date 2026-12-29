@@ -410,11 +410,6 @@ fn start_item(
     let key = item.key();
     let started = if can_open(ctx) {
         start_child(ctx, armada, item, base.as_ref())
-    } else if ctx.mux.session_exists(ctx.mux.session_name()) {
-        // the session is up, only this caller is outside it: not a failed start
-        return Ok(format!(
-            "{key}: not started: run the tick inside tmux, or leave it to the watch"
-        ));
     } else {
         Err("no server to start its agent on. Start it with `overbridge serve`".to_owned())
     };

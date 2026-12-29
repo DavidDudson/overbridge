@@ -70,7 +70,6 @@ pub fn command_runner(base: Vec<String>) -> Runner {
         command
             .args(lead)
             .args(words)
-            // a daemon started from the desktop is in no tmux pane: this lets the command reach the session
             .env("OVERBRIDGE_CALLER", "daemon")
             .envs(scene.env.iter().map(|(name, value)| (name, value)))
             .env(ob_action::LOCAL_VAR, "1");

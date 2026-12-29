@@ -1,13 +1,11 @@
 //! What the watch tick reads from the host for one workspace.
 //!
-//! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and the multiplexer
-//! facts (`MuxFacts`: `in_session`, `focused`, `has_agent_pane`). Git runs through `ob_mux::Exec`,
-//! so tests see the command lines without a repo.
+//! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and whether its agent is up
+//! (`agent_up`). Git runs through `Git`, so tests see the command lines without a repo.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_mux::{Exec, MuxPane, exec};
 use ob_pty::supervise::read_launcher;
 use serde_json::Value;
 
@@ -45,34 +43,36 @@ pub(crate) fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<
     )
 }
 
+/// One git call in a worktree: whether git succeeded, and its stdout.
+pub(crate) trait Git {
+    fn run(&self, wt: &Path, args: &[&str]) -> (bool, String);
+}
+
 /// The git CLI with a time limit per call, as `git -C <wt> <args>`.
-#[must_use]
-pub(crate) const fn system_git() -> exec::System {
-    exec::System {
-        timeout: GIT_TIMEOUT,
+#[derive(Debug)]
+pub(crate) struct SystemGit;
+
+impl Git for SystemGit {
+    fn run(&self, wt: &Path, args: &[&str]) -> (bool, String) {
+        ob_git::run_git(Some(wt), args, GIT_TIMEOUT)
+            .map_or((false, String::new()), |output| (output.ok, output.stdout))
     }
 }
 
 /// Run git: stdout trimmed, and whether git succeeded.
-fn git(exec: &dyn Exec, wt: &Path, args: &[&str]) -> (bool, String) {
-    let cmd: Vec<String> = ["git", "-C"]
-        .into_iter()
-        .chain(std::iter::once(wt.to_string_lossy().as_ref()))
-        .chain(args.iter().copied())
-        .map(str::to_owned)
-        .collect();
-    let exec::Outcome { ok, stdout, .. } = exec.run(&cmd);
+fn git(exec: &dyn Git, wt: &Path, args: &[&str]) -> (bool, String) {
+    let (ok, stdout) = exec.run(wt, args);
 
     (ok, stdout.trim().to_owned())
 }
 
 /// `git.isDirty`: any porcelain output. A failed git prints nothing, so it reads as clean, as in TS.
-fn is_dirty(exec: &dyn Exec, wt: &Path) -> bool {
+fn is_dirty(exec: &dyn Git, wt: &Path) -> bool {
     wt.exists() && !git(exec, wt, &["status", "--porcelain"]).1.is_empty()
 }
 
 /// `git.hasUnpushed`: HEAD holds commits no remote branch has; a git error counts as unpushed.
-fn has_unpushed(exec: &dyn Exec, wt: &Path) -> bool {
+fn has_unpushed(exec: &dyn Git, wt: &Path) -> bool {
     if !wt.exists() {
         return false;
     }
@@ -86,14 +86,14 @@ fn has_unpushed(exec: &dyn Exec, wt: &Path) -> bool {
 }
 
 /// `git.currentBranch`: empty output (detached HEAD, git error) is none.
-fn current_branch(exec: &dyn Exec, wt: &Path) -> Option<String> {
+fn current_branch(exec: &dyn Git, wt: &Path) -> Option<String> {
     let name = git(exec, wt, &["branch", "--show-current"]).1;
 
     (wt.exists() && !name.is_empty()).then_some(name)
 }
 
 /// `git.hasStash`: a stash was made on the claimed branch or the checked-out one; a git error counts as a stash.
-fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
+fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>) -> bool {
     if !wt.exists() {
         return false;
     }
@@ -122,7 +122,7 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
 /// A claim whose worktree is missing has nothing to lose. Checks run in the TS order and stop at
 /// the first unsaved repo.
 #[must_use]
-pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
+pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Git) -> bool {
     claims.iter().all(|ch| {
         !is_dirty(exec, &ch.worktree)
             && !has_unpushed(exec, &ch.worktree)
@@ -130,51 +130,9 @@ pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
     })
 }
 
-/// The multiplexer as one tick sees it: tabs and panes are read only inside a session, as in `watchFacts`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct MuxFacts {
-    pub in_session: bool,
-    /// No tmux is installed, so agents run in obd's sessions.
-    pub headless: bool,
-    /// The focused tab; none outside a session or when the multiplexer cannot say.
-    pub focused: Option<String>,
-    pub tabs: Vec<String>,
-    pub panes: Vec<MuxPane>,
-}
-
-impl MuxFacts {
-    /// Whether `ws` has an agent up: its pane, or with no tmux a live supervisor.
-    pub(crate) fn agent_up(&self, meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> bool {
-        if self.headless {
-            return read_launcher(meta, ws).is_some_and(|launcher| alive(launcher.pid));
-        }
-
-        self.has_agent_pane(ws)
-    }
-
-    /// True outside a session, where panes cannot be read; else `ws` has a tab with a live
-    /// `<ws> · claude` pane.
-    #[must_use]
-    pub(crate) fn has_agent_pane(&self, ws: &str) -> bool {
-        let title = format!("{ws} · claude");
-
-        !self.in_session
-            || (self.tabs.iter().any(|ticket| ticket == ws)
-                && self
-                    .panes
-                    .iter()
-                    .any(|pred| !pred.exited && pred.tab == ws && pred.title == title))
-    }
-}
-
-/// The facts of the workspaces under `meta`: there is no session, and the workspace in view is the window's.
-#[must_use]
-pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
-    MuxFacts {
-        headless: true,
-        focused: ob_fs::gui_focus::shown(meta).flatten(),
-        ..MuxFacts::default()
-    }
+/// Whether `ws` has an agent up: a live supervisor.
+pub(crate) fn agent_up(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> bool {
+    read_launcher(meta, ws).is_some_and(|launcher| alive(launcher.pid))
 }
 
 #[cfg(test)]
@@ -186,35 +144,37 @@ mod tests {
 
     /// Answers each git call by its subcommand, and logs the calls.
     struct FakeGit {
-        status: exec::Outcome,
-        rev_list: exec::Outcome,
-        stash: exec::Outcome,
-        branch: exec::Outcome,
+        status: (bool, &'static str),
+        rev_list: (bool, &'static str),
+        stash: (bool, &'static str),
+        branch: (bool, &'static str),
         calls: std::cell::RefCell<Vec<String>>,
     }
 
     impl FakeGit {
         fn clean() -> Self {
             Self {
-                status: exec::Outcome::success(""),
-                rev_list: exec::Outcome::success("0\n"),
-                stash: exec::Outcome::success(""),
-                branch: exec::Outcome::success("feat\n"),
+                status: (true, ""),
+                rev_list: (true, "0\n"),
+                stash: (true, ""),
+                branch: (true, "feat\n"),
                 calls: std::cell::RefCell::default(),
             }
         }
     }
 
-    impl Exec for FakeGit {
-        fn run(&self, cmd: &[String]) -> exec::Outcome {
-            self.calls.borrow_mut().push(cmd[3..].join(" "));
-            match cmd[3].as_str() {
-                "status" => self.status.clone(),
-                "rev-list" => self.rev_list.clone(),
-                "stash" => self.stash.clone(),
-                "branch" => self.branch.clone(),
-                other => panic!("unexpected git {other}"),
-            }
+    impl Git for FakeGit {
+        fn run(&self, _wt: &Path, args: &[&str]) -> (bool, String) {
+            self.calls.borrow_mut().push(args.join(" "));
+            let (ok, stdout) = match args.first().copied() {
+                Some("status") => self.status,
+                Some("rev-list") => self.rev_list,
+                Some("stash") => self.stash,
+                Some("branch") => self.branch,
+                other => panic!("unexpected git {other:?}"),
+            };
+
+            (ok, stdout.to_owned())
         }
     }
 
@@ -237,39 +197,39 @@ mod tests {
             ("nothing unsaved", FakeGit::clean(), Some("feat"), true),
             (
                 "dirty",
-                with(|group| group.status = exec::Outcome::success(" M a\n")),
+                with(|group| group.status = (true, " M a\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed status reads clean",
-                with(|group| group.status = exec::Outcome::failure("boom")),
+                with(|group| group.status = (false, "")),
                 Some("feat"),
                 true,
             ),
             (
                 "unpushed commits",
-                with(|group| group.rev_list = exec::Outcome::success("2")),
+                with(|group| group.rev_list = (true, "2")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed rev-list is unpushed",
-                with(|group| group.rev_list = exec::Outcome::failure("")),
+                with(|group| group.rev_list = (false, "")),
                 Some("feat"),
                 false,
             ),
             (
                 "stash on the claimed branch",
-                with(|group| group.stash = exec::Outcome::success("On feat: wip\n")),
+                with(|group| group.stash = (true, "On feat: wip\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "WIP stash on the checked-out branch",
                 with(|group| {
-                    group.stash = exec::Outcome::success("WIP on other: abc msg\n");
-                    group.branch = exec::Outcome::success("other\n");
+                    group.stash = (true, "WIP on other: abc msg\n");
+                    group.branch = (true, "other\n");
                 }),
                 Some("feat"),
                 false,
@@ -277,28 +237,28 @@ mod tests {
             (
                 "stash on another branch",
                 with(|group| {
-                    group.stash = exec::Outcome::success("On other: wip\nWIP on main: x\n");
+                    group.stash = (true, "On other: wip\nWIP on main: x\n");
                 }),
                 Some("feat"),
                 true,
             ),
             (
                 "branch prefix is not a match",
-                with(|group| group.stash = exec::Outcome::success("On feature: wip\n")),
+                with(|group| group.stash = (true, "On feature: wip\n")),
                 Some("feat"),
                 true,
             ),
             (
                 "failed stash list counts as a stash",
-                with(|group| group.stash = exec::Outcome::failure("")),
+                with(|group| group.stash = (false, "")),
                 Some("feat"),
                 false,
             ),
             (
                 "detached head reads as (no branch)",
                 with(|group| {
-                    group.branch = exec::Outcome::success("");
-                    group.stash = exec::Outcome::success("On (no branch): x\n");
+                    group.branch = (true, "");
+                    group.stash = (true, "On (no branch): x\n");
                 }),
                 None,
                 false,
@@ -314,7 +274,7 @@ mod tests {
     #[test]
     fn git_clean_stops_at_the_first_unsaved_check_and_skips_missing_worktrees() {
         let dir = tempfile::tempdir().unwrap();
-        let dirty = with(|group| group.status = exec::Outcome::success("?? x"));
+        let dirty = with(|group| group.status = (true, "?? x"));
 
         assert!(!git_clean(&claim(&dir, Some("feat")), &dirty));
         assert_eq!(*dirty.calls.borrow(), vec!["status --porcelain"]);
@@ -352,9 +312,23 @@ mod tests {
     }
 
     #[test]
-    fn no_recorded_session_reads_as_outside() {
+    fn only_a_live_supervisor_counts_as_an_agent() {
         let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent").join("ws1.launcher.json"),
+            r#"{"pid":7,"child":7}"#,
+        )
+        .unwrap();
 
-        assert_eq!(live_mux_facts(dir.path()).tabs, Vec::<String>::new());
+        assert_eq!(
+            [
+                agent_up(meta, "ws1", &|pid| pid == 7),
+                agent_up(meta, "ws1", &|_pid| false),
+                agent_up(meta, "ws2", &|_pid| true),
+            ],
+            [true, false, false]
+        );
     }
 }

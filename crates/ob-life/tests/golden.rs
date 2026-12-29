@@ -1,16 +1,18 @@
 //! Every case in `golden/cases.txt` over a fresh fixture root, compared with the output and `state.json` frozen beside it.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
+#[expect(dead_code, reason = "this binary reads nothing typed into a session")]
+mod fake_obd;
 mod fake_top;
 
 use std::fmt::Write as _;
 
 use std::path::{Path, PathBuf};
 
-use common::{Opts, Res, drive, drive_with, golden_dir, world};
+use common::{Opts, Res, drive_with, golden_dir, world};
+use fake_obd::FakeObd;
 use fake_top::FakeTop;
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 
 /// The package folder the recordings ran from: the repository root.
@@ -40,47 +42,6 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     Ok(regex::Regex::new("\"atMs\": [0-9]+")?
         .replace_all(&events, "\"atMs\": <at>")
         .into_owned())
-}
-
-/// A multiplexer with no session, as the recordings ran: every tmux call fails.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
-
-/// Inside a tmux whose server is gone, as the `newtab` recordings ran: every call fails the way tmux words it.
-struct GoneTmux;
-
-impl Exec for GoneTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("error connecting to /tmp/ob-golden (No such file or directory)")
-    }
-}
-
-/// What the stub tmux of an `up` case logged; it has a session only while `tmux.alive` exists. Shared with the reading
-/// case.
-type Heard = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
-
-struct StubTmux {
-    alive: bool,
-    heard: Heard,
-}
-
-impl Exec for StubTmux {
-    fn run(&self, cmd: &[String]) -> Outcome {
-        self.heard
-            .borrow_mut()
-            .push(cmd.get(1..).unwrap_or_default().join(" "));
-
-        if cmd.get(1).map(String::as_str) == Some("has-session") && !self.alive {
-            return Outcome::failure("");
-        }
-
-        Outcome::success("")
-    }
 }
 
 /// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
@@ -154,57 +115,21 @@ fn scaffold_files(root: &Path) -> Res<String> {
         .collect()
 }
 
-/// Kept after the state by `up` cases: scaffolded file names, tmux files and the stub's words (written as
-/// `tmux.log`).
-fn up_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
+/// Kept after the state by `up` cases: scaffolded file names, the launch log and the window stub's words.
+fn up_files(root: &Path) -> Res<String> {
     let mut text = String::from("--- scaffolded\n");
 
     for scaffolded in scaffold_names(root)? {
         writeln!(text, "{scaffolded}")?;
     }
-    let mut files: Vec<&str> = Vec::new();
 
-    if ["up-", "upleader", "upinclude", "upoff", "upbadleader"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
-    {
-        files.push(".overbridge/tmux.conf");
-    }
-    if name.starts_with("up-") || name.starts_with("upresume") || name.starts_with("upwidth") {
-        files.push(".overbridge/layout.tmux");
-    }
-    files.extend([".overbridge/launch.log", "tmux.log", "gui.log"]);
-
-    if !heard.is_empty() {
-        std::fs::write(root.join("tmux.log"), format!("{}\n", heard.join("\n")))?;
-    }
-
-    for file in files {
+    for file in [".overbridge/launch.log", "gui.log"] {
         if let Ok(body) = std::fs::read_to_string(root.join(file)) {
             write!(text, "--- file {file}\n{body}")?;
         }
     }
 
     Ok(text)
-}
-
-/// The tmux client of an `up` case, and the argv the stub tmux heard: the session is alive when the case wrote `tmux.alive`.
-fn stub_tmux(name: &str, root: &Path) -> (Client<StubTmux>, Heard) {
-    let heard = Heard::default();
-    let client = Client::new(
-        StubTmux {
-            alive: root.join("tmux.alive").exists(),
-            heard: std::rc::Rc::clone(&heard),
-        },
-        Options {
-            session: "ob-golden-none".to_owned(),
-            in_session: name.starts_with("start"),
-            conf: Some(format!("{}/.overbridge/tmux.conf", root.display())),
-            ..Options::default()
-        },
-    );
-
-    (client, heard)
 }
 
 /// Every path under `dir` as `find` prints it from `root`, apart from the bare clones, the cache and lock files.
@@ -355,11 +280,11 @@ fn words(line: &str) -> Vec<String> {
     found
 }
 
-/// Kept besides the state: the scaffold (add, new, thaw; new adds trust files), frozen files (frz), tmux
+/// Kept besides the state: the scaffold (add, new, thaw; new adds trust files), frozen files (frz), window
 /// files (up).
-fn case_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
+fn case_files(name: &str, root: &Path) -> Res<String> {
     if name.starts_with("up") || name.starts_with("gui") {
-        return up_files(name, root, heard);
+        return up_files(root);
     }
 
     let is_new = name.starts_with("new") || name.starts_with("start");
@@ -414,20 +339,19 @@ fn case_line(name: &str) -> Res<String> {
         .ok_or_else(|| "no such case in cases.txt".into())
 }
 
-fn session_of<'run>(
-    [is_up, is_tab]: [bool; 2],
-    stub: &'run dyn ob_life::Session,
-    gone: &'run dyn ob_life::Session,
-    none: &'run dyn ob_life::Session,
-) -> &'run dyn ob_life::Session {
-    if is_up {
-        stub
-    } else if is_tab {
-        gone
-    } else {
-        none
-    }
-}
+/// The agents a `start` case's server starts.
+const STARTED: [&str; 10] = [
+    "/agent/ensure/gh-app-5",
+    "/agent/ensure/gh-app-7",
+    "/agent/ensure/gh-app-5-stack",
+    "/agent/ensure/gh-app-5-stack-2",
+    "/agent/ensure/gh-app-7-stack",
+    "/agent/ensure/pair",
+    "/agent/ensure/spike",
+    "/agent/ensure/w9",
+    "/session/workspace/spike/reap",
+    "/session/workspace/gh-app-5-stack/reap",
+];
 
 /// The case named `name`, run over a fresh fixture root and compared with its golden.
 fn check_case(name: &str) -> Res<()> {
@@ -435,22 +359,9 @@ fn check_case(name: &str) -> Res<()> {
     let (name, bound, args) = split_case(&line)?;
     let variant = name.split('-').next().ok_or("case prefix")?;
     let world = world(variant)?;
-    let is_tab = name.starts_with("newtab");
-    let gone = Client::new(
-        GoneTmux,
-        Options {
-            session: "ob-golden-none".to_owned(),
-            in_session: true,
-            ..Options::default()
-        },
-    )
-    .with_pause(|_ms| {});
-    let none = Client::new(NoTmux, Options::default());
     let root = world.root.to_str().ok_or("root is not UTF-8")?;
     let is_up = name.starts_with("up") || name.starts_with("gui");
-    let (stub, heard) = stub_tmux(name, &world.root);
     let is_start = name.starts_with("start");
-    let mux = session_of([is_up || is_start, is_tab], &stub, &gone, &none);
     let package = package_dir().canonicalize()?;
     let package = package.to_str().ok_or("package is not UTF-8")?;
     let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
@@ -504,24 +415,30 @@ fn check_case(name: &str) -> Res<()> {
             .into_iter()
             .flatten(),
     );
-    let obd = name
+    let top = name
         .starts_with("rm")
         .then(|| FakeTop::serving(world.root.join(".overbridge/top")))
         .transpose()?;
+    // a `newtab` case's server knows no agent, so none starts
+    let host = (is_start || name.starts_with("newtab"))
+        .then(|| {
+            let paths: &[&str] = if is_start { &STARTED } else { &[] };
+
+            FakeObd::serving(paths)
+        })
+        .transpose()?;
     let bound = (bound != "-").then_some(bound);
-    let got = obd.as_ref().map_or_else(
-        || drive(&world, bound, &words(args), mux, &extra),
-        |served| {
-            let opts = Opts {
-                extra: &extra,
-                obd: Some(&served.api),
-                ..Opts::default()
-            };
-            drive_with(&world, bound, &words(args), mux, opts)
-        },
-    )?;
+    let opts = Opts {
+        extra: &extra,
+        obd: top
+            .as_ref()
+            .map(|served| &served.api)
+            .or_else(|| host.as_ref().map(|served| &served.api)),
+        ..Opts::default()
+    };
+    let got = drive_with(&world, bound, &words(args), opts)?;
     let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-    let files = case_files(name, &world.root, &heard.borrow())?;
+    let files = case_files(name, &world.root)?;
     let text = redact(
         &format!(
             "exit {}\n{}\n{}--- state\n{state}{files}",
@@ -561,7 +478,6 @@ fn the_step_before_the_window_runs_only_when_one_opens(
         &world,
         None,
         &[command.to_owned()],
-        &Client::new(NoTmux, Options::default()),
         Opts {
             extra: &[("HOME", &home), ("PATH", &path)],
             before_window: Some(&count),

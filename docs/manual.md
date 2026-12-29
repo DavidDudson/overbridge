@@ -28,8 +28,8 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | Command | Does |
 | --- | --- |
 | `overbridge init` | create the workspaces root |
-| `overbridge up [--fresh]` | attach to the tmux session, creating it if needed. `--fresh` rebuilds it, killing running panes. With no tmux installed, start each workspace's agent on the [server](../site/content/docs/concepts/server.md) |
-| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, in a background tab running `/loop-item`. A workspace that already exists is focused |
+| `overbridge up` | start each workspace's agent on the [server](../site/content/docs/concepts/server.md) and open the window. `up <name>` adds one workspace. `--fresh` is refused |
+| `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists is focused |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
 | `overbridge start app --many 12 13 14` | one workspace per item in parallel (`--jobs n`), paced by machine pressure and the check queue. Tunables: [`life.start-many`](config-sections-reference.md#life) |
@@ -39,7 +39,6 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | `overbridge new <name> -r app -r infra` | make a workspace by hand |
 | `overbridge add <repo>... [--ws name]` | add a worktree of each repo to a workspace |
 | `overbridge whoami` | the workspace the process is bound to; fails outside one |
-| `overbridge layout` | print the generated tmux command script |
 
 The workspace skills follow the table in the `workspace` skill's `items.md` to decide whether a related item needs its own workspace. All layers of a stack share one.
 
@@ -47,24 +46,24 @@ The workspace skills follow the table in the `workspace` skill's `items.md` to d
 
 | Way | When | Refuses or keeps the workspace if |
 | --- | --- | --- |
-| **Cleanup** button (top panel, press twice within 5 s) | at least one open PR, every other claimed branch has a merged PR, nothing uncommitted or unpushed | a repo has unsaved work; a claim has a closed (unmerged) PR or a branch with no PR |
+| **Clean up** (More menu, press twice within 5 s) | at least one open PR, every other claimed branch has a merged PR, nothing uncommitted or unpushed | a repo has unsaved work; a claim has a closed (unmerged) PR or a branch with no PR |
 | Cleanup on a `task/` workspace | every claimed branch is a `task/` branch with no PR and no commits past the default branch, nothing uncommitted (allowed mid-session) | |
 | Cleanup on a marked workspace | a live `overbridge cleanup mark` and nothing unsaved; no PR needed | |
 | Ending the session (`/exit`, Ctrl-D) | no open PR needed | unsaved work: the card reads `ended · unsaved work` and it goes once that work is pushed or discarded |
 | Merged PR | a single-claim workspace (a stack is one claim) once its PR merged, checked every `life.sweep-interval` (1m) | uncommitted changes, a stash on its branch, or a HEAD that is not the merged PR's head commit (card `merged · unsaved work`); more than one claim; a PR closed without merging |
 
-- `/clear`, `/resume`, a tmux quit and a machine restart do not end a session.
-- Removal closes the tab, stops the workspace's apps and processes, and runs `overbridge rm`. The agent does not delay it. If removal fails, the workspace returns with the error on its card.
-- Orchestration tabs are never removed.
+- `/clear`, `/resume`, a server restart and a machine restart do not end a session.
+- Removal ends the agent, stops the workspace's apps and processes, and runs `overbridge rm`. The agent does not delay it. If removal fails, the workspace returns with the error on its card.
+- The orchestrator is never removed.
 - Each merged-PR pass logs to `overbridge logs tail server`.
 
 **When an agent stops.** It asks with `AskUserQuestion` when it needs you, which marks the card waiting (󰋗); a plain-text question or offer at the end of a turn is sent back once. A stopped agent is finished (󰄬) only with no uncommitted, stashed or unpushed work and its PRs open or merged (or no commits to raise one for). Otherwise the card shows 󰹇 `stopped · work left`.
 
 ## Watch
 
-The watch looks after the open PRs of finished workspaces: each claimed branch's PR and every stack layer. Only PRs on your `@prs` list are watched; to wait on anyone else's PR use [`block --on-pr`](#pausing-and-relaunching).
+The watch looks after the open PRs of finished workspaces: each claimed branch's PR and every stack layer. Only PRs on your open PR list are watched; to wait on anyone else's PR use [`wait --until`](#pausing-and-relaunching).
 
-- A watched card moves under **Watching**. After `watch.idle-minutes` (10) at rest, the workspace is removed unless its tab is in view or a trigger is waiting. The PR stays watched.
+- A watched card moves under **Watching**. After `watch.idle-minutes` (10) at rest, the workspace is removed unless you have it open or a trigger is waiting. The PR stays watched.
 - Only agents that stop after the watch first runs are watched.
 - A PR that merges or closes stops being watched.
 - `watch.enabled: false` turns the watch off.
@@ -79,7 +78,7 @@ The watch ticks every minute. A trigger sends the agent a task that ends "Then p
 | GitHub reports a merge conflict | `/merge-main` |
 | CI failed on a head commit not yet fired for (a rerun that fails again fires once more if a tick saw it running) | fix the failing checks |
 
-- A removed workspace is recreated under the same name and Claude continues the conversation. A closed tab reopens. An idle agent is woken through its inbox.
+- A removed workspace is recreated under the same name and Claude continues the conversation. An ended agent restarts. An idle agent is woken through its inbox.
 - A task for a stack layer that is not checked out says to move there first.
 - The task carries a digest of the [PR context bundle](#pr-context-bundle-overbridge-pr-context) when a current one is held.
 - A failed delivery is retried after 30 minutes.
@@ -88,27 +87,27 @@ The watch ticks every minute. A trigger sends the agent a task that ends "Then p
 
 When the owning agent is at rest, the watch also sends one inbox message listing what the PR needs: conflict, failing checks, unresolved bot threads, behind the base branch, or a reviewer's block. A stack gets one message, bottom to top.
 
-- The same set of needs is not resent within `watch.nudge-cooldown-minutes` (30). After `watch.nudge-max` sends (3) the PR shows ⚠ in `@prs` and `watch ls` lists it as STUCK. A changed set resets the count.
+- The same set of needs is not resent within `watch.nudge-cooldown-minutes` (30). After `watch.nudge-max` sends (3) the PR shows ⚠ and `watch ls` lists it as STUCK. A changed set resets the count.
 - Never nudged: a busy or asking agent, a workspace a trigger just woke, a paused or `watch rm` PR, a review environment, or a paused or iceboxed workspace (unless `watch.nudge-thaw: true`; a hand-iceboxed one stays).
-- A nudge never reopens a tab or recreates a workspace. `watch.nudge: false` turns nudges off.
+- A nudge never restarts an agent or recreates a workspace. `watch.nudge: false` turns nudges off.
 
 ### Saving CI
 
-- A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, `W` in `@prs` or your own request ends the hold.
+- A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 off) gets no conflict or CI trigger and no conflict, CI or behind nudge. Bot feedback still fires. A push, marking it ready, **Wake the workspace** or your own request ends the hold.
 - `watch.session` sets what a reopened agent starts on, `fresh`, `resume` or `auto`, for each of `conflict`, `ci`, `review` and `wait` (default `auto` for all four). `auto` starts fresh only when the last conversation has been idle for `watch.auto-idle-minutes` (default 60) and holds `watch.auto-context-tokens` (default 100000), where resuming would re-read it all uncached; it reads Claude transcripts, and resumes where it finds none. With several causes, any that resumes wins. With `watch.auto-sync` (default off) the watch first merges and pushes a conflicting branch itself when no agent is running and nothing is left to resolve.
 - With `watch.skip-main-red` (default on), a PR whose failing checks are all red on the default branch gets no CI trigger or nudge about them. One workspace per repo is routed to fix the default branch (`pr status` shows it as `mainFix`), and the others are told to leave it alone. Checks match by name.
-- With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. `r` in `@prs` reads in full.
+- With `watch.conditional-poll` (default on), GitHub's notification feed is asked before the PR list is probed. A real probe still runs every `watch.reconcile-minutes` (5) and a full read every 10 minutes. Refreshing your PR list reads in full.
 
-### Watch commands and keys
+### Watch commands
 
-| Command | Key in `@prs` | Does |
-| --- | --- | --- |
-| `overbridge watch ls` | | list watched PRs |
-| `overbridge watch wake <owner/repo#n>` | `W` | send the workspace its task now; refused while a tick runs, the agent is busy or the watch is off |
-| `overbridge watch toggle <owner/repo#n>` | `w` | pause or resume. On a PR opted out by `watch rm`, lets the watch retake it |
-| `overbridge watch rm <owner/repo#n>` | | stop watching for good |
+| Command | Does |
+| --- | --- |
+| `overbridge watch ls` | list watched PRs |
+| `overbridge watch wake <owner/repo#n>` | send the workspace its task now; refused while a tick runs, the agent is busy or the watch is off |
+| `overbridge watch toggle <owner/repo#n>` | pause or resume. On a PR opted out by `watch rm`, lets the watch retake it |
+| `overbridge watch rm <owner/repo#n>` | stop watching for good |
 
-`@prs` marks watched PRs 👁 and paused ones 💤. `watch wake` and `watch toggle` are yours; the guard keeps them from agents. `worklist refresh`, `prs refresh` and `reviews refresh` go through the server when it serves them; `worklist refresh --force` skips its cache. A work row's checks and reviews can lag by 5 minutes.
+In the window, **Pause watch** and **Wake the workspace** are in the More menu (`Ctrl-Space .`). `watch wake` and `watch toggle` are yours; the guard keeps them from agents. `worklist refresh`, `prs refresh` and `reviews refresh` go through the server when it serves them; `worklist refresh --force` skips its cache. A work row's checks and reviews can lag by 5 minutes.
 
 ### Webhooks
 
@@ -129,12 +128,11 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 
 A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither.
 
-`overbridge icebox <name>` iceboxes a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and closes the tab. Claims and worktrees stay.
+`overbridge icebox <name>` iceboxes a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and ends the agent. Claims and worktrees stay.
 
 | Command or key | Does |
 | --- | --- |
-| `z` in a sidebar | icebox that workspace |
-| `v` in the Work tab, then `z` | list iceboxed workspaces and thaw one |
+| `z` on the workspace list | icebox or thaw that workspace |
 | `overbridge thaw <name> [--prompt <text>]` | reopen; the agent continues and reads the handoff, then does the prompt instead of the handoff's Next line |
 | `icebox <name> --prune` | also delete the repo's `icebox.prune` paths (only ignored, untracked ones; never `.git` or `.claude`) |
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
@@ -144,7 +142,7 @@ A paused workspace resumes by itself: it waits on a blocker, a wait condition, a
 
 ### Iceboxed reasons and waking
 
-When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. A Claude pane you focus still reopens, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). A logged-out workspace is grouped as paused, and the window still lists it among what needs you until you log in. overbridge reads no credential and never logs in for you.
+When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. An agent you open still starts, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). A logged-out workspace is grouped as paused, and the window still lists it among what needs you until you log in. overbridge reads no credential and never logs in for you.
 
 An unread inbox event revives its workspace: a dead session reopens for an event less than a day old, and an iceboxed one thaws when its reason allows. `info`, `message` and `agent-done` events never do.
 
@@ -156,7 +154,9 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 `blocked`, `paused` and `local review` take only events that arrived after the icebox.
 
-### Block
+### Wait
+
+`block` is refused, since nothing would wake the paused agent.
 
 | Command | Unblocks when |
 | --- | --- |
@@ -183,7 +183,7 @@ A merge conflict, red CI, review comments, a failed check, a merged or broken bl
 
 ### Explore
 
-The `@explore` tab (`overbridge explore`) shows a repo's default branch in a detached checkout at `<root>/@explore/<repo>`, with app and editor buttons and a terminal. It updates on each pick and every 5 minutes while focused, unless a tracked file changed or it has its own commits. `overbridge explore sync <repo>` does it by hand. `q` closes the pane. Apps marked `when: feature-branch` are not offered.
+`overbridge explore sync <repo>` fast-forwards a detached checkout of the repo's default branch at `<root>/@explore/<repo>`, unless a tracked file changed or it has its own commits.
 
 ### Handoffs and relaunch
 
@@ -192,7 +192,7 @@ The `@explore` tab (`overbridge explore`) shows a repo's default branch in a det
 | `overbridge handoff new [--reason context\|manual]` | write a skeleton to `<ws>/.overbridge/handoffs/` |
 | `overbridge handoff latest [--list]` | print the newest and whether each repo still matches (`match`, `moved-forward`, `drift`) |
 | `overbridge handoff picked-up [file]` | mark it picked up |
-| `overbridge relaunch <name>` | handoff, then restart the agent in its tab on `/read-handoff` |
+| `overbridge relaunch <name>` | handoff, then restart the agent on `/read-handoff` |
 
 Relaunch flags. The settings replace earlier ones and persist for `up`, `tab` and `thaw`:
 
@@ -217,8 +217,17 @@ agent-launch:
 ```
 
 - Agents may relaunch: the orchestrator any workspace, a workspace only itself, and only with `--no-code-mode`, `--chrome`, `--prompt`, `--fresh` and `--force`.
-- `overbridge claude <name>` supervises the agent. `OVERBRIDGE_NO_SUPERVISOR=1` before `up` turns it off; relaunch then reopens the tab.
 - A Claude process that exits is restarted with `--continue` (not after `/exit`).
+
+To have an agent write a handoff at a phase boundary, set a context threshold in the root `config.yml`:
+
+```yaml
+work:
+  handoff:
+    context-pct: 70
+```
+
+`overbridge phase` then prints the instruction when it changes the phase or stack layer and the context window is more than that percent full. It says nothing with no reading from the last 10 minutes. Unset is off.
 
 ### Models and roles
 
@@ -243,7 +252,7 @@ agent-roles:
 
 | Role | Applies to |
 | --- | --- |
-| `orchestrator` | orchestration tabs |
+| `orchestrator` | the orchestrator |
 | `implementer` | every workspace agent |
 | `reviewer` | the `default`-model personas of a review panel |
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
@@ -287,6 +296,7 @@ overbridge pr checks                       # the PR's checks, from the server's 
 overbridge pr status                       # one JSON line with the next action
 overbridge pr context                      # threads, reviews, failing checks with log tails, conflicts
 overbridge gh issues 12 13 14 --repo o/r   # many issues and PRs in one cached call
+overbridge gh diff 12 --repo o/r           # one PR's diff
 overbridge ci logs app --pr 42             # failing step output (last 40 lines; --tail n, --run id, --job id)
 overbridge shell app -- just test          # run in the repo's dev shell
 overbridge check app -- just test          # the same, through the check queue
@@ -311,7 +321,7 @@ overbridge check app -- just test          # the same, through the check queue
   repos.toml                registry: [repos.<name>] url, default_branch?
   .bare/<repo>.git          bare clones
   .overbridge/state.json    claims, lock-protected
-  .overbridge/              tmux layout and config, check queue, app and agent state (`<meta>`)
+  .overbridge/              check queue, app and agent state (`<meta>`)
   <ws>/                     named for its work item
     CLAUDE.md               generated workspace rules
     .claude/settings.json   OVERBRIDGE_NAME env + guard hook
@@ -342,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
-| `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
+| `armada blocked --on <item> --why <text>` | refused, like `block`: nothing would wake the paused agent |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
@@ -376,7 +386,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `pickup`, `merge-main` | act on review feedback (a PR by URL, number, item id or branch); merge or rebase the default branch |
 | `read-handoff` | continue from a handoff |
 | `workspace`, `workspace-admin` | work inside and across workspaces |
-| `armada`, `whip`, `cleanup` | orchestration tab: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
+| `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
@@ -412,7 +422,7 @@ persona-dirs:
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
 | `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
 | `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
-| `overbridge skills lint [dir...]` | check skill files, including hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
+| `overbridge skills lint [dir...]` | check skill files, including a `SKILL.md` body over 25,000 bytes, hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
 
@@ -458,7 +468,7 @@ A Markdown file at `<dir>/<skill>/<phase>.md` (or `<dir>/all/<phase>.md` for eve
 
 ### Mods
 
-A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`). Every workspace Claude loads all mods; orchestration tabs load none.
+A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`). Every workspace Claude loads all mods; the orchestrator loads none.
 
 | Command | Does |
 | --- | --- |
@@ -469,7 +479,7 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 - Folder: `~/.claude/mods` (`$CLAUDE_CONFIG_DIR/mods`), or `mods-dir` (root only).
 - An edit to a linked mod applies after `/reload-plugins`; a new mod loads in workspaces started afterwards.
-- Bundled mods (such as `compact-work`) load from the package; your mod of the same name overrides one. `bundled-mods: false` turns them off.
+- Bundled mods (such as `compact-work`, whose REPL rows say why a script ran and what it did) load from the package; your mod of the same name overrides one. `bundled-mods: false` turns them off.
 - A mod's hooks run outside the workspace guard, so `install`, `update` and `rm` refuse to run under Claude.
 
 ## Agent
@@ -508,7 +518,7 @@ Where `agent.local-review` asks, the agent marks finished work instead of shippi
 | `local-review risk --file <path> [--lines a-b] --why "<line>" [--repo r]` | flag a risky chunk |
 | `local-review status [--ws w]`, `local-review clear` | why it is or isn't listed; take the mark back |
 
-Review it in the Local review tab (`@local-review`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is set aside for local review; Enter thaws it.
+Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is set aside for local review; Enter thaws it.
 
 ### Propose changes
 
@@ -524,11 +534,11 @@ Review it in the Local review tab (`@local-review`, `enter`). A waiting agent at
 | `propose status` / `propose clear` | result without waiting; forget decided ones |
 | `propose withdraw <id>` (`propose_withdraw`) | remove an open proposal |
 
-Review pane keys (a floating pane when there is no diff column; `overbridge propose-ui --ws <key>` opens one): `y` approve, `n` deny, `c` ask for a change, `e` edit in `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR`. A hook also reminds the agent, once per file per turn, when an edit needs approval.
+Decide in Proposals (`Alt-P`): `a` approve, `d` deny, `c` ask for a change, `e` edit the reply or apply and open the editor; `y` confirms. A hook also reminds the agent, once per file per turn, when an edit needs approval.
 
 ## Install
 
-Needs Claude Code, `git`, `gh` and `tmux` on PATH, and a [Nerd Font](https://www.nerdfonts.com) in the terminal (a Mono variant keeps icons one column wide).
+Needs Claude Code, `git` and `gh` on PATH, and a desktop to show the window. SSH and headless use are not supported.
 
 ### Release binaries
 
@@ -560,6 +570,8 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 ### Nix
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
+
+Use `github:DavidDudson/overbridge/release`, as a `nix profile install` target or a flake input, to take `ob`, `obd` and `ob-hook` from the release archives on x86_64 and aarch64 Linux. The branch moves once each stable release finishes; a stable or nightly tag works the same way. `ob-gui`, `aarch64-darwin` and `main` compile from source. A release ref installs the published `ob`, `obd` and `ob-hook` even when you edit its Rust code: delete `nix/prebuilt.json` to build your edits.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 
@@ -611,14 +623,15 @@ An audit of agent access, on by default, that blocks and prompts nothing. It rec
 ```yaml
 sandbox:
   mode: observe          # observe (default) or off
+  allow-mcp: []          # MCP servers whose tools pass; claude-in-chrome is would-block unless listed
   web-ports: ["47821", "3000-3999"]
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]
   rules:                 # first match wins
-    - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
+    - { id: gh-api, kind: net, match: ["api.github.com"], programs: [gh], action: allow }
 ```
 
-`kind`: `net`, `localhost`, `fs`, `exec`, `tool`. `action`: `allow`, `prompt`, `block`. `overbridge sandbox` prints `summary` (default), `events` (`--limit`, 50) or `suggest` (`--min`, 3); each takes `--ws`, `--kind`, `--hours`, `--json`.
+`kind`: `net`, `localhost`, `fs`, `exec`, `tool`. `action`: `allow`, `prompt`, `block`. `programs` limits a rule to what those programs reach. The commands `find -exec` and `fd -x` run are judged like any other. `overbridge sandbox` prints `summary` (default), `events` (`--limit`, 50) or `suggest` (`--min`, 3); each takes `--ws`, `--kind`, `--hours`, `--json`.
 
 ## overbridge.yml
 
@@ -755,6 +768,7 @@ defaults:
 | `check [repo] --changed [--base ref] [--targets lint,typecheck,test]` | each changed project's targets as separate checks, a table, and the command that reruns only the failures. Without `nx.json` it runs `commands.lint`, `typecheck` and `test`; in Cargo repos, clippy and tests of changed packages and their dependents |
 | `check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` | build Nx projects one check at a time, dependencies first |
 | `check [repo] --assertions [--base ref]` | fail tests with no assertion, lowered coverage thresholds and new snapshot files; warn on skipped or weakened tests. Also run first by `--changed` |
+| `check [repo] --fails-on-base [--base ref] -- <cmd>` | prove a bug-fix test: `<cmd>` runs the one changed spec, which must pass on the branch and fail on the base code. It reads cargo, vitest, jest, pytest and bun test output, and a base run that breaks for another reason is not proof |
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
 - `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite). Where `commands.<target>` runs a `check-scope.full-suite-recipes` recipe under `enforce`, `--changed` never runs it for a `cargo` target: it covers the reached packages with their dependents, or only those the changed files sit in or map to when that would be all of them, and leaves the rest to CI.
@@ -778,7 +792,7 @@ defaults:
 
 **CPU priority.** Every 20 seconds the server renices processes: interface 1, server 2, orchestrator 3, workspace agents by class (4, 8, 12, ... or the class's `nice`), their subprocesses agent + 2. `background: true` uses Darwin background on macOS. A raised class needs a restart (only root can lower nice). `overbridge priority` shows the last pass, `priority apply` runs one, `cpu-priority: false` stops them.
 
-**Queue view** (`@perf`, `v`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Perf also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
+**Queue view** (**Checks**, `F7`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Checks also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
 
 ### Keys and defaults
 
@@ -795,7 +809,7 @@ defaults:
 | `project-management.workspace` | `gh-{repo}-{number}`, `{id}` | workspace name; placeholders `{id}`, `{number}`, `{repo}` |
 | `project-management.branch-types` | none | `{type}` per Jira issue type or GitHub label; else `default`, else `feat` |
 | `project-management.issue-type` | `Task` | Jira type for new items |
-| `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that `@work` lists. Needs `gh auth refresh -s project` |
+| `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
 | `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. A workspace removed while its PR is open gets no `done` write from obd: enable the board's "Item closed" workflow for that. Needs the `project` scope (`gh auth refresh -s project`) |
@@ -843,7 +857,7 @@ defaults:
 | `pre-commit.skip` | `true` | replace the pre-commit hook in agent commits |
 | `pre-commit.run` | detected | the replacement; `{base}` is the comparison ref |
 | `pr-artifacts` | `false` | allow `pr receipts` to publish |
-| `icebox.idle-days` | none | suggest icebox for idle draft PRs |
+| `icebox.idle-days` | none | accepted, no effect |
 | `icebox.prune` | `[]` | paths `icebox --prune` deletes |
 | `review.personas` | auto | reviewers to run |
 | `review.exclude` | `[]` | skip after selection |
@@ -900,7 +914,7 @@ repos:
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
-| `tmux-conf` | your tmux file, [sourced last](#tmux) |
+| `tmux-conf` | accepted, no effect |
 | `skill-extensions`, `persona-dirs` | skills and personas |
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
@@ -909,7 +923,7 @@ repos:
 | `hooks`, `buttons`, `decorators`, `bindings`, `mcp-servers` | your commands and servers |
 | `check-queue`, `check-scope`, `check-assertions`, `check-wake`, `priority-classes`, `cpu-priority` | [checks](#check-queue) |
 | `agent.approvals`, `agent.local-review`, `ci.gates` | approvals and CI |
-| `github-orgs` | owners `@prs` and the reviews list read |
+| `github-orgs` | owners your PR list and the reviews list read |
 | `sandbox`, `reclaim`, `reap` | [sandbox](#sandbox-observe-mode), [server](#the-server) |
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
@@ -971,7 +985,7 @@ Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRI
 
 ### Decorators
 
-Root `decorators` add your facts to sidebar cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without a sidebar open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` an open sidebar runs them and records stage history until the next major release; then neither happens. A nightly build, or `OVERBRIDGE_NEXT=1`, stops both now. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
+Root `decorators` add your facts to workspace cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without the window open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` they do not run. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -989,7 +1003,7 @@ Root `decorators` add your facts to sidebar cards and, with `lists`, the Work an
 | `prs` | `{ viewer, "prs": [ { table (mine\|reviews), repo, number, url, title, author, draft, head, decision, reviews: [ { author, state, submittedAt, commit } ] } ] }` | `url`: `{ badges, fields }` |
 
 - `badges`: `[{ text, color }]`, at most four per card, text cut to 32 columns. `sort`: a number, lowest first (`s` steps to it). `group`: cut to 24 columns (`b` switches to groups). `fields`: up to three `{ column: text }`, shown as columns before the title.
-- A failed or invalid run keeps the last output and shows `decorator <id>: <why>` in the sidebar footer. `OVERBRIDGE_DECORATOR_LIST` names the list.
+- A failed or invalid run keeps the last output; a list decorator also shows `decorator <id>: <why>` as a note under the list. `OVERBRIDGE_DECORATOR_LIST` names the list.
 
 | Command | Does |
 | --- | --- |
@@ -999,13 +1013,11 @@ Root `decorators` add your facts to sidebar cards and, with `lists`, the Work an
 
 ### Key bindings
 
-Root `bindings` put a command or a text to an agent on a key in the sidebar, Work (`@work`) or PRs (`@prs`) pane.
+Root `bindings` put a command or a text to an agent on a key in the window: `tickets` keys act on the Work screen's row, `prs` keys on the PR row, `gui` chords anywhere.
 
 ```yaml
 bindings:
-  sidebar:                 # sidebar | tickets | prs
-    N: { label: note, prompt: Note, run: 'my-notes set "$OVERBRIDGE_NAME" "$OVERBRIDGE_INPUT"' }
-  tickets:
+  tickets:                 # tickets | prs | gui
     T: { label: ticket sync, send: /ticket-sync, to: "@root" }
   prs:
     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
@@ -1021,16 +1033,15 @@ bindings:
 
 | Pane | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
 | --- | --- |
-| sidebar | `OVERBRIDGE_NAME`, `OVERBRIDGE_ITEM` |
 | gui | `OVERBRIDGE_NAME` (the focused workspace) |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
 | prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
 
 #### Desktop window chords
 
-The window's Work and PRs tabs take the `tickets` and `prs` keys on the row under the cursor, and the shortcuts sheet lists them.
+The shortcuts sheet (`?`) lists the `tickets` and `prs` keys.
 
-`bindings.gui` adds chords to the desktop window. They work wherever the keyboard is, terminals included, which is what a `bind -n` line in `tmux-conf` does in tmux.
+`bindings.gui` adds chords to the desktop window. They work wherever the keyboard is, terminals included.
 
 ```yaml
 bindings:
@@ -1046,9 +1057,9 @@ bindings:
 | `run`, `send` | as above, for the focused workspace |
 | `press` | a second chord for one of the window's own, such as `alt-w` |
 
-`config check` on the root file refuses a chord the window already takes; if `[keys] leader` is another chord, the leader wins. There is no `prompt`. The window reads the chords when it starts, when `@work` opens and after a chord runs.
+`config check` on the root file refuses a chord the window already takes; if `[keys] leader` is another chord, the leader wins. There is no `prompt`. The window reads the chords when it starts, when Work opens and after a chord runs.
 
-One binding runs per pane at a time. `overbridge keys` lists them. The block is reread on refresh, help or an unbound key.
+One binding runs per pane at a time. `?` lists them. The block is reread on refresh, help or an unbound key.
 
 ### Project MCP servers
 
@@ -1093,7 +1104,7 @@ A workspace agent asks you to run a command the guard blocks; you decide.
 | `overbridge request approve <id> [--workspace]`, `deny <id>` | you | decide, from a terminal outside Claude |
 | `overbridge request grants`, `revoke <workspace>` | you | standing grants |
 
-Agent exit status: the command's, or 75 pending, 76 expired, 77 refused or denied. The **@requests** tab: `j`/`k`, `A` approve once, `w` approve for the workspace, `d` deny (each confirms with `y`).
+Agent exit status: the command's, or 75 pending, 76 expired, 77 refused or denied. **Requests** (`Alt-R`): `j`/`k`, `a` approve once, `w` approve for the workspace, `d` deny (each confirms with `y`).
 
 **What runs.** The argv with no shell, in a folder inside the workspace, with a scrubbed environment (`request.env` adds variables) and git hooks, pagers and credential helpers off. Output is capped (`request.output-bytes`, 64 KiB) and redacted. A git request is refused if the repo config sets filters, `textconv`, merge drivers or credential helpers.
 
@@ -1117,7 +1128,7 @@ Agent exit status: the command's, or 75 pending, 76 expired, 77 refused or denie
 | `expiry-seconds` | 600 (max 3600) |
 | `max-pending`, `max-per-hour` | 3, 20 per workspace |
 | `grant-hours` | 12 |
-| `prompts` | `false`: `true` sends a workspace agent's permission prompts to this inbox, marked `PERM` (`A` allows the one call, `d` declines) |
+| `prompts` | `false`: `true` sends a workspace agent's permission prompts to this inbox, marked `PERM` (`a` allows the one call, `d` declines) |
 | `prompt-timeout-seconds` | 300 (max 3600); unanswered prompts are declined |
 
 A denied argv is refused for an hour. Finished requests are removed after a day. A turn that began with a watch task or another session's message, read GitHub, the web or an MCP tool, or has no hook record, is **tainted**: approve once only, never by grant or `allow`. Steps are logged to `<meta>/requests/audit.jsonl`.
@@ -1192,7 +1203,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
 - `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
+**Perf** (`F9` or `Alt-M`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 
@@ -1209,7 +1220,6 @@ The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessio
 | `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | evidence, plans, designs, handoffs, reviews, checks, test plans, PR bodies, scratch |
 | `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's) |
 | `overbridge artifacts add --kind pr-body\|test-plan\|plan\|scratch [--title t] [file\|-]` | register content |
-| `overbridge artifacts viewer [--ws name\|--all]` | overlay (sidebar `A`): `j`/`k`, space/`b`, `n`/`p`, Enter opens or folds a category, `w` all, `r`, `q` |
 
 ### Workspace steps
 
@@ -1235,17 +1245,15 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the sidebar: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
 Click the version in the GUI's status bar. "What's new" lists the [user-facing entries](https://daviddudson.github.io/overbridge/changelog/) built into the window; "Release notes" lists the technical notes of the last releases, which the server reads from GitHub and keeps for offline use. A dot marks what you have not seen.
 
-### Tab sidebar
+### Workspace list
 
-`overbridge sidebar` is the pane down the left of every tab. The **Orchestration** frame lists Orchestrator (`@root`), Work (`@work`), PRs (`@prs`), Requests (`@requests`), Local review (`@local-review`), Perf (`@perf`) and Explore (`@explore`); the **Workspaces** frame lists workspaces.
-
-Card icons: 󰎔 empty, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done with background shells, 󰋗 needs you, 󰅙 ended, `·` unknown. Workspaces are numbered in tab order (`⌥1`–`⌥9`).
+Card icons: 󰎔 empty, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done with background shells, 󰋗 needs you, 󰅙 ended, `·` unknown.
 
 **Progress bar** stages: plan, implement, local check, check fixes, mob review, review fixes (local); PR, CI, CI fixes (remote); AI review, AI fixes, human review, human fixes (people); sync main, mergeable, merged (land).
 
@@ -1267,83 +1275,19 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 | Active | working, waiting on checks, waiting on CI, waiting on others |
 | Quiet | idle, done |
 
-**Sidebar controls.**
+`overbridge go <n>|<name>|next|prev` moves the open window (`go root` is the orchestrator). `overbridge ahead [--json]` lists branches holding commits main lacks. `overbridge whip plan [--json] [--draft-hold-hours N]` prints what `/whip` would send.
 
-| Key | Does |
-| --- | --- |
-| `j`/`k`, ↑/↓ | neighbouring tab |
-| number | jump to it (a two-digit number waits 0.6 s for the second digit) |
-| `h`/`l`, ←/→ | back and forward through visited tabs |
-| `p` | Perf |
-| `a` | next tab that needs you (`overbridge next`) |
-| `s` | cycle order: a–z, status, age, then decorator sorts |
-| `b` | group by decorator |
-| `c` | fold the selected group |
-| `v` | compact or wide cards |
-| space | expand this tab's card |
-| `n` | start an item (`<repo> <id>`; the id alone with one repo) |
-| `z` / `d` `d` | icebox / kill (removes even unsaved work) |
-| `A` | artifacts |
-| `?` | every key (also the `? keys` border; `j`/`k` scroll, Esc closes) |
-
-`overbridge go <n>|<name>|next|prev` switches tabs from anywhere (`go root` is the Orchestrator). `overbridge ahead [--json]` lists branches holding commits main lacks. `overbridge whip plan [--json] [--draft-hold-hours N]` prints what `/whip` would send.
-
-**Orchestration tab.** The Orchestrator runs Claude in the root. It reads, runs read-only `git` and `gh`, and starts or removes workspaces; edits, commits, pushes and PR changes are blocked (plan files excepted). Tasks you give it go to a new workspace; a PR pickup goes to the workspace that holds the branch. These tabs always stay open and reopen if closed.
+**Orchestrator.** It runs Claude in the root. It reads, runs read-only `git` and `gh`, and starts or removes workspaces; edits, commits, pushes and PR changes are blocked (plan files excepted). Tasks you give it go to a new workspace; a PR pickup goes to the workspace that holds the branch.
 
 **Usage and context.** Claude's statusline feeds the 5-hour and weekly limits at the foot (`–` when unknown or 6 h old), a busy card's context gauge (`↻` after compaction) and the last-turn receipt.
 
-**Sidebar settings** (`repos.toml`):
+### Window keys
 
-```toml
-[sidebar]
-width = 60                # 12 to 200
-motion = "while-active"   # or "off"
-frame-ms = 1000
-layout = "auto"           # auto, compact (under 36 columns) or wide
-```
+`?` lists every key, the current screen's first, and `Ctrl-K` opens the command palette. [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) has the full table. `Ctrl-Space` is the leader for the header buttons and the More menu; `[keys] leader` in `repos.toml` changes it (`off` binds none).
 
-#### Shared keys
+### Pull requests
 
-| Key | Action | Key | Action |
-|---|---|---|---|
-| `j`/`k`, `↑`/`↓` | move | `o` | open in browser |
-| `g` / `G` | top / bottom | `x` | silence / un-silence |
-| `⏎` | primary action | `d` | kill (asks again) |
-| `l`, `→` | drill in | `z` | icebox / thaw |
-| `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
-| `/` | filter | `␣` | expand (a stack in `@prs`) |
-| `s` | cycle sort | `q` | quit |
-| `<` / `>`, `[` / `]` | sort column (Perf, Work) | `S` | flip direction |
-| `v` | cycle view | `a` | next tab that needs you |
-| `f` | source filter (sidebar: focus) | `n` | new (sidebar: workspace; `@work`: item) |
-
-Each pane answers only to its own actions and its footer shows them. In `@work`, `s` steps through epic, priority and item, then the ranked list.
-
-**Leader chord.** `Ctrl+Space` (`[keys] leader` in `repos.toml`, `off` to disable), then a top panel button key (`i p u w c e t D C b m y`, `1`–`9`, `r`, `o`) presses it while Claude has the keyboard. `overbridge keys` prints the table.
-
-#### tmux
-
-`overbridge up` runs tmux with a generated config (`<meta>/tmux.conf`): no prefix, no status bar, mouse on, extended keys. Bindings: Alt+1…9, Alt+`,`, Alt+`.`, Alt+w and the leader. `~/.tmux.conf` is not read. `tmux-conf` (root only) names your own file, sourced last; `base-index` stays 0. A running server ignores it until `tmux source-file <file>`.
-
-```tmux
-bind -n C-M-Left select-pane -L
-bind -n C-M-Right select-pane -R
-```
-
-#### PRs tab
-
-`@prs` lists your open PRs and those waiting for your review (`tab` jumps between). Sections: Conflicting, Checks failing, Changes requested, Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue, Merged (last day). A stack is one row (`▸ 3`) summing its layers; `␣` expands it.
-
-| Key | Action |
-| --- | --- |
-| `o`, `r` | open, refresh |
-| `m` | merge (confirm with `y`; the repo's first allowed method) |
-| `y` | mark ready |
-| `u` | update branch |
-| `R` | rerun failed runs |
-| `A` | toggle auto-merge |
-| `w`, `W` | pause or wake the watch |
-| `x` | silence |
+**Reviews** (`F3`) lists your open PRs and those waiting for your review (`tab` switches). PR actions for a workspace are in its More menu.
 
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 
@@ -1358,47 +1302,21 @@ bind -n C-M-Right select-pane -R
 | `pickup` | needs you, nothing holds it |
 | `unregistered` | like `pickup`, repo not added |
 
-**Silencing.** `x` in `@prs` or `@work` (`overbridge silence toggle <url>`; `silence` lists) dims an item and drops it from counts. A team-only review request starts silenced; a comment mentioning you lifts it (not on Jira).
+**Silencing.** `x` on Reviews or Work (`overbridge silence toggle <url>`; `silence` lists) dims an item and drops it from counts. A team-only review request starts silenced; a comment mentioning you lifts it (not on Jira).
 
-#### Review environments
+### Review environments
 
-With `review-env.enabled: true`, each PR asking your review directly gets a `review-<repo>-<n>` workspace whose agent runs `mob-review` and holds its findings, posting nothing. A new head triggers a new review; the workspace goes once you post or approve.
+The watch opens no review environments, so `review-env` has no effect.
 
-```yaml
-# <root>/config.yml
-review-env:
-  enabled: true        # default false
-  max-active: 3
-  include-teams: false
-```
-
-| `@prs` key | Command | Does |
-| --- | --- | --- |
-| `v` | `overbridge review show` | diff with held findings |
-| `P` | `review toggle`, `review post` (`--dry-run`, `--force`) | pick findings and post one review; refused after new commits unless `--force` |
-| `A` | `review approve` | approve with the summary |
-| `X` | `review dismiss` | remove and never reopen |
-
-The guard blocks every `gh` write in a review environment.
-
-#### Window (GUI)
-
-On the next major release the window is the only interface: `overbridge` and `up` open it, tmux is not used and the pane commands are refused ([guide](../site/content/migrations/gui-only.md)). Until then `overbridge gui` opens `ob-gui` once `[gui] enabled = true` in `repos.toml`:
+### Window settings
 
 ```toml
+# repos.toml
 [gui]
-enabled = false           # tmux stays the default; default = true makes the window the default
 theme = "daylight"        # darcula (default), daylight, contrast or a theme file
 [keys]
 leader = "ctrl-space"     # "off" binds none; keep it off alt-space
 ```
-
-| Key | Does |
-| --- | --- |
-| Alt+Space | next item that needs you |
-| `z`, `d` `d` | icebox or thaw, kill |
-| Alt-N | turns beside the diff, again to close (`a` all, space files, `enter` diff, `e` editor, `t` totals, `m`/`c` diff mode and context) |
-| Alt-D, Alt-A, Alt-Z | toggle diff, Claude; maximize |
 
 The window has a minimum of 800×500. Layout is saved in `<meta>/gui-layout.json`. Widths, pane cap and cursor: [`gui-views`](config-sections-reference.md#gui-views). The [GUI guide](https://daviddudson.github.io/overbridge/docs/guides/gui/) covers the screens.
 
@@ -1417,53 +1335,13 @@ Hooks record one state per workspace in `<meta>/agent/<ws>.json`:
 
 A `busy` state silent for 10 minutes, or any over a day old, shows as unknown. An agent that stops right after automatic compaction is told to continue. Plan-mode plans go to `.overbridge-plans/`.
 
-### Pane frames
+### Header buttons
 
-tmux draws the frames of the Claude and diff panes (`pane-border-format`).
+The header above the agent has one row per PR, then launchers. **Ready**/**Draft** flips the PR or stack; **Merge** (press twice within 5 s) appears when green and not a draft, and refuses stacked PRs (use `gh stack merge`). `overbridge top refresh` rebuilds the cache (every minute).
 
-### Top panel
+**Diff.** `Alt-D` shows it. **Turns** (`Alt-N`) lists one row per turn (prompt, time, tools, checks, diff size). [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) lists the keys of both.
 
-`overbridge top` is the pane at the top of each tab: one row per PR, then launchers. **Ready**/**Draft** flips the PR or stack; **Merge** (press twice within 5 s) appears when green and not a draft, and refuses stacked PRs (use `gh stack merge`).
-
-| Chip (Copilot, CodeRabbit) | Meaning |
-| --- | --- |
-| 󰦖 | reviewing |
-| 󰗠 | reviewed |
-| 󰀨 | changes requested or failed |
-| 󰆈 n | unresolved threads |
-| 󰜺 | out of quota |
-| 󰝦 | skipped or no review (also a Copilot out of premium requests) |
-
-| PR icon | Status |
-| --- | --- |
-| 󰘭 | merged |
-| 󰗠 | mergeable |
-| 󰦖 | pending |
-| 󰀨 | failing or conflicts |
-| 󰍶 | draft |
-| 󰝥 | closed |
-
-App toggles show 󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited and the port.
-
-| Key | Does |
-| --- | --- |
-| click, Enter, arrows, Tab | activate, move |
-| `i` | work item |
-| `p` (`u`, `w`, `c`) | PR |
-| `1`–`9` | apps (`o` open, `L` log) |
-| `e` | editor |
-| `t`, `D` | terminal, diff viewer |
-| `C` | Cleanup |
-| `y`, `m` | ready/draft, merge |
-| `r`, `q` | refresh, quit |
-
-`overbridge top refresh` rebuilds the cache (every minute).
-
-**Diff viewer** (`overbridge diff viewer`, `D`): file list and side-by-side diff. `j`/`k`, wheel, space/`b`, `g`/`G` scroll; `[`/`]` recent edits; `v` focused or full; `s` summary; `c` context; `t` branch or last turn; `q` close.
-
-**Turns panel** (`overbridge turns`): one row per turn (prompt, time, tools, checks, diff size). `j`/`k` select, space expands, Enter jumps the diff to a file, `e` editor, `d` diff overlay, `f` focus diff, `m`/`c` mode and context.
-
-**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points open viewers at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
+**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
 
 ### Native tools (`ob mcp`)
 
@@ -1502,11 +1380,11 @@ Retention: [`automation`](config-sections-reference.md#automation).
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed, `--comments`), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
+Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--body`, `--comments` for the newest 30 conversation comments), `gh diff <n>` (one PR's diff, cached by its head commit), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`, except `gh diff`, which prints the bare diff; with no server it reads once, uncached.
 
 `overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off

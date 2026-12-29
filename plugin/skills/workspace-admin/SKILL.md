@@ -1,6 +1,6 @@
 ---
 name: workspace-admin
-description: 'Manage overbridge workspaces from outside one: repos, workspaces, tmux, mods. Use for "add repo X", "new workspace", "install a mod".'
+description: 'Manage overbridge workspaces from outside one: repos, workspaces, mods. Use for "add repo X", "new workspace", "install a mod".'
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,6 @@ Layout under `$OVERBRIDGE_ROOT` (default `~/workspaces`):
 repos.toml          # registry: [repos.<name>] url = "...", default_branch = "..." (optional)
 .bare/<repo>.git    # bare clones, fetched not re-cloned
 .overbridge/state.json   # claims (ws → repo → branch/pr); edit only via overbridge commands
-.overbridge/layout.tmux  # generated tmux layout script
 .overbridge/agent/       # per-workspace agent state written by the hook, read by the sidebar
 <ws>/<repo>/        # git worktree per repo per workspace
 <ws>/<repo>/overbridge.yml  # per-repo config: work items, apps, check commands, review, ide
@@ -67,17 +66,10 @@ overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [
                                                   # --when-idle: no handoff or message; obd restarts the agent after its turn, any other supervisor refuses mid-turn
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
 overbridge model <name> --check                   # run the model its claude starts on through the installed claude (one real request); exit 1 on unrecognized_model
-overbridge perf                                   # the Perf tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
-overbridge worklist                               # the @work tab's pane (Work); v shows the iceboxed workspaces, z thaws one (z in a sidebar iceboxes its workspace)
-overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all
 
-overbridge up [--fresh]                           # tmux session "workspaces": the @root tab (Claude in the
-                                          # root, guarded to coordinate only), then one tab per workspace with a sidebar,
-                                          # a top panel, and the agent
-overbridge up <name>                              # inside the session: open (or show) one workspace's tab, same as `overbridge tab <name>`
-overbridge layout                                 # print the layout `up` would use (a tmux script)
-overbridge claude <name|@root>                    # run a bound Claude, or the root Claude, outside tmux
+overbridge up                                     # start the workspaces' agents on the server and open the window
+overbridge tab <name>                             # open or show one workspace
 
 overbridge mods install <git-url|path> [--name x] # clone or link a Claude Code mod into the mods folder (root-only mods-dir in
                                           # config.yml, else mods in $CLAUDE_CONFIG_DIR or ~/.claude); runs claude plugin
@@ -106,8 +98,6 @@ Global settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sideba
 
 ## Notes
 
-- `overbridge up` attaches if the session exists. New workspaces only show after `overbridge up --fresh`.
-  That kills the session, so confirm with the user first.
 - `overbridge rm --force` discards uncommitted work. Confirm with the user before using it.
 - Repo names: letters, digits, `-`, `_`. URL is anything `git clone` accepts.
 - One branch/PR per repo can be claimed by exactly one workspace. To move work,

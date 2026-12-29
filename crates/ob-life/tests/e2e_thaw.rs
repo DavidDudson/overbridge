@@ -1,59 +1,44 @@
-//! `thaw` against a real tmux server and a fixture root: the workspace leaves the icebox and its tab opens continuing the agent.
+//! `thaw` against a fixture root and a stand-in server: the workspace leaves the icebox and its agent starts again.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
-mod exe;
-mod tmux;
+mod fake_obd;
 
-use common::{Opts, Ran, Res, World, drive, drive_with, world};
+use common::{Opts, Ran, Res, World, drive_with, world};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-use tmux::{Server, args};
 
-fn fake_self(world: &World) -> Res<String> {
-    let path = world.root.join("fake-ob");
-    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-
-    Ok(path.to_string_lossy().into_owned())
+fn server() -> Res<FakeObd> {
+    Ok(FakeObd::serving(&["/agent/ensure/w3", "/agent/ensure/w4"])?)
 }
 
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
-    }
-}
-
-fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
-    let own = fake_self(world)?;
+fn run_fed(obd: &FakeObd, world: &World, words: &[&str], stdin: &str) -> Res<Ran> {
     let home = world.root.join("home").to_string_lossy().into_owned();
+    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
 
-    drive(
+    drive_with(
         world,
         None,
-        &args(words),
-        &server.client("ob"),
-        &[
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-            ("HOME", home.as_str()),
-            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-        ],
+        &words,
+        Opts {
+            extra: &[
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin,
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
     )
+}
+
+fn run(obd: &FakeObd, world: &World, words: &[&str]) -> Res<Ran> {
+    run_fed(obd, world, words, "")
+}
+
+fn ensure(ws: &str, body: &str) -> (String, String) {
+    (format!("/agent/ensure/{ws}"), body.to_owned())
 }
 
 fn branch_of(world: &World, repo_dir: &str) -> String {
@@ -71,34 +56,12 @@ fn state(world: &World) -> Res<Value> {
     )?)?)
 }
 
-fn starts(server: &Server, tab: &str) -> String {
-    server
-        .tmux(&[
-            "list-panes",
-            "-t",
-            &format!("ob:{tab}"),
-            "-F",
-            "#{pane_start_command}",
-        ])
-        .stdout
-}
-
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
 #[test]
 fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff() -> Res<()> {
-    let server = Server::start("thaw");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
 
-    let ran = run(&server, &world, &["thaw", "w4", "--prompt", "go on"])?;
+    let ran = run(&obd, &world, &["thaw", "w4", "--prompt", "go on"])?;
     let after = state(&world)?;
     let keys: Vec<&String> = after["workspaces"]["w4"]
         .as_object()
@@ -106,14 +69,15 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
-        (0, "", "w4 thawed")
+        (0, "", "w4: its agent runs on the server\nw4 thawed")
     );
     assert_eq!(keys, ["created", "repos"]);
-    assert_eq!(windows(&server), ["@root", "w4"]);
-    assert!(
-        starts(&server, "w4").contains("claude w4 -- --continue -- '/read-handoff --then go on'"),
-        "{}",
-        starts(&server, "w4")
+    assert_eq!(
+        obd.typed(),
+        [ensure(
+            "w4",
+            r#"{"prompt":"/read-handoff --then go on","resume":true}"#
+        )]
     );
 
     Ok(())
@@ -121,51 +85,55 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
 
 #[test]
 fn only_a_finished_check_starts_the_thawed_agent_on_the_check_wake_role() -> Res<()> {
-    let check = wake_w4(
-        "wake-role-check",
-        "claude",
-        Some("inbox-wait"),
-        "check-result",
-    )?;
-    let review = wake_w4(
-        "wake-role-task",
-        "claude",
-        Some("inbox-wait"),
-        "review-feedback",
-    )?;
-    let on_the_role = "claude w4 --role check-wake -- --continue";
+    let check = wake_w4("claude", Some("inbox-wait"), "check-result")?;
+    let review = wake_w4("claude", Some("inbox-wait"), "review-feedback")?;
 
-    assert!(check.3.contains(on_the_role), "{check:?}");
-    assert!(review.3.contains("claude w4 -- --continue"), "{review:?}");
+    assert_eq!(
+        check.2,
+        [ensure(
+            "w4",
+            r#"{"prompt":"/read-handoff","resume":true,"checkWake":true}"#
+        )],
+        "{check:?}"
+    );
+    assert_eq!(
+        review.2,
+        [ensure("w4", r#"{"prompt":"/read-handoff","resume":true}"#)],
+        "{review:?}"
+    );
 
     Ok(())
 }
 
 #[test]
 fn asking_for_the_tab_of_an_iceboxed_workspace_thaws_it() -> Res<()> {
-    let server = Server::start("tab");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
 
-    let ran = run(&server, &world, &["tab", "w4"])?;
+    let ran = run(&obd, &world, &["tab", "w4"])?;
 
-    assert_eq!((ran.code, ran.err.as_str()), (0, "w4 thawed"));
+    assert_eq!(
+        (ran.code, ran.err.as_str()),
+        (0, "w4: its agent runs on the server\nw4 thawed")
+    );
     assert_eq!(state(&world)?["workspaces"]["w4"].get("iceboxed"), None);
-    assert!(starts(&server, "w4").contains("claude w4 -- --continue -- /read-handoff"));
+    assert_eq!(
+        obd.typed(),
+        [ensure("w4", r#"{"prompt":"/read-handoff","resume":true}"#)]
+    );
 
     Ok(())
 }
 
 #[test]
 fn a_workspace_that_is_not_iceboxed_is_refused_and_a_bad_call_prints_the_usage() -> Res<()> {
-    let server = Server::start("refused");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
     let file = world.root.join(".overbridge/state.json");
     let before = std::fs::read_to_string(&file)?;
 
-    let warm = run(&server, &world, &["thaw", "w1"])?;
-    let usage = run(&server, &world, &["thaw"])?;
+    let warm = run(&obd, &world, &["thaw", "w1"])?;
+    let usage = run(&obd, &world, &["thaw"])?;
 
     assert_eq!(
         (warm.code, warm.err.as_str()),
@@ -179,29 +147,26 @@ fn a_workspace_that_is_not_iceboxed_is_refused_and_a_bad_call_prints_the_usage()
         )
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), []);
 
     Ok(())
 }
 
 #[test]
-fn a_thaw_restores_the_dropped_worktree_on_its_branch_scaffolds_and_opens_the_tab() -> Res<()> {
-    let server = Server::start("restore");
-    session(&server)?;
+fn a_thaw_restores_the_dropped_worktree_on_its_branch_scaffolds_and_starts_the_agent() -> Res<()> {
+    let obd = server()?;
     let world = world("thawdrop")?;
     let tree = world.root.join("w3/app");
 
-    let ran = run(&server, &world, &["thaw", "w3"])?;
+    let ran = run(&obd, &world, &["thaw", "w3"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(branch_of(&world, &tree.to_string_lossy()), "feat/y");
     assert!(world.root.join("w3/CLAUDE.md").is_file());
     assert_eq!(state(&world)?["workspaces"]["w3"].get("iceboxed"), None);
-    assert_eq!(windows(&server), ["@root", "w3"]);
-    assert!(
-        starts(&server, "w3").contains("claude w3 -- --continue -- /read-handoff"),
-        "{}",
-        starts(&server, "w3")
+    assert_eq!(
+        obd.typed(),
+        [ensure("w3", r#"{"prompt":"/read-handoff","resume":true}"#)]
     );
 
     Ok(())
@@ -209,12 +174,11 @@ fn a_thaw_restores_the_dropped_worktree_on_its_branch_scaffolds_and_opens_the_ta
 
 #[test]
 fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_iceboxed() -> Res<()> {
-    let server = Server::start("undone");
-    session(&server)?;
+    let obd = server()?;
     let world = world("thawdropbad")?;
     let before = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
 
-    let ran = run(&server, &world, &["thaw", "w3"])?;
+    let ran = run(&obd, &world, &["thaw", "w3"])?;
     let listed = std::process::Command::new("git")
         .args(["-C"])
         .arg(world.root.join(".bare/app.git"))
@@ -233,23 +197,20 @@ fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_icebo
         std::fs::read_to_string(world.root.join(".overbridge/state.json"))?,
         before
     );
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), []);
 
     Ok(())
 }
 
+/// The reply, whether still iceboxed, and each (path, body) the server was asked.
+type Woken = (String, bool, Vec<(String, String)>);
+
 /// Mark `w4` with `agent` and leave a two-minute-old review event, then run the waker.
 ///
-/// `w4` is iceboxed for a `reason`, else awake, with no tab. Returns the reply, whether still iceboxed, the
-/// tabs, and what `w4`'s pane started with.
-fn wake_w4(
-    name: &str,
-    agent: &str,
-    reason: Option<&str>,
-    category: &str,
-) -> Res<(String, bool, Vec<String>, String)> {
-    let server = Server::start(name);
-    session(&server)?;
+/// `w4` is iceboxed for a `reason`, else awake, with no agent. Returns the reply, whether still iceboxed, and
+/// what the server was asked.
+fn wake_w4(agent: &str, reason: Option<&str>, category: &str) -> Res<Woken> {
+    let obd = server()?;
     let world = world("go")?;
     let meta = world.root.join(".overbridge");
     let mut marked = state(&world)?;
@@ -285,40 +246,21 @@ fn wake_w4(
             r#"{{"events":[{{"id":"e1","category":"{category}","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
         ),
     )?;
-    let own = fake_self(&world)?;
-    let home = world.root.join("home").to_string_lossy().into_owned();
 
-    let ran = drive_with(
+    let ran = run_fed(
+        &obd,
         &world,
-        None,
-        &args(&["watch", "effect", "inbox-wake"]),
-        &server.client("ob"),
-        Opts {
-            extra: &[
-                ("OVERBRIDGE_SELF", own.as_str()),
-                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-                ("HOME", home.as_str()),
-                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-            ],
-            stdin: r#"{"ws":"w4"}"#,
-            ..Opts::default()
-        },
+        &["watch", "effect", "inbox-wake"],
+        r#"{"ws":"w4"}"#,
     )?;
     let iceboxed = state(&world)?.pointer("/workspaces/w4/iceboxed").is_some();
-    let tabs = windows(&server);
-    let started = if tabs.iter().any(|tab| tab == "w4") {
-        starts(&server, "w4")
-    } else {
-        String::new()
-    };
 
-    Ok((ran.out.trim().to_owned(), iceboxed, tabs, started))
+    Ok((ran.out.trim().to_owned(), iceboxed, obd.typed()))
 }
 
 #[test]
 fn a_manual_thaw_of_a_stranded_workspace_drops_the_waits_that_cannot_be_met() -> Res<()> {
-    let server = Server::start("stranded");
-    session(&server)?;
+    let obd = server()?;
     let world = world("go")?;
     let mut marked = state(&world)?;
     let record = marked
@@ -342,7 +284,7 @@ fn a_manual_thaw_of_a_stranded_workspace_drops_the_waits_that_cannot_be_met() ->
         serde_json::to_string_pretty(&marked)?,
     )?;
 
-    let ran = run(&server, &world, &["thaw", "w4"])?;
+    let ran = run(&obd, &world, &["thaw", "w4"])?;
     let thawed = state(&world)?["workspaces"]["w4"].clone();
 
     assert_eq!(
@@ -357,22 +299,17 @@ fn a_manual_thaw_of_a_stranded_workspace_drops_the_waits_that_cannot_be_met() ->
 
 #[test]
 fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
-    let waiting = wake_w4(
-        "wake-waiting",
-        "claude",
-        Some("inbox-wait"),
-        "review-feedback",
-    )?;
-    let frozen = wake_w4("wake-frozen", "claude", Some("frozen"), "review-feedback")?;
+    let waiting = wake_w4("claude", Some("inbox-wait"), "review-feedback")?;
+    let frozen = wake_w4("claude", Some("frozen"), "review-feedback")?;
 
     assert_eq!(
         (waiting.0.as_str(), waiting.1, waiting.2.len()),
-        (r#"{"ok":true,"value":true}"#, false, 2),
+        (r#"{"ok":true,"value":true}"#, false, 1),
         "{waiting:?}"
     );
     assert_eq!(
         (frozen.0.as_str(), frozen.1, frozen.2.len()),
-        (r#"{"ok":true,"value":false}"#, true, 1),
+        (r#"{"ok":true,"value":false}"#, true, 0),
         "{frozen:?}"
     );
 
@@ -381,9 +318,16 @@ fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> 
 
 #[test]
 fn an_event_reopens_a_dead_session_on_its_conversation() -> Res<()> {
-    let claude = wake_w4("wake-dead", "claude", None, "review-feedback")?;
+    let claude = wake_w4("claude", None, "review-feedback")?;
 
-    assert!(claude.3.contains("--continue"), "{claude:?}");
+    assert_eq!(
+        claude.2,
+        [ensure(
+            "w4",
+            r#"{"prompt":"overbridge reopened this session for new inbox events. Act on the notices above","resume":true}"#
+        )],
+        "{claude:?}"
+    );
 
     Ok(())
 }

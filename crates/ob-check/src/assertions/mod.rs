@@ -11,6 +11,25 @@ mod run;
 
 pub(crate) use run::{Deps, GateMode, Settings, run_assertions};
 
+/// Which paths are tests, by the gate's patterns.
+pub(crate) struct TestPaths(Patterns);
+
+impl TestPaths {
+    /// A test file or a file beside one in a test folder.
+    pub(crate) fn support(&self, path: &str) -> bool {
+        self.0.is_test_file(path) || self.0.rust_test.is_match(path)
+    }
+
+    /// A test file of code, which a runner can run.
+    pub(crate) fn spec(&self, path: &str) -> bool {
+        self.0.is_test_code(path)
+    }
+}
+
+pub(crate) fn test_paths() -> Result<TestPaths, GateError> {
+    Patterns::new(&[]).map(TestPaths)
+}
+
 #[cfg(test)]
 mod tests;
 

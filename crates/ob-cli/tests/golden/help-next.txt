@@ -30,7 +30,7 @@ Setup
                                         so a window-manager key can call it
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff panel toggle|close ...        open or close the targeted diff panel (one edit, or one turn)
-  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
+  overbridge diff focus <file> [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
                                                 through recent files
   overbridge serve                              the one long-running process for network refreshes and the shared cache.
                                         Panels and hooks start it on demand; it exits when idle. When it is
@@ -120,6 +120,9 @@ Workspaces
   overbridge check [repo] --assertions [--base ref]
                                         fail a test with no assertion or a lowered coverage threshold in the branch's
                                         changes, warn on skipped or weakened tests (check-assertions in the root config.yml)
+  overbridge check [repo] --fails-on-base [--base ref] -- <cmd>...
+                                        for a bug fix: pass only when the spec <cmd> runs passes on the branch and
+                                        fails on the merge base with only the branch's test files copied over
   overbridge check [repo] --pre-commit [--base ref] [--force]
                                         run the repo's pre-commit tools over every file the branch changed (pre-commit
                                         in overbridge.yml). Agent commits skip that hook, so ship-pr runs this once
@@ -214,6 +217,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
                                         gh search <query>. Use these instead of looping gh issue view / gh pr view / gh pr list
+  overbridge gh diff <n> [--repo r] [--fresh]   one PR's diff, cached by its head commit
   overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run or job): last --tail lines (40) per step,
         [--job id] [--failed] [--tail n]        no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate

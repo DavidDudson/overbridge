@@ -21,8 +21,7 @@ use crate::add::{GIT_LIMIT, get_repo};
 use crate::args::{Parsed, parse};
 use crate::failure::Failure;
 use crate::layout::ORCHESTRATION;
-use crate::next::{attention_tabs, landing_tab};
-use crate::opening::{log, sidebar_pane};
+use crate::opening::log;
 use crate::order::is_removing;
 use crate::session_agent;
 use crate::state::{held_phrase, read_workspace, repo_names, require_ws, with_state, workspace};
@@ -89,7 +88,7 @@ fn refuse(
     let keeps_commits = how.keeps_commits;
     let for_checks = how.for_checks();
 
-    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+    if ORCHESTRATION.contains(&ws) {
         return Err(Failure::say(format!(
             "{ws} is an orchestration tab. It cannot be iceboxed"
         )));
@@ -458,30 +457,11 @@ fn reclaim(
     Ok(())
 }
 
-/// Leave the tab of `ws`: from inside it, first go to the tab that needs the user, else the neighbour; then close it.
-fn leave_tab(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
-    if ctx.mux.current_tab().as_deref() == Some(ws)
-        && let Some(target) = landing_tab(&attention_tabs(ctx)?, ws, None)
-    {
-        let pane = sidebar_pane(ctx, &target);
-
-        drop(ctx.mux.go_to_tab(&target, pane.as_deref()));
-    }
-    let _closed = ctx.mux.close_tab(ws);
-
-    Ok(())
-}
-
-/// Close the tab of `ws`, which hangs its agent's session up; with no tmux, end the session itself.
-fn stop_showing(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
-    if ctx.mux.in_session() {
-        return leave_tab(ctx, ws);
-    }
+/// End the agent's session of `ws`.
+fn stop_showing(ctx: &mut Ctx<'_>, ws: &str) {
     if headless(ctx).is_some_and(|api| !session_agent::end(api, ws)) {
         log(ctx, &format!("{ws}: the server did not stop its agent"));
     }
-
-    Ok(())
 }
 
 /// How a workspace is frozen: why, what it waits on, the handoff's Next line and what is reclaimed.
@@ -505,7 +485,7 @@ impl Freezing<'_> {
 }
 
 /// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed,
-/// reclaim what was asked, close its tab.
+/// reclaim what was asked, stop its agent.
 ///
 /// Returns the handoff path. Every refusal is decided before anything changes.
 pub(crate) fn freeze(
@@ -518,10 +498,10 @@ pub(crate) fn freeze(
 
     let for_checks = how.for_checks();
 
-    // a paused workspace is woken through its tmux tab, so with none it keeps running
+    // nothing would wake a paused workspace's agent, so it keeps running
     if (for_checks || how.blocked.is_some()) && headless(ctx).is_some() {
         return Err(Failure::say(format!(
-            "{ws} stays running: with no tmux nothing would wake it"
+            "{ws} stays running: nothing would wake it"
         )));
     }
     refuse(ctx, ws, record, &repos, how)?;
@@ -593,7 +573,7 @@ pub(crate) fn freeze(
     })?;
     let reclaimed = reclaim(ctx, ws, &repos, how.reclaim, &paths);
 
-    stop_showing(ctx, ws)?;
+    stop_showing(ctx, ws);
 
     reclaimed
         .map_err(|why| Failure::say(format!("{ws} is iceboxed but not fully reclaimed: {why}")))?;

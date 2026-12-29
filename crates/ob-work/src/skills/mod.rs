@@ -4,7 +4,8 @@
 //! Checks: a relative markdown link or backticked sibling `name.md` exists; a `Step N` names a step some file
 //! of that skill defines; a persona skill has its folder name, `disable-model-invocation: true`, its sections
 //! in order, a valid guard, an Output line naming it and a row in `mob-review/panel.md`. No file holds a hidden
-//! character, or an unallowed download piped into an interpreter or approval-bypass switch (`content`).
+//! character, or an unallowed download piped into an interpreter or approval-bypass switch (`content`). A
+//! `SKILL.md` body stays within `MAX_BODY_BYTES`.
 //!
 //! No folder given is a usage error. A local folder may name only the built-in personas in the given folders.
 
@@ -107,6 +108,9 @@ const NOT_SIBLINGS: [&str; 7] = [
     "MEMORY.md",
     "SOUL.md",
 ];
+
+/// The most bytes a `SKILL.md` may hold after its frontmatter: a skill body loads whole on every run.
+const MAX_BODY_BYTES: usize = 25_000;
 
 const PERSONA_SECTIONS: [&str; 6] = [
     "Guard",
@@ -707,6 +711,25 @@ fn section_problems(file: &str, text: &str, folder: &str) -> Vec<Problem> {
     out
 }
 
+/// The text after a file's leading `---` block; all of it when there is none.
+fn body_of(text: &str) -> &str {
+    text.strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(text, |(_, body)| body)
+}
+
+fn size_problem(file: &str, text: &str) -> Option<Problem> {
+    let size = body_of(text).len();
+
+    (file.ends_with("/SKILL.md") && size > MAX_BODY_BYTES).then(|| {
+        Problem::at(
+            file,
+            1,
+            format!("skill body is {size} bytes, over the limit of {MAX_BODY_BYTES}. Move detail to a file beside it"),
+        )
+    })
+}
+
 /// An ALL-CAPS directive or a written-reasoning prompt in prose.
 fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
     let shouting = re(r"\b(NEVER|MUST|ALWAYS|IMPORTANT|CRITICAL)\b");
@@ -762,6 +785,7 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
         out.extend(step_problems(input, &steps, file, text));
         out.extend(persona_problems(input, file, text, panel));
         out.extend(prompt_problems(file, text));
+        out.extend(size_problem(file, text));
         out.extend(content::problems(file, text));
         out.extend(retired.starts(text).into_iter().map(|start| {
             Problem::at(

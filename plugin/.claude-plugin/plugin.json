@@ -1,5 +1,5 @@
 {
   "name": "overbridge",
-  "description": "Skills for overbridge multi-repo workspaces bound to Claude sessions in tmux.",
+  "description": "Skills for overbridge multi-repo workspaces bound to Claude sessions.",
   "author": { "name": "David Dudson" }
 }

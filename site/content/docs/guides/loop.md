@@ -13,7 +13,7 @@ weight = 1
 
 ## While it runs
 
-When the agent needs you, the workspace's card is marked waiting. Switch to its tab and answer. A stopped agent reads as finished only when nothing is uncommitted, stashed or unpushed and its pull requests are open or merged; otherwise the card shows `stopped · work left`.
+When the agent needs you, the workspace's card is marked waiting. Open it and answer. A stopped agent reads as finished only when nothing is uncommitted, stashed or unpushed and its pull requests are open or merged; otherwise the card shows `stopped · work left`.
 
 From a workspace's shell, `overbridge status` shows its claims and `overbridge pr status` shows where its pull request stands.
 

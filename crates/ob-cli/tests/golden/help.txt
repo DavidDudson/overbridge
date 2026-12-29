@@ -1,4 +1,4 @@
-overbridge (alias: ws) — multi-repo workspaces with bound Claude sessions in tmux
+overbridge (alias: ws) — multi-repo workspaces with bound Claude sessions
 
 Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
@@ -24,11 +24,10 @@ Setup
   overbridge browser [open [<url>]|close|status|mcp] [--repo name] [--ws name] [--headless]
                                         the repo's browser panel
   overbridge gui [args]                         open the native window
-  overbridge widths                             refit tmux tab widths: sidebar 25%, Claude and diff split the rest evenly
   overbridge next                               go to the next tab that needs you: waiting for input, then finished,
-                                        then finished with background tasks (tmux binds it to a key)
+                                        then finished with background tasks
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
-                                        works outside tmux too, so a window-manager key can call it
+                                        so a window-manager key can call it
   overbridge diff [--ws name] [--turn] [--toggle scope|mode|context] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
                                                 changes since the default branch. Default is focused: noise hidden (format, imports, moved,
                                                 comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change,
@@ -42,7 +41,7 @@ Setup
   overbridge diff pane [--ws name]              the tab's diff column: the live diff viewer; t switches branch/turn scope, q reloads
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
   overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
-  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
+  overbridge diff focus <file> [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
                                                 through recent files
   overbridge diff viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
@@ -54,7 +53,6 @@ Setup
   overbridge server stop [--force]              stop it after running work finishes (--force kills it)
   overbridge server restart                     stop it and start a fresh one
   overbridge top [refresh] [--ws name]          top panel (links, editor, app toggles); refresh updates its cache (--force reruns button status)
-  overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
   overbridge top sweep                         remove every workspace whose PRs all merged (sidebars run it every minute)
   overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
@@ -143,6 +141,9 @@ Workspaces
   overbridge check [repo] --assertions [--base ref]
                                         fail a test with no assertion or a lowered coverage threshold in the branch's
                                         changes, warn on skipped or weakened tests (check-assertions in the root config.yml)
+  overbridge check [repo] --fails-on-base [--base ref] -- <cmd>...
+                                        for a bug fix: pass only when the spec <cmd> runs passes on the branch and
+                                        fails on the merge base with only the branch's test files copied over
   overbridge check [repo] --pre-commit [--base ref] [--force]
                                         run the repo's pre-commit tools over every file the branch changed (pre-commit
                                         in overbridge.yml). Agent commits skip that hook, so ship-pr runs this once
@@ -248,6 +249,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
                                         gh search <query>. Use these instead of looping gh issue view / gh pr view / gh pr list
+  overbridge gh diff <n> [--repo r] [--fresh]   one PR's diff, cached by its head commit
   overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run or job): last --tail lines (40) per step,
         [--job id] [--failed] [--tail n]        no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
@@ -275,11 +277,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed to skip a repeat panel run on it
 
-Session (tmux)
-  overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
+Session
+  overbridge up                                 open the window: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
-  overbridge layout                             print the generated layout (a tmux script)
-  overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
 or ~/.claude; install, update and rm refuse to run under Claude: run them from a terminal)

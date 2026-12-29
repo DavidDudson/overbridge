@@ -81,7 +81,7 @@ async fn tab_body(root: &Path, (tab, encoded): (&str, &str), id: &str) -> Result
     }))
 }
 
-/// The body the tmux pane sends for the same agent (`ob-life`'s `hosted`).
+/// The session spawn body of a workspace's agent.
 async fn workspace_body(
     root: &Path,
     (ws, encoded): (&str, &str),
@@ -106,8 +106,8 @@ async fn workspace_body(
     }))
 }
 
-/// A pane that already supervises the agent keeps the job: two supervisors would share one launcher file and relaunch request.
-fn beside_a_pane(root: &Path, name: &str, mut body: Value) -> Value {
+/// An existing supervisor of the agent keeps the job: two supervisors would share one launcher file and relaunch request.
+fn beside_a_supervisor(root: &Path, name: &str, mut body: Value) -> Value {
     let supervised = ob_pty::supervise::read_launcher(&meta_dir(root), name)
         .is_some_and(|launcher| ob_fs::liveness::pid_alive(launcher.pid));
     if supervised && let Some(fields) = body.as_object_mut() {
@@ -147,7 +147,7 @@ impl Ask {
         }
     }
 
-    /// The arguments of the first start, as the tmux pane passes them.
+    /// The arguments of the first start.
     fn extra(&self) -> Vec<String> {
         let resume = self.resume.then(|| "--continue".to_owned());
         let prompt = (!self.prompt.is_empty()).then(|| ["--".to_owned(), self.prompt.clone()]);
@@ -196,7 +196,7 @@ pub(crate) async fn answer(
         workspace_body(&view.root, (&name, encoded), &id, &ask).await
     };
     let body = match built {
-        Ok(body) => beside_a_pane(&view.root, &name, body),
+        Ok(body) => beside_a_supervisor(&view.root, &name, body),
         Err(reply) => return reply,
     };
 
@@ -328,7 +328,7 @@ mod tests {
             ob_pty::supervise::write_launcher(&meta, "w1", line).expect("launcher");
         }
 
-        let body = beside_a_pane(dir.path(), "w1", json!({"supervise": {}}));
+        let body = beside_a_supervisor(dir.path(), "w1", json!({"supervise": {}}));
 
         assert_eq!(body.get("supervise").is_some(), supervised);
     }

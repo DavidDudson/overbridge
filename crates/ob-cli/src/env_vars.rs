@@ -27,14 +27,9 @@ pub const SET_BY_YOU: &[EnvVar] = &[
         "binds the process to a workspace",
     ),
     var(
-        "OVERBRIDGE_SESSION",
-        "`workspaces`",
-        "the tmux session name",
-    ),
-    var(
         "OVERBRIDGE_SELF",
         "the running executable",
-        "how generated hooks and layouts invoke `overbridge`",
+        "how generated hooks invoke `overbridge`",
     ),
     var(
         "OVERBRIDGE_PACKAGE",
@@ -77,11 +72,6 @@ pub const SET_BY_YOU: &[EnvVar] = &[
         "OVERBRIDGE_NO_SERVER",
         "none",
         "`1` starts and uses no server",
-    ),
-    var(
-        "OVERBRIDGE_NO_SUPERVISOR",
-        "none",
-        "runs agents unsupervised",
     ),
     var(
         "OVERBRIDGE_NO_HUMAN_TEXT",
@@ -155,11 +145,6 @@ pub const SET_BY_YOU: &[EnvVar] = &[
         "doesn't hold a turn end while tasks are open",
     ),
     var(
-        "OVERBRIDGE_RENDER_STATS",
-        "none",
-        "a file that `overbridge widths` appends tmux call timings to",
-    ),
-    var(
         "OVERBRIDGE_WEBHOOK_SECRET",
         "none",
         "the webhook signing secret, unless `secret-env` names another variable",
@@ -210,6 +195,7 @@ pub const SET_FOR_COMMANDS: &[EnvVar] = &[
 
 /// Names that overbridge passes to itself, its builds and its tests. Not documented.
 pub const INTERNAL: &[&str] = &[
+    "OB_GUI_APP_BIN",
     "OB_GUI_BENCH",
     "OB_GUI_BUILD_TIME",
     "OB_GUI_BUILD_VERSION",
@@ -232,7 +218,6 @@ pub const INTERNAL: &[&str] = &[
     "OVERBRIDGE_CHECK_HOLD",
     "OVERBRIDGE_CHECK_KILL_GRACE_MS",
     "OVERBRIDGE_IO_REPORT",
-    "OVERBRIDGE_NO_AGENT_CHECK",
     "OVERBRIDGE_PROGRAMS",
     "OVERBRIDGE_TAB",
     "OVERBRIDGE_VERSION",

@@ -1,59 +1,28 @@
-//! `admin start` over a real bare clone, fixture root and tmux: the workspace, its mark, background tab and
-//! pre-change refusals.
+//! `admin start` over a real bare clone and fixture root: the workspace, its mark, its agent and pre-change
+//! refusals.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
-mod exe;
-mod tmux;
+mod fake_obd;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive_with, world};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use tmux::{Server, args};
 
 const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
 const REFUSED: &str = "overbridge: overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 
-/// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
-fn fake_self(world: &World) -> Res<String> {
-    let path = world.root.join("fake-ob");
-    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-
-    Ok(path.to_string_lossy().into_owned())
-}
-
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
-    }
-}
-
 /// `admin <words>` as `bound`, with `extra` set in its environment.
 fn admin(
     world: &World,
-    server: &Server,
+    obd: &FakeObd,
     bound: Option<&str>,
     words: &[&str],
     extra: &[(&str, &str)],
 ) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let home = format!("{root}/home");
-    let own = fake_self(world)?;
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?
@@ -66,12 +35,22 @@ fn admin(
         ("XDG_CACHE_HOME", "/nonexistent"),
         ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
         ("OVERBRIDGE_PACKAGE", package.as_str()),
-        ("OVERBRIDGE_SELF", own.as_str()),
         ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
     ];
     vars.extend_from_slice(extra);
 
-    drive(world, bound, &args(&all), &server.client("ob"), &vars)
+    let all: Vec<String> = all.iter().map(|word| (*word).to_owned()).collect();
+
+    drive_with(
+        world,
+        bound,
+        &all,
+        Opts {
+            extra: &vars,
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )
 }
 
 fn state(world: &World) -> Res<Value> {
@@ -80,22 +59,27 @@ fn state(world: &World) -> Res<Value> {
     )?)?)
 }
 
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
+/// An obd that can start the agents these tests ask for.
+fn obd() -> Res<FakeObd> {
+    Ok(FakeObd::serving(&[
+        "/agent/ensure/admin-home",
+        "/agent/ensure/admin-nix",
+        "/agent/ensure/admin-tools",
+        "/agent/ensure/admin-x",
+    ])?)
+}
+
+/// The agents obd was asked to start, in order.
+fn started(obd: &FakeObd) -> Vec<String> {
+    obd.typed().into_iter().map(|(path, _body)| path).collect()
 }
 
 #[test]
-fn start_creates_a_marked_admin_workspace_and_opens_its_tab() -> Res<()> {
-    let server = Server::start("admin");
-    session(&server)?;
+fn start_creates_a_marked_admin_workspace_and_starts_its_agent() -> Res<()> {
+    let obd = obd()?;
     let world = world("add")?;
 
-    let ran = admin(&world, &server, None, &["start", "home", "-r", "docs"], &[])?;
+    let ran = admin(&world, &obd, None, &["start", "home", "-r", "docs"], &[])?;
 
     assert_eq!(
         (ran.code, ran.out.as_str()),
@@ -113,15 +97,20 @@ fn start_creates_a_marked_admin_workspace_and_opens_its_tab() -> Res<()> {
     assert_eq!(record.get("agent"), None);
     assert!(world.root.join("admin-home/docs/.git").exists());
     assert!(world.root.join("admin-home/CLAUDE.md").is_file());
-    assert_eq!(windows(&server), ["@root", "admin-home"]);
+    assert_eq!(
+        obd.typed(),
+        [(
+            "/agent/ensure/admin-home".to_owned(),
+            r#"{"prompt":"","resume":false}"#.to_owned()
+        )]
+    );
 
     Ok(())
 }
 
 #[test]
 fn the_name_is_prefixed_once_and_defaults_to_home() -> Res<()> {
-    let server = Server::start("admin-names");
-    session(&server)?;
+    let obd = obd()?;
     let world = world("add")?;
 
     for (words, want) in [
@@ -132,7 +121,7 @@ fn the_name_is_prefixed_once_and_defaults_to_home() -> Res<()> {
             "admin-tools",
         ),
     ] {
-        let ran = admin(&world, &server, None, &words, &[])?;
+        let ran = admin(&world, &obd, None, &words, &[])?;
 
         assert_eq!(
             (ran.code, ran.out.as_str()),
@@ -143,8 +132,12 @@ fn the_name_is_prefixed_once_and_defaults_to_home() -> Res<()> {
         assert!(state(&world)?["workspaces"][want]["admin"].is_object());
     }
     assert_eq!(
-        windows(&server),
-        ["@root", "admin-home", "admin-nix", "admin-tools"]
+        started(&obd),
+        [
+            "/agent/ensure/admin-home",
+            "/agent/ensure/admin-nix",
+            "/agent/ensure/admin-tools"
+        ]
     );
 
     Ok(())
@@ -152,8 +145,7 @@ fn the_name_is_prefixed_once_and_defaults_to_home() -> Res<()> {
 
 #[test]
 fn a_supervisor_above_the_process_is_an_agent() -> Res<()> {
-    let server = Server::start("admin-supervised");
-    session(&server)?;
+    let obd = obd()?;
     let world = world("add")?;
     let before = state(&world)?;
     let own = std::process::id();
@@ -166,19 +158,18 @@ fn a_supervisor_above_the_process_is_an_agent() -> Res<()> {
         },
     )?;
 
-    let ran = admin(&world, &server, None, &["start", "x"], &[])?;
+    let ran = admin(&world, &obd, None, &["start", "x"], &[])?;
 
     assert_eq!((ran.code, ran.err.as_str()), (1, REFUSED));
     assert_eq!(state(&world)?, before);
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(started(&obd), Vec::<String>::new());
 
     Ok(())
 }
 
 #[test]
 fn an_agent_and_bad_usage_start_nothing() -> Res<()> {
-    let server = Server::start("admin-refused");
-    session(&server)?;
+    let obd = obd()?;
     let world = world("add")?;
     let before = state(&world)?;
 
@@ -198,13 +189,13 @@ fn an_agent_and_bad_usage_start_nothing() -> Res<()> {
             "overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
     ] {
-        let ran = admin(&world, &server, bound, &words, &extra)?;
+        let ran = admin(&world, &obd, bound, &words, &extra)?;
 
         assert_eq!((ran.code, ran.err.as_str()), (1, want), "{words:?}");
     }
     assert_eq!(state(&world)?, before);
     assert!(!world.root.join("admin-x").exists());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(started(&obd), Vec::<String>::new());
 
     Ok(())
 }

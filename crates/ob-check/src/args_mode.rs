@@ -32,6 +32,12 @@ fn refuse(text: &str) -> Parse {
 fn conflict(flags: &Flags, has_command: bool) -> Option<&'static str> {
     let graph = flags.graph_build.is_some();
 
+    if flags.on("fails-on-base") {
+        return Some(
+            "--fails-on-base takes a command and cannot combine with --changed, --assertions, --pre-commit or --graph-build",
+        );
+    }
+
     if flags.on("pre-commit")
         && (flags.on("assertions") || flags.on("changed") || has_command || graph)
     {

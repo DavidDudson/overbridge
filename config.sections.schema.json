@@ -1177,7 +1177,6 @@
             "jq",
             "git",
             "gh",
-            "awk",
             "date",
             "basename",
             "dirname",
@@ -1201,6 +1200,14 @@
             "/dev/stderr",
             "/proc/self"
           ]
+        },
+        "allow-mcp": {
+          "description": "MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         },
         "log-allowed": {
           "description": "Keep allowed accesses too, so the Stats counts show the share that passes.",
@@ -1254,6 +1261,14 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "programs": {
+                "description": "Limits the rule to accesses these programs make (`gh`, `python*`); any caller when empty.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
               },
               "action": {
                 "description": "What it decides.",
@@ -1325,11 +1340,11 @@
     "mux": {
       "additionalProperties": false,
       "title": "MuxSection",
-      "description": "What a pane does while its tab is not the focused one.",
+      "description": "Accepted for old configs and ignored.",
       "type": "object",
       "properties": {
         "hidden-poll": {
-          "description": "How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab\nalways polls.",
+          "description": "A duration with units: ms, s, m, h or d, largest first (30s, 1h30m).",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -1491,6 +1506,34 @@
       },
       "x-reload": "hot",
       "x-scope": "rootperrepo"
+    },
+    "work": {
+      "additionalProperties": false,
+      "title": "WorkSection",
+      "description": "The `work:` section.",
+      "type": "object",
+      "properties": {
+        "handoff": {
+          "description": "Handoffs asked for at a phase boundary.",
+          "type": "object",
+          "properties": {
+            "context-pct": {
+              "description": "A phase change with more than this percentage of the context window used tells the agent to write a\nhandoff. Unset is off.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

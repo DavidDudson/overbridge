@@ -152,20 +152,21 @@ Reload: hot. Set from: the root config.yml only.
 |---|---|---|---|
 | `sandbox.mode` | mapping | `"observe"` | `off` or `observe`. |
 | `sandbox.web-ports` | array | `["47821"]` | Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`. |
-| `sandbox.allow-exec` | array | `["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]` | Programs that run without a prompt. |
+| `sandbox.allow-exec` | array | `["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","date","basename","dirname","stat","file","which","sleep"]` | Programs that run without a prompt. |
 | `sandbox.allow-paths` | array | `["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]` | Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder. |
+| `sandbox.allow-mcp` | array | `[]` | MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here. |
 | `sandbox.log-allowed` | boolean | `false` | Keep allowed accesses too, so the Stats counts show the share that passes. |
 | `sandbox.rules` | array | `[]` | Rules tried before the built-in ones. |
 
 ## mux
 
-What a pane does while its tab is not the focused one.
+Accepted for old configs and ignored.
 
 Reload: restart. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls. |
+| `mux.hidden-poll` | string (such as 30s) | `"30s"` | A duration with units: ms, s, m, h or d, largest first (30s, 1h30m). |
 
 ## armada
 
@@ -204,3 +205,13 @@ Reload: hot. Set from: the root config.yml only, for every repo or one of them.
 | `release.released-when` | mapping | `"published"` | When a change counts as released. |
 | `release.production-environment` | string | `"production"` | The deployment environment that `released-when: deployed` reads. |
 | `release.stale-after` | string (such as 30s) | `"7d"` | How long a merged change may stay unreleased before it is flagged. |
+
+## work
+
+The `work:` section.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `work.handoff.context-pct` | integer or null | `` | A phase change with more than this percentage of the context window used tells the agent to write a handoff. Unset is off. |

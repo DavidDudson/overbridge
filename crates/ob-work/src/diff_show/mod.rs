@@ -5,7 +5,7 @@
 //! the tree recorded at the last prompt with the tree now. Focused mode (default) collapses noise; full mode
 //! draws every change from `ob-diff`'s rows (`diff_render`).
 //!
-//! `--toggle scope|mode|context` flips a switch of the saved view instead; `--overlay` opens the viewer overlay. A config that does not load gives
+//! `--toggle scope|mode|context` flips a switch of the saved view instead. A config that does not load gives
 //! the defaults, so it never hides a diff; a git failure in focused mode shows the plain render.
 
 use std::collections::HashSet;
@@ -21,7 +21,6 @@ use ob_turn::snapshot::read_start;
 use serde_json::Value;
 
 use crate::diff_git::DiffGit;
-use crate::diff_overlay::Overlay;
 use crate::diff_render::{Place, Render, ignores_comments, plain_git, render_repo};
 use crate::diff_toggle::toggle;
 use crate::diff_ws::{Failure, workspace};
@@ -56,7 +55,6 @@ enum Output {
 const FLAGS: &[&str] = &[
     "side-by-side",
     "follow",
-    "overlay",
     "focused",
     "full",
     "turn",
@@ -540,13 +538,7 @@ fn show(
 }
 
 /// What the words ask, once they are read.
-fn act(
-    env: &Env,
-    git: &dyn DiffGit,
-    overlay: &dyn Overlay,
-    args: &[&str],
-    io: &mut Io<'_>,
-) -> Result<(), Failure> {
+fn act(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
     let found = parse(args, FLAGS, VALUES).map_err(|failure| failure.0)?;
     let ws = workspace(env, found.value("ws"))?;
     let flags = flags_of(&found)?;
@@ -555,22 +547,12 @@ fn act(
         return toggle(&env.meta(), &ws, switch);
     }
 
-    if found.has("overlay") {
-        return overlay.open(env, &ws);
-    }
-
     show(env, git, (&ws, &flags), io)
 }
 
 /// Run `diff` with `args` (the words after it).
-pub(crate) fn run(
-    env: &Env,
-    git: &dyn DiffGit,
-    overlay: &dyn Overlay,
-    args: &[&str],
-    io: &mut Io<'_>,
-) -> Exit {
-    match act(env, git, overlay, args, io) {
+pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Exit {
+    match act(env, git, args, io) {
         Ok(()) => Exit::Code(0),
         Err(message) => {
             drop(writeln!(io.err, "overbridge: {message}"));

@@ -1,5 +1,7 @@
-exit 1
-overbridge: could not switch to w1: no tab w1
+exit 0
+
+--- out
+→ w1
 --- state
 {
   "version": 1,

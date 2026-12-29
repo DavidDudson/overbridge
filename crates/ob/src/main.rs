@@ -23,8 +23,9 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
         shell_command,
+        fails_on_base,
         check,
         work,
         life,
@@ -278,6 +279,20 @@ fn epoch_ms() -> u64 {
         })
 }
 
+/// The command `check --fails-on-base` queues.
+fn fails_on_base(args: &[std::ffi::OsString]) -> Handled {
+    let (first, rest) = args.split_first()?;
+    if first != "fails-on-base" {
+        return None;
+    }
+    let words: Option<Vec<String>> = rest
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect();
+
+    Some(ob_check::run_fails_on_base(&Env::from_process()?, &words?))
+}
+
 /// Failures are reported here.
 fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     let run = match args.first()?.to_str()? {
@@ -466,14 +481,7 @@ fn life_local(
         .ok()
         .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
 
-    let mux = ob_life::tmux(
-        &|key| std::env::var(key).ok(),
-        Some(&env.meta().join("tmux.conf")),
-    );
     let obd = obd_api();
-    let host = obd
-        .as_ref()
-        .filter(|_| ob_life::enabled(&|key| std::env::var(key).ok()));
 
     ob_life::run(
         env,
@@ -482,9 +490,7 @@ fn life_local(
             now_ms,
             out,
             err,
-            mux: &mux,
             var: &|key| std::env::var(key).ok(),
-            host,
             obd: obd.as_ref(),
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
@@ -559,7 +565,7 @@ fn forward(words: &[String]) -> Option<i32> {
     }
 }
 
-/// obd's session host, where `claude` runs the agent when asked and `rm` ends sessions; None when `OVERBRIDGE_NO_SERVER` is set.
+/// obd's session host, where lifecycle commands start agents and `rm` ends sessions; None when `OVERBRIDGE_NO_SERVER` is set.
 fn obd_api() -> Option<ob_life::SocketApi> {
     if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
         return None;

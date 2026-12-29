@@ -1,0 +1,7 @@
+description = "In a terminal, a sandbox rule limited to gh lets it reach api.github.com while curl and the command find -exec runs are recorded as would-prompt."
+width = 1280
+height = 720
+video = "cli-sandbox-programs-66a4fbcd.mp4"
+video_sha256 = "66a4fbcd3f7ae24c308826b7d57d1c8a731ba64abc69e4f4eaf49de8bcc90cdd"
+poster = "cli-sandbox-programs-825aac1b.png"
+poster_sha256 = "825aac1bdba8ed3c3596b1cd441c8825c06cbc68d4786b86762eba48bd1cba79"

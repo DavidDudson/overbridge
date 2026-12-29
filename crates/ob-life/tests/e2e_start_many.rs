@@ -3,7 +3,6 @@
 
 mod common;
 mod exe;
-mod tmux;
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixListener;
@@ -13,7 +12,6 @@ use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use ob_life::SocketApi;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-use tmux::{Server, args};
 
 /// The child program.
 ///
@@ -83,13 +81,12 @@ fn obd_saying(view: &'static str) -> Res<SocketApi> {
     Ok(SocketApi::new(sock, Vec::new()))
 }
 
-fn many(world: &World, server: &Server, config: Option<&str>, words: &[&str]) -> Res<Ran> {
-    many_under(world, server, Some(&obd_saying(CALM)?), config, words)
+fn many(world: &World, config: Option<&str>, words: &[&str]) -> Res<Ran> {
+    many_under(world, Some(&obd_saying(CALM)?), config, words)
 }
 
 fn many_under(
     world: &World,
-    server: &Server,
     obd: Option<&SocketApi>,
     config: Option<&str>,
     words: &[&str],
@@ -112,18 +109,16 @@ fn many_under(
         ("OVERBRIDGE_SELF", own.as_str()),
         ("PATH", path.as_str()),
     ];
-    let words = args(&all);
-    let mux = server.client("ob");
+    let words: Vec<String> = all.iter().map(|word| (*word).to_owned()).collect();
 
     let Some(obd) = obd else {
-        return drive(world, None, &words, &mux, &extra);
+        return drive(world, None, &words, &extra);
     };
 
     drive_with(
         world,
         None,
         &words,
-        &mux,
         Opts {
             extra: &extra,
             obd: Some(obd),
@@ -156,10 +151,9 @@ fn workspaces(world: &World) -> Res<Vec<String>> {
 
 #[test]
 fn jobs_runs_that_many_children_at_once() -> Res<()> {
-    let server = Server::start("many-jobs");
     let world = world("start")?;
 
-    let ran = many(&world, &server, None, &["5", "6", "7", "8", "--jobs", "2"])?;
+    let ran = many(&world, None, &["5", "6", "7", "8", "--jobs", "2"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(
@@ -173,10 +167,9 @@ fn jobs_runs_that_many_children_at_once() -> Res<()> {
 
 #[test]
 fn without_a_server_the_children_run_one_at_a_time() -> Res<()> {
-    let server = Server::start("many-unknown");
     let world = world("start")?;
 
-    let ran = many_under(&world, &server, None, None, &["5", "6", "--jobs", "2"])?;
+    let ran = many_under(&world, None, None, &["5", "6", "--jobs", "2"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(peak(&world)?, 1);
@@ -186,12 +179,10 @@ fn without_a_server_the_children_run_one_at_a_time() -> Res<()> {
 
 #[test]
 fn the_configured_max_jobs_caps_the_default() -> Res<()> {
-    let server = Server::start("many-config");
     let world = world("start")?;
 
     let ran = many(
         &world,
-        &server,
         Some("life:\n  start-many:\n    max-jobs: 1\n"),
         &["5", "6", "7"],
     )?;
@@ -204,17 +195,10 @@ fn the_configured_max_jobs_caps_the_default() -> Res<()> {
 
 #[test]
 fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
-    let server = Server::start("many-pressure");
     let world = world("start")?;
 
     let obd = obd_saying(r#"{"pressure":{"level":2,"hot":3,"asleep":[]}}"#)?;
-    let ran = many_under(
-        &world,
-        &server,
-        Some(&obd),
-        None,
-        &["5", "6", "--wait-seconds", "0"],
-    )?;
+    let ran = many_under(&world, Some(&obd), None, &["5", "6", "--wait-seconds", "0"])?;
 
     assert_eq!(ran.code, 1);
     assert_eq!(
@@ -227,19 +211,16 @@ fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
 }
 
 #[rstest::rstest]
-#[case::plain_name("many-timeout", "gh-app-5")]
-#[case::suffixed_name("many-suffix", "gh-app-5-2")]
+#[case::plain_name("gh-app-5")]
+#[case::suffixed_name("gh-app-5-2")]
 fn a_child_past_the_timeout_is_killed_and_its_half_made_workspace_removed(
-    #[case] socket: &str,
     #[case] made: &str,
 ) -> Res<()> {
-    let server = Server::start(socket);
     let world = world("start")?;
 
     std::fs::write(world.root.join("hang"), made)?;
     let ran = many(
         &world,
-        &server,
         Some("life:\n  start-many:\n    child-timeout: 1s\n"),
         &["5"],
     )?;

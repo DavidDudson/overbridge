@@ -3,6 +3,7 @@
 use ob_ws::LaunchRole;
 use serde_json::{Value, json};
 
+use crate::Ctx;
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::inbox_wake;
@@ -12,7 +13,6 @@ use crate::watch_deliver::{
     deliver, deliver_to, notice_of, raise_causes, refuse_logged_out, refuse_paused,
 };
 use crate::watch_fault::{EffectError, remove_because, said};
-use crate::{Ctx, Session};
 use ob_fs::inbox::Notice;
 use ob_proto::state::WatchEntry;
 use ob_watch::Cause;
@@ -54,20 +54,15 @@ fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
 }
 
 /// Begin the removal of `ws`: the refusal when there is one, else null.
-fn remove(ctx: &Ctx<'_>, session: &dyn Session, ws: &str) -> Value {
+fn remove(ctx: &Ctx<'_>, ws: &str) -> Value {
     if let Err(held) = refuse_paused(ctx, ws) {
         return Value::String(held.to_string());
     }
-    remove_because(ctx, session, ws, "watching").map_or(Value::Null, Value::String)
+    remove_because(ctx, ws, "watching").map_or(Value::Null, Value::String)
 }
 
 /// One effect over its parsed `input`.
-fn effect(
-    ctx: &mut Ctx<'_>,
-    session: &dyn Session,
-    kind: &str,
-    input: &Value,
-) -> Result<Value, EffectError> {
+fn effect(ctx: &mut Ctx<'_>, kind: &str, input: &Value) -> Result<Value, EffectError> {
     if kind == "deliver" {
         let entry: WatchEntry =
             serde_json::from_value(input.get("entry").cloned().unwrap_or(Value::Null))
@@ -100,12 +95,12 @@ fn effect(
         return crate::watch_prs::tick(ctx).map_err(said);
     }
     if kind == "reviews" {
-        return crate::watch_review::tick(ctx, session).map_err(said);
+        return crate::watch_review::tick(ctx).map_err(said);
     }
     let ws = field(input, "ws")?;
 
     match kind {
-        "remove" => Ok(remove(ctx, session, ws)),
+        "remove" => Ok(remove(ctx, ws)),
         "inbox-wake" => {
             let restart = input.get("restart").and_then(Value::as_bool) == Some(true);
 
@@ -162,7 +157,7 @@ fn effect(
 }
 
 /// `overbridge watch effect <kind>` for the kinds served here; any other command is handed back.
-pub(crate) fn run(ctx: &mut Ctx<'_>, session: &dyn Session, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let ["effect", kind] = words else {
         return Err(Failure::Fallback);
     };
@@ -175,7 +170,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, session: &dyn Session, words: &[&str]) -> R
     } else {
         serde_json::from_str(&text).map_err(|fault| EffectError(fault.to_string()))
     };
-    let reply = match parsed.and_then(|input| effect(ctx, session, kind, &input)) {
+    let reply = match parsed.and_then(|input| effect(ctx, kind, &input)) {
         Ok(value) => json!({ "ok": true, "value": value }),
         Err(error) => json!({ "ok": false, "error": error.to_string() }),
     };

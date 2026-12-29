@@ -27,7 +27,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/config-sections-reference.md|docs/stats-export.md) site=true ;;
     # Rust test data that generated docs pages are also built from.
     crates/ob-gui/tests/fixtures/gui-keys.json) rust=true gui=true site=true ;;
-    proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-cli/tests/golden/env-vars.md|crates/ob-cli/src/env_vars.rs|crates/ob-life/tests/fixtures/key-owners.json) rust=true site=true ;;
+    proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-cli/tests/golden/env-vars.md|crates/ob-cli/src/env_vars.rs) rust=true site=true ;;
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link, and the deny policy.
@@ -50,6 +50,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
     packaging/homebrew/*) ;;
+    # Built into Overbridge.app by the macOS window job; a Rust test runs its launcher.
+    packaging/macos/*) rust=true gui=true ;;
     # Anything unrecognised runs every gate.
     *) rust=true gui=true site=true budget=true ;;
   esac

@@ -22,20 +22,6 @@ send-no-workspace | - | send nope hi
 send-claude-workspace | - | send w1 hi
 send-bang | - | send w3 '  !rm -rf ~'
 send-iceboxed | - | send w4 hi
-layout-plain | - | layout
-layoutwide-width-and-leader | - | layout
-layoutnarrow-bad-width | - | layout
-layoutoff-no-leader | - | layout
-layoutbadleader-warns | - | layout
-layoutresume-continues | - | layout
-layoutempty-no-workspaces | - | layout
-layoutscalar-sections-that-are-not-tables | - | layout
-layoutfloat-whole-float-width | - | layout
-layoutfraction-fractional-width | - | layout
-layoutstring-width-is-text | - | layout
-layoutrecord-scalar-workspace | - | layout
-layoutnames-punctuation-and-leading-zeros | - | layout
-layoutrepos-claims-read-like-object-keys | - | layout
 go-no-args | - | go
 go-two-args | - | go w1 w3
 go-number | - | go 1
@@ -56,18 +42,10 @@ nextstale-stale-states-do-not-count | - | next
 nextproposal-pending-proposal-is-waiting | - | next
 nextice-iceboxed-tab-is-skipped | - | next
 nextbad-unreadable-records-do-not-count | - | next
-nextroot-orchestration-tab-counts | - | next
+nextroot-orchestration-tab-is-skipped | - | next
 nextwaiting-ignores-arguments | - | next extra --flag
 nextnamespunct-dash-before-dot | - | next
 nextnamesties-equal-numbers-keep-state-order | - | next
-keys-default | - | keys
-keysleader-alt-chord | - | keys
-keysoff-no-chord | - | keys
-keysbadleader-fails | - | keys
-keysbindings-lists-and-marks-conflicts | - | keys
-keysbadbindings-says-why-in-one-line | - | keys
-keysbadconfig-without-a-block-says-nothing | - | keys
-keysargs-ignores-positionals | - | keys extra
 add-new-repo | w1 | add lib
 add-two-repos | w5 | add lib docs
 add-cached-clone | w1 | add docs
@@ -145,7 +123,7 @@ cleanuporphan-json | - | cleanup --no-fetch --json
 cleanupitemdone-removes | - | cleanup --no-fetch
 cleanupitemopen-asks | - | cleanup --no-fetch --json
 
-# new: the workspace, its trust, scaffold and repos (the tab never opens: no tmux session)
+# new: the workspace, its trust, scaffold and repos (no agent starts: the server is disabled)
 new-plain | - | new fresh -r docs
 new-two-repos | - | new fresh -r docs -r lib
 new-long-repo | - | new fresh --repo=lib
@@ -425,8 +403,8 @@ frzblkghdown-could-not-read | - | block w2 --on-pr acme/app#4
 frzblkghbad-unreadable-reply | - | block w2 --on-pr acme/app#4
 frzblkghnowatch-watch-off | - | block w2 --on-pr acme/app#4
 frzblkghbadcfg-config-error | - | block w2 --on-pr acme/app#4
-# up: the generated tmux script and server config, the launch line, and the tmux words the launch spoke
-upname-outside-tmux | - | up w1
+# up: the window, and the server it needs
+upname-needs-the-server | - | up w1
 upusage-two-names | - | up w1 w2
 upusage-fresh-and-name | - | up --fresh w1
 upusage-bad-option | - | up --nope

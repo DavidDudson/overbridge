@@ -3,17 +3,21 @@ title = "GUI"
 weight = 4
 +++
 
-`overbridge gui` opens the native window `ob-gui`. It is off by default; tmux is the default interface.
-
-```toml
-# repos.toml
-[gui]
-enabled = true
-```
-
-Add `default = true` to the same table to have `overbridge up` open the window. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
+The native window `ob-gui` is overbridge's interface: `overbridge`, `overbridge up` and `overbridge gui` open it. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
 The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
+
+### Overbridge.app on macOS
+
+The Apple silicon archive and Homebrew install carry `Overbridge.app`. Copy it into Applications once; with Homebrew:
+
+```sh
+cp -R "$(brew --prefix overbridge)/libexec/Overbridge.app" /Applications/
+```
+
+Opening it reads your login shell's environment, starts the server if none answers and opens the window. It picks up a newer `ob-gui` by itself after an upgrade. An archive installed before the app existed gets it from the next release `overbridge upgrade` installs; run `cp -R` again if a release note says the app changed. It needs the `overbridge` install it came with, and writes to `~/Library/Logs/Overbridge.log`.
+
+The app is not signed with an Apple developer certificate or notarized. Homebrew does not quarantine what a formula downloads, so it opens without a warning. A copy from an archive your browser downloaded is quarantined: allow it under System Settings, Privacy & Security, Open Anyway.
 
 ## Screens
 

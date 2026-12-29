@@ -33,6 +33,7 @@ fn lay_out(dir: &Path, text: &str) {
         "obd",
         "ob-hook",
         "ob-gui",
+        "Overbridge.app/Contents/Info.plist",
         "share/overbridge/mods/.keep",
     ] {
         put(&dir.join(part), text);
@@ -65,6 +66,7 @@ impl Runner for Fake {
                 lay_out(&into, "new");
                 if name.contains("-v0.") {
                     fs::remove_file(into.join("ob-gui")).unwrap();
+                    fs::remove_dir_all(into.join("Overbridge.app")).unwrap();
                 }
             }
             ("brew", _) if joined.contains("--versions") => {
@@ -204,7 +206,9 @@ fn an_archive_install_is_replaced_and_the_new_binary_migrates() {
         ["migrate", "mods ls", "config check CONFIG"]
     );
     assert_eq!(fs::read_to_string(case.at("app/ob-gui")).unwrap(), "new");
-    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 5);
+    let plist = case.at("app/Overbridge.app/Contents/Info.plist");
+    assert_eq!(fs::read_to_string(plist).unwrap(), "new");
+    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 6);
 }
 
 #[test]
@@ -229,6 +233,7 @@ fn a_downgrade_to_a_release_without_the_window_removes_it() {
 
     assert_eq!(seen.code, 0, "{}", seen.said);
     assert!(!case.at("app/ob-gui").exists(), "{}", seen.said);
+    assert!(!case.at("app/Overbridge.app").exists(), "{}", seen.said);
     assert_eq!(case.parts(), ["new", "new", "new", "new"]);
 }
 
@@ -244,7 +249,7 @@ fn a_wrong_checksum_installs_nothing() {
     assert_eq!(seen.code, 1);
     assert!(seen.said.contains("published sha256"), "{}", seen.said);
     assert_eq!(case.parts(), ["old", "old", "old", "old"]);
-    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 5);
+    assert_eq!(fs::read_dir(case.at("app")).unwrap().count(), 6);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The agent of a workspace on obd, for a machine with no tmux to hold its pane.
+//! The agent of a workspace on obd.
 
 use std::time::Duration;
 
@@ -71,7 +71,6 @@ pub(crate) fn end(api: &dyn SessionApi, ws: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::io::Read;
 
     use ob_ws::LaunchRole;
     use pretty_assertions::assert_eq;
@@ -100,10 +99,6 @@ mod tests {
                     status,
                     body: body.to_owned(),
                 })
-        }
-
-        fn attach(&self, _ws: &str) -> Option<Box<dyn Read>> {
-            None
         }
     }
 

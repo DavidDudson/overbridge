@@ -1,6 +1,6 @@
 +++
 title = "A native window for your fleet"
-description = "An optional desktop window shows workspaces, reviews, tickets, checks and performance in one place."
+description = "A desktop window shows workspaces, reviews, tickets, checks and performance in one place."
 date = 2026-12-25
 
 [extra]
@@ -16,4 +16,4 @@ docs = "docs/guides/gui.md"
 
 ## How to start
 
-The window is off by default and tmux stays the default interface. Set `enabled = true` under `[gui]` in `repos.toml` and run `overbridge gui`. The default packages do not include it: build it with `nix build github:DavidDudson/overbridge#gui` or `cargo build --release -p ob-gui`.
+Run `overbridge up`. The window is the interface, and the default packages include it.

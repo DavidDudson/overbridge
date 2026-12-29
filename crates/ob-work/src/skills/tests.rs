@@ -58,6 +58,32 @@ fn one(text: &str, panel: &str) -> Vec<(String, String)> {
 }
 
 #[test]
+fn a_skill_body_over_the_limit_reports_its_size_and_the_limit() {
+    let cases = [
+        ("r/skills/s/SKILL.md", 25_000, None),
+        (
+            "r/skills/s/SKILL.md",
+            25_001,
+            Some(
+                "r/skills/s/SKILL.md:1: skill body is 25001 bytes, over the limit of 25000. Move detail to a file beside it",
+            ),
+        ),
+        ("r/skills/s/detail.md", 25_001, None),
+    ];
+
+    for (path, size, problem) in cases {
+        let text = format!("---\nname: s\n---\n{}", "a".repeat(size));
+        let expected: Vec<String> = problem.into_iter().map(str::to_owned).collect();
+
+        assert_eq!(
+            lint_files(plus(base(), path, &text)),
+            expected,
+            "{path} {size}"
+        );
+    }
+}
+
+#[test]
 fn a_good_tree_is_clean() {
     assert_eq!(lint_files(base()), Vec::<String>::new());
 }
