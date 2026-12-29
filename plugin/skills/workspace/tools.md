@@ -27,12 +27,13 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
 | `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox` | any |
-| `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus` | orchestrator |
+| `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus`, `?priority` | orchestrator |
 | `mcp__overbridge__armada_ls` | `overbridge armada ls` | none | any |
 | `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
 | `mcp__overbridge__armada_add` | `overbridge armada add` | `name`, `id`, `?repo`, `?title`, `?after` | orchestrator |
 | `mcp__overbridge__armada_drop` | `overbridge armada drop` | `name`, `item` | orchestrator |
 | `mcp__overbridge__armada_focus` | `overbridge armada focus` | `name`, `?item` | orchestrator |
+| `mcp__overbridge__armada_priority` | `overbridge armada priority` | `name`, `priority` | orchestrator |
 | `mcp__overbridge__armada_dep` | `overbridge armada dep` | `name`, `item`, `?on` | orchestrator |
 | `mcp__overbridge__armada_retry` | `overbridge armada retry` | `name`, `item` | orchestrator |
 | `mcp__overbridge__armada_pause` | `overbridge armada pause` | `name` | orchestrator |

@@ -33,6 +33,15 @@
         },
         "paused": {
           "type": "boolean"
+        },
+        "priority": {
+          "description": "How far ahead its work goes, 1 first; unset counts as 2.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

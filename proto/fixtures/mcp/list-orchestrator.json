@@ -399,6 +399,10 @@
                 "focus": {
                   "type": "string",
                   "description": "Item to finish first: repo#id, or the id when only one repo has it [string]"
+                },
+                "priority": {
+                  "type": "string",
+                  "description": "1 to 99, lower goes first; 2 when unset [string]"
                 }
               },
               "required": [
@@ -524,6 +528,31 @@
               },
               "required": [
                 "name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_priority",
+            "description": "Set an armada's priority. It orders its tickets before their own priority in armada starts and thaws, the check queue, CPU priority (only approximately) and the work list, with nothing restarted.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "priority": {
+                  "type": "string",
+                  "description": "1 to 99, lower goes first; 2 is what no armada and an unset one count as [string]"
+                }
+              },
+              "required": [
+                "name",
+                "priority"
               ],
               "additionalProperties": false
             },

@@ -107,6 +107,7 @@ mod tests {
             links: Vec::new(),
             guesses: Vec::new(),
             priority: None,
+            place: None,
             kind: None,
             updated_at: "2026-01-01".to_owned(),
             owner: None,

@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: the armada's priority in the header with buttons to raise or lower it, and each ticket card showing the effective value, armada first."
+width = 1280
+height = 720
+video = "gui-armada-priority-dd8d50b0.mp4"
+video_sha256 = "dd8d50b060bfaea6b512f3726f5e97f512def9fe204321e67d6d500184c4f1d4"
+poster = "gui-armada-priority-246bc0eb.png"
+poster_sha256 = "246bc0ebb6d8fcded8501a38a401a50d0f25460b1fd114271d30280c4739a8a2"

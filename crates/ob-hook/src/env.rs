@@ -1,5 +1,6 @@
 //! The process environment the hook reads, once: where the root is, who the workspace is, how to run `overbridge` commands.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// The advice the hook can give, each with a switch that turns it off without a new build.
@@ -89,7 +90,6 @@ fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
 impl Env {
     /// Read the environment through `get`; `home` is the user's home folder.
     pub fn from_vars(get: &dyn Fn(&str) -> Option<String>, home: &Path) -> Self {
-        let dir = get("OVERBRIDGE_ROOT").map_or_else(|| home.join("workspaces"), PathBuf::from);
         let self_cmd = get("OVERBRIDGE_SELF")
             .filter(|value| !value.is_empty())
             .map_or_else(
@@ -98,7 +98,7 @@ impl Env {
             );
 
         Self {
-            root: std::fs::canonicalize(&dir).unwrap_or(dir),
+            root: ob_fs::resolve_root(get("OVERBRIDGE_ROOT").as_deref().map(OsStr::new), home),
             name: get("OVERBRIDGE_NAME").filter(|value| !value.is_empty()),
             tab: get("OVERBRIDGE_TAB").filter(|value| !value.is_empty()),
             timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|value| value.is_empty()),

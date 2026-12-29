@@ -17,6 +17,7 @@ pub use server_cmd::{
 
 pub use http::encode_component;
 
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -73,11 +74,10 @@ impl Client {
         serve_cmd: Vec<String>,
         now: SystemTime,
     ) -> Self {
-        let root = env("OVERBRIDGE_ROOT").map_or_else(
-            || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
-            PathBuf::from,
+        let root = ob_fs::resolve_root(
+            env("OVERBRIDGE_ROOT").as_deref().map(OsStr::new),
+            Path::new(&env("HOME").unwrap_or_default()),
         );
-        let root = fs::canonicalize(&root).unwrap_or(root);
         Self {
             root,
             uid,

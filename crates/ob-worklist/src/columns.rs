@@ -1,3 +1,4 @@
+use ob_fs::armada_priority::class_of;
 use ob_proto::gui::WorkStatus;
 use ob_termtext::strip_control;
 
@@ -88,14 +89,19 @@ fn epic_of(item: &Ranked) -> Option<Cell> {
 /// A ticket with no class sorts after every class.
 const MAX_CLASS_RANK: usize = 999;
 
+/// Above the tracker priority and class of any row.
+const ARMADA_SPAN: usize = 10_000;
+
 fn priority_cell(item: &Ranked) -> Cell {
     let class = item
         .class_rank
-        .map_or(MAX_CLASS_RANK, |rank| rank.min(MAX_CLASS_RANK));
+        .map_or(MAX_CLASS_RANK, |rank| class_of(rank).min(MAX_CLASS_RANK));
+    let tracker = usize::from(item.prio).saturating_mul(MAX_CLASS_RANK.saturating_add(1));
 
     number(
-        usize::from(item.prio)
-            .saturating_mul(MAX_CLASS_RANK.saturating_add(1))
+        item.armada
+            .saturating_mul(ARMADA_SPAN)
+            .saturating_add(tracker)
             .saturating_add(class),
     )
 }

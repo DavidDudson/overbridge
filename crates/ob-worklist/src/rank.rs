@@ -1,3 +1,4 @@
+use ob_fs::armada_priority::{armada_part, unclassed_part};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -14,6 +15,8 @@ pub struct Class {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ranked {
+    /// The armada the row sorts in; 0 while no armada holds anything.
+    pub armada: usize,
     pub row: WorkRow,
     pub key: String,
     pub rank: usize,
@@ -172,6 +175,7 @@ struct Scored {
     key: String,
     ready: bool,
     prio: u8,
+    armada: usize,
     class_rank: usize,
     unblocks: usize,
     parent_busy: bool,
@@ -217,6 +221,7 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
     second
         .ready
         .cmp(&first.ready)
+        .then(first.armada.cmp(&second.armada))
         .then(first.prio.cmp(&second.prio))
         .then(first.class_rank.cmp(&second.class_rank))
         .then(second.unblocks.cmp(&first.unblocks))
@@ -334,6 +339,7 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
                         .iter()
                         .all(|blocker| is_done(&by_key, blocker)),
                 prio: row_priority(row),
+                armada: armada_part(class.as_ref().map(|found| found.rank)),
                 class_rank: class.as_ref().map_or(usize::MAX, |found| found.rank),
                 unblocks: fan_out.get(key.as_str()).copied().unwrap_or(0),
                 parent_busy: row
@@ -353,6 +359,16 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
         item.reasons = reasons_of(item, &item.row, class.as_ref());
     }
 
+    let unclassed = unclassed_part(
+        scored
+            .iter()
+            .map(|(_, class)| class.as_ref().map(|found| found.rank)),
+    );
+    for (item, class) in &mut scored {
+        if class.is_none() {
+            item.armada = unclassed;
+        }
+    }
     scored.sort_by(|(first, _), (second, _)| order(first, second));
 
     scored
@@ -360,6 +376,7 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
         .enumerate()
         .map(|(index, (item, _))| Ranked {
             rank: index.saturating_add(1),
+            armada: item.armada,
             stream: stream.get(&item.key).copied().unwrap_or(0),
             class_rank: (item.class_rank != usize::MAX).then_some(item.class_rank),
             row: item.row,

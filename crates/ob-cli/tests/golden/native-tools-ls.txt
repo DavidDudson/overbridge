@@ -23,6 +23,7 @@ mcp__overbridge__armada_status [any]            overbridge armada status
 mcp__overbridge__armada_add [orchestrator]      overbridge armada add
 mcp__overbridge__armada_drop [orchestrator]     overbridge armada drop
 mcp__overbridge__armada_focus [orchestrator]    overbridge armada focus
+mcp__overbridge__armada_priority [orchestrator] overbridge armada priority
 mcp__overbridge__armada_dep [orchestrator]      overbridge armada dep
 mcp__overbridge__armada_retry [orchestrator]    overbridge armada retry
 mcp__overbridge__armada_pause [orchestrator]    overbridge armada pause

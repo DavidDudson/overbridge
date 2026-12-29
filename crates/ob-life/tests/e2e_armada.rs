@@ -216,6 +216,34 @@ fn a_focus_holds_other_items_until_cleared() -> Res<()> {
 }
 
 #[test]
+fn an_armada_priority_is_set_at_create_and_changed_later() -> Res<()> {
+    let server = Server::start("armada-priority");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    let listed = || run(&world, &server, &["ls"]).map(|ran| ran.out);
+
+    run(
+        &world,
+        &server,
+        &["create", "epic", "--file", &list, "--priority", "1"],
+    )?;
+    assert!(listed()?.contains("priority 1"));
+
+    run(&world, &server, &["priority", "epic", "10"])?;
+    assert!(listed()?.contains("priority 10"));
+
+    let bad = run(&world, &server, &["priority", "epic", "0"])?;
+    assert_eq!(
+        (bad.code, listed()?.contains("priority 10")),
+        (1, true),
+        "{}",
+        bad.err
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_focus_whose_agent_asks_is_reported_stuck() -> Res<()> {
     let server = Server::start("armada-asks");
     let world = fixture()?;

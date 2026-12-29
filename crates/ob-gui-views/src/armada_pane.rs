@@ -10,7 +10,9 @@ use ob_proto::gui::{
 };
 
 use crate::armada_card::Sources;
-use crate::call::{ActionCall, armada_focus_call, armada_pause_call, armada_retry_call};
+use crate::call::{
+    ActionCall, armada_focus_call, armada_pause_call, armada_priority_call, armada_retry_call,
+};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey, plain};
@@ -61,6 +63,8 @@ impl ArmadaRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArmadaDetail {
     pub name: String,
+    /// How far ahead its work goes, 1 first.
+    pub priority: u32,
     /// `Running · pr mode`.
     pub state: String,
     pub paused: bool,
@@ -247,6 +251,13 @@ fn heading(armada: &Armada) -> String {
     format!("{state}{mode}")
 }
 
+pub const HIGHEST_PRIORITY: u32 = 1;
+pub const LOWEST_PRIORITY: u32 = 99;
+
+fn priority_of(armada: &Armada) -> u32 {
+    armada.priority.unwrap_or(2)
+}
+
 /// Left to right in the order items can land; an edge is marked once its blocker has.
 fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
     let at: BTreeMap<&str, usize> = armada
@@ -300,7 +311,7 @@ fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
             id: number(&item.id),
             title: plain(&item.title),
             state: state(item),
-            priority: sources.priority(item),
+            priority: sources.priority(item, priority_of(armada)),
             facts,
             progress: None,
             bar: Vec::new(),
@@ -440,6 +451,7 @@ impl ArmadaPane {
         };
 
         Some(ArmadaDetail {
+            priority: priority_of(armada),
             name: armada.name.clone(),
             state: heading(armada),
             paused: armada.paused,
@@ -505,6 +517,21 @@ impl ArmadaPane {
 
     pub const fn take_open(&mut self) -> Option<Goto> {
         self.open.take()
+    }
+
+    /// Moves an unfinished armada `by` steps down the order; 1 is first.
+    pub fn reprioritise(&mut self, by: i32) {
+        self.call = self
+            .picked()
+            .filter(|armada| !finished(armada))
+            .and_then(|armada| {
+                let now = priority_of(armada);
+                let next = now
+                    .saturating_add_signed(by)
+                    .clamp(HIGHEST_PRIORITY, LOWEST_PRIORITY);
+
+                (next != now).then(|| armada_priority_call(&armada.name, next))
+            });
     }
 
     /// Pauses a running armada, resumes a paused one.
@@ -738,7 +765,8 @@ mod tests {
             "url": "https://github.com/acme/app/pull/103",
             "author": "a", "draft": false, "updatedAt": "", "ci": "failure", "decision": "APPROVED"}]});
         let list = json!({"at": 0, "notes": [], "rows": [{"repo": "app", "id": "3", "title": "t", "url": "",
-            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "", "priority": 1}]});
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "", "priority": 1,
+            "place": 1}]});
         for (key, body) in [
             (ViewKey::Sidebar, sidebar),
             (ViewKey::Prs(PrKind::Prs), prs),
@@ -770,7 +798,7 @@ mod tests {
             .iter()
             .map(|node| node.priority.as_ref().map(|span| span.text.as_str()))
             .collect();
-        assert_eq!(priorities, [None, None, Some("P1"), None]);
+        assert_eq!(priorities, [None, None, Some("2.1"), None]);
         assert_eq!(facts(&graph.nodes[0]), [("Repo", "app"), ("PR", "#101")]);
     }
 
@@ -854,5 +882,26 @@ mod tests {
         pane.toggle_pause();
         let call = pane.take_call();
         assert_eq!((pane.selected(), call), (Some("done"), None));
+    }
+
+    #[test]
+    fn a_priority_step_posts_the_next_value_for_an_unfinished_armada() {
+        let mut pane = pane();
+
+        pane.reprioritise(-1);
+        let raised = pane.take_call();
+        pane.reprioritise(1);
+        let lowered = pane.take_call();
+        pane.select("done");
+        pane.reprioritise(1);
+
+        assert_eq!(
+            (raised, lowered, pane.take_call()),
+            (
+                Some(armada_priority_call("night", 1)),
+                Some(armada_priority_call("night", 3)),
+                None
+            )
+        );
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::pass;
 use crate::top_store::TopStore;
+use ob_fs::armada_priority::{DEFAULT, sorted};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -203,6 +204,7 @@ pub(crate) fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure>
 /// A workspace's priority class rank from the classes of the root config and its top cache.
 fn ranks(
     root: &Path,
+    meta: &Path,
     tops: &TopStore,
     snapshot: &usage::Snapshot,
 ) -> (HashMap<String, usize>, usize, usize) {
@@ -223,6 +225,7 @@ fn ranks(
             .position(|ch| name_of(ch).as_deref() == Some(name))
     };
     let fallback = position(&default_name).unwrap_or(0);
+    let armadas = ob_fs::armada_priority::read(meta);
     let by_ws = snapshot
         .groups
         .iter()
@@ -234,10 +237,20 @@ fn ranks(
                     .and_then(position)
                     .unwrap_or(fallback)
             });
-            (group.name.clone(), rank)
+            let armada = armadas.of_workspace(&group.name);
+
+            (group.name.clone(), sorted(armada, rank))
         })
         .collect();
     (by_ws, fallback, classes.len())
+}
+
+/// A workspace outside the snapshot ranks as the default armada's.
+fn rank_in(by_ws: &HashMap<String, usize>, ws: &str, fallback: usize) -> usize {
+    by_ws
+        .get(ws)
+        .copied()
+        .unwrap_or_else(|| sorted(DEFAULT, fallback))
 }
 
 fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
@@ -392,8 +405,8 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         None
     };
 
-    let (by_ws, fallback, class_count) = ranks(root, tops, snapshot);
-    let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
+    let (by_ws, fallback, class_count) = ranks(root, meta, tops, snapshot);
+    let class_rank = move |ws: &str| rank_in(&by_ws, ws, fallback);
     let kept = RefCell::new(None);
     let store_pressure = |text_s: &PressureState| {
         kept.replace(Some(text_s.clone()));

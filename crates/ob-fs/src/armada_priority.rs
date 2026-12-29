@@ -19,8 +19,8 @@ const CLASSES: usize = 1000;
 /// One number that orders by `armada` first, then the class at `rank`; `sorted % 1000` is `rank`.
 #[must_use]
 pub fn sorted(armada: u32, rank: usize) -> usize {
-    usize::try_from(armada.saturating_sub(HIGHEST))
-        .unwrap_or(0)
+    usize::try_from(armada.max(HIGHEST))
+        .unwrap_or(1)
         .saturating_mul(CLASSES)
         .saturating_add(rank.min(CLASSES - 1))
 }
@@ -29,6 +29,23 @@ pub fn sorted(armada: u32, rank: usize) -> usize {
 #[must_use]
 pub const fn class_of(sorted: usize) -> usize {
     sorted % CLASSES
+}
+
+/// The armada part of a `sorted` rank; 0 for a plain class rank and for none.
+#[must_use]
+pub fn armada_part(sorted: Option<usize>) -> usize {
+    sorted.map_or(0, |rank| rank / CLASSES)
+}
+
+/// The armada part a row with no class takes beside `ranks`: the default armada's once any of them
+/// carries one.
+#[must_use]
+pub fn unclassed_part(mut ranks: impl Iterator<Item = Option<usize>>) -> usize {
+    if ranks.any(|rank| armada_part(rank) > 0) {
+        armada_part(Some(sorted(DEFAULT, 0)))
+    } else {
+        0
+    }
 }
 
 /// The priority of every member of an unfinished armada.
@@ -52,6 +69,12 @@ impl Priorities {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.by_item.is_empty()
+    }
+
+    /// The priority of an item an unfinished armada holds, by `repo#id`.
+    #[must_use]
+    pub fn held_item(&self, key: &str) -> Option<u32> {
+        self.by_item.get(key).map(|found| found.unwrap_or(DEFAULT))
     }
 
     /// By the item's `repo#id`.
@@ -166,5 +189,10 @@ mod tests {
         assert!(sorted(1, 12) < sorted(2, 0));
         assert!(sorted(2, 0) < sorted(2, 1));
         assert_eq!(class_of(sorted(3, 12)), 12);
+        assert_eq!(
+            unclassed_part([Some(sorted(1, 0)), None].into_iter()),
+            armada_part(Some(sorted(DEFAULT, 0)))
+        );
+        assert_eq!(unclassed_part([Some(4), None].into_iter()), 0);
     }
 }

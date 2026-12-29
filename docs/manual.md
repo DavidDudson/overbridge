@@ -333,8 +333,9 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 
 | Command | Does |
 | --- | --- |
-| `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>]` | create |
+| `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>] [--priority <1-99>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
+| `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
