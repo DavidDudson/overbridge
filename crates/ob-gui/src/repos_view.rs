@@ -1,6 +1,6 @@
 //! The Repos screen: every registered repo on the left, then all of them in a table or the picked one's page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
@@ -8,7 +8,10 @@ use gpui::{
     App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use ob_gui_api::control_ids::{REPOS_ALL, REPOS_COMMIT, REPOS_FAILED_RUN, REPOS_SELECT};
+use ob_gui_api::control_ids::{
+    REPOS_ALL, REPOS_COMMIT, REPOS_FAILED_RUN, REPOS_FIX_MAIN, REPOS_OPEN_FIX, REPOS_SELECT,
+    REPOS_STOP_FIX,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, MainCi, MainState, Theme, Token};
 use ob_gui_views::FetchError;
@@ -25,6 +28,103 @@ use crate::{repos_release, sidebar, status_bar};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
+/// What a press on a repo's fix controls asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FixPress {
+    Start(String),
+    Stop(String),
+    Open(String),
+}
+
+/// What a repo offers for its red main.
+#[derive(Debug, PartialEq, Eq)]
+enum Fix<'row> {
+    Nothing,
+    Offer,
+    Starting,
+    /// The workspace whose agent fixes it, red or not, for as long as it exists.
+    Running(&'row str),
+}
+
+/// What the fix controls need from the screen.
+#[derive(Clone, Copy)]
+struct Fixing<'screen> {
+    starting: &'screen BTreeSet<String>,
+    on_intent: &'screen OnIntent,
+}
+
+fn fix_of<'row>(row: &'row Repo, starting: &BTreeSet<String>) -> Fix<'row> {
+    if starting.contains(&row.repo) {
+        return Fix::Starting;
+    }
+
+    match (&row.fix, row.state) {
+        (Some(ws), _) => Fix::Running(ws),
+        (None, RepoState::Failing) => Fix::Offer,
+        (None, _) => Fix::Nothing,
+    }
+}
+
+fn fix_button(
+    id: String,
+    label: &'static str,
+    press: FixPress,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> Div {
+    let selector = id.clone();
+    let on_intent = Rc::clone(on_intent);
+
+    let control = match press {
+        FixPress::Start(_) => REPOS_FIX_MAIN,
+        FixPress::Stop(_) => REPOS_STOP_FIX,
+        FixPress::Open(_) => REPOS_OPEN_FIX,
+    };
+
+    div().flex_none().debug_selector(move || selector).child(
+        Button::new(SharedString::from(id), label, theme).on_press(
+            control,
+            move |_, window, cx| {
+                cx.stop_propagation();
+                on_intent(Intent::Fix(press.clone()), window, cx);
+            },
+        ),
+    )
+}
+
+fn fix_buttons(row: &Repo, theme: &Theme, fixing: Fixing<'_>) -> Vec<Div> {
+    let repo = &row.repo;
+    let on_intent = fixing.on_intent;
+
+    match fix_of(row, fixing.starting) {
+        Fix::Nothing => vec![],
+        Fix::Starting => vec![ink(Token::InkMuted, "Starting an agent\u{2026}", theme)],
+        Fix::Offer => vec![fix_button(
+            format!("repos-fix-{repo}"),
+            "Fix main",
+            FixPress::Start(repo.clone()),
+            theme,
+            on_intent,
+        )],
+        Fix::Running(ws) => vec![
+            fix_button(
+                format!("repos-stop-{repo}"),
+                "Stop",
+                FixPress::Stop(ws.to_owned()),
+                theme,
+                on_intent,
+            ),
+            fix_button(
+                format!("repos-open-{repo}"),
+                "Open the workspace",
+                FixPress::Open(ws.to_owned()),
+                theme,
+                on_intent,
+            ),
+        ],
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ReposScreen {
     /// The repo whose page is shown; none shows them all.
@@ -32,6 +132,8 @@ pub(crate) struct ReposScreen {
     scroll: ScrollHandle,
     read: Option<Repos>,
     checkouts: BTreeMap<String, RepoCheckout>,
+    /// The repos whose Fix main is not answered yet: a second press or a Stop would race the start.
+    pub(crate) starting: BTreeSet<String>,
 }
 
 impl ReposScreen {
@@ -289,16 +391,11 @@ fn list_row(
         })
 }
 
-fn table_row(
-    row: &Repo,
-    now: u64,
-    theme: &Theme,
-    on_intent: &OnIntent,
-) -> impl IntoElement + use<> {
+fn table_row(row: &Repo, now: u64, theme: &Theme, fixing: Fixing<'_>) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("repos-row-{}", row.repo));
     let selector = id.clone();
     let repo = row.repo.clone();
-    let on_intent = Rc::clone(on_intent);
+    let on_intent = Rc::clone(fixing.on_intent);
     let facts = facts(row, now);
     let cell = |token, value: String| ink(token, value, theme).flex_1().min_w_0().truncate();
 
@@ -329,6 +426,21 @@ fn table_row(
                 .as_ref()
                 .map(|release| repos_release::line(release, now, theme)),
         )
+        // a line of their own: beside the cells they squeeze the row's words
+        .when(fix_of(row, fixing.starting) != Fix::Nothing, |line| {
+            line.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(f32::from(space::S8)))
+                    .children(
+                        matches!(fix_of(row, fixing.starting), Fix::Running(_))
+                            .then(|| ink(Token::Ink, "Agent fixing main", theme)),
+                    )
+                    .children(fix_buttons(row, theme, fixing)),
+            )
+        })
         .id(id)
         .debug_selector(move || selector.to_string())
         .clickable(theme)
@@ -337,7 +449,7 @@ fn table_row(
         })
 }
 
-fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
+fn page(row: &Repo, running: usize, now: u64, theme: &Theme, fixing: Fixing<'_>) -> Div {
     let facts = facts(row, now);
     let selector = format!("repos-page-{}", row.repo);
     let commit = facts.commit.map(|commit| {
@@ -385,6 +497,16 @@ fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
                 .failed_run
                 .map(|url| failed_button(&row.repo, url, theme)),
         )
+        .children(
+            matches!(fix_of(row, fixing.starting), Fix::Running(_))
+                .then(|| ink(Token::Ink, "An agent is fixing main", theme)),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .children(fix_buttons(row, theme, fixing)),
+        )
         .children(repos_release::grouped(row, now, theme))
 }
 
@@ -395,6 +517,10 @@ pub(crate) fn screen(
     on_intent: &OnIntent,
 ) -> impl IntoElement + use<> {
     let now = status_bar::epoch_ms();
+    let fixing = Fixing {
+        starting: &shown.starting,
+        on_intent,
+    };
     let picked = shown.picked.as_deref();
     let by_repo = running.running_by_repo();
     let apps = picked.map_or_default(|repo| running.of_checkout(repo));
@@ -416,7 +542,7 @@ pub(crate) fn screen(
         (_, None) => vec![],
         (None, Some(repos)) => repos
             .iter()
-            .map(|row| table_row(row, now, theme, on_intent).into_any_element())
+            .map(|row| table_row(row, now, theme, fixing).into_any_element())
             .chain(
                 repos_release::waiting(repos, now, theme)
                     .into_iter()
@@ -437,7 +563,7 @@ pub(crate) fn screen(
                             apps: &apps,
                             problems: &problems,
                         };
-                        page(row, count(picked), now, theme)
+                        page(row, count(picked), now, theme, fixing)
                             .child(repos_page::section(&main, now, theme, on_intent))
                             .p(px(f32::from(space::S12)))
                     },
@@ -538,6 +664,36 @@ mod tests {
         assert_eq!(
             shown,
             expected.map(|(repo, said, marked)| (repo.to_owned(), said.to_owned(), marked))
+        );
+    }
+
+    #[test]
+    fn a_red_main_offers_a_fix_and_a_fix_workspace_replaces_it() {
+        let mut rows = repos();
+        let idle = BTreeSet::new();
+        let shown = |rows: &[Repo]| {
+            rows.iter()
+                .map(|row| (row.repo.clone(), format!("{:?}", fix_of(row, &idle))))
+                .collect::<Vec<_>>()
+        };
+        let fixing = shown(&rows);
+        for row in &mut rows {
+            row.fix = None;
+        }
+        let offered = shown(&rows);
+        let pending = BTreeSet::from(["api".to_owned()]);
+        let starting = rows
+            .first()
+            .map(|row| fix_of(row, &pending) == Fix::Starting);
+        assert_eq!(starting, Some(true));
+
+        assert_eq!(
+            (fixing.first(), offered.first(), offered.get(1)),
+            (
+                Some(&("api".to_owned(), "Running(\"fix-main-api\")".to_owned())),
+                Some(&("api".to_owned(), "Offer".to_owned())),
+                Some(&("docs".to_owned(), "Nothing".to_owned())),
+            )
         );
     }
 

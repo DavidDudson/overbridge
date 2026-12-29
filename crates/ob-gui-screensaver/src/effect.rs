@@ -131,6 +131,95 @@ pub fn mooring<S: Surface + ?Sized>(onto: &mut S, craft: Point, buoy: Point, clo
     }
 }
 
+/// Paints through to `onto` drawn in toward a centre, for a craft that shrinks away.
+#[derive(Debug)]
+pub struct Shrunk<'onto, S: Surface + ?Sized> {
+    onto: &'onto mut S,
+    centre: Point,
+    /// Sixteenths of full size.
+    level: u8,
+}
+
+impl<'onto, S: Surface + ?Sized> Shrunk<'onto, S> {
+    /// `size` runs from 0, nothing, to 1, full size.
+    pub fn new(onto: &'onto mut S, centre: Point, size: f64) -> Self {
+        let level = u8::try_from(pen::whole(size.clamp(0.0, 1.0) * 16.0)).unwrap_or(0);
+        Self {
+            onto,
+            centre,
+            level,
+        }
+    }
+
+    fn size(&self) -> f64 {
+        f64::from(self.level) / 16.0
+    }
+
+    /// Where the pixel at `(col, row)` lands.
+    fn drawn_in(&self, col: f64, row: f64) -> (i32, i32) {
+        let size = self.size();
+        (
+            pen::whole(self.centre.across + (col - self.centre.across) * size),
+            pen::whole(self.centre.down + (row - self.centre.down) * size),
+        )
+    }
+}
+
+impl<S: Surface + ?Sized> Surface for Shrunk<'_, S> {
+    fn rect(&mut self, area: Area, ink: Ink) {
+        if self.level == 0 {
+            return;
+        }
+        let (left, top) = self.drawn_in(f64::from(area.left), f64::from(area.top));
+        let scaled = |side: u32| pen::count(f64::from(side) * self.size()).max(1);
+        let area = Area {
+            left,
+            top,
+            width: scaled(area.width),
+            height: scaled(area.height),
+        };
+        self.onto.rect(area, ink);
+    }
+
+    fn sprite(&mut self, sprite: &Sprite, left: i32, top: i32, alpha: u8) {
+        if self.level == 0 {
+            return;
+        }
+        let image = &sprite.image;
+        let size = self.size();
+        let scaled = |side: u32| pen::count(f64::from(side) * size).max(1);
+        let mut small = Image::new(scaled(image.width()), scaled(image.height()));
+        let area = Area {
+            left: 0,
+            top: 0,
+            width: small.width(),
+            height: small.height(),
+        };
+        for (col, row) in area.pixels() {
+            let from = |at: i32| pen::whole((f64::from(at) / size).floor());
+            if let Some(colour) = image.get(from(col), from(row)) {
+                let pixel = Area {
+                    left: col,
+                    top: row,
+                    width: 1,
+                    height: 1,
+                };
+                small.rect(pixel, colour.into());
+            }
+        }
+        let (left, top) = self.drawn_in(f64::from(left), f64::from(top));
+        let key = SpriteKey::Shrunk {
+            of: Box::new(sprite.key.clone()),
+            level: self.level,
+        };
+        let small = Sprite {
+            key,
+            image: Arc::new(small),
+        };
+        self.onto.sprite(&small, left, top, alpha);
+    }
+}
+
 /// Paints through to `onto` only where an ordered dither lets it, to ease something in or out.
 #[derive(Debug)]
 pub struct Dithered<'onto, S: Surface + ?Sized> {

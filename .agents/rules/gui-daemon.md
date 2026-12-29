@@ -23,6 +23,7 @@ paths:
 - List in `departures` only cleanup records whose removal succeeded, and publish its key when `state.json` changes.
 - Derive release steps only in `ob-release` (`steps.rs`) from one commit's evidence. A step with no evidence is not reached, never done; the GUI only words them.
 - Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
+- Join the `prs` decorators onto it in obd (`ob_work::pr_decor`), over both cached lists in one run, so neither view re-runs the other's.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
 - Keep the reads of `GET /view/apps` in obd (`view_apps.rs`) and its filter and order in `ob-view` (`apps.rs`). Records of set-aside (admin, iceboxed, review) workspaces show only while they name an app; a browser panel's `@` record is never an app.

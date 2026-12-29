@@ -56,7 +56,7 @@ const DEMO: [Step; 4] = [
     },
     Step {
         on: On::Advance("pr-opened"),
-        run: |table, _args| pr_opened(table),
+        run: pr_opened,
     },
 ];
 
@@ -230,12 +230,12 @@ fn next_number(prs: &Value) -> Option<u64> {
     Some(highest.saturating_add(1))
 }
 
-/// The first started workspace with no PR opens a draft one.
-fn pr_opened(table: &Table) -> Changes {
-    opened(table).unwrap_or_default()
+/// For the workspace `args.ws` names, else the first one started without a PR.
+fn pr_opened(table: &Table, args: &Value) -> Changes {
+    opened(table, args.get("ws").and_then(Value::as_str)).unwrap_or_default()
 }
 
-fn opened(table: &Table) -> Option<Changes> {
+fn opened(table: &Table, only: Option<&str>) -> Option<Changes> {
     let mut sidebar = view(table, "/view/sidebar")?;
     let card = sidebar
         .get_mut("workspaces")?
@@ -244,7 +244,7 @@ fn opened(table: &Table) -> Option<Changes> {
         .find(|card| {
             field(card, "ws")
                 .as_str()
-                .is_some_and(|ws| ws.starts_with("gh-"))
+                .is_some_and(|ws| ws.starts_with("gh-") && only.is_none_or(|only| only == ws))
                 && card.pointer("/repos/0/pr").is_none()
         })?;
     let ws = card.get("ws")?.as_str()?.to_owned();

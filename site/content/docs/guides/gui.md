@@ -53,15 +53,39 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its task list where the diff was. The panel counts what is done, marks each task's state, lists acceptance criteria below, and stays up when you switch workspace. Hide it with its close button or `Alt-K`, and the diff is back as it was. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
+## Inbox panel
+
+A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message and its report file. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
+
+The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line.
+
+{{<demo name="gui-watch-line" />}}
+
 ## Artifacts
 
 On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+
+**Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
 ## Diff header
 
 The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
 
 {{<demo name="gui-diff-header" />}}
+
+## Your pull requests
+
+The Reviews screen lists your own pull requests beside the reviews asked of you. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack and `r` reads the list again. A silenced row is marked, and an action that fails stays on screen until the next one.
+
+{{<demo name="gui-pr-list" />}}
+
+The buttons under the list act on the selected pull request, with or without a workspace: merge, mark ready, update the branch, rerun failed checks and auto-merge, as far as its state allows. Merging takes two presses, and so does auto-merge on a ready pull request. A pull request higher in a stack can't merge before the ones below it. Watch or pause and wake act only on pull requests overbridge already watches.
+
+{{<demo name="gui-pr-actions" />}}
+
+The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
+
+{{<demo name="gui-pr-decorators" />}}
 
 ## Refused checks
 

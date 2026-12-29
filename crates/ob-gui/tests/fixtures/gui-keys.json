@@ -66,7 +66,8 @@
       ["Alt-R", "Requests"],
       ["Alt-M", "Perf"],
       ["Alt-O", "Artifacts"],
-      ["Alt-K", "Tasks"]
+      ["Alt-K", "Tasks"],
+      ["Alt-U", "Inbox"]
     ]
   },
   {
@@ -158,7 +159,16 @@
       ["m", "Edit the overall comment"],
       ["w", "Ask the agent to write the overall comment"],
       ["esc", "Leave the findings"],
-      ["enter", "Open the review workspace"],
+      ["enter", "Open the review workspace, or your PR on GitHub"],
+      ["space", "Show or fold your stack"],
+      ["r", "Read the list from GitHub again"],
+      ["m", "Merge the PR, pressed twice"],
+      ["y", "Mark a draft ready"],
+      ["u", "Update a branch that is behind"],
+      ["R", "Rerun failed checks"],
+      ["A", "Turn auto-merge on or off"],
+      ["w", "Watch or pause the PR"],
+      ["W", "Wake the PR's workspace"],
       ["tab", "Yours or asked of you"],
       ["q", "Close"]
     ]
@@ -437,6 +447,14 @@
       ["Ctrl-W", "Delete the word"],
       ["Ctrl-U", "Delete the line"],
       ["esc", "Clear"]
+    ]
+  },
+  {
+    "title": "Artifacts",
+    "rows": [
+      ["c", "Click a paragraph to comment on it"],
+      ["Ctrl-Enter", "Send the comments to the agent"],
+      ["esc", "Drop the comment, or stop picking"]
     ]
   }
 ]

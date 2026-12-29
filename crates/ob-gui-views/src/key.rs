@@ -188,6 +188,7 @@ impl ViewKey {
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
             ("tasks", Some(ws)) => workspace(ws).map(Self::Tasks),
+            ("inbox", Some(ws)) => workspace(ws).map(Self::Inbox),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
             ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,

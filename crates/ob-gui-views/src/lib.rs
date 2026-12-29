@@ -75,13 +75,13 @@ pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
 pub use call::{
-    ActionCall, ItemStart, Verdict, add_repo_call, admin_start_call, app_call, armada_pause_call,
-    armada_retry_call, block_call, check_kill_call, check_move_call, cleanup_call,
-    guess_decide_call, icebox_call, item_start, kill_call, level_mapping_call,
-    local_review_clear_call, new_call, proposal_decide_call, relaunch_call, review_approve_call,
-    review_ask_call, review_dismiss_call, review_draft_call, review_send_call, review_summary_call,
-    review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call,
-    start_call, thaw_call, thaw_prompt_call,
+    ActionCall, ItemStart, Verdict, add_repo_call, admin_start_call, agent_stop_call, app_call,
+    armada_pause_call, armada_retry_call, block_call, check_kill_call, check_move_call,
+    cleanup_call, fix_main_call, guess_decide_call, icebox_call, item_start, kill_call,
+    level_mapping_call, local_review_clear_call, new_call, proposal_decide_call, relaunch_call,
+    review_approve_call, review_ask_call, review_dismiss_call, review_draft_call, review_send_call,
+    review_summary_call, review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call,
+    silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };
 pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
 pub use check_icon::{CheckIcon, CheckKind, CheckScope};
@@ -101,6 +101,7 @@ pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
+pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
@@ -112,7 +113,10 @@ pub use perf_sessions::SessionsBy;
 pub use perf_trends::{ReachPanel, TrendRow};
 pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
-pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
+pub use prs::{
+    Entry, Layer, RowAct, Section, Stage, actions_of, listing, offers, refresh_outcome, sections,
+    stacks, stage_of, start_workspace,
+};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;

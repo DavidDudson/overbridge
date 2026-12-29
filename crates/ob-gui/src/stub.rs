@@ -60,6 +60,9 @@ pub(crate) fn scenario_of(button: &str) -> Option<Scenario> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use ob_terminal::{ClientConfig, Frame, PtydClient};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -71,6 +74,23 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, text)| (*text).to_owned())
         }
+    }
+
+    #[test]
+    fn the_terminals_client_attaches_to_the_stubs_session_host() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-stub-host-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let server =
+            ob_gui_fixture::Server::start(&dir.join("s.sock"), Scenario::Demo).expect("starts");
+        let client = PtydClient::new(server.session_sock(), ClientConfig::default());
+
+        assert!(client.running("agent-ws1").expect("lists"));
+        let mut attached = client.attach("agent-ws1").expect("attaches");
+        let replay = attached.read(Duration::from_secs(5)).expect("reads");
+
+        assert!(matches!(replay.first(), Some(Frame::Output(bytes)) if bytes.ends_with(b"> ")));
+        client.input("agent-ws1", b"go\r").expect("types");
+        std::fs::remove_dir_all(&dir).expect("cleans up");
     }
 
     #[test]
@@ -87,7 +107,7 @@ mod tests {
         assert_eq!(requested(lookup(&[("OB_GUI_STUB", "")]), none()), Ok(None));
         assert_eq!(
             requested(lookup(&[("OB_GUI_STUB", "nope")]), none()),
-            Err("OB_GUI_STUB=nope: no such scenario; one of full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench".to_owned())
+            Err("OB_GUI_STUB=nope: no such scenario; one of full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs".to_owned())
         );
     }
 

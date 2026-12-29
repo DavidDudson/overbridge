@@ -233,7 +233,10 @@ fn ready(header: &Header, down: Option<String>) -> Row {
 
 const PERSON_ONLY: &str = "only a person can do this";
 
-fn lead_pr<'a>(header: &'a Header, menu: &'a TopMenu) -> Option<(&'a HeaderPr, &'a TopMenuPr)> {
+pub(crate) fn lead_pr<'a>(
+    header: &'a Header,
+    menu: &'a TopMenu,
+) -> Option<(&'a HeaderPr, &'a TopMenuPr)> {
     let lead = crate::pr_header::lead(header)?;
     let offered = menu.prs.iter().find(|pr| pr.url == lead.url)?;
 
@@ -507,6 +510,7 @@ mod tests {
                 url: URL.to_owned(),
                 reference: "acme/app#12".to_owned(),
                 head: Some("abc123".to_owned()),
+                watch: None,
                 entries: entries
                     .iter()
                     .map(|(act, refused)| TopMenuPrEntry {

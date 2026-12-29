@@ -482,6 +482,16 @@ pub fn add_repo_call(workspace: &str, repo: &str) -> ActionCall {
     )
 }
 
+#[must_use]
+pub fn fix_main_call(repo: &str) -> ActionCall {
+    ActionCall::new(Action::FixMain, [("repo", repo.into())])
+}
+
+#[must_use]
+pub fn agent_stop_call(workspace: &str) -> ActionCall {
+    ActionCall::new(Action::AgentStop, [("workspace", workspace.into())])
+}
+
 /// An empty `name` takes the command's default; `repos` are space separated.
 #[must_use]
 pub fn admin_start_call(name: &str, repos: &str) -> ActionCall {

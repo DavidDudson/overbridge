@@ -58,13 +58,14 @@ pub enum Scenario {
     Running,
     /// `full`, with steps: start a work item, decide a request, advance `pr-opened`.
     Demo,
+    Prs,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -96,6 +97,7 @@ impl Scenario {
         Self::Running,
         Self::Demo,
         Self::Bench,
+        Self::Prs,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -133,6 +135,7 @@ impl Scenario {
             Self::Running => "running",
             Self::Demo => "demo",
             Self::Bench => "bench",
+            Self::Prs => "prs",
         }
     }
 
@@ -183,7 +186,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench"
+            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs"
         );
     }
 }

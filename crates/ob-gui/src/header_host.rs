@@ -285,6 +285,7 @@ fn row_draft(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
     }
 }
 
+/// The first press arms, the second sends.
 fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) {
     let Some(target) = this.header.merges.press(target, Instant::now()) else {
         return;
@@ -302,6 +303,28 @@ fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) 
             .unwrap_or_default();
     })
     .detach();
+}
+
+/// A list row's merge takes the header's presses and refusals.
+pub(super) fn merge_row(this: &mut Shell, call: &ActionCall, cx: &Context<'_, Shell>) {
+    let checked = merge_refusal(this).map_or_else(
+        || MergeTarget::of(call).ok_or("the list names no head commit"),
+        Err,
+    );
+    match checked {
+        Ok(target) => {
+            let reference = target.reference.clone();
+            arm_or_merge(this, target, cx);
+            if this.header.merges.armed(&reference, Instant::now()) {
+                this.tabs.prs_mut().say("Press again to merge");
+            }
+        }
+        Err(why) => this.tabs.prs_mut().say(why),
+    }
+}
+
+pub(super) fn row_armed(this: &Shell, reference: &str) -> bool {
+    this.header.merges.armed(reference, Instant::now())
 }
 
 fn merge_done(
@@ -436,17 +459,21 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
     popover_host::feed(this, input, cx);
 }
 
-fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &mut Context<'_, Shell>) {
+pub(super) fn peek_indicator(
+    this: &mut Shell,
+    act: indicators_view::Act,
+    cx: &mut Context<'_, Shell>,
+) {
     let input = match act {
-        // the list's two icons open the panel; their popover stays for the pointer
-        indicators_view::Act::Press(Kind::Tasks | Kind::Criteria) => {
-            close_panels(this);
-            docked_host::toggle(this, Docked::Tasks, cx);
-            Input::Dismiss
-        }
+        // an icon opens its panel; the popover stays for the pointer
         indicators_view::Act::Press(kind) => {
             close_panels(this);
-            Input::Press(Target::Indicator(kind))
+            let docked = match kind {
+                Kind::Inbox => Docked::Inbox,
+                Kind::Tasks | Kind::Criteria => Docked::Tasks,
+            };
+            docked_host::toggle(this, docked, cx);
+            Input::Dismiss
         }
         indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),
         indicators_view::Act::OverPanel(over) => Input::OverPanel(over),

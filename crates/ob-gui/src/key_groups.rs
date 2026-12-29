@@ -37,6 +37,7 @@ pub(crate) enum Place {
     Chunks,
     Proposals,
     Composer,
+    Artifacts,
 }
 
 struct Row {
@@ -113,7 +114,19 @@ const REVIEWS: &[Row] = &[
     row(&["m"], "Edit the overall comment"),
     row(&["w"], "Ask the agent to write the overall comment"),
     row(&["escape"], "Leave the findings"),
-    row(&["enter"], "Open the review workspace"),
+    row(
+        &["enter"],
+        "Open the review workspace, or your PR on GitHub",
+    ),
+    row(&[" "], "Show or fold your stack"),
+    row(&["r"], "Read the list from GitHub again"),
+    row(&["m"], "Merge the PR, pressed twice"),
+    row(&["y"], "Mark a draft ready"),
+    row(&["u"], "Update a branch that is behind"),
+    row(&["R"], "Rerun failed checks"),
+    row(&["A"], "Turn auto-merge on or off"),
+    row(&["w"], "Watch or pause the PR"),
+    row(&["W"], "Wake the PR's workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
@@ -318,6 +331,12 @@ const CHUNKS: &[Row] = &[
     row(&["r"], "Refresh"),
     row(&["q", "escape"], "Back to the list"),
 ];
+const ARTIFACTS: &[Row] = &[
+    row(&["c"], "Click a paragraph to comment on it"),
+    row(&["ctrl-enter"], "Send the comments to the agent"),
+    row(&["escape"], "Drop the comment, or stop picking"),
+];
+
 pub(crate) const ANSWER: &str = "1";
 const COMPOSER: &[Row] = &[
     row(&["enter"], "Send"),
@@ -342,7 +361,7 @@ const CHANGELOG: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 19] = [
+const PANES: [(Place, &str, &[Row]); 20] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -362,6 +381,7 @@ const PANES: [(Place, &str, &[Row]); 19] = [
     (Place::Chunks, "Local review · chunks", CHUNKS),
     (Place::Proposals, "Proposals", PROPOSALS),
     (Place::Composer, "Chat composer", COMPOSER),
+    (Place::Artifacts, "Artifacts", ARTIFACTS),
 ];
 
 pub(crate) struct Binding {
@@ -568,6 +588,7 @@ pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
 
 #[cfg(test)]
 mod tests {
+    use crate::artifact_comments::{Comments, Pressed};
     use std::collections::BTreeSet;
 
     use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
@@ -626,6 +647,23 @@ mod tests {
             .map(key_name)
             .chain(closes.then(|| "q".to_owned()))
             .collect()
+    }
+
+    /// With a comment unsent and picking on, so each key has something to do.
+    fn artifacts_take(key: &Key) -> bool {
+        let id = ("w".to_owned(), "a".to_owned());
+        let mut comments = Comments::default();
+        comments.toggle_picking();
+        comments.open(&id, &["block"], 0);
+        for name in ["x", "enter"] {
+            let typed = Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
+        }
+
+        comments.key(&id, key, None) != Pressed::Ignored
     }
 
     fn held_takes(key: &Key) -> bool {
@@ -705,6 +743,7 @@ mod tests {
                 }),
             ),
             (Place::Repos, taken(true, |_| false)),
+            (Place::Artifacts, taken(false, artifacts_take)),
             (Place::Audit, taken(true, |_| false)),
             (
                 Place::Changelog,
@@ -804,9 +843,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 22);
+        assert_eq!(from_window.len(), 23);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 22);
+        assert_eq!(from_diff.len(), 23);
     }
 
     #[test]

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: your pull requests, with silenced rows marked and a stack that space unfolds and folds."
+width = 1280
+height = 720
+video = "gui-pr-list-f4b6e770.mp4"
+video_sha256 = "f4b6e7702277bee8c175893327a990bf3e5027e7dae90ae53a874996ad851ec5"
+poster = "gui-pr-list-958c5784.png"
+poster_sha256 = "958c57843b0daace62eb260b474cee0001d7c8042172d80bc743d104cdb0cd43"

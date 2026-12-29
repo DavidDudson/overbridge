@@ -35,4 +35,4 @@ pub use parent::merged_parent;
 pub use refs::insert_refs;
 pub use reply::RestReply;
 pub use reuse::{Listed, Reuse, split_reuse};
-pub use stage::{Stage, StageFacts, stage_of};
+pub use stage::{PrAction, Stage, StageFacts, actions_of, stage_of};

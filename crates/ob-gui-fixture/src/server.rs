@@ -6,32 +6,36 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::data;
+use crate::host::{self, Host};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 use crate::steps::{self, On};
+use crate::wire;
 
 /// The GUI sends a few hundred bytes.
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_BODY: u64 = 8 * 1024;
 const ADVANCE_PATH: &str = "/fixture/advance/";
+const ENSURE_PATH: &str = "/agent/ensure/";
 /// A silent stream gets a keep-alive comment, as obd's heartbeat does.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":2}\n\n";
 const HELLO_BODY: &str = "{\"version\":\"fixture\",\"protocol\":1}";
 
-struct State {
+pub(crate) struct State {
+    pub(crate) host: Host,
     scenario: Scenario,
     table: Arc<Table>,
     seq: u64,
     streams: Vec<mpsc::Sender<String>>,
 }
 
-type Shared = Arc<Mutex<State>>;
+pub(crate) type Shared = Arc<Mutex<State>>;
 
-fn locked(shared: &Shared) -> std::sync::MutexGuard<'_, State> {
+pub(crate) fn locked(shared: &Shared) -> std::sync::MutexGuard<'_, State> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -39,6 +43,7 @@ fn locked(shared: &Shared) -> std::sync::MutexGuard<'_, State> {
 #[derive(Debug)]
 pub struct Server {
     sock: PathBuf,
+    session_sock: PathBuf,
     shared: Shared,
 }
 
@@ -84,6 +89,20 @@ impl State {
         let frame = changed_frame(key, self.seq);
         self.streams
             .retain(|stream| stream.send(frame.clone()).is_ok());
+    }
+
+    /// The scenario and the table it serves now.
+    pub(crate) fn served(&self) -> (Scenario, Arc<Table>) {
+        (self.scenario, Arc::clone(&self.table))
+    }
+
+    /// Releases the terminals' output waiting on `name` and applies the scenario's step of that name. False when
+    /// neither applies.
+    pub(crate) fn advance(&mut self, name: &str, args: &Value) -> bool {
+        let played = self.host.advance(name);
+        let stepped = self.step(On::Advance(name), args);
+
+        played || stepped
     }
 
     /// Applies the scenario's step for `on`, announcing each view it replaces. False when none applies.
@@ -133,7 +152,12 @@ impl Server {
     pub fn start(sock: &Path, scenario: Scenario) -> std::io::Result<Self> {
         let _stale = std::fs::remove_file(sock);
         let listener = UnixListener::bind(sock)?;
+        // no longer than `sock`, which already fits a socket address
+        let session_sock = sock.with_extension("pty");
+        let _stale = std::fs::remove_file(&session_sock);
+        let sessions = UnixListener::bind(&session_sock)?;
         let shared = Arc::new(Mutex::new(State {
+            host: Host::default(),
             scenario,
             table: Arc::new(data::table(scenario)),
             seq: 0,
@@ -147,8 +171,12 @@ impl Server {
             }
         });
 
+        let accepting = Arc::clone(&shared);
+        std::thread::spawn(move || wire::serve(&sessions, &accepting));
+
         Ok(Self {
             sock: sock.to_path_buf(),
+            session_sock,
             shared,
         })
     }
@@ -156,6 +184,12 @@ impl Server {
     #[must_use]
     pub fn sock(&self) -> &Path {
         &self.sock
+    }
+
+    /// Where the fake session host listens, as `session.sock` does for obd.
+    #[must_use]
+    pub fn session_sock(&self) -> &Path {
+        &self.session_sock
     }
 
     #[must_use]
@@ -166,13 +200,14 @@ impl Server {
     /// Runs the scenario's step `name`, as `POST /fixture/advance/<name>` does. False when none applies.
     #[must_use]
     pub fn advance(&self, name: &str) -> bool {
-        locked(&self.shared).step(On::Advance(name), &Value::Null)
+        locked(&self.shared).advance(name, &Value::Null)
     }
 
     /// Tells every open change stream that every view changed.
     pub fn switch(&self, scenario: Scenario) {
         let mut state = locked(&self.shared);
         state.scenario = scenario;
+        state.host = Host::default();
         state.table = Arc::new(data::table(scenario));
         let keys: BTreeSet<String> = state
             .table
@@ -188,6 +223,7 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         let _gone = std::fs::remove_file(&self.sock);
+        let _gone = std::fs::remove_file(&self.session_sock);
     }
 }
 
@@ -283,7 +319,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             });
             respond(&mut stream, reply.status, &reply.body);
         }
-        ("POST", data::ACTION_PATH | data::LOG_PATH | data::ENSURE_ROOT_PATH) => {
+        ("POST", data::ACTION_PATH | data::LOG_PATH) => {
             let (status, body) = table
                 .get(path)
                 .map_or((202, "{}"), |reply| (reply.status, reply.body.as_str()));
@@ -293,11 +329,17 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             respond(&mut stream, status, body);
         }
         ("POST", other) => match other.strip_prefix(ADVANCE_PATH) {
-            Some(name) if locked(shared).step(On::Advance(name), &Value::Null) => {
+            Some(name) if locked(shared).advance(name, &Value::Null) => {
                 respond(&mut stream, 200, "{}");
             }
             Some(_) => respond(&mut stream, 409, "{\"error\":\"no step applies\"}"),
-            None => respond(&mut stream, 202, "{}"),
+            None => match other
+                .strip_prefix(ENSURE_PATH)
+                .and_then(|ws| host::ensure(scenario, &table, ws))
+            {
+                Some(id) => respond(&mut stream, 200, &json!({ "id": id }).to_string()),
+                None => respond(&mut stream, 202, "{}"),
+            },
         },
         _ => respond(&mut stream, 202, "{}"),
     }
@@ -339,6 +381,99 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obgf-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap_or_default();
         dir.join("s.sock")
+    }
+
+    /// One request on the session socket, and the stream its reply line came on.
+    fn ask(server: &Server, request: &Value) -> (Value, std::io::BufReader<UnixStream>) {
+        let mut stream = UnixStream::connect(server.session_sock()).expect("connects");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("sets");
+        writeln!(stream, "{request}").expect("writes");
+        let mut reader = std::io::BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("reads");
+
+        (serde_json::from_str(&line).expect("a JSON reply"), reader)
+    }
+
+    fn type_in(server: &Server, id: &str, text: &str) -> Value {
+        ask(server, &json!({"op": "input", "id": id, "text": text})).0
+    }
+
+    fn attach(server: &Server, id: &str) -> (Value, std::io::BufReader<UnixStream>) {
+        ask(server, &json!({"op": "attach", "id": id}))
+    }
+
+    /// Output until it ends with `end`.
+    fn read_until(stream: &mut std::io::BufReader<UnixStream>, end: &str) -> String {
+        let mut decoder = ob_frame::FrameDecoder::default();
+        let mut seen = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        while !seen.ends_with(end.as_bytes()) {
+            let count = stream.read(&mut chunk).expect("output");
+            assert!(count > 0, "closed before {end:?}: {seen:?}");
+            let frames = decoder.push(&chunk[..count]).expect("frames");
+            seen.extend(frames.into_iter().flat_map(|frame| match frame {
+                ob_frame::Frame::Output(bytes) => bytes,
+                ob_frame::Frame::Exit(_) => Vec::new(),
+            }));
+        }
+
+        String::from_utf8_lossy(&seen).into_owned()
+    }
+
+    #[test]
+    fn a_client_attaches_types_and_follows_the_script() {
+        let server = Server::start(&temp_sock("session"), Scenario::Demo).expect("starts");
+
+        assert_eq!(
+            attach(&server, "agent-nope").0,
+            json!({"error": "the fixture has no session agent-nope"})
+        );
+        let (reply, mut attached) = attach(&server, "agent-ws1");
+        assert_eq!(reply, json!({"ok": true}));
+        read_until(&mut attached, "> ");
+
+        assert_eq!(
+            type_in(&server, "agent-ws1", "fix it\r"),
+            json!({"ok": true})
+        );
+        assert_eq!(
+            read_until(&mut attached, "retry.rs\r\n"),
+            "fix it\r\n* Reading src/planner/retry.rs\r\n"
+        );
+        assert!(server.advance("agent-edit"));
+        read_until(&mut attached, "> ");
+        let again = read_until(&mut attach(&server, "agent-ws1").1, "> ");
+        assert!(again.contains("fix it"), "{again}");
+
+        server.switch(Scenario::Full);
+        assert_eq!(
+            ask(&server, &json!({"op": "list"})).0,
+            json!({"ok": true, "sessions": []})
+        );
+    }
+
+    #[test]
+    fn enter_at_the_prompt_runs_the_step_it_names() {
+        let server = Server::start(&temp_sock("enter"), Scenario::Demo).expect("starts");
+        locked(&server.shared).step(On::Action("start"), &json!({"repo": "app", "id": "2"}));
+        let prs = || locked(&server.shared).table.get("/view/prs/prs").cloned();
+        let before = prs();
+
+        type_in(&server, "agent-gh-app-2", "go\r");
+        assert!(server.advance("agent-edit"));
+        assert_eq!(prs(), before);
+        // another workspace's agent finishing its script opens nothing here
+        for text in ["go\r", "\r"] {
+            type_in(&server, "agent-ws1", text);
+            assert!(server.advance("agent-edit") || text == "\r");
+        }
+        assert_eq!(prs(), before);
+        type_in(&server, "agent-gh-app-2", "\r");
+
+        assert_ne!(prs(), before);
     }
 
     #[test]

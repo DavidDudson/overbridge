@@ -68,7 +68,6 @@ pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
 const ARMADA_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-armada-summary.full.json");
 pub(crate) const LOG_PATH: &str = "/ci/logs";
-pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
 /// A backup whose push was refused.
 const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
@@ -285,6 +284,55 @@ fn ticket_views(views: &mut Views) {
     let (work, prs) = (work.collect(), prs.collect());
     set(&mut views.worklist, "rows", Value::Array(work));
     set(&mut views.prs, "rows", Value::Array(prs));
+}
+
+/// Your own PRs: a ready one, a stack, a silenced draft and a failing one.
+fn your_prs(views: &mut Views) {
+    let row = |repo: &str, number: u64, title: &str, state: Value| {
+        let mut row = json!({"repo": repo, "number": number, "title": title,
+            "url": format!("https://example.test/{repo}/pull/{number}"), "author": "dev", "draft": false,
+            "updatedAt": "2026-01-04T00:00:00Z", "head": "abc", "ci": "success", "mergeable": "MERGEABLE",
+            "mergeState": "CLEAN"});
+        if let (Some(row), Value::Object(state)) = (row.as_object_mut(), state) {
+            row.extend(state);
+        }
+        row
+    };
+    let rows = [
+        row(
+            "app",
+            41,
+            "Retry rate limited fetches",
+            json!({"decision": "APPROVED", "decor": {"fields": {"size": "S"}}}),
+        ),
+        row(
+            "app",
+            42,
+            "Read the server's delay",
+            json!({"branch": "feat/delay", "base": "main",
+            "decor": {"fields": {"size": "XL"}, "badges": [{"text": "hot"}]}}),
+        ),
+        row(
+            "app",
+            43,
+            "Back off between retries",
+            json!({"branch": "feat/backoff", "base": "feat/delay"}),
+        ),
+        row(
+            "api",
+            9,
+            "Page the audit log",
+            json!({"draft": true, "silenced": true}),
+        ),
+        row(
+            "api",
+            12,
+            "Cache the schema",
+            json!({"ci": "failure", "failing": ["lint"]}),
+        ),
+    ];
+    set(&mut views.prs, "rows", Value::Array(rows.into()));
+    set(&mut views.prs, "columns", json!(["size"]));
 }
 
 fn held_review() -> Value {
@@ -958,6 +1006,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
+        Scenario::Prs => your_prs(&mut views),
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
@@ -977,13 +1026,6 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         }
         Scenario::Orchestrator => {
             let mut served = serve(&views);
-            served.insert(
-                ENSURE_ROOT_PATH.to_owned(),
-                Reply {
-                    status: 503,
-                    body: json!({"error": "the fixture has no session host"}).to_string(),
-                },
-            );
             served.insert(
                 "/view/agent/@root".to_owned(),
                 reply(&json!({

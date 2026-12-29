@@ -1846,6 +1846,9 @@ pub struct PrRow {
     pub review: Option<PrReviewEnv>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub change: Vec<PrChange>,
+    /// What the `prs` decorators say of the PR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decor: Option<WorkDecor>,
 }
 
 /// `GET /gui/prs/<kind>`: `prs` (yours) or `reviews` (asked of you).
@@ -1856,6 +1859,12 @@ pub struct Prs {
     pub rows: Vec<PrRow>,
     #[serde(default, rename = "reviewEnv", skip_serializing_if = "Option::is_none")]
     pub review_env: Option<bool>,
+    /// Decorator fields shown beside every row, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
+    /// The first decorator that failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Findings and their dispositions for one key (a source, a reviewer or a category).
@@ -3280,7 +3289,20 @@ pub struct TopMenuPr {
     pub reference: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// Absent when the pull request is merged or not listed yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<TopWatch>,
     pub entries: Vec<TopMenuPrEntry>,
+}
+
+wire_enum! {
+    TopWatch {
+        Watching => "watching",
+        Paused => "paused",
+        Stuck => "stuck",
+        Off => "off",
+        Pending => "pending",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
