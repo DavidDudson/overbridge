@@ -23,9 +23,9 @@ fn encoded(text: &str) -> String {
 /// `None` when the read failed, so nothing is known.
 ///
 /// GitHub answers 404 for a repo the token lost too, so a workflow is missing only while `repo_reads`.
-fn judged(out: &ApiOut, slug: &str, repo_reads: impl FnOnce() -> bool) -> Option<Runs> {
+fn judged(out: &ApiOut, repo_reads: impl FnOnce() -> bool) -> Option<Runs> {
     if out.code == 0 {
-        return parse_runs(&out.stdout, slug).map(Runs::Finished);
+        return parse_runs(&out.stdout).map(Runs::Finished);
     }
 
     (out.stderr.contains("HTTP 404") && repo_reads()).then_some(Runs::NoWorkflow)
@@ -64,13 +64,13 @@ pub(crate) fn read_runs(
     let out = api(
         ctx,
         format!(
-            "repos/{slug}/actions/workflows/{workflow}/runs?branch={}&status=completed&per_page=20",
+            "repos/{slug}/actions/workflows/{workflow}/runs?branch={}&status=completed&per_page=100",
             encoded(branch)
         ),
         fresh,
     )?;
 
-    judged(&out, slug, || {
+    judged(&out, || {
         api(ctx, format!("repos/{slug}"), fresh).is_some_and(|repo| repo.code == 0)
     })
 }
@@ -121,7 +121,7 @@ mod tests {
                 stderr: stderr.to_owned(),
             };
 
-            judged(&out, "o/app", || repo_reads)
+            judged(&out, || repo_reads)
         };
 
         assert_eq!(

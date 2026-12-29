@@ -52,11 +52,11 @@ pub fn run_key(wait: &Wait) -> Option<RunKey> {
     ))
 }
 
-/// The finished runs of `slug`'s own branches in a reply of GitHub's runs list; `None` when it is not one.
+/// The finished runs of the repo's own branches in a reply of GitHub's runs list; `None` when it is not one.
 ///
 /// A fork's pull request can run on a branch of the same name, so those do not count.
 #[must_use]
-pub fn parse_runs(reply: &str, slug: &str) -> Option<Vec<FinishedRun>> {
+pub fn parse_runs(reply: &str) -> Option<Vec<FinishedRun>> {
     let reply: Value = serde_json::from_str(reply).ok()?;
     let text = |run: &Value, key: &str| run.get(key)?.as_str().map(str::to_owned);
 
@@ -67,9 +67,10 @@ pub fn parse_runs(reply: &str, slug: &str) -> Option<Vec<FinishedRun>> {
             .iter()
             .filter(|run| text(run, "status").as_deref() == Some("completed"))
             .filter(|run| {
-                run.pointer("/head_repository/full_name")
-                    .and_then(Value::as_str)
-                    .is_some_and(|head| head.eq_ignore_ascii_case(slug))
+                let name = |key| run.pointer(key).and_then(Value::as_str);
+
+                name("/head_repository/full_name")
+                    .is_some_and(|head| name("/repository/full_name") == Some(head))
             })
             .filter_map(|run| {
                 Some(FinishedRun {
@@ -784,10 +785,10 @@ mod tests {
     fn listed_from(head: &str, status: &str, at: &str) -> Runs {
         let reply = json!({"workflow_runs": [{
             "status": status, "conclusion": "failure", "updated_at": at, "html_url": "u",
-            "head_repository": {"full_name": head}
+            "head_repository": {"full_name": head}, "repository": {"full_name": "o/app"}
         }]});
 
-        Runs::Finished(parse_runs(&reply.to_string(), "o/app").expect("a list"))
+        Runs::Finished(parse_runs(&reply.to_string()).expect("a list"))
     }
 
     // registered at 00:00:10.500

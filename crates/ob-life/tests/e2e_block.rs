@@ -428,7 +428,8 @@ fn a_run_wait_ends_on_the_run_that_finishes_after_it() -> Res<()> {
     listed(json!([{
         "status": "completed", "conclusion": "success",
         "updated_at": "2999-01-01T00:00:00Z", "html_url": "https://x/1",
-        "head_repository": { "full_name": "acme/tool" }
+        "head_repository": { "full_name": "acme/tool" },
+        "repository": { "full_name": "acme/tool" }
     }]))?;
     tick(&world, &path)?;
     let events = inbox(&world, "w2")?;
