@@ -6,7 +6,7 @@ use ob_proto::gui::{Inbox, TopFlagged, TopMenu, TopMenuPr, TopWatch};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-use super::{Body, Message, NOTHING, Panel, panel, watch_line};
+use super::{Body, Handled, Message, NOTHING, Panel, panel, watch_line};
 
 fn inbox(events: &serde_json::Value, handled: u64) -> Inbox {
     serde_json::from_value(json!({"ws": "w", "events": events, "handled": handled}))
@@ -62,6 +62,38 @@ fn unread_are_open_and_ordered_by_kind_then_time() {
         [
             ("Unread", unread.map(|id| (id.to_owned(), true)).to_vec()),
             ("Earlier", vec![("earlier".to_owned(), false)]),
+        ]
+    );
+}
+
+#[test]
+fn a_row_leads_to_its_turn_only_once_it_is_handled() {
+    let mut claimed = event("info", "claimed", 1, true);
+    claimed["turnAt"] = json!(7);
+    let read = inbox(
+        &json!([
+            event("info", "new", 1, false),
+            claimed,
+            event("info", "old", 1, true)
+        ]),
+        2,
+    );
+
+    let Body::Listed(runs) = panel(Some(&read), &BTreeMap::new(), now()).body else {
+        panic!("no rows");
+    };
+    let got: Vec<_> = runs
+        .into_iter()
+        .flat_map(|(_, rows)| rows)
+        .map(|row| (row.id, row.turn))
+        .collect();
+
+    assert_eq!(
+        got,
+        [
+            ("new".to_owned(), Handled::NotYet),
+            ("claimed".to_owned(), Handled::In(7)),
+            ("old".to_owned(), Handled::Unrecorded),
         ]
     );
 }

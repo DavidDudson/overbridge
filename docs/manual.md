@@ -1319,6 +1319,8 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 **Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
+On a PR's diff there, click a line, or drag or shift-click a range, to write a comment. It is saved in your pending review on GitHub, shows inline as **pending**, and can be edited or discarded. Only you see it until you submit: with **Finish** on a held review, or with the **Submit** buttons under the diff.
+
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 
 `overbridge prs triage [--json] [--cached]` gives each open PR one decision, recorded in `<meta>/pr-triage.json` with duplicate workspaces:

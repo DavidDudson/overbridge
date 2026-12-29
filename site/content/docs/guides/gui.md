@@ -63,6 +63,10 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
 
+**Comment** beside the address bar, or `c` while the page does not have the keyboard, turns on picking: the element under the pointer is outlined, and a click on it takes what should change. Each comment gets a numbered pin on the page and a line under it, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the page's address and size and each element's selector and text, marked as data from the page, and shows them **With the agent**. A comment turns **Done** when its element changes or goes. Comments last until the window closes.
+
+{{<demo name="gui-page-comments" />}}
+
 ## Panels in their own window
 
 The browser and artifacts sides each have a **Move to its own window** button, so you can put the panel on a second screen. The panel keeps its page or document and follows the workspace you have open in the main window. Its side takes other content while the window is open. The panel's button or key brings the window forward, and closing the window, or picking the panel on a side, returns it to the column. A restart opens with the panel in the column.
@@ -83,7 +87,7 @@ Either side of the split can show **Tasks**, picked from its menu like the diff 
 
 ## Inbox panel
 
-A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
+A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent on one side of the split, and again gives the side back. A window too narrow to split puts it where the diff was. A click on a message that reached the agent also shows the turns beside it, on the turn that handled it; one that has not says **Not handled yet**. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
 
 The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line. When the watch has stopped nudging a pull request, the line reads **Stopped after 3 nudges about** what it still needs.
 

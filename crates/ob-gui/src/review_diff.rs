@@ -4,15 +4,22 @@ use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
-use ob_gui_diff_gpui::{DiffPane, Effect, Mode, Pick};
+use ob_gui_diff_gpui::{DiffPane, Effect, Event, Mode, Pick};
 use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldFinding, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
-use ob_gui_views::ActionCall;
+use ob_gui_views::{ActionCall, PendingLines};
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
+
+/// A write to the pending review that needs no confirmation, or why it was not sent.
+pub(crate) struct Post {
+    pub(crate) call: Result<ActionCall, String>,
+    /// Whether the pane's comment box waits for it.
+    pub(crate) saving: bool,
+}
 
 pub(crate) struct Ask {
     pub(crate) title: &'static str,
@@ -20,6 +27,16 @@ pub(crate) struct Ask {
     pub(crate) said: String,
     pub(crate) call: ActionCall,
     pub(crate) replying: Option<String>,
+}
+
+struct NewComment<'a> {
+    path: &'a str,
+    line: u64,
+    start: Option<u64>,
+    start_left: bool,
+    left: bool,
+    id: Option<&'a str>,
+    body: &'a str,
 }
 
 type Read = (
@@ -107,6 +124,9 @@ enum Shown {
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
     ask: Option<Ask>,
+    post: Option<Post>,
+    /// The pending review comments on each PR, as of the last read.
+    pending: HashMap<String, usize>,
     layout: Option<Mode>,
     targets: Vec<ReviewTarget>,
     /// The PRs the pane shows, which the ones asked for run ahead of.
@@ -373,9 +393,11 @@ impl ReviewDiff {
             return true;
         }
         let unchanged = self.pane.is_some() && self.read == read;
-        let pane = self
-            .pane
-            .get_or_insert_with(|| DiffPane::new(Vec::new(), theme, pane_config()).read_only());
+        let pane = self.pane.get_or_insert_with(|| {
+            DiffPane::new(Vec::new(), theme, pane_config())
+                .read_only()
+                .commenting()
+        });
         if !unchanged {
             // the lines picked may only be in this read
             self.followed = None;
@@ -383,6 +405,16 @@ impl ReviewDiff {
             pane.refresh_in_place(files, focus);
         }
         pane.set_repos(repos);
+        self.pending = threads.iter().fold(HashMap::new(), |mut counts, item| {
+            let here = item
+                .thread
+                .comments
+                .iter()
+                .filter(|comment| comment.pending);
+            let count: &mut usize = counts.entry(item.repo.to_ascii_lowercase()).or_default();
+            *count = count.saturating_add(here.count());
+            counts
+        });
         pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
         self.sections = sections;
@@ -617,6 +649,127 @@ impl ReviewDiff {
         self.stale();
     }
 
+    pub(crate) fn pending_comments(&self, slug: &str, number: u64) -> usize {
+        let key = format!("{slug}#{number}").to_ascii_lowercase();
+        self.pending.get(&key).copied().unwrap_or_default()
+    }
+
+    pub(crate) const fn take_post(&mut self) -> Option<Post> {
+        self.post.take()
+    }
+
+    /// A write to the pending review ended: the box takes the answer and the diff is read again.
+    pub(crate) fn posted(&mut self, saving: bool, sent: Result<(), ()>) {
+        if let (true, Some(pane)) = (saving, &mut self.pane) {
+            pane.saved(sent.is_ok());
+        }
+        if sent.is_ok() {
+            self.stale();
+        }
+    }
+
+    /// A change to the pending review: a draft is sent as is, a submit is asked about first.
+    fn take_pending(&mut self, effect: Effect) {
+        match effect {
+            Effect::PendingSave {
+                about,
+                path,
+                line,
+                start,
+                start_left,
+                left,
+                id,
+                body,
+            } => {
+                let call = self.save(
+                    &about,
+                    &NewComment {
+                        path: &path,
+                        line,
+                        start,
+                        start_left,
+                        left,
+                        id: id.as_deref(),
+                        body: &body,
+                    },
+                );
+                self.post = Some(Post { call, saving: true });
+            }
+            Effect::PendingDiscard { about, id } => {
+                let call = self
+                    .target(&about)
+                    .map(|target| ActionCall::pending_discard(&target.repo, target.number, &id))
+                    .ok_or_else(|| "the PR is no longer shown".to_owned());
+                self.post = Some(Post {
+                    call,
+                    saving: false,
+                });
+            }
+            Effect::PendingSubmit {
+                about,
+                event,
+                count,
+            } => {
+                self.ask = self.target(&about).map(|target| {
+                    let (word, confirm, body) = submit_words(event);
+                    Ask {
+                        title: "Submit review to GitHub?",
+                        confirm,
+                        call: ActionCall::pending_submit(&target.repo, target.number, word, body),
+                        said: format!("{about}: {confirm}, pending comments: {count}"),
+                        replying: None,
+                    }
+                });
+            }
+            Effect::None
+            | Effect::Copy(_)
+            | Effect::FullDiff
+            | Effect::Layout(_)
+            | Effect::Patch { .. }
+            | Effect::Scope(_)
+            | Effect::Send(_)
+            | Effect::Turn(_)
+            | Effect::Follow
+            | Effect::Reload
+            | Effect::Edit { .. }
+            | Effect::ThreadReply { .. }
+            | Effect::ThreadResolve { .. } => {}
+        }
+    }
+
+    fn target(&self, about: &str) -> Option<&ReviewTarget> {
+        self.installed
+            .iter()
+            .find(|target| threads_key(target) == about)
+    }
+
+    fn save(&self, about: &str, comment: &NewComment<'_>) -> Result<ActionCall, String> {
+        let target = self.target(about).ok_or("the PR is no longer shown")?;
+        let (repo, number) = (&target.repo, target.number);
+        if let Some(id) = comment.id {
+            return Ok(ActionCall::pending_edit(repo, number, id, comment.body));
+        }
+        // Removed lines of the diff since an approval count from that commit, not from the PR's base.
+        let removed = comment.left || comment.start.is_some() && comment.start_left;
+        if removed && self.span == Span::SinceApproval && target.since.is_some() {
+            return Err("Read the whole diff to comment on a removed line".to_owned());
+        }
+
+        Ok(ActionCall::pending_add(
+            repo,
+            number,
+            target.head.as_deref(),
+            &PendingLines {
+                file: comment.path,
+                line: comment.line,
+                start: comment.start,
+                start_left: comment.start_left,
+                left: comment.left,
+            },
+            comment.body,
+        ))
+    }
+
     pub(crate) const fn take_ask(&mut self) -> Option<Ask> {
         self.ask.take()
     }
@@ -672,6 +825,12 @@ impl ReviewDiff {
                     });
                     copied
                 }
+                pending @ (Effect::PendingSave { .. }
+                | Effect::PendingDiscard { .. }
+                | Effect::PendingSubmit { .. }) => {
+                    self.take_pending(pending);
+                    copied
+                }
                 Effect::ThreadResolve { thread, about } => {
                     self.ask = Some(Ask {
                         title: "Resolve thread on GitHub?",
@@ -683,6 +842,16 @@ impl ReviewDiff {
                     copied
                 }
             })
+    }
+}
+
+/// The action's word, the confirm button and the overall comment of a submit.
+const fn submit_words(event: Event) -> (&'static str, &'static str, &'static str) {
+    match event {
+        Event::Comment => ("comment", "Submit comment", ""),
+        Event::Approve => ("approve", "Approve", ""),
+        // GitHub refuses a request for changes with no overall comment.
+        Event::RequestChanges => ("request-changes", "Request changes", "See the comments."),
     }
 }
 
@@ -704,6 +873,7 @@ mod tests {
             ci: Some(("CI passed".to_owned(), Token::StatusDone)),
             updated: String::new(),
             since: None,
+            head: None,
         }
     }
 

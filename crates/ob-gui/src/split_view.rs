@@ -9,7 +9,9 @@ use ob_gui_api::control_ids::{SPLIT_CONTENT, SPLIT_OPEN_EDITOR};
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use super::{Overlay, PAD, Shell, artifacts_host, browser_host, docked_host, view_mode_host};
+use super::{
+    Overlay, PAD, Shell, artifacts_host, browser_host, docked_host, inbox_host, view_mode_host,
+};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
@@ -155,6 +157,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Inbox
         | Content::Tasks => None,
     }
 }
@@ -209,6 +212,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Editor
             | Content::Turns
             | Content::Artifacts
+            | Content::Inbox
             | Content::Tasks => None,
         })
         .collect()
@@ -355,6 +359,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Inbox
         | Content::Tasks) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
@@ -457,6 +462,7 @@ pub(super) fn side_pane(
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
+        (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };

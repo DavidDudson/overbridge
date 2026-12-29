@@ -230,6 +230,8 @@ pub struct ReviewTarget {
     pub ci: Option<(String, Token)>,
     pub updated: String,
     pub since: Option<String>,
+    /// The head commit of the listed PR; a comment is made on it.
+    pub head: Option<String>,
 }
 
 pub(crate) fn targets(pr: &PrRow) -> Vec<ReviewTarget> {
@@ -244,6 +246,10 @@ pub(crate) fn targets(pr: &PrRow) -> Vec<ReviewTarget> {
             .as_ref()
             .filter(|_| number == pr.number && repo == pr.repo)
             .map(|found| found.commit.clone()),
+        head: pr
+            .head
+            .clone()
+            .filter(|_| number == pr.number && repo == pr.repo),
     };
     if pr.change.is_empty() {
         return vec![target(&pr.repo, pr.number, None, pr.ci.as_deref())];

@@ -13,7 +13,7 @@ use crate::layout::{diff_files, layout};
 use crate::lines_view;
 use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::dialog::Dialog as ConfirmDialog;
-use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
+use crate::review_diff::{DiffJob, Post, ReadDiffs, ReviewDiff};
 use crate::review_host::{self, ReviewHost};
 use crate::tabs::Tab;
 use gpui::{
@@ -193,6 +193,29 @@ pub(super) fn review_diff_key(this: &mut Shell, key: &Key, cx: &Context<'_, Shel
     used
 }
 
+/// Points the held pane at what the diff shows.
+fn place_held(this: &mut Shell, full: bool) {
+    let beside = !this.tabs.review_targets().is_empty();
+    let place = (beside || full)
+        .then(|| this.reviews.diff.place())
+        .flatten();
+    this.tabs.held().look_at(place);
+    let shown = this.tabs.held().model().cloned();
+    let spot = shown
+        .filter(|_| beside && !full)
+        .and_then(|review| this.reviews.diff.spot(&review));
+    this.tabs.held().comment_at(spot);
+    count_pending(this);
+}
+
+/// Tells Finish how many pending comments its submit would carry.
+fn count_pending(this: &mut Shell) {
+    let pending = this.tabs.held().model().map_or(0, |review| {
+        this.reviews.diff.pending_comments(&review.slug, review.pr)
+    });
+    this.tabs.held().pending_comments(pending);
+}
+
 pub(super) fn reviews_area(
     this: &mut Shell,
     window: &Window,
@@ -207,13 +230,7 @@ pub(super) fn reviews_area(
     this.reviews.diff.sync(this.tabs.held());
     let full = this.reviews.diff.full();
     let diff_shown = !this.tabs.review_targets().is_empty() || full;
-    let place = diff_shown.then(|| this.reviews.diff.place()).flatten();
-    this.tabs.held().look_at(place);
-    let shown = this.tabs.held().model().cloned();
-    let spot = shown
-        .filter(|_| diff_shown && !full)
-        .and_then(|review| this.reviews.diff.spot(&review));
-    this.tabs.held().comment_at(spot);
+    place_held(this, full);
     if this.tabs.prs().no_reviews() && review_sidebar::unlisted(this).is_empty() {
         return empty_state::no_reviews(&this.theme).into_any_element();
     }
@@ -597,6 +614,9 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
     if let Some(mode) = this.reviews.diff.take_layout() {
         this.keep_layout(mode, cx);
     }
+    if let Some(post) = this.reviews.diff.take_post() {
+        send_pending(this, post, cx);
+    }
     let Some(ask) = this.reviews.diff.take_ask() else {
         return;
     };
@@ -613,6 +633,37 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
             });
         })
         .open(&this.theme, window, cx);
+}
+
+fn send_pending(this: &mut Shell, post: Post, cx: &mut Context<'_, Shell>) {
+    let saving = post.saving;
+    let pending = match post.call.and_then(|call| this.actions.prepare(&call)) {
+        Ok(pending) => pending.within(REMOVAL_LIMIT),
+        Err(message) => {
+            this.reviews.diff.posted(saving, Err(()));
+            this.report(message);
+            cx.notify();
+            return;
+        }
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        this.update(cx, |shell, cx| {
+            shell
+                .reviews
+                .diff
+                .posted(saving, sent.as_ref().map(drop).map_err(drop));
+            if let Err(message) = sent {
+                shell.report(message);
+            }
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
 }
 
 fn send_thread_write(

@@ -796,6 +796,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
         ci: None,
         updated: String::new(),
         since: None,
+        head: None,
     };
     let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
     let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
@@ -1194,7 +1195,9 @@ fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContext) {
+fn the_inbox_icon_shows_a_side_and_a_press_on_a_handled_row_shows_the_turns(
+    cx: &mut TestAppContext,
+) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1209,7 +1212,7 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
         let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
         header_host::peek_indicator(shell, press, cx);
         let inbox = r#"{"ws":"work","handled":1,"events":[{"category":"info","summary":"Old",
-            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1}]}"#;
+            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1,"turnAt":1}]}"#;
         shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
     });
     cx.run_until_parked();
@@ -1218,8 +1221,46 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
     cx.simulate_click(closed.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
-    let chosen = shell.read_with(cx, |shell, _| shell.docked.opened("old"));
-    assert_eq!(chosen, Some(true));
+    let (chosen, shown) = shell.read_with(cx, |shell, _| {
+        let sides = shell.diff_column.sides;
+        let shown = [Content::Inbox, Content::Turns].map(|content| sides.shows(content));
+
+        (shell.inbox.opened("old"), shown)
+    });
+    assert_eq!((chosen, shown), (Some(true), [true, true]));
+}
+
+#[gpui::test]
+fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    shell.update(cx, |shell, cx| {
+        let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
+        header_host::peek_indicator(shell, press, cx);
+        let inbox = r#"{"ws":"work","handled":0,"events":[{"category":"info","summary":"New",
+            "ageSecs":1,"read":false,"stuck":false,"id":"new","atMs":1}]}"#;
+        shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
+    });
+    cx.run_until_parked();
+    let row = cx.debug_bounds("inbox-row-new").expect("a row");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let (notice, turns) = shell.read_with(cx, |shell, _| {
+        (
+            shell.notice.clone(),
+            shell.diff_column.sides.shows(Content::Turns),
+        )
+    });
+    assert_eq!((notice.as_deref(), turns), (Some("Not handled yet"), false));
 }
 
 #[gpui::test]

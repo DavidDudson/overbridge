@@ -37,6 +37,7 @@ impl Panel {
             | Content::Shell
             | Content::Editor
             | Content::Turns
+            | Content::Inbox
             | Content::Tasks => None,
         }
     }
@@ -346,10 +347,12 @@ fn draw(
         .flex_col()
         .track_focus(&shell.focus)
         .key_context(kit::CONTEXT)
-        .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
+        .on_key_down(cx.listener(move |shell, event: &KeyDownEvent, window, cx| {
             let typed = event.keystroke.key_char.as_deref();
             let key = key_of(&event.keystroke);
-            if artifacts_host::comments_view::popped_key(shell, &key, typed, cx) {
+            let page = panel == Panel::Browser
+                && browser_host::comments_view::popped_key(shell, &key, typed, window, cx);
+            if page || artifacts_host::comments_view::popped_key(shell, &key, typed, cx) {
                 cx.stop_propagation();
                 cx.notify();
             }
