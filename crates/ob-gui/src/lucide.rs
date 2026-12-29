@@ -28,6 +28,10 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    ArrowLeft => "arrow-left",
+    ArrowRight => "arrow-right",
+    RotateCw => "rotate-cw",
+    Globe => "globe",
     Artifacts => "artifacts",
     Columns2 => "columns-2",
     Rows2 => "rows-2",

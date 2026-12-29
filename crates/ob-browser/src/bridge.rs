@@ -12,13 +12,16 @@ use ob_gui_api::Size;
 use serde_json::{Value, json};
 
 use crate::cdp::Message;
+use crate::input::copy_request;
 use crate::pane::{BrowserPane, Frame};
 use crate::screencast::ScreencastConfig;
 use crate::session::{CdpSession, SessionError};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pumped {
     pub frames: usize,
+    /// The selection a [`BrowserPane::copy`] asked for; none when nothing was selected.
+    pub copied: Option<String>,
 }
 
 #[derive(Debug)]
@@ -27,6 +30,10 @@ pub struct Bridge {
     pane: BrowserPane,
     /// Set once the browser attaches the page; the pane's requests wait for it.
     page: Option<String>,
+    /// The page's main frame, whose id is the target's.
+    frame: Option<String>,
+    /// The id of the copy the browser has yet to answer.
+    copy: Option<u64>,
 }
 
 impl Bridge {
@@ -51,7 +58,15 @@ impl Bridge {
             session,
             pane: BrowserPane::new(config),
             page: None,
+            frame: None,
+            copy: None,
         })
+    }
+
+    /// The browser's process group leader.
+    #[must_use]
+    pub const fn pid(&self) -> u32 {
+        self.session.pid()
     }
 
     pub const fn pane(&mut self) -> &mut BrowserPane {
@@ -76,8 +91,12 @@ impl Bridge {
 
         if let Some(page) = self.page.as_deref() {
             for request in self.pane.take_requests() {
-                self.session
+                let copies = request == copy_request();
+                let id = self
+                    .session
                     .send_in(Some(page), request.method, &request.params)?;
+
+                self.copy = copies.then_some(id).or(self.copy);
             }
         }
 
@@ -97,12 +116,24 @@ impl Bridge {
                 .send_in(Some(session), "Page.enable", &json!({}))
                 .unwrap_or_default();
             self.page = Some(session.to_owned());
+            self.frame = params
+                .pointer("/targetInfo/targetId")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
         }
     }
 
     fn take(&mut self, message: Message, pumped: &mut Pumped) {
-        let Message::Event { method, params } = message else {
-            return;
+        let (method, params) = match message {
+            Message::Event { method, params } => (method, params),
+            Message::Response { id, outcome } => {
+                if self.copy == Some(id) {
+                    self.copy = None;
+                    pumped.copied = outcome.ok().as_ref().and_then(selected);
+                }
+
+                return;
+            }
         };
 
         if method == "Target.attachedToTarget" {
@@ -116,8 +147,20 @@ impl Bridge {
             && let Some(url) = top_frame_url(&params)
         {
             self.pane.navigated(url);
+        } else if method == "Page.navigatedWithinDocument"
+            && let Some(url) = moved_url(&params, self.frame.as_deref())
+        {
+            self.pane.navigated(url);
         }
     }
+}
+
+fn selected(answer: &Value) -> Option<String> {
+    answer
+        .pointer("/result/value")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// A frame with a parent is not the address bar's.
@@ -129,6 +172,15 @@ fn top_frame_url(params: &Value) -> Option<&str> {
     }
 
     frame.get("url")?.as_str()
+}
+
+/// A single-page app's move inside the main frame, which loads no document.
+fn moved_url<'a>(params: &'a Value, main: Option<&str>) -> Option<&'a str> {
+    let frame = params.get("frameId")?.as_str()?;
+
+    (Some(frame) == main)
+        .then(|| params.get("url")?.as_str())
+        .flatten()
 }
 
 /// `None` when the data or ids are unusable.
@@ -207,12 +259,29 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_answers_with_the_selection_or_nothing() {
+        let answer = |value: &str| json!({"result": {"type": "string", "value": value}});
+
+        assert_eq!(selected(&answer("abc")), Some("abc".to_owned()));
+        assert_eq!(selected(&answer("")), None);
+    }
+
+    #[test]
     fn only_the_top_frame_sets_the_address() {
         let top = json!({"frame": {"id": "a", "url": "https://x.test/"}});
         let inner = json!({"frame": {"id": "b", "parentId": "a", "url": "https://ad.test/"}});
 
         assert_eq!(top_frame_url(&top), Some("https://x.test/"));
         assert_eq!(top_frame_url(&inner), None);
+    }
+
+    #[test]
+    fn a_move_within_the_main_frames_document_sets_the_address() {
+        let moved = json!({"frameId": "a", "url": "https://x.test/two"});
+
+        assert_eq!(moved_url(&moved, Some("a")), Some("https://x.test/two"));
+        assert_eq!(moved_url(&moved, Some("b")), None);
+        assert_eq!(moved_url(&moved, None), None);
     }
 
     #[test]

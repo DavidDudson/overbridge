@@ -437,6 +437,13 @@
       "additionalProperties": true,
       "description": "The last nudge of an idle workspace's PR or stack.",
       "properties": {
+        "about": {
+          "description": "What a flagged record's nudges were about.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "at": {
           "type": "string"
         },

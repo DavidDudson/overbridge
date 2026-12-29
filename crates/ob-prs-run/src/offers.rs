@@ -1,12 +1,12 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ob_cli::Env;
-use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry, TopWatch};
+use ob_proto::gui::{TopFlagged, TopMenuPr, TopMenuPrAct, TopMenuPrEntry, TopWatch};
 use ob_proto::state::State;
 use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
-use ob_watch::{PrFacts, WatchConfig, watch_marks};
+use ob_watch::{PrFacts, WatchConfig, watch_key, watch_marks};
 use serde_json::Value;
 
 use crate::ListFetch;
@@ -98,8 +98,34 @@ fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: boo
             .and_then(|row| row.head.clone())
             .filter(|head| !head.is_empty()),
         watch: watch_of(row, mark, opted_out),
+        flagged: None,
         entries: entries(row, mark, opted_out),
     }
+}
+
+/// What the watch gave up nudging about, while the pull request still reads as stuck.
+fn flagged(state: Option<&State>, row: &PrRow, offered: &TopMenuPr) -> Option<TopFlagged> {
+    offered.watch.filter(|watch| *watch == TopWatch::Stuck)?;
+    let key = watch_key(&row.repo, row.number);
+
+    state?
+        .nudges
+        .iter()
+        .flat_map(BTreeMap::values)
+        .filter(|nudge| nudge.flagged.is_some())
+        .filter(|nudge| {
+            nudge
+                .prs
+                .iter()
+                .flatten()
+                .any(|pr| pr.eq_ignore_ascii_case(&key))
+        })
+        .find_map(|nudge| {
+            Some(TopFlagged {
+                nudges: nudge.count,
+                about: nudge.about.clone()?,
+            })
+        })
 }
 
 /// A watch turned off in the root config takes nothing on, whatever it marked before.
@@ -197,7 +223,10 @@ pub fn menu_prs(
     let marks = state
         .as_ref()
         .map_or_default(|state| marks_of(state, &rows));
-    let unwatched = state.and_then(|state| state.unwatched).unwrap_or_default();
+    let unwatched = state
+        .as_ref()
+        .and_then(|state| state.unwatched.clone())
+        .unwrap_or_default();
 
     let on = watch_on(env);
 
@@ -210,7 +239,12 @@ pub fn menu_prs(
                 unwatched.iter().any(|kept| kept.eq_ignore_ascii_case(&key))
             });
 
-            switched(offer(url, row, marks.get(url).copied(), opted_out), on)
+            let offered = switched(offer(url, row, marks.get(url).copied(), opted_out), on);
+
+            TopMenuPr {
+                flagged: row.and_then(|row| flagged(state.as_ref(), row, &offered)),
+                ..offered
+            }
         })
         .collect()
 }

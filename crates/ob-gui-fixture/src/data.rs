@@ -967,6 +967,35 @@ fn failing(status: u16, message: &str) -> Table {
     table
 }
 
+fn stuck(views: &Views) -> Table {
+    let mut menu = load(MENU);
+    set(&mut menu, "ws", json!("ws1"));
+    if let Some(pr) = menu.pointer_mut("/prs/0") {
+        set(pr, "watch", json!("stuck"));
+        set(pr, "flagged", json!({"nudges": 3, "about": "auth-tests"}));
+    }
+    let inbox = json!({"ws": "ws1", "handled": 2, "events": [
+        {"category": "check-result", "summary": "cargo test: 2 failed", "ageSecs": 5400, "read": false,
+            "stuck": true, "id": "check-1", "atMs": NEVER_REACHED_MS, "body": "auth-tests failed.",
+            "sender": "check-queue"},
+        {"category": "info", "summary": "Nudge 3 of 3: auth-tests", "ageSecs": 600, "read": false,
+            "stuck": false, "id": "nudge-3", "atMs": NEVER_REACHED_MS + 4_800_000,
+            "body": "The checks still fail. Fix them and push.", "sender": "watch",
+            "why": "It was at rest, and #7 still needed failing checks: auth-tests"},
+    ]});
+    let mut served = serve(views);
+    served.insert("/view/menu/ws1".to_owned(), reply(&menu));
+    served.insert("/view/inbox/ws1".to_owned(), reply(&inbox));
+    served.insert(
+        ACTION_PATH.to_owned(),
+        reply(&json!({"id": "fixture", "status": "ok", "output": "", "error": ""})),
+    );
+
+    served
+}
+
+const NEVER_REACHED_MS: u64 = 1_800_000_000_000;
+
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
@@ -1024,6 +1053,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
 
             return served;
         }
+        Scenario::Stuck => return stuck(&views),
         Scenario::Orchestrator => {
             let mut served = serve(&views);
             served.insert(

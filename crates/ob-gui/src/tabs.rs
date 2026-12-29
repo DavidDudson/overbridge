@@ -183,6 +183,11 @@ impl ReadGates {
     pub(crate) fn finish(&self, key: &ViewKey) -> bool {
         self.0.borrow().get(key).is_some_and(ReadGate::finish)
     }
+
+    /// Whether another read waits behind the one in flight, so its reply is already out of date.
+    pub(crate) fn queued(&self, key: &ViewKey) -> bool {
+        self.0.borrow().get(key).is_some_and(|gate| gate.again.get())
+    }
 }
 
 #[derive(Debug, Default)]

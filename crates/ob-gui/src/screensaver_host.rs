@@ -225,6 +225,10 @@ pub(super) fn on_read(
     body: Option<&str>,
     cx: &mut Context<'_, Shell>,
 ) {
+    // a removal waits for the departures read after it, not for one already in flight
+    if *key == ViewKey::Departures && shell.tabs.gates.queued(key) {
+        return;
+    }
     let Some(showing) = shell.screensaver.showing.as_mut() else {
         return;
     };

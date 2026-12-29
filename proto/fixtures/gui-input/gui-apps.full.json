@@ -3,6 +3,7 @@
     {
       "workspace": "w1",
       "repo": "web",
+      "browser": {"auto": true, "off": false, "idleCloseMinutes": 10},
       "apps": [
         {
           "id": "site",

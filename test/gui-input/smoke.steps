@@ -11,3 +11,4 @@ scroll 3
 key Escape
 type n
 click right
+wait 200

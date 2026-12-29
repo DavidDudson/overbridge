@@ -1,0 +1,323 @@
+//! What the browser side does, decided without a window.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use ob_browser::{DEFAULT_IDLE_CLOSE_MINUTES, MouseKind, ProfileScope, profile_dir};
+use ob_proto::gui::{AppBrowser, AppRow, CheckoutBrowser, RunStatus};
+
+/// The checkout whose profile a workspace's page uses, and the running app it opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub(crate) repo: String,
+    pub(crate) url: Option<String>,
+}
+
+fn ready(row: &AppRow) -> Option<&str> {
+    (row.status == RunStatus::Running)
+        .then_some(row.url.as_deref())
+        .flatten()
+}
+
+/// The first running app of `ws`, else its first claimed repo; none with neither.
+pub(crate) fn target(rows: &[AppRow], ws: &str, claims: &[String]) -> Option<Target> {
+    rows.iter()
+        .filter(|row| row.workspace == ws)
+        .find_map(|row| {
+            Some(Target {
+                repo: row.repo.clone(),
+                url: Some(ready(row)?.to_owned()),
+            })
+        })
+        .or_else(|| {
+            claims.first().map(|repo| Target {
+                repo: repo.clone(),
+                url: None,
+            })
+        })
+}
+
+/// The `browser` settings of `repo` in `ws`, the defaults where the server names none.
+pub(crate) fn settings(browsers: &[CheckoutBrowser], ws: &str, repo: &str) -> AppBrowser {
+    browsers
+        .iter()
+        .find(|at| at.workspace == ws && at.repo == repo)
+        .map_or(
+            AppBrowser {
+                auto: false,
+                off: false,
+                idle_close_minutes: DEFAULT_IDLE_CLOSE_MINUTES,
+            },
+            |at| at.browser,
+        )
+}
+
+/// Which workspaces a ready app should open the side of (`browser.mode: auto`).
+#[derive(Debug, Default)]
+pub(crate) struct AutoOpen {
+    /// The auto apps that ran at the last read; `None` before the first, so a start of the window opens nothing.
+    running: Option<BTreeSet<(String, String, String)>>,
+    pending: BTreeSet<String>,
+    hidden: BTreeSet<String>,
+}
+
+impl AutoOpen {
+    pub(crate) fn observe(&mut self, rows: &[AppRow], browsers: &[CheckoutBrowser]) {
+        let running: BTreeSet<_> = rows
+            .iter()
+            .filter(|row| {
+                settings(browsers, &row.workspace, &row.repo).auto && ready(row).is_some()
+            })
+            .map(|row| (row.workspace.clone(), row.repo.clone(), row.id.clone()))
+            .collect();
+
+        if let Some(before) = &self.running {
+            self.pending
+                .extend(running.difference(before).map(|(ws, ..)| ws.clone()));
+        }
+
+        self.running = Some(running);
+    }
+
+    /// Whether to open `ws`'s side now; asked once per app that became ready.
+    pub(crate) fn take(&mut self, ws: &str) -> bool {
+        self.pending.remove(ws) && !self.hidden.contains(ws)
+    }
+
+    /// The user's hide holds until the user shows the side again.
+    pub(crate) fn hidden(&mut self, ws: &str) {
+        self.hidden.insert(ws.to_owned());
+    }
+
+    pub(crate) fn shown(&mut self, ws: &str) {
+        self.hidden.remove(ws);
+    }
+}
+
+/// Whether a browser hidden for `hidden` is to close; 0 minutes keeps it.
+pub(crate) fn expired(hidden: Duration, minutes: u32) -> bool {
+    minutes > 0 && hidden >= Duration::from_secs(u64::from(minutes).saturating_mul(60))
+}
+
+/// Whether `/proc/<pid>/stat` names a process of the group `pgid`.
+fn in_group(stat: &str, pgid: u32) -> bool {
+    // The command name may hold spaces and parentheses, so fields count from its last `)`.
+    stat.rsplit_once(')')
+        .and_then(|(_, fields)| fields.split_ascii_whitespace().nth(2))
+        .is_some_and(|group| group.parse() == Ok(pgid))
+}
+
+/// The proportional set size in kB from `smaps_rollup`: a page shared by the browser's processes counts once.
+fn proportional_kb(rollup: &str) -> Option<u64> {
+    rollup
+        .lines()
+        .find_map(|line| line.strip_prefix("Pss:"))?
+        .split_ascii_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// The memory of a process group; none without `/proc`.
+pub(crate) fn group_memory_kb(pgid: u32) -> Option<u64> {
+    let processes = std::fs::read_dir("/proc").ok()?;
+
+    Some(
+        processes
+            .filter_map(|entry| {
+                let dir = entry.ok()?.path();
+                let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+
+                in_group(&stat, pgid)
+                    .then(|| std::fs::read_to_string(dir.join("smaps_rollup")).ok())
+                    .flatten()
+                    .and_then(|rollup| proportional_kb(&rollup))
+            })
+            .fold(0, u64::saturating_add),
+    )
+}
+
+/// The browser's memory, named apart from the window's.
+pub(crate) fn memory_label(kb: u64) -> String {
+    format!("browser {} MB", kb.saturating_add(512) / 1024)
+}
+
+/// A length of the window in whole page pixels, nothing below zero.
+pub(crate) const fn whole(length: f32) -> u32 {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a float cast saturates, and the sign is cut first"
+    )]
+    let whole = length.max(0.0) as u32;
+
+    whole
+}
+
+/// The window scrolls content down with a negative delta, the page with a positive one.
+pub(crate) fn wheel(delta_x: f32, delta_y: f32) -> MouseKind {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "a scroll step is far inside i32, and a float cast saturates"
+    )]
+    let page = |delta: f32| -delta.round() as i32;
+
+    MouseKind::Wheel {
+        delta_x: page(delta_x),
+        delta_y: page(delta_y),
+    }
+}
+
+/// Always the workspace's own profile, whatever `browser.profile` says.
+pub(crate) fn profile(root: &Path, repo: &str, ws: &str) -> Result<PathBuf, String> {
+    profile_dir(&root.join(".overbridge"), ProfileScope::Workspace, repo, ws)
+        .map_err(|why| why.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn row(ws: &str, id: &str, status: RunStatus) -> AppRow {
+        serde_json::from_value(serde_json::json!({
+            "owner": ws, "workspace": ws, "repo": "web", "id": id, "label": id,
+            "status": "stopped", "available": true, "dir": "", "log": "",
+            "url": format!("http://localhost/{id}"),
+        }))
+        .map(|row| AppRow { status, ..row })
+        .unwrap()
+    }
+
+    #[test]
+    fn the_page_is_the_running_apps_else_blank_on_the_first_claim() {
+        let rows = [
+            row("w1", "docs", RunStatus::Starting),
+            row("w1", "site", RunStatus::Running),
+        ];
+        let claims = ["api".to_owned()];
+
+        assert_eq!(
+            target(&rows, "w1", &claims),
+            Some(Target {
+                repo: "web".to_owned(),
+                url: Some("http://localhost/site".to_owned())
+            })
+        );
+        assert_eq!(
+            target(&rows, "w2", &claims),
+            Some(Target {
+                repo: "api".to_owned(),
+                url: None
+            })
+        );
+        assert_eq!(target(&rows, "w2", &[]), None);
+    }
+
+    fn browsers(auto: bool) -> [CheckoutBrowser; 1] {
+        [CheckoutBrowser {
+            workspace: "w1".to_owned(),
+            repo: "web".to_owned(),
+            browser: AppBrowser {
+                auto,
+                off: !auto,
+                idle_close_minutes: 3,
+            },
+        }]
+    }
+
+    #[test]
+    fn a_checkout_keeps_its_settings_with_no_app_declared() {
+        let browsers = browsers(false);
+
+        assert_eq!(settings(&browsers, "w1", "web").off, true);
+        assert_eq!(settings(&browsers, "w2", "web").off, false);
+    }
+
+    #[test]
+    fn only_an_app_that_becomes_ready_opens_an_auto_side() {
+        let mut auto = AutoOpen::default();
+        let running = [row("w1", "site", RunStatus::Running)];
+        let stopped = [row("w1", "site", RunStatus::Stopped)];
+
+        auto.observe(&running, &browsers(true));
+        assert_eq!(auto.take("w1"), false);
+
+        auto.observe(&stopped, &browsers(true));
+        auto.observe(&running, &browsers(true));
+        assert_eq!(auto.take("w1"), true);
+        assert_eq!(auto.take("w1"), false);
+    }
+
+    #[test]
+    fn a_restarted_server_does_not_undo_a_hide() {
+        let mut auto = AutoOpen::default();
+        let running = [row("w1", "site", RunStatus::Running)];
+        auto.observe(&[], &browsers(true));
+        auto.hidden("w1");
+
+        auto.observe(&running, &browsers(true));
+        assert_eq!(auto.take("w1"), false);
+
+        auto.shown("w1");
+        auto.observe(&[], &browsers(true));
+        auto.observe(&running, &browsers(true));
+        assert_eq!(auto.take("w1"), true);
+    }
+
+    #[test]
+    fn a_manual_repo_never_opens_by_itself() {
+        let mut auto = AutoOpen::default();
+        auto.observe(&[], &browsers(false));
+
+        auto.observe(&[row("w1", "site", RunStatus::Running)], &browsers(false));
+
+        assert_eq!(auto.take("w1"), false);
+    }
+
+    #[test]
+    fn a_hidden_browser_closes_after_its_minutes_unless_they_are_zero() {
+        let cases = [(599, 10, false), (600, 10, true), (60_000, 0, false)];
+
+        for (seconds, minutes, closes) in cases {
+            assert_eq!(expired(Duration::from_secs(seconds), minutes), closes);
+        }
+    }
+
+    #[test]
+    fn only_a_process_of_the_group_counts_toward_the_browser() {
+        let stat = "42 (chrome (gpu) x) S 1 40 40 0";
+        let rollup = "Rss:  4096 kB\nPss:\t  2048 kB\n";
+
+        assert_eq!((in_group(stat, 40), in_group(stat, 41)), (true, false));
+        assert_eq!(proportional_kb(rollup), Some(2048));
+    }
+
+    #[test]
+    fn scrolling_down_turns_into_a_positive_page_delta() {
+        assert_eq!(
+            wheel(0.0, -40.0),
+            MouseKind::Wheel {
+                delta_x: 0,
+                delta_y: 40
+            }
+        );
+    }
+
+    #[test]
+    fn each_workspace_browses_with_its_own_profile() {
+        let dir = |ws| profile(Path::new("/root"), "web", ws).unwrap();
+
+        assert_eq!(
+            [dir("w1"), dir("w2")],
+            [
+                "/root/.overbridge/browser/web/w1",
+                "/root/.overbridge/browser/web/w2"
+            ]
+            .map(PathBuf::from)
+        );
+    }
+}

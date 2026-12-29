@@ -14,11 +14,12 @@ paths:
 - A compositor adapter reports an error when the program exits 0 but says no. Pin its argv in tests; no adapter has run against a live compositor.
 - `normalize_url` refuses `javascript:`, `data:`, `file:`, every other scheme, whitespace and bare words.
 - A CDP decoder skips a bad or oversized (`MAX_MESSAGE_BYTES`) message and keeps decoding the next.
-- Screencast streams only while the pane is visible and focused. Acks are paced to the rate cap.
+- Screencast streams only while the pane is visible, focused or not. Acks alone pace it: never set `everyNthFrame`, which skips the only frame a still page or a single click draws.
+- The window's browser side runs its own headless browser on the workspace profile, whatever `browser.profile` says, and starts none until there is an address to open.
 - `browser open` runs the browser through `ob browser hold`, which owns the debugging pipe and serves it on `<BROWSER_TMPDIR>/overbridge-cdp-<uid>/<repo>@<ws>.sock`. Use folder 0700, socket 0600, one client at a time. The path comes from `socket_path`, which takes only plain names.
 - Refuse `Page.navigate` and `Target.createTarget` over the socket unless the `url` is http(s) or `about:blank` (answered with a CDP error). This way a client cannot open `file:` pages that the address bar refuses.
 - Refuse `DOM.setFileInputFiles`, `Page.setInterceptFileChooserDialog`, `Page.setDownloadBehavior` and `Browser.setDownloadBehavior` over the socket (answered with a CDP error): they name a path on disk, past the file guard.
 - Reach the pipe only through that socket. `ob browser attach` drops `Browser.close`, `Browser.crash` and `Browser.crashGpuProcess` (answered with an empty result); keep `guard_requests` in front of the browser's input.
 - `ob browser mcp` (the `chrome-devtools` MCP server) exists only while the root config's `guard.browser-mcp` is on, and the guard blocks `mcp__chrome-devtools__*` when it is off. Never point it at a port, `--browserUrl` or another workspace's socket.
-- Do not add `browser open|close|status` to `proto/native-tools.json`: an agent must not take the user's diff slot.
+- Do not add `browser open|close|status` to `proto/native-tools.json`: an agent must not take a side of the user's window.
 - Keep `just browser-bench` within the epic budgets (`--check`).

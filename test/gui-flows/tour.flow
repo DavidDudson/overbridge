@@ -1,0 +1,18 @@
+# The sidebar, a tab and the palette, on the full scenario: `just gui-record tour`.
+scenario full
+size 1280x720
+
+wait 800
+move 421 304
+wait 800
+move 420 18
+click
+wait 800
+key ctrl+k
+wait 500
+type scenario
+wait 1200
+key Escape
+wait 500
+key Escape
+wait 800

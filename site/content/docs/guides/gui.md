@@ -49,6 +49,12 @@ A repo that was not read never shows as passing. It says **No GitHub repository*
 
 Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
 
+## Browser
+
+The globe button in the workspace header, the leader then `b`, or the palette shows the workspace's browser beside the agent, and gives the side back. It opens the workspace's running app, with back, forward, reload and an address bar, and takes clicks, the wheel and keys. Ctrl-L moves to the address bar. With no app running, type an address or start the app from the empty pane. With `browser.mode: auto` the side also opens when an app becomes ready, unless you hid it.
+
+The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
+
 ## Diff layout
 
 The diff header has a button each for unified, side by side and word diff, and `m` steps through them. Until you pick one, a narrow diff shows unified and a wide one side by side. Your pick applies to every diff and is kept across restarts.
@@ -61,9 +67,9 @@ A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its
 
 ## Inbox panel
 
-A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message and its report file. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
+A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
 
-The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line.
+The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line. When the watch has stopped nudging a pull request, the line reads **Stopped after 3 nudges about** what it still needs.
 
 {{<demo name="gui-watch-line" />}}
 

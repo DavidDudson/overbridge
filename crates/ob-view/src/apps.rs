@@ -1,6 +1,8 @@
 //! Which apps show, under which name and in what order.
 
-use ob_proto::gui::{AppProblem, AppRow, AppStarter, Apps, LeftOver, RunStatus};
+use ob_proto::gui::{
+    AppBrowser, AppProblem, AppRow, AppStarter, Apps, CheckoutBrowser, LeftOver, RunStatus,
+};
 use serde::Deserialize;
 
 /// Workspace key of the Explore checkouts.
@@ -44,6 +46,8 @@ pub struct CheckoutIn {
     pub apps: Vec<AppIn>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub browser: Option<AppBrowser>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -63,6 +67,17 @@ fn owner_of(workspace: &str) -> String {
 pub fn apps(input: Input) -> Apps {
     let mut rows = Vec::new();
     let mut problems = Vec::new();
+    let browsers = input
+        .checkouts
+        .iter()
+        .filter_map(|at| {
+            Some(CheckoutBrowser {
+                workspace: at.workspace.clone(),
+                repo: at.repo.clone(),
+                browser: at.browser?,
+            })
+        })
+        .collect();
 
     for at in input.checkouts {
         let owner = owner_of(&at.workspace);
@@ -104,5 +119,9 @@ pub fn apps(input: Input) -> Apps {
         );
     }
 
-    Apps { rows, problems }
+    Apps {
+        rows,
+        problems,
+        browsers,
+    }
 }

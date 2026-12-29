@@ -1,4 +1,4 @@
-//! The browser panel that takes the diff slot when an app launches.
+//! The workspace's browser: launched, driven over CDP and streamed to a pane.
 //!
 //! Pure and toolkit-free: [`BrowserConfig`] says when a browser opens and how long it may sit hidden, and [`Host`] turns events into the one effect the caller runs.
 
@@ -21,7 +21,6 @@ mod pane;
 mod runner;
 mod screencast;
 mod session;
-mod slot;
 mod sway;
 mod xdotool;
 
@@ -49,6 +48,5 @@ pub use pane::{BrowserPane, BrowserView, Frame};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use session::{CdpSession, SessionError};
-pub use slot::{Backing, DiffSlot, Occupant, SlotAction, TOGGLE_COMMAND};
 pub use sway::Swaymsg;
 pub use xdotool::Xdotool;

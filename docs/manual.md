@@ -848,8 +848,9 @@ defaults:
 | `loop.plan` | `true` | run the `plan` skill before plan mode |
 | `sync.strategy` | `merge` | `merge` or `rebase`; stacks always rebase |
 | `apps` | `[]` | see [Apps](#apps) |
-| `browser.mode` | `manual` | `off` refuses `browser open` |
+| `browser.mode` | `manual` | `off` refuses `browser open` and the window's browser; `auto` also opens the window's browser side when an app becomes ready |
 | `browser.profile` | `workspace` | `workspace` or `repo` profile |
+| `browser.idle-close-minutes` | `10` | close the window's hidden browser; `0` keeps it |
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |

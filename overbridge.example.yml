@@ -169,8 +169,9 @@ icebox:
   prune: [node_modules, target]
   # idle-days: 14
 
-# The browser panel that takes the diff slot. mode: manual (the default) opens it only on
-# `overbridge browser open`, off never. profile: workspace (default) keeps one profile per workspace, repo one per repo.
+# The workspace's browser. mode: manual (the default) opens it only when you do, off never, auto also opens the
+# window's browser side when an app becomes ready. profile: workspace (default) keeps one profile per workspace,
+# repo one per repo (the window always uses the workspace's). idle-close-minutes: closes the window's hidden browser.
 # browser:
 #   mode: manual
 #   profile: workspace

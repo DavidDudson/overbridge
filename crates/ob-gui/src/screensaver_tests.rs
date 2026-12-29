@@ -171,6 +171,29 @@ fn the_keyboard_stays_where_it_was_through_a_show_and_wake(cx: &mut TestAppConte
     assert_eq!(blurs.get(), 0);
 }
 
+#[gpui::test]
+fn a_departures_reply_with_a_newer_read_behind_it_settles_nothing(cx: &mut TestAppContext) {
+    let (shell, cx) = shell(cx);
+    start(&shell, cx);
+
+    let waiting = shell.update(cx, |shell, cx| {
+        let _in_flight = shell.tabs.gates.begin(&ViewKey::Departures);
+        let _behind = shell.tabs.gates.begin(&ViewKey::Departures);
+        if let Some(showing) = shell.screensaver.showing.as_mut() {
+            showing.feed.expect(ViewKey::Departures);
+        }
+        on_read(shell, &ViewKey::Departures, Some("{}"), cx);
+
+        shell
+            .screensaver
+            .showing
+            .as_ref()
+            .map(|showing| showing.feed.waiting.clone())
+    });
+
+    assert_eq!(waiting, Some(vec![ViewKey::Departures]));
+}
+
 #[test]
 fn the_fleet_waits_for_every_view_asked_for() {
     let mut feed = Feed {

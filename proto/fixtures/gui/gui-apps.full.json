@@ -85,5 +85,8 @@
       "repo": "api",
       "reason": "/ws/w1/api/overbridge.yml: apps: expected a list"
     }
+  ],
+  "browsers": [
+    {"workspace": "w1", "repo": "web", "browser": {"auto": true, "off": false, "idleCloseMinutes": 10}}
   ]
 }

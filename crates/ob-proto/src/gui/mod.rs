@@ -1954,6 +1954,18 @@ wire_enum! {
     }
 }
 
+/// How the GUI's browser pane treats a repo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppBrowser {
+    /// `browser.mode: auto`: a ready app opens the pane.
+    pub auto: bool,
+    /// `browser.mode: off`: there is no pane.
+    pub off: bool,
+    /// 0 keeps a hidden browser.
+    pub idle_close_minutes: u32,
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -2040,6 +2052,18 @@ pub struct Components {
 pub struct Apps {
     pub rows: Vec<AppRow>,
     pub problems: Vec<AppProblem>,
+    /// The checkouts whose `browser` settings are not the defaults, with or without apps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub browsers: Vec<CheckoutBrowser>,
+}
+
+/// One checkout's `browser` settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutBrowser {
+    pub workspace: String,
+    pub repo: String,
+    pub browser: AppBrowser,
 }
 
 /// A file a turn changed.
@@ -2260,6 +2284,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// Why its sender sent it, where it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.
@@ -3257,7 +3284,16 @@ pub struct TopMenuPr {
     /// Absent when the pull request is merged or not listed yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<TopWatch>,
+    /// What the watch gave up nudging about, on a flagged pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flagged: Option<TopFlagged>,
     pub entries: Vec<TopMenuPrEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopFlagged {
+    pub nudges: u64,
+    pub about: String,
 }
 
 wire_enum! {
