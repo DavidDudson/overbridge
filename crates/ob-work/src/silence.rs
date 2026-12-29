@@ -497,7 +497,7 @@ fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
 
 /// The links among `urls` that are silenced now: the toggles and the team reviews no mention has lifted.
 #[must_use]
-pub fn silenced_among(
+pub(crate) fn silenced_among(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
@@ -518,7 +518,7 @@ pub fn silenced_among(
 /// # Errors
 ///
 /// The file could not be read or written.
-pub fn toggle_url(
+pub(crate) fn toggle_url(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,

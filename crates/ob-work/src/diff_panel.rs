@@ -271,13 +271,6 @@ pub(crate) enum Plan {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tmux;
 
-impl Tmux {
-    /// The tmux client of the session this runs in, when there is one.
-    pub(crate) fn client() -> Option<ob_mux::tmux::Client<ob_mux::exec::System>> {
-        client()
-    }
-}
-
 fn plan_of(panes: &[MuxPane], ws: &str, turn_scope: impl FnOnce() -> bool) -> Plan {
     let tab = || panes.iter().filter(|pane| !pane.exited && pane.tab == ws);
     let titled = |title: String| tab().find(|pane| pane.title == title);

@@ -694,8 +694,6 @@ fn every_route_has_a_golden_case() {
             "panel",
             "--toggle",
             "widths",
-            // `local-review-pane` is a terminal pane: its frames are replayed from tests/golden/local-review.json by src/local_review/golden_tests.rs
-            "local-review-pane",
             // `local-review clear` is pinned by `local_review_clear_drops_only_the_mark_that_was_shown` below
             "local-review",
             "clear",
@@ -767,8 +765,6 @@ fn every_route_has_a_golden_case() {
             "stats",
             "outcome",
             "aggregate",
-            // `turns` is pinned by the unit tests in src/turns
-            "turns",
             // `browser` command-line and record behaviour are pinned in src/browser/tests.rs
             "browser",
             // `artifacts` is replayed from tests/golden/artifacts by the unit test in src/artifacts/tests.rs
@@ -777,9 +773,6 @@ fn every_route_has_a_golden_case() {
             "ci",
             // `artifacts` is replayed from tests/golden/artifacts by the unit tests in src/artifacts
             "artifacts",
-            // `diff pane|viewer` draw on a terminal: the pure modules replay tests/golden/viewer-core.json (src/viewer/golden_tests.rs)
-            "pane",
-            "viewer",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

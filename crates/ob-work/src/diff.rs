@@ -62,11 +62,6 @@ fn read(file: &Path) -> Option<(f64, Vec<String>)> {
     Some((seq, recent))
 }
 
-/// What a running viewer is told: the sequence and the paths, newest first; None when there is no file.
-pub(crate) fn read_focus(meta: &Path, ws: &str) -> Option<(f64, Vec<String>)> {
-    read(&meta.join("diff-focus").join(format!("{ws}.json")))
-}
-
 /// Waits out `time` on a channel nothing sends to.
 fn pause(time: Duration) {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
@@ -138,11 +133,6 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
     drop(std::fs::remove_dir(&lock));
 
     written
-}
-
-/// Tell the viewer of `ws` that `path` (absolute) changed; the turns panel's way in. Err when the lock is held or the file cannot be written.
-pub(crate) fn write_focus(meta: &Path, ws: &str, path: &str) -> Result<(), Failure> {
-    store_focus(meta, ws, path.to_owned(), LOCK_WAIT)
 }
 
 /// Run `diff focus` with `args` (the words after it).

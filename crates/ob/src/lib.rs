@@ -167,6 +167,7 @@ pub fn front(args: &[OsString]) -> Front {
             "explore" | "perf" | "prs" | "requests" | "reviews" | "top" | "worklist" | "propose-ui",
         ]
         | ["diff", "pane" | "viewer", ..]
+        | ["artifacts", "viewer", ..]
         | ["explore", "panel", ..]
         | ["top", "press", ..] => Front::Pane,
         ["top", flag, ..] if flag.starts_with("--ws") => Front::Pane,
@@ -211,6 +212,7 @@ mod tests {
     #[case::top_refresh(&["top", "refresh", "--ws", "w1"], Front::Run)]
     #[case::top_run(&["top", "run", "deploy"], Front::Run)]
     #[case::diff_pane(&["diff", "pane", "--ws", "w1"], Front::Pane)]
+    #[case::artifacts_viewer(&["artifacts", "viewer"], Front::Pane)]
     #[case::diff_stats(&["diff", "--stats"], Front::Run)]
     #[case::layout_fit(&["layout", "fit", "%1", "9"], Front::Pane)]
     #[case::explore_list(&["explore"], Front::Pane)]
@@ -233,7 +235,7 @@ mod tests {
     #[case::prefix_only(STATUS, &["item"], Route::External)]
     #[case::not_ported(STATUS, &["phase"], Route::External)]
     #[case::no_args(STATUS, &[], Route::External)]
-    #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
+    #[case::local_review_clear(WORK, &["local-review", "clear"], Route::Rust)]
     #[case::top_run(TOP, &["top", "run", "deploy", "--repo", "api"], Route::Rust)]
     #[case::top_menu(TOP, &["top", "menu"], Route::Rust)]
     #[case::not_a_top_command(TOP, &["top"], Route::External)]
@@ -283,9 +285,6 @@ mod tests {
     #[case(&["diff", "open", "a.rs", "--web"], Route::Rust)]
     #[case(&["diff", "panel", "close"], Route::Rust)]
     #[case(&["diff", "--toggle", "mode"], Route::Rust)]
-    #[case(&["diff", "pane"], Route::Rust)]
-    #[case(&["turns"], Route::Rust)]
-    #[case(&["turns", "--ws", "w"], Route::Rust)]
     #[case(&["diff", "--stats"], Route::Rust)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);

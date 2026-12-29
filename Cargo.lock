@@ -6543,7 +6543,6 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-diff",
- "ob-diffview",
  "ob-findings",
  "ob-fs",
  "ob-gh",
