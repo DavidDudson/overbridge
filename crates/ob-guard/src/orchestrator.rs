@@ -394,12 +394,8 @@ fn segment_reason(words: &[String]) -> Option<String> {
             );
         }
         "overbridge" | "ws" => {
-            return match args {
-                [gh, rest @ ..] if gh == "gh" && rest.first().is_some_and(|word| word == "api") => {
-                    gh_reason(rest)
-                }
-                _ => overbridge_reason(args),
-            };
+            return crate::gh_write::own_gh(args)
+                .map_or_else(|| overbridge_reason(args), gh_reason);
         }
         _ => {}
     }

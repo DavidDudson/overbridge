@@ -3349,6 +3349,236 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "in",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string",
+          "example": "app"
+        },
+        {
+          "name": "title",
+          "description": "PR title",
+          "type": "string",
+          "example": "feat: add it"
+        },
+        {
+          "name": "body",
+          "description": "PR body",
+          "type": "string",
+          "example": "Why, in short sentences"
+        },
+        {
+          "name": "base",
+          "description": "Base branch",
+          "type": "string",
+          "example": "main"
+        },
+        {
+          "name": "head",
+          "description": "Head branch",
+          "type": "string",
+          "example": "feat/x"
+        },
+        {
+          "name": "draft",
+          "description": "Open as a draft",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "fill",
+          "description": "Title and body from the commits",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "label",
+          "description": "Labels, comma-separated",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "reviewer",
+          "description": "Logins to request, comma-separated",
+          "type": "string",
+          "example": "octocat"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "gh_pr_create",
+      "cli": [
+        "gh",
+        "pr",
+        "create"
+      ],
+      "description": "Open a PR with gh pr create, then record it against the workspace."
+    },
+    {
+      "positionals": [
+        {
+          "name": "number",
+          "description": "PR number; omit for the current branch's PR",
+          "required": false,
+          "numeric": true,
+          "example": "12"
+        }
+      ],
+      "flags": [
+        {
+          "name": "in",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string",
+          "example": "app"
+        },
+        {
+          "name": "title",
+          "description": "New title",
+          "type": "string",
+          "example": "feat: add it"
+        },
+        {
+          "name": "body",
+          "description": "New body",
+          "type": "string",
+          "example": "Why, in short sentences"
+        },
+        {
+          "name": "base",
+          "description": "New base branch",
+          "type": "string",
+          "example": "main"
+        },
+        {
+          "name": "add-label",
+          "description": "Labels to add, comma-separated",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "remove-label",
+          "description": "Labels to remove, comma-separated",
+          "type": "string",
+          "example": "triage"
+        },
+        {
+          "name": "add-reviewer",
+          "description": "Logins to request, comma-separated",
+          "type": "string",
+          "example": "octocat"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "gh_pr_edit",
+      "cli": [
+        "gh",
+        "pr",
+        "edit"
+      ],
+      "description": "Change a PR's title, body, base, labels or reviewers with gh pr edit."
+    },
+    {
+      "positionals": [
+        {
+          "name": "number",
+          "description": "PR number; omit for the current branch's PR",
+          "required": false,
+          "numeric": true,
+          "example": "12"
+        }
+      ],
+      "flags": [
+        {
+          "name": "in",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string",
+          "example": "app"
+        },
+        {
+          "name": "undo",
+          "description": "Turn it back into a draft",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "gh_pr_ready",
+      "cli": [
+        "gh",
+        "pr",
+        "ready"
+      ],
+      "description": "Mark a draft PR ready for review with gh pr ready."
+    },
+    {
+      "positionals": [
+        {
+          "name": "number",
+          "description": "PR number; omit for the current branch's PR",
+          "required": false,
+          "numeric": true,
+          "example": "12"
+        }
+      ],
+      "flags": [
+        {
+          "name": "in",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string",
+          "example": "app"
+        },
+        {
+          "name": "squash",
+          "description": "Squash and merge",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "merge",
+          "description": "Merge with a merge commit",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "rebase",
+          "description": "Rebase and merge",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "auto",
+          "description": "Merge once requirements pass",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "disable-auto",
+          "description": "Turn auto-merge off",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "delete-branch",
+          "description": "Delete the branch after the merge",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "gh_pr_merge",
+      "cli": [
+        "gh",
+        "pr",
+        "merge"
+      ],
+      "description": "Merge a PR, or set auto-merge, with gh pr merge."
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": true,
       "scope": "workspace",

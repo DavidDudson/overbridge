@@ -38,6 +38,7 @@ mod cleanup_tracker;
 pub mod config;
 mod diff_patch;
 mod failure;
+mod gh_pr;
 mod go;
 mod gui;
 mod heads;
@@ -163,6 +164,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["gh", "pr"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -264,6 +266,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     let mut ctx = ctx_of(env, io);
 
+    if let ["gh", "pr", rest @ ..] = words.as_slice() {
+        let done = gh_pr::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["top", "sweep", rest @ ..] = words.as_slice() {
         let done = top_sweep::run(&mut ctx, session, rest);
 

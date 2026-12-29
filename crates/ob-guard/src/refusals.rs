@@ -104,12 +104,17 @@ fn first_line(text: &str) -> &str {
 /// A commit message read from a file (`-F`) is not checked.
 pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     calls.iter().find_map(|inv| {
-        let pr = inv.program == "gh"
-            && inv.args.first().map(String::as_str) == Some("pr")
-            && matches!(inv.args.get(1).map(String::as_str), Some("create" | "edit"));
-        let title = pr
-            .then(|| flag_value(&inv.args, "--title", "-t"))
-            .flatten()
+        let args = match inv.program.as_str() {
+            "gh" => Some(inv.args.as_slice()),
+            "overbridge" | "ws" | "ob" => crate::gh_write::own_gh(&inv.args),
+            _ => None,
+        };
+        let title = args
+            .filter(|args| {
+                args.first().map(String::as_str) == Some("pr")
+                    && matches!(args.get(1).map(String::as_str), Some("create" | "edit"))
+            })
+            .and_then(|_| flag_value(&inv.args, "--title", "-t"))
             .map(first_line)
             .filter(|text| text.encode_utf16().count() > TITLE_MAX_UTF16)
             .map(|text| too_long("the PR title", text));
@@ -254,6 +259,7 @@ mod tests {
     #[case::attached(&format!("git commit -m{}", "a".repeat(80)), true)]
     #[case::long_title(&format!("gh pr create --title '{}'", "a".repeat(80)), true)]
     #[case::equals(&format!("gh pr edit --title={}", "a".repeat(80)), true)]
+    #[case::through_overbridge(&format!("overbridge gh pr create --in app --title '{}'", "a".repeat(80)), true)]
     #[case::body_only(&format!("git commit -m 'short\n\n{}'", "a".repeat(200)), false)]
     #[case::file("git commit -F msg.txt", false)]
     fn titles(#[case] cmd: &str, #[case] refused: bool) {

@@ -1504,6 +1504,8 @@ Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed, `--com
 
 `overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
 
+`overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
+
 From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 
 ```yaml

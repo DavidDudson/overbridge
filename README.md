@@ -11,6 +11,7 @@
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake resumes the last conversation unless it is both cold and large, then starts fresh (`watch.session`, default `auto` per wake type; `watch.auto-idle-minutes`, `watch.auto-context-tokens`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
+- **PR writes through overbridge.** Agents create, edit, ready and merge PRs with `overbridge gh pr` or the `gh_pr_*` tools: each call is metered, guarded and recorded.
 - **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused.
 

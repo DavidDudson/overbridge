@@ -207,6 +207,32 @@ impl<'a> Scope<'a> {
     }
 }
 
+/// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
+fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+    let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
+    let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+    let word = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
+    let number = input.get("number").map(word);
+    let flags = input
+        .iter()
+        .filter(|(name, _)| !matches!(name.as_str(), "number" | "in"))
+        .filter_map(|(name, value)| {
+            value.as_bool().map_or_else(
+                || Some(format!("--{name} {}", word(value))),
+                |on| on.then(|| format!("--{name}")),
+            )
+        });
+
+    Some(
+        ["gh pr".to_owned(), verb.to_owned()]
+            .into_iter()
+            .chain(number)
+            .chain(flags)
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 /// A payload with no `cwd` runs in the workspace folder.
 #[must_use]
 pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
@@ -231,6 +257,10 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
 
     if tool == BASH_TOOL {
         return crate::bash::check(input, &scope);
+    }
+
+    if let Some(command) = pr_tool_command(tool, ti) {
+        return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
     }
 
     let is_write = WRITE_TOOLS.contains(&tool);
@@ -395,6 +425,35 @@ mod tests {
 
     fn call(tool: &str, input: &Value) -> hook::Input {
         serde_json::from_value(json!({ "hook_event_name": "PreToolUse", "cwd": "/w/ws1/app", "tool_name": tool, "tool_input": input })).unwrap()
+    }
+
+    #[rstest::rstest]
+    #[case::merge(Setting::Own, "merge", json!({ "number": "12", "squash": true }), None)]
+    #[case::in_review(Setting::Review, "merge", json!({ "number": 12 }), Some("review environment"))]
+    #[case::long_title(Setting::Own, "create", json!({ "title": "a".repeat(80) }), Some("the PR title"))]
+    #[case::quoted_title(Setting::Own, "edit", json!({ "title": "it's done" }), None)]
+    fn a_pr_tool_meets_the_rules_of_its_command(
+        #[case] setting: Setting,
+        #[case] verb: &str,
+        #[case] input: Value,
+        #[case] refused: Option<&str>,
+    ) {
+        let ctx = Ctx {
+            setting,
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(
+            &call(&format!("mcp__overbridge__gh_pr_{verb}"), &input),
+            &ctx,
+        );
+
+        match refused {
+            Some(want) => assert!(
+                matches!(&verdict, Verdict::Block(why) if why.contains(want)),
+                "{verdict:?}"
+            ),
+            None => assert_eq!(verdict, Verdict::Allow),
+        }
     }
 
     #[test]
