@@ -36,7 +36,7 @@ pub struct ArmadaEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArmadaRow {
-    /// Its place among the armada's items, as the graph counts them.
+    /// Its node's place in the graph, which leaves out hidden items.
     pub index: usize,
     pub key: String,
     pub number: String,
@@ -71,12 +71,11 @@ pub struct ArmadaDetail {
     pub paused: bool,
     pub finished: bool,
     pub stats: Vec<Span>,
-    /// What has not landed; a finished armada lists everything.
+    /// What has not landed, then what has while done items show; a finished armada lists
+    /// everything. A row's index is its node's in the graph.
     pub rows: Vec<ArmadaRow>,
-    /// The landed rows, empty while they are folded away.
-    pub landed_rows: Vec<ArmadaRow>,
-    /// How many the fold holds; none for a finished armada.
-    pub folded: usize,
+    /// The landed items the user can show or hide; none in a finished armada.
+    pub done: usize,
     /// One of its items is the focus, so it can be cleared.
     pub focused: bool,
 }
@@ -294,29 +293,30 @@ fn undrawn(
     item.after
         .iter()
         .filter(|_| !landed(item))
-        .filter_map(
-            |key| match (at.get(key.as_str()), by_key.get(key.as_str())) {
-                (Some(&from), Some(blocker)) => {
-                    (!landed(blocker) && covered(places, from, to)).then(|| number_of(&blocker.id))
-                }
-                _ => Some(plain(key)),
-            },
-        )
+        // a hidden blocker has landed, so it is not one the card waits on
+        .filter_map(|key| {
+            by_key.get(key.as_str()).map_or_else(
+                || Some(plain(key)),
+                |blocker| {
+                    at.get(key.as_str())
+                        .filter(|&&from| !landed(blocker) && covered(places, from, to))
+                        .map(|_| number_of(&blocker.id))
+                },
+            )
+        })
         .collect()
 }
 
 /// Left to right in the order items can land; an edge is marked once its blocker has.
-fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
-    let at: BTreeMap<&str, usize> = armada
-        .items
+fn graph(armada: &Armada, items: &[&ArmadaItem], sources: &Sources<'_>) -> WorkGraph {
+    let at: BTreeMap<&str, usize> = items
         .iter()
         .enumerate()
         .map(|(index, item)| (item.key.as_str(), index))
         .collect();
     let by_key = by_key(armada);
     let mut seen = BTreeSet::new();
-    let edges: Vec<GraphEdge> = armada
-        .items
+    let edges: Vec<GraphEdge> = items
         .iter()
         .enumerate()
         .flat_map(|(to, item)| item.after.iter().map(move |key| (to, key)))
@@ -338,9 +338,8 @@ fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
         .filter(|edge| seen.insert((edge.from, edge.to)))
         .collect();
     // which column and row a node takes does not depend on how tall the cards are
-    let grid = places(&edges, armada.items.len(), (NODE_W, node_height(0)));
-    let cards: Vec<_> = armada
-        .items
+    let grid = places(&edges, items.len(), (NODE_W, node_height(0)));
+    let cards: Vec<_> = items
         .iter()
         .enumerate()
         .map(|(index, item)| {
@@ -353,10 +352,9 @@ fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
     // the tallest card sets every node's height
     let rows = cards.iter().map(Vec::len).max().unwrap_or_default();
     let size = (NODE_W, node_height(rows));
-    let nodes: Vec<GraphNode> = armada
-        .items
+    let nodes: Vec<GraphNode> = items
         .iter()
-        .zip(places(&edges, armada.items.len(), size))
+        .zip(places(&edges, items.len(), size))
         .zip(cards)
         .map(|((item, (left, top)), facts)| GraphNode {
             id: number_of(&item.id),
@@ -395,7 +393,7 @@ pub struct ArmadaPane {
     prs: Slot<Prs>,
     work: Slot<Worklist>,
     selected: Option<String>,
-    show_landed: bool,
+    show_done: bool,
     graph_view: GraphView,
     call: Option<ActionCall>,
     open: Option<Goto>,
@@ -408,6 +406,7 @@ pub struct ArmadaPane {
 impl ArmadaPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        let before = self.shown_keys();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
         // before the first read there is nothing to choose from, so a pick made early stands
         if changed && self.view.model().is_some() && !self.is_listed() {
@@ -417,8 +416,18 @@ impl ArmadaPane {
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
         }
+        // the old pan and zoom would frame a graph whose nodes came or went
+        if changed && before != self.shown_keys() {
+            self.graph_view.ask_fit();
+        }
 
         changed
+    }
+
+    fn shown_keys(&self) -> Option<Vec<String>> {
+        let armada = self.picked()?;
+
+        Some(self.shown(armada).map(|item| item.key.clone()).collect())
     }
 
     /// Takes a read of a view the cards are joined from. Returns whether a card changed.
@@ -520,7 +529,7 @@ impl ArmadaPane {
             self.selected = name;
             self.summary = Slot::new();
             self.summarised = false;
-            self.show_landed = false;
+            self.show_done = false;
             self.graph_view = GraphView::default();
         }
     }
@@ -574,54 +583,54 @@ impl ArmadaPane {
     pub fn detail(&self) -> Option<ArmadaDetail> {
         let armada = self.picked()?;
         let by_key = by_key(armada);
-        let done = finished(armada);
-        let rows = |wanted: fn(&ArmadaItem) -> bool| -> Vec<ArmadaRow> {
-            armada
-                .items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| wanted(item))
-                .map(|(index, item)| row(armada, index, item, &by_key))
-                .collect()
-        };
+        let all_landed = finished(armada);
+        let mut rows: Vec<ArmadaRow> = self
+            .shown(armada)
+            .enumerate()
+            .map(|(index, item)| row(armada, index, item, &by_key))
+            .collect();
+        if !all_landed {
+            rows.sort_by_key(|row| row.landed);
+        }
 
         Some(ArmadaDetail {
             priority: priority_of(armada),
             name: armada.name.clone(),
             state: heading(armada),
             paused: armada.paused,
-            finished: done,
+            finished: all_landed,
             stats: stats(armada),
-            rows: if done {
-                rows(|_| true)
-            } else {
-                rows(|item| !landed(item))
-            },
-            landed_rows: if done || !self.show_landed {
-                Vec::new()
-            } else {
-                rows(landed)
-            },
-            folded: if done { 0 } else { count(armada, landed) },
+            rows,
+            done: if all_landed { 0 } else { count(armada, landed) },
             focused: armada.items.iter().any(|item| is_focus(armada, item)),
         })
     }
 
-    pub const fn toggle_landed(&mut self) {
-        self.show_landed = !self.show_landed;
+    /// The items the list and the graph draw: what landed only when asked, or when all of it has.
+    fn shown<'a>(&self, armada: &'a Armada) -> impl Iterator<Item = &'a ArmadaItem> {
+        let all = self.show_done || finished(armada);
+
+        armada.items.iter().filter(move |item| all || !landed(item))
+    }
+
+    /// Shows or hides the landed items. The graph changes shape, so it is framed afresh.
+    pub fn toggle_done(&mut self) {
+        self.show_done = !self.show_done;
+        self.graph_view = GraphView::default();
     }
 
     #[must_use]
-    pub const fn shows_landed(&self) -> bool {
-        self.show_landed
+    pub const fn shows_done(&self) -> bool {
+        self.show_done
     }
 
     #[must_use]
     pub fn graph(&self) -> Option<WorkGraph> {
         let armada = self.picked()?;
         let sources = Sources::new(self.sidebar.model(), self.prs.model(), self.work.model());
+        let items: Vec<&ArmadaItem> = self.shown(armada).collect();
 
-        Some(graph(armada, &sources))
+        Some(graph(armada, &items, &sources))
     }
 
     #[must_use]
@@ -635,7 +644,10 @@ impl ArmadaPane {
 
     /// Opens the item's workspace while it has one, else its PR.
     pub fn open_item(&mut self, index: usize) {
-        let Some(item) = self.picked().and_then(|armada| armada.items.get(index)) else {
+        let Some(item) = self
+            .picked()
+            .and_then(|armada| self.shown(armada).nth(index))
+        else {
             return;
         };
 
@@ -827,7 +839,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!((detail.name.as_str(), detail.folded), ("night", 1));
+        assert_eq!((detail.name.as_str(), detail.done), ("night", 1));
         assert_eq!(
             rows,
             [
@@ -855,7 +867,9 @@ mod tests {
 
     #[test]
     fn the_graph_marks_edges_whose_blocker_landed_and_orders_left_to_right() {
-        let graph = pane().graph().expect("picked");
+        let mut pane = pane();
+        pane.toggle_done();
+        let graph = pane.graph().expect("picked");
         let kinds: Vec<_> = graph
             .edges
             .iter()
@@ -879,6 +893,79 @@ mod tests {
             facts(&graph.nodes[3]),
             [("Repo", "app"), ("Workspace", "ws4"), ("PR", "#104")]
         );
+    }
+
+    #[test]
+    fn done_items_stay_out_of_the_graph_and_the_list_until_asked_for() {
+        let mut pane = pane();
+        let drawn = |pane: &ArmadaPane| {
+            let graph = pane.graph().expect("picked");
+            let nodes: Vec<String> = graph.nodes.iter().map(|node| node.id.clone()).collect();
+            let edges: Vec<(usize, usize)> = graph
+                .edges
+                .iter()
+                .map(|edge| (edge.from, edge.to))
+                .collect();
+            let also: Vec<_> = graph
+                .nodes
+                .iter()
+                .flat_map(facts)
+                .filter(|fact| fact.0 == "Also after")
+                .map(|fact| fact.1.to_owned())
+                .collect();
+            let rows: Vec<(usize, String)> = pane
+                .detail()
+                .expect("picked")
+                .rows
+                .into_iter()
+                .map(|row| (row.index, row.number))
+                .collect();
+
+            (nodes, edges, also, rows)
+        };
+        let rows = |rows: &[(usize, &str)]| -> Vec<(usize, String)> {
+            rows.iter()
+                .map(|&(index, number)| (index, number.to_owned()))
+                .collect()
+        };
+
+        let hidden = drawn(&pane);
+        pane.toggle_done();
+        let shown = drawn(&pane);
+
+        assert_eq!(hidden.0, ["#2", "#3", "#4"]);
+        assert_eq!(hidden.1, [(0, 2), (1, 2)]);
+        assert_eq!(hidden.2, Vec::<String>::new());
+        assert_eq!(hidden.3, rows(&[(0, "#2"), (1, "#3"), (2, "#4")]));
+        assert_eq!(shown.0, ["#1", "#2", "#3", "#4"]);
+        assert_eq!(shown.3, rows(&[(1, "#2"), (2, "#3"), (3, "#4"), (0, "#1")]));
+    }
+
+    #[test]
+    fn a_read_that_changes_the_drawn_items_frames_the_graph_afresh() {
+        let view = |status| {
+            let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false,
+                "items": [item(1, status, &[]), item(2, "pending", &[1])]}]});
+            Body(view.to_string())
+        };
+        let framed = |pane: &mut ArmadaPane| {
+            pane.graph_view_mut()
+                .settle((100.0, 100.0), (50.0, 50.0), None);
+            pane.graph_view().pan()
+        };
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&view("running"));
+        let fitted = framed(&mut pane);
+        pane.graph_view_mut().move_by(7.0, 3.0);
+        let panned = framed(&mut pane);
+
+        pane.refresh(&view("pr-open"));
+        let same_items = framed(&mut pane);
+        pane.refresh(&view("merged"));
+        let one_gone = framed(&mut pane);
+
+        assert_eq!((same_items, one_gone), (panned, fitted));
+        assert_ne!(panned, fitted);
     }
 
     #[test]
@@ -952,6 +1039,7 @@ mod tests {
             );
         }
 
+        pane.toggle_done();
         let graph = pane.graph().expect("picked");
 
         assert_eq!(
@@ -980,12 +1068,14 @@ mod tests {
     fn an_item_opens_its_workspace_and_a_landed_one_its_pr() {
         let mut pane = pane();
 
-        pane.open_item(1);
+        // the first node is #2 while #1 is hidden
+        pane.open_item(0);
         let pr = "https://github.com/acme/app/pull/102".to_owned();
         assert_eq!(
             pane.take_open(),
             Some(Goto::WorkspaceOr("ws2".to_owned(), pr))
         );
+        pane.toggle_done();
         pane.open_item(0);
         assert_eq!(
             pane.take_open(),
@@ -1085,7 +1175,7 @@ mod tests {
             .iter()
             .map(|node| node.focus)
             .collect();
-        assert_eq!(nodes, [false, true, false]);
+        assert_eq!(nodes, [true, false]);
 
         pane.focus("app#3");
         assert_eq!(
