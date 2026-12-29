@@ -7,6 +7,7 @@ The watch looks after the pull requests of finished workspaces.
 
 - Once a workspace's PR is open and everything is pushed, the watch removes the workspace after it has been idle (the root `watch.idle-minutes`, 10 by default).
 - It brings the workspace back with a task when a review bot comments, a conflict appears, or CI fails.
+- Each new comment on the PR, from a bot or a person, lands once in the workspace's inbox with its author, file, line and link. This covers inline comments, review summaries and conversation comments. The text is quoted and marked as data. Your own comments raise nothing, and an edit does not send a comment again.
 - When the PR merges, a sweep removes the workspace. The workspace stays if a repo has uncommitted changes, a stash on its branch, or a HEAD that is not the merged PR's head commit. Its card then reads `merged · unsaved work`.
 
 `overbridge watch ls` lists watched PRs. In the window's More menu, **Pause watch** / **Resume watch** pauses or resumes one and **Wake the workspace** sends its workspace the task now.
