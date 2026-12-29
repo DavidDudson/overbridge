@@ -229,6 +229,42 @@ pub(crate) fn held_lists(server: &dyn Server) -> ob_prlist::Lists {
     }
 }
 
+/// A work item `item create` just filed, from the repo folder `dir`.
+#[derive(Debug, Clone, Copy)]
+pub struct Filed<'run> {
+    pub dir: &'run std::path::Path,
+    pub id: &'run str,
+    pub title: &'run str,
+    pub parent: Option<&'run str>,
+}
+
+/// Told each filed item; what it answers is printed with the item. `ob` supplies the real one
+/// (`ob-life`, a layer above).
+pub type OnFiled<'run> = dyn Fn(&Filed<'_>) -> Option<String> + 'run;
+
+/// [`run_with`], telling `on_filed` of an item `item create` files.
+pub fn run_filing(
+    env: &Env,
+    args: &[String],
+    server: &dyn Server,
+    on_filed: &OnFiled<'_>,
+    io: &mut Io<'_>,
+) -> Exit {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    match words.as_slice() {
+        ["item", rest @ ..] if rest.first() == Some(&"create") => {
+            let seams = item::Seams {
+                on_filed: Some(on_filed),
+                ..item::Seams::real(server)
+            };
+
+            item::run(env, &GitCli, seams, rest, io)
+        }
+        _ => run_with(env, args, server, io),
+    }
+}
+
 /// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
     run_with(env, args, &NoServer, io)

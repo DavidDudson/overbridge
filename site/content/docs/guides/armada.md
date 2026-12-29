@@ -44,6 +44,14 @@ Full command list: [manual](@/docs/reference/manual.md#armada).
 
 Press `s` on the Armada screen, or its Summary button, to see the armada as a whole: steps done, pull requests with their CI and review state, checks run and failed, tokens, time taken and what needs you. A row per ticket opens its workspace, or its finished record once the workspace is removed. A closed armada stays in the list and shows its summary.
 
+## Follow-up tickets
+
+A ticket filed with `overbridge item create` from an armada's workspace joins that armada. It waits on the ticket whose workspace filed it. A sub-item of that ticket waits on what the ticket itself waits on. In the loop it is queued with no dependency.
+
+If the armada has closed, it reopens. If a new armada has taken its name, the filer and the orchestrator are told that the ticket was left out.
+
+{{<demo name="cli-armada-follow-up" />}}
+
 ## When it finishes
 
 Once every item has landed, on the default branch or closed as completed, the next pass closes the armada. It leaves the list and the window, its items are free to join another, and the orchestrator gets one notice.
