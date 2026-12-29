@@ -5,6 +5,14 @@ project-management:
   name: github
   project: DavidDudson/overbridge
   tech-debt: label:tech-debt
+  # that board has no "In review" option, so an issue under review stays In Progress
+  sync:
+    assign: true
+    status:
+      project: DavidDudson/3
+      todo: Todo
+      in-progress: In Progress
+      done: Done
 
 shell:
   enter: nix develop --command
