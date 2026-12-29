@@ -42,19 +42,19 @@ For lengths, run `max` and `max + 1` twice: once in ASCII and once with emoji (`
 
 ### Strings to paste into every text field a change touches
 
-Paste each one into every text field the diff touches. A row names each invisible character (in brackets or in the last column). Copy the string from this file; never retype it.
+Paste each one into every text field the diff touches. A row names each invisible character (in brackets or in the last column). A `\uXXXX` stands for that one character: enter the character, not the escape. Copy the rest of the string from this file; never retype it.
 
 | # | Input | What it probes |
 | --- | --- | --- |
 | T1 | `   ` (three spaces) | whitespace-only passes "required" |
 | T2 | `  Acme  ` | trim on save and on compare |
 | T3 | `Acme Corp` (NBSP) | NBSP not caught by naive `/ /` or `.split(' ')` |
-| T4 | `Acme​Corp` (ZWSP), `﻿` (BOM), `‍` (ZWJ) | invisible chars in names, IDs, uniqueness |
+| T4 | `Acme\u200BCorp` (ZWSP), `\uFEFF` (BOM), `\u200D` (ZWJ) | invisible chars in names, IDs, uniqueness |
 | T5 | `line1\nline2` pasted into a single-line input | newline stripped silently or kept by programmatic set |
 | T6 | `It’s “quoted”` and `don’t` | smart quotes from macOS/Word |
 | T7 | `👍🏽`, `👨‍👩‍👧‍👦`, `🇦🇺` | `length` vs graphemes vs `maxlength`, truncation splits surrogates |
 | T8 | `é` as `é` vs `é` | NFC/NFD: duplicates, search misses, length differences |
-| T9 | `‮gnp.exe` and `abc‮def` | RTL override flips rendering |
+| T9 | `\u202Egnp.exe` and `abc\u202Edef` | RTL override flips rendering |
 | T10 | `مرحبا 123 Port` | bidi mixing in tables, truncation, ellipsis side |
 | T11 | `<img src=x onerror=alert(1)>` | `v-html`, markdown, i18n HTML |
 | T12 | `{{ 7*7 }}`, `{0}`, `{name}`, `@:foo`, `%s` | vue-i18n / interpolation of user text |
@@ -85,7 +85,7 @@ export const nasty = {
   html: '<img src=x onerror=alert(1)>',
   entity: 'AT&T &amp; Co',
   whitespace: '  leading\nline two\n\n  indented  ',
-  zeroWidth: '​',
+  zeroWidth: '\u200B',
   empty: ['', ' ', null, undefined],
   numbers: [0, -0, -0.001, 0.1 + 0.2, 1.005, 999, 1000, 1500, 10000, 1e21, 2 ** 53 + 1, NaN],
   dates: ['2026-10-13', '2026-10-13T00:00:00Z', null, 0, 1760313600, '13/10/2026', '2026-04-05T02:30:00'],

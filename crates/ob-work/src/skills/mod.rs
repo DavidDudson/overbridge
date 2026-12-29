@@ -3,11 +3,13 @@
 //! `lint` is pure: skill file texts in, `file:line: message` problems out, ordered by file (bytes) then line.
 //! Checks: a relative markdown link or backticked sibling `name.md` exists; a `Step N` names a step some file
 //! of that skill defines; a persona skill has its folder name, `disable-model-invocation: true`, its sections
-//! in order, a valid guard, an Output line naming it and a row in `mob-review/panel.md`.
+//! in order, a valid guard, an Output line naming it and a row in `mob-review/panel.md`. No file holds a hidden
+//! character, or an unallowed download piped into an interpreter or approval-bypass switch (`content`).
 //!
 //! No folder given is a usage error. A local folder may name only the built-in personas in the given folders.
 
 mod commands;
+mod content;
 mod refs;
 mod rules;
 
@@ -760,6 +762,7 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
         out.extend(step_problems(input, &steps, file, text));
         out.extend(persona_problems(input, file, text, panel));
         out.extend(prompt_problems(file, text));
+        out.extend(content::problems(file, text));
         out.extend(retired.starts(text).into_iter().map(|start| {
             Problem::at(
                 file,
