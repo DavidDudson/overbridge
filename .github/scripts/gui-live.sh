@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs ob-gui against the real obd on a throwaway root: seeded state, agent and turn files, a gh shim that serves nothing and
-# refuses writes, and no tmux, session host or network. Nothing outside the temp dir is read or written.
+# refuses writes, and no session host or network. Nothing outside the temp dir is read or written.
 # Usage: gui-live.sh [obd-bin] [ob-gui-bin]
 set -euo pipefail
 
@@ -40,7 +40,7 @@ cleanup() {
 trap cleanup EXIT
 
 env -i PATH="$root/bin:$PATH" HOME="$root/home" XDG_RUNTIME_DIR="$root/xdg" \
-  OVERBRIDGE_ROOT="$root" OVERBRIDGE_NO_TMUX=1 "$obd" serve >"$root/obd.log" 2>&1 &
+  OVERBRIDGE_ROOT="$root" "$obd" serve >"$root/obd.log" 2>&1 &
 pid=$!
 
 sock="$meta/obd.sock"
