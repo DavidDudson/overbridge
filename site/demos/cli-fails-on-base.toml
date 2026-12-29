@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge check --fails-on-base runs a bug-fix test on the branch and again on the base code, and reports it proven."
+width = 1280
+height = 720
+video = "cli-fails-on-base-988b0246.mp4"
+video_sha256 = "988b02465130df8df8683ae4ca4d648f212a74ed1bef42b7cf9ac67a0aa5009f"
+poster = "cli-fails-on-base-ee4f73f8.png"
+poster_sha256 = "ee4f73f82f6111d475182034abdae97562a5f406f5a5164f575a559455e987ca"
