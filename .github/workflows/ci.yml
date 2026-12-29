@@ -17,8 +17,10 @@ on:
 permissions:
   contents: read
 
+# One group per ref. A newer pull-request push cancels the older run. On main the running run finishes and at
+# most one waits: a newer push replaces the waiting one, so a burst of merges cannot bury the head's run.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
