@@ -114,7 +114,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
 use crate::removal_view;
-use crate::repos_view::{self, ReposScreen};
+use crate::repos_view::ReposScreen;
 use crate::requests_host::{Job, RequestsHost};
 use crate::requests_view;
 use crate::running::{self, Destination};
@@ -193,6 +193,8 @@ mod new_workspace;
 mod panel_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "repos_host.rs"]
+mod repos_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "split_view.rs"]
@@ -2364,10 +2366,14 @@ impl Shell {
 
     /// Returns whether to redraw.
     fn repos_read(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
-        if *key != ViewKey::Repos {
+        let applied = if let ViewKey::Checkout(repo) = key {
+            self.repos.apply_checkout(repo, body)
+        } else if *key == ViewKey::Repos {
+            self.repos.apply(body)
+        } else {
             return false;
-        }
-        self.repos.apply(body).unwrap_or_else(|why| {
+        };
+        applied.unwrap_or_else(|why| {
             self.report(why);
             false
         })
@@ -2381,31 +2387,12 @@ impl Shell {
         false
     }
 
-    fn repos_area(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let shell = cx.entity().downgrade();
-        let on_pick: repos_view::OnPick = Rc::new(move |repo, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.repos.pick(repo);
-                cx.notify();
-            });
-        });
-
-        repos_view::screen(
-            &self.repos,
-            &self.running.model.running_by_repo(),
-            &self.theme,
-            &on_pick,
-        )
-        .into_any_element()
-    }
-
     fn go_to_repo(&mut self, repo: String, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Repos) else {
             return;
         };
         self.show_screen(row, window, cx);
-        self.repos.pick(Some(repo));
-        cx.notify();
+        repos_host::pick(self, Some(repo), cx);
     }
 
     fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -3305,7 +3292,9 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
-            Event::Stale(ViewKey::Repos) => self.reread_open(Tab::Repos, cx),
+            Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
+                repos_host::stale(self, &key, cx)
+            }
             Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
             Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
                 if self.open_tab() == Some(Tab::Finished)
@@ -4130,7 +4119,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
-            Overlay::Tab(Tab::Repos) => return Some(self.repos_area(cx)),
+            Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;

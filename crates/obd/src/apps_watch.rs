@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use ob_apps::{Ready, System};
 
 use crate::apps_usage;
+use crate::checkout_view;
 use crate::files::meta_dir;
 use crate::handler::Core;
 use crate::view_apps::{EXPLORE, config_of, folders, recorded_ids, root_layers, workspaces};
@@ -267,6 +268,9 @@ pub fn start(root: PathBuf, core: Arc<Core>) -> tokio::task::JoinHandle<()> {
             }
             if listening && core.apps_usage().wanted(Instant::now()) {
                 core.events().publish(apps_usage::KEY);
+            }
+            if listening {
+                checkout_view::publish_due(&core);
             }
             if stale.logs {
                 core.events().publish(LOG_KEY);

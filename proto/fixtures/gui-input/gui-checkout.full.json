@@ -1,0 +1,10 @@
+{
+  "repo": "web",
+  "dir": "/w/@explore/web",
+  "synced": {
+    "at": 1798528000000,
+    "ok": true,
+    "stderr": "web has local changes. Left it where it is\n"
+  },
+  "ide": "vscode"
+}

@@ -269,6 +269,21 @@ fn read_state(env: &Env) -> Done<Value> {
     }
 }
 
+/// The read-only checkouts of the default branch: `state.json` holds no record of them.
+fn explore_world(env: &Env) -> Value {
+    let repos: serde_json::Map<String, Value> = std::fs::read_dir(env.root.join(EXPLORE_TAB))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .map(|repo| (repo, Value::Null))
+        .collect();
+
+    serde_json::json!({ "repos": repos })
+}
+
 /// Whether the repo's worktree is on a branch other than the repo's default: a detached HEAD or a missing worktree is not.
 fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
     let git = GitProc;
@@ -349,7 +364,8 @@ fn run_words(
         .and_then(Value::as_object)
         .map_or_default(Clone::clone);
     let only = parsed.value("--repo").filter(|name| !name.is_empty());
-    let Some(world) = all.get(&ws) else {
+    let explore = (ws == EXPLORE_TAB).then(|| explore_world(env));
+    let Some(world) = all.get(&ws).or(explore.as_ref()) else {
         let stopped = match (parsed.positionals(), only) {
             ([id, action], Some(repo)) if action == "stop" => {
                 stop_gone(env, host, [&ws, repo, id], io)

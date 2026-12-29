@@ -34,4 +34,5 @@ paths:
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - List on the Running screen every app that is not stopped, and a left-over one whatever its state. A stopped app shows only under the Stopped chip, which is where it is started from; every other chip counts and lists the rest.
 - Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
+- Read `checkout/<repo>` only while that repo's page is shown: reading it is what keeps obd syncing the checkout.
 - Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.

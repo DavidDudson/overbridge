@@ -1,0 +1,7 @@
+description = "A repo page on sample data: its read-only checkout of main, why the last sync left it alone, and the apps run from it."
+width = 1280
+height = 720
+video = "gui-main-checkout-e9c08db5.mp4"
+video_sha256 = "e9c08db50cd4bfe511f9d22dbae03ef084707b7ea070b616daa321dfc7065524"
+poster = "gui-main-checkout-c0bc30e1.png"
+poster_sha256 = "c0bc30e199cdff53ebb00b651fc3704ee6414e03a9843e8dddc3c3128a5baad3"

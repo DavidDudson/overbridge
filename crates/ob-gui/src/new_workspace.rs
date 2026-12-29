@@ -19,6 +19,11 @@ use crate::overlays::dialog::Dialog;
 const UNNAMED: &str = "New workspace: it needs a name";
 
 pub(super) fn open(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    open_on(shell, "", window, cx);
+}
+
+/// The dialog with its repository filled in; an empty `on` leaves it to the user.
+pub(super) fn open_on(shell: &Shell, on: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let field = |hint: &'static str, window: &mut Window, cx: &mut Context<'_, Shell>| {
         cx.new(|cx| InputState::new(window, cx).placeholder(hint))
     };
@@ -37,7 +42,12 @@ pub(super) fn open(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shel
                 .into_any_element()
         }
     };
-    let first = repo.clone();
+    let first = if on.is_empty() {
+        repo.clone()
+    } else {
+        repo.update(cx, |field, cx| field.set_value(on.to_owned(), window, cx));
+        name.clone()
+    };
 
     Dialog::new("New workspace", "Its agent starts on the server.", "Create")
         .body(body)

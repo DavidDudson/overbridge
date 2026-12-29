@@ -2543,6 +2543,22 @@ pub struct Repos {
     pub repos: Vec<Repo>,
 }
 
+/// `GET /view/checkout/<repo>`: a repo's read-only checkout of its default branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoCheckout {
+    pub repo: String,
+    pub dir: String,
+    /// When the last sync ended, in epoch milliseconds; absent while the first one runs.
+    #[serde(rename = "checkedAt", default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<u64>,
+    /// Why the last sync did not bring the checkout to the default branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The command of the repo's `ide`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor: Option<String>,
+}
+
 /// An armada that closed, whose summary is still read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClosedArmada {

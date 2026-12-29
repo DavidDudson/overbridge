@@ -473,7 +473,8 @@ fn repos_view(meta: &Path, now: u64) -> repos::Input {
 }
 
 /// Every registered repo, with its GitHub slug when its URL names one.
-fn registry(root: &Path) -> BTreeMap<String, Option<String>> {
+#[must_use]
+pub fn registry(root: &Path) -> BTreeMap<String, Option<String>> {
     let table: toml::Table = fs::read_to_string(root.join("repos.toml"))
         .ok()
         .and_then(|text| text.parse().ok())
