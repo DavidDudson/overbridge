@@ -30,7 +30,9 @@ pub fn claude_events(jsonl: &str) -> Vec<ChatEvent> {
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|line| !HIDDEN.iter().any(|key| flag(line, key)))
-        .scan(Scripts::default(), |scripts, line| Some(scripts.read(&line)))
+        .scan(Scripts::default(), |scripts, line| {
+            Some(scripts.read(&line))
+        })
         .flatten()
         .collect()
 }
