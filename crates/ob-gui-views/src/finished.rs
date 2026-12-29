@@ -162,6 +162,11 @@ impl FinishedPane {
         moves
     }
 
+    /// Picks a workspace before the list that names it has been read.
+    pub fn want(&mut self, ws: &str) {
+        self.pick(Some(ws.to_owned()));
+    }
+
     /// Up and down move the selection and stop at the ends.
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
         if key.modifiers != Modifiers::NONE {

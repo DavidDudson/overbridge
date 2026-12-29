@@ -69,6 +69,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-requests", schema_of::<gui::Requests>()),
         ("gui-proposals", schema_of::<gui::Proposals>()),
         ("gui-armadas", schema_of::<gui::Armadas>()),
+        ("gui-armada-summary", schema_of::<gui::ArmadaSummary>()),
         ("gui-repos", schema_of::<gui::Repos>()),
         ("gui-artifacts", schema_of::<gui::Artifacts>()),
         ("gui-review", schema_of::<gui::Review>()),

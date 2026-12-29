@@ -6,10 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use ob_gui_api::metrics::graph::{MARGIN, NODE_W, node_height};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
 use ob_proto::gui::{
-    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, Prs, Sidebar, Worklist,
+    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, ArmadaSummary, Armadas, Prs, Sidebar, Worklist,
 };
 
 use crate::armada_card::Sources;
+use crate::armada_summary::{self, SummaryView};
 use crate::call::{
     ActionCall, armada_focus_call, armada_pause_call, armada_priority_call, armada_retry_call,
 };
@@ -94,7 +95,7 @@ const fn needs_you(item: &ArmadaItem) -> bool {
         || matches!(item.status, ArmadaStatus::Running) && item.waiting && !item.held
 }
 
-fn number(id: &str) -> String {
+pub(crate) fn number_of(id: &str) -> String {
     let id = plain(id);
     if id.chars().all(|letter| letter.is_ascii_digit()) {
         format!("#{id}")
@@ -109,24 +110,36 @@ fn waits(item: &ArmadaItem, by_key: &BTreeMap<&str, &ArmadaItem>) -> Vec<String>
         .iter()
         .filter_map(|key| by_key.get(key.as_str()))
         .filter(|blocker| !landed(blocker))
-        .map(|blocker| number(&blocker.id))
+        .map(|blocker| number_of(&blocker.id))
         .collect()
 }
 
-pub(crate) fn state(item: &ArmadaItem) -> Span {
-    let (word, token) = match item.status {
+pub(crate) fn status_span(status: ArmadaStatus) -> Span {
+    let (word, token) = match status {
         ArmadaStatus::Merged => ("Merged", Token::StageMerged),
         ArmadaStatus::Dropped => ("Dropped", Token::InkMuted),
         ArmadaStatus::Stalled => ("Stalled", Token::StatusFailed),
-        _ if item.held => ("Blocked", Token::StatusAttention),
         ArmadaStatus::PrOpen => ("PR open", Token::StageMergeable),
-        ArmadaStatus::Running if item.waiting => ("Needs you", Token::StatusAttention),
         ArmadaStatus::Running => ("Running", Token::StatusRunning),
         ArmadaStatus::Pending => ("Waiting", Token::InkMuted),
         ArmadaStatus::Unknown => ("Unknown", Token::InkMuted),
     };
 
     Span::new(word, token)
+}
+
+pub(crate) fn state(item: &ArmadaItem) -> Span {
+    match item.status {
+        status @ (ArmadaStatus::Merged | ArmadaStatus::Dropped | ArmadaStatus::Stalled) => {
+            status_span(status)
+        }
+        _ if item.held => Span::new("Blocked", Token::StatusAttention),
+        ArmadaStatus::Running if item.waiting => Span::new("Needs you", Token::StatusAttention),
+        status @ (ArmadaStatus::PrOpen
+        | ArmadaStatus::Running
+        | ArmadaStatus::Pending
+        | ArmadaStatus::Unknown) => status_span(status),
+    }
 }
 
 fn why(item: &ArmadaItem, waits: &[String]) -> String {
@@ -165,7 +178,7 @@ fn row(
     ArmadaRow {
         index,
         key: item.key.clone(),
-        number: number(&item.id),
+        number: number_of(&item.id),
         title: plain(&item.title),
         state: state(item),
         why: why(item, &waits(item, by_key)),
@@ -308,7 +321,7 @@ fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
         .zip(places(&edges, armada.items.len(), size))
         .zip(cards)
         .map(|((item, (left, top)), facts)| GraphNode {
-            id: number(&item.id),
+            id: number_of(&item.id),
             title: plain(&item.title),
             state: state(item),
             priority: sources.priority(item, priority_of(armada)),
@@ -349,6 +362,9 @@ pub struct ArmadaPane {
     call: Option<ActionCall>,
     open: Option<Goto>,
     refused: Option<String>,
+    summary: Slot<ArmadaSummary>,
+    /// An open armada shows its summary; a closed one always does.
+    summarised: bool,
 }
 
 impl ArmadaPane {
@@ -356,10 +372,11 @@ impl ArmadaPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
         // before the first read there is nothing to choose from, so a pick made early stands
-        if changed && self.view.model().is_some() && self.picked().is_none() {
+        if changed && self.view.model().is_some() && !self.is_listed() {
             let first = self.armadas().find(|armada| !finished(armada));
             let first = first.or_else(|| self.armadas().next());
             let name = first.map(|armada| armada.name.clone());
+            let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
         }
 
@@ -390,9 +407,78 @@ impl ArmadaPane {
         self.armadas().find(|armada| armada.name == selected)
     }
 
+    /// The open armadas, then the closed ones.
+    fn names(&self) -> impl Iterator<Item = &str> {
+        let closed = self.view.model().into_iter().flat_map(|view| &view.closed);
+
+        self.armadas()
+            .map(|armada| armada.name.as_str())
+            .chain(closed.map(|armada| armada.name.as_str()))
+    }
+
+    fn is_listed(&self) -> bool {
+        let selected = self.selected.as_deref();
+
+        self.names().any(|name| Some(name) == selected)
+    }
+
+    fn is_closed(&self) -> bool {
+        self.is_listed() && self.picked().is_none()
+    }
+
+    pub const fn toggle_summary(&mut self) {
+        self.summarised = !self.summarised;
+    }
+
+    #[must_use]
+    pub fn shows_summary(&self) -> bool {
+        self.summarised || self.is_closed()
+    }
+
+    /// The read the shown summary comes from.
+    #[must_use]
+    pub fn summary_key(&self) -> Option<ViewKey> {
+        self.selected
+            .clone()
+            .filter(|_| self.shows_summary())
+            .map(ViewKey::ArmadaSummary)
+    }
+
+    /// The summary read a newly shown armada still owes.
+    #[must_use]
+    pub fn unread_summary(&self) -> Option<ViewKey> {
+        let unread = self.summary.model().is_none() && self.summary.error().is_none();
+
+        self.summary_key().filter(|_| unread)
+    }
+
+    /// Returns whether to redraw. A summary of an armada no longer picked is dropped.
+    pub fn refresh_summary(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
+        self.summary_key().as_ref() == Some(key) && self.summary.refresh(fetch, key)
+    }
+
+    /// The picked armada's summary, once read.
+    #[must_use]
+    pub fn summary(&self) -> Option<SummaryView> {
+        self.summary.model().map(armada_summary::view)
+    }
+
+    /// Opens the ticket's workspace, or its finished record once removed.
+    pub fn open_row(&mut self, index: usize) {
+        let row = self.summary.model().and_then(|view| view.rows.get(index));
+        let goto = row.and_then(|row| match (row.workspace.clone(), row.removed) {
+            (Some(ws), true) => Some(Goto::Finished(ws)),
+            (Some(ws), false) => Some(Goto::Workspace(ws)),
+            (None, _) => row.prs.iter().find_map(|pr| pr.url.clone()).map(Goto::Url),
+        });
+        self.open = goto;
+    }
+
     fn pick(&mut self, name: Option<String>) {
         if self.selected != name {
             self.selected = name;
+            self.summary = Slot::new();
+            self.summarised = false;
             self.show_landed = false;
             self.graph_view = GraphView::default();
         }
@@ -432,7 +518,15 @@ impl ArmadaPane {
             selected: false,
         });
 
-        Some(readable.chain(broken).collect())
+        let closed = view.closed.iter().map(|armada| ArmadaEntry {
+            name: armada.name.clone(),
+            count: format!("{} tickets", armada.total),
+            word: Some(Span::new("closed", Token::InkMuted)),
+            readable: true,
+            selected: self.selected.as_deref() == Some(armada.name.as_str()),
+        });
+
+        Some(readable.chain(closed).chain(broken).collect())
     }
 
     #[must_use]
@@ -590,9 +684,13 @@ impl ArmadaPane {
         let delta = match key.name.as_str() {
             "j" | "down" => 1,
             "k" | "up" => -1,
+            "s" if !self.is_closed() => {
+                self.toggle_summary();
+                return KeyOutcome::Consumed;
+            }
             _other => return KeyOutcome::Ignored,
         };
-        let names: Vec<&str> = self.armadas().map(|armada| armada.name.as_str()).collect();
+        let names: Vec<&str> = self.names().collect();
         let at = names
             .iter()
             .position(|name| Some(*name) == self.selected.as_deref());
@@ -618,6 +716,7 @@ impl ArmadaPane {
         self.view
             .error()
             .into_iter()
+            .chain(self.summary.error())
             .chain(self.refused.as_deref())
             .chain(broken)
     }
@@ -817,6 +916,61 @@ mod tests {
             pane.take_open(),
             Some(Goto::Url("https://github.com/acme/app/pull/101".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_closed_armada_stays_picked_and_its_rows_open_what_is_left_of_them() {
+        let open = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false,
+            "items": [item(1, "running", &[])]}]});
+        let closed =
+            json!({"armadas": [], "closed": [{"name": "night", "closedAt": 5, "total": 2}]});
+        let summary = json!({"name": "night", "closedAt": 5,
+        "totals": {"steps": {"done": 3, "total": 4, "failed": 0}, "checks": {"run": 5, "failed": 1},
+            "prs": 1, "prsFailing": 1, "tokens": 1000, "tookMs": 9000, "needs": 0},
+        "rows": [
+            {"key": "app#1", "title": "a", "status": "merged", "workspace": "w1", "removed": true,
+                "prs": [{"number": 7, "state": "MERGED", "passed": 0, "pending": 0,
+                    "failing": ["ci"]}]},
+            {"key": "app#2", "title": "b", "status": "running", "workspace": "w2"},
+        ]});
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&Body(open.to_string()));
+        assert_eq!(pane.summary_key(), None);
+        let toggle = Key {
+            name: "s".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        pane.key(&toggle);
+        assert!(pane.shows_summary());
+        pane.key(&toggle);
+
+        pane.refresh(&Body(closed.to_string()));
+        let key = ViewKey::ArmadaSummary("night".to_owned());
+        assert_eq!(pane.unread_summary(), Some(key.clone()));
+        assert!(pane.refresh_summary(&Body(summary.to_string()), &key));
+
+        let shown = pane.summary().expect("read");
+        let totals: Vec<_> = shown.totals.iter().map(|span| span.text.as_str()).collect();
+        assert_eq!(
+            totals,
+            [
+                "2 tickets",
+                "3 of 4 steps",
+                "PRs: 1, 1 failing",
+                "5 checks, 1 failed",
+                "1000 tokens",
+                "took 9.0s",
+                "needs you: 0"
+            ]
+        );
+        assert_eq!(
+            shown.rows[0].prs[0].state.text,
+            "merged \u{b7} CI 1 failing"
+        );
+        pane.open_row(0);
+        assert_eq!(pane.take_open(), Some(Goto::Finished("w1".to_owned())));
+        pane.open_row(1);
+        assert_eq!(pane.take_open(), Some(Goto::Workspace("w2".to_owned())));
     }
 
     #[test]

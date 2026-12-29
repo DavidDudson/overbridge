@@ -329,7 +329,7 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
-const ARMADA: &[Row] = &[DOWN, UP, CLOSE];
+const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
 const CHANGELOG: &[Row] = &[

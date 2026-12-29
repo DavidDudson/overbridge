@@ -1,0 +1,141 @@
+{
+  "armada": {
+    "name": "night",
+    "created_at": 1000,
+    "items": [
+      {
+        "repo": "overbridge",
+        "id": "7",
+        "title": "Add the store",
+        "status": "merged",
+        "workspace": "gh-app-1",
+        "pr": 11,
+        "started_at": 1000,
+        "landed_at": 5000
+      },
+      {
+        "repo": "overbridge",
+        "id": "9",
+        "title": "Wire the panel",
+        "status": "pr-open",
+        "workspace": "gh-app-2",
+        "pr": 12,
+        "waiting": true,
+        "started_at": 2000
+      },
+      {
+        "repo": "overbridge",
+        "id": "11",
+        "title": "Polish",
+        "status": "pending"
+      }
+    ]
+  },
+  "work": {
+    "gh-app-1": {
+      "record": {
+        "updatedAt": 5000,
+        "layers": {
+          "overbridge@a": {
+            "repo": "overbridge",
+            "branch": "a",
+            "checks": [
+              {
+                "command": "cargo test",
+                "runs": 3,
+                "reused": 0,
+                "last": "passed",
+                "lastReused": false,
+                "at": 1
+              }
+            ],
+            "pr": {
+              "number": 11,
+              "url": "https://github.com/acme/app/pull/11",
+              "state": "merged",
+              "review": "APPROVED",
+              "checks": {
+                "passed": 4,
+                "pending": 0,
+                "failing": []
+              }
+            }
+          }
+        },
+        "end": {
+          "at": 5000,
+          "title": "Add the store",
+          "cause": "sweep",
+          "followUps": [],
+          "steps": [
+            {
+              "key": "plan",
+              "label": "plan",
+              "state": "done"
+            },
+            {
+              "key": "pr",
+              "label": "PR",
+              "state": "done"
+            },
+            {
+              "key": "receipts",
+              "label": "receipts",
+              "state": "not-needed"
+            }
+          ]
+        }
+      },
+      "tokens": 900
+    },
+    "gh-app-2": {
+      "record": {
+        "updatedAt": 6000,
+        "layers": {
+          "overbridge@b": {
+            "repo": "overbridge",
+            "branch": "b",
+            "checks": [
+              {
+                "command": "cargo test",
+                "runs": 2,
+                "reused": 0,
+                "last": "failed",
+                "lastReused": false,
+                "at": 2
+              }
+            ],
+            "pr": {
+              "number": 12,
+              "state": "open",
+              "checks": {
+                "passed": 2,
+                "pending": 1,
+                "failing": [
+                  "lint"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "key": "plan",
+          "label": "plan",
+          "state": "done"
+        },
+        {
+          "key": "pr",
+          "label": "PR",
+          "state": "running"
+        }
+      ],
+      "tokens": 100
+    }
+  },
+  "slugs": {
+    "overbridge": "acme/app"
+  },
+  "now": 10000
+}

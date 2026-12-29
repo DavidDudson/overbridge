@@ -37,6 +37,21 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     )
 }
 
+/// Steps and checks move under a summary without its armada changing.
+pub(super) fn reread(this: &Shell, cx: &Context<'_, Shell>) {
+    if this.open_tab() == Some(Tab::Armada)
+        && let Some(key) = this.tabs.armada_shown().summary_key()
+    {
+        this.read_view(key, cx);
+    }
+}
+
+fn read_unread(this: &Shell, cx: &Context<'_, Shell>) {
+    if let Some(key) = this.tabs.armada_shown().unread_summary() {
+        this.read_view(key, cx);
+    }
+}
+
 /// A click on a sidebar head shows that armada; on one already shown and open it folds it.
 pub(super) fn pick(this: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let shown =
@@ -46,6 +61,7 @@ pub(super) fn pick(this: &mut Shell, name: &str, window: &mut Window, cx: &mut C
     }
     this.tabs.armada().select(name);
     this.show(Screen::Armada, window, cx);
+    read_unread(this, cx);
     cx.notify();
 }
 
@@ -67,7 +83,10 @@ fn on_armada(
         ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
         ArmadaInput::ToggleLanded => pane.toggle_landed(),
         ArmadaInput::Orchestrator => this.show(Screen::Orchestrator, window, cx),
+        ArmadaInput::ToggleSummary => pane.toggle_summary(),
+        ArmadaInput::Row(index) => pane.open_row(index),
     }
+    read_unread(this, cx);
     if let Some((from, call)) = this.tabs.take_call() {
         this.post_tab_call(from, call, cx);
     }

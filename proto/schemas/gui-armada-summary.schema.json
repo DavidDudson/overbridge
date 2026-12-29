@@ -1,0 +1,275 @@
+{
+  "$defs": {
+    "ArmadaStatus": {
+      "examples": [
+        "pending",
+        "running",
+        "pr-open",
+        "merged",
+        "dropped",
+        "stalled",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ArmadaSummaryRow": {
+      "description": "One ticket of an armada's summary; a figure is absent when nothing recorded it.",
+      "properties": {
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SummaryChecks"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "needs": {
+          "description": "What it needs from the user.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/SummaryPr"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "description": "The workspace was removed, so it opens as a finished one.",
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/ArmadaStatus"
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SummarySteps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tookMs": {
+          "description": "From the ticket's start to it landing, or to now.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ArmadaTotals": {
+      "description": "The rows summed.",
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/SummaryChecks"
+        },
+        "needs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prsFailing": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "steps": {
+          "$ref": "#/$defs/SummarySteps"
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tookMs": {
+          "description": "From the armada's creation to it closing, or to now.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "steps",
+        "checks",
+        "prs",
+        "prsFailing",
+        "tokens",
+        "needs"
+      ],
+      "type": "object"
+    },
+    "SummaryChecks": {
+      "description": "Local checks: every run, and the commands whose last run did not pass.",
+      "properties": {
+        "failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "SummaryPr": {
+      "description": "A ticket's pull request with its CI and review state, as last read.",
+      "properties": {
+        "failing": {
+          "description": "The names of the failing CI checks.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "passed": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "review": {
+          "description": "GitHub's review decision.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "`merged`, `closed` or how the open PR stands.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ],
+      "type": "object"
+    },
+    "SummarySteps": {
+      "description": "Steps of one ticket or of them all.",
+      "properties": {
+        "done": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total",
+        "failed"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/armadas/<name>`: what one armada, open or closed, did.",
+  "properties": {
+    "closedAt": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ArmadaSummaryRow"
+      },
+      "type": "array"
+    },
+    "totals": {
+      "$ref": "#/$defs/ArmadaTotals"
+    }
+  },
+  "required": [
+    "name",
+    "totals",
+    "rows"
+  ],
+  "title": "ArmadaSummary",
+  "type": "object"
+}

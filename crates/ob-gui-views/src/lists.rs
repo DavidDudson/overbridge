@@ -1062,6 +1062,8 @@ pub enum Goto {
     Workspace(String),
     /// The workspace, else the URL once the workspace is no longer listed.
     WorkspaceOr(String, String),
+    /// The record of a removed workspace.
+    Finished(String),
 }
 
 /// Grouped by what to do about each.
