@@ -20,7 +20,7 @@ Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict 
 BASE_BRANCH=$(overbridge gh api 'repos/{owner}/{repo}/pulls/<number>' --jq .head.ref)
 ```
 
-**Policy.** `mcp__overbridge__stack_policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `mcp__overbridge__gh_pr_create {"base": "<layer below>"}` replace `gh stack`. Style `none`: base every PR on the default branch.
+**Policy.** `mcp__overbridge__stack_policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `mcp__overbridge__gh_pr_create {"base": "<layer below>"}` (`draft` as `prOpen` says) replace `gh stack`. Style `none`: base every PR on the default branch.
 
 ## Pick the shape
 
@@ -70,7 +70,7 @@ Run it again right before `gh stack push`. On a `stop`, don't push: show the use
 
 ## What differs from a normal PR
 
-- **Submit** with `gh stack submit --auto` (no confirmation needed on a repo you own or with `localReview` false). It pushes every layer, opens or updates one PR per layer with the right base chaining, and injects the navigation table. The PR must end up a **draft** based on `$BASE_BRANCH`; if it opened ready, `mcp__overbridge__gh_pr_ready {"number": "<pr>", "undo": true}`. `gh stack view` must show the chain `<default> ← base ← head`; a PR with only a base field is not done.
+- **Submit** with `gh stack submit --auto` (no confirmation needed on a repo you own or with `localReview` false). It pushes every layer, opens or updates one PR per layer with the right base chaining, and injects the navigation table. New PRs open as `prOpen` says: for `ready`, add `--open` to the submit that creates them, never to a later one (it also readies existing PRs). Otherwise each new PR must end up a **draft**; if it opened ready, `mcp__overbridge__gh_pr_ready {"number": "<pr>", "undo": true}`. Every PR is based on `$BASE_BRANCH`. `gh stack view` must show the chain `<default> ← base ← head`; a PR with only a base field is not done.
 - **Scope the body to this layer.** The bullets cover only `git diff "$BASE_BRANCH"...HEAD`; never claim what another layer delivers. A planned test condition proven in another layer counts as covered here.
 - **Receipts**: one manifest per layer; the "before" is the stack base (`origin/$BASE_BRANCH`), never the default branch, which would credit this PR with the layers below it. Screenshot the layer that owns the visual change; a layer that only moves code gets a written reason, not a duplicate image.
 - **Counterpart-PR links** go above the stack navigation table, on the layer carrying the change only.

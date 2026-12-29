@@ -5043,6 +5043,22 @@
     }
   },
   {
+    "name": "agent pr-open bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    pr-open: true\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.pr-open: expected draft, ready or ready-on-green"
+    }
+  },
+  {
+    "name": "agent pr-open repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  pr-open: ready\n",
+    "expect": {
+      "err": "f.yml:\n  agent.pr-open: only allowed in the root config.yml, so a checked-out branch can't open its PR as ready"
+    }
+  },
+  {
     "name": "agent approvals bad",
     "kind": "root",
     "yaml": "defaults:\n  agent:\n    approvals: { comments: 1, wat: true }\n",
@@ -5055,7 +5071,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
     }
   },
   {
@@ -25601,7 +25617,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
     }
   },
   {

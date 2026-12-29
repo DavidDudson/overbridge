@@ -64,7 +64,7 @@ paths:
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
 - Send `gh` mentions, PR list and item reads through the shared client and rate gate. A rate-limit failure feeds the gate; a paused gate serves cache and runs no unforced read.
 - Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s). `watch.landed-refresh: false` turns it off. Never add a poll for it.
-- Keep the merge decision pure in `automerge.rs`: only a claimed or watched PR, and only through `prs act automerge`, which re-checks it live and never walks a stack.
+- Keep the merge decision pure in `automerge.rs`: only a claimed or watched PR, and only through `prs act automerge`, which re-checks it live and never walks a stack. Mark a draft ready only under `agent.pr-open: ready-on-green`, through `prs act ready-green`, which leaves a PR whose draft state was ever changed.
 - Read a top refresh's PRs from `/pr-checks?prs=` (one call a repo) and its work item from `/gh/read`, with `gh` only when no server answers or the batch cut a PR short; a 502 keeps the old rows. Drop a repo's batch on `/gh/invalidate`.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
 - Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes, ready checks and the config files that declare apps every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
