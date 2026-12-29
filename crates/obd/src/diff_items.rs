@@ -369,7 +369,10 @@ mod tests {
         fn blobs(&self, _dir: &Path, ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {
             let mut asked: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
             asked.sort();
-            self.0.lock().expect("lock").push(asked);
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(asked);
             Ok(vec![None; ids.len()])
         }
     }
