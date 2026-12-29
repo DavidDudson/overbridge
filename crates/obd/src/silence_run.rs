@@ -8,8 +8,8 @@
 //! refresh, and the route exists only once [`crate::prlist_run::install`] has built them: otherwise
 //! the TS server answers 404 and the caller scans itself.
 //!
-//! [`MentionScan`] is what starts that command: each answered refresh of the @prs list runs
-//! `overbridge silence refresh` as a bounded child, at most once per [`SCAN_EVERY`].
+//! `MentionScan` is what starts that command: each answered refresh of the @prs list runs
+//! `overbridge silence refresh` as a bounded child, at most once per `SCAN_EVERY`.
 
 use ob_automation::{Log, Note};
 use std::ffi::OsString;
