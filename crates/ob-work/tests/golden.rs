@@ -697,6 +697,9 @@ fn every_route_has_a_golden_case() {
             "local-review",
             "clear",
             "scratch-tree",
+            // `render` and `frames` are pinned by the unit tests in src/media/tests.rs
+            "render",
+            "frames",
             "pr",
             "checks",
             // `prs act` is replayed from tests/prs-act/cases.json by the unit test in src/pr_act.rs

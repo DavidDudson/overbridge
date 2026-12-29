@@ -1196,6 +1196,70 @@
             }
           },
           {
+            "name": "render",
+            "description": "Render a local HTML file of this workspace to a PNG in the scratch folder, in a sandbox with no network (Linux). Prints the path.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "description": "Path to the HTML file, in the workspace or its scratch folder [string, e.g. \"site/public/index.html\"]"
+                },
+                "size": {
+                  "type": "string",
+                  "description": "Window size, width x height (default 1280x800) [string, e.g. \"1280x800\"]"
+                },
+                "out": {
+                  "type": "string",
+                  "description": "Output file name (default: the page's name) [string, e.g. \"home\"]"
+                }
+              },
+              "required": [
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "frames",
+            "description": "Write frames of a local video of this workspace as PNGs in the scratch folder, optionally cropped, in a sandbox with no network (Linux). Prints the paths.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "video": {
+                  "type": "string",
+                  "description": "Path to the video, in the workspace or its scratch folder [string, e.g. \"demo.mp4\"]"
+                },
+                "at": {
+                  "type": "string",
+                  "description": "Times in seconds, comma separated; this or --every [string, e.g. \"1,2.5\"]"
+                },
+                "every": {
+                  "type": "string",
+                  "description": "One frame each this many seconds; this or --at [string, e.g. \"2\"]"
+                },
+                "crop": {
+                  "type": "string",
+                  "description": "Region to keep, WxH+X+Y [string, e.g. \"400x300+0+0\"]"
+                },
+                "out": {
+                  "type": "string",
+                  "description": "Output name prefix (default: the video's name) [string, e.g. \"demo\"]"
+                }
+              },
+              "required": [
+                "video"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "plan_page",
             "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish.",
             "inputSchema": {

@@ -441,6 +441,15 @@ Nothing waits on CI: agents push and stop, and the watch brings them back. The g
 
 A hook paces subagents across all workspaces: a new one waits while `max-running` (6) run or every core is over `max-cpu-percent` busy (85), and is refused after `wait-seconds` (600). Set them under `agent-gate` in the root `config.yml`, or `agent-gate: false`.
 
+### Page and video images
+
+Both write to the scratch folder's `media` with no network. Without `--out`, a run never replaces an earlier image.
+
+| Command | Does |
+| --- | --- |
+| `overbridge render <page.html> [--size WxH] [--out name]` | render a local page to PNG in `<scratch>/media` with no network. Linux with `bwrap` 0.10+ and `chromium` (or `OVERBRIDGE_BROWSER_BIN`). The input is a file in the workspace or scratch folder; for a Zola site, build with `zola build -u file://$PWD/site/public` |
+| `overbridge frames <video> (--at s,... \| --every s) [--crop WxH+X+Y] [--out name]` | frames of a local video as PNGs in `<scratch>/media` with no network, at most 100. Linux with `bwrap` 0.10+ and `ffmpeg` |
+
 ### Audited commands
 
 Each acts only for the bound workspace and is recorded in its history.
