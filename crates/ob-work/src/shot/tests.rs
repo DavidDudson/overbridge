@@ -100,11 +100,18 @@ fn diff_reads_nothing_outside_the_workspace() {
     png(&root.env.cwd.join("a.png"), 1, 1, &[]);
     png(&root.dir.path().join("out.png"), 1, 1, &[]);
 
-    let got = execute(&root.env, &Recorded::default(), &["diff", "a.png", "../out.png"]);
+    let got = execute(
+        &root.env,
+        &Recorded::default(),
+        &["diff", "a.png", "../out.png"],
+    );
 
     assert_eq!(
         got,
-        Err("files must be inside this workspace's folder or its scratch folder. ../out.png is not".to_owned())
+        Err(
+            "files must be inside this workspace's folder or its scratch folder. ../out.png is not"
+                .to_owned()
+        )
     );
 }
 
