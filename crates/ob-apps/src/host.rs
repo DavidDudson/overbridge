@@ -209,13 +209,20 @@ fn http_answers(url: &str) -> bool {
     let Some(page) = http_page(url) else {
         return false;
     };
-    let Some(addr) = page
-        .socket_addrs(|| None)
-        .ok()
-        .and_then(|found| found.first().copied())
-    else {
-        return false;
-    };
+    let authority = &page[Position::BeforeHost..Position::AfterPort];
+    let path = &page[Position::BeforePath..Position::AfterQuery];
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+
+    page.socket_addrs(|| None)
+        .is_ok_and(|found| any_answers(&found, &request))
+}
+
+/// A name can resolve to both loopbacks while the app listens on one.
+fn any_answers(addrs: &[SocketAddr], request: &str) -> bool {
+    addrs.iter().any(|addr| answers_at(*addr, request))
+}
+
+fn answers_at(addr: SocketAddr, request: &str) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) else {
         return false;
     };
@@ -223,9 +230,6 @@ fn http_answers(url: &str) -> bool {
 
     stream.set_read_timeout(second).unwrap_or_default();
     stream.set_write_timeout(second).unwrap_or_default();
-    let authority = &page[Position::BeforeHost..Position::AfterPort];
-    let path = &page[Position::BeforePath..Position::AfterQuery];
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
 
     stream.write_all(request.as_bytes()).is_ok() && {
         let mut first = [0_u8; 1];
@@ -265,6 +269,8 @@ pub fn with_port(text: &str, port: Option<u16>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv6Addr;
+
     use super::*;
 
     #[test]
@@ -275,6 +281,7 @@ mod tests {
             ("http://localhost:/up", None),
             ("http://localhost:", None),
             ("ftp://localhost/up", None),
+            ("http://[::1]/", Some(Some(80))),
         ];
 
         for (url, port) in cases {
@@ -282,5 +289,34 @@ mod tests {
 
             assert_eq!(found, port, "{url}");
         }
+    }
+
+    #[test]
+    fn a_bracketed_host_with_no_port_is_reached_on_80() {
+        let found = http_page("http://[::1]/").and_then(|page| page.socket_addrs(|| None).ok());
+
+        assert_eq!(
+            found,
+            Some(vec![SocketAddr::from((Ipv6Addr::LOCALHOST, 80))])
+        );
+    }
+
+    #[test]
+    fn a_later_address_answers_when_the_first_refuses() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+
+            stream.read(&mut [0_u8; 64]).unwrap_or_default();
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+        });
+        let addrs = [
+            SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
+            SocketAddr::from(([127, 0, 0, 1], port)),
+        ];
+
+        assert!(any_answers(&addrs, "GET / HTTP/1.1\r\n\r\n"));
+        server.join().unwrap();
     }
 }
