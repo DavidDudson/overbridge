@@ -130,21 +130,24 @@ fn moved(cache: &Record, claims: &[Claim]) -> bool {
     })
 }
 
-/// Whether a claimed PR closed unmerged and no claimed PR is still open.
+/// Whether a claimed PR closed unmerged and no PR of its stack is still open.
 fn has_closed_pr(cache: &Record, claims: &[Claim]) -> bool {
-    let states: Vec<Option<&str>> = cache
+    let prs: Vec<(bool, Option<&str>)> = cache
         .get("links")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|link| link.pointer("/pr/claimed") == Some(&Value::Bool(true)))
-        .map(|link| link.get("status").and_then(Value::as_str))
+        .filter_map(|link| {
+            let claimed = link.get("pr")?.get("claimed") != Some(&Value::Bool(false));
+
+            Some((claimed, link.get("status").and_then(Value::as_str)))
+        })
         .collect();
 
-    states.contains(&Some("closed"))
-        && states
+    prs.contains(&(true, Some("closed")))
+        && prs
             .iter()
-            .all(|state| matches!(state, Some("closed" | "merged")))
+            .all(|(_, state)| matches!(state, Some("closed" | "merged")))
         && !moved(cache, claims)
 }
 
@@ -259,19 +262,25 @@ mod tests {
     }
 
     #[rstest]
-    #[case::closed(&[("closed", true)], "feat/x", Some("closed"))]
-    #[case::closed_above_a_merged_layer(&[("merged", true), ("closed", true)], "feat/x", Some("closed"))]
-    #[case::one_still_open(&[("closed", true), ("pending", true)], "feat/x", None)]
-    #[case::not_the_claimed_pr(&[("closed", false)], "feat/x", None)]
-    #[case::the_claim_moved_on(&[("closed", true)], "feat/y", None)]
+    #[case::unstacked(&[("closed", None)], "feat/x", Some("closed"))]
+    #[case::closed(&[("closed", Some(true))], "feat/x", Some("closed"))]
+    #[case::closed_above_a_merged_layer(&[("merged", Some(false)), ("closed", Some(true))], "feat/x", Some("closed"))]
+    #[case::one_still_open(&[("closed", Some(true)), ("pending", Some(true))], "feat/x", None)]
+    #[case::another_layer_open(&[("closed", Some(true)), ("pending", Some(false))], "feat/x", None)]
+    #[case::not_the_claimed_pr(&[("closed", Some(false))], "feat/x", None)]
+    #[case::the_claim_moved_on(&[("closed", Some(true))], "feat/y", None)]
     fn a_closed_pr_is_its_fate(
-        #[case] links: &[(&str, bool)],
+        #[case] links: &[(&str, Option<bool>)],
         #[case] branch: &str,
         #[case] want: Option<&str>,
     ) {
         let links: Vec<Value> = links
             .iter()
-            .map(|(status, claimed)| json!({"status": status, "pr": {"claimed": claimed}}))
+            .map(|(status, claimed)| {
+                let pr = claimed.map_or_else(|| json!({}), |claimed| json!({"claimed": claimed}));
+
+                json!({"status": status, "pr": pr})
+            })
             .collect();
         let held = cache(&json!({"links": links, "branches": {"app": "feat/x"}}));
 
