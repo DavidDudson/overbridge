@@ -95,9 +95,8 @@ pub fn comment_targets(
             let entry = state.watching.as_ref()?.get(&key)?;
             let updated = row.updated_at.clone()?;
             let held = ledger.prs.get(&key);
-            let due = !is_paused(entry)
-                && state.workspaces.contains_key(&entry.ws)
-                && held.is_none_or(|held| held.updated != updated);
+            // a removed workspace keeps its inbox, so it reads them when it comes back
+            let due = !is_paused(entry) && held.is_none_or(|held| held.updated != updated);
 
             due.then(|| {
                 let target = CommentTarget {

@@ -80,6 +80,23 @@ fn comments_from_before_the_watched_turn_are_not_delivered() {
 }
 
 #[test]
+fn a_removed_workspace_finds_its_comment_in_the_inbox() {
+    let meta = tempfile::tempdir().unwrap();
+    let mut state = state();
+    state.workspaces.clear();
+
+    run(
+        meta.path(),
+        NOW,
+        &state,
+        (&rows("2027-01-01T00:00:00Z"), true),
+        |_| reply(),
+    );
+
+    assert_eq!(ids(meta.path(), "low"), ["comment:a"]);
+}
+
+#[test]
 fn a_pr_that_did_not_move_is_not_read_and_a_failed_read_is_asked_again() {
     let meta = tempfile::tempdir().unwrap();
     let state = state();
