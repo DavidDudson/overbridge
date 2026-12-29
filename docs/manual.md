@@ -136,7 +136,7 @@ A paused workspace resumes by itself: it waits on a blocker, a wait condition, a
 | `overbridge thaw <name> [--prompt <text>]` | reopen; the agent continues and reads the handoff, then does the prompt instead of the handoff's Next line |
 | `icebox <name> --prune` | also delete the repo's `icebox.prune` paths (only ignored, untracked ones; never `.git` or `.claude`) |
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
-| `overbridge pause <name>` | keep queued checks and accept unsaved work until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
+| `overbridge pause <name>` | stop the agent, keeping queued checks and accepting unsaved work, until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
 
 `start` and `tab` on a paused or iceboxed workspace thaw it with their `--prompt`. With `icebox.idle-days` set, the sidebar suggests iceboxing a workspace whose PRs are all drafts and idle that long. The merged-PR check removes iceboxed workspaces too.
 
@@ -156,7 +156,7 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 ### Wait
 
-`block` is refused, since nothing would wake the paused agent.
+`block` stops the agent until the blocker merges; the event that says so starts it again.
 
 | Command | Unblocks when |
 | --- | --- |
@@ -352,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
-| `armada blocked --on <item> --why <text>` | refused, like `block`: nothing would wake the paused agent |
+| `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
@@ -1307,7 +1307,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Review environments
 
-The watch opens no review environments, so `review-env` has no effect.
+With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. Each watch tick opens at most one. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
 
 ### Window settings
 

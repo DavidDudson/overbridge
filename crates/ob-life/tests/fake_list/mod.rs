@@ -21,8 +21,13 @@ fn answer(stream: UnixStream, wanted: &str, body: &str) {
     while reader.read_line(&mut line).unwrap_or(0) > 0 && !line.trim().is_empty() {
         line.clear();
     }
+    // a review environment also starts its agent on the server
+    let ensured =
+        wanted.contains("/prlist/reviews ") && head.starts_with("POST /agent/ensure/review-");
     let (status, reply) = if head.starts_with(wanted) {
         ("200 OK", body)
+    } else if ensured {
+        ("200 OK", "{}")
     } else {
         ("404 Not Found", "{}")
     };
