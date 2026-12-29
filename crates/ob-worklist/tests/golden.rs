@@ -1,6 +1,7 @@
 //! The model against golden results for the same rows.
 
 use ob_proto::gui::WorkRow;
+use ob_table::Cell;
 use ob_termtext::Color;
 use ob_worklist::{
     Class, Ranked, SORT_COLUMNS, SortKey, SortState, detail_lines, epic_cell, filter_ranked,
@@ -252,5 +253,36 @@ fn cells_and_looks_match() {
             status_glyph(&item, 0).color
         )),
         Some(("⠋", "⠙", Color::Yellow))
+    );
+}
+
+#[test]
+fn the_priority_column_keeps_class_order_inside_an_armada() {
+    let row = rows().swap_remove(0);
+    let pair = [
+        WorkRow {
+            id: "a".to_owned(),
+            ..row.clone()
+        },
+        WorkRow {
+            id: "b".to_owned(),
+            ..row
+        },
+    ];
+    let ranked = rank(&pair, &|found| {
+        Some(Class {
+            name: "A".to_owned(),
+            rank: if found.id == "a" { 1000 } else { 1002 },
+        })
+    });
+    let cells: Vec<_> = SORT_COLUMNS
+        .iter()
+        .filter(|column| column.id == "priority")
+        .flat_map(|column| ranked.iter().filter_map(column.value))
+        .collect();
+
+    assert!(
+        matches!(cells[..], [Cell::Number(first), Cell::Number(second)] if first < second),
+        "{cells:?}"
     );
 }
