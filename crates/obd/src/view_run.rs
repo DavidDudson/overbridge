@@ -295,12 +295,7 @@ fn with_pr_decor(root: &Path, lists: &Lists, model: &mut Value) {
         .to_string_lossy()
         .into_owned()];
     let held = |kind| lists.get(kind);
-    let Some(decor) = pr_decor(
-        &env,
-        &own,
-        held("prs"),
-        held("reviews"),
-    ) else {
+    let Some(decor) = pr_decor(&env, &own, held("prs"), held("reviews")) else {
         return;
     };
 
