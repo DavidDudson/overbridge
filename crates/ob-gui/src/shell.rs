@@ -610,8 +610,6 @@ impl Shell {
         let refused = requests_refused(under_agent(), launch.stub.as_ref());
         let requests =
             RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
-        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -640,9 +638,9 @@ impl Shell {
                 .theme_changes
                 .map(|changes| watch_themes(changes, cx)),
             requests,
-            proposals,
+            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
-            reviews,
+            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
