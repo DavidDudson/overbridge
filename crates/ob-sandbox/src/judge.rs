@@ -141,14 +141,19 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
             Verdict::WouldPrompt,
             "network access outside overbridge",
         ),
-        Kind::Tool if mcp_server(target).is_some_and(|server| cfg.allow_mcp.iter().any(|name| name == server)) => {
+        Kind::Tool
+            if mcp_server(target)
+                .is_some_and(|server| cfg.allow_mcp.iter().any(|name| name == server)) =>
+        {
             verdict("mcp-allowed", Verdict::Allow, "an allowed MCP server")
         }
-        Kind::Tool if mcp_server(target).is_some_and(|server| BLOCKED_MCP.contains(&server)) => verdict(
-            "mcp-off",
-            Verdict::WouldBlock,
-            "an MCP server that is off unless sandbox.allow-mcp lists it",
-        ),
+        Kind::Tool if mcp_server(target).is_some_and(|server| BLOCKED_MCP.contains(&server)) => {
+            verdict(
+                "mcp-off",
+                Verdict::WouldBlock,
+                "an MCP server that is off unless sandbox.allow-mcp lists it",
+            )
+        }
         Kind::Tool => verdict("tool", Verdict::WouldPrompt, "a tool outside overbridge"),
     }
 }
