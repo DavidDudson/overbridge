@@ -959,6 +959,8 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
 fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
         shell.controller.open_workspace("work");
         cx.notify();
     });
@@ -997,6 +999,17 @@ fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut T
 
         let main = cx.update(|window, _| window.window_handle());
         for popped in windows.into_iter().filter(|window| *window != main) {
+            for ws in ["other", "work"] {
+                shell.update(cx, |shell, cx| {
+                    shell.controller.open_workspace(ws);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                assert_eq!(
+                    VisualTestContext::from_window(popped, cx).window_title(),
+                    Some(format!("{} · {ws}", panel.content().label()))
+                );
+            }
             cx.update(|_, cx| popped.update(cx, |_, window, _| window.remove_window()))
                 .expect("the panel's window");
         }

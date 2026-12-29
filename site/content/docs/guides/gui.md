@@ -57,6 +57,10 @@ The size menu beside the address bar sets the page's real viewport: Fill (the si
 
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
 
+## Panels in their own window
+
+The browser and artifacts sides each have a **Move to its own window** button, so you can put the panel on a second screen. The panel keeps its page or document and follows the workspace you have open in the main window. Its side takes other content while the window is open. The panel's button or key brings the window forward, and closing the window, or picking the panel on a side, returns it to the column. A restart opens with the panel in the column.
+
 ## Cinema and Full
 
 The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.
