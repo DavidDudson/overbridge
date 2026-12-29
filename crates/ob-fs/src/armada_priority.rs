@@ -34,14 +34,18 @@ pub const fn class_of(sorted: usize) -> usize {
 /// The priority of every member of an unfinished armada.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Priorities {
-    by_workspace: BTreeMap<String, u32>,
-    by_item: BTreeMap<String, u32>,
+    by_workspace: BTreeMap<String, Option<u32>>,
+    by_item: BTreeMap<String, Option<u32>>,
 }
 
 impl Priorities {
     #[must_use]
     pub fn of_workspace(&self, ws: &str) -> u32 {
-        self.by_workspace.get(ws).copied().unwrap_or(DEFAULT)
+        self.by_workspace
+            .get(ws)
+            .copied()
+            .flatten()
+            .unwrap_or(DEFAULT)
     }
 
     /// No unfinished armada holds anything.
@@ -53,7 +57,7 @@ impl Priorities {
     /// By the item's `repo#id`.
     #[must_use]
     pub fn of_item(&self, key: &str) -> u32 {
-        self.by_item.get(key).copied().unwrap_or(DEFAULT)
+        self.by_item.get(key).copied().flatten().unwrap_or(DEFAULT)
     }
 
     fn with(mut self, armada: &Value) -> Self {
@@ -66,19 +70,26 @@ impl Priorities {
         let priority = armada["priority"]
             .as_u64()
             .and_then(|found| u32::try_from(found).ok())
-            .map_or(DEFAULT, |found| found.clamp(HIGHEST, LOWEST));
+            .map(|found| found.clamp(HIGHEST, LOWEST));
 
         for item in items {
             if let (Some(repo), Some(id)) = (item["repo"].as_str(), item["id"].as_str()) {
-                self.by_item.insert(format!("{repo}#{id}"), priority);
+                hold(&mut self.by_item, format!("{repo}#{id}"), priority);
             }
             if let Some(ws) = item["workspace"].as_str() {
-                self.by_workspace.insert(ws.to_owned(), priority);
+                hold(&mut self.by_workspace, ws.to_owned(), priority);
             }
         }
 
         self
     }
+}
+
+/// Of two armadas holding one member, the most urgent priority either sets.
+fn hold(found: &mut BTreeMap<String, Option<u32>>, key: String, priority: Option<u32>) {
+    let held = found.entry(key).or_default();
+
+    *held = [*held, priority].into_iter().flatten().min();
 }
 
 /// Every armada's priorities; a file that does not read or parse is skipped.
@@ -125,6 +136,29 @@ mod tests {
 
         assert_eq!((found.of_workspace("a"), found.of_item("app#7")), (1, 1));
         assert_eq!((found.of_workspace("b"), found.of_item("app#8")), (2, 2));
+    }
+
+    #[test]
+    fn a_member_of_two_armadas_takes_the_most_urgent_priority_set() {
+        let meta = tempfile::tempdir().expect("dir");
+        let armada = meta.path().join("armada");
+        std::fs::create_dir_all(&armada).expect("armada dir");
+        let held = r#""items":[{"repo":"app","id":"7","status":"running","workspace":"a"}]"#;
+        for (name, priority) in [
+            ("a", r#""priority":1,"#),
+            ("b", ""),
+            ("c", r#""priority":5,"#),
+        ] {
+            std::fs::write(
+                armada.join(format!("{name}.json")),
+                format!("{{{priority}{held}}}"),
+            )
+            .expect("armada");
+        }
+
+        let found = read(meta.path());
+
+        assert_eq!((found.of_workspace("a"), found.of_item("app#7")), (1, 1));
     }
 
     #[test]
