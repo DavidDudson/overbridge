@@ -25,6 +25,7 @@ mod listen_hint;
 mod mention;
 mod notif;
 mod passthrough;
+mod pending;
 mod pr_batch;
 mod pr_diff;
 mod pr_green;
@@ -85,6 +86,11 @@ pub use notif::{
 };
 pub(crate) use ob_meter::gh::is_rate_limited;
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
+pub use pending::{
+    Found, Graphql, LineComment, PendingReview, add as add_pending, add_to as add_to_pending,
+    discard as discard_pending, edit as edit_pending, find as find_pending,
+    submit as submit_pending, withdraw as withdraw_pending,
+};
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for,

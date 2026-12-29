@@ -163,6 +163,74 @@ fn every_recorded_post_calls_gh_and_prints_what_typescript_did() {
     }
 }
 
+/// A viewer with their own pending review: the plain post is refused and the held comments join it.
+/// Gives the exit and the GraphQL operations asked for, in order.
+fn play_pending(submit: &Value) -> (Exit, Vec<&'static str>) {
+    let golden = golden();
+    let mut case = golden["cases"][0].clone();
+    let mut held: Value = serde_json::from_str(case["held"].as_str().expect("held")).expect("json");
+    held["findings"]
+        .as_array_mut()
+        .expect("findings")
+        .truncate(1);
+    case["held"] = json!(held.to_string());
+    case["script"]["posts"] = json!([
+        { "ok": false, "stderr": "User can only have one pending review per pull request" },
+        { "ok": true, "stdout": json!({ "data": { "repository": { "pullRequest": {
+            "id": "P1",
+            "reviews": { "nodes": [{ "id": "R1", "comments": { "totalCount": 1 } }] },
+        } } } }).to_string() },
+        { "ok": true, "stdout": json!({ "data": { "addPullRequestReviewThread": {
+            "thread": { "comments": { "nodes": [{ "id": "C1" }] } },
+        } } }).to_string() },
+        submit,
+    ]);
+    let found = case["script"]["posts"][1].clone();
+    case["script"]["posts"]
+        .as_array_mut()
+        .expect("posts")
+        .push(found);
+    let played = play(&case);
+    let operations = played
+        .calls
+        .iter()
+        .filter_map(|call| serde_json::from_str::<Value>(call["input"].as_str()?).ok())
+        .filter_map(|body| {
+            let query = body["query"].as_str()?;
+
+            [
+                "reviews(states:PENDING",
+                "addPullRequestReviewThread",
+                "submitPullRequestReview",
+                "deletePullRequestReviewComment",
+            ]
+            .into_iter()
+            .find(|name| query.contains(name))
+        })
+        .collect();
+
+    (played.exit, operations)
+}
+
+#[test]
+fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fails() {
+    let sent = play_pending(&json!({ "ok": true, "stdout": "{}" }));
+    let failed = play_pending(&json!({
+        "ok": false,
+        "stdout": json!({ "errors": [{ "message": "no" }] }).to_string(),
+    }));
+    let joined = vec![
+        "reviews(states:PENDING",
+        "addPullRequestReviewThread",
+        "submitPullRequestReview",
+    ];
+    let mut withdrawn = joined.clone();
+    withdrawn.extend(["reviews(states:PENDING", "deletePullRequestReviewComment"]);
+
+    assert_eq!(sent, (Exit::Code(0), joined));
+    assert_eq!(failed, (Exit::Code(1), withdrawn));
+}
+
 #[test]
 fn a_hold_other_than_the_one_read_is_not_sent() {
     let golden = golden();

@@ -10,7 +10,10 @@ use std::time::Duration;
 use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
 use ob_fs::{LockPolicy, SystemPace, update_json};
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_gh::{
+    CliError, GhCall, GhProcess, GhRunner as _, LineComment, add_to_pending, find_pending,
+    submit_pending, withdraw_pending,
+};
 use serde_json::{Value, json};
 
 use super::{fail, hold, print, review_value, target, usage};
@@ -403,8 +406,89 @@ fn post_once(gh: Gh<'_>, url: &str, payload: &Payload) -> Sent {
 /// A send that GitHub did not take, worded for the user.
 struct NotSent(String);
 
+/// Whether GitHub refused the review because the viewer already has a pending one.
+fn pending_refused(reply: &str) -> bool {
+    reply.to_lowercase().contains("one pending review")
+}
+
+/// One GraphQL request through `gh`.
+fn graphql(gh: Gh<'_>, query: &str, variables: &Value) -> Result<Value, String> {
+    let body = json!({ "query": query, "variables": variables }).to_string();
+    let reply = gh(&["api", "graphql", "--input", "-"], Some(&body));
+    // gh exits non-zero on a GraphQL error but still prints the reply that names it
+    serde_json::from_str(&reply.stdout).map_err(|_unparsed| js_trim(&reply.stderr).to_owned())
+}
+
+/// Add the comments to the viewer's pending review and submit that, their own pending comments with it.
+/// A comment GitHub cannot place is listed in the body. Nothing added here stays pending when the submit fails.
+fn join_pending(
+    send: &Outgoing<'_>,
+    payload: Payload,
+    gh: Gh<'_>,
+) -> Result<(Payload, bool, u64), NotSent> {
+    let run = |query: &str, variables: Value| graphql(gh, query, &variables);
+    let not_sent = |why: String| {
+        NotSent(format!(
+            "the review may not have been sent ({why}). Check the PR before you try again"
+        ))
+    };
+    let pending = find_pending(
+        &run,
+        &send.held.slug,
+        send.held.pr.try_into().unwrap_or_default(),
+    )
+    .map_err(not_sent)?
+    .review
+    .ok_or_else(|| not_sent("the pending review is gone".to_owned()))?;
+    let (mut placed, mut unplaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
+
+    for note in payload.comments {
+        let comment = LineComment {
+            path: &note.file,
+            body: &note.body,
+            line: u64::try_from(note.line).unwrap_or_default(),
+            start: None,
+            start_left: note.left,
+            left: note.left,
+        };
+        match add_to_pending(&run, &pending.id, comment) {
+            Ok(id) => {
+                added.push(id);
+                placed.push(note);
+            }
+            Err(_refused) => unplaced.push(note),
+        }
+    }
+    let was_folded = !unplaced.is_empty();
+    let body = listed(&payload.body, unplaced);
+
+    if let Err(why) = submit_pending(&run, &pending.id, payload.event.name(), &body) {
+        // the submit may have landed with its reply lost, and a delete then removes published comments
+        let still_pending = find_pending(
+            &run,
+            &send.held.slug,
+            send.held.pr.try_into().unwrap_or_default(),
+        )
+        .is_ok_and(|found| found.review.is_some_and(|review| review.id == pending.id));
+        if still_pending {
+            withdraw_pending(&run, &added);
+        }
+        return Err(not_sent(why));
+    }
+
+    Ok((
+        Payload {
+            body,
+            comments: placed,
+            ..payload
+        },
+        was_folded,
+        pending.comments,
+    ))
+}
+
 /// Send the review, again with everything folded into the body when GitHub refuses a line comment.
-fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool), NotSent> {
+fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool, u64), NotSent> {
     let url = format!("repos/{}/pulls/{}/reviews", send.held.slug, send.held.pr);
     let parts = Parts {
         held: send.held,
@@ -412,6 +496,9 @@ fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool), NotSent> 
     };
     let payload = built(&parts, send.event, send.with_comments);
     let first = post_once(gh, &url, &payload);
+    if !first.ok && pending_refused(&format!("{}{}", first.stderr, first.stdout)) {
+        return join_pending(send, payload, gh);
+    }
     let refused = !first.ok
         && !payload.comments.is_empty()
         && line_comment_refused(&format!("{}{}", first.stderr, first.stdout));
@@ -425,7 +512,7 @@ fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool), NotSent> 
     };
 
     if reply.ok {
-        return Ok((used, was_folded));
+        return Ok((used, was_folded, 0));
     }
     let said = if reply.stderr.is_empty() {
         &reply.stdout
@@ -483,7 +570,7 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
 
     match deliver(&send, gh) {
         Err(NotSent(why)) => crate::audited::fail(io, &why),
-        Ok((used, was_folded)) => finish(env, &send, &used, was_folded, io),
+        Ok((used, was_folded, mine)) => finish(env, &send, &used, (was_folded, mine), io),
     }
 }
 
@@ -491,7 +578,7 @@ fn finish(
     env: &Env,
     send: &Outgoing<'_>,
     used: &Payload,
-    was_folded: bool,
+    (was_folded, mine): (bool, u64),
     io: &mut Io<'_>,
 ) -> Exit {
     if !record(env, send.ws, send.event) {
@@ -507,6 +594,11 @@ fn finish(
         "everything folded into the summary".to_owned()
     } else {
         "the summary".to_owned()
+    };
+    let how = if mine == 0 {
+        how
+    } else {
+        format!("{how} and your {mine} pending comment(s)")
     };
 
     print(
