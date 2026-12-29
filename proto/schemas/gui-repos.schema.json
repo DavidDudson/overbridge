@@ -293,7 +293,7 @@
           ]
         },
         "steps": {
-          "description": "The way of what is pending to its release, in order; empty when nothing is.",
+          "description": "The steps the pending merges take to release, in order; empty when nothing is pending.",
           "items": {
             "$ref": "#/$defs/ReleaseStep"
           },

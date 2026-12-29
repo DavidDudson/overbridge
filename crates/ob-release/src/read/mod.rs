@@ -40,7 +40,7 @@ pub struct Read {
     pub last: Vec<Merge>,
     /// There is more history than was read, so `pending` is a floor.
     pub more: bool,
-    /// The way of what is pending to its release; empty when nothing is.
+    /// The steps the pending merges take to release, in order; empty when nothing is pending.
     pub steps: Vec<Step>,
 }
 
@@ -72,24 +72,40 @@ pub fn query_part(alias: &str, owner: &str, name: &str, config: &ReleaseSection)
     let tags = if config.start == Some(Start::EveryMerge) {
         String::new()
     } else {
+        let prefix = json!(
+            config
+                .tag_pattern
+                .split(['*', '?', '['])
+                .next()
+                .unwrap_or_default()
+        );
         format!(
-            "recent: refs(refPrefix: \"refs/tags/\", first: 5, \
+            "recent: refs(refPrefix: \"refs/tags/\", query: {prefix}, first: 10, \
              orderBy: {{field: TAG_COMMIT_DATE, direction: DESC}}) {{ nodes {{ name target {{ oid \
              ... on Commit {{ {commit} }} ... on Tag {{ target {{ ... on Commit {{ {commit} }} }} }} }} }} }} "
         )
     };
-    let environments: Vec<&str> = std::iter::once(config.production_environment.as_str())
-        .chain(config.staging_environment.as_deref())
-        .collect();
-    let shipped = format!(
-        "shipped: deployments(environments: {}, first: 20, \
-         orderBy: {{field: CREATED_AT, direction: DESC}}) \
-         {{ nodes {{ environment commitOid latestStatus {{ state }} }} }}",
-        json!(environments),
-    );
+    let deployments = |field: &str, environment: &str| {
+        format!(
+            "{field}: deployments(environments: [{}], first: 20, \
+             orderBy: {{field: CREATED_AT, direction: DESC}}) \
+             {{ nodes {{ commitOid latestStatus {{ state }} }} }} ",
+            json!(environment),
+        )
+    };
+    let shipped = [
+        Some(deployments("live", &config.production_environment)),
+        config
+            .staging_environment
+            .as_deref()
+            .map(|environment| deployments("staged", environment)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<String>();
 
     format!(
-        "{alias}: repository(owner: {owner}, name: {name}) {{ {releases} {tags}{shipped} \
+        "{alias}: repository(owner: {owner}, name: {name}) {{ {releases} {tags}{shipped}\
          head: defaultBranchRef {{ target {{ ... on Commit {{ {commit} }} }} }} \
          file: object(expression: \"HEAD:overbridge.yml\") {{ ... on Blob {{ text }} }} \
          defaultBranchRef {{ name target {{ ... on Commit {{ history(first: 100) {{ pageInfo {{ hasNextPage }} \
@@ -255,16 +271,15 @@ fn evidence_of(
         };
     };
     let oid = text(commit, "/oid").unwrap_or_default();
-    let staging = config.staging_environment.as_deref();
-
     Evidence {
         merged,
         more,
         tag: tagged.map(|(name, _)| name.to_owned()),
         ci: evidence::ci(commit, config),
         run: evidence::run(commit, config),
-        staging: staging.map_or_default(|environment| evidence::deployment(repo, environment, oid)),
-        production: evidence::deployment(repo, &config.production_environment, oid),
+        passed: evidence::passed(commit, config),
+        staging: evidence::deployment(repo, "staged", oid),
+        production: evidence::deployment(repo, "live", oid),
     }
 }
 

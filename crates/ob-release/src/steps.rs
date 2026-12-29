@@ -53,8 +53,11 @@ pub struct Evidence {
     pub ci: StepState,
     /// The release workflow's newest run.
     pub run: StepState,
-    /// The newest deployment to each environment.
+    /// A job of that run has passed.
+    pub passed: bool,
+    /// The newest deployment to the staging environment.
     pub staging: StepState,
+    /// The newest deployment to the production environment.
     pub production: StepState,
 }
 
@@ -92,10 +95,10 @@ fn build(evidence: &Evidence) -> StepState {
     match (evidence.run, evidence.tag.is_some()) {
         // a deployment of the commit needed its build
         _ if deployed(evidence) => StepState::Done,
-        // a run stops for approval after the jobs before it
-        (StepState::Waiting, _) => StepState::Done,
-        // a run that tagged nothing proves no build
-        (StepState::Done, false) => StepState::NotReached,
+        // a run can stop for approval before it has built anything
+        (StepState::Waiting, _) if evidence.passed => StepState::Done,
+        // no job has passed yet, or a finished run tagged nothing
+        (StepState::Waiting, _) | (StepState::Done, false) => StepState::NotReached,
         (run, _) => run,
     }
 }
@@ -109,14 +112,43 @@ const fn approval(evidence: &Evidence) -> StepState {
 }
 
 /// An every-merge repo with no deployments releases by its workflow run.
-fn production(start: Start, evidence: &Evidence) -> StepState {
+fn production(start: Start, staged: bool, evidence: &Evidence) -> StepState {
     match (evidence.production, start) {
-        (StepState::NotReached, Start::EveryMerge) if evidence.run != StepState::Waiting => {
+        (StepState::NotReached, Start::EveryMerge)
+            if !staged && evidence.run != StepState::Waiting =>
+        {
             evidence.run
         }
         (StepState::Waiting, _) => StepState::NotReached,
         (production, _) => production,
     }
+}
+
+/// Puts a failed release run on the first release step it left unfinished, unless a step already shows it.
+fn with_failed_run(steps: Vec<Step>, run: StepState) -> Vec<Step> {
+    let release = |step: &Step| !matches!(step.kind, StepKind::Merged | StepKind::Ci);
+    let shown = steps
+        .iter()
+        .any(|step| release(step) && step.state == StepState::Failed);
+    let stopped = (run == StepState::Failed && !shown)
+        .then(|| {
+            steps.iter().position(|step| {
+                release(step) && step.kind != StepKind::Approval && step.state != StepState::Done
+            })
+        })
+        .flatten();
+
+    steps
+        .into_iter()
+        .enumerate()
+        .map(|(at, step)| match stopped {
+            Some(stopped) if stopped == at => Step {
+                state: StepState::Failed,
+                ..step
+            },
+            _ => step,
+        })
+        .collect()
 }
 
 /// The steps of the repo's release style, in order; none for a repo that does not release.
@@ -139,7 +171,7 @@ pub fn steps(config: &ReleaseSection, evidence: &Evidence) -> Vec<Step> {
         )
     };
 
-    [
+    let shown = [
         Some(merged),
         Some(step(StepKind::Ci, evidence.ci)),
         tagged.then(|| tag_step(start, evidence.tag.as_deref())),
@@ -151,9 +183,14 @@ pub fn steps(config: &ReleaseSection, evidence: &Evidence) -> Vec<Step> {
             .staging_environment
             .as_ref()
             .map(|_| step(StepKind::Staging, evidence.staging)),
-        Some(step(StepKind::Production, production(start, evidence))),
+        Some(step(
+            StepKind::Production,
+            production(start, config.staging_environment.is_some(), evidence),
+        )),
     ]
     .into_iter()
     .flatten()
-    .collect()
+    .collect();
+
+    with_failed_run(shown, evidence.run)
 }

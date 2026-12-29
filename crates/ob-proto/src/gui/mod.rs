@@ -2466,7 +2466,7 @@ pub struct RepoRelease {
     /// `pending` holds only the newest of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
-    /// The way of what is pending to its release, in order; empty when nothing is.
+    /// The steps the pending merges take to release, in order; empty when nothing is pending.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<ReleaseStep>,
 }

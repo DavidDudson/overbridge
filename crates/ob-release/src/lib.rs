@@ -53,7 +53,7 @@ pub struct ReleaseSection {
     pub ask_before_production: bool,
     /// When a change counts as released.
     pub released_when: ReleasedWhen,
-    /// The deployment environment that `released-when: deployed` reads.
+    /// The deployment environment that `released-when: deployed` and the Production step read.
     pub production_environment: String,
     /// The deployment environment shown as a staging step; unset shows none.
     #[serde(skip_serializing_if = "Option::is_none")]

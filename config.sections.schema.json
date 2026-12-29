@@ -1471,7 +1471,7 @@
           "default": "published"
         },
         "production-environment": {
-          "description": "The deployment environment that `released-when: deployed` reads.",
+          "description": "The deployment environment that `released-when: deployed` and the Production step read.",
           "type": "string",
           "default": "production"
         },

@@ -7,8 +7,9 @@ use crate::ReleaseSection;
 use crate::steps::StepState;
 
 /// What is asked of each commit a release could be cut from.
-pub(super) const COMMIT_FIELDS: &str = "oid status { state } checkSuites(first: 30) { nodes { status conclusion \
-     checkRuns { totalCount } workflowRun { createdAt file { path } } } }";
+pub(super) const COMMIT_FIELDS: &str = "oid status { state } checkSuites(first: 30) { pageInfo { hasNextPage } nodes { status conclusion \
+     checkRuns { totalCount } \
+     passed: checkRuns(filterBy: {conclusions: [SUCCESS]}) { totalCount } workflowRun { createdAt file { path } } } }";
 
 fn suites(commit: &Value) -> impl Iterator<Item = &Value> {
     commit
@@ -62,6 +63,11 @@ pub(super) fn ci(commit: &Value, config: &ReleaseSection) -> StepState {
         .chain(status)
         .collect();
 
+    let cut = commit
+        .pointer("/checkSuites/pageInfo/hasNextPage")
+        .and_then(Value::as_bool)
+        == Some(true);
+
     [
         StepState::Failed,
         StepState::Running,
@@ -70,28 +76,41 @@ pub(super) fn ci(commit: &Value, config: &ReleaseSection) -> StepState {
     ]
     .into_iter()
     .find(|state| found.contains(state))
+    // a suite past the first page may have failed
+    .filter(|state| !(cut && *state == StepState::Done))
     .unwrap_or_default()
 }
 
 /// The release workflow's newest run on the commit.
 pub(super) fn run(commit: &Value, config: &ReleaseSection) -> StepState {
-    suites(commit)
-        .filter(|suite| is_release(suite, config))
-        .max_by_key(|suite| text(suite, "/workflowRun/createdAt"))
+    newest_run(commit, config)
         .and_then(suite_state)
         .unwrap_or_default()
 }
 
-/// The newest deployment of `oid` to `environment`.
-pub(super) fn deployment(repo: &Value, environment: &str, oid: &str) -> StepState {
+/// Whether a job of that run has passed.
+pub(super) fn passed(commit: &Value, config: &ReleaseSection) -> bool {
+    newest_run(commit, config)
+        .and_then(|suite| suite.pointer("/passed/totalCount"))
+        .and_then(Value::as_u64)
+        .is_some_and(|count| count > 0)
+}
+
+fn newest_run<'a>(commit: &'a Value, config: &ReleaseSection) -> Option<&'a Value> {
+    suites(commit)
+        .filter(|suite| is_release(suite, config))
+        .max_by_key(|suite| text(suite, "/workflowRun/createdAt"))
+}
+
+/// The newest deployment of `oid` among those asked under `field`.
+pub(super) fn deployment(repo: &Value, field: &str, oid: &str) -> StepState {
     let newest = repo
-        .pointer("/shipped/nodes")
+        .get(field)
+        .and_then(|asked| asked.get("nodes"))
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|node| {
-            text(node, "/environment") == Some(environment) && text(node, "/commitOid") == Some(oid)
-        });
+        .find(|node| text(node, "/commitOid") == Some(oid));
 
     match newest.and_then(|node| text(node, "/latestStatus/state")) {
         // a deployment a later one replaced reads INACTIVE, and it did succeed

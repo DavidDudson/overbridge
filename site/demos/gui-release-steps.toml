@@ -1,4 +1,4 @@
-description = "The Repos screen on sample data: a Now column that says what holds each repo's next release up."
+description = "The Repos screen on sample data: a note on each repo's row that says what holds its next release up."
 width = 1280
 height = 720
 video = "gui-release-steps-8caebc02.mp4"

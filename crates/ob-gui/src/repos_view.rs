@@ -45,7 +45,8 @@ impl ReposScreen {
         let first = self.read.is_none();
         let changed = self.read.as_ref() != Some(&found);
         self.read = Some(found);
-        if first {            self.reveal();
+        if first {
+            self.reveal();
         }
 
         Ok(changed)
