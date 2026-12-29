@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ob_fs::{LockPolicy, StateLock, SystemPace, link_target, write_shared};
 use serde_json::{Map, Value as Json};
 
 use crate::agent_settings::pretty;
@@ -26,14 +27,13 @@ pub enum ClaudeTrustError {
     },
 }
 
-/// Sibling and rename, so a Claude starting at once never reads half a file.
-fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, text)?;
+/// The lock of the real config file. Claude Code's own lock is `.claude.json.lock`, so this is not that name.
+fn lock_config(config_file: &Path) -> io::Result<StateLock> {
+    let mut lock = link_target(config_file)?.into_os_string();
+    lock.push(".overbridge.lock");
 
-    fs::rename(&tmp, file)
+    StateLock::acquire(Path::new(&lock), LockPolicy::default(), &SystemPace)
+        .map_err(io::Error::other)
 }
 
 /// `path` with symlinks resolved, though it may not exist yet: the deepest existing ancestor is resolved and the
@@ -76,6 +76,8 @@ fn update_projects(
         file: config_file.display().to_string(),
         source,
     };
+    // held over the read and the write, so two launches never drop each other's entry
+    let _lock = lock_config(config_file).map_err(io_fault)?;
     let config: Map<String, Json> = match fs::read_to_string(config_file) {
         Err(fault) if fault.kind() == io::ErrorKind::NotFound => Map::new(),
         Err(fault) => return Err(io_fault(fault)),
@@ -102,7 +104,8 @@ fn update_projects(
     let mut out = config;
     out.insert("projects".to_owned(), Json::Object(next));
 
-    write_atomic(config_file, &pretty(&Json::Object(out))).map_err(io_fault)
+    write_shared(config_file, pretty(&Json::Object(out)).as_bytes())
+        .map_err(|fault| io_fault(fault.into()))
 }
 
 /// Marks workspace folder `dir` trusted.
@@ -266,6 +269,58 @@ mod tests {
         assert_eq!(
             read(&fixture.config),
             json!({"projects": {key: {"hasTrustDialogAccepted": true}}})
+        );
+    }
+
+    #[test]
+    fn rewriting_the_config_keeps_its_mode_and_symlink() {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        let fixture = fixture();
+        let real = fixture.config.with_file_name("real.json");
+        fs::write(&real, "{}").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &fixture.config).unwrap();
+
+        claude_trust(
+            &fixture.config,
+            &fixture.root,
+            &fixture.root.join("a"),
+            &|_| {},
+        )
+        .unwrap();
+
+        assert!(fs::symlink_metadata(&fixture.config).unwrap().is_symlink());
+        assert_eq!(
+            fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            read(&real),
+            json!({"projects": {fixture.root.join("a").display().to_string(): {"hasTrustDialogAccepted": true}}})
+        );
+    }
+
+    fn trust(fixture: &Fixture, folder: &Path) {
+        claude_trust(&fixture.config, &fixture.root, folder, &|_| {}).unwrap();
+    }
+
+    #[test]
+    fn concurrent_trust_writes_keep_every_entry() {
+        let fixture = fixture();
+        let folders: Vec<PathBuf> = (0..16)
+            .map(|at| fixture.root.join(format!("w{at}")))
+            .collect();
+
+        std::thread::scope(|scope| {
+            for folder in &folders {
+                scope.spawn(|| trust(&fixture, folder));
+            }
+        });
+
+        assert_eq!(
+            read(&fixture.config)["projects"].as_object().unwrap().len(),
+            16
         );
     }
 

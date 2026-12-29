@@ -5110,6 +5110,7 @@ dependencies = [
 name = "ob-analytics"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-proto",
  "pretty_assertions",
  "rusqlite",
@@ -5313,6 +5314,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-state",
+ "ob-termtext",
  "ob-time",
  "ob-units",
  "pretty_assertions",
@@ -5396,6 +5398,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-shellview",
+ "ob-spawn",
  "serde_json",
  "sha2",
  "thiserror 2.0.21",
@@ -5458,6 +5461,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "ob-shellview",
+ "ob-termtext",
  "ob-time",
  "pretty_assertions",
  "serde",
@@ -5556,6 +5560,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-shellview",
+ "ob-spawn",
  "ob-testkit",
  "pretty_assertions",
  "regress",
@@ -5573,6 +5578,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-proc",
+ "ob-spawn",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5608,6 +5614,7 @@ dependencies = [
  "ob-migrate",
  "ob-proto",
  "ob-section",
+ "ob-spawn",
  "ob-state",
  "ob-task",
  "ob-terminal",
@@ -5730,6 +5737,7 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "ob-table",
+ "ob-termtext",
  "ob-time",
  "predicates",
  "pretty_assertions",
@@ -5750,6 +5758,7 @@ dependencies = [
  "ob-gh",
  "ob-history",
  "ob-ids",
+ "ob-spawn",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5896,6 +5905,7 @@ dependencies = [
  "ob-stack",
  "ob-stacks",
  "ob-sweep",
+ "ob-termtext",
  "ob-time",
  "ob-units",
  "ob-view",
@@ -5979,6 +5989,7 @@ dependencies = [
 name = "ob-meter"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -6080,6 +6091,7 @@ name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-fs",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -6268,6 +6280,7 @@ dependencies = [
  "ob-request",
  "ob-request-policy",
  "ob-shellview",
+ "ob-spawn",
  "ob-termtext",
  "ob-time",
  "pretty_assertions",
@@ -6411,6 +6424,7 @@ version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
  "rstest",
+ "tempfile",
 ]
 
 [[package]]
@@ -6514,6 +6528,7 @@ version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
  "serde_json",
+ "unicode-width",
 ]
 
 [[package]]
@@ -6554,6 +6569,7 @@ dependencies = [
  "ob-config",
  "ob-explore",
  "ob-feed",
+ "ob-fs",
  "ob-git",
  "ob-ids",
  "ob-mux",
@@ -6612,6 +6628,7 @@ dependencies = [
  "ob-request",
  "ob-section",
  "ob-shellview",
+ "ob-spawn",
  "ob-stacks",
  "ob-state",
  "ob-task",
@@ -6713,6 +6730,7 @@ name = "ob-worklist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-fs",
  "ob-ids",
  "ob-proto",
  "ob-table",
@@ -6766,6 +6784,7 @@ dependencies = [
  "ob-mux",
  "ob-proto",
  "ob-shellview",
+ "ob-spawn",
  "ob-time",
  "ob-turn",
  "pretty_assertions",

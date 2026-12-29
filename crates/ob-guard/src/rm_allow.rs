@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use ob_shellview::split_command;
 use regress::Regex;
@@ -59,20 +60,21 @@ fn present(workspace: &Map<String, Value>, key: &str) -> bool {
         .is_some_and(|value| !value.is_null() && *value != Value::Bool(false))
 }
 
+const GIT_LIMIT: Duration = Duration::from_secs(10);
+
 fn git(wt: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .arg("-C")
         .arg(wt)
         .args(args)
-        .output()
-        .ok()?;
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
 
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    out.success.then_some(out.stdout)
 }
 
-/// Any git error counts as unpushed.
+/// Any git error counts as unsaved.
 fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
     repos
         .keys()
@@ -80,7 +82,7 @@ fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
             let wt = root.join(ws).join(repo);
 
             wt.exists()
-                && (git(&wt, &["status", "--porcelain"]).is_some_and(|text| !text.is_empty())
+                && (git(&wt, &["status", "--porcelain"]).is_none_or(|text| !text.is_empty())
                     || git(&wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
                         .is_none_or(|text| text != "0"))
         })
@@ -386,6 +388,18 @@ mod tests {
         let (_d, root, meta, wt) = world(&json!({}));
 
         std::fs::write(wt.join("g"), "y").unwrap();
+
+        assert_eq!(
+            verdict(&root, &meta, "ws1"),
+            Err(Refusal::Unsaved("app".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_status_that_cannot_be_read_is_refused() {
+        let (_d, root, meta, wt) = world(&json!({}));
+
+        sh(&wt, &["config", "status.showUntrackedFiles", "bogus"]);
 
         assert_eq!(
             verdict(&root, &meta, "ws1"),

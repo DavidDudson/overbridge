@@ -1,5 +1,7 @@
 use ob_propose::{Batch, ChangeProposal, Status, result_of};
 
+use ob_termtext::one_line;
+
 use crate::input::Input;
 use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, clip_ansi, colorize, dim, is_unsafe, safe};
 use crate::word::{paint_segs, word_segments};
@@ -96,19 +98,6 @@ fn printable(key: &str) -> bool {
         (Some(letter), None) => letter >= ' ' && !('\u{7f}'..='\u{9f}').contains(&letter),
         _ => false,
     }
-}
-
-/// A note is one line, so a paste's line breaks and tabs become spaces.
-fn one_line(pasted: &str) -> String {
-    pasted
-        .replace("\r\n", "\n")
-        .chars()
-        .map(|letter| match letter {
-            '\r' | '\n' | '\t' => ' ',
-            other => other,
-        })
-        .filter(|&letter| !is_unsafe(letter))
-        .collect()
 }
 
 fn pasted_note(state: &UiState, pasted: &str) -> Step {

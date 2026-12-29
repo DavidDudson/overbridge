@@ -1,15 +1,19 @@
 //! The pane's keys against a fake world: what each asks of the host and what the screen says after.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::time::Duration;
 
 use ob_diffview::{Chunk, ChunkKind};
 use ob_proto::gui::ReviewRow;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 
 use super::list::Fault;
 use super::pane::{After, Host, Job, Pane};
+use super::session;
 use super::step::Item;
+use crate::tty::Terminal;
 use crate::tty::input::Input;
 
 struct Fake {
@@ -251,4 +255,67 @@ fn notes_survive_leaving_the_review_and_coming_back() {
     press(&mut pane, &["enter", "c", "x", "enter", "q", "enter"]);
 
     assert_eq!(screen(&mut pane).contains("1 note"), true);
+}
+
+/// Hands the session one scripted read at a time; the input ends after the last.
+struct Scripted(VecDeque<&'static [u8]>);
+
+impl Terminal for Scripted {
+    fn size(&self) -> (usize, usize) {
+        (100, 24)
+    }
+
+    fn read(&mut self, wait: Duration) -> Option<Vec<u8>> {
+        if wait.is_zero() {
+            return Some(Vec::new());
+        }
+
+        self.0.pop_front().map(<[u8]>::to_vec)
+    }
+
+    fn write(&mut self, _frame: &str) {}
+}
+
+#[rstest]
+#[case::approve_key_in_the_review(&[b"\r".as_slice(), b"\x1b[200~y\x1b[201~"])]
+#[case::cut_between_reads(&[b"\r".as_slice(), b"\x1b[200~n\r", b"y\x1b[20", b"1~"])]
+#[case::start_marker_cut(&[b"\r".as_slice(), b"\x1b[20", b"0~y\x1b[201~"])]
+#[case::a_resize_inside_the_start_marker(&[b"\r".as_slice(), b"\x1b[20", b"", b"0~y\x1b[201~"])]
+#[case::opening_and_approving_from_the_list(&[b"\x1b[200~\ry\x1b[201~".as_slice()])]
+#[case::clearing_from_the_list(&[b"\x1b[200~d\x1b[201~".as_slice()])]
+fn a_paste_never_acts_in_the_local_review(#[case] reads: &[&'static [u8]]) {
+    let world = fake(false, "");
+
+    session::run(
+        &mut Pane::new(&world),
+        &mut Scripted(reads.iter().copied().collect()),
+    );
+
+    assert_eq!(*world.ran.borrow(), []);
+}
+
+#[test]
+fn a_paste_into_a_note_is_one_line_of_text() {
+    let world = fake(false, "");
+
+    session::run(
+        &mut Pane::new(&world),
+        &mut Scripted(VecDeque::from([
+            b"\r".as_slice(),
+            b"c",
+            b"\x1b[200~fix\r\ny\x1b[201~",
+            b"\r",
+            b"s",
+        ])),
+    );
+
+    assert_eq!(
+        world
+            .ran
+            .borrow()
+            .iter()
+            .map(|job| matches!(job, Job::Deliver { text, .. } if text.contains("fix y")))
+            .collect::<Vec<_>>(),
+        [true]
+    );
 }

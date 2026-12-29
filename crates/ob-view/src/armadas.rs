@@ -20,6 +20,8 @@ pub struct Stored {
     #[serde(default)]
     at_once: Option<u32>,
     #[serde(default)]
+    priority: Option<u32>,
+    #[serde(default)]
     items: Vec<StoredItem>,
 }
 
@@ -117,6 +119,7 @@ pub fn armadas(input: Input) -> Armadas {
                 paused: stored.paused,
                 focus: stored.focus,
                 at_once: stored.at_once,
+                priority: stored.priority,
                 items: stored
                     .items
                     .into_iter()
@@ -254,6 +257,7 @@ mod tests {
             pauses: 0,
             focus: Some("app#9".to_owned()),
             at_once: Some(2),
+            priority: None,
             items: vec![ob_armada::Item {
                 repo: "app".to_owned(),
                 id: "9".to_owned(),

@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge armada ls lists two armadas, and overbridge armada priority puts one ahead of the other."
+width = 1280
+height = 720
+video = "cli-armada-priority-70f6b10f.mp4"
+video_sha256 = "70f6b10f7bf853564c8f15daef10791e4105ee4e29b067da3f8fc23b792935a6"
+poster = "cli-armada-priority-d4b92080.png"
+poster_sha256 = "d4b920806f389d99b87353f8022929fee9f69e885e07c43cb79e230739aac4a3"

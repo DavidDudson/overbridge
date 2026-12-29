@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -93,10 +92,6 @@ pub(crate) fn take(report: &Path) -> Option<Usage> {
     parse(&text)
 }
 
-fn is_program(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
-}
-
 pub(crate) fn resolved(
     cmd: &[String],
     cwd: Option<&Path>,
@@ -108,7 +103,7 @@ pub(crate) fn resolved(
         |dir| Some(dir.to_path_buf()),
     )?;
     let found = if program.contains('/') {
-        Some(base.join(program)).filter(|path| is_program(path))
+        Some(base.join(program)).filter(|path| ob_spawn::is_executable(path))
     } else {
         let paths = env
             .iter()
@@ -118,7 +113,7 @@ pub(crate) fn resolved(
             .or_else(|| std::env::var_os("PATH"))?;
         std::env::split_paths(&paths)
             .map(|dir| base.join(dir).join(program))
-            .find(|path| is_program(path))
+            .find(|path| ob_spawn::is_executable(path))
     }?;
 
     Some(

@@ -1,5 +1,6 @@
 use std::sync::LazyLock;
 
+use ob_termtext::{Chunk, Paste};
 use regex::Regex;
 
 /// Clicks and drags are dropped: the review pane has no use for them.
@@ -14,82 +15,26 @@ pub(crate) enum Input {
     Other,
 }
 
-const PASTE_START: &[u8] = b"\x1b[200~";
-const PASTE_END: &[u8] = b"\x1b[201~";
-
-/// What a read left unfinished: an open paste, or the head of its start marker.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Pending {
-    held: Vec<u8>,
-    pasting: bool,
-}
-
-fn find(bytes: &[u8], marker: &[u8]) -> Option<usize> {
-    bytes
-        .windows(marker.len())
-        .position(|window| window == marker)
-}
+/// What a read left unfinished.
+pub(crate) type Pending = Paste;
 
 fn keys(bytes: &[u8]) -> Vec<Input> {
     decode(&String::from_utf8_lossy(bytes))
 }
 
-/// How many trailing bytes may be the start of a paste marker the next read finishes.
-fn split_marker(bytes: &[u8]) -> usize {
-    (1..PASTE_START.len())
-        .find(|&length| {
-            PASTE_START
-                .get(..length)
-                .is_some_and(|head| bytes.ends_with(head))
-        })
-        .unwrap_or(0)
-}
-
 /// Decodes one read, keeping each bracketed paste whole however the reads cut it.
 #[must_use]
 pub(crate) fn feed(pending: &Pending, bytes: &[u8]) -> (Vec<Input>, Pending) {
-    // An escape the next read does not continue was the Escape key.
-    let escaped = !pending.pasting && pending.held == b"\x1b" && !bytes.starts_with(b"[");
-    let held: &[u8] = if escaped { &[] } else { &pending.held };
-    let data = [held, bytes].concat();
-    let mut rest = data.as_slice();
-    let mut pasting = pending.pasting;
-    let mut out = if escaped {
-        keys(&pending.held)
-    } else {
-        Vec::new()
-    };
+    let (chunks, next) = pending.feed(bytes);
+    let inputs = chunks
+        .into_iter()
+        .flat_map(|chunk| match chunk {
+            Chunk::Keys(typed) => keys(&typed),
+            Chunk::Paste(pasted) => vec![Input::Paste(pasted)],
+        })
+        .collect();
 
-    loop {
-        let marker = if pasting { PASTE_END } else { PASTE_START };
-        let Some(at) = find(rest, marker) else { break };
-        let (before, after) = rest.split_at(at);
-
-        if pasting {
-            out.push(Input::Paste(String::from_utf8_lossy(before).into_owned()));
-        } else {
-            out.extend(keys(before));
-        }
-        rest = after.get(marker.len()..).unwrap_or_default();
-        pasting = !pasting;
-    }
-
-    let held = if pasting {
-        rest
-    } else {
-        let (typed, cut) = rest.split_at(rest.len().saturating_sub(split_marker(rest)));
-
-        out.extend(keys(typed));
-        cut
-    };
-
-    (
-        out,
-        Pending {
-            held: held.to_vec(),
-            pasting,
-        },
-    )
+    (inputs, next)
 }
 
 const WHEEL_LINES: i32 = 3;
@@ -190,11 +135,9 @@ pub(crate) fn decode(data: &str) -> Vec<Input> {
 /// Releases a held marker head as typed keys once no more input follows it. An open paste stays held.
 #[must_use]
 pub(crate) fn idle(pending: Pending) -> (Vec<Input>, Pending) {
-    if pending.pasting {
-        return (Vec::new(), pending);
-    }
+    let (typed, next) = pending.idle();
 
-    (keys(&pending.held), Pending::default())
+    (keys(&typed), next)
 }
 
 #[cfg(test)]

@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -87,8 +86,7 @@ fn is_dir(path: &str) -> bool {
 }
 
 fn is_file(path: &str) -> bool {
-    std::fs::metadata(path)
-        .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+    ob_spawn::is_executable(Path::new(path))
         && rustix::fs::access(path, rustix::fs::Access::EXEC_OK).is_ok()
 }
 

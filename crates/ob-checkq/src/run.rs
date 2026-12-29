@@ -1079,6 +1079,7 @@ mod tests {
             hold: None,
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         }
     }
 

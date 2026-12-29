@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::Command;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -40,6 +40,8 @@ const DEFAULT_USAGE_INTERVAL_SECONDS: f64 = 60.0;
 const DEFAULT_IDLE_DAYS: f64 = 7.0;
 /// The server samples at least this often.
 const USAGE_PASS_MS: f64 = 10_000.0;
+
+const GIT_LIMIT: Duration = Duration::from_secs(10);
 /// How many intervals apart two samples may be and still be one stretch.
 const GAP_INTERVALS: f64 = 2.5;
 
@@ -473,18 +475,15 @@ fn remote_slug(dir: &Path) -> Option<String> {
     if !dir.is_dir() {
         return None;
     }
-    let out = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .arg("-C")
         .arg(dir)
-        .args(["remote", "get-url", "origin"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+        .args(["remote", "get-url", "origin"]);
+    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
 
-    out.status.success().then(|| {
-        String::from_utf8_lossy(&out.stdout)
-            .trim()
+    out.success.then(|| {
+        out.stdout
             .parse::<ob_ids::GithubRepo>()
             .ok()
             .map(|repo| repo.to_string())

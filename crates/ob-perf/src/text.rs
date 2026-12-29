@@ -1,39 +1,16 @@
-//! String helpers that count UTF-16 units, as JavaScript `padEnd`, `padStart` and `slice` do.
+//! Ages, and padding and cuts by terminal columns.
 
 #[must_use]
 pub(crate) fn ago(ms: i64) -> String {
     ob_time::age::MINUTES.ms(ms)
 }
 
-fn units(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
-}
+pub(crate) use ob_termtext::{cell as pad_end, pad_start};
 
-fn fill(text: &str, width: usize) -> String {
-    " ".repeat(width.saturating_sub(units(text)))
-}
-
-#[must_use]
-pub(crate) fn pad_end(text: &str, width: usize) -> String {
-    format!("{text}{}", fill(text, width))
-}
-
-#[must_use]
-pub(crate) fn pad_start(text: &str, width: usize) -> String {
-    format!("{}{text}", fill(text, width))
-}
-
-/// A letter straddling the cut is dropped.
+/// A wide letter straddling the cut is dropped.
 #[must_use]
 pub(crate) fn head(text: &str, count: usize) -> String {
-    let mut used = 0_usize;
-
-    text.chars()
-        .take_while(|letter| {
-            used = used.saturating_add(letter.len_utf16());
-            used <= count
-        })
-        .collect()
+    ob_termtext::clip(text, count).to_owned()
 }
 
 #[cfg(test)]
@@ -59,11 +36,12 @@ mod tests {
     }
 
     #[test]
-    fn widths_count_utf16_units() {
+    fn widths_count_columns() {
         assert_eq!(pad_end("a😀", 5), "a😀  ");
         assert_eq!(pad_start("😀", 4), "  😀");
         assert_eq!(head("a😀b", 2), "a");
         assert_eq!(head("a😀b", 3), "a😀");
         assert_eq!(head("abc", 9), "abc");
+        assert_eq!(pad_end("界", 4), "界  ");
     }
 }

@@ -1,4 +1,6 @@
-use ob_termtext::strip_ansi;
+use ob_termtext::{char_width, strip_ansi};
+
+pub(crate) use ob_termtext::text_width;
 
 pub(crate) const ESC: char = '\u{1b}';
 pub(crate) const RESET: &str = "\u{1b}[0m";
@@ -27,32 +29,6 @@ pub(crate) fn colorize(text: &str, code: &str) -> String {
 pub(crate) const RED: &str = "31";
 pub(crate) const GREEN: &str = "32";
 pub(crate) const CYAN: &str = "36";
-
-const WIDE_BMP: [u32; 7] = [0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab];
-
-const fn is_private_use(code: u32) -> bool {
-    (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000
-}
-
-/// 2 for emoji, 0 for variation selectors and joiners, else 1.
-fn char_width(letter: char) -> usize {
-    let code = u32::from(letter);
-
-    if code == 0xfe0f || code == 0x200d {
-        0
-    } else if is_private_use(code) {
-        1
-    } else if code >= 0x1f000 || WIDE_BMP.contains(&code) {
-        2
-    } else {
-        1
-    }
-}
-
-#[must_use]
-pub(crate) fn text_width(text: &str) -> usize {
-    text.chars().map(char_width).sum()
-}
 
 const fn is_control(code: u32) -> bool {
     code <= 0x1f || (code >= 0x7f && code <= 0x9f)

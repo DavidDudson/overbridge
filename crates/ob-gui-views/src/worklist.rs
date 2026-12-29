@@ -361,6 +361,7 @@ mod tests {
             links: Vec::new(),
             guesses: Vec::new(),
             priority: None,
+            place: None,
             kind: None,
             updated_at: String::new(),
             owner: None,

@@ -23,6 +23,7 @@ use ob_diffview::{SHIP_PROMPT, chunks_of};
 use ob_fs::SystemPace;
 use ob_proto::gui::ReviewRow;
 use ob_stacks::{stack_branches, worktree_path};
+use ob_termtext::{PASTE_OFF, PASTE_ON};
 use serde_json::Value;
 
 use self::pane::{Host, Job, Pane};
@@ -30,6 +31,7 @@ use self::step::Item;
 use crate::diff_git::Proc;
 use crate::diff_show::default_branch;
 use crate::git::run_out_within;
+use crate::tty::Terminal as _;
 use crate::tty::raw::Screen;
 use crate::{Exit, Io};
 
@@ -290,6 +292,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return Exit::Code(1);
     };
 
+    screen.write(PASTE_ON);
     session::run(
         &mut Pane::new(Real {
             env,
@@ -298,6 +301,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         }),
         &mut screen,
     );
+    screen.write(PASTE_OFF);
 
     Exit::Code(0)
 }

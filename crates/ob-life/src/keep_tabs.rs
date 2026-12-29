@@ -51,7 +51,11 @@ fn take_lock(meta: &Path, tab: &str, retry: bool) -> Result<bool, Failure> {
             if !retry || !is_stale(&path) {
                 return Ok(false);
             }
-            drop(std::fs::remove_file(&path));
+            if let Some(aside) = ob_fs::set_stale_aside(&path, is_stale)
+                .map_err(|fault| Failure::say(format!("{}: {fault}", path.display())))?
+            {
+                drop(std::fs::remove_file(aside));
+            }
 
             take_lock(meta, tab, false)
         }

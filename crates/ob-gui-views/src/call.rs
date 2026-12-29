@@ -167,6 +167,17 @@ pub(crate) fn armada_focus_call(name: &str, item: Option<&str>) -> ActionCall {
     ActionCall::new(Action::ArmadaFocus, args)
 }
 
+#[must_use]
+pub(crate) fn armada_priority_call(name: &str, priority: u32) -> ActionCall {
+    ActionCall::new(
+        Action::ArmadaPriority,
+        [
+            ("name", name.into()),
+            ("priority", priority.to_string().into()),
+        ],
+    )
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {

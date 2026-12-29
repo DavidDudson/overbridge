@@ -82,14 +82,16 @@ pub(crate) fn acquire(lock: &Path, wait: Duration, stale: Duration) -> bool {
         if std::fs::DirBuilder::new().create(lock).is_ok() {
             return true;
         }
-        let old = std::fs::metadata(lock)
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|at| at.elapsed().ok())
-            .is_some_and(|age| age > stale);
+        let old = |held: &Path| {
+            std::fs::metadata(held)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|at| at.elapsed().ok())
+                .is_some_and(|age| age > stale)
+        };
 
-        if old {
-            drop(std::fs::remove_dir_all(lock));
+        if let Ok(Some(aside)) = ob_fs::set_stale_aside(lock, old) {
+            drop(std::fs::remove_dir_all(aside));
 
             continue;
         }

@@ -310,22 +310,24 @@ pub fn read(meta: &Path, ws: &str) -> Pending {
         .map_or_else(Pending::default, |raw| Pending::from_value(&raw))
 }
 
-/// One try at the mkdir lock; a lock older than the stale age is removed so the next try can take it.
+/// One try at the mkdir lock; a lock older than the stale age is set aside so the next try can take it.
 fn try_lock(dir: &Path) -> bool {
     if std::fs::DirBuilder::new().create(dir).is_ok() {
         return true;
     }
-    let stale = std::fs::metadata(dir)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age > LOCK_STALE);
-
-    if stale {
-        drop(std::fs::remove_dir(dir));
+    if let Ok(Some(aside)) = ob_fs::set_stale_aside(dir, is_stale) {
+        drop(std::fs::remove_dir(aside));
     }
 
     false
+}
+
+fn is_stale(dir: &Path) -> bool {
+    std::fs::metadata(dir)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .is_some_and(|age| age > LOCK_STALE)
 }
 
 /// False, without running `run`, when the lock cannot be taken in time.

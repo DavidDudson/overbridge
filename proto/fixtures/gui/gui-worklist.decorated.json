@@ -4,6 +4,7 @@
     {
       "repo": "app",
       "id": "12",
+      "place": 1,
       "title": "ticket 12",
       "url": "https://example.test/12",
       "status": "todo",

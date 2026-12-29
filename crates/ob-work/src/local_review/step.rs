@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use ob_diffview::{Chunk, ChunkKind, ChunkNote, risk_of};
 use ob_proto::gui::Risk;
-use ob_termtext::{Color, bold, colorize, dim, plural};
+use ob_termtext::{Color, bold, colorize, dim, one_line, plural};
 
 use crate::tty::input::Input;
 use crate::tty::style::clip_ansi;
@@ -373,9 +373,15 @@ pub(super) fn step(ui: &Ui, input: &Input, ctx: &Ctx<'_>) -> Step {
         Input::Wheel(lines) if ui.mode == Mode::Review => moved(scroll(ui, ctx, *lines)),
         Input::Key(key) if ui.mode == Mode::Note => step_note(ui, key, ctx.items.get(ui.at)),
         Input::Key(key) => review_key(ui, key, ctx),
-        Input::Wheel(_) | Input::Click { .. } | Input::Drag { .. } | Input::Release { .. } => {
-            plain(ui)
-        }
+        Input::Paste(pasted) if ui.mode == Mode::Note => moved(Ui {
+            input: format!("{}{}", ui.input, one_line(pasted)),
+            ..ui.clone()
+        }),
+        Input::Paste(_)
+        | Input::Wheel(_)
+        | Input::Click { .. }
+        | Input::Drag { .. }
+        | Input::Release { .. } => plain(ui),
     }
 }
 

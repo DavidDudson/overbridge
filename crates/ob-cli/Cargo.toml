@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+ob-termtext = { path = "../ob-termtext" }
 ob-argv = { path = "../ob-argv" }
 ob-automation = { path = "../ob-automation" }
 ob-ids = { path = "../ob-ids" }

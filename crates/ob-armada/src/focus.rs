@@ -112,6 +112,7 @@ mod tests {
             now_ms: 0,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         let got = stuck(&focused("3", states), limits);
@@ -133,6 +134,7 @@ mod tests {
             now_ms: 0,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
         let mut fleet = focused("3", &[("1", status)]);
 

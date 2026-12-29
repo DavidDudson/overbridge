@@ -4,8 +4,10 @@
 //! output through [`run`], [`capture`] or [`capture_group`].
 
 mod agent_env;
+mod program;
 
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
+pub use program::{find_program, is_executable};
 
 use std::io::{ErrorKind, Read, Write as _};
 use std::os::unix::process::CommandExt as _;
@@ -268,7 +270,11 @@ pub fn run(
     })
 }
 
-fn captured(command: &mut Command, limit: Duration, group: Group) -> std::io::Result<Captured> {
+fn trimmed(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
+}
+
+fn finished(command: &mut Command, limit: Duration, group: Group) -> std::io::Result<Output> {
     let program = command.get_program().to_string_lossy().into_owned();
     let done = run(command, &[], limit, group)?;
 
@@ -278,13 +284,28 @@ fn captured(command: &mut Command, limit: Duration, group: Group) -> std::io::Re
             format!("{program} timed out after {}s", limit.as_secs()),
         ));
     }
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
 
-    Ok(Captured {
-        success: done.status.success(),
-        stdout: text(&done.stdout),
-        stderr: text(&done.stderr),
+    Ok(Output {
+        status: done.status,
+        stdout: done.stdout,
+        stderr: done.stderr,
     })
+}
+
+fn captured(output: &Output) -> Captured {
+    Captured {
+        success: output.status.success(),
+        stdout: trimmed(&output.stdout),
+        stderr: trimmed(&output.stderr),
+    }
+}
+
+/// [`capture`] with the exit status and the output bytes untouched.
+///
+/// # Errors
+/// As [`capture`].
+pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
+    finished(command, limit, Group::Shared)
 }
 
 /// Runs with no stdin and both outputs captured.
@@ -292,7 +313,7 @@ fn captured(command: &mut Command, limit: Duration, group: Group) -> std::io::Re
 /// # Errors
 /// The program could not start, or it or a holder of its stdout ran past `limit` (`ErrorKind::TimedOut`).
 pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
-    captured(command, limit, Group::Shared)
+    output_within(command, limit).map(|output| captured(&output))
 }
 
 /// [`capture`] in its own process group, killed whole past `limit` so no grandchild outlives it.
@@ -300,7 +321,7 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
 /// # Errors
 /// As [`capture`].
 pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
-    captured(command, limit, Group::Own)
+    finished(command, limit, Group::Own).map(|output| captured(&output))
 }
 
 #[cfg(test)]
@@ -352,6 +373,16 @@ mod tests {
             wait_within(&mut child, Duration::from_secs(10)).map(|status| status.success()),
             success
         );
+    }
+
+    #[test]
+    fn a_command_past_its_limit_is_a_timeout() {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+
+        let err = output_within(&mut command, Duration::from_millis(20)).unwrap_err();
+
+        assert_eq!(err.kind(), ErrorKind::TimedOut);
     }
 
     #[test]

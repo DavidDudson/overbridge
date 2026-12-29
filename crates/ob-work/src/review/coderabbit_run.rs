@@ -255,14 +255,7 @@ pub(super) fn exec_in(dir: &Path, argv: &[String], limit: Duration) -> Result<Ex
 }
 
 fn on_path(program: &str) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths).any(|dir| {
-            std::fs::metadata(dir.join(program))
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        })
-    })
+    ob_spawn::find_program(program, std::env::var_os("PATH").unwrap_or_default()).is_some()
 }
 
 /// A failure: `overbridge: <message>` on stderr, exit 1.

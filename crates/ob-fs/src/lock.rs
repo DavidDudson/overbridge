@@ -3,6 +3,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use crate::error::LockError;
@@ -102,10 +103,12 @@ fn contend(
     pace: &impl Pace,
 ) -> Result<(), LockError> {
     if is_stale(path, policy.stale, pace.now()) {
-        return remove(path).map_err(|source| LockError::Io {
-            path: path.to_path_buf(),
-            source,
-        });
+        return set_stale_aside(path, |held| is_stale(held, policy.stale, pace.now()))
+            .and_then(|aside| aside.map_or(Ok(()), |aside| remove(&aside)))
+            .map_err(|source| LockError::Io {
+                path: path.to_path_buf(),
+                source,
+            });
     }
     if pace.now() > deadline {
         return Err(LockError::Held {
@@ -115,6 +118,51 @@ fn contend(
     pace.pause(policy.poll);
 
     Ok(())
+}
+
+/// Renames a stale lock out of the way, so one waiter alone gets to clear it.
+///
+/// A lock is a file or a folder. The caller removes what is returned. Removing it in place would also remove the lock a
+/// faster waiter just took.
+///
+/// `stale` is asked again about the renamed lock, and one that turns out to be live is put back. None when there is
+/// nothing to clear.
+///
+/// # Errors
+///
+/// The lock cannot be renamed or put back.
+pub fn set_stale_aside(lock: &Path, stale: impl Fn(&Path) -> bool) -> io::Result<Option<PathBuf>> {
+    static ASIDE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+    if !stale(lock) {
+        return Ok(None);
+    }
+    let mut name = lock.as_os_str().to_owned();
+    let num = ASIDE_SEQ.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".stale.{}.{num}", std::process::id()));
+    let aside = PathBuf::from(name);
+
+    match fs::rename(lock, &aside) {
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        renamed => renamed?,
+    }
+    if stale(&aside) {
+        return Ok(Some(aside));
+    }
+    put_back(&aside, lock)?;
+
+    Ok(None)
+}
+
+/// A lock file is linked back, which never replaces one taken meanwhile; a folder cannot be linked, so it is renamed.
+fn put_back(aside: &Path, lock: &Path) -> io::Result<()> {
+    if aside.is_dir() {
+        return fs::rename(aside, lock);
+    }
+    match fs::hard_link(aside, lock) {
+        Err(err) if err.kind() != ErrorKind::AlreadyExists => Err(err),
+        Ok(()) | Err(_) => fs::remove_file(aside),
+    }
 }
 
 /// A vanished or future-dated file is not stale.
@@ -225,6 +273,25 @@ mod tests {
         remove(&path).unwrap();
 
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_lock_that_turns_out_live_once_set_aside_is_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.lock");
+        File::create(&path).unwrap();
+
+        // stale by name only: what a waiter sees when another took the lock between its look and its rename
+        let cleared = set_stale_aside(&path, |at| at == path).unwrap();
+
+        assert_eq!(cleared, None);
+        assert_eq!(
+            fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect::<Vec<_>>(),
+            [path]
+        );
     }
 
     #[test]

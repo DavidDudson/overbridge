@@ -10,6 +10,7 @@ use ob_armada::{
     Armada, ArmadaSection, Item, LOOP, Limits, Linked, MOST_AT_ONCE, Mode, Shelf, Stacking, Status,
     chain, check, focus_stuck, refill,
 };
+use ob_fs::armada_priority::{HIGHEST, LOWEST};
 use ob_section::Section as _;
 use serde::Deserialize;
 
@@ -26,7 +27,7 @@ pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -156,6 +157,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
     let mode = parsed
         .value("mode")
         .map_or_else(|| section(ctx).map(|found| found.mode), mode_of)?;
+    let priority = parsed.value("priority").map(priority_of).transpose()?;
     let listed = Armada {
         name: name.to_owned(),
         mode,
@@ -163,6 +165,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         pauses: 0,
         focus: None,
         at_once: None,
+        priority,
         items: items_of(listed)?,
     };
     let focus = parsed
@@ -286,6 +289,7 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
         now_ms: ctx.now_ms,
         freezes: false,
         repo: &repo,
+        class: &|_| 0,
     };
 
     Ok(focus_stuck(armada, limits).map(|why| {
@@ -304,9 +308,10 @@ fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
 
     drop(writeln!(
         ctx.out,
-        "{} ({} mode{at_once}{paused})",
+        "{} ({} mode{at_once}{}{paused})",
         armada.name,
-        mode_word(armada.mode)
+        mode_word(armada.mode),
+        priority_word(armada)
     ));
     if let Some(focus) = focus_of(armada) {
         drop(writeln!(ctx.out, "  {focus}"));
@@ -365,10 +370,11 @@ fn list(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 
         drop(writeln!(
             ctx.out,
-            "{}  {}  {landed}/{} landed{}",
+            "{}  {}  {landed}/{} landed{}{}",
             armada.name,
             mode_word(armada.mode),
             armada.items.len(),
+            priority_word(&armada),
             focus_of(&armada).map_or_else(String::new, |focus| format!("  {focus}"))
         ));
     }
@@ -517,6 +523,35 @@ fn pause(ctx: &mut Ctx<'_>, name: &str, paused: bool) -> Result<(), Failure> {
     })
 }
 
+fn priority_of(word: &str) -> Result<u32, Failure> {
+    word.parse()
+        .ok()
+        .filter(|found| (HIGHEST..=LOWEST).contains(found))
+        .ok_or_else(|| {
+            Failure::say(format!(
+                "a priority is a number from {HIGHEST} (first) to {LOWEST}, not '{word}'"
+            ))
+        })
+}
+
+/// `, priority 1`, or nothing for one that sets none.
+fn priority_word(armada: &Armada) -> String {
+    armada
+        .priority
+        .map_or_else(String::new, |found| format!(", priority {found}"))
+}
+
+/// Every ordering reads the file, so nothing is restarted.
+fn prioritise(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
+    let priority = priority_of(word)?;
+
+    edit(ctx, name, |armada| {
+        armada.priority = Some(priority);
+
+        Ok(format!("{} has priority {priority}", armada.name))
+    })
+}
+
 /// Set the item to finish first, or clear it with none.
 fn focus(ctx: &mut Ctx<'_>, name: &str, word: Option<&str>) -> Result<(), Failure> {
     edit(ctx, name, |armada| {
@@ -552,6 +587,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "why",
             "max-starts",
             "at-once",
+            "priority",
         ],
         &["json"],
     )?;
@@ -577,6 +613,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ["drop", name, item] => drop_item(ctx, name, item),
         ["dep", name, item] => dep(ctx, (name, item), &parsed),
         ["retry", name, item] => retry(ctx, name, item),
+        ["priority", name, priority] => prioritise(ctx, name, priority),
         ["focus", name] => focus(ctx, name, None),
         ["focus", name, item] => focus(ctx, name, Some(item)),
         ["pause", name] => pause(ctx, name, true),

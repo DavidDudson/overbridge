@@ -12,10 +12,7 @@ pub fn package_dir(var: &dyn Fn(&str) -> Option<String>, exe: Option<&Path>) -> 
         .map(PathBuf::from);
     let own = || {
         exe.and_then(package_above).or_else(|| {
-            std::env::split_paths(&var("PATH")?)
-                .map(|dir| dir.join("overbridge"))
-                .find(|file| file.is_file())
-                .and_then(|file| package_above(&file))
+            ob_spawn::find_program("overbridge", var("PATH")?).and_then(|file| package_above(&file))
         })
     };
 
@@ -53,6 +50,8 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;
 
+    use std::os::unix::fs::PermissionsExt as _;
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -75,7 +74,8 @@ mod tests {
         ] {
             let file = root.join(binary);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, "").unwrap();
+            fs::write(&file, "").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
         }
         fs::create_dir_all(root.join("wrapper/share")).unwrap();
         symlink(

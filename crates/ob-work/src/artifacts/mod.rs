@@ -19,11 +19,10 @@ use std::io::Read as _;
 use std::path::PathBuf;
 
 use ob_cli::Env;
-use ob_termtext::strip_ansi;
+use ob_termtext::{cell as pad_end, pad_start, strip_ansi};
 use serde_json::Value;
 
 use self::scan::{Artifact, Dirs, Kind, ORCHESTRATOR};
-use self::text::len16;
 use crate::{Exit, Io};
 
 /// A failure of the command, worded as it is printed after `overbridge: `.
@@ -169,10 +168,6 @@ pub(super) fn ago(at: f64, now: f64) -> String {
     ob_time::age::SECONDS.fractional_ms(now - at)
 }
 
-fn pad_end(text: &str, width: usize) -> String {
-    format!("{text}{}", " ".repeat(width.saturating_sub(len16(text))))
-}
-
 fn ls_lines(list: &[Artifact], with_ws: bool, now: f64) -> Vec<String> {
     list.iter()
         .map(|artifact| {
@@ -185,7 +180,7 @@ fn ls_lines(list: &[Artifact], with_ws: bool, now: f64) -> Vec<String> {
 
             [
                 id,
-                format!("{}{age}", " ".repeat(4_usize.saturating_sub(len16(&age)))),
+                pad_start(&age, 4),
                 pad_end(artifact.kind.name(), 9),
                 pad_end(artifact.source, 10),
                 artifact.title.clone(),

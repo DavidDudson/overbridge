@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::Duration;
 
 use tempfile::TempDir;
 
@@ -10,6 +11,8 @@ use crate::failure::Failure;
 use crate::view::first_units;
 
 const PATCH_LIMIT: usize = 64 * 1024;
+
+const GIT_LIMIT: Duration = Duration::from_secs(30);
 
 const CONFIG_NAME: &str = "config.yml";
 
@@ -88,16 +91,17 @@ pub(crate) fn patch_problem(patch: &str) -> Option<String> {
 }
 
 fn git_in(dir: &Path, args: &[&str]) -> Result<Output, Failure> {
-    Command::new("git")
+    let mut command = Command::new("git");
+    command
         .args(args)
         .current_dir(dir)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", dir)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .output()
-        .map_err(|err| Failure::new(err.to_string()))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+
+    ob_spawn::output_within(&mut command, GIT_LIMIT).map_err(|err| Failure::new(err.to_string()))
 }
 
 fn first_line(bytes: &[u8]) -> String {

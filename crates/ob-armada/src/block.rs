@@ -119,6 +119,7 @@ mod tests {
             now_ms: 0,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         let found = block(&mut fleet, "app#1", on, limits).err();
