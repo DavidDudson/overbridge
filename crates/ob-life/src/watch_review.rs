@@ -12,8 +12,8 @@ use ob_fs::inbox::Notice;
 use ob_gh::{PrListCache, PrListKind};
 use ob_proto::state::State;
 use ob_sweep::{
-    PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewTick,
-    ReviewRows, fresh_review_rows, review_tick,
+    PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewRows,
+    ReviewTick, fresh_review_rows, review_tick,
 };
 use ob_view::Silence;
 use serde_json::{Value, json};
