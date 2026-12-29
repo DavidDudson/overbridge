@@ -885,6 +885,58 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
 }
 
 #[gpui::test]
+fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                split_view::drawn_sides(shell, "work").len(),
+                split_view::sessions_shown(shell, "work").is_empty(),
+                view_mode_host::full(shell).is_some(),
+            )
+        })
+    };
+    let beside = (2, false, false);
+    let cinema = (1, true, false);
+    let full = (1, true, true);
+
+    for content in [Content::Browser, Content::Artifacts] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = Sides::default().picked(Side::Right, content);
+            cx.notify();
+        });
+
+        let seen = [
+            "shift-c", "shift-c", "shift-f", "shift-c", "escape", "shift-f", "escape", "shift-c",
+            "alt-z",
+        ]
+        .map(|keys| press(cx, keys));
+
+        assert_eq!(
+            seen[..8],
+            [cinema, beside, full, cinema, beside, full, beside, cinema],
+            "{content:?}"
+        );
+        // alt-z takes over from the mode with its own single side
+        assert_eq!(seen[8].2, false, "{content:?}");
+        press(cx, "alt-z");
+    }
+}
+
+#[gpui::test]
 fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

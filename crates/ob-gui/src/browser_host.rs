@@ -25,7 +25,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
 use ob_proto::gui::CheckoutBrowser;
 
-use super::{PAD, Shell, docked_host, header_host, key_of, split_view};
+use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen};
 use crate::controls::button::Button;
@@ -632,6 +632,13 @@ fn with_live(shell: &mut Shell, run: impl FnOnce(&mut Live)) {
 /// Keys the page takes while it has the keyboard; Ctrl-L goes to the address bar.
 fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let pressed: Key = key_of(&event.keystroke);
+    if pressed.name == "escape"
+        && pressed.modifiers == ShellModifiers::NONE
+        && view_mode_host::leave(shell, window, cx)
+    {
+        cx.stop_propagation();
+        return;
+    }
     if pressed.modifiers.contains(ShellModifiers::CTRL) && pressed.name == "l" {
         if let Some((field, _)) = &shell.browser.address {
             let focus = field.read(cx).focus_handle(cx);
@@ -923,6 +930,11 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .into_any_element()
 }
 
+/// The page's address, once there is one.
+pub(super) fn address(shell: &Shell, ws: &str) -> Option<String> {
+    shell.browser.sessions.get(ws).map(|live| live.url.clone())
+}
+
 /// Whether the page takes the keys typed, for the side's frame.
 pub(super) const fn has_keyboard(shell: &Shell) -> bool {
     shell.browser.keyboard
@@ -939,7 +951,11 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .size_full()
         .flex()
         .flex_col()
-        .child(toolbar(shell, ws, cx))
+        .children(
+            view_mode_host::full(shell)
+                .is_none()
+                .then(|| toolbar(shell, ws, cx)),
+        )
         .child(body)
         .into_any_element()
 }
