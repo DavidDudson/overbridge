@@ -130,8 +130,10 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     // The window's chords work before the @work tab is ever opened.
     keys.push(ViewKey::Bindings);
-    if ws.is_none() {
-        keys.extend([ViewKey::Checks, ViewKey::Worklist]);
+    match ws {
+        // the docked Tasks panel may be up from the saved layout
+        Some(ws) => keys.push(ViewKey::Tasks(ws.to_owned())),
+        None => keys.extend([ViewKey::Checks, ViewKey::Worklist]),
     }
 
     keys
@@ -140,10 +142,8 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
 /// What the threads read, plus the requests for the workspace list.
 fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = startup(ws);
-    match ws {
-        // the docked Tasks panel reads it; a change is all it needs
-        Some(ws) => keys.push(ViewKey::Tasks(ws.to_owned())),
-        None => keys.push(ViewKey::Review),
+    if ws.is_none() {
+        keys.push(ViewKey::Review);
     }
 
     keys

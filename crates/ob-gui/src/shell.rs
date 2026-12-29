@@ -721,6 +721,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.uncover();
         let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
             self.report(format!(
@@ -926,11 +927,9 @@ impl Shell {
         self.focus_turns(false);
         if docked_host::shown(self).is_some() {
             docked_host::hide(self);
-            let ws = self.controller.workspaces().focused();
-            if ws.is_some_and(|ws| self.placement(ws) == Placement::Column) {
-                window.focus(&self.focus, cx);
-                return;
-            }
+            self.focus_pane(window, cx);
+            cx.notify();
+            return;
         }
         let editing = self
             .controller
@@ -1090,7 +1089,15 @@ impl Shell {
     }
 
     /// For what draws on the agent's side.
+    /// A narrow window's docked panel covers whatever else is asked for.
+    fn uncover(&mut self) {
+        if self.diff_column.width() == Width::Narrow {
+            docked_host::hide(self);
+        }
+    }
+
     fn reveal_agent(&mut self) {
+        self.uncover();
         let side = self.agent_side();
         if !self.diff_column.split.shows.includes(side) {
             self.diff_column.reveal(side);
@@ -1705,6 +1712,7 @@ impl Shell {
             return;
         };
         self.leave_orchestrator();
+        self.uncover();
         self.focus_top(false);
         if self.turns_focused() {
             self.close_turns(window, cx);
@@ -6186,6 +6194,7 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
+        docked_host::settle_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
         let title = self.controller.workspaces().title();

@@ -1,11 +1,11 @@
 //! Shows the docked panel in the diff's place, and keeps its list read.
 
-use gpui::{AnyElement, Context, IntoElement as _};
+use gpui::{AnyElement, Context, IntoElement as _, Window};
 use jiff::Timestamp;
 use ob_gui_api::Activity;
 use ob_gui_views::{FetchError, ViewKey};
 
-use super::{Overlay, Shell};
+use super::{Overlay, Shell, panel_host};
 use crate::diff_column::Placement;
 use crate::docked::{Docked, TasksRead};
 use crate::tasks_panel::panel;
@@ -17,6 +17,8 @@ pub(super) struct DockedReads {
     tasks: TasksRead,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: String,
+    /// The panel was hidden with no window at hand to return the keyboard.
+    return_keys: bool,
 }
 
 /// The panel on screen. A drawer, the full diff and a diff the agent opened draw over it.
@@ -35,8 +37,13 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
         return;
     };
     if shown(shell) == Some(docked) {
-        hide(shell);
+        dismiss(shell);
     } else {
+        if shell.over.peek.state.open(&ws).is_some() {
+            panel_host::close_panel(shell, cx);
+        }
+        shell.focus_turns(false);
+        shell.focus_top(false);
         shell.overlay = Overlay::None;
         shell.diff_column.close_full(&ws);
         shell.diff_column.blur();
@@ -48,6 +55,22 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
 
 pub(super) const fn hide(shell: &mut Shell) {
     shell.diff_column.docked = None;
+}
+
+/// Hides the panel and hands the keyboard back to what it covered.
+const fn dismiss(shell: &mut Shell) {
+    hide(shell);
+    shell.docked.return_keys = true;
+}
+
+pub(super) fn settle_keyboard(
+    shell: &mut Shell,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    if std::mem::take(&mut shell.docked.return_keys) {
+        shell.focus_pane(window, cx);
+    }
 }
 
 fn read(shell: &mut Shell, cx: &Context<'_, Shell>) {
@@ -76,6 +99,9 @@ pub(super) fn apply(
     let ViewKey::Tasks(ws) = key else {
         return;
     };
+    if shell.diff_column.docked.is_none() {
+        return;
+    }
     if shell.controller.workspaces().focused() != Some(ws.as_str()) {
         return;
     }
@@ -107,7 +133,7 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
     Some(
         view(&model, &shell.theme, move |_, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                hide(shell);
+                dismiss(shell);
                 cx.notify();
             });
         })

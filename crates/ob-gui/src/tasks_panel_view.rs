@@ -16,7 +16,7 @@ use crate::lucide::Lucide;
 use crate::tasks_panel::{Body, Panel, Row};
 
 fn row(one: &Row, theme: &Theme) -> Div {
-    let title = if one.current {
+    let title_ink = if one.current {
         Token::InkBright
     } else {
         one.state.ink()
@@ -36,7 +36,7 @@ fn row(one: &Row, theme: &Theme) -> Div {
             div()
                 .flex_1()
                 .min_w_0()
-                .text_color(paint(theme, Some(title)))
+                .text_color(paint(theme, Some(title_ink)))
                 .child(one.title.clone()),
         )
         .children(one.note.clone().map(|note| {

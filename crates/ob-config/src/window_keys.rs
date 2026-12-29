@@ -104,6 +104,14 @@ pub fn is_window_chord(chord: &str) -> bool {
 
 /// What the window does with `chord`, counting the chords it takes with more modifiers held.
 pub(crate) fn window_owner(chord: &str) -> Option<&'static str> {
+    owner_under(chord, ob_channel::next_major())
+}
+
+/// Alt-K became the window's after configs could bind it, so only the next major takes it back.
+fn owner_under(chord: &str, next_major: bool) -> Option<&'static str> {
+    if chord == "alt-k" && !next_major {
+        return None;
+    }
     let owned = |name: &str| {
         PRESSABLE
             .iter()
@@ -134,7 +142,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{PRESSABLE, is_window_chord};
+    use super::{PRESSABLE, is_window_chord, owner_under};
     use crate::binding_conflicts;
 
     #[test]
@@ -173,6 +181,13 @@ mod tests {
                 "bindings.gui.ctrl-alt-s: 'ctrl-alt-s' is taken by Agent or shell in the window",
             ]
         );
+    }
+
+    #[test]
+    fn only_the_next_major_takes_alt_k_from_a_binding() {
+        let owners = [false, true].map(|next_major| owner_under("alt-k", next_major));
+
+        assert_eq!(owners, [None, Some("Tasks")]);
     }
 
     #[test]

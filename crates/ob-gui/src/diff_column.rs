@@ -216,7 +216,7 @@ impl DiffColumn {
         self.full.retain(|ws| listed(ws));
     }
 
-    /// Shows the split again when `side` is the hidden one.
+    /// Makes `side` visible: shows a hidden split and drops a panel docked over that side.
     pub(crate) fn reveal(&mut self, side: Side) {
         if side != self.sides.beside_panel() {
             self.docked = None;

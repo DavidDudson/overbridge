@@ -925,6 +925,10 @@ fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppCo
     };
 
     assert_eq!([press(cx), press(cx)], [true, false]);
+    assert!(press(cx));
+    cx.simulate_keystrokes("alt-d");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tasks-panel").is_none());
 }
 
 #[gpui::test]
