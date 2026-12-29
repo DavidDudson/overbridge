@@ -231,6 +231,12 @@ impl TerminalView {
         &self.focus
     }
 
+    /// The rows the next paint draws, as plain text.
+    #[must_use]
+    pub fn text(&self) -> Vec<String> {
+        self.snapshot.text().collect()
+    }
+
     /// From the next frame.
     pub const fn set_palette(&mut self, palette: Palette) {
         self.config.palette = palette;

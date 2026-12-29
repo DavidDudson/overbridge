@@ -64,7 +64,7 @@ use crate::chords::{
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    tab_move, under_agent,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -196,6 +196,8 @@ mod new_workspace;
 mod panel_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "probe_host.rs"]
+mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "reviews_host.rs"]
@@ -598,7 +600,8 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let refused = requests_refused(under_agent(), launch.stub.as_ref());
+        let requests = RequestsHost::new(root.clone(), daemon.clone(), refused);
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
@@ -7224,6 +7227,7 @@ impl Render for Shell {
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
+            probe_host::write(self, cx);
             writeln!(std::io::stderr(), "frame").unwrap_or_default();
         }
 

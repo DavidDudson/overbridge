@@ -478,6 +478,12 @@ impl TerminalPane {
         self.shared.grid.get()
     }
 
+    /// The rows drawn, as plain text.
+    #[must_use]
+    pub fn text(&self, cx: &App) -> Vec<String> {
+        self.view.read(cx).text()
+    }
+
     /// A hidden pane draws nothing and does not wake the window.
     pub fn set_visible(&self, visible: bool) {
         self.visible.store(visible, Ordering::Relaxed);

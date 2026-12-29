@@ -1,0 +1,15 @@
+# Review a PR's diff, first beside the agent and then full width: `just gui-record review-diff`.
+scenario demo
+size 1280x720
+
+expect focus ws1
+expect diff-pane column
+expect diff src/planner/retry.rs
+wait 1500
+move 1218 231
+click
+expect diff-pane wide
+wait 1500
+move 640 450
+scroll 3
+wait 2000

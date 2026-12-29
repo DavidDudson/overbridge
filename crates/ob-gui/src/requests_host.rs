@@ -86,7 +86,7 @@ pub(crate) struct RequestsHost {
 }
 
 impl RequestsHost {
-    /// `under_agent`: an agent runs this process.
+    /// `under_agent`: an agent runs this process and the requests are real (`chords::requests_refused`).
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
         let mut pane = RequestsPane::new(under_agent);
         pane.set_clock(local_time);

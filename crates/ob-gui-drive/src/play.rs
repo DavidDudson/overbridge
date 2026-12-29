@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use crate::pointer::Pointer;
 use crate::script::{Button, Point, Step, path};
-use crate::wait::{HOVER_DWELL, Watch, settle};
+use crate::stub::advance;
+use crate::wait::{HOVER_DWELL, Watch, expect, last_state, settle};
 
 /// The pace of pointer travel, so a recording shows it. It synchronises nothing.
 const FRAME: Duration = Duration::from_millis(16);
@@ -34,7 +35,7 @@ impl Drop for Seat {
     }
 }
 
-/// The window's log, one `frame` line per render.
+/// The window's log: each render's `state` lines, then one `frame` line.
 struct Log(PathBuf);
 
 impl Watch for Log {
@@ -44,6 +45,12 @@ impl Watch for Log {
             .split(|byte| *byte == b'\n')
             .filter(|line| *line == b"frame");
         Ok(u64::try_from(frames.count()).unwrap_or(u64::MAX))
+    }
+
+    fn state(&mut self) -> Result<Vec<String>, String> {
+        std::fs::read(&self.0)
+            .map(|text| last_state(&String::from_utf8_lossy(&text)))
+            .map_err(|why| format!("{}: {why}", self.0.display()))
     }
 
     #[expect(
@@ -95,8 +102,16 @@ fn hold(millis: u64) {
 }
 
 /// Where the pointer is after the step.
-fn act(pointer: &mut Pointer, at: Point, step: &Step, shots: &Path) -> Result<Point, String> {
+fn act(
+    pointer: &mut Pointer,
+    log: &mut Log,
+    at: Point,
+    step: &Step,
+    shots: &Path,
+) -> Result<Point, String> {
     match step {
+        Step::Expect(want) => expect(log, want).map(|()| at),
+        Step::Advance(name) => advance(name).map(|()| at),
         Step::Move(to) => travel(pointer, at, *to).map(|()| *to),
         Step::Click(button) => {
             pointer.button(*button, true)?;
@@ -153,9 +168,16 @@ impl Run<'_> {
                     let text = self.source.lines().nth(line.saturating_sub(1));
                     format!("line {line} `{}`: {why}", text.unwrap_or_default().trim())
                 };
-                let next = act(&mut pointer, at, step, self.shots).map_err(failed)?;
-                // a move may cross nothing that reacts, and a shot and a wait only read
-                let redraw = !matches!(step, Step::Move(_) | Step::Shot(_) | Step::Wait(_));
+                let next = act(&mut pointer, &mut log, at, step, self.shots).map_err(failed)?;
+                // a move may cross nothing that reacts, a shot and a wait only read, and an `expect` says what to wait for
+                let redraw = !matches!(
+                    step,
+                    Step::Move(_)
+                        | Step::Shot(_)
+                        | Step::Wait(_)
+                        | Step::Expect(_)
+                        | Step::Advance(_)
+                );
                 let dwell = match step {
                     Step::Move(_) | Step::Drag(_) => HOVER_DWELL,
                     Step::Click(_)
@@ -163,7 +185,9 @@ impl Run<'_> {
                     | Step::Text(_)
                     | Step::Key { .. }
                     | Step::Shot(_)
-                    | Step::Wait(_) => Duration::ZERO,
+                    | Step::Wait(_)
+                    | Step::Expect(_)
+                    | Step::Advance(_) => Duration::ZERO,
                 };
                 settle(&mut log, before, redraw, dwell)
                     .map(|()| next)
