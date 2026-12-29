@@ -3,6 +3,7 @@
 //! `check-passes.json` and `check-failures.json` hold one compact JSON line, written to a temp file
 //! and renamed. Git reads sit behind [`Worktree`] so the stamps stay pure. A store keeps the order of its file, oldest entry first.
 
+use ob_fs::hex;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -173,14 +174,6 @@ fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
 #[must_use]
 pub fn entry_key(repo: &str, dir: &str, command: &str) -> String {
     hex(&Sha256::digest(json(&[repo, dir, command]).as_bytes()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
 }
 
 /// Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it.

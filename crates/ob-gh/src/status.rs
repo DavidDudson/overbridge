@@ -1,6 +1,7 @@
 //! `overbridge pr status`: a PR context bundle plus local facts in, one compact object with the next step out. Pure; no GitHub call of its own.
 
 use ob_prlist::is_rabbit_check;
+use ob_shellview::quoted;
 use regress::Regex;
 use serde::Serialize;
 
@@ -307,12 +308,6 @@ fn context_command(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> St
     )
 }
 
-/// `s` as one shell word: a check name is set by whoever can add a check to the PR, so it is never put in a command bare or double-quoted.
-#[must_use]
-pub(crate) fn shell_word(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
-}
-
 fn done(action: NextAction, why: impl Into<String>, command: impl Into<String>) -> StatusNext {
     StatusNext {
         action,
@@ -379,7 +374,7 @@ fn failed_check_next(
                 "overbridge ci rerun {} --pr {} --check {}",
                 status_facts.repo,
                 pr_context.pr,
-                shell_word(&infra.name)
+                quoted(&infra.name)
             ),
         ));
     }

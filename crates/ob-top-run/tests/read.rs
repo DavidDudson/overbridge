@@ -52,17 +52,13 @@ fn a_workspace_is_read_from_its_files_and_the_held_top() {
         name: None,
     };
     let scope = workspace_scope(&env, "w1");
-    let sys = System::new(&env, &|ws| ws == "w1", &|| None, &held);
+    let sys = System::new(&env, &held);
     let got = sys.snapshot("w1", &scope);
     let at = root.display();
     let want: Snapshot = serde_json::from_value(json!({
         "ws": "w1",
         "dir": format!("{at}/w1"),
-        "headline": "12 Add dark mode",
-        "title": "Add dark mode",
         "ide": "zed",
-        "cleanup": true,
-        "usage": "server not sampling",
         "apps": [{"repo": "api", "id": "web", "label": "Web", "status": "running", "available": true, "port": 4100, "url": "http://localhost:4100"}],
         "custom": [{
             "repo": "api", "id": "deploy", "label": "Deploy", "side": "right", "run": true,
@@ -78,7 +74,7 @@ fn a_workspace_is_read_from_its_files_and_the_held_top() {
 }
 
 #[test]
-fn a_repo_whose_config_cannot_be_read_is_reported_on_the_message_row() {
+fn a_repo_whose_config_cannot_be_read_offers_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = fs::canonicalize(dir.path()).expect("root");
 
@@ -89,10 +85,7 @@ fn a_repo_whose_config_cannot_be_read_is_reported_on_the_message_row() {
         cwd: root,
         name: None,
     };
-    let got =
-        System::new(&env, &|_| false, &|| None, &held).snapshot("w1", &workspace_scope(&env, "w1"));
-    let message = got.message.expect("a message");
+    let got = System::new(&env, &held).snapshot("w1", &workspace_scope(&env, "w1"));
 
-    assert_eq!(message.starts_with("api: "), true, "{message}");
-    assert_eq!(got.custom.len(), 0);
+    assert_eq!((got.custom.len(), got.apps.len()), (0, 0));
 }

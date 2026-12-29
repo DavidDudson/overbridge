@@ -72,15 +72,6 @@ fn old(path: &str) -> Result<Option<Value>, String> {
     }
 }
 
-pub(crate) fn lists() -> ob_prlist::Lists {
-    let held = |kind| list(kind).map(std::sync::Arc::new);
-
-    ob_prlist::Lists {
-        prs: held("prs"),
-        reviews: held("reviews"),
-    }
-}
-
 pub(crate) fn hand_list(kind: &str, body: &Value) -> Result<usize, String> {
     saved(call(
         "POST",

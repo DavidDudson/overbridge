@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::events::Events;
 use crate::handler::Reply;
 use crate::view_run::{ViewHandle, read};
+use ob_stacks::encode_component;
 use ob_view::read::Tops;
 
 pub(crate) const PREFIX: &str = "/button/press/";
@@ -88,20 +89,6 @@ fn parse(path: &str) -> Option<(String, String, String)> {
         .then(|| (ws.to_owned(), repo.to_owned(), id.to_owned()))
 }
 
-/// What `text` is as one URL component: letters, digits and `-_.!~*'()` stay, the rest is
-/// percent-encoded.
-fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
-}
-
 /// `template` with the facts filled in, each encoded; a name it does not know stays as written.
 fn fill(template: &str, facts: &Facts) -> String {
     let mut out = String::new();
@@ -114,11 +101,11 @@ fn fill(template: &str, facts: &Facts) -> String {
             return out;
         };
         match name {
-            "ws" => out.push_str(&encode(&facts.ws)),
-            "repo" => out.push_str(&encode(&facts.repo)),
-            "branch" => out.push_str(&encode(&facts.branch)),
-            "pr" => out.push_str(&encode(&facts.pr)),
-            "item" => out.push_str(&encode(&facts.item)),
+            "ws" => out.push_str(&encode_component(&facts.ws)),
+            "repo" => out.push_str(&encode_component(&facts.repo)),
+            "branch" => out.push_str(&encode_component(&facts.branch)),
+            "pr" => out.push_str(&encode_component(&facts.pr)),
+            "item" => out.push_str(&encode_component(&facts.item)),
             other => {
                 out.push('{');
                 out.push_str(other);

@@ -1,30 +1,24 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use ob_apps::{Found, Spec};
 use ob_cli::Env;
 use ob_config::load_config_file;
-use ob_sidebar::top_cache_fault;
 use ob_top_cmd::{AppStatus, Failure, Ide, Snapshot};
+use ob_view::cache_shape::top_cache_fault;
 use serde_json::Value;
 
 use crate::limits::{Limits, RootCache};
 use crate::snapshot::{
-    AppRead, ButtonSpec, Cache, Claim, EditorEnv, Extras, Reads, RepoAt, RepoRead, Scope, snapshot,
+    AppRead, ButtonSpec, Cache, Claim, EditorEnv, Reads, RepoAt, RepoRead, Scope, snapshot,
 };
-use crate::usage::{fresh, parse_usage, usage_title};
 
-/// Whether a workspace can be wiped now. Supplied by the front: the check lives above this crate.
-pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
-pub type Sample<'sample> = &'sample dyn Fn() -> Option<Value>;
 pub type Tops<'tops> = &'tops dyn Fn(&str) -> Option<Value>;
 
 pub struct System<'sys> {
     env: &'sys Env,
     root: RefCell<RootCache<'static>>,
-    cleanable: Cleanable<'sys>,
-    sample: Sample<'sys>,
     tops: Tops<'sys>,
 }
 
@@ -34,12 +28,6 @@ impl std::fmt::Debug for System<'_> {
             .field("root", &self.env.root)
             .finish_non_exhaustive()
     }
-}
-
-fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
 fn json_file(path: &Path) -> Option<Value> {
@@ -55,7 +43,6 @@ pub fn read_cache(held: Option<Value>) -> Cache {
     if top_cache_fault(&raw).is_some() {
         return Cache::default();
     }
-    let text = |key: &str| raw.get(key).and_then(Value::as_str).map(str::to_owned);
     let links = raw
         .get("links")
         .and_then(Value::as_array)
@@ -68,13 +55,7 @@ pub fn read_cache(held: Option<Value>) -> Cache {
         .and_then(|found| serde_json::from_value(found.clone()).ok())
         .unwrap_or_default();
 
-    Cache {
-        headline: text("headline"),
-        title: text("title"),
-        links,
-        buttons,
-        message: text("message"),
-    }
+    Cache { links, buttons }
 }
 
 /// The workspace folder and each claimed repo's checkout and claim, in state order.
@@ -104,7 +85,6 @@ pub fn workspace_scope(env: &Env, ws: &str) -> Scope {
     Scope {
         dir: env.root.join(ws).to_string_lossy().into_owned(),
         repos,
-        panes: None,
     }
 }
 
@@ -160,48 +140,23 @@ fn app_read(
 
 impl<'sys> System<'sys> {
     #[must_use]
-    pub fn new(
-        env: &'sys Env,
-        cleanable: Cleanable<'sys>,
-        sample: Sample<'sys>,
-        tops: Tops<'sys>,
-    ) -> Self {
+    pub fn new(env: &'sys Env, tops: Tops<'sys>) -> Self {
         Self {
             env,
             root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
-            cleanable,
-            sample,
             tops,
         }
-    }
-
-    pub(crate) fn limits(&self) -> Limits {
-        self.root.borrow_mut().limits()
-    }
-
-    /// The server's usage line for `ws`'s title; none when the server is switched off.
-    fn usage(&self, ws: &str) -> Option<String> {
-        if std::env::var_os("OVERBRIDGE_NO_SERVER").is_some_and(|set| !set.is_empty()) {
-            return None;
-        }
-        let sample = (self.sample)().and_then(|raw| parse_usage(&raw));
-
-        Some(usage_title(fresh(sample, now_ms()).as_ref(), ws))
     }
 
     #[must_use]
     pub fn snapshot(&self, ws: &str, scope: &Scope) -> Snapshot {
         let env_var = |key: &str| std::env::var(key).ok();
-        let extras = Extras {
-            usage: self.usage(ws),
-            cleanup: (self.cleanable)(ws),
-            env: EditorEnv {
-                ide: env_var("OVERBRIDGE_IDE"),
-                editor: env_var("EDITOR"),
-            },
+        let env = EditorEnv {
+            ide: env_var("OVERBRIDGE_IDE"),
+            editor: env_var("EDITOR"),
         };
 
-        snapshot(ws, scope, &self.cache(ws), self, &extras)
+        snapshot(ws, scope, &self.cache(ws), self, &env)
     }
 
     #[must_use]

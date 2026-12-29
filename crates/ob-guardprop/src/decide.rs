@@ -89,13 +89,7 @@ fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
 /// Lowercase hex SHA-256 of the diff (empty when there is none): a frontend decision carries it, so a proposal that changed since it was shown decides nothing.
 #[must_use]
 pub(crate) fn digest_of(diff: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-
-    Sha256::digest(diff.as_bytes())
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 15])
-        .map(|nibble| char::from(HEX.get(usize::from(nibble)).copied().unwrap_or(b'0')))
-        .collect()
+    ob_fs::hex(&Sha256::digest(diff.as_bytes()))
 }
 
 #[derive(Clone, Copy)]

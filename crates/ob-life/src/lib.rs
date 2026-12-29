@@ -65,7 +65,6 @@ mod next;
 mod opening;
 mod order;
 mod pr_record;
-mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
@@ -165,7 +164,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr"],
     &["review", "approve"],
     &["review", "dismiss"],
-    &["top", "press"],
     &["top", "sweep"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
@@ -192,8 +190,8 @@ pub struct Io<'io> {
     pub obd: Option<&'io SocketApi>,
     /// What was piped to the command, read when a command asks.
     pub stdin: &'io dyn Fn() -> String,
-    /// Run just before the GUI window opens: `ob` replaces an older obd here.
-    pub before_window: &'io dyn Fn(),
+    /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
+    pub before_window: &'io dyn Fn() -> Result<(), String>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -216,7 +214,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) host: Option<&'ctx SocketApi>,
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
-    pub(crate) before_window: &'ctx dyn Fn(),
+    pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
 }
 
 impl Ctx<'_> {
@@ -348,7 +346,6 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
-        ["top", "press", rest @ ..] => press::run(&ctx, rest),
         ["agent-spawn-spec", rest @ ..] => spawn_spec::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };

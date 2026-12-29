@@ -5,6 +5,7 @@
 //! the marker, finished item, identical comment). A failed step prints it, the steps done and the rerun command
 //! as JSON, and exits 1.
 
+use ob_shellview::quoted as shell_quote;
 use serde_json::Value;
 
 use super::pm::{self, NewItem, Provider, WorkItem};
@@ -110,10 +111,6 @@ pub(super) fn gap_title(gap: &str) -> String {
     } else {
         first.to_owned()
     }
-}
-
-fn shell_quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// The command that reruns the request: every step is idempotent, so it is the same command.

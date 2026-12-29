@@ -1,6 +1,5 @@
 //! Runs a root-config key binding on this machine, for the Tickets pane and obd.
 
-use std::fmt::Write as _;
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -88,13 +87,7 @@ pub fn digest(binding: &KeyBinding) -> String {
         binding.press,
     ]);
 
-    Sha1::digest(parts.to_string().as_bytes())
-        .iter()
-        .fold(String::new(), |mut hex, byte| {
-            let _infallible = write!(hex, "{byte:02x}");
-
-            hex
-        })
+    ob_fs::hex(&Sha1::digest(parts.to_string().as_bytes()))
 }
 
 #[must_use]

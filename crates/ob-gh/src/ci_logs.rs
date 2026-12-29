@@ -5,11 +5,11 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+use ob_spawn::Group;
 use ob_termtext::strip_ansi;
 
 use crate::context::LogTarget;
@@ -237,18 +237,6 @@ pub struct GhOut {
     pub stderr: String,
 }
 
-fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut text = String::new();
-
-        if let Some(mut stream) = pipe {
-            drop(stream.read_to_string(&mut text));
-        }
-
-        text
-    })
-}
-
 /// `gh <args>` (in `dir`, when given) with both streams kept; one that cannot start or runs past the limit is a failure.
 #[must_use]
 pub fn gh_run(dir: Option<&Path>, args: &[&str]) -> GhOut {
@@ -270,35 +258,25 @@ pub fn gh_run_within(dir: Option<&Path>, args: &[&str], limit: Duration) -> GhOu
     if let Some(folder) = dir {
         command.current_dir(folder);
     }
-    let spawned = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let mut child = match spawned {
-        Ok(child) => child,
+    let done = match ob_spawn::run(&mut command, &[], limit, Group::Shared) {
+        Ok(done) => done,
         Err(error) => return failed(error.to_string()),
     };
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let status = ob_spawn::wait_within(&mut child, limit);
     let (stdout, stderr) = (
-        stdout.join().unwrap_or_default(),
-        stderr.join().unwrap_or_default(),
+        String::from_utf8_lossy(&done.stdout).into_owned(),
+        String::from_utf8_lossy(&done.stderr).into_owned(),
     );
 
-    status.map_or_else(
-        || failed("gh timed out".to_owned()),
-        |done| {
-            ob_meter::gh::ran(args, (!done.success()).then_some(stderr.as_str()));
-            GhOut {
-                ok: done.success(),
-                code: done.code(),
-                stdout,
-                stderr,
-            }
-        },
-    )
+    if done.timed_out {
+        return failed("gh timed out".to_owned());
+    }
+    ob_meter::gh::ran(args, (!done.status.success()).then_some(stderr.as_str()));
+    GhOut {
+        ok: done.status.success(),
+        code: done.status.code(),
+        stdout,
+        stderr,
+    }
 }
 
 /// Why a failed `gh` read failed: the last three lines of what it said.

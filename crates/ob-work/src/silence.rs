@@ -1,7 +1,8 @@
 //! `overbridge silence [ls|refresh|toggle <url>]`: silenced list items.
 //!
 //! `silenced.json` holds the user's choices; only `toggle` writes it. `mentions.json` holds the newest comment mentioning the user on each watched
-//! item; only `refresh` writes it. A mention newer than a silence lifts it. The panes read both and start `silence refresh` in the background.
+//! item; only `refresh` writes it. A mention newer than a silence lifts it. The sidebar and PR lists read both; obd
+//! starts `silence refresh` in the background when it refreshes the @prs list.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -497,7 +498,7 @@ fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
 
 /// The links among `urls` that are silenced now: the toggles and the team reviews no mention has lifted.
 #[must_use]
-pub fn silenced_among(
+pub(crate) fn silenced_among(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
@@ -518,7 +519,7 @@ pub fn silenced_among(
 /// # Errors
 ///
 /// The file could not be read or written.
-pub fn toggle_url(
+pub(crate) fn toggle_url(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,

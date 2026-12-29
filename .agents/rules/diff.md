@@ -5,7 +5,6 @@ paths:
   - "crates/ob-items/**"
   - "crates/ob-git/**"
   - "crates/ob-work/src/viewer/**"
-  - "crates/ob-work/src/turns/**"
   - "crates/ob-work/src/local_review/**"
   - "crates/ob-localreview/**"
 ---
@@ -32,11 +31,8 @@ paths:
 - Never write `diff-view` or `diff-focus` state from the targeted diff panel. A test enforces this.
 - Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
 - Keep both paths working in `ob-diff`: token facts and the line-pattern fallback.
-- Decide what the Local review tab lists only in `ob_localreview::review_row`: the terminal tab, the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
-- Keep the local review pane's frames and key steps equal to `crates/ob-work/tests/golden/local-review.json`; edit that golden by hand with a behaviour change.
+- Decide what the Local review tab lists only in `ob_localreview::review_row`: the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
 - `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
-- Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
-- Read `review-held` files only through `ob_findings::held`, which the viewer and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
-- Start every changed viewer frame with `FRAME_START` so no earlier page shows through.
+- Keep the terminal row modules (`term`, `words`, `rows`) free of I/O.
+- Read `review-held` files only through `ob_findings::held`, which `ob-work` and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.
-- Turns tests drive the pane with a scripted terminal and a fake host. The turns clock needs the system zoneinfo (`TZDIR`).

@@ -1,7 +1,5 @@
 ---
 paths:
-  - "crates/ob-sidebar/**"
-  - "crates/ob-sidebar-run/**"
   - "crates/ob-termtext/**"
   - "crates/ob-hook/src/prompt.rs"
   - "crates/ob-state/src/progress.rs"
@@ -11,35 +9,21 @@ paths:
   - "crates/ob-work/src/inbox/**"
 ---
 
-- Replay each Rust rule from its golden in `crates/ob-sidebar/tests/golden/`. Re-record a golden only when the rule itself changes.
-- Draw every pane frame with `ob-termtext` boxes, so all panes share one frame.
-- Keep the caller supplying the local zone's offset to `limit_rows`.
-- Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
-- Add what a card does not say to the grouping as an `ob_state::Flags` field, set by both `ob-sidebar`'s `rank_of_entry` and `ob-view`'s sidebar. Judge a stopped workspace only with `ob_finish::GitFacts` and `ob_state::Finisher`, so the pane and obd (`view_marks.rs`) agree.
-- Fold a tmux group only through `fold_entries`: the first card and the selected one stay, and a group that gained a card opens again. Keep the tmux folds in `<meta>/sidebar-groups.json`, beside the layout choice.
+- Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-view`, `ob-gui` or `ob life next`.
+- Add what a card does not say to the grouping as an `ob_state::Flags` field, set by `ob-view`'s sidebar. Judge a stopped workspace only with `ob_finish::GitFacts` and `ob_state::Finisher`, so every view agrees (`view_marks.rs`).
 - Fold a GUI block only through `Workspaces::toggle_block` and `toggle_fold`: a folded block shows no card and stays folded when one arrives.
-- Colour a group only on its header (`group_tone`): red a failure, yellow other needs-you, blue Working, dim the rest. Write every card title in one colour, in the pane and in the GUI.
+- Colour a group only on its header (`group_tone`): red a failure, yellow other needs-you, blue Working, dim the rest. Write every card title in one colour.
 - Paint a heavy check's icon purple, on the card, on the `@perf` tab badge and in the check queue.
 - Put a workspace in Working only while Claude or a subagent of it is working. A queued or running local check and a busy agent blocked on a `checking:` call are Waiting on checks; pending CI with no local check is Waiting on CI. A background shell alone is not Working.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
-- Keep nothing here that `obd`, `ob-gui*`, `ob-bindings` or `ob-work` needs: put it in a crate that stays. `a_data_path_builds_without_a_tui_crate` (`crates/ob/tests/repo_guards.rs`) holds the list of TUI crates.
-- Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 
-- Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `crates/ob-sidebar/src/text.rs` and to `ob_state::Stage` (its `ALL` table and `progress_of`).
+- Add a new progress stage to `ob_state::Stage` (its `ALL` table and `progress_of`).
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
 - Write progress facts only under the mkdir lock, and let stage tracking (`obd`'s `StageNotes`) try the lock once per turn and never wait.
-- Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
-- Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken`. It wakes from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. An `applogs` change wakes nothing: no sidebar shows a log. A wake only polls a tab that is not hidden. It never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it) and never counts as a held digit's second tick.
-- Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
-- Gate the sidebar's poll with `Throttle`: the focused tab polls every tick, a hidden one every `mux.hidden-poll`. Take the focus from the shared `mux-view.json` file, never a second tmux read.
-- Ping the server from the pane through `Presence` and `in_background`: the first poll, then at most every `sidebar-run.presence.every`, on a thread, never holding a poll. `ob` supplies the call (`obd_client::Client::owns_sweep`), which starts the server when none answers, since `ob-sidebar-run` sits below `obd-client`.
-- Send the next-tab key as the `next` action (`obd_client::send_action`, injected by `ob` as `RunIo.next`), on a thread. Run `next` in-process only on `Sent::Unreachable` or `Sent::Refused` (an older obd does not know the action); the pane never spawns an `overbridge next` child.
-- Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
 - Append to a history file with `ob_history::store::append_record`, which cuts the file to its newest half past 4 MiB.
 - Key check outcomes by repo and redacted command. A failure is covered only by a later pass in the same repo of the same check family (`check_family` in `ob-state`: the tool and its verb or target, the whole command for an unknown tool). A reused pass records like a run.
 - Record a `check-scope` refusal under `refused`, never as a check outcome, so it moves no progress stage. Drop it from the list once a later pass of the same repo and family follows it.
 - Clear the review fix cell on `review mark`, or once the fixed and skipped finding ids reach the findings count.
-- Publish `sidebar-digits.json` (`ob-sidebar-run`'s `Digits`) from the poll of the focused sidebar only, numbering workspaces from 1 in list order and skipping orchestration tabs. Write it only when the text changed, through `write_atomic`; keep the `@prs` panel's reader working.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.
@@ -48,7 +32,7 @@ paths:
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.
 - Do no work at all when no decorator is configured.
-- Start card decorators and record stages only from obd's `pane_run.rs`, over the served sidebar view. A view without a workspace's `top` data never moves a stage mark judged with it; `obd sidebar-duties` with no daemon alive judges every mark. A pane reads the records and starts neither, except that with the server off it runs `obd sidebar-duties` until the next major release (`pane_runs_duties`).
+- Start card decorators and record stages only from obd's `pane_run.rs`, over the served sidebar view. A view without a workspace's `top` data never moves a stage mark judged with it.
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 

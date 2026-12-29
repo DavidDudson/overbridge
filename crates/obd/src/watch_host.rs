@@ -7,11 +7,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_mux::{Exec, Mux, MuxPane, exec};
+use ob_mux::{Exec, MuxPane, exec};
 use ob_pty::supervise::read_launcher;
 use serde_json::Value;
-
-use crate::mux_run::session_mux;
 
 /// The longest one git call may run. The TS `run` waits 15 minutes, which would hold a whole tick.
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -169,49 +167,12 @@ impl MuxFacts {
     }
 }
 
-/// Read the facts from `mux`.
-#[must_use]
-pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
-    if !mux.in_session() {
-        return MuxFacts::default();
-    }
-
-    MuxFacts {
-        in_session: true,
-        headless: false,
-        focused: mux.current_tab(),
-        tabs: mux.tabs(),
-        panes: mux.list_panes(),
-    }
-}
-
-/// The facts of the session recorded under `meta`; outside any session when none is.
+/// The facts of the workspaces under `meta`: there is no session, and the workspace in view is the window's.
 #[must_use]
 pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
-    // from the next major release tmux is never used, so it counts as not installed
-    let installed = !ob_proc::next_major()
-        && ob_launch::on_path("tmux", &|name| std::env::var(name).ok()).is_some();
-
-    facts_of_machine(
-        installed,
-        || ob_fs::gui_focus::shown(meta).flatten(),
-        || session_mux(meta).map(|mux| mux_facts(&mux)),
-    )
-}
-
-/// With no tmux a recorded session is stale, so it is not read, and the workspace in view is the window's.
-fn facts_of_machine(
-    installed: bool,
-    shown: impl FnOnce() -> Option<String>,
-    session: impl FnOnce() -> Option<MuxFacts>,
-) -> MuxFacts {
-    if installed {
-        return session().unwrap_or_default();
-    }
-
     MuxFacts {
         headless: true,
-        focused: shown(),
+        focused: ob_fs::gui_focus::shown(meta).flatten(),
         ..MuxFacts::default()
     }
 }
@@ -219,7 +180,6 @@ fn facts_of_machine(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_mux::tmux;
     use pretty_assertions::assert_eq;
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -389,85 +349,6 @@ mod tests {
             ])
         );
         assert_eq!(claims_from_state(&state, Path::new("/r"), "x"), None);
-    }
-
-    struct FakeTmux(Vec<(&'static str, exec::Outcome)>);
-
-    impl Exec for &FakeTmux {
-        fn run(&self, cmd: &[String]) -> exec::Outcome {
-            self.0.iter().find(|(sub, _)| cmd[1] == *sub).map_or_else(
-                || exec::Outcome::failure("no answer"),
-                |(_, result)| result.clone(),
-            )
-        }
-    }
-
-    fn tmux(fake: &FakeTmux, in_session: bool) -> tmux::Client<&FakeTmux> {
-        tmux::Client::new(
-            fake,
-            tmux::Options {
-                session: "ob".to_owned(),
-                in_session,
-                ..tmux::Options::default()
-            },
-        )
-    }
-
-    fn session() -> FakeTmux {
-        FakeTmux(vec![
-            (
-                "list-windows",
-                exec::Outcome::success("@1|||a|||0\n@2|||b|||1\n@3|||c|||0\n"),
-            ),
-            ("display-message", exec::Outcome::success("b\n")),
-            (
-                "list-panes",
-                exec::Outcome::success(
-                    "%1|||a|||a · claude|||0\n%2|||b|||b · claude|||1\n%3|||b|||b · terminal|||0\n%4|||a|||other · claude|||0\n",
-                ),
-            ),
-        ])
-    }
-
-    #[test]
-    fn agent_pane_needs_a_tab_and_a_live_titled_pane() {
-        let facts = mux_facts(&tmux(&session(), true));
-
-        assert_eq!(facts.focused.as_deref(), Some("b"));
-        let got: Vec<_> = ["a", "b", "c", "gone"]
-            .iter()
-            .map(|ws| facts.has_agent_pane(ws))
-            .collect();
-        // a: live claude pane; b: its claude pane exited; c: tab with no pane; gone: no tab
-        assert_eq!(got, vec![true, false, false, false]);
-    }
-
-    #[test]
-    fn outside_a_session_every_workspace_has_a_pane_and_nothing_is_read() {
-        let fake = session();
-        let facts = mux_facts(&tmux(&fake, false));
-
-        assert_eq!(facts, MuxFacts::default());
-        assert!(facts.has_agent_pane("anything"));
-    }
-
-    #[test]
-    fn a_machine_with_no_tmux_ignores_a_recorded_session() {
-        let recorded = || {
-            Some(MuxFacts {
-                in_session: true,
-                ..MuxFacts::default()
-            })
-        };
-        let read = |installed| {
-            let facts = facts_of_machine(installed, || Some("w1".to_owned()), recorded);
-            (facts.in_session, facts.headless, facts.focused)
-        };
-
-        assert_eq!(
-            [read(true), read(false)],
-            [(true, false, None), (false, true, Some("w1".to_owned()))]
-        );
     }
 
     #[test]

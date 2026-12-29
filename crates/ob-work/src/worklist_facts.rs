@@ -43,7 +43,7 @@ pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
                 })
             })
             .collect(),
-        silenced: crate::silenced_among(
+        silenced: crate::silence::silenced_among(
             &env.meta(),
             &ob_prlist::Lists::default(),
             Some(&held),

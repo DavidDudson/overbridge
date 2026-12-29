@@ -5,7 +5,6 @@ use ob_gui_api::Token;
 use ob_gui_views::{CheckIcon, FetchError, ViewKey};
 use ob_proto::gui::checks::CheckOutcome;
 use ob_proto::gui::ws_checks::{WsCheck, WsCheckRun, WsChecks};
-use ob_units::{Millis, ShortSpan};
 
 use crate::fleet::age;
 
@@ -117,7 +116,7 @@ const fn token_of(check: &WsCheck) -> Token {
 }
 
 fn span(ms: u64) -> String {
-    ShortSpan::from(Millis::from(ms)).to_string()
+    ob_time::duration::brief_millis(ms)
 }
 
 /// Time left until `at`; `~` marks an estimate taken from similar commands.

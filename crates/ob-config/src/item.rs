@@ -1,4 +1,4 @@
-use ob_ids::is_jira_project;
+use ob_ids::{RepoSlug, is_jira_project};
 
 use crate::js::Json;
 
@@ -6,15 +6,7 @@ const GITHUB_ID_DIGITS: usize = 7;
 
 #[must_use]
 pub fn is_owner_repo(text: &str) -> bool {
-    let word = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|found| found.is_ascii_alphanumeric() || matches!(found, '_' | '.' | '-'))
-    };
-
-    text.split_once('/')
-        .is_some_and(|(owner, repo)| word(owner) && word(repo))
+    text.parse::<RepoSlug>().is_ok()
 }
 
 /// `{id}` or `{number}` must come first or after `/` or `#`, before `-` or the end.

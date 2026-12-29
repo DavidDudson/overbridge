@@ -1,4 +1,4 @@
-//! `overbridge artifacts ls|view|add|viewer`: list, view and register what a workspace wrote for the user.
+//! `overbridge artifacts ls|view|add`: list, view and register what a workspace wrote for the user.
 //! A failure is `overbridge: <message>`, exit 1.
 
 mod gui;
@@ -9,9 +9,6 @@ mod text;
 
 #[cfg(test)]
 mod tests;
-mod viewer;
-#[cfg(test)]
-mod viewer_tests;
 
 pub use gui::{Wanted, artifact_folders, gui_artifacts};
 
@@ -41,7 +38,6 @@ fn usage() -> String {
         "usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]
        overbridge artifacts view <id> [--ws name] [--raw]
        overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]
-       overbridge artifacts viewer [--ws name | --all] [--id id]
 kinds: {KINDS}"
     )
 }
@@ -385,39 +381,6 @@ fn dispatch(ctx: &Ctx<'_>, args: &[&str], io: &mut Io<'_>) -> Result<(), Failure
     }
 }
 
-/// `viewer [--ws name | --all] [--id id]` on the controlling terminal.
-fn open_viewer(ctx: &Ctx<'_>, args: &[&str]) -> Result<(), Failure> {
-    let (flags, positionals) = parse(args)?;
-
-    if !positionals.is_empty() {
-        return Err(Failure::new(usage()));
-    }
-
-    let ws = if flags.all {
-        None
-    } else {
-        flags.ws.clone().or_else(|| ctx.env.name.clone())
-    };
-    let mut screen =
-        crate::tty::raw::Screen::enter().map_err(|fault| Failure::new(fault.to_string()))?;
-
-    viewer::run_viewer(
-        &mut screen,
-        &ctx.dirs,
-        ws.as_deref(),
-        flags.id.as_deref(),
-        &|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0.0, |span| {
-                    millis(u64::try_from(span.as_millis()).unwrap_or(0))
-                })
-        },
-    );
-
-    Ok(())
-}
-
 /// Run `artifacts <args>`.
 pub(crate) fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
     let now_ms = millis(io.now_ms);
@@ -430,16 +393,6 @@ pub(crate) fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exi
             now_ms,
         },
     };
-
-    if args.first() == Some(&"viewer") {
-        return match open_viewer(&ctx, args.get(1..).unwrap_or_default()) {
-            Ok(()) => Exit::Code(0),
-            Err(Failure(message)) => {
-                drop(writeln!(io.err, "overbridge: {message}"));
-                Exit::Code(1)
-            }
-        };
-    }
 
     match dispatch(&ctx, args, io) {
         Ok(()) => Exit::Code(0),

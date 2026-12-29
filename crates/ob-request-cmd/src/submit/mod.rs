@@ -11,7 +11,8 @@ use crate::error::CommandError;
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
 use crate::reply::{Facts, Reply, reply_owned};
 use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
-use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, find_grant};
+use crate::store::{NewRequest, Record, audit_line, create_request, find_grant};
+use ob_request::argv_key;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Submit {
@@ -285,8 +286,8 @@ fn refused(text: String) -> Reply {
 /// A pre-approved argv runs here, in the agent's process, only on a turn with no outside text, after the same checks.
 fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Reply> {
     let ctx = facts.runner;
-    let key = argv_key_of(&record.argv);
-    let allowed = ctx.allow.iter().any(|argv| argv_key_of(argv) == key);
+    let key = argv_key(&record.argv);
+    let allowed = ctx.allow.iter().any(|argv| argv_key(argv) == key);
 
     if record.tainted
         || !(allowed || find_grant(facts.meta, (&record.ws, &key, cwd), (facts.now)()).is_some())
@@ -341,7 +342,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, Comman
             (facts.now)(),
             &[
                 ("program", json!(asked.argv.first())),
-                ("argvKey", json!(argv_key_of(&asked.argv))),
+                ("argvKey", json!(argv_key(&asked.argv))),
                 ("reason", json!(reason)),
             ],
         );

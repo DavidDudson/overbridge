@@ -10,6 +10,8 @@ pub struct Ctx<'a> {
     pub root: &'a str,
     pub ws: &'a str,
     pub home: &'a str,
+    /// This workspace's own Claude project folders.
+    pub projects: &'a [String],
 }
 
 impl Ctx<'_> {
@@ -565,6 +567,7 @@ mod tests {
         root: "/w",
         ws: "ws1",
         home: "/home/u",
+        projects: &[],
     };
 
     fn bash_call(command: &str) -> Value {

@@ -123,8 +123,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         .collect()
 });
 
-/// A review environment's agent may not run any `gh` but a read, a `gh api` that writes, or `git push`.
-/// What the next major release also refuses: a bare `overbridge` is `up` then.
+/// A bare `overbridge` is `up`, which only the user runs.
 pub(crate) static BARE_UP: LazyLock<Regex> = LazyLock::new(|| {
     re(
         concat!(cmd!(), r"(?:overbridge|ws)[ \t]*(?=$|[;&|)\n\x60])"),
@@ -132,6 +131,7 @@ pub(crate) static BARE_UP: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// A review environment's agent may not run any `gh` but a read, a `gh api` that writes, or `git push`.
 pub(crate) static GH_WRITES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     vec![
         re(concat!(r"\bgh\s+(?!", gh_reads!(), ")"), ""),

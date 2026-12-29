@@ -21,7 +21,6 @@ mod decide;
 mod error;
 mod history;
 mod outcome;
-mod pane;
 mod redact;
 #[cfg(test)]
 mod replay;
@@ -31,9 +30,7 @@ mod store;
 mod submit;
 mod view;
 
-pub use pane::{Forward, Forwarded, Verdict};
-
-pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
+pub const ROUTES: &[&[&str]] = &[&["request"]];
 
 pub struct Io<'a> {
     pub out: &'a mut dyn Write,
@@ -184,11 +181,7 @@ fn with_facts<T>(
 
         getrandom::fill(&mut bytes).unwrap_or_default();
 
-        bytes
-            .iter()
-            .flat_map(|byte| [byte >> 4, byte & 0x0f])
-            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-            .collect::<String>()
+        ob_fs::hex(&bytes)
     };
     let spawn: &dyn Fn(&run::ExecInput) -> store::Finished = &run::execute;
     let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;
@@ -249,18 +242,6 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
 
         Ok(reply.code)
     })
-}
-
-pub fn requests_pane(env: &Env, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
-    match with_facts(env, |facts| Ok(pane::run(facts, forward, io))) {
-        Ok(code) => code,
-        Err(message) => {
-            // a closed stderr cannot be reported anywhere
-            writeln!(io.err, "overbridge: {message}").unwrap_or_default();
-
-            1
-        }
-    }
 }
 
 #[cfg(test)]

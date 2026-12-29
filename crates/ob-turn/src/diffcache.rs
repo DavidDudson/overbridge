@@ -2,7 +2,6 @@
 //!
 //! The hook writes it at turn stop and the viewer reads it back.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -51,12 +50,7 @@ pub fn focused_diff_args(context: u32, base: &str, target: Option<&str>) -> Vec<
 pub fn key_of(base: &str, target: &str, context: u32) -> String {
     let digest = Sha1::digest(format!("{base}\0{target}\0{context}").as_bytes());
 
-    digest
-        .iter()
-        .fold(String::with_capacity(40), |mut hex, byte| {
-            write!(hex, "{byte:02x}").unwrap_or_default();
-            hex
-        })
+    ob_fs::hex(&digest)
 }
 
 fn file_of(meta: &Path, base: &str, target: &str, context: u32) -> PathBuf {

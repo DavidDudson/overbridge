@@ -60,7 +60,7 @@ impl Exec for GoneTmux {
     }
 }
 
-/// What the `up` stub tmux logged; it has a session only while `tmux.alive` exists. Shared with the reading
+/// What the stub tmux of an `up` case logged; it has a session only while `tmux.alive` exists. Shared with the reading
 /// case.
 type Heard = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
 
@@ -198,7 +198,7 @@ fn stub_tmux(name: &str, root: &Path) -> (Client<StubTmux>, Heard) {
         },
         Options {
             session: "ob-golden-none".to_owned(),
-            in_session: name.starts_with("upinside") || name.starts_with("start"),
+            in_session: name.starts_with("start"),
             conf: Some(format!("{}/.overbridge/tmux.conf", root.display())),
             ..Options::default()
         },
@@ -542,7 +542,6 @@ fn check_case(name: &str) -> Res<()> {
 #[rstest::rstest]
 #[case::gui("guirun", "gui", 1)]
 #[case::up("upguirun", "up", 1)]
-#[case::disabled("guioff", "gui", 0)]
 fn the_step_before_the_window_runs_only_when_one_opens(
     #[case] variant: &str,
     #[case] command: &str,

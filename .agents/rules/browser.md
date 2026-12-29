@@ -4,7 +4,7 @@ paths:
   - "crates/ob-work/src/browser/**"
 ---
 
-- Keep `ob-browser` toolkit-free: no process, clock or GUI dependency besides `serde_json`, `thiserror`, `rustix` and `ob-fs`. Test lifecycle with fakes (`Process`, `Surface`, `Runner`, `Machine`).
+- Keep `ob-browser` toolkit-free: no process, clock or GUI dependency besides `serde_json`, `thiserror`, `rustix`, `base64` and `ob-fs`. Test lifecycle with fakes (`Process`, `Surface`, `Runner`, `Machine`).
 - Reject unknown `browser` config keys and name the bad key. Default `mode` stays manual so an agent-started app cannot steal the diff; default `profile` stays workspace.
 - A hidden browser must not be re-shown by `AppReady` (a dev-server restart must not undo the user's hide).
 - Never emit `--no-sandbox` or `--remote-debugging-port`. Use `--remote-debugging-pipe` only for `Cdp::Pipe`. A test pins this.

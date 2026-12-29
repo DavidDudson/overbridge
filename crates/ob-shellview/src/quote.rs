@@ -6,11 +6,13 @@ pub fn shell_quote(arg: &str) -> String {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || "_@%+=:,./-".contains(ch));
 
-    if safe {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
+    if safe { arg.to_owned() } else { quoted(arg) }
+}
+
+/// Always single-quoted, for a word that must never read as anything but text.
+#[must_use]
+pub fn quoted(arg: &str) -> String {
+    format!("'{}'", arg.replace('\'', "'\\''"))
 }
 
 #[cfg(test)]

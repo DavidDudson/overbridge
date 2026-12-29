@@ -23,6 +23,7 @@ use crate::events::Events;
 use crate::export_run::ob_program;
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::spawn_run;
 use crate::top_store::TopStore;
 
 /// The path prefix of the route.
@@ -109,31 +110,8 @@ fn name_of(path: &str) -> Option<Result<String, ()>> {
     if rest.is_empty() || rest.contains('/') {
         return None;
     }
-    let mut bytes = Vec::with_capacity(rest.len());
-    let mut chars = rest.bytes();
 
-    while let Some(byte) = chars.next() {
-        if byte != b'%' {
-            bytes.push(byte);
-
-            continue;
-        }
-        let pair = [chars.next(), chars.next()];
-        let hex = pair
-            .iter()
-            .map(|digit| digit.and_then(|raw| char::from(raw).to_digit(16)))
-            .collect::<Option<Vec<u32>>>();
-        let Some(&[high, low]) = hex.as_deref() else {
-            return Some(Err(()));
-        };
-        let Ok(decoded) = u8::try_from(high.saturating_mul(16).saturating_add(low)) else {
-            return Some(Err(()));
-        };
-
-        bytes.push(decoded);
-    }
-
-    Some(String::from_utf8(bytes).map_err(|_bad| ()))
+    Some(spawn_run::decode(rest).ok_or(()))
 }
 
 /// `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
@@ -292,6 +270,23 @@ mod tests {
     use ob_gh::system_clock;
 
     use super::*;
+
+    #[test]
+    fn a_workspace_name_is_decoded_strictly() {
+        assert_eq!(
+            ["w%2D1", "a+b", "%zz", "%4", "%%41", "%ff", "a/b"]
+                .map(|name| name_of(&format!("{ROUTE_PREFIX}{name}"))),
+            [
+                Some(Ok("w-1".to_owned())),
+                Some(Ok("a+b".to_owned())),
+                Some(Err(())),
+                Some(Err(())),
+                Some(Err(())),
+                Some(Err(())),
+                None,
+            ]
+        );
+    }
 
     fn handle(root: &Path, program: &str) -> TopHandle {
         let tops = TopStore::default();

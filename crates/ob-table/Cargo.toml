@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+ob-time = { path = "../ob-time" }
+
 [dev-dependencies]
 rstest.workspace = true
 

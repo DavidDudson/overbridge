@@ -223,7 +223,9 @@ async fn an_owning_daemon_samples_usage() {
     item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
-    entry.core().set_view(ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let mut changes = entry.core().events().subscribe(HEARTBEAT, None);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
@@ -645,7 +647,9 @@ async fn the_perf_views_are_read_over_the_socket() {
     entry
         .core()
         .set_perf(crate::perf_run::PerfHandle::new(dir.path()));
-    entry.core().set_view(ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut statuses = Vec::new();
@@ -669,7 +673,9 @@ async fn a_handed_work_list_is_read_back_over_the_socket() {
     let dir = short_tmp();
     let item = cfg(dir.path(), 100, "v1", None);
     let entry = start(&item, true).unwrap();
-    entry.core().set_view(ViewHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let task = tokio::spawn(entry.run(std::future::pending()));
     let batch = r#"{"at":7,"notes":["n"],"reads":[]}"#;
 
@@ -717,11 +723,11 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     .unwrap();
     let entry = start(&cfg(root, 100, "v1", None), true).unwrap();
     let core = entry.core();
-    core.set_view(ViewHandle::new(root));
+    core.set_view(crate::view_run::ViewHandle::new(root));
     core.set_pane(PaneHandle::new(root, "true".as_ref()));
     core.tops().offer("w", serde_json::json!({ "at": 1 }));
 
-    pane_turn(&core, core.pane().unwrap(), false).await;
+    pane_turn(&core, core.pane().unwrap()).await;
 
     let mark = fs::read_to_string(meta.join("progress").join("w.stage.json")).unwrap();
     assert!(mark.contains(r#""held":true"#), "{mark}");
@@ -733,34 +739,4 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
         serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
             .unwrap();
     assert_eq!(input["input"]["workspaces"][0]["name"], "back");
-}
-
-#[rstest::rstest]
-#[case::no_daemon(None, true)]
-#[case::beside_a_daemon(Some(std::process::id()), false)]
-#[tokio::test]
-async fn a_one_off_turn_moves_a_held_mark_only_with_no_daemon(
-    #[case] daemon: Option<u32>,
-    #[case] moved: bool,
-) {
-    let dir = short_tmp();
-    let meta = meta_dir(dir.path());
-    fs::create_dir_all(meta.join("progress")).unwrap();
-    fs::write(
-        meta.join("state.json"),
-        json!({ "version": 1, "workspaces": { "w": { "repos": {} } } }).to_string(),
-    )
-    .unwrap();
-    fs::write(
-        meta.join("progress").join("w.stage.json"),
-        r#"{"stage":"ci","at":1,"held":true}"#,
-    )
-    .unwrap();
-    if let Some(pid) = daemon {
-        fs::write(meta.join("server.pid"), pid.to_string()).unwrap();
-    }
-
-    pane_once(cfg(dir.path(), 100, "v1", None).id, dir.path()).await;
-
-    assert_eq!(meta.join("history").join("w.jsonl").exists(), moved);
 }

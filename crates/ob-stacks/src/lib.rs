@@ -3,13 +3,13 @@
 //! A catalog that cannot be read is an error, so a claim never fails open.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use ob_proto::state::State;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -292,17 +292,21 @@ pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError>
     })
 }
 
+/// `encodeURIComponent`: all but letters, digits and `-_.!~*'()`.
+const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 #[must_use]
 pub fn encode_component(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
+    utf8_percent_encode(text, COMPONENT).to_string()
 }
 
 #[must_use]
@@ -424,19 +428,10 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     if !wt.exists() {
         return None;
     }
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(wt)
-        .args(["branch", "--show-current"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    ob_spawn::wait_within(&mut child, GIT_LIMIT)?;
-    let mut out = String::new();
-    // a branch name is far under the pipe size, so the finished child's output is all there
-    child.stdout.take()?.read_to_string(&mut out).ok()?;
+    let mut command = Command::new("git");
+    command.arg("-C").arg(wt).args(["branch", "--show-current"]);
+    let output = ob_spawn::output_within(&mut command, GIT_LIMIT).ok()?;
+    let out = String::from_utf8(output.stdout).ok()?;
 
     // `run` hands stdout back even on a failing exit; a failing git prints nothing there
     Some(out.trim().to_owned()).filter(|second| !second.is_empty())

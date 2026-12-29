@@ -18,6 +18,7 @@ use ob_gh::{
     RateBudget, RateGate, gate_rows, handle_refresh_prlist, probe_notifs, read_full_rows,
     read_notif_state, read_probe, scan_mentions, system_clock, write_notif_state,
 };
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use tokio::task::JoinSet;
 
@@ -36,7 +37,7 @@ use crate::perf_run::PerfHandle;
 use crate::pr_diff_run::PrDiffHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::prlist_store::PrListStore;
-use crate::silence_run::SilenceHandle;
+use crate::silence_run::{MentionScan, SilenceHandle};
 use crate::sweep_run::SweepHandle;
 use crate::top_run::TopHandle;
 use crate::view_run::ViewHandle;
@@ -73,15 +74,15 @@ pub fn force_of(query: Option<&str>) -> bool {
         .is_some_and(|value| value == "1")
 }
 
+/// All but the RFC 3986 unreserved characters.
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
 fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|second| match second {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(second).to_string()
-            }
-            _ => format!("%{second:02X}"),
-        })
-        .collect()
+    utf8_percent_encode(text, QUERY_VALUE).to_string()
 }
 
 /// Minutes of config in, whole milliseconds out; a negative or huge value is clamped first.
@@ -347,6 +348,7 @@ type Reading = Pin<Box<dyn Future<Output = Option<(u16, Value)>> + Send>>;
 pub struct PrListHandle(
     Arc<dyn Fn(String, bool) -> Reading + Send + Sync>,
     Arc<dyn Fn(PrListKind) + Send + Sync>,
+    Option<MentionScan>,
 );
 
 impl std::fmt::Debug for PrListHandle {
@@ -366,7 +368,16 @@ impl PrListHandle {
                 Box::pin(async move { handle_refresh_prlist(&service, &path, force).await })
             }),
             Arc::new(move |kind| expiring.expire(kind)),
+            None,
         )
+    }
+
+    /// Scan for new mentions after a refresh of the @prs list.
+    #[must_use]
+    pub(crate) fn scanning(mut self, scan: MentionScan) -> Self {
+        self.2 = Some(scan);
+
+        self
     }
 
     /// Count the PR list `kind` as old (a webhook said it changed).
@@ -388,12 +399,12 @@ pub async fn answer(
 ) -> Option<Reply> {
     let (status, body) = (handle.0)(path.to_owned(), force).await?;
     let fresh = status == 200 && body.get("served").and_then(Value::as_str) == Some("fresh");
-    if let Some(kind) = path
-        .strip_prefix(ROUTE_PREFIX)
-        .and_then(PrListKind::parse)
-        .filter(|_| fresh)
-    {
+    let kind = path.strip_prefix(ROUTE_PREFIX).and_then(PrListKind::parse);
+    if let Some(kind) = kind.filter(|_| fresh) {
         crate::prlist_store::publish(events, kind);
+    }
+    if let (Some(PrListKind::Prs), Some(scan)) = (kind, &handle.2) {
+        scan.kick();
     }
     Some(Reply::json(status, &body))
 }
@@ -485,6 +496,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     let lists = core.prlists().clone();
     let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
+    let root = cfg.root.clone();
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),
         gate,
@@ -495,7 +507,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     .with_lists(lists);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone(), log));
-    core.set_prlist(PrListHandle::new(service));
+    let scan = MentionScan::new(&root, crate::export_run::ob_program());
+    core.set_prlist(PrListHandle::new(service).scanning(scan));
     tracing::info!("prlist: refreshes and the mention scan answered by obd");
 }
 
@@ -505,6 +518,14 @@ mod tests {
 
     use super::*;
     use crate::version::BuildId;
+
+    #[test]
+    fn a_query_value_keeps_only_unreserved_characters() {
+        assert_eq!(
+            encode("o/r-_.~!*'() é"),
+            "o%2Fr-_.~%21%2A%27%28%29%20%C3%A9"
+        );
+    }
 
     #[tokio::test]
     async fn perf_views_sweep_keep_and_wake_are_served_when_there_is_no_upstream_to_front() {
