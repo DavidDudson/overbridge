@@ -184,6 +184,8 @@ mod focus_host;
 mod header_host;
 #[path = "header_row.rs"]
 mod header_row;
+#[path = "inbox_host.rs"]
+mod inbox_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
 #[path = "list_search.rs"]
@@ -512,6 +514,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
+    inbox: inbox_host::InboxHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -661,6 +664,7 @@ impl Shell {
             more: MoreHost::default(),
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
+            inbox: inbox_host::InboxHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -5318,7 +5322,7 @@ impl Shell {
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
         } else if let Some(docked) = docked_host::chord(event) {
-            docked_host::toggle(self, docked, cx);
+            inbox_host::toggle_panel(self, docked, cx);
         } else {
             return false;
         }
@@ -7258,6 +7262,7 @@ impl Render for Shell {
         }
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
+        inbox_host::sync(self, cx);
         browser_host::sync(self, window, cx);
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {

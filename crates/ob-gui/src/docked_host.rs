@@ -1,22 +1,15 @@
 //! Shows the docked panel in the diff's place, and keeps its view read.
 
-use std::collections::BTreeMap;
-use std::rc::Rc;
-
 use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
 use jiff::Timestamp;
 use ob_gui_api::Activity;
-use ob_gui_views::inbox_retry_call;
 use ob_gui_views::{FetchError, ViewKey};
-use ob_proto::gui::{Inbox, TaskStatus, TopMenuPrAct};
+use ob_proto::gui::TaskStatus;
 
-use super::{Overlay, Shell, header_host, more_host, panel_host};
+use super::{Overlay, Shell, inbox_host, panel_host};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
-use crate::inbox_panel;
-use crate::inbox_panel_view::{self, Foot, OnAgain, OnRow, Presses};
-use crate::more_menu::More;
 use crate::tasks_panel;
 use crate::tasks_panel_view;
 
@@ -24,21 +17,10 @@ use crate::tasks_panel_view;
 #[derive(Debug, Default)]
 pub(super) struct DockedReads {
     tasks: Read<TaskStatus>,
-    inbox: Read<Inbox>,
-    /// The inbox rows opened or closed by hand, for the workspace asked.
-    chosen: BTreeMap<String, bool>,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: String,
     /// The panel moved with no window at hand, so the keyboard goes to what is drawn next.
     return_keys: bool,
-}
-
-#[cfg(test)]
-impl DockedReads {
-    /// Whether the user left an inbox row open or closed.
-    pub(super) fn opened(&self, id: &str) -> Option<bool> {
-        self.chosen.get(id).copied()
-    }
 }
 
 /// The panel on screen. A drawer, the full diff and a diff the agent opened draw over it.
@@ -100,23 +82,16 @@ pub(super) fn settle_keyboard(shell: &mut Shell, window: &mut Window, cx: &mut C
     }
 }
 
+pub(super) const fn return_keys(shell: &mut Shell) {
+    shell.docked.return_keys = true;
+}
+
 fn read(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let ws = shell.controller.workspaces().focused();
-    if let (Some(docked), Some(ws)) = (shell.diff_column.docked, ws) {
-        if shell.docked.asked != ws {
-            shell.docked.chosen.clear();
-        }
+    if let (Some(Docked::Tasks), Some(ws)) = (shell.diff_column.docked, ws) {
         ws.clone_into(&mut shell.docked.asked);
-        let ws = shell.docked.asked.clone();
-        let key = match docked {
-            Docked::Tasks => ViewKey::Tasks(ws),
-            Docked::Inbox => ViewKey::Inbox(ws),
-        };
+        let key = ViewKey::Tasks(shell.docked.asked.clone());
         shell.read_view(key, cx);
-        // the menu says whether the PR is watched
-        if docked == Docked::Inbox {
-            more_host::read_menu(shell, &shell.docked.asked, cx);
-        }
     }
 }
 
@@ -138,97 +113,38 @@ pub(super) fn apply(
     let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws)) = key else {
         return;
     };
-    let docked = if matches!(key, ViewKey::Inbox(_)) {
-        Docked::Inbox
+    let changed = if matches!(key, ViewKey::Inbox(_)) {
+        inbox_host::apply(shell, ws, body)
     } else {
-        Docked::Tasks
+        tasks_read(shell, ws, body)
     };
-    if shell.diff_column.docked != Some(docked)
-        || shell.controller.workspaces().focused() != Some(ws.as_str())
-    {
-        return;
-    }
-    let kept = match docked {
-        Docked::Tasks => parsed(body).map(|status| shell.docked.tasks.keep(ws, status)),
-        Docked::Inbox => parsed(body).map(|inbox| shell.docked.inbox.keep(ws, inbox)),
-    };
-    let changed = kept.unwrap_or_else(|why| {
-        shell.report(why);
-        true
-    });
     if changed {
         cx.notify();
     }
 }
 
-fn parsed<T: serde::de::DeserializeOwned>(body: &Result<String, FetchError>) -> Result<T, String> {
+/// Keeps the tasks of the focused workspace while their panel is docked.
+fn tasks_read(shell: &mut Shell, ws: &str, body: &Result<String, FetchError>) -> bool {
+    if shell.diff_column.docked != Some(Docked::Tasks)
+        || shell.controller.workspaces().focused() != Some(ws)
+    {
+        return false;
+    }
+    match parsed(body) {
+        Ok(status) => shell.docked.tasks.keep(ws, status),
+        Err(why) => {
+            shell.report(why);
+            true
+        }
+    }
+}
+
+pub(super) fn parsed<T: serde::de::DeserializeOwned>(
+    body: &Result<String, FetchError>,
+) -> Result<T, String> {
     body.as_ref()
         .map_err(ToString::to_string)
         .and_then(|text| serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}")))
-}
-
-fn again(ws: &str, cx: &Context<'_, Shell>) -> OnAgain {
-    let weak = cx.weak_entity();
-    let asked = ws.to_owned();
-
-    Rc::new(move |id, _, cx| {
-        let _gone = weak.update(cx, |shell, cx| {
-            if let Err(why) = shell.actions.post(&inbox_retry_call(&asked, id)) {
-                shell.report(why);
-            }
-            cx.notify();
-        });
-    })
-}
-
-fn inbox(
-    shell: &Shell,
-    ws: &str,
-    hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
-    cx: &Context<'_, Shell>,
-) -> AnyElement {
-    let read = shell.docked.inbox.of(ws);
-    let model = inbox_panel::panel(read, &shell.docked.chosen, Timestamp::now());
-    let weak = cx.weak_entity();
-    let on_row: OnRow = Rc::new(move |id, open, _, cx| {
-        let _gone = weak.update(cx, |shell, cx| {
-            shell.docked.chosen.insert(id.to_owned(), !open);
-            cx.notify();
-        });
-    });
-
-    let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
-    let header = shell
-        .top
-        .as_ref()
-        .is_some_and(|top| top.host.loaded())
-        .then(|| header_host::header(shell));
-    let line = inbox_panel::watch_line(header.as_ref(), menu.map(|(_, menu)| menu));
-    let watch = More::Pr(TopMenuPrAct::Watch);
-    let entry = more_host::more_rows(shell, ws)
-        .into_iter()
-        .find(|row| row.what == watch);
-    let weak = cx.weak_entity();
-    let asked = ws.to_owned();
-    let on_watch = move |window: &mut Window, cx: &mut gpui::App| {
-        let _gone = weak.update(cx, |shell, cx| {
-            more_host::more_action(shell, &asked, &watch, window, cx);
-            cx.notify();
-        });
-    };
-
-    let foot = Foot {
-        line,
-        entry,
-        on_press: Box::new(on_watch),
-    };
-
-    let presses = Presses {
-        row: on_row,
-        again: again(ws, cx),
-    };
-
-    inbox_panel_view::view(&model, foot, &shell.theme, &presses, hide)
 }
 
 pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
@@ -251,6 +167,6 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
 
             tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
         }
-        Docked::Inbox => inbox(shell, ws, hide, cx),
+        Docked::Inbox => inbox_host::element(shell, ws, hide, cx),
     })
 }

@@ -27,6 +27,26 @@ pub(crate) struct Message {
     pub(crate) line_ink: Token,
     /// Delivery gave up on it, so a person may send it again.
     pub(crate) again: bool,
+    pub(crate) turn: Handled,
+}
+
+/// Where a press on a message can take the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Handled {
+    /// Nobody has read it.
+    NotYet,
+    /// Read, with no turn recorded for it.
+    Unrecorded,
+    /// The start of the turn that read it.
+    In(u64),
+}
+
+const fn handled(event: &InboxRow) -> Handled {
+    match (event.read, event.turn_at) {
+        (false, _) => Handled::NotYet,
+        (true, None) => Handled::Unrecorded,
+        (true, Some(at)) => Handled::In(at),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -258,6 +278,7 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
             Token::InkMuted
         },
         again: event.stuck,
+        turn: handled(event),
     }
 }
 

@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{artifacts_host, browser_host, docked_host, popover_host};
+use super::{artifacts_host, browser_host, inbox_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -474,7 +474,7 @@ pub(super) fn peek_indicator(
                 Kind::Inbox => Docked::Inbox,
                 Kind::Tasks | Kind::Criteria => Docked::Tasks,
             };
-            docked_host::toggle(this, docked, cx);
+            inbox_host::toggle_panel(this, docked, cx);
             Input::Dismiss
         }
         indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),

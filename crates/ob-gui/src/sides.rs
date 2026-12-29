@@ -1,8 +1,8 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_SHELL,
-    SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_INBOX,
+    SPLIT_SHELL, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ pub(crate) enum Content {
     Editor,
     Turns,
     Artifacts,
+    Inbox,
 }
 
 impl Content {
@@ -28,10 +29,11 @@ impl Content {
             Self::Editor => SPLIT_EDITOR,
             Self::Turns => SPLIT_TURNS,
             Self::Artifacts => SPLIT_ARTIFACTS,
+            Self::Inbox => SPLIT_INBOX,
         }
     }
 
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -39,6 +41,7 @@ impl Content {
         Self::Editor,
         Self::Turns,
         Self::Artifacts,
+        Self::Inbox,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -50,6 +53,7 @@ impl Content {
             Self::Editor => "Editor",
             Self::Turns => "Turns",
             Self::Artifacts => "Artifacts",
+            Self::Inbox => "Inbox",
         }
     }
 }
@@ -61,7 +65,7 @@ pub(crate) enum Side {
 }
 
 impl Side {
-    const fn across(self) -> Self {
+    pub(crate) const fn across(self) -> Self {
         match self {
             Self::Left => Self::Right,
             Self::Right => Self::Left,

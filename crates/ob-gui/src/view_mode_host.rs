@@ -8,7 +8,9 @@ use ob_gui_api::control_ids::{VIEW_CINEMA, VIEW_FULL, VIEW_NORMAL};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, Modifiers, Token};
 
-use super::{Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, split_view};
+use super::{
+    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, inbox_host, split_view,
+};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -242,7 +244,8 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Shell
         | Content::Editor
         | Content::Turns
-        | Content::Artifacts => artifacts_host::location(shell),
+        | Content::Artifacts
+        | Content::Inbox => artifacts_host::location(shell),
     };
     let comment = (content == Content::Artifacts)
         .then(|| artifacts_host::comments_view::pick_button(shell, cx))
@@ -280,6 +283,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Editor
         | Content::Turns
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
+        Content::Inbox => inbox_host::area(shell, ws, cx),
     };
 
     div()
