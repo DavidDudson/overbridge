@@ -1,7 +1,13 @@
 //! The server's views mapped to the fleet.
 
-#![expect(clippy::expect_used, reason = "a view that does not read fails the test")]
-#![expect(clippy::needless_pass_by_value, reason = "tables hand each case its JSON")]
+#![expect(
+    clippy::expect_used,
+    reason = "a view that does not read fails the test"
+)]
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "tables hand each case its JSON"
+)]
 
 use std::collections::BTreeMap;
 
