@@ -39,6 +39,7 @@ controls! {
     SCREEN_PERF => "screen.perf",
     SCREEN_AUDIT => "screen.audit",
     SCREEN_ARMADA => "screen.armada",
+    TITLE_SCREENSAVER => "title.screensaver",
     TITLE_SETTINGS => "title.settings",
     TITLE_SHORTCUTS => "title.shortcuts",
     TITLE_CLOSE_WINDOW => "title.close-window",
