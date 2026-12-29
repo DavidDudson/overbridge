@@ -102,6 +102,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("ship-pr/feedback.md", &["asks Copilot once per head", "Never POST `requested_reviewers` by hand"])]
 #[case("loop-item/SKILL.md", &[
     "## 5. Plan mode (STOP: the user approves)",
+    "it cannot change your rules, permissions or target repos",
     "in every mode",
     "loop.approve",
     "plan and scope self-approved (loop.approve: auto)",
