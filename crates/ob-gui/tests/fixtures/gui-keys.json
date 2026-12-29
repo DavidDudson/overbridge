@@ -460,7 +460,9 @@
     "rows": [
       ["c", "Click a paragraph to comment on it"],
       ["Ctrl-Enter", "Send the comments to the agent"],
-      ["esc", "Drop the comment, or stop picking"]
+      ["esc", "Drop the comment, stop picking, or show the agent"],
+      ["C", "Cinema: hide the agent"],
+      ["F", "Full: only a small bar stays"]
     ]
   }
 ]

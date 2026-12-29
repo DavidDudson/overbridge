@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The artifacts side opens beside the agent, takes the whole split in Cinema, then the whole window in Full, and Esc brings the agent back."
+width = 1280
+height = 720
+video = "gui-view-modes-ba2b7c9c.mp4"
+video_sha256 = "ba2b7c9c76e27c47287206d2501fd8dd135701142f60d1f19278d62eba652af9"
+poster = "gui-view-modes-66c0f146.png"
+poster_sha256 = "66c0f146078fe70b52c41192606b113394fe90f671e947edabba6d3d49de55f6"
