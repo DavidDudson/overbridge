@@ -3036,10 +3036,8 @@ impl Shell {
     fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
-        if pick.clicked() {
-            window.focus(&self.focus, cx);
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
-        }
+        window.focus(&self.focus, cx);
+        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }

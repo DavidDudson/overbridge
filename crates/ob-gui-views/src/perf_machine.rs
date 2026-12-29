@@ -1,50 +1,12 @@
-use std::borrow::Cow;
-
 use ob_gui_api::metrics::{size, text};
 use ob_gui_api::{Resource, Token};
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfGraph, PerfMachine, PerfStat, PerfThresholdKind};
 
+use crate::chart::{Bucket, Graph, Level, Marks, line, share, ticks};
 use crate::perf_fmt::duration;
 use crate::perf_history::{age, now};
 use crate::perf_usage::size;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Level {
-    pub up: f32,
-    pub label: String,
-    pub label_top: f32,
-}
-
-/// One group's share of one bucket, as fractions of the plot's height.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Bar {
-    pub at: usize,
-    pub from: f32,
-    pub to: f32,
-    pub token: Token,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Graph {
-    pub name: Cow<'static, str>,
-    pub resource: Option<Resource>,
-    pub latest: String,
-    pub ago: Option<String>,
-    pub cursor: Option<f32>,
-    pub samples: usize,
-    pub summary: String,
-    pub top: String,
-    pub levels: Vec<Level>,
-    pub runs: Vec<Vec<(f32, f32)>>,
-    /// A second, muted line: the median under a mean.
-    pub median: Vec<Vec<(f32, f32)>>,
-    /// Draws stacked bars in place of lines, even when every bar is zero.
-    pub split: bool,
-    pub bars: Vec<Bar>,
-}
-
-pub(crate) type Hovered = Option<(usize, usize)>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineFigure {
@@ -60,12 +22,12 @@ pub struct MachinePanel {
     pub figures: [MachineFigure; 4],
 }
 
-pub(crate) fn panel(perf: &Perf, hovered: Hovered) -> Option<MachinePanel> {
+pub(crate) fn panel(perf: &Perf) -> Option<MachinePanel> {
     let found = perf.machine.as_ref()?;
     let now = now(perf);
 
     Some(MachinePanel {
-        graphs: graphs(found, now, hovered),
+        graphs: graphs(found, now),
         figures: figures(found, now),
     })
 }
@@ -80,7 +42,7 @@ struct Plot<'a> {
     show: fn(f64) -> String,
 }
 
-fn graphs(found: &PerfMachine, now: i64, hovered: Hovered) -> Vec<Graph> {
+fn graphs(found: &PerfMachine, now: i64) -> Vec<Graph> {
     let gpu = found.gpu_stat.map(|stat| Plot {
         graph: PerfGraph::Gpu,
         name: "GPU",
@@ -131,24 +93,11 @@ fn graphs(found: &PerfMachine, now: i64, hovered: Hovered) -> Vec<Graph> {
     [Some(cpu), Some(memory), gpu, Some(load), Some(pressure)]
         .into_iter()
         .flatten()
-        .enumerate()
-        .map(|(at, plot)| {
-            let picked = hovered
-                .filter(|(graph, sample)| *graph == at && *sample < plot.series.len())
-                .map(|(_, sample)| sample);
-
-            drawn(found, now, picked, plot)
-        })
+        .map(|plot| drawn(found, now, plot))
         .collect()
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -> Graph {
+fn drawn(found: &PerfMachine, now: i64, plot: Plot<'_>) -> Graph {
     let Plot {
         graph,
         name,
@@ -158,30 +107,27 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
         top,
         show,
     } = plot;
-    let shown = picked.map_or(last, |sample| series.get(sample).copied().flatten());
-    let steps = series.len().saturating_sub(1).max(1) as f32;
+    let resource = match graph {
+        PerfGraph::Cpu => Some(Resource::Cpu),
+        PerfGraph::Memory | PerfGraph::Pressure => Some(Resource::Memory),
+        PerfGraph::Gpu => Some(Resource::Gpu),
+        PerfGraph::Load | PerfGraph::Unknown => None,
+    };
+    let values = series.iter().map(|value| value.map(Figure::get));
+    let token = resource.map_or(Token::Series(0), Resource::token);
 
     Graph {
         name: name.into(),
-        resource: match graph {
-            PerfGraph::Cpu => Some(Resource::Cpu),
-            PerfGraph::Memory | PerfGraph::Pressure => Some(Resource::Memory),
-            PerfGraph::Gpu => Some(Resource::Gpu),
-            PerfGraph::Load | PerfGraph::Unknown => None,
-        },
-        latest: latest(shown, show),
-        ago: picked.and_then(|sample| sample_age(found, now, sample, series.len())),
-        cursor: picked.map(|sample| sample as f32 / steps),
-        samples: series.len(),
+        resource,
+        latest: latest(last, show),
         summary,
-        top: show(top),
         levels: labelled(
             found
                 .thresholds
                 .iter()
                 .filter(|line| line.graph == graph)
                 .map(|line| Level {
-                    up: (line.at.get() / top).clamp(0.0, 1.0) as f32,
+                    up: share(line.at.get(), top),
                     label_top: 0.0,
                     label: match line.kind {
                         PerfThresholdKind::QueuePauses => {
@@ -195,24 +141,35 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
                 })
                 .collect(),
         ),
-        runs: runs(series, top),
-        median: Vec::new(),
-        split: false,
-        bars: Vec::new(),
+        ticks: ticks(top, show),
+        buckets: (0..series.len())
+            .map(|sample| {
+                let ago = sample_age(found, now, sample, series.len());
+
+                Bucket {
+                    title: ago.as_ref().map_or_else(String::new, |ago| format!("{ago} ago")),
+                    tick: ago.unwrap_or_default(),
+                }
+            })
+            .collect(),
+        marks: Marks::Lines,
+        series: vec![line(name, token, values, top, show)],
     }
 }
 
 fn labelled(mut levels: Vec<Level>) -> Vec<Level> {
-    let height = f32::from(size::PERF_GRAPH);
     let line = f32::from(text::CAPTION.line_height);
+    // the plot sits half a caption under the graph's top and a caption over its bottom
+    let top = line / 2.0;
+    let height = f32::from(size::PERF_GRAPH) - top - line - 1.0;
     let mut floor = 0.0_f32;
-    let mut ceiling = height - line;
+    let mut ceiling = top + height - line;
     levels.sort_by(|one, other| other.up.total_cmp(&one.up));
 
     let mut placed: Vec<Level> = levels
         .into_iter()
         .map(|level| {
-            let at = (1.0 - level.up) * height;
+            let at = (1.0 - level.up).mul_add(height, top);
             let above = at - line;
             let label_top = if above >= floor { above } else { at.max(floor) };
             floor = label_top + line;
@@ -238,7 +195,7 @@ fn sample_age(found: &PerfMachine, now: i64, sample: usize, samples: usize) -> O
     let (from, to) = (found.from?.get(), found.to?.get());
     let middle = from + (to - from) * (sample as f64 + 0.5) / samples as f64;
 
-    Some(format!("{} ago", age(now, middle as i64)))
+    Some(age(now, middle as i64))
 }
 
 fn peak(found: &PerfMachine, graph: PerfGraph, series: &[Option<Figure>]) -> f64 {
@@ -336,39 +293,10 @@ fn highest(series: &[Option<Figure>]) -> f64 {
         .fold(0.0, |top, value| value.get().max(top))
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-pub(crate) fn runs(series: &[Option<Figure>], top: f64) -> Vec<Vec<(f32, f32)>> {
-    let last = series.len().saturating_sub(1).max(1) as f64;
-    let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
-    let mut open = false;
-
-    for (at, value) in series.iter().enumerate() {
-        let Some(value) = value else {
-            open = false;
-            continue;
-        };
-        if !open {
-            runs.push(Vec::new());
-            open = true;
-        }
-        if let Some(run) = runs.last_mut() {
-            run.push((
-                (at as f64 / last) as f32,
-                (value.get() / top).clamp(0.0, 1.0) as f32,
-            ));
-        }
-    }
-
-    runs
-}
-
 #[cfg(test)]
 mod tests {
+    use std::borrow::Cow;
+
     use ob_proto::gui::perf::PerfThreshold;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -387,7 +315,7 @@ mod tests {
 
     #[test]
     fn each_machine_graph_is_tagged_with_its_resource() {
-        let tags: Vec<Option<Resource>> = panel(&perf(), None)
+        let tags: Vec<Option<Resource>> = panel(&perf())
             .unwrap()
             .graphs
             .into_iter()
@@ -407,7 +335,7 @@ mod tests {
 
     #[test]
     fn each_graph_reads_the_last_sample_and_the_window_figures() {
-        let shown: Vec<(Cow<'static, str>, String, String)> = panel(&perf(), None)
+        let shown: Vec<(Cow<'static, str>, String, String)> = panel(&perf())
             .unwrap()
             .graphs
             .into_iter()
@@ -439,7 +367,7 @@ mod tests {
 
     #[test]
     fn the_figures_are_those_of_the_tui_machine_view() {
-        let shown: Vec<(&str, String)> = panel(&perf(), None)
+        let shown: Vec<(&str, String)> = panel(&perf())
             .unwrap()
             .figures
             .into_iter()
@@ -468,7 +396,7 @@ mod tests {
         let mut perf = perf();
         perf.machine.as_mut().unwrap().stall = vec![None, None];
 
-        assert_eq!(panel(&perf, None).unwrap().graphs[3].summary, "No data");
+        assert_eq!(panel(&perf).unwrap().graphs[3].summary, "No data");
     }
 
     fn machine_of(values: [Option<f64>; 5]) -> Perf {
@@ -490,14 +418,14 @@ mod tests {
     fn a_level_raises_the_top_and_is_named_on_its_graph_only() {
         let perf = machine_of([Some(1.0), Some(2.0), Some(4.0), None, Some(2.0)]);
 
-        let graphs = panel(&perf, None).unwrap().graphs;
+        let graphs = panel(&perf).unwrap().graphs;
 
         assert_eq!(
-            (graphs[2].top.as_str(), &graphs[2].levels, &graphs[0].levels),
+            (graphs[2].ticks.last().map(|tick| tick.label.as_str()), &graphs[2].levels, &graphs[0].levels),
             (
-                "8.0",
+                Some("8.0"),
                 &vec![Level {
-                    label_top: 0.0,
+                    label_top: 8.0,
                     up: 1.0,
                     label: "Queue pauses at 8.0".to_owned()
                 }],
@@ -519,7 +447,7 @@ mod tests {
             .map(|level| level.label_top.round())
             .collect();
 
-        assert_eq!(tops, [0.0, 16.0, 89.0]);
+        assert_eq!(tops, [8.0, 24.0, 78.0]);
     }
 
     #[test]
@@ -535,37 +463,30 @@ mod tests {
             .map(|level| level.label_top.round())
             .collect();
 
-        assert_eq!(tops, [108.0, 124.0]);
+        assert_eq!(tops, [91.0, 107.0]);
     }
 
     #[rstest]
-    #[case::a_sample(2, "4.0", "5m ago", 0.5)]
-    #[case::a_gap(3, "-", "3m ago", 0.75)]
-    fn the_hovered_sample_reads_its_value_and_age(
+    #[case::a_sample(2, "5m ago", &["4.0"])]
+    #[case::a_gap(3, "3m ago", &[])]
+    fn a_bucket_reads_its_value_and_age(
         #[case] sample: usize,
-        #[case] value: &str,
         #[case] ago: &str,
-        #[case] across: f32,
+        #[case] values: &[&str],
     ) {
         let perf = machine_of([Some(1.0), Some(2.0), Some(4.0), None, Some(2.0)]);
 
-        let graphs = panel(&perf, Some((2, sample))).unwrap().graphs;
+        let graphs = panel(&perf).unwrap().graphs;
+        let read = graphs[2].reading(sample).unwrap();
 
-        assert_eq!(
-            (
-                graphs[2].latest.as_str(),
-                graphs[2].ago.as_deref(),
-                graphs[2].cursor,
-                graphs[0].cursor
-            ),
-            (value, Some(ago), Some(across), None)
-        );
+        let shown: Vec<&str> = read.rows.iter().map(|(_, _, value)| *value).collect();
+        assert_eq!((read.title, shown.as_slice()), (ago, values));
     }
 
     #[test]
     fn a_readable_gpu_gets_its_own_graph_and_none_gets_no_graph() {
         let names = |perf: &Perf| -> Vec<(Cow<'static, str>, Option<Resource>)> {
-            let graphs = panel(perf, None).unwrap().graphs;
+            let graphs = panel(perf).unwrap().graphs;
             graphs
                 .iter()
                 .map(|graph| (graph.name.clone(), graph.resource))
@@ -578,15 +499,5 @@ mod tests {
         assert_eq!(names(&read)[2], ("GPU".into(), Some(Resource::Gpu)));
         assert_eq!(names(&read).len(), 5);
         assert!(!names(&perf()).iter().any(|(name, _)| name == "GPU"));
-    }
-
-    #[test]
-    fn a_bucket_with_no_sample_breaks_the_line() {
-        let series = series([Some(0.0), Some(50.0), None, Some(200.0), None]);
-
-        assert_eq!(
-            runs(&series, 100.0),
-            [vec![(0.0, 0.0), (0.25, 0.5)], vec![(0.75, 1.0)]]
-        );
     }
 }

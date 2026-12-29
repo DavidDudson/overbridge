@@ -186,7 +186,7 @@ values! {
     TABLE_NUMBER = 96,
     TABLE_RESOURCE = 116,
     TABLE_TEXT = 144,
-    CHECK_GRAPH = 56,
+    CHECK_GRAPH = 96,
     CHECK_ROW = 36,
     CHECK_ACTIONS = 320,
 }

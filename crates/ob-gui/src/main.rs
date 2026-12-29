@@ -24,6 +24,7 @@ mod bench;
 mod browser_panel;
 mod card_menu;
 mod changelog_view;
+mod chart;
 mod check_icon;
 mod checks_view;
 mod chords;

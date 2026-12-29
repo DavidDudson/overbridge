@@ -5,20 +5,20 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Entity, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Pixels, RenderOnce, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, deferred, div, px, rgb,
+    deferred, div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::AGENT_USAGE;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{Heat, Measure, UsageChip, UsageDetail, UsageGraph};
+use ob_gui_views::{Heat, UsageChip, UsageDetail, UsageGraph};
 
+use crate::chart::Chart;
 use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
-use crate::perf_machine::trace;
 use crate::resource_icon::{resource_icon, resource_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,15 +38,6 @@ const fn token(heat: Heat) -> Token {
         Heat::Normal => Token::InkMuted,
         Heat::Attention => Token::StatusAttention,
         Heat::High => Token::StatusFailed,
-    }
-}
-
-const fn name(measure: Measure) -> &'static str {
-    match measure {
-        Measure::Cpu => "CPU",
-        Measure::Memory => "Memory",
-        Measure::Gpu => "GPU",
-        Measure::Procs => "Processes",
     }
 }
 
@@ -73,13 +64,12 @@ fn chip(found: &UsageChip, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn graph(found: &UsageGraph, theme: &Theme) -> AnyElement {
+fn graph(at: usize, found: &UsageGraph, theme: &Theme) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let ink = paint(match found.heat {
         Heat::Normal => Token::Ink,
         heat @ (Heat::Attention | Heat::High) => token(heat),
     });
-    let points = found.points.clone();
 
     div()
         .flex()
@@ -90,7 +80,7 @@ fn graph(found: &UsageGraph, theme: &Theme) -> AnyElement {
                 .flex()
                 .justify_between()
                 .child(
-                    resource_label(found.measure.resource(), name(found.measure), theme)
+                    resource_label(found.measure.resource(), found.measure.label(), theme)
                         .text_color(paint(Token::InkBright)),
                 )
                 .child(div().text_color(ink).child(found.text.clone())),
@@ -98,16 +88,7 @@ fn graph(found: &UsageGraph, theme: &Theme) -> AnyElement {
         .child(
             div()
                 .h(px(f32::from(size::USAGE_GRAPH)))
-                .border_b_1()
-                .border_l_1()
-                .border_color(paint(Token::Line))
-                .child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, (), window, _| trace(bounds, &points, ink, window),
-                    )
-                    .size_full(),
-                ),
+                .child(Chart::new(at, found.graph.clone(), theme)),
         )
         .into_any_element()
 }
@@ -178,7 +159,13 @@ fn panel(
                 away(UsageInput::Away, window, cx);
             }
         })
-        .children(detail.graphs.iter().map(|found| graph(found, theme)))
+        .children(
+            detail
+                .graphs
+                .iter()
+                .enumerate()
+                .map(|(at, found)| graph(at, found, theme)),
+        )
         .child(div().flex().flex_col().children(processes).children(more))
         .children(subagents)
         .into_any_element()
@@ -271,6 +258,7 @@ mod tests {
     use std::cell::RefCell;
 
     use gpui::{Context, Modifiers, Render, TestAppContext, point};
+    use ob_gui_views::{Graph, Marks, Measure};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -291,7 +279,17 @@ mod tests {
                         measure,
                         text: "0".to_owned(),
                         heat: Heat::Normal,
-                        points: Vec::new(),
+                        graph: Graph {
+                            name: "usage".into(),
+                            resource: None,
+                            latest: "0".to_owned(),
+                            summary: String::new(),
+                            levels: Vec::new(),
+                            ticks: Vec::new(),
+                            buckets: Vec::new(),
+                            marks: Marks::Lines,
+                            series: Vec::new(),
+                        },
                     })
                     .to_vec(),
                 processes: Vec::new(),

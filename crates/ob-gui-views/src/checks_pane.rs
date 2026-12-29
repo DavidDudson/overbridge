@@ -16,7 +16,7 @@ use crate::checks_trends::{SplitBy, graphs, legend, spread_graphs, target_graphs
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
-use crate::perf_machine::{Graph, Hovered};
+use crate::chart::Graph;
 use crate::slot::Slot;
 
 const VIEWS: [(ChecksViewName, &str); 7] = [
@@ -145,7 +145,6 @@ pub struct ChecksPane {
     done: String,
     call: Option<ActionCall>,
     read: bool,
-    hovered: Hovered,
     split: SplitBy,
     /// Which of the grouping choices the commands view lists.
     grouping: usize,
@@ -166,7 +165,6 @@ impl Default for ChecksPane {
             done: String::new(),
             call: None,
             read: false,
-            hovered: None,
             split: SplitBy::default(),
             grouping: 0,
         }
@@ -292,7 +290,6 @@ impl ChecksPane {
             self.view = *view;
         }
         self.filter.kind = FilterKind::All;
-        self.hovered = None;
         self.reset();
     }
 
@@ -474,7 +471,6 @@ impl ChecksPane {
     fn group_by(&mut self, at: usize) {
         if GROUPINGS.get(at).is_some() {
             self.grouping = at;
-            self.hovered = None;
             self.top();
         }
     }
@@ -485,7 +481,6 @@ impl ChecksPane {
 
         if let Some(window) = picked.filter(|window| *window != self.window_shown()) {
             self.window = Some(window);
-            self.hovered = None;
             self.reset();
         }
     }
@@ -550,16 +545,6 @@ impl ChecksPane {
         }
     }
 
-    pub fn hover(&mut self, graph: usize, sample: usize, entered: bool) {
-        let at = Some((graph, sample));
-
-        if entered {
-            self.hovered = at;
-        } else if self.hovered == at {
-            self.hovered = None;
-        }
-    }
-
     fn cancel(&mut self) {
         if self.confirm.take().is_some() {
             self.message.clear();
@@ -570,17 +555,17 @@ impl ChecksPane {
     fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<[Graph; 4]> {
         model
             .and_then(|model| model.trends.as_ref())
-            .map(|found| graphs(found, self.split, self.hovered))
+            .map(|found| graphs(found, self.split))
             .or_else(|| {
                 let row = rows.get(self.cursor)?;
 
                 row.series
                     .as_ref()
-                    .map(|found| target_graphs(found, self.hovered))
+                    .map(target_graphs)
                     .or_else(|| {
                         row.spread
                             .as_ref()
-                            .map(|found| spread_graphs(found, self.hovered))
+                            .map(spread_graphs)
                     })
             })
     }
@@ -656,7 +641,7 @@ impl ChecksPane {
             split_leads: self.view == ChecksViewName::Commands,
             legend: model
                 .and_then(|model| model.trends.as_ref())
-                .map_or_else(Vec::new, |found| legend(found, self.split, self.hovered)),
+                .map_or_else(Vec::new, |found| legend(found, self.split)),
             columns: model.map_or_else(Vec::new, |model| {
                 model
                     .columns
