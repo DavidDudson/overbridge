@@ -160,7 +160,7 @@ gui-golden:
     cargo build -p ob-gui
     for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
 
-# Scripted pointer and keyboard input against the real window: every input step must redraw it.
+# Scripted pointer and keyboard input against the real window: a click, drag, scroll, text or key step must redraw it.
 gui-input:
     cargo build -p ob-gui -p ob-gui-drive
     GUI_SHOT_STEPS=test/gui-input/smoke.steps .github/scripts/gui-shot.sh full target/gui-shots/input.png

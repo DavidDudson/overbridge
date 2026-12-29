@@ -78,7 +78,7 @@ GUI_SHOT_STEPS=hover.steps .github/scripts/gui-shot.sh full target/gui-shots/hov
 | `key ctrl+shift+p` | presses a chord: `ctrl`, `shift`, `alt`, `logo`, then an XKB key name such as `Return` |
 | `shot name` | writes `name.png` beside the output picture |
 
-A line that starts with `#` is a comment. Each step ends once the window has stopped drawing. A click, drag, scroll, text or key
+A line that starts with `#` is a comment. Each step ends once the window has stopped drawing. A `move` or `drag` also waits long enough for a hover popover to open. A click, drag, scroll, text or key
 step that draws nothing fails the run after 10 seconds, and names its line.
 
 ## Limits

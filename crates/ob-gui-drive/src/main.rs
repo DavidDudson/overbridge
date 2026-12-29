@@ -23,10 +23,10 @@ fn drive(args: &[String]) -> Result<(), String> {
             "refused: WLR_BACKENDS is not headless, so this may be your own desktop".into(),
         );
     }
-    let [steps, wanted, log, shots] = args else {
+    let [steps, size_arg, log, shots] = args else {
         return Err(USAGE.into());
     };
-    let size = wanted
+    let size = size_arg
         .split_once('x')
         .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
         .ok_or(USAGE)?;
