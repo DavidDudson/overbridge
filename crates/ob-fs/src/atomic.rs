@@ -28,7 +28,7 @@ pub enum UpdateError<Failure> {
 }
 
 /// Ends in `.<pid>.tmp` so the temp reaper finds the writer's pid; `<n>` keeps two unlocked writers of one path apart.
-fn temp_path(path: &Path) -> PathBuf {
+pub(crate) fn temp_path(path: &Path) -> PathBuf {
     let mut name: OsString = path.as_os_str().to_owned();
     let num = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     name.push(format!(".{num}.{}.tmp", std::process::id()));

@@ -65,24 +65,13 @@ fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
     })
 }
 
-/// Through a scratch file so a reader never sees half of it.
+/// Atomically, keeping the file's mode and any link to it.
 fn replace_config(config_file: &Path, text: &str) -> Result<(), Failure> {
     let failed = |err: std::io::Error| Failure::new(err.to_string());
-    let target = fs::canonicalize(config_file).map_err(failed)?;
-    let scratch = target.with_file_name(format!(
-        "{}.{}.tmp",
-        target
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default(),
-        std::process::id()
-    ));
-    let saved = put(&scratch, text).and_then(|()| fs::rename(&scratch, &target).map_err(failed));
+    // a config that is gone is not recreated
+    fs::metadata(config_file).map_err(failed)?;
 
-    // a scratch file that was renamed is already gone
-    fs::remove_file(&scratch).unwrap_or_default();
-
-    saved
+    ob_fs::write_shared(config_file, text.as_bytes()).map_err(|err| failed(err.into()))
 }
 
 fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {

@@ -3,8 +3,6 @@
 //! A 304 costs no GraphQL points (REST budget). Callers do a full read on every outcome that is not a clear answer.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -238,23 +236,9 @@ pub fn write_notif_state(meta: &Path, state: &NotifState) -> std::io::Result<()>
         .parent()
         .ok_or_else(|| std::io::Error::other("no parent folder"))?;
     std::fs::create_dir_all(dir)?;
-    write_private(&path, format!("{text}\n").as_bytes())
-}
-
-/// Writes through a temp file created 0600 and a rename, so the file never exists with wider bits.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)
-        .and_then(|mut file| file.write_all(bytes))
-        .and_then(|()| std::fs::rename(&tmp, path));
-
-    if written.is_err() {
-        let _gone = std::fs::remove_file(&tmp).is_ok();
-    }
-
-    written
+    Ok(ob_fs::write_atomic_mode(
+        &path,
+        format!("{text}\n").as_bytes(),
+        0o600,
+    )?)
 }

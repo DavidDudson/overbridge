@@ -1,8 +1,8 @@
 //! The proposals under `<meta>/proposals/<id>.json`: nothing here trusts what is on disk.
 
 use std::fs;
-use std::io::{ErrorKind, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::io::ErrorKind;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use ob_fs::i64_from_f64;
@@ -205,24 +205,13 @@ pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
         serde_json::to_string_pretty(&stored).map_err(failed)?
     );
     let target = dir.join(format!("{}.json", found.id));
-    let tmp = dir.join(format!("{}.json.{}.tmp", found.id, random_id()));
 
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&dir)
         .map_err(failed)?;
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .map_err(failed)?;
-
-    out.write_all(text.as_bytes()).map_err(failed)?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).map_err(failed)?;
-    fs::rename(&tmp, &target).map_err(failed)
+    ob_fs::write_atomic_mode(&target, text.as_bytes(), 0o600).map_err(failed)
 }
 
 /// Trims the white space JavaScript's `trim` does.

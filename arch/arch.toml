@@ -3,8 +3,8 @@
 # dependencies; dev-dependencies are free). Layers are set by what a crate is for, not by how deep its
 # dependencies run: put a crate in the layer that names its job, and a back-edge then fails the check.
 [layer-names]
-0 = "leaves: matching primitives the pure parsers build on"
-1 = "values and file primitives: ids, units, wire types, pure parsers and ob-fs, the shared on-disk protocol"
+0 = "leaves: matching primitives the pure parsers build on, and ob-fs, the shared on-disk protocol"
+1 = "values: ids, units, wire types and pure parsers"
 2 = "ports: adapters to files, processes, git, GitHub, tmux, config and history"
 3 = "policy: decisions and views built on ports"
 4 = "commands: the logic of one CLI command"
@@ -36,7 +36,7 @@ ob-diff = 1
 ob-diffview = 2
 ob-gui-diff = 3
 ob-gui-diff-gpui = 4
-ob-fs = 1
+ob-fs = 0
 ob-gui-fixture = 1    # a test double: canned obd replies, no workspace dependency
 ob-feed = 3
 ob-gui-api = 1

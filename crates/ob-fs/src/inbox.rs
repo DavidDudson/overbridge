@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
-use crate::{LockError, Pace, SystemPace, write_atomic_mode};
+use crate::{LockError, Pace, SystemPace, set_stale_aside, write_atomic_mode};
 
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 const LOCK_STALE: Duration = Duration::from_secs(10);
@@ -535,14 +535,16 @@ fn lock(file: &Path, pace: &impl Pace) -> Option<Lock> {
 
     fs::create_dir_all(file.parent()?).ok()?;
     while DirBuilder::new().create(&lock).is_err() {
-        let stale = fs::metadata(&lock)
-            .and_then(|found| found.modified())
-            .ok()
-            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-            .is_some_and(|age| age > LOCK_STALE);
+        let stale = |held: &Path| {
+            fs::metadata(held)
+                .and_then(|found| found.modified())
+                .ok()
+                .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+                .is_some_and(|age| age > LOCK_STALE)
+        };
 
-        if stale {
-            drop(fs::remove_dir(&lock));
+        if let Ok(Some(aside)) = set_stale_aside(&lock, stale) {
+            drop(fs::remove_dir(aside));
         }
         if pace.now() >= deadline {
             return None;
