@@ -24,6 +24,7 @@ use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Entry, RowAct, Stage, listing, offers, stacks, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
+use crate::work_decor::pr_spans;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
@@ -1479,6 +1480,11 @@ impl PrsPane {
                 Token::StatusAttention,
             ));
         }
+        out.extend(
+            list.note
+                .iter()
+                .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
+        );
         if list.rows.is_empty() {
             out.push(ViewLine::plain("No PRs", Token::InkMuted));
         }
@@ -1503,7 +1509,9 @@ impl PrsPane {
                     Token::InkBright,
                 ));
             }
-            out.extend(row_lines(pr, index == self.cursor));
+            let [mut head, facts] = row_lines(pr, index == self.cursor);
+            head.spans.extend(pr_spans(pr, &list.columns));
+            out.extend([head, facts]);
             if index == self.cursor {
                 out.extend(change_lines(pr));
             }
@@ -1518,7 +1526,9 @@ impl PrsPane {
                 Token::InkBright,
             ));
             for entry in entries {
-                out.push(selected_at(yours_line(&entry), index == self.cursor));
+                let mut line = yours_line(&entry);
+                line.spans.extend(pr_spans(entry.row, &list.columns));
+                out.push(selected_at(line, index == self.cursor));
                 index = index.saturating_add(1);
             }
         }
@@ -2880,6 +2890,27 @@ mod tests {
             texts(&pane.lines())
                 .iter()
                 .any(|line| line.contains("not for a PR that is ready to merge"))
+        );
+    }
+
+    #[test]
+    fn a_decorated_row_shows_its_fields_and_badges_and_the_list_its_note() {
+        let body = json!({"kind": "prs", "at": 0, "columns": ["size"], "note": "decorator x: boom", "rows": [{
+            "repo": "app", "number": 1, "title": "t", "url": "u1", "author": "dev", "draft": false,
+            "updatedAt": "", "decor": {"fields": {"size": "XL"}, "badges": [{"text": "hot"}]},
+        }]});
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&body.to_string()), PrKind::Prs);
+        press(&mut pane, &["tab"]);
+
+        assert_eq!(
+            texts(&pane.lines()),
+            [
+                "reviews [prs]",
+                "decorator x: boom",
+                "Ready to merge (1)",
+                "  app#1 t  dev  XL  hot",
+            ]
         );
     }
 

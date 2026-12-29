@@ -89,6 +89,10 @@ fn root_keys(name: &str) -> Vec<String> {
     }
 }
 
+fn prs_keys() -> Vec<String> {
+    ["prs:prs", "prs:reviews"].map(str::to_owned).to_vec()
+}
+
 /// Whether `name` is the workspaces list's record of a decorator, and not one of its sidecars or another list's.
 fn is_decorator_record(name: &str) -> bool {
     name.strip_suffix(".json").is_some_and(|stem| {
@@ -183,8 +187,10 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             |ws| vec![format!("agent:{ws}")],
         ),
         "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
-        "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
-            vec!["worklist".to_owned()]
+        "decorators" if name.ends_with("@tickets.json") => vec!["worklist".to_owned()],
+        "decorators" if name.ends_with("@prs.json") => prs_keys(),
+        "decorators" if name.ends_with(".refresh.json") => {
+            [vec!["worklist".to_owned()], prs_keys()].concat()
         }
         "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
             ["armadas", "sidebar", "worklist"]
@@ -764,7 +770,8 @@ mod tests {
     #[case("decorators", "a.started.json", &[])]
     #[case("decorators", "a@tickets.json", &["worklist"])]
     #[case("decorators", "a@tickets.started.json", &[])]
-    #[case("decorators", "a.refresh.json", &["worklist"])]
+    #[case("decorators", "a.refresh.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("decorators", "a@prs.json", &["prs:prs", "prs:reviews"])]
     #[case("top", "ws1.json", &[])]
     #[case(
         "review-held",

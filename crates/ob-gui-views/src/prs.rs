@@ -344,6 +344,7 @@ mod tests {
 
     fn pr(number: u64) -> PrRow {
         PrRow {
+            decor: None,
             repo: "app".to_owned(),
             number,
             title: format!("pr {number}"),
@@ -406,6 +407,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 pr(1),
                 PrRow {
@@ -465,6 +468,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 on(3, "c", "b"),
                 on(1, "a", "main"),
@@ -497,6 +502,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 on(5, "solo", "main"),
                 PrRow {
@@ -528,6 +535,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![on(1, "a", "main"), on(2, "a", "main"), on(3, "b", "a")],
         };
 
