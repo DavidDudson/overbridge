@@ -46,7 +46,31 @@ fn class_of(row: &WorkRow) -> Option<Class> {
 }
 
 fn ranked() -> Vec<Ranked> {
-    rank(&rows(), &class_of)
+    rank(&rows(), &class_of, &|_| 0)
+}
+
+#[test]
+fn work_closer_to_shipping_goes_first_within_a_class() {
+    let by = |class: fn(&str) -> usize| {
+        let pair: Vec<_> = rows().into_iter().take(2).collect();
+        let second = pair[1].id.clone();
+        let ranked = rank(
+            &pair,
+            &|found| {
+                Some(Class {
+                    name: "A".to_owned(),
+                    rank: class(&found.id),
+                })
+            },
+            &|found| if found.id == second { 2 } else { 6 },
+        );
+        (
+            ranked[0].row.id == second,
+            ranked[0].ready == ranked[1].ready,
+        )
+    };
+
+    assert_eq!(by(|_| 0), (true, true));
 }
 
 fn keys(items: &[Ranked]) -> Vec<String> {
@@ -269,12 +293,16 @@ fn the_priority_column_keeps_class_order_inside_an_armada() {
             ..row
         },
     ];
-    let ranked = rank(&pair, &|found| {
-        Some(Class {
-            name: "A".to_owned(),
-            rank: if found.id == "a" { 1000 } else { 1002 },
-        })
-    });
+    let ranked = rank(
+        &pair,
+        &|found| {
+            Some(Class {
+                name: "A".to_owned(),
+                rank: if found.id == "a" { 1000 } else { 1002 },
+            })
+        },
+        &|_| 0,
+    );
     let cells: Vec<_> = SORT_COLUMNS
         .iter()
         .filter(|column| column.id == "priority")

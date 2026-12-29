@@ -21,6 +21,9 @@ pub struct Facts {
     #[serde(default)]
     pub classes: Vec<Option<RowClass>>,
     /// By link.
+    /// Each row's distance from shipping (`ob_fs::closeness`), in cache order.
+    #[serde(default)]
+    pub behind: Vec<u32>,
     #[serde(default)]
     pub silenced: HashSet<String>,
     #[serde(default)]
@@ -38,7 +41,12 @@ pub struct Decor {
 }
 
 #[must_use]
-pub fn ranked(rows: &[WorkRow], classes: Vec<Option<RowClass>>) -> Vec<Ranked> {
+pub fn ranked(rows: &[WorkRow], classes: Vec<Option<RowClass>>, behind: &[u32]) -> Vec<Ranked> {
+    let behind: HashMap<_, _> = rows
+        .iter()
+        .zip(behind)
+        .map(|(row, behind)| (key_of(row), *behind))
+        .collect();
     let classes: HashMap<_, _> = rows
         .iter()
         .zip(classes)
@@ -49,7 +57,9 @@ pub fn ranked(rows: &[WorkRow], classes: Vec<Option<RowClass>>) -> Vec<Ranked> {
         })
         .collect();
 
-    rank(rows, &|row| classes.get(&class_key(row)).cloned())
+    rank(rows, &|row| classes.get(&class_key(row)).cloned(), &|row| {
+        behind.get(&key_of(row)).copied().unwrap_or(u32::MAX)
+    })
 }
 
 /// Only the worklist view calls it.
@@ -84,7 +94,7 @@ pub fn worklist(input: Input) -> Worklist {
             Some((key_of(row), u32::try_from(place).ok()?))
         })
         .collect();
-    let rows = ranked(&cache.rows, facts.classes)
+    let rows = ranked(&cache.rows, facts.classes, &facts.behind)
         .into_iter()
         .map(|ranked| {
             let silenced = facts.silenced.contains(&ranked.row.url);

@@ -157,6 +157,21 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
     actions
 }
 
+/// Where `armada` goes among others of its priority, lower first: the frozen item closest to
+/// shipping (`behind`), then the fewest items left to land.
+#[must_use]
+pub fn standing(armada: &Armada, behind: impl Fn(&Item) -> u32) -> (u32, usize) {
+    let resume = armada
+        .items
+        .iter()
+        .filter(|item| item.shelf == Some(Shelf::Frozen))
+        .map(behind)
+        .min()
+        .unwrap_or(u32::MAX);
+
+    (resume, armada.open_keys().len())
+}
+
 /// The items in the order their tickets ask, ties in list order.
 fn by_class<'armada>(
     armada: &'armada Armada,
@@ -458,6 +473,19 @@ mod tests {
         let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
 
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn an_armada_closer_to_done_stands_first() {
+        let mut resuming = armada(Mode::Merge, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        let short = armada(Mode::Merge, &[("1", &[])]);
+        let long = armada(Mode::Merge, &[("1", &[]), ("2", &[])]);
+        if let Some(item) = resuming.item_mut("app#1") {
+            item.shelf = Some(Shelf::Frozen);
+        }
+
+        assert!(standing(&resuming, |_| 2) < standing(&short, |_| 6));
+        assert!(standing(&short, |_| 6) < standing(&long, |_| 6));
     }
 
     #[test]

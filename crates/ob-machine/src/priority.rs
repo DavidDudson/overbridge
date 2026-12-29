@@ -31,6 +31,8 @@ const GUI_PROGRAM: &str = "ob-gui";
 const MUX_PROGRAM: &str = "tmux";
 const MAX_NICE: i32 = 19;
 const NICE_STEP: i32 = 4;
+/// The most a stage far from shipping adds to a subprocess's nice, under one class step.
+const MAX_LAG: i32 = NICE_STEP - 1;
 
 /// A check queue class from the root `priority-classes`, highest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +71,18 @@ pub struct ClassTarget {
     pub name: String,
     pub nice: i32,
     pub background: bool,
+    /// Added to the nice of the workspace's subprocesses, never to its agent's: a nice cannot be
+    /// lowered again as the work nears shipping, and only subprocesses are short-lived.
+    #[serde(default, skip_serializing_if = "no_lag")]
+    pub lag: i32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+const fn no_lag(lag: &i32) -> bool {
+    *lag == 0
 }
 
 /// The nice of the class at `rank` when it sets none: 4, 8, 12, ... up to 19.
@@ -156,6 +170,7 @@ pub fn class_targets(classes: &[Class]) -> Vec<ClassTarget> {
             name: item.name.clone(),
             nice: item.nice.unwrap_or_else(|| default_nice(rank)),
             background: item.background,
+            lag: 0,
         })
         .collect()
 }
@@ -188,6 +203,7 @@ pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
             name: name.to_owned(),
             nice: default_nice(rank),
             background: false,
+            lag: 0,
         })
 }
 
@@ -204,6 +220,14 @@ pub fn armada_target(target: ClassTarget, armada: u32) -> ClassTarget {
         .clamp(1, MAX_NICE);
 
     ClassTarget { nice, ..target }
+}
+
+/// A class's target for a workspace `behind` steps from shipping (`ob_fs::closeness`).
+#[must_use]
+pub fn closeness_target(target: ClassTarget, behind: u32) -> ClassTarget {
+    let lag = i32::try_from(behind / 2).map_or(MAX_LAG, |lag| lag.min(MAX_LAG));
+
+    ClassTarget { lag, ..target }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -372,7 +396,7 @@ fn walk<'a>(
         if agents.contains(&item.pid) {
             target.nice
         } else {
-            subprocess_nice(target.nice)
+            MAX_NICE.min(subprocess_nice(target.nice).saturating_add(target.lag))
         }
     };
     let to_renice = procs
@@ -383,7 +407,7 @@ fn walk<'a>(
     let stuck = procs
         .iter()
         .filter(|item| {
-            item.nice > subprocess_nice(target.nice)
+            item.nice > subprocess_nice(target.nice).saturating_add(target.lag)
                 && input
                     .class_nices
                     .iter()
@@ -524,8 +548,8 @@ pub trait Config {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
     /// Each live workspace's class name, as its top cache last recorded it; a workspace with none
-    /// yet is left out. The number is the priority of its armada.
-    fn classes(&self) -> Vec<(String, String, u32)>;
+    /// yet is left out. The numbers are the priority of its armada and its distance from shipping.
+    fn classes(&self) -> Vec<(String, String, u32, u32)>;
     fn priority_classes(&self) -> Vec<Class>;
     fn policy(&self) -> BackgroundPolicy;
     fn now(&self) -> u64;
@@ -603,7 +627,11 @@ pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let targets: Vec<(String, ClassTarget)> = deps
         .classes()
         .into_iter()
-        .map(|(ws, name, armada)| (ws, armada_target(class_target(&classes, &name), armada)))
+        .map(|(ws, name, armada, behind)| {
+            let target = armada_target(class_target(&classes, &name), armada);
+
+            (ws, closeness_target(target, behind))
+        })
         .collect();
     // a moved nice is still one this code set
     let class_nices: Vec<i32> = class_targets(&classes)

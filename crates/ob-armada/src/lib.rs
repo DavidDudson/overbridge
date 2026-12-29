@@ -21,6 +21,6 @@ pub use config::ArmadaSection;
 pub use focus::{chain, stuck as focus_stuck};
 pub use model::{Armada, Base, Item, Linked, Mode, Shelf, Stacking, Status};
 pub use observe::{Fact, PrState, observe};
-pub use plan::{Action, Limits, plan};
+pub use plan::{Action, Limits, plan, standing};
 pub use queue::{LOOP, MOST_AT_ONCE, keep_started, refill};
 pub use retry::{Stuck, start_failed, stuck};

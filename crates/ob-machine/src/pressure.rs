@@ -390,6 +390,9 @@ pub struct Candidates<'a> {
     pub machine: Machine,
     /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): lower goes first. Unknown classes are the default's.
     pub class_rank: &'a dyn Fn(&str) -> usize,
+    /// A workspace's distance from shipping (`ob_fs::closeness`): within a class, the furthest goes
+    /// first as a victim.
+    pub behind: &'a dyn Fn(&str) -> u32,
     pub class_count: usize,
     pub config: &'a MachineConfig,
 }
@@ -434,6 +437,7 @@ pub fn rank_victims(victims: &[Victim], item: &Candidates<'_>, memory: bool) -> 
         (item.class_rank)(&right.ws)
             .cmp(&(item.class_rank)(&left.ws))
             .then_with(|| left.kind.rank().cmp(&right.kind.rank()))
+            .then_with(|| (item.behind)(&right.ws).cmp(&(item.behind)(&left.ws)))
             .then_with(|| share(right).total_cmp(&share(left)))
             .then_with(|| left.elapsed_seconds.total_cmp(&right.elapsed_seconds))
             .then_with(|| left.pid.cmp(&right.pid))
@@ -695,6 +699,7 @@ fn idle_pausees(
     groups.sort_by(|first, second| {
         (cand.class_rank)(&second.name)
             .cmp(&(cand.class_rank)(&first.name))
+            .then_with(|| (cand.behind)(&second.name).cmp(&(cand.behind)(&first.name)))
             .then_with(|| second.rss_kb.cmp(&first.rss_kb))
             .then_with(|| locale_cmp(&first.name, &second.name))
     });
