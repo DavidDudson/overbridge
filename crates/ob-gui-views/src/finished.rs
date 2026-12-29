@@ -113,7 +113,10 @@ pub fn cost_rows(facts: &FinishedFacts) -> [(&'static str, String); 5] {
     [
         ("Agent time", said(facts.agent_ms.map(brief_millis))),
         ("Waiting on you", said(facts.waiting_ms.map(brief_millis))),
-        ("Tool calls", said(facts.tool_calls.map(|count| count.to_string()))),
+        (
+            "Tool calls",
+            said(facts.tool_calls.map(|count| count.to_string())),
+        ),
         (
             "Context used",
             said(facts.context_pct.map(|pct| format!("{pct}%"))),
