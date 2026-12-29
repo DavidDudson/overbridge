@@ -91,6 +91,10 @@ impl TopHost {
         self.pane.header()
     }
 
+    pub(crate) const fn loaded(&self) -> bool {
+        self.pane.loaded()
+    }
+
     pub(crate) fn focus_changed(&mut self, focused: bool) {
         ob_gui_api::Pane::focus_changed(&mut self.pane, focused);
     }

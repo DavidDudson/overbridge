@@ -366,6 +366,7 @@ controls! {
     TASKS_PANEL_HIDE => "tasks.panel-hide",
     INBOX_PANEL_HIDE => "inbox.panel-hide",
     INBOX_PANEL_ROW => "inbox.panel-row",
+    INBOX_PANEL_WATCH => "inbox.panel-watch",
     TURNS_ROW => "turns.row",
     TURNS_TOGGLE => "turns.toggle",
     WORKSPACE_CRITERIA => "workspace.criteria",

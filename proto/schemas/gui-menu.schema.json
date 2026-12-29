@@ -121,6 +121,17 @@
         },
         "url": {
           "type": "string"
+        },
+        "watch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopWatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the pull request is merged or not listed yet."
         }
       },
       "required": [
@@ -161,6 +172,17 @@
         "label"
       ],
       "type": "object"
+    },
+    "TopWatch": {
+      "examples": [
+        "watching",
+        "paused",
+        "stuck",
+        "off",
+        "pending",
+        "unknown"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

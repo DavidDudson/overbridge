@@ -3245,7 +3245,20 @@ pub struct TopMenuPr {
     pub reference: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// Absent when the pull request is merged or not listed yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<TopWatch>,
     pub entries: Vec<TopMenuPrEntry>,
+}
+
+wire_enum! {
+    TopWatch {
+        Watching => "watching",
+        Paused => "paused",
+        Stuck => "stuck",
+        Off => "off",
+        Pending => "pending",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

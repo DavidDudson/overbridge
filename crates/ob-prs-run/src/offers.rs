@@ -1,12 +1,12 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ob_cli::Env;
-use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
+use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry, TopWatch};
 use ob_proto::state::State;
 use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
-use ob_watch::{PrFacts, watch_marks};
+use ob_watch::{PrFacts, WatchConfig, watch_marks};
 use serde_json::Value;
 
 use crate::ListFetch;
@@ -15,6 +15,7 @@ const UNLISTED: &str = "not in your PR list yet";
 const MERGED: &str = "already merged";
 const READY: &str = "ready: use Merge";
 const UNWATCHED: &str = "not watched yet";
+const WATCH_OFF: &str = "the watch is turned off";
 
 fn entry(act: TopMenuPrAct, label: &str, refused: Option<String>) -> TopMenuPrEntry {
     TopMenuPrEntry {
@@ -76,6 +77,19 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Vec
     ]
 }
 
+/// None where there is nothing to watch: the PR is unlisted or merged.
+fn watch_of(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Option<TopWatch> {
+    row.filter(|row| row.merged != Some(true))?;
+
+    Some(match mark {
+        Some(WatchMark::Watching) => TopWatch::Watching,
+        Some(WatchMark::Paused) => TopWatch::Paused,
+        Some(WatchMark::Stuck) => TopWatch::Stuck,
+        None if opted_out => TopWatch::Off,
+        None => TopWatch::Pending,
+    })
+}
+
 fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> TopMenuPr {
     TopMenuPr {
         url: url.to_owned(),
@@ -83,8 +97,44 @@ fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: boo
         head: row
             .and_then(|row| row.head.clone())
             .filter(|head| !head.is_empty()),
+        watch: watch_of(row, mark, opted_out),
         entries: entries(row, mark, opted_out),
     }
+}
+
+/// A watch turned off in the root config takes nothing on, whatever it marked before.
+fn switched(offered: TopMenuPr, on: bool) -> TopMenuPr {
+    if on {
+        return offered;
+    }
+
+    TopMenuPr {
+        watch: offered.watch.map(|_| TopWatch::Off),
+        entries: offered
+            .entries
+            .into_iter()
+            .map(|entry| TopMenuPrEntry {
+                refused: match entry.act {
+                    TopMenuPrAct::Watch => Some(WATCH_OFF.to_owned()),
+                    TopMenuPrAct::Update
+                    | TopMenuPrAct::Rerun
+                    | TopMenuPrAct::Auto
+                    | TopMenuPrAct::NoAuto
+                    | TopMenuPrAct::Wake => entry.refused,
+                },
+                ..entry
+            })
+            .collect(),
+        ..offered
+    }
+}
+
+fn watch_on(env: &Env) -> bool {
+    ob_cli::load_root_layers(&env.root.join("config.yml")).map_or(true, |layers| {
+        let settings = layers.to_json();
+
+        WatchConfig::from_json(settings.get("watch").unwrap_or(&Value::Null)).enabled
+    })
 }
 
 fn cached_rows(list: ListFetch) -> Vec<PrRow> {
@@ -149,6 +199,8 @@ pub fn menu_prs(
         .map_or_default(|state| marks_of(state, &rows));
     let unwatched = state.and_then(|state| state.unwatched).unwrap_or_default();
 
+    let on = watch_on(env);
+
     urls.iter()
         .map(|url| {
             let row = rows.iter().find(|row| row.url == *url);
@@ -158,7 +210,7 @@ pub fn menu_prs(
                 unwatched.iter().any(|kept| kept.eq_ignore_ascii_case(&key))
             });
 
-            offer(url, row, marks.get(url).copied(), opted_out)
+            switched(offer(url, row, marks.get(url).copied(), opted_out), on)
         })
         .collect()
 }
@@ -166,12 +218,13 @@ pub fn menu_prs(
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::TopMenuPrAct::{Auto, NoAuto, Rerun, Update, Wake, Watch};
+    use ob_proto::gui::TopWatch;
     use ob_prs_cmd::{PrRow, WatchMark};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
 
-    use super::entries;
+    use super::{entries, offer, switched, watch_of};
 
     fn row(fields: &serde_json::Value) -> PrRow {
         let mut base = json!({
@@ -203,6 +256,36 @@ mod tests {
             .collect();
 
         assert_eq!(got, want);
+    }
+
+    #[rstest]
+    #[case::watching(json!({}), Some(WatchMark::Watching), false, Some(TopWatch::Watching))]
+    #[case::paused(json!({}), Some(WatchMark::Paused), false, Some(TopWatch::Paused))]
+    #[case::opted_out(json!({}), None, true, Some(TopWatch::Off))]
+    #[case::not_taken(json!({}), None, false, Some(TopWatch::Pending))]
+    #[case::merged(json!({"merged": true}), Some(WatchMark::Watching), false, None)]
+    fn the_watch_state_follows_the_mark_and_the_opt_out(
+        #[case] fields: serde_json::Value,
+        #[case] mark: Option<WatchMark>,
+        #[case] opted_out: bool,
+        #[case] want: Option<TopWatch>,
+    ) {
+        assert_eq!(watch_of(Some(&row(&fields)), mark, opted_out), want);
+    }
+
+    #[test]
+    fn a_watch_turned_off_reads_as_not_watched() {
+        let watched = offer("u", Some(&row(&json!({}))), None, false);
+
+        let off = switched(watched, false);
+        let refused = off
+            .entries
+            .into_iter()
+            .find(|entry| entry.act == Watch)
+            .and_then(|entry| entry.refused);
+
+        assert_eq!(off.watch, Some(TopWatch::Off));
+        assert_eq!(refused.as_deref(), Some("the watch is turned off"));
     }
 
     #[test]
