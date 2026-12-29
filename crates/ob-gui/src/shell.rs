@@ -2976,6 +2976,15 @@ impl Shell {
                 self.tabs.posted(Tab::Armada, result);
             }
             Reply::Looped => self.tabs.work().looped(result),
+            // the Repos screen draws what worked from its own read
+            Reply::FixPressed(started) => {
+                if let Some(repo) = started {
+                    self.repos.starting.remove(&repo);
+                }
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+            }
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound(tab) => self.tabs.binding_ran(tab, result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
@@ -6914,7 +6923,12 @@ enum Reply {
     Review(String),
     Bound(Tab),
     Looped,
-    Started { repo: String, id: String },
+    /// Names the repo of an answered Fix main; a Stop names none.
+    FixPressed(Option<String>),
+    Started {
+        repo: String,
+        id: String,
+    },
 }
 
 impl Reply {
