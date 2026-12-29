@@ -6,8 +6,8 @@ use std::rc::Rc;
 use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
-    DIFF_ITEM_NAMES, DIFF_LAYOUT, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT,
-    DIFF_OLDER_TURN, DIFF_RELOAD, DIFF_THREADS,
+    DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
+    DIFF_RELOAD, DIFF_THREADS,
 };
 use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 
@@ -42,9 +42,10 @@ fn layout_control(id: &'static str, pane: &DiffPane, theme: &Theme, on_pick: &On
     let mode = pane.state().mode();
     let entries = layout_switch::LAYOUTS
         .iter()
-        .map(|&(listed, _, name)| {
+        .zip(layout_switch::LAYOUT_CONTROLS)
+        .map(|(&(listed, _, name), control)| {
             let item = Item::new(name).checked(listed == mode);
-            picks(item, DIFF_LAYOUT, on_pick, Command::Layout(listed))
+            picks(item, control, on_pick, Command::Layout(listed))
         })
         .collect();
     let select = Rc::clone(on_pick);

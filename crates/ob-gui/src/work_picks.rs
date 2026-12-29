@@ -5,7 +5,8 @@ use gpui::{
     Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::control_ids::{
-    WORK_LOOP_ALL, WORK_LOOP_AT_ONCE, WORK_LOOP_STOP, WORK_PICK_OPEN, WORK_PICK_START,
+    ControlId, WORK_LOOP_ALL, WORK_LOOP_ONE_AT_ONCE, WORK_LOOP_STOP, WORK_LOOP_THREE_AT_ONCE,
+    WORK_LOOP_TWO_AT_ONCE, WORK_PICK_OPEN, WORK_PICK_START,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
@@ -28,6 +29,13 @@ pub(crate) struct LoopActions<N, L, T> {
     pub(crate) loop_all: L,
     pub(crate) stop: T,
 }
+
+const AT_ONCE_CONTROLS: [ControlId; 3] = [
+    WORK_LOOP_ONE_AT_ONCE,
+    WORK_LOOP_TWO_AT_ONCE,
+    WORK_LOOP_THREE_AT_ONCE,
+];
+const _: () = assert!(MOST_AT_ONCE == 3, "each count at once needs its id");
 
 /// A failure goes to the error log instead of the card.
 fn shown(span: &Span) -> bool {
@@ -62,7 +70,7 @@ fn loop_controls(
                 usize::try_from(at_once.saturating_sub(1)).unwrap_or_default(),
                 theme,
             )
-            .on_press(WORK_LOOP_AT_ONCE, move |index, window, cx| {
+            .on_press(&AT_ONCE_CONTROLS, move |index, window, cx| {
                 let most = u32::try_from(index).unwrap_or_default().saturating_add(1);
                 choose(most, window, cx);
             });

@@ -6,8 +6,11 @@ use gpui::{
 };
 use gpui_component::input::InputState;
 use ob_gui_api::control_ids::{
-    PERF_CHIP, PERF_CLEAR, PERF_FINDINGS, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS, PERF_SPLIT,
-    PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER, PERF_VIEW, PERF_WINDOW,
+    ControlId, PERF_CHIP, PERF_CLEAR, PERF_FINDINGS_CATEGORIES, PERF_FINDINGS_REVIEWERS,
+    PERF_FINDINGS_SOURCES, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS_REPO, PERF_SESSIONS_WORKSPACE,
+    PERF_SPLIT_ALL, PERF_SPLIT_REPO, PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER_PR,
+    PERF_TURNS_PER_WORKSPACE, PERF_VIEW, PERF_WINDOW_ALL, PERF_WINDOW_DAY, PERF_WINDOW_HOUR,
+    PERF_WINDOW_WEEK,
 };
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
@@ -30,6 +33,20 @@ use crate::table_view::Scrolls;
 use crate::{lines_view, perf_checks_view, perf_dashboard_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
+const TURNS_PER_CONTROLS: [ControlId; 2] = [PERF_TURNS_PER_PR, PERF_TURNS_PER_WORKSPACE];
+const SPLIT_CONTROLS: [ControlId; 2] = [PERF_SPLIT_ALL, PERF_SPLIT_REPO];
+const FINDINGS_CONTROLS: [ControlId; 3] = [
+    PERF_FINDINGS_SOURCES,
+    PERF_FINDINGS_REVIEWERS,
+    PERF_FINDINGS_CATEGORIES,
+];
+const SESSIONS_CONTROLS: [ControlId; 2] = [PERF_SESSIONS_WORKSPACE, PERF_SESSIONS_REPO];
+const WINDOW_CONTROLS: [ControlId; 4] = [
+    PERF_WINDOW_HOUR,
+    PERF_WINDOW_DAY,
+    PERF_WINDOW_WEEK,
+    PERF_WINDOW_ALL,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Pick {
@@ -199,23 +216,24 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
 
 /// What the turns graph counts, and whether the graphs split by repo.
 fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2] {
-    let choice = |id, control, labels, on: bool, picked: fn(bool) -> Pick| {
+    let choice = |group: (&'static str, &[ControlId; 2]),
+                  labels: &[&'static str; 2],
+                  on: bool,
+                  picked: fn(bool) -> Pick| {
         let pick = Rc::clone(pick);
         let on_select: OnChoice = Rc::new(move |at, window, cx| pick(picked(at == 1), window, cx));
-        Control::choice((id, control), labels, usize::from(on), theme, &on_select)
+        Control::choice(group, labels, usize::from(on), theme, &on_select)
     };
 
     [
         choice(
-            "perf-trends-turns",
-            PERF_TURNS_PER,
+            ("perf-trends-turns", &TURNS_PER_CONTROLS),
             &["Per PR", "Per workspace"],
             pane.turns_per_workspace(),
             Pick::TurnsPer,
         ),
         choice(
-            "perf-trends-split",
-            PERF_SPLIT,
+            ("perf-trends-split", &SPLIT_CONTROLS),
             &["All", "By repo"],
             pane.trends_by_repo(),
             Pick::SplitTrends,
@@ -239,7 +257,7 @@ pub(crate) fn header(
         let on_select: OnChoice =
             Rc::new(move |at, window, cx| picked(Pick::Findings(at), window, cx));
         Control::choice(
-            ("perf-findings", PERF_FINDINGS),
+            ("perf-findings", &FINDINGS_CONTROLS),
             &FINDINGS.map(|(_, name)| name),
             pane.findings_tab(),
             theme,
@@ -258,7 +276,7 @@ pub(crate) fn header(
             }
         });
         Control::choice(
-            ("perf-sessions", PERF_SESSIONS),
+            ("perf-sessions", &SESSIONS_CONTROLS),
             &SessionsBy::ALL.map(SessionsBy::label),
             selected,
             theme,
@@ -282,7 +300,7 @@ pub(crate) fn header(
             }
         });
         Control::choice(
-            ("perf-window", PERF_WINDOW),
+            ("perf-window", &WINDOW_CONTROLS),
             &PerfWindow::ALL.map(PerfWindow::name),
             selected,
             theme,

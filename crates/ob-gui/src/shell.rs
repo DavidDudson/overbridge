@@ -30,10 +30,11 @@ use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::control_ids::{
-    DIFF_CLOSE, DIFF_SCOPE, DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK,
-    EMPTY_START_SUGGESTED, EMPTY_SUGGESTION, ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE,
-    SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS,
-    TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
+    ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
+    DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
+    ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
+    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE,
+    WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -150,6 +151,8 @@ const fn start_link(_: Option<&str>, _: &Settings) -> Option<Link> {
 
 const PAD: f32 = 8.0;
 const NO_ORCHESTRATOR: &str = "No orchestrator terminal to answer in";
+const SCOPE_CONTROLS: [ControlId; SCOPES.len()] =
+    [DIFF_SCOPE_BRANCH, DIFF_SCOPE_UNCOMMITTED, DIFF_SCOPE_TURN];
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
@@ -4553,13 +4556,14 @@ impl Shell {
         let entries = labels
             .iter()
             .zip(SCOPES)
+            .zip(SCOPE_CONTROLS)
             .enumerate()
-            .map(|(index, (label, scope))| {
+            .map(|(index, ((label, scope), control))| {
                 let shell = cx.weak_entity();
                 let name = workspace.to_owned();
                 let item = Item::new(label.clone())
                     .checked(index == selected)
-                    .on_press(DIFF_SCOPE, move |window, cx| {
+                    .on_press(control, move |window, cx| {
                         shell
                             .update(cx, |shell, cx| shell.pick_scope(&name, scope, window, cx))
                             .unwrap_or_default();
@@ -4572,7 +4576,7 @@ impl Shell {
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
             .in_bar()
-            .on_press(DIFF_SCOPE, move |index, window, cx| {
+            .on_press(&SCOPE_CONTROLS, move |index, window, cx| {
                 let Some(scope) = SCOPES.get(index) else {
                     return;
                 };

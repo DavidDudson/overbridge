@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::control_ids::CHANGELOG_SIDE;
+use ob_gui_api::control_ids::{CHANGELOG_SIDE_NEW, CHANGELOG_SIDE_RELEASES, ControlId};
 use ob_gui_api::{Theme, Token, metrics::size, metrics::space};
 use ob_gui_views::{ChangelogPane, ChangelogSide, ViewLine};
 
@@ -17,6 +17,7 @@ pub(crate) type OnSide = Rc<dyn Fn(ChangelogSide, &mut Window, &mut App)>;
 
 const SIDES: [ChangelogSide; 2] = [ChangelogSide::News, ChangelogSide::Technical];
 const LABELS: [&str; 2] = ["What's new", "Release notes"];
+const SIDE_CONTROLS: [ControlId; 2] = [CHANGELOG_SIDE_NEW, CHANGELOG_SIDE_RELEASES];
 
 /// The switch between the two sides, for the header.
 pub(crate) fn controls(pane: &ChangelogPane, theme: &Theme, on_side: &OnSide) -> Vec<Control> {
@@ -32,7 +33,7 @@ pub(crate) fn controls(pane: &ChangelogPane, theme: &Theme, on_side: &OnSide) ->
     });
 
     vec![Control::choice(
-        ("changelog-side", CHANGELOG_SIDE),
+        ("changelog-side", &SIDE_CONTROLS),
         &LABELS,
         selected,
         theme,

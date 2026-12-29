@@ -12,8 +12,10 @@ use gpui_component::select::SelectEvent;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{
-    AUDIT_ACTION, AUDIT_ALL_TIME, AUDIT_CLEAR, AUDIT_FOLLOW, AUDIT_OLDER, AUDIT_OUTCOME,
-    AUDIT_WINDOW, AUDIT_WORKSPACE, ControlId,
+    AUDIT_ACTION, AUDIT_ALL_TIME, AUDIT_CLEAR, AUDIT_FOLLOW, AUDIT_OLDER, AUDIT_OUTCOME_ALL,
+    AUDIT_OUTCOME_DONE, AUDIT_OUTCOME_FAILED, AUDIT_OUTCOME_NO_OP, AUDIT_OUTCOME_SKIPPED,
+    AUDIT_WINDOW_ALL, AUDIT_WINDOW_DAY, AUDIT_WINDOW_HOUR, AUDIT_WINDOW_WEEK, AUDIT_WORKSPACE,
+    ControlId,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
@@ -51,6 +53,19 @@ const OUTCOMES: [(&str, Option<AutomationOutcome>); 5] = [
     ("No-op", Some(AutomationOutcome::NoOp)),
 ];
 const WINDOWS: [&str; 4] = ["1 h", "24 h", "7 d", "All"];
+const OUTCOME_CONTROLS: [ControlId; 5] = [
+    AUDIT_OUTCOME_ALL,
+    AUDIT_OUTCOME_DONE,
+    AUDIT_OUTCOME_FAILED,
+    AUDIT_OUTCOME_SKIPPED,
+    AUDIT_OUTCOME_NO_OP,
+];
+const WINDOW_CONTROLS: [ControlId; 4] = [
+    AUDIT_WINDOW_HOUR,
+    AUDIT_WINDOW_DAY,
+    AUDIT_WINDOW_WEEK,
+    AUDIT_WINDOW_ALL,
+];
 const ALL: &str = "All";
 
 const TIME_W: f32 = 80.0;
@@ -258,8 +273,9 @@ impl RenderOnce for Filter {
             .into(),
         );
         let (made, on_pick, first) = (options.clone(), self.on_pick, options.first().cloned());
+        let control = self.control;
         let state: Entity<Entity<select::State>> = window.use_keyed_state(key, cx, |window, cx| {
-            let state = Select::state(&made, selected, window, cx);
+            let state = Select::state(control, &made, selected, window, cx);
             cx.subscribe_in(&state, window, move |_, _, event, window, cx| {
                 let SelectEvent::Confirm(value) = event;
                 let picked = value
@@ -346,14 +362,14 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
             on_pick: Rc::new(move |action, window, cx| by_action(Act::Action(action), window, cx)),
         }),
         Control::choice(
-            ("audit-outcome", AUDIT_OUTCOME),
+            ("audit-outcome", &OUTCOME_CONTROLS),
             &OUTCOMES.map(|(label, _)| label),
             outcome,
             theme,
             &outcome_picked,
         ),
         Control::choice(
-            ("audit-window", AUDIT_WINDOW),
+            ("audit-window", &WINDOW_CONTROLS),
             &WINDOWS,
             window,
             theme,

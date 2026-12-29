@@ -296,7 +296,7 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
         .in_bar()
         .into_any_element(),
         SegmentedControl::new("gallery-segments", ["Unified", "Side by side"], 0, theme)
-            .on_press(GALLERY, |_, _, _| {})
+            .on_press(&[GALLERY; 2], |_, _, _| {})
             .into_any_element(),
         SegmentedControl::new(
             "gallery-segments-focused",
@@ -368,7 +368,9 @@ impl RenderOnce for SelectSample {
             _ => ["Haiku", "Sonnet", "Opus"].map(SharedString::from).to_vec(),
         };
         let state = window
-            .use_keyed_state(id, cx, |window, cx| Select::state(&options, 0, window, cx))
+            .use_keyed_state(id, cx, |window, cx| {
+                Select::state(GALLERY, &options, 0, window, cx)
+            })
             .read(cx)
             .clone();
         let select = |label| Select::new(&state, &options, label, &self.theme);

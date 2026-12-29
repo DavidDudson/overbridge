@@ -4,7 +4,9 @@ use gpui::{App, Entity, IntoElement as _, ParentElement as _, Styled as _, Windo
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
-    WORK_FILTER, WORK_GROUP, WORK_LEVEL, WORK_SCOPE, WORK_SHOW_BLOCKED, WORK_VIEW,
+    ControlId, WORK_FILTER, WORK_GROUP_EPIC, WORK_GROUP_NEXT, WORK_GROUP_REPO, WORK_LEVEL_EPICS,
+    WORK_LEVEL_TASKS, WORK_SCOPE_ALL, WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SHOW_BLOCKED,
+    WORK_VIEW_GRAPH, WORK_VIEW_LIST,
 };
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
@@ -36,13 +38,18 @@ pub(crate) fn scope_switch(
     });
 
     Control::choice(
-        ("work-scope", WORK_SCOPE),
+        ("work-scope", &SCOPE_CONTROLS),
         &["Mine", "Unassigned", "All"],
         on,
         theme,
         &select,
     )
 }
+
+const SCOPE_CONTROLS: [ControlId; 3] = [WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SCOPE_ALL];
+const GROUP_CONTROLS: [ControlId; 3] = [WORK_GROUP_REPO, WORK_GROUP_NEXT, WORK_GROUP_EPIC];
+const VIEW_CONTROLS: [ControlId; 2] = [WORK_VIEW_LIST, WORK_VIEW_GRAPH];
+const LEVEL_CONTROLS: [ControlId; 2] = [WORK_LEVEL_TASKS, WORK_LEVEL_EPICS];
 
 const GROUPINGS: [(Grouping, &str); 3] = [
     (Grouping::Repo, "By repo"),
@@ -66,7 +73,7 @@ pub(crate) fn group_switch(
     });
 
     Control::choice(
-        ("work-group", WORK_GROUP),
+        ("work-group", &GROUP_CONTROLS),
         &GROUPINGS.map(|(_, label)| label),
         on,
         theme,
@@ -98,7 +105,7 @@ pub(crate) fn view_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        ("work-view", WORK_VIEW),
+        ("work-view", &VIEW_CONTROLS),
         &["List", "Graph"],
         usize::from(graph),
         theme,
@@ -114,7 +121,7 @@ pub(crate) fn level_switch(
     let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
 
     Control::choice(
-        ("work-level", WORK_LEVEL),
+        ("work-level", &LEVEL_CONTROLS),
         &["Tasks", "Epics"],
         usize::from(epic_level),
         theme,

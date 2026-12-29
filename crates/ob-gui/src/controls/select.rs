@@ -10,12 +10,15 @@ use gpui::{
 };
 use gpui_component::select::{SearchableVec, Select as LibrarySelect, SelectEvent, SelectState};
 use gpui_component::{FocusableExt as _, IndexPath};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{paint, ringed_field};
+use crate::click_log;
 
 pub(crate) type State = SelectState<SearchableVec<SharedString>>;
+type Picked = SelectEvent<SearchableVec<SharedString>>;
 
 const UNFILTERED: usize = 10;
 
@@ -74,8 +77,9 @@ pub(crate) struct Select {
 }
 
 impl Select {
-    /// The caller keeps it and subscribes to it for changes.
+    /// The caller keeps it and subscribes to it for changes. Each pick is recorded here.
     pub(crate) fn state(
+        control: ControlId,
         options: &[SharedString],
         selected: usize,
         window: &mut Window,
@@ -83,10 +87,16 @@ impl Select {
     ) -> Entity<State> {
         let items = SearchableVec::new(options.to_vec());
         let searchable = filtered(options.len());
-        cx.new(|cx| {
+        let state = cx.new(|cx| {
             SelectState::new(items, Some(IndexPath::default().row(selected)), window, cx)
                 .searchable(searchable)
-        })
+        });
+        window
+            .subscribe(&state, cx, move |_, _: &Picked, window, cx| {
+                click_log::record(control, window, cx);
+            })
+            .detach();
+        state
     }
 
     /// `options` are the ones `state` was made with.
