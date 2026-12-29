@@ -83,7 +83,7 @@ The buttons under the list act on the selected pull request, with or without a w
 
 {{<demo name="gui-pr-actions" />}}
 
-The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the list says so.
+The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
 
 {{<demo name="gui-pr-decorators" />}}
 

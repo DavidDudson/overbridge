@@ -1226,13 +1226,16 @@ impl PrsPane {
         changed
     }
 
-    /// The reviews list is on screen, was read without fault and holds nothing.
+    /// The reviews list is on screen, was read without fault or note and holds nothing.
     #[must_use]
     pub fn no_reviews(&self) -> bool {
         !self.yours
             && self.asked.error().is_none()
             && self.refused.is_none()
-            && self.asked.model().is_some_and(|list| list.rows.is_empty())
+            && self
+                .asked
+                .model()
+                .is_some_and(|list| list.rows.is_empty() && list.note.is_none())
     }
 
     #[must_use]
@@ -1480,11 +1483,7 @@ impl PrsPane {
                 Token::StatusAttention,
             ));
         }
-        out.extend(
-            list.note
-                .iter()
-                .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
-        );
+        out.extend(list.note.as_deref().map(error_line));
         if list.rows.is_empty() {
             out.push(ViewLine::plain("No PRs", Token::InkMuted));
         }
@@ -2903,15 +2902,17 @@ mod tests {
         pane.refresh(&served(&body.to_string()), PrKind::Prs);
         press(&mut pane, &["tab"]);
 
+        let lines = pane.lines();
         assert_eq!(
-            texts(&pane.lines()),
+            texts(&lines),
             [
                 "reviews [prs]",
-                "decorator x: boom",
+                "! decorator x: boom",
                 "Ready to merge (1)",
                 "  app#1 t  dev  XL  hot",
             ]
         );
+        assert_eq!(lines[1].failure(), Some("decorator x: boom"));
     }
 
     #[test]
@@ -2957,10 +2958,13 @@ mod tests {
         let on_yours = pane.no_reviews();
         press(&mut pane, &["tab"]);
         pane.refresh(&served(REVIEWS), PrKind::Reviews);
+        let listed = pane.no_reviews();
+        let noted = r#"{"kind":"reviews","at":2,"note":"decorator x: boom","rows":[]}"#;
+        pane.refresh(&served(noted), PrKind::Reviews);
 
         assert_eq!(
-            [unread, read, on_yours, pane.no_reviews()],
-            [false, true, false, false]
+            [unread, read, on_yours, listed, pane.no_reviews()],
+            [false, true, false, false, false]
         );
     }
 
