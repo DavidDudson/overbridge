@@ -183,6 +183,7 @@ fn live(request: GhRequest) -> GhRequest {
             branches,
             fresh: true,
         },
+        GhRequest::Api { args, .. } => GhRequest::Api { args, fresh: true },
         GhRequest::Search { query, limit, .. } => GhRequest::Search {
             query,
             limit,

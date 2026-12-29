@@ -477,7 +477,10 @@ fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
 
         push_unique(&mut out, Access::new(Kind::Exec, program.as_str(), name));
 
-        if program == "gh" {
+        let wraps_gh_api = program == "overbridge"
+            && matches!(call.args.as_slice(), [gh, api, ..] if gh == "gh" && api == "api");
+
+        if program == "gh" || wraps_gh_api {
             push_unique(&mut out, Access::new(Kind::Net, GH_HOST, name));
         }
 
@@ -639,6 +642,7 @@ mod tests {
     #[case("ls /etc/passwd ~/.ssh/id_rsa", &[("exec", "ls"), ("fs", "/etc/passwd"), ("fs", "/home/u/.ssh/id_rsa")])]
     #[case("cat /w/ws1/../ws2/x", &[("exec", "cat"), ("fs", "/w/ws2/x")])]
     #[case("gh pr view 3", &[("exec", "gh"), ("net", "api.github.com")])]
+    #[case("overbridge gh api rate_limit", &[("exec", "overbridge"), ("net", "api.github.com")])]
     #[case("echo hi", &[("exec", "echo")])]
     #[case("ssh -p 2222 evil.test", &[("exec", "ssh"), ("net", "evil.test")])]
     #[case("cat ../../ws2/.env", &[("exec", "cat"), ("fs", "/w/ws2/.env")])]

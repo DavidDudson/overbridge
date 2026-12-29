@@ -3305,6 +3305,49 @@
       "description": "List a repo's issues, newest update first, filtered by state, label and assignee, from the server's shared cache (says its age)."
     },
     {
+      "positionals": [
+        {
+          "name": "endpoint",
+          "description": "A REST path such as repos/acme/app/pulls/5, with any query parameters in it, or graphql",
+          "required": true,
+          "example": "repos/acme/app/pulls/5"
+        }
+      ],
+      "flags": [
+        {
+          "name": "jq",
+          "description": "jq expression applied to the answer",
+          "type": "string",
+          "example": ".title"
+        },
+        {
+          "name": "raw-field",
+          "description": "One key=value field; for GraphQL, query=<document> with its variables written inline",
+          "type": "string",
+          "example": "query={viewer{login}}"
+        },
+        {
+          "name": "paginate",
+          "description": "Read every page",
+          "type": "boolean"
+        },
+        {
+          "name": "fresh",
+          "description": "Read live",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "gh_api",
+      "cli": [
+        "gh",
+        "api",
+        "--read-only"
+      ],
+      "description": "A GitHub REST or GraphQL read, as gh api answers it, from the server's shared cache; fresh=true reads live. Writes are refused: run them as `overbridge gh api` in Bash."
+    },
+    {
       "positionals": [],
       "flags": [],
       "readOnly": true,
