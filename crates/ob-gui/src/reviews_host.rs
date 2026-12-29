@@ -337,7 +337,7 @@ fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
         Button::new(row_control(act).as_str(), label, &this.theme)
             .in_bar()
             .variant(Variant::Ghost)
-            .on_press(
+            .on_single_press(
                 row_control(act),
                 cx.listener(move |shell, _: &ClickEvent, _, cx| {
                     shell.tabs.prs_mut().press(act);

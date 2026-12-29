@@ -1335,6 +1335,12 @@ impl PrsPane {
             ));
             return;
         }
+        // auto-merge merges a ready PR at once, so it takes the merge's confirmation
+        let act = if act == RowAct::Pr(PrAction::Auto) && stage_of(row) == Stage::Ready {
+            RowAct::Pr(PrAction::Merge)
+        } else {
+            act
+        };
         let call = act.call(row);
         self.refused = None;
         self.said = None;
@@ -2813,7 +2819,7 @@ mod tests {
     #[case::update(json!({"mergeState": "BEHIND"}), "u", Action::PrUpdate, true)]
     #[case::rerun(json!({"ci": "failure"}), "R", Action::PrRerun, true)]
     #[case::ready(json!({"draft": true}), "y", Action::PrReady, true)]
-    #[case::auto_on(json!({}), "A", Action::PrAuto, true)]
+    #[case::auto_on(json!({"ci": "pending"}), "A", Action::PrAuto, true)]
     #[case::auto_off(json!({"autoMerge": true}), "A", Action::PrNoAuto, true)]
     #[case::watch(json!({}), "w", Action::WatchToggle, false)]
     #[case::wake(json!({}), "W", Action::WatchWake, false)]
@@ -2831,6 +2837,19 @@ mod tests {
         assert_eq!(call.action, action);
         assert_eq!(call.args.get("ref"), Some(&json!("app#1")));
         assert_eq!(call.args.get("head").is_some(), with_head);
+    }
+
+    #[test]
+    fn auto_merge_on_a_ready_pr_waits_for_the_merge_confirmation() {
+        let mut pane = one_pr(&json!({}));
+
+        press(&mut pane, &["A"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(
+            pane.take_merge().map(|call| call.action),
+            Some(Action::PrMerge)
+        );
     }
 
     #[test]

@@ -5785,7 +5785,7 @@ impl Shell {
             return;
         }
         // key repeat would give a merge its own confirming press
-        if event.is_held && key.name == "m" && !self.typing() {
+        if event.is_held && matches!(key.name.as_str(), "m" | "a") && !self.typing() {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
