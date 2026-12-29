@@ -5678,6 +5678,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-gui-drive"
+version = "0.1.0-dev"
+dependencies = [
+ "pretty_assertions",
+ "wayland-client",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "ob-gui-fixture"
 version = "0.1.0-dev"
 dependencies = [

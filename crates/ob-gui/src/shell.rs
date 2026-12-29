@@ -592,7 +592,7 @@ impl Shell {
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let section = views_section(&launch.settings);
+        let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
@@ -7226,16 +7226,24 @@ impl Render for Shell {
             .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
+        if self.options.report_frames {
+            writeln!(std::io::stderr(), "frame").unwrap_or_default();
+        }
 
         element
     }
 }
 
-fn views_section(settings: &Settings) -> GuiViewsSection {
-    settings
+fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
+    let section = settings
         .sock
         .as_ref()
-        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+    // a scripted run counts renders as answers to its steps, so the cursor holds still
+    GuiViewsSection {
+        cursor_blink: section.cursor_blink && !options.report_frames,
+        ..section
+    }
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {

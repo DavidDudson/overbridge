@@ -5,6 +5,10 @@
 #
 #   gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [path to ob-gui]
 #
+# GUI_SHOT_STEPS names a step file (move, click, drag, scroll, type, key, shot; see crates/ob-gui-drive). Its steps play against
+# the window before the picture, which then shows the cursor. They need wtype and ob-gui-drive (GUI_SHOT_DRIVE, or the one built
+# beside ob-gui). A `shot NAME` step writes NAME.png beside <out.png>.
+#
 # The stub daemon is in-process and the window touches no real server, repo or agent.
 set -euo pipefail
 
@@ -22,6 +26,16 @@ for tool in cage grim wlr-randr; do
   command -v "$tool" >/dev/null || { echo "gui-shot: $tool is not on PATH (use the dev shell)" >&2; exit 1; }
 done
 [ -x "$bin" ] || { echo "gui-shot: $bin is not built; run cargo build -p ob-gui" >&2; exit 1; }
+
+steps=${GUI_SHOT_STEPS:-}
+drive=${GUI_SHOT_DRIVE:-$(dirname "$bin")/ob-gui-drive}
+if [ -n "$steps" ]; then
+  [ -r "$steps" ] || { echo "gui-shot: cannot read the step file $steps" >&2; exit 1; }
+  command -v wtype >/dev/null || { echo "gui-shot: wtype is not on PATH (use the dev shell)" >&2; exit 1; }
+  [ -x "$drive" ] || { echo "gui-shot: $drive is not built; run cargo build -p ob-gui-drive" >&2; exit 1; }
+  steps=$(realpath "$steps")
+  drive=$(realpath "$drive")
+fi
 
 work=$(mktemp -d /tmp/obgs-XXXXXX) # short: the compositor socket lives here and a unix socket path holds 108 bytes
 trap 'rm -rf "$work"' EXIT
@@ -47,7 +61,17 @@ if grep 'failed to load font' "$GUI_SHOT_LOG" >&2; then
   kill "$window" 2>/dev/null || true
   exit 1
 fi
-grim "$GUI_SHOT_OUT"
+cursor=()
+if [ -n "$GUI_SHOT_STEPS" ]; then
+  "$GUI_SHOT_DRIVE" "$GUI_SHOT_STEPS" "$GUI_SHOT_SIZE" "$GUI_SHOT_LOG" "$(dirname "$GUI_SHOT_OUT")" || {
+    status=$?
+    grim -c "$GUI_SHOT_OUT" || true # the last frame says where it stopped
+    kill "$window" 2>/dev/null || true
+    exit "$status"
+  }
+  cursor=(-c)
+fi
+grim "${cursor[@]}" "$GUI_SHOT_OUT"
 kill "$window" 2>/dev/null || true
 INSIDE
 chmod +x "$work/inside.sh"
@@ -60,6 +84,8 @@ export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
 # A root of its own, so a saved layout or a real session never reaches the picture.
 export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
+export GUI_SHOT_STEPS="$steps" GUI_SHOT_DRIVE="$drive"
+[ -z "$steps" ] || export OB_GUI_FRAMES=1
 export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
 
 cage -- "$work/inside.sh"
