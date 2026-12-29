@@ -1109,7 +1109,8 @@ fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
 }
 
 fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
-    let events = ob_fs::inbox::read(meta, &ws)
+    let (held, trimmed) = ob_fs::inbox::read_with_trimmed(meta, &ws);
+    let events = held
         .into_iter()
         .map(|event| inbox::EventIn {
             category: event.category().to_owned(),
@@ -1125,7 +1126,12 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
         })
         .collect();
 
-    model(&inbox::inbox(&inbox::Input { ws, now_ms, events }))
+    model(&inbox::inbox(&inbox::Input {
+        ws,
+        now_ms,
+        trimmed,
+        events,
+    }))
 }
 
 /// The programs of the checks still queued or running.
