@@ -733,6 +733,31 @@ pub struct StateCard {
     /// The workspace's progress bar; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<StateProgress>,
+    /// The longest-running local check, else the longest-queued one; absent with neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<StateCheck>,
+    /// Failing checks, open review findings and threads, and merge conflicts; zero is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problems: Option<u64>,
+}
+
+wire_enum! {
+    CheckKind {
+        Lint => "lint",
+        Types => "types",
+        Format => "format",
+        Test => "test",
+        Build => "build",
+        Other => "other",
+    }
+}
+
+/// A workspace's running or queued local check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateCheck {
+    pub kind: CheckKind,
+    /// False while it waits in the queue.
+    pub running: bool,
 }
 
 /// The check-queue class of a workspace's claims.
@@ -821,6 +846,10 @@ impl From<TurnSummary> for RowTurn {
 }
 
 /// One workspace card of the sidebar.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts, each a wire field"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
     pub ws: String,
@@ -833,6 +862,9 @@ pub struct SidebarRow {
     /// A review environment, listed apart from the groups.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub review: bool,
+    /// An admin workspace.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub admin: bool,
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
@@ -1303,6 +1335,9 @@ pub struct TopPr {
     pub human_threads: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behind: Option<bool>,
+    /// Set when the PR conflicts, also when failing checks give it another status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflicting: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_pending: Option<bool>,
     /// False on a stacked PR the workspace does not claim; unset reads as claimed.

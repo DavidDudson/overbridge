@@ -870,6 +870,7 @@ mod tests {
                 title: Some("add x".to_owned()),
                 item: Some("#1".to_owned()),
                 item_url: Some("https://github.com/acme/app/issues/1".to_owned()),
+                detail: Some("working".to_owned()),
                 priority: Some(Priority {
                     name: "normal".to_owned(),
                     icon: "P".to_owned(),

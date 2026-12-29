@@ -92,6 +92,8 @@ fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckF
                 status: if running { "running" } else { "queued" }.to_owned(),
                 ahead,
                 group: ticket.command.split_whitespace().next().map(str::to_owned),
+                command: ticket.command.clone(),
+                running_since_ms: ticket.running_since_ms,
             });
         }
 

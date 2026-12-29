@@ -232,6 +232,8 @@
   "Split": ["cpu", "label", "waiting"],
   "StateBarCell": ["color", "glyph"],
   "StateCard": ["chips", "headline", "pending"],
+  "CheckKind": [],
+  "StateCheck": ["kind", "running"],
   "StateLine": ["class", "color", "glyph", "key", "text"],
   "StatePending": ["count", "kind", "since"],
   "StateProgress": ["bar", "cells", "closed", "current", "mergeable", "text"],

@@ -65,7 +65,7 @@ impl Stage {
         Self::Merged,
     ];
 
-    const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         match self {
             Self::Plan => 0,
             Self::Implement => 1,
@@ -484,7 +484,7 @@ fn latest_passes(local: &LocalFacts) -> BTreeMap<(&str, String), u64> {
 }
 
 /// Group keys whose last failure no pass of the same repo and family has followed, sorted.
-fn failing_groups(local: &LocalFacts) -> Vec<&str> {
+pub(crate) fn failing_groups(local: &LocalFacts) -> Vec<&str> {
     let passed = latest_passes(local);
     local
         .checks
@@ -1191,10 +1191,15 @@ const CHECK_TOOLS: [(&str, bool); 15] = [
     ("mypy", false),
 ];
 
+/// Whether `name` is a tool or package manager whose arguments say what it runs.
+pub(crate) fn is_check_runner(name: &str) -> bool {
+    PACKAGE_MANAGERS.contains(&name) || CHECK_TOOLS.iter().any(|(tool, _)| *tool == name)
+}
+
 /// What a check runs, whatever its arguments: `cargo test`, `just check`, `nx lint`, `vitest`. A later pass of the same
 /// family covers a failure. A command with no known tool is its own family, so only its own pass covers it. So is one whose
 /// target is not clear: several targets, or a wrapper.
-fn check_family(command: &str) -> String {
+pub(crate) fn check_family(command: &str) -> String {
     let words: Vec<&str> = command
         .split_whitespace()
         .filter(|word| !is_env_assignment(word) && !word.starts_with('+'))
