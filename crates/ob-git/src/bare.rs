@@ -3,11 +3,8 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
+use std::process::Command;
 use std::time::Duration;
-
-use ob_spawn::wait_within;
 
 /// `[repos.<name>]` in `repos.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,19 +25,6 @@ pub struct GitFailure {
 #[must_use]
 pub fn bare_path(root: &Path, repo: &str) -> PathBuf {
     root.join(".bare").join(format!("{repo}.git"))
-}
-
-/// Drained on its own thread so a full pipe never stalls the child.
-fn drain<Pipe: std::io::Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<String> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-
-        if let Some(mut open) = pipe {
-            drop(open.read_to_end(&mut bytes));
-        }
-
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
 }
 
 /// To a new branch of origin, never forced.
@@ -65,36 +49,22 @@ pub(crate) fn must(
         detail,
     };
     let mut git = Command::new("git");
-    git.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    git.args(args);
 
     if let Some(dir) = cwd {
         git.current_dir(dir);
     }
-    let mut child = git.spawn().map_err(|fault| failed(fault.to_string()))?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let status = wait_within(&mut child, limit);
+    let done = ob_spawn::capture(&mut git, limit).map_err(|fault| failed(fault.to_string()))?;
 
-    if status.is_none() {
-        return Err(failed(format!("git timed out after {}s", limit.as_secs())));
+    if done.success {
+        return Ok(done.stdout);
     }
-    let out = stdout.join().unwrap_or_default();
-    let err = stderr.join().unwrap_or_default();
 
-    match status {
-        None => Err(failed(format!("git timed out after {}s", limit.as_secs()))),
-        Some(done) if done.success() => Ok(out.trim().to_owned()),
-        Some(_) => {
-            let said = err.trim();
-
-            Err(failed(
-                if said.is_empty() { out.trim() } else { said }.to_owned(),
-            ))
-        }
-    }
+    Err(failed(if done.stderr.is_empty() {
+        done.stdout
+    } else {
+        done.stderr
+    }))
 }
 
 /// `git -C <bare clone> args` under `limit`, trimmed stdout.
@@ -337,4 +307,21 @@ pub fn exclude_in_repo(wt: &Path, pattern: &str, limit: Duration) -> std::io::Re
         .open(&file)?;
 
     writeln!(open, "{lead}{pattern}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_grandchild_holding_stdout_does_not_outlast_the_limit() {
+        let alias = "alias.hold=!sleep 5 2>/dev/null &";
+
+        let said = must(None, &["-c", alias, "hold"], Duration::from_millis(500));
+
+        assert_eq!(
+            said.map_err(|fault| fault.detail),
+            Err("git timed out after 0s".to_owned())
+        );
+    }
 }

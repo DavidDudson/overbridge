@@ -1,7 +1,7 @@
 //! The real git, `gh`, config and state behind `ship prepare`.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use ob_cli::env::repo_of;
@@ -10,7 +10,7 @@ use ob_cli::stack::{containing, read_stacks};
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, Git};
 use ob_config::Approvals;
-use ob_spawn::wait_within;
+use ob_spawn::Group;
 use ob_state::StepRecord;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::Value;
@@ -22,21 +22,6 @@ use crate::item::{Proc, Provider, Refusal, Settings};
 /// How long one `git` or `gh` call may run.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// A reader thread for one pipe: its text, trimmed.
-fn drain<Pipe: std::io::Read + Send + 'static>(
-    pipe: Option<Pipe>,
-) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-
-        if let Some(mut open) = pipe {
-            drop(open.read_to_end(&mut bytes));
-        }
-
-        String::from_utf8_lossy(&bytes).trim().to_owned()
-    })
-}
-
 fn spawn(program: &str, dir: &Path, args: &[&str]) -> Said {
     let failed = |why: String| Said {
         ok: false,
@@ -44,36 +29,30 @@ fn spawn(program: &str, dir: &Path, args: &[&str]) -> Said {
         stdout: String::new(),
         stderr: why,
     };
-    let Ok(mut child) = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    else {
+    let mut command = Command::new(program);
+
+    command.args(args).current_dir(dir);
+
+    let Ok(done) = ob_spawn::run(&mut command, &[], LIMIT, Group::Shared) else {
         return failed(format!("{program} could not start"));
     };
-    let out = drain(child.stdout.take());
-    let err = drain(child.stderr.take());
-    let status = wait_within(&mut child, LIMIT);
-    let (stdout, stderr) = (
-        out.join().unwrap_or_default(),
-        err.join().unwrap_or_default(),
-    );
 
-    status.map_or_else(
-        || failed(format!("{program} timed out after {}s", LIMIT.as_secs())),
-        |done| Said {
-            ok: done.success(),
-            code: done.code(),
-            stdout,
-            stderr,
-        },
-    )
+    if done.timed_out {
+        return failed(format!("{program} timed out after {}s", LIMIT.as_secs()));
+    }
+
+    Said {
+        ok: done.status.success(),
+        code: done.status.code(),
+        stdout: text(&done.stdout),
+        stderr: text(&done.stderr),
+    }
 }
 
-/// The lower-cased GitHub owner of `repo`'s remote in `repos.toml`.
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
+}
+
 fn owner_of(root: &Path, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
