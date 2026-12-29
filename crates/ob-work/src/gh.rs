@@ -249,6 +249,20 @@ mod tests {
         )
     }
 
+    #[rstest]
+    #[case::diff(r#"{"diff":"d\n"}"#, Some(Ok("d\n")))]
+    #[case::error(r#"{"error":"no"}"#, Some(Err("no")))]
+    #[case::view(r#"{"repos":[]}"#, None)]
+    #[case::not_json("", None)]
+    fn a_served_diff_is_read_from_the_reply(
+        #[case] body: &str,
+        #[case] want: Option<Result<&str, &str>>,
+    ) {
+        let want = want.map(|read| read.map(str::to_owned).map_err(str::to_owned));
+
+        assert_eq!(served_diff(body), want);
+    }
+
     #[test]
     fn a_served_read_prints_what_the_command_prints() {
         let reply = r#"{"items":{"12":{"item":{"number":12,"kind":"issue","repo":"acme/app","title":"Bug","state":"OPEN","url":"https://github.com/acme/app/issues/12","labels":["x"],"complete":true},"ageMs":0,"source":"live"}}}"#;

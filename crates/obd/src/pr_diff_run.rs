@@ -135,6 +135,24 @@ mod tests {
     use super::*;
 
     #[rstest]
+    #[case::read(Ok("d\n".to_owned()), r#"{"diff":"d\n"}"#)]
+    #[case::failed(Err(GhError::Transport("down".into())), r#"{"error":"GitHub request failed: down"}"#)]
+    fn a_raw_read_answers_the_diff_or_why_not(
+        #[case] read: Result<String, GhError>,
+        #[case] want: &str,
+    ) {
+        assert_eq!(raw_reply(read).body, want);
+    }
+
+    #[rstest]
+    #[case::set("number=7&raw=1", true)]
+    #[case::off("number=7&raw=0", false)]
+    #[case::absent("number=7", false)]
+    fn a_flag_is_set_only_by_one(#[case] query: &str, #[case] want: bool) {
+        assert_eq!(flagged(Some(query), "raw"), want);
+    }
+
+    #[rstest]
     #[case::both(Some("repo=acme/app&number=7"), Some(("acme/app", 7, None)))]
     #[case::since(Some("repo=acme/app&number=7&since=ab12"), Some(("acme/app", 7, Some("ab12"))))]
     #[case::no_number(Some("repo=acme/app"), None)]
