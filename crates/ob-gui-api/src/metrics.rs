@@ -219,8 +219,8 @@ values! {
 values! {
     /// Milliseconds. A state change draws at once; only the glyphs of a machine at work and the bell's flash move.
     motion:
-    /// One frame of a moving state glyph: six a second.
-    GLYPH_FRAME_MS = 166,
+    /// One frame of a moving state glyph: four a second.
+    GLYPH_FRAME_MS = 250,
     /// How long a terminal's "Copied" hint stays.
     COPIED_MS = 1500,
     /// Half a period of the bell's flash.
