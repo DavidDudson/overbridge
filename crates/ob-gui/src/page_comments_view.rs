@@ -14,7 +14,7 @@ use ob_gui_api::{Key, Size, Token};
 
 use super::super::Shell;
 use super::super::artifacts_host::comments_view::{beside_agent, take_keys, writing};
-use super::{Live, drawn, focused_workspace, listed, lose};
+use super::{Live, Panel, drawn, focused_workspace, listed, lose, popout_host};
 use crate::browser_panel;
 use crate::click_log::Press as _;
 use crate::comment_dock::{self, pin};
@@ -50,6 +50,13 @@ pub(in super::super) fn live(shell: &Shell) -> Option<String> {
     .then_some(ws)
 }
 
+/// The same workspace in the browser's own window, which nothing in the main window covers.
+fn popped(shell: &Shell) -> Option<String> {
+    focused_workspace(shell).filter(|ws| {
+        popout_host::out(shell, Panel::Browser) && shell.browser.sessions.contains_key(ws)
+    })
+}
+
 /// Whether the page takes comment keys before the artifacts: a comment being written on it, or picking with none being written on them.
 pub(in super::super) fn engaged(shell: &Shell) -> bool {
     let comments = &shell.browser.pages.set;
@@ -66,7 +73,30 @@ pub(in super::super) fn key(
     window: &Window,
     cx: &Context<'_, Shell>,
 ) -> bool {
-    let Some(ws) = live(shell) else {
+    let ws = live(shell);
+    press(shell, ws, (key, typed), window, cx)
+}
+
+/// The same keys in the browser's own window.
+pub(in super::super) fn popped_key(
+    shell: &mut Shell,
+    key: &Key,
+    typed: Option<&str>,
+    window: &Window,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let ws = popped(shell);
+    press(shell, ws, (key, typed), window, cx)
+}
+
+fn press(
+    shell: &mut Shell,
+    ws: Option<String>,
+    (key, typed): (&Key, Option<&str>),
+    window: &Window,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let Some(ws) = ws else {
         return false;
     };
     let in_address = shell.browser.address.as_ref().is_some_and(|(field, _)| {

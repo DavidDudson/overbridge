@@ -35,7 +35,8 @@ pub(in super::super) fn writing(shell: &Shell) -> bool {
 
 /// Whether nothing covers the sides or holds the keys, so what is beside the agent takes them.
 pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
-    shell.cover == Cover::None
+    shell.controller.screen() == Screen::Fleet
+        && shell.cover == Cover::None
         && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
         && shell.full_diff().is_none()
         && !shell.top_focused
@@ -45,9 +46,6 @@ pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
 
 /// The artifact whose text is shown.
 fn shown(shell: &Shell) -> Option<Id> {
-    if shell.controller.screen() != Screen::Fleet {
-        return None;
-    }
     let model = &shell.artifacts.model;
     model.text()?;
     model.row().map(|row| (row.ws.clone(), row.id.clone()))
@@ -60,7 +58,29 @@ pub(in super::super) fn key(
     typed: Option<&str>,
     cx: &Context<'_, Shell>,
 ) -> bool {
-    let Some(id) = live(shell) else {
+    let id = live(shell);
+    press(shell, id, key, typed, cx)
+}
+
+/// The same keys in the artifacts' own window, which nothing in the main window covers.
+pub(in super::super) fn popped_key(
+    shell: &mut Shell,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let id = shown(shell);
+    press(shell, id, key, typed, cx)
+}
+
+fn press(
+    shell: &mut Shell,
+    id: Option<Id>,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let Some(id) = id else {
         return false;
     };
     match shell.artifacts.comments.key(&id, key, typed) {

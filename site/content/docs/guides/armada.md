@@ -34,7 +34,7 @@ overbridge armada focus <name> <item>
 
 `add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands. The window's Armada screen sets and clears it too, and marks it lime with the word "focus".
 
-Each card on the Armada screen's graph shows the ticket's repo and priority, its workspace and agent state, steps progress, the pull request with its CI, review and merge state. A value the window does not have is left out. The lines show what a ticket waits on. A card adds "Also after" only for a ticket whose line runs behind another card or that the armada does not list. On the Work screen's graph, a ticket in an armada names the armada and its item state.
+Each card on the Armada screen's graph shows the ticket's repo and priority, its workspace and agent state, steps progress, the pull request with its CI, review and merge state. A value the window does not have is left out. Merged and dropped tickets are hidden from the graph and the list until you press Show done in the header; a finished armada shows them all. The lines show what a ticket waits on. A card adds "Also after" only for a ticket whose line runs behind another card or that the armada does not list. On the Work screen's graph, a ticket in an armada names the armada and its item state.
 
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 
@@ -70,7 +70,15 @@ An armada's priority applies to every ticket in it, and each ticket's own priori
 
 It runs from 1 to 99. An armada with none set, and a workspace in no armada, count as 2. `armada create` takes `--priority` too.
 
-It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list. A change takes effect without a restart, with these limits:
+It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list.
+
+Where armada and ticket priority are equal, work closer to shipping goes first: a PR in review, then a PR in CI, checks and local review, implementing, planning, and last work not started. It never overrides a priority.
+
+- In the check queue each step is worth five minutes of waiting, so work not started is delayed by 30 minutes at most.
+- CPU priority applies it to what a workspace runs besides its agent. A process already running keeps its CPU priority when the work gets closer to shipping.
+- Among armadas of one priority, one with frozen work closest to shipping goes first, then the one with the fewest items left.
+
+A change takes effect without a restart, with these limits:
 
 - CPU priority only leans towards the armada order: each armada step is a few nice levels, so a high priority ticket in a later armada can tie with or pass a low one in an earlier armada.
 - On Linux a process that is already running cannot be given a higher CPU priority, so raising an armada reaches its CPU share as processes restart.

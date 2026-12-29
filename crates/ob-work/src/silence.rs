@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{Exit, Io, Server, held_lists, held_worklist};
 
-const USAGE: &str = "usage: overbridge silence [ls|refresh|toggle <url>]";
+const USAGE: &str = "usage: overbridge silence [ls|refresh|toggle <url> [--on]]";
 
 /// A scan of an unchanged set still runs this often: an item a tab lists with no update time changes unseen.
 const MAX_AGE_MS: u64 = 10 * 60_000;
@@ -482,13 +482,14 @@ fn ls(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     finish(&writeln!(io.out, "{out}"))
 }
 
-/// `silence toggle <url>`: flip one item and say which way it went (on stderr: stdout carries only `ls`).
-fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
+/// `silence toggle <url> [--on]`: flip one item, or with `--on` silence it whatever it was, and say which way it went
+/// (on stderr: stdout carries only `ls`).
+fn toggle(env: &Env, server: &dyn Server, url: &str, on: bool, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let held = held_worklist(server);
     let prs = held_lists(server);
 
-    match toggle_url(&meta, &prs, held.as_ref(), url, io.now_ms).map_err(SilenceError::from) {
+    match toggle_url(&meta, &prs, held.as_ref(), (url, on), io.now_ms).map_err(SilenceError::from) {
         Ok(state) => finish(&writeln!(io.err, "{state} {url}")),
         Err(event) => fail(
             io,
@@ -524,7 +525,7 @@ pub(crate) fn toggle_url(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
-    url: &str,
+    (url, on): (&str, bool),
     now_ms: u64,
 ) -> std::io::Result<&'static str> {
     let row = listed_rows(prs, held)
@@ -538,14 +539,14 @@ pub(crate) fn toggle_url(
         })
         .ok_or_else(|| std::io::Error::other("the work list is unavailable"))?;
 
-    toggle_store(meta, prs, held, &row, now_ms).map_err(std::io::Error::other)
+    toggle_store(meta, prs, held, (&row, on), now_ms).map_err(std::io::Error::other)
 }
 
 fn toggle_store(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
-    row: &Row,
+    (row, on): (&Row, bool),
     now_ms: u64,
 ) -> Result<&'static str, SilenceError> {
     let path = meta.join("silenced.json");
@@ -575,7 +576,7 @@ fn toggle_store(
             )
         },
     );
-    let state = if is_silenced(row, &store, &mentions) {
+    let state = if !on && is_silenced(row, &store, &mentions) {
         "unsilenced"
     } else {
         "silenced"
@@ -767,7 +768,8 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
     match args {
         [] | ["ls"] => ls(env, server, io),
         ["refresh"] => refresh(env, server, io),
-        ["toggle", url] => toggle(env, server, url, io),
+        ["toggle", url] => toggle(env, server, url, false, io),
+        ["toggle", url, "--on"] => toggle(env, server, url, true, io),
         _ => fail(io, USAGE),
     }
 }
