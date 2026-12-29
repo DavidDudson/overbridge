@@ -1,0 +1,7 @@
+description = "The full diff on sample data. The header names what is compared only when it is not the branch."
+width = 1280
+height = 720
+video = "gui-diff-menu-4bee3b40.mp4"
+video_sha256 = "4bee3b40dfaa2faca20e4d87ba2b9b9f32bc6c9809493c8dc3790118dda10916"
+poster = "gui-diff-menu-65b78f82.png"
+poster_sha256 = "65b78f82580ecb81cc05b75c61900ea1aefd7d686f54d075f93d24bb0527a05a"
