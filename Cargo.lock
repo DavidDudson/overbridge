@@ -5691,7 +5691,11 @@ dependencies = [
 name = "ob-gui-screensaver"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-proto",
+ "ob-state",
  "rstest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
