@@ -8,7 +8,6 @@ weight = 2
 ```sh
 overbridge init                          # creates ~/workspaces (or $OVERBRIDGE_ROOT)
 overbridge repo add app git@github.com:you/app.git
-overbridge new scratch -r app            # an empty workspace, so there is a session to open
 overbridge up                            # start the agents and open the window
 overbridge start app 12                  # workspace gh-app-12 on issue 12
 ```

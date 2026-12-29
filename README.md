@@ -19,7 +19,6 @@
 ```sh
 overbridge init
 overbridge repo add app git@github.com:you/app.git
-overbridge new scratch -r app   # `up` needs at least one workspace
 overbridge up
 overbridge start app 12    # workspace gh-app-12 on issue 12
 ```

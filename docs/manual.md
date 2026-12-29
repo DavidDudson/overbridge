@@ -335,7 +335,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
 | `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
-| `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
+| `armada blocked --on <item> --why <text>` | refused, like `block`: nothing would wake the paused agent |
 
 - `merge` mode: an item starts once its blockers merge. `pr` mode: once the blocker's PR is up, on top of its branch (`stack.style` `gh-stack` also links them; `none` follows merge rules; stacks stay within `stack.max-depth`).
 - An item counts as merged only once its change is on the default branch; a PR merged into a blocker's branch that never lands is reported stalled.
