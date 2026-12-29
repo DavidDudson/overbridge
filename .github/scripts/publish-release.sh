@@ -25,7 +25,13 @@ done
 
 # A draft has no tag: it goes public, and the tag appears, only once the Linux assets are attached.
 url=$(gh release create "$tag" --repo "$repo" --draft "$@")
-id=$(release_ids ".html_url == \"$url\"")
+# The release list can trail a create by seconds.
+id=
+for try in 1 2 3 4 5 6 7 8; do
+  id=$(release_ids ".html_url == \"$url\"")
+  if [ -n "$id" ] || [ "$try" = 8 ]; then break; fi
+  sleep "${RETRY_DELAY:-15}"
+done
 if [ -z "$id" ]; then
   echo "no release at $url" >&2
   exit 1
