@@ -59,6 +59,7 @@ fn named_secret() -> Option<Regex> {
 }
 
 struct Patterns {
+    stray: Regex,
     control: Regex,
     secrets: Vec<(Regex, &'static str)>,
 }
@@ -81,6 +82,7 @@ fn build_patterns() -> Option<Patterns> {
     let plain = |pattern: &str| compile(&format!("{EDGE}{pattern}"));
 
     Some(Patterns {
+        stray: compile(r#"[\x1b\x{9b}]([a-z "'])"#)?,
         control: compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")?,
         secrets: vec![
             (
@@ -127,9 +129,10 @@ pub(crate) fn redact_output(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return WITHHELD.to_owned();
     };
+    let kept = patterns.stray.replace_all(text, "$1");
     let plain = patterns
         .control
-        .replace_all(&strip_ansi(text), "")
+        .replace_all(&strip_ansi(&kept), "")
         .into_owned();
 
     patterns.secrets.iter().fold(plain, |out, (pattern, to)| {
@@ -179,6 +182,14 @@ mod tests {
         let text = "ghp_0123456789\x1b[38:2:1:2:3mabcdefghij";
 
         assert_eq!(redact_output(text), "***");
+    }
+
+    #[rstest]
+    #[case::escape("\x1bghp_0123456789abcdefghij")]
+    #[case::eight_bit_csi("\u{9b}ghp_0123456789abcdefghij")]
+    #[case::escape_space("\x1b ghp_0123456789abcdefghij")]
+    fn a_token_after_a_stray_introducer_is_redacted(#[case] text: &str) {
+        assert_eq!(redact_output(text).trim_start(), "***");
     }
 
     /// Includes non-ASCII letters that JavaScript's patterns never fold or count.
