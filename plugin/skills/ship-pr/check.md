@@ -19,6 +19,10 @@ When it refuses the repo's configured command, scope that command as the message
 
 Run each through the check queue: `overbridge check <repo> -- <command>`. To run lint, typecheck and test for everything the branch changed in one call, use `overbridge check <repo> --changed [--base <ref>]`. It runs every target to the end. It prints one table, the failures by file and the exact command that reruns only what failed. Exit 124 or 137 still mean time limit or stall. Exit 124 means it hit the hard time limit: split it into smaller, tighter-scoped checks and run each. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU: report it rather than retrying in a loop. Exit 75 means the check did not start in time. When the message says it is queued and will report back, end the turn and do not rerun or poll it. Otherwise report that, and do not retry in a loop.
 
+## A bug fix proves its spec
+
+On a bug fix, run `overbridge check <repo> --fails-on-base -- <command that runs one changed spec>` for each spec that proves the fix. It passes only when the spec passes on the branch and fails on the merge base (`--base <ref>` names another base, as on a stacked layer). "not proven" is a finding: fix the spec, or name in the pre-push report why no spec can run without the fix.
+
 ## Push back on what is missing
 
 Start from this PR's criteria in `acs.open` of `mcp__overbridge__task_status`; one resolved `blocked` on a later stack layer is not this PR's to deliver. Resolve each criterion the change delivers as `done`, with the test in `--note`; what stays open is unfinished. "Ship anyway" from the user resolves that criterion `skipped`, with their reason.

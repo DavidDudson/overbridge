@@ -142,6 +142,9 @@ Workspaces
   overbridge check [repo] --assertions [--base ref]
                                         fail a test with no assertion or a lowered coverage threshold in the branch's
                                         changes, warn on skipped or weakened tests (check-assertions in the root config.yml)
+  overbridge check [repo] --fails-on-base [--base ref] -- <cmd>...
+                                        for a bug fix: pass only when the spec <cmd> runs passes on the branch and
+                                        fails on the merge base with only the branch's test files copied over
   overbridge check [repo] --pre-commit [--base ref] [--force]
                                         run the repo's pre-commit tools over every file the branch changed (pre-commit
                                         in overbridge.yml). Agent commits skip that hook, so ship-pr runs this once

@@ -16,6 +16,7 @@ use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed, Target};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split};
+use crate::fails_on_base;
 use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
 
@@ -412,6 +413,49 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
     }
 }
 
+/// The command becomes one queued `fails-on-base` run against the merge base.
+fn fails_on_base(
+    env: &Env,
+    args: &ModeRun,
+    sources: Sources<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
+    let target = match target {
+        Ok(found) => found,
+        Err(stop) => return stopped(log, stop),
+    };
+    let base = match &args.base {
+        Some(base) => base.clone(),
+        None => match base_of(env, &target.ws, &target.repo) {
+            Ok(base) => base,
+            Err(fault) => return refused(log, &fault.to_string()),
+        },
+    };
+    let mut cmd = git_in(&target.dir);
+    cmd.args(["merge-base", "--end-of-options", &base, "HEAD"]);
+    let Some(sha) = run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES) else {
+        return refused(log, &format!("no merge base of {base} and HEAD"));
+    };
+    let Some(own) = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok())
+    else {
+        return refused(log, "cannot find the overbridge binary");
+    };
+    let head = [own.as_str(), fails_on_base::COMMAND, "--base", sha.trim(), "--"];
+    let parsed = Parsed {
+        command: head
+            .iter()
+            .map(|word| (*word).to_owned())
+            .chain(args.at.command.iter().cloned())
+            .collect(),
+        ..args.at.clone()
+    };
+
+    run_plain(env, &parsed, None, sources, log)
+}
+
 pub(super) fn split_of(env: &Env, at: &Parsed) -> Option<(Target, Vec<cargo::Split>)> {
     let parts = cargo::split(&at.command, None)?;
     let located = args::locate(env, at).ok()?;
@@ -463,6 +507,7 @@ pub(super) fn run(
 ) -> Exit {
     match &args.mode {
         Mode::Assertions => assertions(env, args, log),
+        Mode::FailsOnBase => fails_on_base(env, args, sources, log),
         Mode::GraphBuild(target) => graph(env, args, target, sources, log),
         Mode::Changed => changed(env, args, sources, log),
         Mode::PreCommit => pre_commit::run(env, args, sources, log),

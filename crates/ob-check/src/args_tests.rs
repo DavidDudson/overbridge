@@ -22,10 +22,10 @@ fn usage_after(first: &str) -> Parse {
 }
 
 #[test]
-fn usage_is_the_five_lines_of_the_cli() {
+fn usage_is_the_six_lines_of_the_cli() {
     let lines: Vec<&str> = USAGE.lines().collect();
 
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 6);
     assert_eq!(
         lines.first().copied(),
         Some(
@@ -1072,6 +1072,10 @@ fn a_mode_reads_its_flags() {
         mode_of(&["--assertions"]),
         Some(seen(Mode::Assertions, None, None, None))
     );
+    assert_eq!(
+        mode_of(&["--fails-on-base", "--base", "origin/x", "--", "t"]),
+        Some(seen(Mode::FailsOnBase, Some("origin/x"), None, None))
+    );
 }
 
 #[test]
@@ -1084,6 +1088,10 @@ fn a_mode_refuses_what_runcheck_refuses() {
         (
             &["--assertions", "--", "x"][..],
             "--assertions takes no command and cannot combine with --changed or --graph-build",
+        ),
+        (
+            &["--changed", "--fails-on-base"][..],
+            "--fails-on-base takes a command and cannot combine with --changed, --assertions, --pre-commit or --graph-build",
         ),
         (
             &["--changed", "--graph-build", "t"][..],

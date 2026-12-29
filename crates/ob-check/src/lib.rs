@@ -10,6 +10,7 @@ mod args_error;
 mod assertions;
 mod changed;
 mod counts;
+mod fails_on_base;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
@@ -21,5 +22,6 @@ mod shell_cmd;
 mod targets;
 mod worklist_facts;
 
+pub use fails_on_base::run_fails_on_base;
 pub use flow::{Exit, Sources, run};
 pub use shell_cmd::{run_explore_shell, run_shell};

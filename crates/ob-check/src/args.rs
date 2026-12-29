@@ -22,6 +22,8 @@ pub enum Mode {
     Changed,
     Assertions,
     PreCommit,
+    /// `--fails-on-base`: the one mode that takes a command.
+    FailsOnBase,
     GraphBuild(String),
 }
 
@@ -212,7 +214,8 @@ pub fn parse(args: &[String]) -> Parse {
 
     let (force, fresh, quiet) = (flags.on("force"), flags.on("fresh"), flags.on("quiet"));
 
-    Parse::Run(Box::new(Parsed {
+    let fails_on_base = flags.on("fails-on-base");
+    let parsed = Parsed {
         repo: flags.positionals.into_iter().next(),
         ws: flags.ws,
         dir: flags.dir,
@@ -224,6 +227,20 @@ pub fn parse(args: &[String]) -> Parse {
         grep: flags.grep,
         command: command.to_vec(),
         mode: CheckRunMode::Single,
+    };
+
+    if !fails_on_base {
+        return Parse::Run(Box::new(parsed));
+    }
+
+    Parse::Mode(Box::new(ModeRun {
+        mode: Mode::FailsOnBase,
+        base: flags.base,
+        targets: None,
+        projects: None,
+        only: false,
+        affected: false,
+        at: parsed,
     }))
 }
 
