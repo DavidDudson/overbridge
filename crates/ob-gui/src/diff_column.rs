@@ -79,7 +79,7 @@ impl DiffColumn {
         }
     }
 
-    /// A wide window shows the tasks on a side. The dock is for a window with none, and for a layout saved before that.
+    /// Only a window with one pane docks the tasks, and a saved layout may still have them docked.
     fn undock_tasks(&mut self) {
         if self.docked == Some(Docked::Tasks) {
             self.docked = None;

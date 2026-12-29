@@ -39,8 +39,6 @@ pub(super) struct DockedReads {
     chosen: BTreeMap<String, bool>,
     /// What was last asked for, so a failed read is not asked again on every frame.
     asked: (String, Wanted),
-    /// What the tasks' key replaced on its side, to put back.
-    replaced: Option<Content>,
     /// The panel moved with no window at hand, so the keyboard goes to what is drawn next.
     return_keys: bool,
 }
@@ -96,18 +94,19 @@ fn uncover(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
 
 /// Gives the tasks' side back when they are on screen, else shows them beside the agent.
 fn toggle_side(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
-    if let Some(side) = split_view::shows(shell, ws, Content::Tasks) {
-        let sides = shell.diff_column.sides;
-        let back = sides.restored(shell.docked.replaced.take());
-        split_view::set_sides(shell, sides.picked(side, back), cx);
+    let drawn = split_view::shows(shell, ws, Content::Tasks).filter(|_| !shell.overlay.covers());
+    if drawn.is_some() {
+        let sides = shell.diff_column.sides.without_tasks();
+        split_view::set_sides(shell, sides, cx);
     } else {
         uncover(shell, ws, cx);
         let before = shell.diff_column.sides;
-        let sides = before.with_tasks();
+        let sides = if split_view::editor_runs(shell, ws) {
+            before.with_tasks_beside_editor()
+        } else {
+            before.with_tasks()
+        };
         let side = sides.side_of(Content::Tasks).unwrap_or(Side::Right);
-        if sides != before {
-            shell.docked.replaced = Some(before.of(side));
-        }
         split_view::set_sides(shell, sides, cx);
         shell.diff_column.reveal(side);
     }

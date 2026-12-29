@@ -96,7 +96,7 @@ pub(crate) fn is_toggle_artifacts(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "o"
 }
 
-/// Alt-K: the tasks, in the diff's place.
+/// Alt-K: the tasks, on a side of the split.
 pub(crate) fn is_toggle_tasks(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "k"
 }

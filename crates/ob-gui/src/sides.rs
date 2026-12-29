@@ -78,6 +78,9 @@ impl Side {
 pub(crate) struct Sides {
     left: Content,
     right: Content,
+    /// What the tasks' side showed before them, to give back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    under: Option<Content>,
 }
 
 impl Default for Sides {
@@ -85,6 +88,7 @@ impl Default for Sides {
         Self {
             left: Content::Claude,
             right: Content::Diff,
+            under: None,
         }
     }
 }
@@ -116,16 +120,40 @@ impl Sides {
         let (mine, other) = (self.of(side), content);
         let across = self.of(side.across());
         let kept = if across == other { mine } else { across };
-        match side {
-            Side::Left => Self {
-                left: content,
-                right: kept,
-            },
-            Side::Right => Self {
-                left: kept,
-                right: content,
-            },
+        let (left, right) = match side {
+            Side::Left => (content, kept),
+            Side::Right => (kept, content),
+        };
+        let under = [left, right].contains(&Content::Tasks).then(|| {
+            if self.shows(Content::Tasks) {
+                self.under
+            } else {
+                Some(mine)
+            }
+        });
+        Self {
+            left,
+            right,
+            under: under.flatten(),
         }
+    }
+
+    /// The tasks' side goes back to what it showed before them.
+    #[must_use]
+    pub(crate) fn without_tasks(self) -> Self {
+        self.side_of(Content::Tasks)
+            .map_or(self, |side| self.picked(side, self.restored(self.under)))
+    }
+
+    /// The tasks take the side a running editor leaves.
+    #[must_use]
+    pub(crate) fn with_tasks_beside_editor(self) -> Self {
+        self.side_of(Content::Editor)
+            .filter(|_| !self.shows(Content::Tasks))
+            .map_or_else(
+                || self.with_tasks(),
+                |host| self.picked(host.across(), Content::Tasks),
+            )
     }
 
     /// What a side takes back when the content that replaced `before` closes, never what the other side shows.
@@ -239,7 +267,39 @@ mod tests {
     use super::*;
 
     const fn sides(left: Content, right: Content) -> Sides {
-        Sides { left, right }
+        Sides {
+            left,
+            right,
+            under: None,
+        }
+    }
+
+    #[test]
+    fn the_tasks_give_their_side_back_to_what_it_showed() {
+        let cases = [
+            sides(Claude, Diff),
+            sides(Claude, Shell),
+            sides(Diff, Claude),
+        ];
+        for from in cases {
+            let picked = from.picked(Side::Right, Content::Tasks);
+
+            assert_eq!(picked.without_tasks(), from, "{from:?}");
+            assert_eq!(from.with_tasks().without_tasks(), from, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn tasks_leave_a_running_editor_on_screen() {
+        let cases = [
+            (sides(Claude, Editor), (Content::Tasks, Editor)),
+            (sides(Claude, Diff), (Claude, Content::Tasks)),
+        ];
+        for (from, want) in cases {
+            let to = from.with_tasks_beside_editor();
+
+            assert_eq!((to.of(Side::Left), to.of(Side::Right)), want, "{from:?}");
+        }
     }
 
     #[test]
