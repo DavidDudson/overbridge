@@ -1,9 +1,4 @@
-//! The string rules of JavaScript the artifact text depends on: UTF-16 lengths and cuts, control stripping and the escape styles.
-
-/// Length in UTF-16 units, as `String.length` counts.
-pub(super) fn len16(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
-}
+//! The string rules the artifact text depends on: control stripping, trimming and the escape styles.
 
 /// The first `count` UTF-16 units of `text`, never splitting a character (`slice(0, count)`; a cut astral character is dropped, where JavaScript leaves half of it).
 pub(super) fn prefix16(text: &str, count: usize) -> &str {
@@ -72,7 +67,6 @@ mod tests {
 
     #[test]
     fn utf16_cuts_never_split_a_character() {
-        assert_eq!(len16("a\u{1f600}b"), 4);
         assert_eq!(prefix16("a\u{1f600}b", 2), "a");
         assert_eq!(prefix16("a\u{1f600}b", 3), "a\u{1f600}");
         assert_eq!(prefix16("abc", 10), "abc");

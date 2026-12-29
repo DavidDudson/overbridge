@@ -132,7 +132,7 @@ fn set_aside(dir: &Path, folder: &str, stamp: &str) -> Res<String> {
     let aside = dir.join(SHADOWED_DIR).join(format!("{folder}-{stamp}"));
 
     fs::create_dir_all(dir.join(SHADOWED_DIR)).map_err(|err| Fail::io(&err))?;
-    fs::rename(&path, &aside).map_err(|err| Fail::io(&err))?;
+    ob_fs::move_path(&path, &aside).map_err(|err| Fail::io(&err.into()))?;
 
     Ok(format!("moved {} to {}", path.display(), aside.display()))
 }

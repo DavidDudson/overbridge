@@ -46,9 +46,11 @@ pub fn tmux(
         conf: conf.map(|path| path.to_string_lossy().into_owned()),
     };
     let outside = words.first().is_some_and(|word| word == "start");
-    options.in_session = reaches_session(var, outside, &|| {
-        Client::new(System::default(), options.clone()).session_exists(&options.session)
-    });
+    // from the next major release no command looks for a session
+    options.in_session = !ob_proc::next_major()
+        && reaches_session(var, outside, &|| {
+            Client::new(System::default(), options.clone()).session_exists(&options.session)
+        });
 
     Client::new(System::default(), options)
 }

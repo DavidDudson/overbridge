@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use ob_mux::script::Leader;
+use ob_termtext::cell as pad_end;
 use serde_json::Value;
 
 use crate::Ctx;
@@ -173,13 +174,6 @@ fn key_owner(pane: &str, key: &str) -> Option<String> {
         .rev()
         .find(|(owned, _)| *owned == key)
         .map(|(_, owner)| (*owner).to_owned())
-}
-
-/// `text` padded with spaces to `width` UTF-16 units, as JavaScript's `padEnd`.
-fn pad_end(text: &str, width: usize) -> String {
-    let missing = width.saturating_sub(text.encode_utf16().count());
-
-    format!("{text}{}", " ".repeat(missing))
 }
 
 /// What a binding does, in one phrase.
@@ -442,11 +436,12 @@ mod tests {
     }
 
     #[test]
-    fn text_is_padded_by_utf16_units() {
+    fn text_is_padded_by_columns() {
         assert_eq!(pad_end("ab", 4), "ab  ");
         assert_eq!(pad_end("note", 2), "note");
         assert_eq!(pad_end("é", 3), "é  ");
         assert_eq!(pad_end("😀", 4), "😀  ");
+        assert_eq!(pad_end("界", 3), "界 ");
     }
 
     #[test]

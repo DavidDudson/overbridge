@@ -337,7 +337,10 @@ fn lock(meta: &Path, now: u64) -> io::Result<Option<Lock>> {
         Ok(()) => Ok(Some(Lock(path))),
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
             if age_ms(&path, now).is_some_and(|age| age > LOCK_STALE_MS) {
-                drop(fs::remove_dir_all(&path));
+                let aside = ob_fs::set_stale_aside(&path, |held| {
+                    age_ms(held, now).is_some_and(|age| age > LOCK_STALE_MS)
+                })?;
+                drop(aside.map(fs::remove_dir_all));
             }
 
             Ok(None)

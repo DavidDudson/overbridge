@@ -6,9 +6,20 @@ use super::style::ESC;
 pub(crate) enum Input {
     Key(String),
     Wheel(i64),
-    Click { col: i64, row: i64 },
-    Drag { col: i64, row: i64 },
-    Release { col: i64, row: i64 },
+    Click {
+        col: i64,
+        row: i64,
+    },
+    Drag {
+        col: i64,
+        row: i64,
+    },
+    Release {
+        col: i64,
+        row: i64,
+    },
+    /// The text of one bracketed paste, never read as keys.
+    Paste(String),
 }
 
 /// Lines one wheel notch scrolls.

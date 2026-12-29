@@ -1,5 +1,6 @@
 //! Tickets in `<meta>/check-queue/` and the order they queue in.
 
+use ob_fs::armada_priority::DEFAULT;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,9 @@ pub struct Ticket {
     pub priority: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<u32>,
+    /// The priority of the workspace's armada; a ticket with none comes from an older overbridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armada: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// A compile or whole-suite run: it counts against `heavy-max-parallel`.
@@ -75,6 +79,15 @@ pub fn file_name(item: &Ticket) -> String {
 pub type QueueOverrides = BTreeMap<String, i64>;
 
 const CLASS_SPAN_MS: i64 = 100_000_000_000_000;
+/// Room for 100 classes inside one armada priority.
+const ARMADA_SPAN_MS: i64 = 100 * CLASS_SPAN_MS;
+
+/// How far an armada priority moves a ticket from where its class alone puts it.
+fn armada_offset(priority: Option<u32>) -> i64 {
+    i64::from(priority.unwrap_or(DEFAULT))
+        .saturating_sub(i64::from(DEFAULT))
+        .saturating_mul(ARMADA_SPAN_MS)
+}
 
 #[must_use]
 pub fn default_key(rank: u32, queued_at_ms: i64) -> i64 {
@@ -149,15 +162,21 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
         .then(left.pid.cmp(&right.pid))
 }
 
-/// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
+/// A ticket's place in the queue: the view's override, else its armada priority, class rank and
+/// when it was queued.
 #[must_use]
 pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
-    overrides.get(&file_name(item)).copied().unwrap_or_else(|| {
-        default_key(
-            item.rank.unwrap_or(0),
-            item.requeued_at_ms.unwrap_or(item.queued_at_ms),
-        )
-    })
+    overrides
+        .get(&file_name(item))
+        .copied()
+        .unwrap_or_else(|| class_key(item).saturating_add(armada_offset(item.armada)))
+}
+
+fn class_key(item: &Ticket) -> i64 {
+    default_key(
+        item.rank.unwrap_or(0),
+        item.requeued_at_ms.unwrap_or(item.queued_at_ms),
+    )
 }
 
 #[must_use]
@@ -186,6 +205,8 @@ pub enum Comparator<'a> {
     /// By time alone.
     ByQueueOrder,
     /// By class, then time, under the overrides.
+    ByClass(&'a QueueOverrides),
+    /// By armada priority, then class, then time, under the overrides.
     Queue(&'a QueueOverrides),
 }
 
@@ -194,6 +215,17 @@ impl Comparator<'_> {
     pub fn compare(self, left: &Ticket, right: &Ticket) -> Ordering {
         match self {
             Self::ByQueueOrder => by_queue_order(left, right),
+            Self::ByClass(overrides) => {
+                let key = |item: &Ticket| {
+                    let moved = overrides.get(&file_name(item)).copied();
+
+                    moved.unwrap_or_else(|| class_key(item))
+                };
+
+                key(left)
+                    .cmp(&key(right))
+                    .then_with(|| by_queue_order(left, right))
+            }
             Self::Queue(overrides) => sort_key(left, overrides)
                 .cmp(&sort_key(right, overrides))
                 .then_with(|| by_queue_order(left, right)),
@@ -201,11 +233,14 @@ impl Comparator<'_> {
     }
 }
 
-/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time; two orders at once would leave each waiting on the other.
+/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time, and
+/// with one with no `armada` by class; two orders at once would leave each waiting on the other.
 #[must_use]
 pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> Comparator<'a> {
     if tickets.iter().any(|item| item.rank.is_none()) {
         Comparator::ByQueueOrder
+    } else if tickets.iter().any(|item| item.armada.is_none()) {
+        Comparator::ByClass(overrides)
     } else {
         Comparator::Queue(overrides)
     }
@@ -277,6 +312,7 @@ mod tests {
             queued_at_ms,
             priority: None,
             rank,
+            armada: None,
             icon: None,
             heavy: None,
             peak_bytes: None,
@@ -390,5 +426,23 @@ mod tests {
         );
         std::fs::write(dir.path().join(OVERRIDES_FILE), "[1]").unwrap();
         assert_eq!(read_overrides(dir.path()), QueueOverrides::new());
+    }
+
+    #[test]
+    fn the_armada_priority_orders_before_the_class_unless_a_ticket_lacks_one() {
+        let at = |pid, armada| Ticket {
+            armada,
+            ..ticket(pid, pid, Some(u32::from(pid == 1)))
+        };
+        let order = |tickets: [Ticket; 2]| {
+            let overrides = QueueOverrides::new();
+            let cmp = comparator_for(&tickets, &overrides);
+            let mut sorted = tickets.to_vec();
+            sorted.sort_by(|left, right| cmp.compare(left, right));
+            sorted.iter().map(|item| item.pid).collect::<Vec<_>>()
+        };
+
+        assert_eq!(order([at(1, Some(1)), at(2, Some(2))]), [1, 2]);
+        assert_eq!(order([at(1, Some(1)), at(2, None)]), [2, 1]);
     }
 }

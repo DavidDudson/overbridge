@@ -102,7 +102,7 @@ mod tests {
             ),
             (
                 box_top("日本語", 12),
-                format!("{grey}╭─{reset}{bold_on} 日本語 {reset}{grey}────╮{reset}"),
+                format!("{grey}╭─{reset}{bold_on} 日本語 {reset}{grey}─╮{reset}"),
             ),
             (
                 box_bottom(20, "", Color::Yellow),

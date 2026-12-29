@@ -2,6 +2,7 @@
 //!
 //! On macOS it also moves them in or out of Darwin background. The effects are in `priority_run`.
 
+use ob_fs::armada_priority::DEFAULT;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ob_proc::model::EnvProc;
@@ -188,6 +189,21 @@ pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
             nice: default_nice(rank),
             background: false,
         })
+}
+
+/// A class's target under an armada priority: one step of nice for each step from the default. Nice
+/// has too few levels to order by armada strictly before class.
+#[must_use]
+pub fn armada_target(target: ClassTarget, armada: u32) -> ClassTarget {
+    let steps = i32::try_from(armada)
+        .unwrap_or(i32::MAX)
+        .saturating_sub(i32::try_from(DEFAULT).unwrap_or(0));
+    let nice = target
+        .nice
+        .saturating_add(steps.saturating_mul(NICE_STEP))
+        .clamp(1, MAX_NICE);
+
+    ClassTarget { nice, ..target }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -508,8 +524,8 @@ pub trait Config {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
     /// Each live workspace's class name, as its top cache last recorded it; a workspace with none
-    /// yet is left out.
-    fn classes(&self) -> Vec<(String, String)>;
+    /// yet is left out. The number is the priority of its armada.
+    fn classes(&self) -> Vec<(String, String, u32)>;
     fn priority_classes(&self) -> Vec<Class>;
     fn policy(&self) -> BackgroundPolicy;
     fn now(&self) -> u64;
@@ -587,11 +603,13 @@ pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let targets: Vec<(String, ClassTarget)> = deps
         .classes()
         .into_iter()
-        .map(|(ws, name)| (ws, class_target(&classes, &name)))
+        .map(|(ws, name, armada)| (ws, armada_target(class_target(&classes, &name), armada)))
         .collect();
+    // a moved nice is still one this code set
     let class_nices: Vec<i32> = class_targets(&classes)
-        .iter()
-        .map(|time| time.nice)
+        .into_iter()
+        .chain(targets.iter().map(|(_, target)| target.clone()))
+        .map(|target| target.nice)
         .collect();
     let extra = deps.extra_protected();
     let previous = deps.previous();

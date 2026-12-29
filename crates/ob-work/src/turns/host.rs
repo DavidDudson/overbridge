@@ -217,14 +217,8 @@ const fn ide_command(kind: Kind) -> &'static str {
     }
 }
 
-/// Whether `program` is a file on `PATH` (or a path that exists).
 fn on_path(program: &str) -> bool {
-    if program.contains('/') {
-        return Path::new(program).is_file();
-    }
-
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+    ob_spawn::find_program(program, std::env::var_os("PATH").unwrap_or_default()).is_some()
 }
 
 impl Host for System<'_> {

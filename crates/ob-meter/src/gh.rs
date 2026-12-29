@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -225,16 +224,14 @@ pub fn read_limit(path: &Path) -> Option<Limit> {
 /// # Errors
 /// The I/O error of the write.
 pub fn write_limit(path: &Path, limit: Limit) -> std::io::Result<()> {
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-
     let held = read_limit(path).unwrap_or_default();
     let graphql = held.graphql_until_ms.max(limit.graphql_until_ms);
     let all = held.all_until_ms.max(limit.all_until_ms);
-    let write = WRITES.fetch_add(1, Ordering::Relaxed);
-    let temp = path.with_extension(format!("{}-{write}", std::process::id()));
 
-    std::fs::write(&temp, format!("{graphql} {all}\n"))?;
-    std::fs::rename(&temp, path)
+    Ok(ob_fs::write_atomic(
+        path,
+        format!("{graphql} {all}\n").as_bytes(),
+    )?)
 }
 
 fn now_ms() -> u64 {

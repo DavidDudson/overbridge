@@ -20,7 +20,7 @@ paths:
 - Keep both crates core: each carries its `clippy.core.toml` copy.
 
 - Resolve the workspaces root only through `ob_fs::resolve_root` or `find_root`, so every binary agrees and an empty `OVERBRIDGE_ROOT` is unset.
-- Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`.
+- Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`. Rewrite a file a person or another program also owns (`.claude.json`, the root `config.yml`) with `write_shared`, which keeps its mode and symlink, under a `StateLock`. Clear a stale lock only through `set_stale_aside`, never by removing it in place.
 - Each tool writes its own section of the outcome record (`ob_fs::outcome`) as its step finishes: best effort, redacted by the writer, within the module's bounds, and never copied into history, stats or perf. An absent section reads as not recorded.
 - Keep `ob-fs` byte-compatible with the files an earlier release wrote, because old and new processes can write one file at once.
 - Lock: `create_new` on `<meta>/state.lock`, stale after 60 s by mtime, retried every 50 ms for 15 s. Inject the clock and sleep through `Pace` so tests never wait.
@@ -29,8 +29,9 @@ paths:
 - Append jsonl in one `write` on an `O_APPEND` 0600 handle so lines never interleave. Readers skip blank, torn, non-UTF-8 and wrong-typed lines.
 - Keep `tests/interop.rs` passing: two concurrent writers lose and tear nothing.
 
-- Wait on a child only through `ob_spawn::wait_within`, `wait_or_terminate` (a child that must clean up), `capture` or `output_unless` (no time limit, killed when a flag is set). Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
+- Wait on a child only through `ob_spawn::wait_within`, `wait_or_terminate` (a child that must clean up), `capture`, `output_within` or `output_unless` (no time limit, killed when a flag is set). Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
 - Join your own pipe readers after `wait_within`.
+- Find a program on `PATH` only through `ob_spawn::find_program`, and test a file for an execute bit with `ob_spawn::is_executable`. A search over an injected probe or relative to a run folder keeps its own walk and uses that test.
 - `ob-spawn` has no dependencies. Keep it that way.
 - `ob-checkq/run.rs` `supervise` keeps its own loop: it is a CPU-stall watch with group kill, not a timeout.
 

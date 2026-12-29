@@ -71,6 +71,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             now_ms: ctx_now,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         block(armada, &key, &on, limits).map_err(|refused| Failure::say(refused.to_string()))?;

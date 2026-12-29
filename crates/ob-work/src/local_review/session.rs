@@ -3,13 +3,18 @@
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use ob_termtext::{Chunk, Paste};
+
 use super::pane::{Host, Pane};
 use crate::tty::Terminal;
-use crate::tty::input::decode;
+use crate::tty::input::{Input, decode};
 use crate::tty::style::clip_ansi;
 
 /// How often the list reads `state.json` again.
 const REFRESH: Duration = Duration::from_secs(2);
+
+/// How long a half-read paste marker waits for its rest before it counts as typed.
+const MARKER_WAIT: Duration = Duration::from_millis(100);
 
 const ESC: char = '\u{1b}';
 
@@ -45,20 +50,69 @@ fn draw<H: Host>(pane: &mut Pane<H>, term: &mut dyn Terminal, last: &mut String)
     }
 }
 
+fn keys(bytes: &[u8]) -> Vec<Input> {
+    decode(&String::from_utf8_lossy(bytes))
+}
+
+/// The inputs of one read, each paste whole; once `expired`, an empty read releases a half-read paste marker.
+fn read_inputs(paste: Paste, bytes: &[u8], expired: bool) -> (Vec<Input>, Paste) {
+    if bytes.is_empty() && expired {
+        let (typed, next) = paste.idle();
+
+        return (keys(&typed), next);
+    }
+
+    let (chunks, next) = paste.feed(bytes);
+    let inputs = chunks
+        .into_iter()
+        .flat_map(|chunk| match chunk {
+            Chunk::Keys(typed) => keys(&typed),
+            Chunk::Paste(pasted) => vec![Input::Paste(pasted)],
+        })
+        .collect();
+
+    (inputs, next)
+}
+
+/// Reads away what is waiting, keeping track of an open paste so its tail is never read as keys.
+fn drain(mut paste: Paste, term: &mut dyn Terminal) -> Paste {
+    while let Some(bytes) = term.read(Duration::ZERO).filter(|bytes| !bytes.is_empty()) {
+        paste = paste.feed(&bytes).1;
+    }
+
+    paste.mute()
+}
+
 /// Run `pane` on `term` until the list is quit or the input ends.
 pub(super) fn run<H: Host>(pane: &mut Pane<H>, term: &mut dyn Terminal) {
     let mut last = String::new();
     let mut loaded = Instant::now();
+    let mut paste = Paste::default();
+    let mut marker_due = Instant::now();
 
     pane.reload();
     draw(pane, term, &mut last);
 
     loop {
-        let Some(bytes) = term.read(REFRESH) else {
+        let wait = if paste.holds_keys() {
+            marker_due
+                .saturating_duration_since(Instant::now())
+                .max(Duration::from_millis(1))
+        } else {
+            REFRESH
+        };
+        let Some(bytes) = term.read(wait) else {
             return;
         };
+        let (inputs, next) = read_inputs(paste, &bytes, Instant::now() >= marker_due);
 
-        for input in decode(&String::from_utf8_lossy(&bytes)) {
+        paste = next;
+        if !bytes.is_empty() {
+            marker_due = Instant::now()
+                .checked_add(MARKER_WAIT)
+                .unwrap_or_else(Instant::now);
+        }
+        for input in inputs {
             if pane.quits(&input) {
                 return;
             }
@@ -69,7 +123,7 @@ pub(super) fn run<H: Host>(pane: &mut Pane<H>, term: &mut dyn Terminal) {
                 draw(pane, term, &mut last);
                 pane.settle();
                 // keys typed while it ran were for the screen before it
-                drop(term.read(Duration::ZERO));
+                paste = drain(paste, term);
             }
         }
 

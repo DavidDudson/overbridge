@@ -245,10 +245,12 @@ pub fn scaffold_plugins(
         load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
     let plugins = workspace_plugins(site, &layers, warn);
     let file = site.root.join(".overbridge").join(PLUGINS_FILE);
-    let temp = file.with_extension(format!("json.{}.tmp", std::process::id()));
 
-    write(&temp, &plugins_settings_file(&plugins))?;
-    fs::rename(&temp, &file).map_err(ScaffoldError::of)?;
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).map_err(ScaffoldError::of)?;
+    }
+    ob_fs::write_atomic(&file, plugins_settings_file(&plugins).as_bytes())
+        .map_err(ScaffoldError::of)?;
 
     Ok(file)
 }

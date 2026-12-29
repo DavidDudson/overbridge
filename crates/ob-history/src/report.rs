@@ -24,24 +24,12 @@ pub(crate) fn text<'a>(row: &'a Value, key: &str) -> &'a str {
     row.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// `string` padded on the left to `width`, as JavaScript `padStart` does.
-#[must_use]
-pub(crate) fn pad_start(string: &str, width: usize) -> String {
-    let size = string.chars().count();
-    format!("{}{string}", " ".repeat(width.saturating_sub(size)))
-}
+pub(crate) use ob_termtext::{cell as pad_end, pad_start};
 
-/// `string` padded on the right to `width`, as JavaScript `padEnd` does.
-#[must_use]
-pub(crate) fn pad_end(string: &str, width: usize) -> String {
-    let size = string.chars().count();
-    format!("{string}{}", " ".repeat(width.saturating_sub(size)))
-}
-
-/// The first `size` characters, as JavaScript `slice(0, size)` does.
+/// The longest start that fits `size` columns.
 #[must_use]
 pub(crate) fn cut(string: &str, size: usize) -> String {
-    string.chars().take(size).collect()
+    ob_termtext::clip(string, size).to_owned()
 }
 
 /// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.

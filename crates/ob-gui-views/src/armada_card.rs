@@ -50,10 +50,16 @@ impl<'model> Sources<'model> {
         }
     }
 
-    pub(crate) fn priority(&self, item: &ArmadaItem) -> Option<Span> {
-        self.work
-            .get(&(item.repo.as_str(), item.id.as_str()))
-            .and_then(|work| priority_span(work))
+    /// The effective priority, `ahead.place`; without a class place, the tracker's own.
+    pub(crate) fn priority(&self, item: &ArmadaItem, ahead: u32) -> Option<Span> {
+        let work = self.work.get(&(item.repo.as_str(), item.id.as_str()))?;
+        let own = priority_span(work);
+        let Some(place) = work.place else {
+            return own;
+        };
+        let token = own.map_or(Token::Ink, |span| span.token);
+
+        Some(Span::new(format!("{ahead}.{place}"), token))
     }
 
     /// `workspace` is the item's while it still needs one.

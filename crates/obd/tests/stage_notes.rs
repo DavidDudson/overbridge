@@ -67,12 +67,12 @@ mod cases {
         let clock = Arc::new(AtomicU64::new(1_000));
         let mut tracker = notes(dir.path(), &clock);
 
-        tracker.note("ws1", &bar("plan", false));
-        tracker.note("ws1", &bar("plan", false));
+        tracker.note("ws1", &bar("plan", false), false);
+        tracker.note("ws1", &bar("plan", false), false);
         clock.store(2_000, Ordering::SeqCst);
-        tracker.note("ws1", &bar("check", false));
+        tracker.note("ws1", &bar("check", false), false);
         clock.store(3_000, Ordering::SeqCst);
-        tracker.note("ws1", &bar("check", true));
+        tracker.note("ws1", &bar("check", true), false);
 
         assert_eq!(
             history(dir.path(), "ws1"),
@@ -97,7 +97,7 @@ mod cases {
             ..bar("check-fix", false)
         };
 
-        notes(dir.path(), &clock).note("ws1", &progress);
+        notes(dir.path(), &clock).note("ws1", &progress, false);
         assert_eq!(
             history(dir.path(), "ws1"),
             "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"check-fix\",\"cell\":\"running\"}\n"
@@ -109,9 +109,9 @@ mod cases {
         let dir = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicU64::new(1_000));
 
-        notes(dir.path(), &clock).note("ws1", &bar("plan", false));
+        notes(dir.path(), &clock).note("ws1", &bar("plan", false), false);
         clock.store(2_000, Ordering::SeqCst);
-        notes(dir.path(), &clock).note("ws1", &bar("plan", false));
+        notes(dir.path(), &clock).note("ws1", &bar("plan", false), false);
 
         assert_eq!(
             history(dir.path(), "ws1"),
@@ -127,11 +127,45 @@ mod cases {
         fs::create_dir_all(&lock).unwrap();
         let mut tracker = notes(dir.path(), &clock);
 
-        tracker.note("ws1", &bar("plan", false));
+        tracker.note("ws1", &bar("plan", false), false);
         assert_eq!(history(dir.path(), "ws1"), "");
 
         fs::remove_dir(&lock).unwrap();
-        tracker.note("ws1", &bar("plan", false));
+        tracker.note("ws1", &bar("plan", false), false);
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"plan\"}\n"
+        );
+    }
+    #[test]
+    fn a_view_without_the_pr_data_does_not_move_a_stage_judged_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(AtomicU64::new(1_000));
+        let mut full = notes(dir.path(), &clock);
+        let mut bare = notes(dir.path(), &clock);
+
+        for _ in 0..3 {
+            full.note("ws1", &bar("check-fix", false), true);
+            bare.note("ws1", &bar("plan", false), false);
+        }
+
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"check-fix\"}\n"
+        );
+    }
+
+    #[test]
+    fn a_full_view_that_agrees_with_a_bare_record_takes_the_mark_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(AtomicU64::new(1_000));
+        let mut bare = notes(dir.path(), &clock);
+
+        bare.note("ws1", &bar("plan", false), false);
+        clock.store(2_000, Ordering::SeqCst);
+        notes(dir.path(), &clock).note("ws1", &bar("plan", false), true);
+        bare.note("ws1", &bar("check", false), false);
+
         assert_eq!(
             history(dir.path(), "ws1"),
             "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"plan\"}\n"

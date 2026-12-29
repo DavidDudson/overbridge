@@ -9,7 +9,6 @@ use ob_proto::gui::{ArtifactCategory, ArtifactLine, artifact_lines};
 use super::gui::kind;
 use super::markdown::render_markdown;
 use super::scan::{Artifact, Dirs, Kind, artifact_text, scan_artifacts};
-use super::text::len16;
 use crate::tty::Terminal;
 use crate::tty::input::{Input, decode};
 use crate::tty::style::{Color, ESC, bold, cell, clip_ansi, colorize, dim, inverse};
@@ -151,7 +150,7 @@ pub(super) fn view_step(state: ViewState, input: &Input, ctx: ViewCtx) -> (ViewS
     let key = match input {
         Input::Wheel(lines) => return scroll(state.top.saturating_add(*lines)),
         Input::Key(key) => key.as_str(),
-        Input::Click { .. } | Input::Drag { .. } | Input::Release { .. } => {
+        Input::Click { .. } | Input::Drag { .. } | Input::Release { .. } | Input::Paste(_) => {
             return bare(Action::None);
         }
     };
@@ -190,11 +189,6 @@ fn right_width(cols: usize) -> usize {
     cols.saturating_sub(left_width(cols)).saturating_sub(3)
 }
 
-/// JavaScript's `padEnd`: by UTF-16 length, escape sequences counted.
-fn pad_end(text: &str, width: usize) -> String {
-    format!("{text}{}", " ".repeat(width.saturating_sub(len16(text))))
-}
-
 struct Screen<'a> {
     ws: Option<&'a str>,
     state: ViewState,
@@ -223,7 +217,7 @@ impl Screen<'_> {
                 out,
                 "{ESC}[{};1H{}{}{}{ESC}[K",
                 line.saturating_add(1),
-                pad_end(&clip_ansi(text, left), left),
+                cell(&clip_ansi(text, left), left),
                 dim(" │ "),
                 clip_ansi(other, right)
             )

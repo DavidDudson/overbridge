@@ -509,6 +509,19 @@ fn yield_lane(me: &mut Ticket, live: &[Ticket], now: i64, dir: &Path) {
     }
 }
 
+/// Take up a priority its armada was given while `me` waited.
+fn reprioritise(me: &mut Ticket, dir: &Path) {
+    let (Some(held), Some(meta)) = (me.armada, dir.parent()) else {
+        return;
+    };
+    let now = ob_fs::armada_priority::read(meta).of_workspace(&me.ws);
+
+    if now != held {
+        me.armada = Some(now);
+        drop(write_ticket(&dir.join(file_name(me)), me));
+    }
+}
+
 /// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with
 /// the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
@@ -537,6 +550,7 @@ pub fn wait_for_start(
 
         let now = env.clock.now_ms();
         yield_lane(&mut me, &live, now, cfg.dir);
+        reprioritise(&mut me, cfg.dir);
         let load1 = env.host.load1();
         let cpu_percent = read_cpu().or(last_cpu);
         last_cpu = cpu_percent;
@@ -753,6 +767,7 @@ mod tests {
             hold: None,
             lane: None,
             requeued_at_ms: None,
+            armada: None,
         }
     }
 

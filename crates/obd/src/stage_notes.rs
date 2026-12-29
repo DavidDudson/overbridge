@@ -2,6 +2,10 @@
 //!
 //! `<meta>/progress/<ws>.stage.json` holds the last recorded stage. The first writer to see a
 //! change and take `<file>.lock` (a `mkdir` folder, tried once, never waited on) appends the record.
+//!
+//! A view without the workspace's `top` data (obd just after a restart, `obd sidebar-duties` beside
+//! a running obd) does not see its PRs, so it never moves a mark that a view with that data has
+//! judged. With no daemon alive no view holds that data, and `obd sidebar-duties` judges every mark.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -65,9 +69,19 @@ pub fn stage_file(meta: &Path, ws: &str) -> PathBuf {
     meta.join("progress").join(format!("{ws}.stage.json"))
 }
 
-/// A workspace's last seen stage and mark file time.
+/// The last recorded stage.
+struct Mark {
+    stage: String,
+    /// When it was entered, in epoch ms.
+    at: Value,
+    /// Whether a view holding the workspace's `top` data judged it.
+    held: bool,
+}
+
+/// A workspace's last noted stage and mark file time.
 struct Seen {
     stage: String,
+    held: bool,
     mark_at: Option<u64>,
 }
 
@@ -98,15 +112,14 @@ impl StageNotes {
     }
 
     /// Records the stage of `ws` if it changed; an unchanged bar costs one stat.
-    pub fn note(&mut self, ws: &str, progress: &Progress) {
+    /// `held` says the view of `progress` had the workspace's `top` data.
+    pub fn note(&mut self, ws: &str, progress: &Progress, held: bool) {
         let stage = tracked_stage(progress);
         let file = stage_file(&self.meta, ws);
 
-        if self
-            .seen
-            .get(ws)
-            .is_some_and(|last| last.stage == stage && last.mark_at == modified_ms(&file))
-        {
+        if self.seen.get(ws).is_some_and(|last| {
+            last.stage == stage && last.held == held && last.mark_at == modified_ms(&file)
+        }) {
             return;
         }
         let now = (self.now_ms)();
@@ -114,13 +127,14 @@ impl StageNotes {
         let mut done = false;
 
         if with_lock(&lock, now, || {
-            done = self.record(ws, &file, progress, now);
+            done = self.record(ws, &file, (progress, held), now);
         }) && done
         {
             self.seen.insert(
                 ws.to_owned(),
                 Seen {
                     stage: stage.to_owned(),
+                    held,
                     mark_at: modified_ms(&file),
                 },
             );
@@ -128,19 +142,36 @@ impl StageNotes {
     }
 
     /// Appends then moves the mark; false when a write failed.
-    fn record(&self, ws: &str, file: &Path, progress: &Progress, now: u64) -> bool {
+    fn record(&self, ws: &str, file: &Path, view: (&Progress, bool), now: u64) -> bool {
+        let (progress, held) = view;
         let stage = tracked_stage(progress);
-        let from = read_recorded(file);
-        let Some(record) = stage_record(stage, cell_of(progress, stage), from.as_deref(), now)
-        else {
+        let mark = read_mark(file);
+
+        if !held && mark.as_ref().is_some_and(|mark| mark.held) {
             return true;
+        }
+        let from = mark.as_ref().map(|mark| mark.stage.as_str());
+        let Some(record) = stage_record(stage, cell_of(progress, stage), from, now) else {
+            return mark
+                .filter(|mark| held && !mark.held)
+                .is_none_or(|mark| write_mark(file, &Mark { held, ..mark }));
         };
         let history = file_for(&self.meta.join("history"), ws);
-        let mark = serde_json::json!({ "stage": stage, "at": now });
+        let next = Mark {
+            stage: stage.to_owned(),
+            at: now.into(),
+            held,
+        };
 
-        append_record(&history, &record).is_ok()
-            && write_atomic_mode(file, format!("{mark}\n").as_bytes(), 0o600).is_ok()
+        append_record(&history, &record).is_ok() && write_mark(file, &next)
     }
+}
+
+/// False when the write failed.
+fn write_mark(file: &Path, mark: &Mark) -> bool {
+    let json = serde_json::json!({ "stage": mark.stage, "at": mark.at, "held": mark.held });
+
+    write_atomic_mode(file, format!("{json}\n").as_bytes(), 0o600).is_ok()
 }
 
 fn lock_of(file: &Path) -> PathBuf {
@@ -164,12 +195,15 @@ fn modified_ms(path: &Path) -> Option<u64> {
 }
 
 /// None when the mark is missing, torn or has no numeric `at`.
-fn read_recorded(file: &Path) -> Option<String> {
+fn read_mark(file: &Path) -> Option<Mark> {
     let raw: Value = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+    let at = raw.get("at").filter(|at| at.is_number())?.clone();
 
-    raw.get("at")?.as_f64()?;
-
-    raw.get("stage")?.as_str().map(str::to_owned)
+    Some(Mark {
+        stage: raw.get("stage")?.as_str()?.to_owned(),
+        at,
+        held: raw.get("held").and_then(Value::as_bool) == Some(true),
+    })
 }
 
 /// Tries once; removes a stale lock so the next try can take it.
@@ -183,9 +217,11 @@ fn try_lock(lock: &Path, now: u64) -> bool {
         Ok(()) => true,
         Err(err) => {
             if err.kind() == ErrorKind::AlreadyExists
-                && modified_ms(lock).is_some_and(|at| now.saturating_sub(at) > LOCK_STALE_MS)
+                && let Ok(Some(aside)) = ob_fs::set_stale_aside(lock, |held| {
+                    modified_ms(held).is_some_and(|at| now.saturating_sub(at) > LOCK_STALE_MS)
+                })
             {
-                drop(fs::remove_dir(lock));
+                drop(fs::remove_dir(aside));
             }
 
             false

@@ -3,7 +3,8 @@ use std::collections::HashSet;
 
 use ob_proc::model::EnvProc;
 use obd::priority::{
-    self, BackgroundPolicy, class_target, class_targets, protected_pids, workspace_of,
+    self, BackgroundPolicy, ClassTarget, armada_target, class_target, class_targets,
+    protected_pids, workspace_of,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
@@ -114,8 +115,11 @@ impl priority::Config for Fake {
         self.enabled
     }
 
-    fn classes(&self) -> Vec<(String, String)> {
-        self.classes.clone()
+    fn classes(&self) -> Vec<(String, String, u32)> {
+        self.classes
+            .iter()
+            .map(|(ws, class)| (ws.clone(), class.clone(), 2))
+            .collect()
     }
 
     fn priority_classes(&self) -> Vec<priority::Class> {
@@ -209,4 +213,21 @@ fn whole_passes_match_ts() -> Res<()> {
         assert_eq!(got, want, "{}", item["name"]);
     }
     Ok(())
+}
+
+#[test]
+fn an_armada_priority_moves_the_class_nice_within_its_bounds() {
+    let nice = |nice, armada| {
+        let target = ClassTarget {
+            name: "normal".to_owned(),
+            nice,
+            background: false,
+        };
+
+        armada_target(target, armada).nice
+    };
+
+    for (from, armada, want) in [(8, 1, 4), (8, 2, 8), (8, 3, 12), (4, 1, 1), (12, 99, 19)] {
+        assert_eq!(nice(from, armada), want, "nice {from} at armada {armada}");
+    }
 }

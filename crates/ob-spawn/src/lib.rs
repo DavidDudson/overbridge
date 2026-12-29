@@ -3,8 +3,10 @@
 //! Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
 
 mod agent_env;
+mod program;
 
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
+pub use program::{find_program, is_executable};
 
 use std::io::Read;
 use std::os::unix::process::CommandExt as _;
@@ -117,17 +119,19 @@ fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<
     })
 }
 
-fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
-    String::from_utf8_lossy(&reader.join().unwrap_or_default())
-        .trim()
-        .to_owned()
+fn trimmed(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-/// Runs with no stdin and both outputs captured.
+fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
+    trimmed(&reader.join().unwrap_or_default())
+}
+
+/// [`capture`] with the exit status and the output bytes untouched.
 ///
 /// # Errors
-/// The program could not start, or ran past `limit` (`ErrorKind::TimedOut`).
-pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
+/// As [`capture`].
+pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command
         .stdin(Stdio::null())
@@ -143,10 +147,24 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
         )
     })?;
 
+    Ok(Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
+/// Runs with no stdin and both outputs captured.
+///
+/// # Errors
+/// The program could not start, or ran past `limit` (`ErrorKind::TimedOut`).
+pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
+    let output = output_within(command, limit)?;
+
     Ok(Captured {
-        success: status.success(),
-        stdout: text(stdout),
-        stderr: text(stderr),
+        success: output.status.success(),
+        stdout: trimmed(&output.stdout),
+        stderr: trimmed(&output.stderr),
     })
 }
 
@@ -244,6 +262,16 @@ mod tests {
             wait_within(&mut child, Duration::from_secs(10)).map(|status| status.success()),
             success
         );
+    }
+
+    #[test]
+    fn a_command_past_its_limit_is_a_timeout() {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+
+        let err = output_within(&mut command, Duration::from_millis(20)).unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
     }
 
     #[test]

@@ -34,12 +34,7 @@ fn obd_binary(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     if let Some(bin) = var("OVERBRIDGE_OBD_BIN").filter(|bin| !bin.is_empty()) {
         return Some(bin);
     }
-    let path = var("PATH")?;
-
-    std::env::split_paths(&path)
-        .map(|dir| dir.join("obd"))
-        .find(|candidate| candidate.is_file())
-        .map(|candidate| candidate.to_string_lossy().into_owned())
+    ob_spawn::find_program("obd", var("PATH")?).map(|found| found.to_string_lossy().into_owned())
 }
 
 /// What runs `overbridge` again: `$OVERBRIDGE_SELF` split on spaces, else this binary.

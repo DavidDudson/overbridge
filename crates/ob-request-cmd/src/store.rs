@@ -410,35 +410,19 @@ fn millis_since(now: SystemTime, then: SystemTime) -> Duration {
     now.duration_since(then).unwrap_or_default()
 }
 
-/// Renames the lock away first so only one waiter gets it, and puts it back if it was a fresh lock just taken.
 fn break_stale(dir: &Path, pace: &impl Pace) {
-    let stamp = millis_since(pace.now(), SystemTime::UNIX_EPOCH).as_millis();
-    let aside = PathBuf::from(format!(
-        "{}.stale.{}.{stamp}",
-        dir.display(),
-        std::process::id()
-    ));
     let age = |path: &Path| {
         fs::metadata(path)
             .and_then(|meta| meta.modified())
             .map(|mtime| millis_since(pace.now(), mtime))
     };
 
-    // gone already, or another waiter has it: every failure below means somebody else is handling it
-    let Ok(first) = age(dir) else {
-        return;
-    };
+    let old = |held: &Path| age(held).is_ok_and(|held| held > LOCK_STALE);
 
-    if first <= LOCK_STALE || fs::rename(dir, &aside).is_err() {
-        return;
+    // any failure means another waiter is handling it
+    if let Ok(Some(aside)) = ob_fs::set_stale_aside(dir, old) {
+        drop(fs::remove_dir_all(aside));
     }
-
-    if age(&aside).is_ok_and(|second| second <= LOCK_STALE) {
-        drop(fs::rename(&aside, dir));
-
-        return;
-    }
-    drop(fs::remove_dir_all(&aside));
 }
 
 /// A lock older than 10 seconds belongs to a dead process and is broken.

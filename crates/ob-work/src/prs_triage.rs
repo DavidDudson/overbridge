@@ -480,12 +480,10 @@ fn record_of(
 fn write_record(env: &Env, record: &Value) -> std::io::Result<()> {
     let meta = env.meta();
     let file = meta.join("pr-triage.json");
-    let tmp = meta.join(format!("pr-triage.json.{}.tmp", std::process::id()));
     let text = serde_json::to_string_pretty(record).map_err(std::io::Error::other)?;
 
     std::fs::create_dir_all(&meta)?;
-    std::fs::write(&tmp, format!("{text}\n"))?;
-    std::fs::rename(&tmp, file)
+    Ok(ob_fs::write_atomic(&file, format!("{text}\n").as_bytes())?)
 }
 
 fn fail(io: &mut Io<'_>, message: &str) -> Exit {

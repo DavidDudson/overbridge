@@ -86,7 +86,7 @@ pub(crate) fn lines(rows: &[Row]) -> Vec<String> {
     }
     let width = rows
         .iter()
-        .map(|row| row.caller.encode_utf16().count())
+        .map(|row| ob_termtext::text_width(&row.caller))
         .fold(6, usize::max);
     let line = |caller: &str, resource: &str, requests: &str, points: &str| {
         format!(

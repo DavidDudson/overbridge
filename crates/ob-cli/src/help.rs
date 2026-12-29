@@ -1,7 +1,6 @@
 //! `overbridge help`, `-h`, `--help` and a bare `overbridge`: the command list and the external subcommands on `PATH`.
 
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The command list; the golden case reads the same file.
 const HELP: &str = include_str!("../tests/golden/help.txt");
@@ -36,10 +35,6 @@ fn valid(name: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
 }
 
-fn is_executable_file(file: &Path) -> bool {
-    std::fs::metadata(file).is_ok_and(|msg| msg.is_file() && msg.permissions().mode() & 0o111 != 0)
-}
-
 /// The executable behind `overbridge <name>`: the first `overbridge-<name>` on `path` that is a file with an execute bit.
 #[must_use]
 pub fn external_command(name: &str, path: &str) -> Option<PathBuf> {
@@ -47,10 +42,7 @@ pub fn external_command(name: &str, path: &str) -> Option<PathBuf> {
         return None;
     }
 
-    path.split(':')
-        .filter(|data| !data.is_empty())
-        .map(|dir| Path::new(dir).join(format!("{EXTERNAL_PREFIX}{name}")))
-        .find(|file| is_executable_file(file))
+    ob_spawn::find_program(&format!("{EXTERNAL_PREFIX}{name}"), path)
 }
 
 /// What `overbridge <name>` says for a name that is neither built in nor an external: the refusal, then the help.
@@ -77,7 +69,7 @@ fn external_names(path: &str) -> Vec<String> {
                 continue;
             };
 
-            if valid(name) && is_executable_file(&entry.path()) {
+            if valid(name) && ob_spawn::is_executable(&entry.path()) {
                 names.insert(name.to_owned());
             }
         }
@@ -88,6 +80,8 @@ fn external_names(path: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
 
     #[test]

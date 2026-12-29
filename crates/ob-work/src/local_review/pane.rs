@@ -298,7 +298,7 @@ impl<H: Host> Pane<H> {
                     self.selected.saturating_sub(1)
                 };
             }
-            Input::Click { .. } | Input::Drag { .. } | Input::Release { .. } => {}
+            Input::Click { .. } | Input::Drag { .. } | Input::Release { .. } | Input::Paste(_) => {}
         }
     }
 

@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MIGRATE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS,
-    REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, migrates_first, route,
+    CLIENTS, DAEMON, EXPLORE, Front, GUARD, LIFE, MIGRATE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI,
+    PRS, REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, front, is_mcp, migrates_first, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -81,6 +81,7 @@ fn main() -> Result<()> {
         std::process::exit(ob_ws::git_hook_main(&words, root, self_command()));
     }
 
+    let args = fronted(args);
     let started = std::time::Instant::now();
     let meta = Env::from_process().map(|env| env.meta());
 
@@ -130,6 +131,28 @@ fn main() -> Result<()> {
 
     write_spend(meta.as_deref());
     std::process::exit(code);
+}
+
+/// The command line to route, after [`front`]: a pane ends the process here.
+#[expect(
+    clippy::exit,
+    reason = "a refused pane ends the process before routing"
+)]
+fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    match front(&args, ob_proc::next_major()) {
+        Front::Run => args,
+        Front::Window => vec!["up".into()],
+        Front::Pane => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(
+                std::io::stderr(),
+                "overbridge: `{}` is a terminal pane, which the window replaces. Run `overbridge gui`",
+                ob::caller_name(&args)
+            )
+            .unwrap_or_default();
+            std::process::exit(1);
+        }
+    }
 }
 
 fn end_of_run(meta: Option<&std::path::Path>) {
@@ -1147,8 +1170,19 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
             |own| own.split(' ').map(str::to_owned).collect(),
         );
     let api = obd_api();
-    let pane_open = || api.as_ref().and_then(|api| ob_life::propose_open(api, ws));
+    // from the next major release the window is the review surface: there is no pane to open or to watch close
+    let window = ob_proc::next_major() && api.is_some();
+    let pane_open = || {
+        if window {
+            return Some(true);
+        }
+
+        api.as_ref().and_then(|api| ob_life::propose_open(api, ws))
+    };
     let open = || {
+        if window {
+            return None;
+        }
         if api.is_none() {
             return Some(
                 "the review pane needs the server. Start it with `overbridge serve`".to_owned(),

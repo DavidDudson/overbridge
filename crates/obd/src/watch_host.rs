@@ -188,7 +188,9 @@ pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 /// The facts of the session recorded under `meta`; outside any session when none is.
 #[must_use]
 pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
-    let installed = ob_launch::on_path("tmux", &|name| std::env::var(name).ok()).is_some();
+    // from the next major release tmux is never used, so it counts as not installed
+    let installed = !ob_proc::next_major()
+        && ob_launch::on_path("tmux", &|name| std::env::var(name).ok()).is_some();
 
     facts_of_machine(
         installed,

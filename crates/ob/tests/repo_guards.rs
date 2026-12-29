@@ -198,32 +198,46 @@ fn loop_item_is_the_only_item_entry_point() -> Result<(), String> {
     Ok(())
 }
 
-fn spawns_gh(dir: &Path, hits: &mut Vec<PathBuf>) -> Result<(), String> {
+fn files_holding(dir: &Path, needle: &str, hits: &mut Vec<PathBuf>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
         let path = entry.map_err(|error| error.to_string())?.path();
         if path.is_dir() {
-            spawns_gh(&path, hits)?;
-        } else if fs::read_to_string(&path)
-            .is_ok_and(|text| text.contains(concat!("Command::new(", "\"gh\")")))
-        {
+            files_holding(&path, needle, hits)?;
+        } else if fs::read_to_string(&path).is_ok_and(|text| text.contains(needle)) {
             hits.push(path);
         }
     }
     Ok(())
 }
 
-/// `ob_gh::GhProcess` meters and time-limits each call; a spawn beside it does neither.
-#[test]
-fn only_ob_gh_spawns_gh() -> Result<(), String> {
+/// The sources of every crate but `owner` that hold `needle`.
+fn crates_holding(owner: &str, needle: &str) -> Result<Vec<PathBuf>, String> {
     let mut hits = Vec::new();
     for entry in fs::read_dir(repo().join("crates")).map_err(|error| error.to_string())? {
         let path = entry.map_err(|error| error.to_string())?.path();
-        if path.file_name().is_some_and(|name| name != "ob-gh") {
-            spawns_gh(&path.join("src"), &mut hits)?;
+        if path.file_name().is_some_and(|name| name != owner) {
+            files_holding(&path.join("src"), needle, &mut hits)?;
         }
     }
+    Ok(hits)
+}
+
+/// `ob_gh::GhProcess` meters and time-limits each call; a spawn beside it does neither.
+#[test]
+fn only_ob_gh_spawns_gh() -> Result<(), String> {
+    let hits = crates_holding("ob-gh", concat!("Command::new(", "\"gh\")"))?;
 
     assert_eq!(hits, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// `ob-fs` keeps a shared file's mode and links, and its temp names apart; a rename beside it does neither.
+#[test]
+fn only_ob_fs_renames_files() -> Result<(), String> {
+    assert_eq!(
+        crates_holding("ob-fs", concat!("fs::", "rename("))?,
+        Vec::<PathBuf>::new()
+    );
     Ok(())
 }
 
@@ -620,6 +634,87 @@ fn a_release_dispatches_the_mac_build() -> Result<(), String> {
         mac.contains("\n  workflow_dispatch:"),
         "release-mac.yml cannot be dispatched"
     );
+    Ok(())
+}
+
+/// Releases live in `$FAKE/releases.json`. An upload lands on the newest draft and skips names matching `$LOSE`.
+const FAKE_RELEASE_GH: &str = r#"
+gh() {
+  local db=$FAKE/releases.json arg filter= method=GET path= files=() fields=
+  case "$1 $2" in
+    "release create")
+      jq '. + [{id: 9, tag_name: "v1", draft: true, html_url: "url-9", assets: []}]' "$db" >"$db.new"
+      mv "$db.new" "$db"
+      echo url-9
+      ;;
+    "release upload")
+      for arg in "${@:4}"; do
+        [[ $arg == "$FAKE"/* && ! ${arg##*/} =~ ${LOSE:-^$} ]] && files+=("${arg##*/}")
+      done
+      jq '(map(select(.draft))[-1].id) as $id | map(if .id == $id then .assets = [$ARGS.positional[] | {name: ., state: "uploaded"}] else . end)' \
+        "$db" --args "${files[@]}" >"$db.new"
+      mv "$db.new" "$db"
+      ;;
+    *)
+      shift
+      while [ $# -gt 0 ]; do
+        case $1 in
+          -X) method=$2; shift ;;
+          -f|-F) fields+=" $2"; shift ;;
+          --jq) filter=$2; shift ;;
+          repos/*) path=${1%%\?*} ;;
+        esac
+        shift
+      done
+      case "$method ${path##*/}" in
+        "GET releases") jq -r "$filter" "$db" ;;
+        GET\ *) jq ".[] | select(.id == ${path##*/})" "$db" | jq -r "$filter" ;;
+        *) echo "$method ${path##*/}$fields" >>"$FAKE/calls" ;;
+      esac
+      ;;
+  esac
+}
+"#;
+
+#[rstest]
+#[case::drops_every_stale_draft("", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
+#[case::missing_tarball("x86_64-linux.tar.gz$", false, "DELETE 1\nDELETE 2\n")]
+#[case::missing_checksum("aarch64-linux.tar.gz.sha256", false, "DELETE 1\nDELETE 2\n")]
+fn a_release_publishes_only_its_own_complete_draft(
+    #[case] lose: &str,
+    #[case] published: bool,
+    #[case] calls: &str,
+) -> Result<(), String> {
+    let fake = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let drafts = r#"[{"id":1,"tag_name":"v1","draft":true},{"id":2,"tag_name":"v1","draft":true},
+        {"id":3,"tag_name":"v0","draft":true}]"#;
+    let files = [
+        ("releases.json", drafts),
+        ("gh.sh", FAKE_RELEASE_GH),
+        ("calls", ""),
+        ("overbridge-v1-x86_64-linux.tar.gz", ""),
+        ("overbridge-v1-x86_64-linux.tar.gz.sha256", ""),
+        ("overbridge-v1-aarch64-linux.tar.gz", ""),
+        ("overbridge-v1-aarch64-linux.tar.gz.sha256", ""),
+    ];
+    for (file, text) in files {
+        fs::write(fake.path().join(file), text).map_err(|error| error.to_string())?;
+    }
+    let dir = fake.path().to_str().ok_or("path is not UTF-8")?;
+    let source = format!("{dir}/gh.sh");
+    let env = [
+        ("BASH_ENV", source.as_str()),
+        ("FAKE", dir),
+        ("GITHUB_REPOSITORY", "owner/name"),
+        ("LOSE", lose),
+    ];
+    let args = [Path::new("v1"), fake.path()];
+
+    let (code, _, err) = run_script("publish-release.sh", &args, "", &env)?;
+
+    assert_eq!(code == 0, published, "{err}");
+    let made = fs::read_to_string(fake.path().join("calls")).map_err(|error| error.to_string())?;
+    assert_eq!(made, calls);
     Ok(())
 }
 

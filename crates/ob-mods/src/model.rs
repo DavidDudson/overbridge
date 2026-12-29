@@ -202,12 +202,11 @@ pub(crate) fn write_marketplace(dir: &Path, add: &[String], drop: &[String]) -> 
         .filter(|found| keep.contains(&found.folder))
         .collect();
     let file = dir.join(MARKETPLACE_FILE);
-    let scratch = file.with_extension(format!("json.{}.tmp", std::process::id()));
 
     fs::create_dir_all(dir.join(".claude-plugin")).map_err(|err| Fail::io(&err))?;
-    fs::write(&scratch, marketplace_text(&chosen)?).map_err(|err| Fail::io(&err))?;
 
-    fs::rename(&scratch, &file).map_err(|err| Fail::io(&err))
+    ob_fs::write_atomic(&file, marketplace_text(&chosen)?.as_bytes())
+        .map_err(|err| Fail::io(&err.into()))
 }
 
 /// Letters, digits, `.`, `_` and `-`, starting with a letter or digit.

@@ -39,6 +39,26 @@ The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-
 
 Full command list: [manual](@/docs/reference/manual.md#armada).
 
+## Priority
+
+```sh
+overbridge armada priority <name> 1
+```
+
+An armada's priority applies to every ticket in it, and each ticket's own priority is the fraction: `2.4` is armada priority 2, ticket priority 4. Lower goes first. The armada is compared first, so every ticket of a priority 1 armada goes before any ticket of a priority 2 one.
+
+It runs from 1 to 99. An armada with none set, and a workspace in no armada, count as 2. `armada create` takes `--priority` too.
+
+It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list. A change takes effect without a restart, with these limits:
+
+- CPU priority only leans towards the armada order: each armada step is a few nice levels, so a high priority ticket in a later armada can tie with or pass a low one in an earlier armada.
+- On Linux a process that is already running cannot be given a higher CPU priority, so raising an armada reaches its CPU share as processes restart.
+- While a check queued by an older overbridge waits, the queue ignores armada priority.
+
+Your tickets are never rewritten.
+
+The window's Armada screen shows the armada's priority in its header, with Raise and Lower buttons. Each card shows the effective value of its ticket: `1.2` is armada priority 1, ticket class 2.
+
 ## Pause and resume
 
 `overbridge armada pause <name>` starts and thaws nothing more. Running workspaces carry on.
