@@ -2951,6 +2951,9 @@ impl Shell {
         if tab == Tab::Checks {
             self.follow_checks(outcome, cx);
         }
+        if tab == Tab::Armada && outcome != KeyOutcome::Ignored {
+            armada_host::reread(self, cx);
+        }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
             self.read_picked_summary(cx);
             if let Some(row) = self.tabs.finished_shown().position() {
@@ -3229,6 +3232,7 @@ impl Shell {
                     .as_ref()
                     .is_ok_and(|text| self.tabs.work().apply_armadas(text));
                 self.tab_read(&ViewKey::Armadas, body, cx);
+                armada_host::reread(self, cx);
 
                 looped
             }
@@ -3403,6 +3407,7 @@ impl Shell {
         };
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             self.tabs.apply(&ViewKey::Sidebar, body.clone());
+            armada_host::reread(self, cx);
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("Server: {error}")),
@@ -3683,6 +3688,11 @@ impl Shell {
                 self.go_to(&ws, window, cx);
             }
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
+            Goto::Finished(ws) => {
+                self.tabs.finished_pane().want(&ws);
+                self.show(Screen::Finished, window, cx);
+                self.read_picked_summary(cx);
+            }
             Goto::WorkspaceOr(ws, url) => {
                 let goto = if self.controller.open_workspace(&ws) {
                     Goto::Workspace(ws)

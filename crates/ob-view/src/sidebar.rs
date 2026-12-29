@@ -392,6 +392,10 @@ fn grouping(
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
         (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
+        (None, AgentState::Login) => {
+            pending.push(("login", agent.since.unwrap_or(u64::MAX)));
+            ""
+        }
         (None, AgentState::Waiting) => {
             pending.push(("question", agent.since.unwrap_or(u64::MAX)));
             ""

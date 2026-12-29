@@ -213,7 +213,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Try** (test data), **
 ### DS-B3. Empty string treated as a value
 - **Bug:** A label shows nothing, or "Description:" followed by blank; `value ?? '—'` doesn't catch `""` or whitespace-only `"   "`.
 - **Cause:** `??` only handles nullish values, and the API returns `""`.
-- **Try:** `""`, `" "`, `"\n"`, `"​"` (zero-width space).
+- **Try:** `""`, `" "`, `"\n"`, `"\u200B"` (zero-width space).
 - **Spot:** `?? '—'` on string fields that the API may send as `""`.
 - **Fix:** `value?.trim() ? value : '—'` in a shared helper. Decide explicitly whether `""` is "not provided".
 - **Sources:** [MDN Nullish coalescing operator (??)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing)
@@ -629,7 +629,7 @@ See FM-J8.
 ### DS-F5. Hidden or visual-only characters in copied text
 - **Bug:** Copied text contains `…`, zero-width spaces, `&nbsp;` or icon text.
 - **Cause:** CSS-generated or inserted characters (`<wbr>`, `&#8203;` for wrapping).
-- **Spot:** `​` inserted to allow breaking long IDs.
+- **Spot:** `\u200B` inserted to allow breaking long IDs.
 - **Fix:** Use CSS `break-all`/`overflow-wrap` instead of injecting characters, and copy from data.
 - **Sources:** [MDN `<wbr>` (behaves like U+200B)](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/wbr), [MDN overflow-wrap](https://developer.mozilla.org/en-US/docs/Web/CSS/overflow-wrap)
 

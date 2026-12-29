@@ -15,6 +15,7 @@ use crate::bulk::{
 use crate::client::{ClientConfig, GhClient};
 use crate::item::GhItem;
 use crate::light::{build_light_queries, light_repository};
+use crate::passthrough::{ApiOut, api_read, read_api, run_gh};
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
@@ -83,6 +84,13 @@ pub enum GhRequest {
         /// Read live.
         fresh: bool,
     },
+    /// A `gh api` read.
+    Api {
+        /// The words after `gh api`, placeholders filled.
+        args: Vec<String>,
+        /// Read live.
+        fresh: bool,
+    },
     /// A search.
     Search {
         /// The search text.
@@ -141,6 +149,7 @@ impl GhRequest {
             } => json!({
                 "op": "light", "repo": repo, "numbers": numbers, "branches": branches, "fresh": fresh,
             }),
+            Self::Api { args, fresh } => json!({ "op": "api", "args": args, "fresh": fresh }),
             Self::Search {
                 query,
                 limit,
@@ -205,6 +214,12 @@ pub struct GhReply {
     /// Why data is missing or old.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// A `gh api` read: what `gh` said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<ApiOut>,
+    /// A `gh api` read the store cannot carry: the caller runs it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct: bool,
 }
 
 /// Reject a request the server should not run: too many items, a bad repo, an unknown state.
@@ -259,6 +274,9 @@ pub fn request_problem(request: &GhRequest) -> Option<String> {
             (branches.len() > MAX_NUMBERS || branches.iter().any(long))
                 .then(|| format!("branches must be at most {MAX_NUMBERS} branch names"))
         }
+        // the server's socket must never be a way to write past the guards
+        GhRequest::Api { args, .. } => (!api_read(args).is_some_and(|read| read.cacheable))
+            .then(|| "only a gh api read can be served".into()),
         GhRequest::Search { query, .. } => (query.trim().is_empty()
             || query.chars().count() > MAX_QUERY_CHARS)
             .then(|| format!("query must be 1 to {MAX_QUERY_CHARS} characters")),
@@ -351,6 +369,17 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
                 .ok_or_else(bad)?
                 .iter()
                 .map(|branch| branch.as_str().map(str::to_owned))
+                .collect::<Option<Vec<String>>>()
+                .ok_or_else(bad)?,
+            fresh: flag(&value, "fresh"),
+        }),
+        Some("api") => Ok(GhRequest::Api {
+            args: value
+                .get("args")
+                .and_then(Value::as_array)
+                .ok_or_else(bad)?
+                .iter()
+                .map(|arg| arg.as_str().map(str::to_owned))
                 .collect::<Option<Vec<String>>>()
                 .ok_or_else(bad)?,
             fresh: flag(&value, "fresh"),
@@ -451,6 +480,7 @@ pub async fn run_gh_request<Transport: GraphQl>(
             branches,
             fresh,
         } => read_light(bulk, repo, (numbers, branches), *fresh).await,
+        GhRequest::Api { args, fresh } => read_api(bulk, args, *fresh, run_gh).await,
         GhRequest::Search {
             query,
             limit,
@@ -503,7 +533,7 @@ async fn read_light<Transport: GraphQl>(
         let key = format!("light:{repo}:{query}");
         let got = bulk
             .raw(&key, (&query, &vars), fresh, |reply| {
-                light_repository(reply).map(drop)
+                light_repository(reply).map(drop).map_err(String::from)
             })
             .await?;
         let ListValue::Raw(reply) = got.value else {

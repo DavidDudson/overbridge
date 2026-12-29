@@ -19,6 +19,7 @@ ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
 ob-diff = { path = "../ob-diff" }
 ob-fs = { path = "../ob-fs" }
+ob-proc = { path = "../ob-proc" }
 ob-git = { path = "../ob-git" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }

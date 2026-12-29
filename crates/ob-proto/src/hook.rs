@@ -23,6 +23,7 @@ pub enum Event {
     PermissionDenied,
     PostToolBatch,
     Interrupt,
+    StopFailure,
 }
 
 /// What a hook receives on stdin. Every field is optional because the hook must tolerate

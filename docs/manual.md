@@ -144,6 +144,8 @@ A paused workspace resumes by itself: it waits on a blocker, a wait condition, a
 
 ### Iceboxed reasons and waking
 
+When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. A Claude pane you focus still reopens, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). overbridge reads no credential and never logs in for you.
+
 An unread inbox event revives its workspace: a dead session reopens for an event less than a day old, and an iceboxed one thaws when its reason allows. `info`, `message` and `agent-done` events never do.
 
 | Reason | Set by | Check results | Tasks (review, CI, conflict, proposal, blocker) |
@@ -410,7 +412,7 @@ persona-dirs:
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
 | `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
 | `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
-| `overbridge skills lint [dir...]` | check skill files |
+| `overbridge skills lint [dir...]` | check skill files, including hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
 
@@ -657,6 +659,8 @@ Other sections with their own generated tables: [`stack`](config-sections-refere
 
 `overbridge shell <repo> [--ws name] [--dir path] -- <cmd>` runs a command in the repo's `shell` and exits with its code. With no `shell`, or its program not on PATH, the command runs as is (with a warning in the second case).
 
+`overbridge fmt <repo> [--ws name] [--dir path]` runs the repo's `commands.format` there and exits with its code. Agents format with it, so a sandbox rule needs no entry for the formatter itself.
+
 | `shell` form | Behaviour |
 | --- | --- |
 | a prefix (`nix develop --command`) | each call runs `<prefix> <cmd>` |
@@ -701,7 +705,12 @@ With one repo in a workspace the agent starts inside its shell; with several it 
 ```yaml
 check-inputs:
   "bun install": [package.json, bun.lock]
+  "just lint": ["src/**", justfile]
+check-verify-only:
+  - just lint
 ```
+
+  A `check-inputs` pass is reused only in the worktree it ran in. `check-verify-only` names the commands with no effect there (tests, lint, a format check): their pass, or replayed failure, also counts in every other worktree of the repo with identical inputs. A match that is a submodule or a directory symlink keeps the result in its worktree, so exclude one the command does not read.
 
 **Kinds.** Each check is recorded as `test`, `lint`, `typecheck`, `format`, `build`, `budget`, `deps`, `visual`, `docs`, `codegen`, `git` or `other`, from the program and subcommand it runs. `check-kinds` in `overbridge.yml` names what your own recipes check: a key is the command's leading words (`just check`) or a task name, and the longest match wins.
 
@@ -804,6 +813,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-verify-only` | none | see [Check queue](#check-queue) |
 | `check-split` | `false` | see [Check queue](#check-queue) |
 | `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
@@ -1225,7 +1235,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the sidebar: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR.
+GUI F11, or a click on an armada in the sidebar: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
@@ -1493,6 +1503,8 @@ Retention: [`automation`](config-sections-reference.md#automation).
 ### Bulk GitHub reads (`overbridge gh`)
 
 Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed, `--comments`), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
+
+`overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
 
 From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 

@@ -17,6 +17,7 @@ mod need;
 mod nudge;
 mod tick;
 mod trigger;
+mod unreadable;
 mod waits;
 mod wake;
 
@@ -52,6 +53,10 @@ pub use tick::{
 pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
     manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
+};
+pub use unreadable::{
+    RepoReaders, RepoReads, UNREADABLE_AFTER_MS, Unreadable, UnreadableNotice, UnreadableRepos,
+    repo_readers, unreadable_step,
 };
 pub use waits::{
     MainBranch, WAIT_FORMS, WaitEnd, WaitReads, WaitVerdict, describe_wait, parse_wait, stranding,

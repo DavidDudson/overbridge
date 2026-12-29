@@ -22,7 +22,7 @@ impl Activity {
     pub fn from_name(name: &str) -> Self {
         match name {
             "busy" | "bg" => Self::Busy,
-            "waiting" => Self::Waiting,
+            "waiting" | "login" => Self::Waiting,
             "done" => Self::Done,
             "idle" | "empty" => Self::Idle,
             _ => Self::Away,

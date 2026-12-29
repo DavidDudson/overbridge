@@ -100,6 +100,7 @@ const fn blocker_kind(on: Blocker) -> PendingKind {
         Blocker::Permission => PendingKind::Permission,
         Blocker::Question => PendingKind::Question,
         Blocker::Plan => PendingKind::PlanApproval,
+        Blocker::Login => PendingKind::Login,
     }
 }
 
@@ -131,6 +132,7 @@ fn from_check(state: &State) -> Option<bool> {
 
 fn clear_blockers(next: &mut State) {
     for kind in [
+        PendingKind::Login,
         PendingKind::Permission,
         PendingKind::Question,
         PendingKind::PlanApproval,
@@ -172,6 +174,7 @@ fn hook(next: &mut State, event: &Hook, at: u64) -> Done {
             let kept = blocker_kind(*on);
 
             for kind in [
+                PendingKind::Login,
                 PendingKind::Permission,
                 PendingKind::Question,
                 PendingKind::PlanApproval,

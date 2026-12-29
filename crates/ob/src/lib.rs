@@ -42,6 +42,7 @@ pub fn caller_name(args: &[OsString]) -> String {
         &["gh", "linked"],
         &["gh", "prs"],
         &["gh", "search"],
+        &["gh", "api"],
     ];
     let words = tables
         .into_iter()
@@ -78,6 +79,7 @@ pub const FIND: &[Ported] = &[&["find"]];
 pub const CLIENTS: &[Ported] = &[
     &["check"],
     &["shell"],
+    &["fmt"],
     &["worklist", "show"],
     &["worklist", "refresh"],
     &["top", "refresh"],

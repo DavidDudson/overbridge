@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::machine_darwin::Run;
+use ob_proc::darwin::Run;
 
 const NVIDIA: &str = "0x10de";
 

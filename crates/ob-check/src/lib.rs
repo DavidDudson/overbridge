@@ -22,4 +22,4 @@ mod targets;
 mod worklist_facts;
 
 pub use flow::{Exit, Sources, run};
-pub use shell_cmd::{run_explore_shell, run_shell};
+pub use shell_cmd::{run_explore_shell, run_fmt, run_shell};

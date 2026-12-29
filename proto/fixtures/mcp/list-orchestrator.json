@@ -2011,6 +2011,42 @@
             "annotations": {
               "readOnlyHint": true
             }
+          },
+          {
+            "name": "gh_api",
+            "description": "A GitHub REST or GraphQL read, as gh api answers it, from the server's shared cache; fresh=true reads live. Writes are refused: run them as `overbridge gh api` in Bash.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "string",
+                  "description": "A REST path such as repos/acme/app/pulls/5, with any query parameters in it, or graphql [string, e.g. \"repos/acme/app/pulls/5\"]"
+                },
+                "jq": {
+                  "type": "string",
+                  "description": "jq expression applied to the answer [string, e.g. \".title\"]"
+                },
+                "raw-field": {
+                  "type": "string",
+                  "description": "One key=value field; for GraphQL, query=<document> with its variables written inline [string, e.g. \"query={viewer{login}}\"]"
+                },
+                "paginate": {
+                  "type": "boolean",
+                  "description": "Read every page [boolean, e.g. true]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Read live [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "endpoint"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
           }
         ]
       }

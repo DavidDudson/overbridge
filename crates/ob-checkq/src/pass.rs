@@ -468,6 +468,7 @@ pub trait InputsDeps {
 pub trait Worktree {
     fn ls_files(&self, dir: &str) -> Option<String>;
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>>;
+    fn is_dir(&self, dir: &str, path: &str) -> bool;
 }
 
 /// The stamp of the files `globs` match.
@@ -475,12 +476,9 @@ pub trait Worktree {
 /// It is a digest of the globs, then each matching path with its content digest, in path order.
 /// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt`
 /// goes into the digest: the pass store is shared by every workspace, and a command's effect (an
-/// install) lives in its own worktree, so the worktree path is the salt.
+/// install) lives in its own worktree, so the worktree path is the salt unless the command only verifies.
 pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Option<String> {
-    let matchers: Vec<glob::Glob> = globs
-        .iter()
-        .map(|guard| glob::Glob::new(strip_dot_slashes(guard)))
-        .collect();
+    let matchers = matchers(globs);
 
     let mut paths: Vec<String> = deps
         .list()
@@ -508,6 +506,21 @@ pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Opti
     (found > 0).then(|| format!("inputs:{}", hex(&hash.finalize())))
 }
 
+fn matches_a_directory(dir: &str, globs: &[String], paths: &[String], git: &dyn Worktree) -> bool {
+    let matchers = matchers(globs);
+
+    paths
+        .iter()
+        .any(|path| matchers.iter().any(|glob| glob.is_match(path)) && git.is_dir(dir, path))
+}
+
+fn matchers(globs: &[String]) -> Vec<glob::Glob> {
+    globs
+        .iter()
+        .map(|guard| glob::Glob::new(strip_dot_slashes(guard)))
+        .collect()
+}
+
 /// A leading `./` (repeated) never matches a git path.
 fn strip_dot_slashes(mut glob: &str) -> &str {
     while let Some(rest) = glob.strip_prefix("./") {
@@ -533,17 +546,37 @@ impl InputsDeps for WorktreeDeps<'_> {
     }
 }
 
-/// [`inputs_stamp`] over a real worktree, salted with `dir`. A failed `git ls-files` gives none (no reuse).
-pub fn worktree_inputs_stamp(dir: &str, globs: &[String], git: &dyn Worktree) -> Option<String> {
+/// Where a pass of a `check-inputs` command may be reused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputsScope {
+    /// Only in the worktree it ran in.
+    Worktree,
+    /// In any worktree of the repo, for a command with no effect in its own.
+    Repo,
+}
+
+/// [`inputs_stamp`] over a real worktree, salted with `dir` unless `scope` shares it. A failed `git ls-files` gives none (no reuse).
+pub fn worktree_inputs_stamp(
+    dir: &str,
+    globs: &[String],
+    scope: InputsScope,
+    git: &dyn Worktree,
+) -> Option<String> {
     let listing = git.ls_files(dir)?;
     let mut seen = HashSet::new();
-    let paths = listing
+    let paths: Vec<String> = listing
         .split('\0')
         .filter(|pred| !pred.is_empty() && seen.insert(*pred))
         .map(str::to_owned)
         .collect();
 
-    inputs_stamp(globs, &WorktreeDeps { dir, paths, git }, dir)
+    // the digest reads no submodule or directory link, so a match on one keeps the pass at home
+    let salt = match scope {
+        InputsScope::Repo if !matches_a_directory(dir, globs, &paths, git) => "",
+        InputsScope::Repo | InputsScope::Worktree => dir,
+    };
+
+    inputs_stamp(globs, &WorktreeDeps { dir, paths, git }, salt)
 }
 
 /// Glob match over a whole path: `*` and `?` stay inside a segment, `**` as a whole segment crosses

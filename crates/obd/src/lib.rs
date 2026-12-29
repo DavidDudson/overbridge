@@ -46,7 +46,6 @@ pub mod local_run;
 pub mod lsp_life;
 pub mod lsp_route;
 pub mod lsp_run;
-mod machine_darwin;
 mod main_ci;
 pub mod menu_run;
 mod meter;

@@ -40,6 +40,10 @@ The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-
 
 Full command list: [manual](@/docs/reference/manual.md#armada).
 
+## Summary
+
+Press `s` on the Armada screen, or its Summary button, to see the armada as a whole: steps done, pull requests with their CI and review state, checks run and failed, tokens, time taken and what needs you. A row per ticket opens its workspace, or its finished record once the workspace is removed. A closed armada stays in the list and shows its summary.
+
 ## When it finishes
 
 Once every item has landed, on the default branch or closed as completed, the next pass closes the armada. It leaves the list and the sidebar, its items are free to join another, and the orchestrator gets one notice.

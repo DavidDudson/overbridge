@@ -139,6 +139,7 @@ impl Model {
             | ViewKey::Automation(_)
             | ViewKey::Finished
             | ViewKey::FinishedSummary(_)
+            | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
             | ViewKey::WsChecks(_)

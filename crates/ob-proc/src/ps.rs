@@ -40,7 +40,10 @@ impl Default for System {
 impl Runner for System {
     async fn run(&self, args: &[&str]) -> Output {
         let mut cmd = Command::new("ps");
+        // a comma decimal point drops every line with a `%cpu`; `LC_ALL` would override `LC_NUMERIC`
         cmd.args(args)
+            .env_remove("LC_ALL")
+            .env("LC_NUMERIC", "C")
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);

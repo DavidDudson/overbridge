@@ -11,6 +11,8 @@ pub enum Scenario {
     Unicode,
     /// Every agent waiting for input, with requests open.
     Waiting,
+    /// Every agent stopped on an expired Claude login.
+    LoginExpired,
     /// Failing, conflicting and merged PRs.
     CiFailing,
     /// Views read; an action fails, like a refused backup push.
@@ -60,13 +62,14 @@ pub enum Scenario {
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Full,
         Self::Empty,
         Self::Many,
         Self::Long,
         Self::Unicode,
         Self::Waiting,
+        Self::LoginExpired,
         Self::CiFailing,
         Self::ActionFails,
         Self::Errors,
@@ -102,6 +105,7 @@ impl Scenario {
             Self::Long => "long",
             Self::Unicode => "unicode",
             Self::Waiting => "waiting",
+            Self::LoginExpired => "login-expired",
             Self::CiFailing => "ci-failing",
             Self::ActionFails => "action-fails",
             Self::Errors => "errors",
@@ -175,7 +179,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, bench"
+            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, bench"
         );
     }
 }

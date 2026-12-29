@@ -40,6 +40,7 @@ const TOP_KEYS: &[&str] = &[
     "shell",
     "check-queue",
     "check-inputs",
+    "check-verify-only",
     "check-defer",
     "check-kinds",
     "check-scope",
@@ -370,6 +371,7 @@ pub fn validate_config(
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
+    check_verify_only(&mut pred, raw, &mut config);
     check_defer(&mut pred, raw, &mut config);
     check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
@@ -835,6 +837,16 @@ fn check_kinds(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 
     put_in(config, &["checkKinds"], Value::Object(kinds));
+}
+
+fn check_verify_only(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    if def(raw, "check-verify-only").is_none() {
+        return;
+    }
+
+    if let Some(commands) = pred.string_list(raw, "check-verify-only", "") {
+        config["checkVerifyOnly"] = json!(commands);
+    }
 }
 
 fn check_inputs(pred: &mut Problems, raw: &Obj, config: &mut Value) {

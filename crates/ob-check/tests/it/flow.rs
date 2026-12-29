@@ -7,6 +7,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 
 pub(crate) struct Outcome {
     pub(crate) exit: Exit,
@@ -23,6 +24,8 @@ impl Outcome {
 pub(crate) trait Flow: Sized {
     fn with_var(self, key: &str, value: &str) -> Self;
     fn check(&self, args: &[&str]) -> Outcome;
+    /// [`Flow::check`] run from `cwd`.
+    fn check_in(&self, cwd: &Path, args: &[&str]) -> Outcome;
     /// How many lines a script appended to its counter file.
     fn runs(&self, name: &str) -> usize;
 }
@@ -35,9 +38,13 @@ impl Flow for Fixture {
     }
 
     fn check(&self, args: &[&str]) -> Outcome {
+        self.check_in(&self.root().join("cq").join("app"), args)
+    }
+
+    fn check_in(&self, cwd: &Path, args: &[&str]) -> Outcome {
         let vars = self.vars.clone();
         let lookup = |kind: &str| vars.get(kind).cloned();
-        let env = Env::from_vars(lookup, self.root().join("cq").join("app")).unwrap();
+        let env = Env::from_vars(lookup, cwd.to_path_buf()).unwrap();
         let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
         let mut log = Vec::new();
         let mut sink = Vec::new();
@@ -293,6 +300,45 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
     assert_eq!(forced.exit, Exit::Code(0));
     assert_eq!(file.runs("reuse.sh.count"), 2);
     assert_eq!(recorded(&file), ["check", "check-reuse reused", "check"]);
+}
+
+/// A second workspace `cq2` whose `app` holds the same files as `cq`'s.
+fn twin_workspace(file: &Fixture) -> PathBuf {
+    let app = file.root().join("cq2").join("app");
+    let source = file.root().join("cq").join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(
+        file.meta().join("state.json"),
+        r#"{"version":1,"workspaces":{"cq":{"repos":{"app":{"branch":"main"}}},"cq2":{"repos":{"app":{"branch":"main"}}}}}"#,
+    )
+    .unwrap();
+    std::fs::copy(source.join("overbridge.yml"), app.join("overbridge.yml")).unwrap();
+    git(&app, &["init", "-q"]);
+    git(&app, &["add", "-A"]);
+    git(&app, &["commit", "-q", "-m", "init"]);
+
+    app
+}
+
+#[rstest]
+#[case::verify_only("check-verify-only: [sh ../../scripts/gate.sh]\n", 1)]
+#[case::unmarked("", 2)]
+fn an_inputs_pass_crosses_worktrees_only_when_verify_only(
+    #[case] marked: &str,
+    #[case] runs: usize,
+) {
+    let file = Fixture::new(&format!(
+        "check-inputs:\n  sh ../../scripts/gate.sh: [overbridge.yml]\n{marked}"
+    ));
+    let script = counted(&file, "gate.sh", "exit 0");
+    let twin = twin_workspace(&file);
+
+    file.check(&["--", "sh", &script]);
+    let file = file.with_var("OVERBRIDGE_NAME", "cq2");
+    let res = file.check_in(&twin, &["--", "sh", &script]);
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(file.runs("gate.sh.count"), runs);
 }
 
 #[test]

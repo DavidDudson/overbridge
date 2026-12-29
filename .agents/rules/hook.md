@@ -43,6 +43,7 @@ paths:
 
 - Keep `ob-hook` free of a tokio runtime. It reaches the daemon through `ob-daemon-proto` and `obd-client`, never `obd`; never start a runtime in it, because it runs on every tool call. Keep `obd` a dev-dependency of `obd-client`.
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
+- Start a login outage only from `StopFailure` with `authentication_failed`, and end it through `ob_fs::login::recover`. While `ob_fs::login::expired`, wake, start and deliver to no agent; only reopening the focused Claude pane stays. Never read a credential.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
 - Sign a ship request only with `ob_fs::inbox::push_typed`, called from a person's key press or the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
 - Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
@@ -58,6 +59,7 @@ paths:
 - Hold a `Stop` on open tasks (`hold.rs`, `ob_task::open`) at most three times per chain, also while `stop_hook_active` is true. Let it through while a check, background shell or subagent is out, in plan mode, on a live `localReview` or `cleanup` mark (`mark_live`), or under `OVERBRIDGE_NO_TASK_HOLD`. Also let it through when the count cannot be written.
 - Ask once per workspace (`agent/<ws>.markask`) on a `Stop` whose claims are all `task/` branches with no PR, no mark and no open task, under the same conditions as the task hold. Without a mark no sweep removes it.
 - The other blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
+- Strip escapes before redacting only with `ob_termtext::strip_ansi_for_redaction`, never an own pattern.
 - Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else. `AskUserQuestion` wording is blanked the same way before `<meta>/asks` is written (`asks.rs`).
 - Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
 - Language-server nudges and refusals stay off unless `OVERBRIDGE_LSP_NUDGE` is set, each with its own off switch. `lsp_rules::opted_in` stays silent without `<meta>/lsp-optin/<ws>`, so no advice names a tool that would refuse.

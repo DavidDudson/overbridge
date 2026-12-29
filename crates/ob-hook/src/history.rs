@@ -26,6 +26,7 @@ const RECORDED: &[&str] = &[
     "SessionEnd",
     "PreCompact",
     "PostCompact",
+    "StopFailure",
     "SubagentStart",
     "SubagentStop",
     "PreToolUse",
