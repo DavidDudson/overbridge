@@ -90,6 +90,8 @@ pub struct SandboxSection {
     pub allow_exec: Vec<String>,
     /// Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
     pub allow_paths: Vec<String>,
+    /// MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.
+    pub allow_mcp: Vec<String>,
     /// Keep allowed accesses too, so the Stats counts show the share that passes.
     pub log_allowed: bool,
     /// Rules tried before the built-in ones.
@@ -154,6 +156,7 @@ impl Default for SandboxSection {
             ]
             .map(str::to_owned)
             .to_vec(),
+            allow_mcp: Vec::new(),
             log_allowed: false,
             rules: Vec::new(),
         }
@@ -179,6 +182,7 @@ mod tests {
 
         assert_eq!(section.mode, Mode::Observe);
         assert_eq!(section.web_ports, ["47821"]);
+        assert_eq!(section.allow_mcp, Vec::<String>::new());
     }
 
     #[test]

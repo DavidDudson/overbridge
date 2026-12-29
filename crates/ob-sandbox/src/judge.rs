@@ -5,6 +5,12 @@ use ob_glob::wildcard;
 use crate::access::{Access, Ctx};
 use crate::config::{Action, Kind, Mode, SandboxSection};
 
+const BLOCKED_MCP: [&str; 1] = ["claude-in-chrome"];
+
+fn mcp_server(target: &str) -> Option<&str> {
+    Some(target.strip_prefix("mcp__")?.split_once("__")?.0)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Allow,
@@ -135,6 +141,19 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
             Verdict::WouldPrompt,
             "network access outside overbridge",
         ),
+        Kind::Tool
+            if mcp_server(target)
+                .is_some_and(|server| cfg.allow_mcp.iter().any(|name| name == server)) =>
+        {
+            verdict("mcp-allowed", Verdict::Allow, "an allowed MCP server")
+        }
+        Kind::Tool if mcp_server(target).is_some_and(|server| BLOCKED_MCP.contains(&server)) => {
+            verdict(
+                "mcp-off",
+                Verdict::WouldBlock,
+                "an MCP server that is off unless sandbox.allow-mcp lists it",
+            )
+        }
         Kind::Tool => verdict("tool", Verdict::WouldPrompt, "a tool outside overbridge"),
     }
 }
@@ -283,6 +302,26 @@ mod tests {
         let got = judge(&on(), &access(Kind::Fs, target), &ctx).unwrap();
 
         assert_eq!(got.rule, rule_id);
+    }
+
+    #[rstest]
+    #[case::chrome_unlisted(&[], "mcp__claude-in-chrome__navigate", "mcp-off", Verdict::WouldBlock)]
+    #[case::chrome_listed(&["claude-in-chrome"], "mcp__claude-in-chrome__navigate", "mcp-allowed", Verdict::Allow)]
+    #[case::other_listed(&["easel"], "mcp__easel__chart", "mcp-allowed", Verdict::Allow)]
+    #[case::other_unlisted(&[], "mcp__easel__chart", "tool", Verdict::WouldPrompt)]
+    fn mcp_tools_follow_allow_mcp(
+        #[case] allowed: &[&str],
+        #[case] target: &str,
+        #[case] rule_id: &str,
+        #[case] want: Verdict,
+    ) {
+        let cfg = SandboxSection {
+            allow_mcp: allowed.iter().map(ToString::to_string).collect(),
+            ..on()
+        };
+        let got = judge(&cfg, &access(Kind::Tool, target), &CTX).unwrap();
+
+        assert_eq!((got.rule.as_str(), got.verdict), (rule_id, want));
     }
 
     #[test]

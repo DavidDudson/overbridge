@@ -1202,6 +1202,14 @@
             "/proc/self"
           ]
         },
+        "allow-mcp": {
+          "description": "MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
         "log-allowed": {
           "description": "Keep allowed accesses too, so the Stats counts show the share that passes.",
           "type": "boolean",

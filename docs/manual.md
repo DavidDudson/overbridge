@@ -609,6 +609,7 @@ An audit of agent access, on by default, that blocks and prompts nothing. It rec
 ```yaml
 sandbox:
   mode: observe          # observe (default) or off
+  allow-mcp: []          # MCP servers whose tools pass; claude-in-chrome is would-block unless listed
   web-ports: ["47821", "3000-3999"]
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]
