@@ -168,6 +168,17 @@ fn log_keys(dir: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
+fn decorator_keys(name: &str) -> Vec<String> {
+    let worklist = || vec!["worklist".to_owned()];
+    match name {
+        _ if is_decorator_record(name) => vec!["sidebar".to_owned()],
+        _ if name.ends_with("@tickets.json") => worklist(),
+        _ if name.ends_with("@prs.json") => prs_keys(),
+        _ if name.ends_with(".refresh.json") => [worklist(), prs_keys()].concat(),
+        _ => Vec::new(),
+    }
+}
+
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
@@ -186,12 +197,7 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             },
             |ws| vec![format!("agent:{ws}")],
         ),
-        "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
-        "decorators" if name.ends_with("@tickets.json") => vec!["worklist".to_owned()],
-        "decorators" if name.ends_with("@prs.json") => prs_keys(),
-        "decorators" if name.ends_with(".refresh.json") => {
-            [vec!["worklist".to_owned()], prs_keys()].concat()
-        }
+        "decorators" => decorator_keys(name),
         "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
             ["armadas", "sidebar", "worklist"]
                 .map(str::to_owned)
