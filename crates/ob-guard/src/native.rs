@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn the_table_is_embedded() {
         assert!(NATIVE.tools.len() > 50, "{} tools", NATIVE.tools.len());
-        assert_eq!(NATIVE.stays_shell, vec!["check", "shell"]);
+        assert_eq!(NATIVE.stays_shell, vec!["check", "shell", "fmt"]);
     }
 
     #[rstest]

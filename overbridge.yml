@@ -12,6 +12,7 @@ shell:
   key: [flake.nix, flake.lock, rust-toolchain.toml]
 
 commands:
+  format: cargo fmt --all
   lint: just static
   test: just rs-test
 
