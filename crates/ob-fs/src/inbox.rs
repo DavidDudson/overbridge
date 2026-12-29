@@ -546,6 +546,7 @@ pub struct Waiting {
     pub unblock: bool,
     /// Its sender asked for a new conversation.
     pub fresh: bool,
+    /// When it was sent, or when a person last retried it.
     pub at_ms: u64,
 }
 
@@ -563,7 +564,9 @@ pub fn waking(meta: &Path, ws: &str) -> Vec<Waiting> {
         .iter()
         .filter(|event| is_unread(event) && event.get("gaveUpAtMs").is_none())
         .filter_map(|event| {
-            let at_ms = event.get("atMs").and_then(Value::as_u64)?;
+            let sent = event.get("atMs").and_then(Value::as_u64)?;
+            let retried = event.get("retriedAtMs").and_then(Value::as_u64);
+            let at_ms = retried.map_or(sent, |again| again.max(sent));
             let class = wake_class(text_of(event, "category"))?;
 
             let id = text_of(event, "id");
@@ -920,28 +923,38 @@ pub fn push_labelled(
     add(meta, ws, (notice, body, false), (false, Some(label)), pace)
 }
 
+/// Why [`retry`] put nothing back in line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum RetryError {
+    #[error("the inbox is locked")]
+    Locked,
+    #[error("that message is not waiting for a retry")]
+    NotStuck,
+    #[error("the inbox could not be written")]
+    Write,
+}
+
 /// Puts an event delivery gave up on back in line: unread, with no attempts counted.
 ///
 /// # Errors
 ///
 /// When the inbox cannot be written, or holds no unread event `id` that delivery gave up on.
-pub fn retry(meta: &Path, ws: &str, id: &str, pace: &impl Pace) -> Result<(), &'static str> {
+pub fn retry(meta: &Path, ws: &str, id: &str, pace: &impl Pace) -> Result<(), RetryError> {
     let file = path(meta, ws);
-    let _lock = lock(&file, pace).ok_or("the inbox is locked")?;
+    let _lock = lock(&file, pace).ok_or(RetryError::Locked)?;
     let mut held = events(&file);
     let event = held
         .iter_mut()
         .find(|event| text_of(event, "id") == id && is_unread(event))
         .and_then(Value::as_object_mut)
         .filter(|event| event.contains_key("gaveUpAtMs"))
-        .ok_or("that message is not waiting for a retry")?;
+        .ok_or(RetryError::NotStuck)?;
 
     for key in ["gaveUpAtMs", "attempts", "retryAtMs"] {
         event.shift_remove(key);
     }
-    save(&file, &held)
-        .then_some(())
-        .ok_or("the inbox could not be written")
+    event.insert("retriedAtMs".to_owned(), epoch_ms(pace).into());
+    save(&file, &held).then_some(()).ok_or(RetryError::Write)
 }
 
 fn add(

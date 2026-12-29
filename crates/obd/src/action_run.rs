@@ -192,8 +192,7 @@ pub fn with_inbox_retries(meta: PathBuf, inner: Runner) -> Runner {
         }
         let error = ob_fs::inbox::retry(&meta, ws, id, &ob_fs::SystemPace)
             .err()
-            .unwrap_or_default()
-            .to_owned();
+            .map_or_else(String::new, |why| why.to_string());
 
         Ran {
             ok: error.is_empty(),
@@ -1045,6 +1044,10 @@ mod tests {
                 ob_fs::inbox::waking(meta.path(), "w1").len(),
             ),
             (0, 1)
+        );
+        assert!(
+            ob_fs::inbox::waking(meta.path(), "w1")[0].at_ms > 1,
+            "a retried old message counts from the retry"
         );
         assert_eq!(retry(), "that message is not waiting for a retry");
     }

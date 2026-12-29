@@ -509,6 +509,14 @@ fn flag_nudge(
     });
 }
 
+fn fill_about(port: &mut impl WatchPort, key: &str, about: &str) {
+    port.update(&mut |stream| {
+        if let Some(current) = stream.nudges.as_mut().and_then(|num| num.get_mut(key)) {
+            current.about = Some(about.to_owned());
+        }
+    });
+}
+
 /// What one unit with needs would be nudged about.
 struct Pending<'a> {
     unit: &'a Unit,
@@ -754,6 +762,10 @@ fn nudge_unit<Param: WatchPort>(
             .map(|pr| watch_key(&unit.slug, *pr))
             .collect(),
     };
+    // A record flagged by an older daemon has no reason to show yet.
+    if rec.is_some_and(|reply| reply.flagged.is_some() && reply.about.is_none()) {
+        fill_about(port, &unit.key, &nudge_about(pending.layers));
+    }
     match decision {
         NudgeDecision::Hold { .. } => {
             record_held(port, unit, "waiting out the cooldown, or already flagged");

@@ -383,9 +383,13 @@ fn refused(status: u16, error: impl Into<String>) -> Refusal {
 
 /// A word that is safe as one command-line argument: not empty, no leading dash, no whitespace or control characters.
 fn is_word(text: &str) -> bool {
+    is_token(text, 256)
+}
+
+fn is_token(text: &str, max: usize) -> bool {
     !text.is_empty()
         && !text.starts_with('-')
-        && text.len() <= 256
+        && text.len() <= max
         && !text
             .chars()
             .any(|item| item.is_whitespace() || item.is_control())
@@ -1310,9 +1314,21 @@ fn words_args(
     };
     only(args, wanted)?;
     for key in wanted {
-        line.push(word(args, key)?.to_owned());
+        let value = match (action, *key) {
+            (Action::InboxRetry, "id") => event_id(args)?,
+            _ => word(args, key)?,
+        };
+        line.push(value.to_owned());
     }
     Ok(())
+}
+
+/// An inbox event id, which names every check batch it covers and so outgrows a word.
+fn event_id(args: &Map<String, Value>) -> Result<&str, Refusal> {
+    match args.get("id").and_then(Value::as_str) {
+        Some(text) if is_token(text, 4096) => Ok(text),
+        _ => Err(refused(400, "args.id must be a plain word".to_owned())),
+    }
 }
 
 /// `armada focus <name> [<item>]`, where no item clears the focus, or `armada priority <name> <n>`.
@@ -1715,6 +1731,7 @@ mod tests {
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("inbox-retry", json!({"workspace": "w1", "id": "check-results-1"}), &["inbox-retry", "w1", "check-results-1"])]
+    #[case("inbox-retry", json!({"workspace": "w1", "id": "x".repeat(300)}), &["inbox-retry", "w1", &"x".repeat(300)])]
     #[case("fix-main", json!({"repo": "web"}), &["start", "web", "--fix-main"])]
     #[case("agent-stop", json!({"workspace": "w1"}), &["agent-stop", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]

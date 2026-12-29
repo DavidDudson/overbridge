@@ -660,6 +660,36 @@ fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> 
     Ok(())
 }
 
+#[test]
+fn a_record_flagged_without_a_reason_is_given_one() -> Res<()> {
+    let mut file = fake(
+        state(watching(
+            json!({ "fired": { "ci": "h1" }, "firedAt": "2026-12-01T00:00:00.000Z" }),
+        ))?,
+        vec![row(
+            json!({ "ci": "failure", "failing": ["lint"], "head": "h1" }),
+        )?],
+    );
+    file.now = T0 + 2 * HOUR;
+    tick(&mut file);
+    for record in file.state.nudges.iter_mut().flat_map(BTreeMap::values_mut) {
+        record.flagged = Some("2026-12-01T00:00:00.000Z".to_owned());
+        record.about = None;
+    }
+
+    tick(&mut file);
+
+    let about: Vec<_> = file
+        .state
+        .nudges
+        .iter()
+        .flat_map(BTreeMap::values)
+        .map(|record| record.about.as_deref())
+        .collect();
+    assert_eq!(about, [Some("lint")]);
+    Ok(())
+}
+
 /// The state of one watched PR whose workspace is iceboxed for `reason`.
 fn iceboxed(reason: &str, entry: Value) -> Res<State> {
     let mut extra = watching(entry);

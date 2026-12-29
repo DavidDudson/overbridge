@@ -43,7 +43,6 @@ fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, Effect
         .ok_or_else(|| EffectError(format!("the effect needs `{name}`")))
 }
 
-/// The reasons of a watch message; none from an older server.
 /// Puts a nudge in the inbox under the number and reason the tick gave it, where it gave one.
 fn label_and_tell(
     ctx: &Ctx<'_>,
@@ -68,6 +67,7 @@ fn label_and_tell(
     .ok_or_else(|| EffectError(format!("could not write {ws}'s inbox")))
 }
 
+/// The reasons of a watch message; none from an older server.
 fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
     input.get("causes").map_or_else(
         || Ok(Vec::new()),
