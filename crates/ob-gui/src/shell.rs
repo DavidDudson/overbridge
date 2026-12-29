@@ -5800,6 +5800,10 @@ impl Shell {
             cx.notify();
             return;
         }
+        // key repeat would give a merge its own confirming press
+        if event.is_held && key.name == "m" && !self.typing() {
+            return;
+        }
         if self.cover == Cover::Gallery && key.name == "escape" {
             self.cover = Cover::None;
             cx.notify();
