@@ -90,11 +90,15 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
             Ok(None)
         }
         Choice::Gui(program) => {
+            // a usable server comes first, so the agents start on the one that stays
+            let ready = (ctx.before_window)();
+
             if next_major && let Some(api) = headless(ctx) {
-                // an older server is replaced first, so the agents start on the one that stays
-                (ctx.before_window)().map_err(Failure::say)?;
+                ready.map_err(Failure::say)?;
                 // an agent that did not start is logged, and the window still opens to show it
                 start_sessions(ctx, api)?;
+            } else if let Err(why) = ready {
+                drop(writeln!(ctx.err, "{why}"));
             }
 
             open_window(ctx, &table, &program, &[]).map(Some)

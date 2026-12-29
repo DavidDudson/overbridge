@@ -38,6 +38,8 @@ pub(crate) trait Probe {
     fn alive(&self, pid: u32) -> bool;
     /// The process's command name.
     fn comm(&self, pid: u32) -> Option<String>;
+    /// Whether the process is provably this root's daemon, which is what stopping it unasked takes.
+    fn serves(&self, pid: u32) -> bool;
     /// The version of this process, the client that asks.
     fn client_version(&self) -> String;
 }
@@ -534,7 +536,16 @@ fn revive(host: &dyn Host, out: &mut dyn Write) -> Result<(), String> {
     if host.start_error().is_none() {
         // stopping a hung server takes its whole grace, so say why nothing opens yet
         say(out, "no server is answering. Restarting it");
-        if stop_server(host, true, out) && start_and_wait(host).is_some() {
+        let other = host
+            .pid_file()
+            .filter(|pid| host.alive(*pid) && !host.serves(*pid));
+        let cleared = if other.is_some() {
+            host.clear_files();
+            true
+        } else {
+            stop_server(host, true, out)
+        };
+        if cleared && start_and_wait(host).is_some() {
             return Ok(());
         }
     }
@@ -638,6 +649,9 @@ mod tests {
         fn comm(&self, _pid: u32) -> Option<String> {
             self.name.map(str::to_owned)
         }
+        fn serves(&self, _pid: u32) -> bool {
+            self.name != Some("node")
+        }
         fn client_version(&self) -> String {
             "v1".to_owned()
         }
@@ -683,6 +697,7 @@ mod tests {
         }
         fn clear_files(&self) {
             self.note("clear");
+            self.healed.set(true);
         }
     }
 
@@ -810,13 +825,22 @@ mod tests {
         };
         let not_started =
             "the server did not start: obd: not found. Run `overbridge serve` to see why";
-        let cases: [(Fake, Handshake, &[&str], Option<&str>); 7] = [
+        let cases: [(Fake, Handshake, &[&str], Option<&str>); 8] = [
             (Fake::new(Mood::Down), Handshake::NoHello, &["spawn"], None),
             (Fake::new(Mood::Polite), Handshake::NoHello, &[], None),
             (
                 hung(),
                 Handshake::NoHello,
                 &["spawn", "mark", "term", "unmark", "spawn"],
+                None,
+            ),
+            (
+                Fake {
+                    name: Some("node"),
+                    ..hung()
+                },
+                Handshake::NoHello,
+                &["spawn", "clear", "spawn"],
                 None,
             ),
             (broken(), Handshake::NoHello, &["spawn"], Some(not_started)),

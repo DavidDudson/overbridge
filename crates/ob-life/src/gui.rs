@@ -136,7 +136,6 @@ pub(crate) fn open_window(
         window.env("OB_GUI_THEME", theme);
     }
 
-    (ctx.before_window)().map_err(Failure::say)?;
     window
         .status()
         .map(|status| status.code().unwrap_or(1))
@@ -150,7 +149,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     match resolve(ctx, &table)? {
         Launch::Disabled => Ok(say(ctx, GUI_DISABLED)),
         Launch::Missing => Ok(say(ctx, GUI_MISSING)),
-        Launch::Run(program) => open_window(ctx, &table, &program, words),
+        Launch::Run(program) => {
+            (ctx.before_window)().map_err(Failure::say)?;
+            open_window(ctx, &table, &program, words)
+        }
     }
 }
 
