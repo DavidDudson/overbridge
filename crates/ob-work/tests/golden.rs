@@ -921,6 +921,14 @@ fn silence_toggle_writes_what_typescript_writes() -> Res<()> {
         silence(&env, &ob_work::NoServer, &["toggle", &url(1)])?.2,
         format!("unsilenced {}\n", url(1))
     );
+    // `--on` never flips back
+    for _ in 0..2 {
+        assert_eq!(
+            silence(&env, &ob_work::NoServer, &["toggle", &url(1), "--on"])?.2,
+            format!("silenced {}\n", url(1))
+        );
+    }
+    silence(&env, &ob_work::NoServer, &["toggle", &url(1)])?;
     let saved = std::fs::read_to_string(env.root.join(".overbridge/silenced.json"))?;
     // the golden has two different times; the fixed clock gives both the same
     let want_saved = want("silence-store.json")?

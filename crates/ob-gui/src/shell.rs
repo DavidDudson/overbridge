@@ -41,12 +41,13 @@ use ob_gui_api::{
     Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
+    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -64,7 +65,7 @@ use crate::chords::{
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    tab_move, under_agent,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -192,8 +193,12 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popout_host.rs"]
+mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "probe_host.rs"]
+mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "reviews_host.rs"]
@@ -490,6 +495,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     browser: browser_host::BrowserHost,
+    popouts: popout_host::Popouts,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -601,7 +607,9 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let refused = requests_refused(under_agent(), launch.stub.as_ref());
+        let requests =
+            RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
@@ -639,6 +647,7 @@ impl Shell {
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
+            popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -844,6 +853,11 @@ impl Shell {
         );
         let then = Then {
             file,
+            code: self
+                .over
+                .switches
+                .get(&ws)
+                .and_then(|switch| switch.then.code.clone()),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -1944,6 +1958,9 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok()) {
+            self.diffs.show_code(&ws, code);
+        }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
             (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
@@ -1960,6 +1977,19 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            let then = Then {
+                file,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        }
+    }
+
+    /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
+    fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
@@ -1973,13 +2003,30 @@ impl Shell {
                 Some(_) | None => self.flip_diff(cx),
             }
         }
-        if self.diff_on_screen().as_deref() == Some(ws) {
+        let shown = self.diff_on_screen().as_deref() == Some(ws);
+        if shown {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
-            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        }
+        shown
+    }
+
+    /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
+    #[expect(
+        dead_code,
+        reason = "the findings, key change and feedback panels are its callers"
+    )]
+    pub(crate) fn show_code(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        commits: Option<CommitRange>,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, commits);
             let then = Then {
-                file,
+                code: Some(code),
                 ..Then::default()
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
@@ -3066,10 +3113,8 @@ impl Shell {
     fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
-        if pick.clicked() {
-            window.focus(&self.focus, cx);
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
-        }
+        window.focus(&self.focus, cx);
+        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -4494,6 +4539,9 @@ impl Shell {
 
     /// The width of the side that draws `content`.
     fn side_width(&self, workspace: &str, content: Content) -> f32 {
+        if let Some(width) = popout_host::width(self, content) {
+            return width;
+        }
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
@@ -4593,7 +4641,14 @@ impl Shell {
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
-            .unwrap_or(0);
+            // a commit range is none of the choices
+            .unwrap_or_else(|| {
+                if pane.scope() == Scope::Commits {
+                    SCOPES.len()
+                } else {
+                    0
+                }
+            });
         let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
@@ -5160,7 +5215,7 @@ impl Shell {
         }
         let saved = Saved {
             split: self.diff_column.split,
-            sides: self.diff_column.sides,
+            sides: popout_host::saved_sides(self),
             docked: self.diff_column.docked,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
@@ -6500,16 +6555,25 @@ impl Shell {
         }
     }
 
-    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
-        let url = self
-            .controller
+    fn pull_request_url(&self, ws: &str) -> Option<&str> {
+        self.controller
             .workspaces()
             .cards()
             .iter()
             .find(|card| card.ws == ws)
             .and_then(pull_request)
-            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
-        match url {
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number))
+    }
+
+    fn silence_review(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(call) = self.pull_request_url(ws).map(silence_on_call) {
+            self.carry_out(Outcome::Act(call), window, cx);
+            cx.notify();
+        }
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        match self.pull_request_url(ws) {
             Some(url) => cx.open_url(url),
             None => self.notice = Some(format!("No PR address for {ws}")),
         }
@@ -6979,6 +7043,7 @@ struct Switch {
 #[derive(Default)]
 struct Then {
     file: Option<(String, String)>,
+    code: Option<CodeRef>,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }
@@ -7148,6 +7213,13 @@ fn list_pointer(
             })
         },
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+        silence: {
+            let shell = cx.entity().downgrade();
+
+            Rc::new(move |ws, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
+            })
+        },
     }
 }
 
@@ -7215,8 +7287,12 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        browser_host::sync(self, window, cx);
+        // a browser in its own window is synced by that window
+        if !popout_host::out(self, popout_host::Panel::Browser) {
+            browser_host::sync(self, window, cx);
+        }
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
@@ -7230,6 +7306,7 @@ impl Render for Shell {
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
+            probe_host::write(self, cx);
             writeln!(std::io::stderr(), "frame").unwrap_or_default();
         }
 

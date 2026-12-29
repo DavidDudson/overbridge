@@ -139,6 +139,8 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
                 // The library's ring is 3px at half opacity, `controls` draws its own, and `ToggleGroup` items take no per-widget switch.
                 current.focus_ring = false;
             });
+            // the library fades a plot's hover readout in; state changes draw at once
+            gpui_base::Theme::global_mut(cx).plot = gpui_base::PlotTheme::new();
         }
         Err(error) => {
             log::warn!("component theme: {error}");

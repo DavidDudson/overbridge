@@ -1,0 +1,17 @@
+# Approve an agent's pending request: `just gui-record approve-request`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+move 938 21
+click
+expect requests [1] "git push --force-with-lease"
+wait 1500
+move 922 588
+click
+wait 800
+move 905 588
+click
+expect requests ✓
+wait 2000

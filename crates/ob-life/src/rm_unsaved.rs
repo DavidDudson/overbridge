@@ -3,6 +3,7 @@
 use crate::hosted::SessionApi;
 use std::cell::Cell;
 use std::io::Write;
+use std::path::Path;
 
 use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
@@ -31,8 +32,28 @@ fn merged_heads(site: &Site<'_>, top: Option<&Record>) -> Option<Record> {
     }
 }
 
+/// The head of the PR a review environment holds: its commits are that PR's, so they are no work of yours to lose.
+pub(crate) fn review_head(meta: &Path, ws: &str) -> Option<String> {
+    let state: Value = ob_fs::read_json(&meta.join("state.json")).ok().flatten()?;
+
+    state
+        .get("workspaces")?
+        .get(ws)?
+        .get("review")?
+        .get("head")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// Commits on no remote that the reviewed PR does not hold either. A fork's PR is on no remote ref.
+pub(crate) fn unpushed(git: &Git, wt: &Path, review_head: Option<&str>) -> bool {
+    git.has_unpushed(wt) && !review_head.is_some_and(|head| git.contained_in_pr_head(wt, head))
+}
+
 /// Nothing uncommitted or stashed, and each merged repo's HEAD is in its PR's head commit.
 fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
+    let review = review_head(&site.env.meta(), site.ws);
+
     for claim in site.claims {
         let wt = tree(&site.env.root, site.ws, &claim.repo);
 
@@ -44,7 +65,7 @@ fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
             return false;
         }
         let clean = heads.get(&claim.repo).and_then(Value::as_str).map_or_else(
-            || !git.has_unpushed(&wt),
+            || !unpushed(git, &wt, review.as_deref()),
             |head| git.contained_in_pr_head(&wt, head),
         );
 
@@ -58,11 +79,13 @@ fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
 
 /// No repo holds uncommitted changes, unpushed commits or a stash.
 pub(crate) fn git_clean(site: &Site<'_>, git: &Git) -> bool {
+    let review = review_head(&site.env.meta(), site.ws);
+
     site.claims.iter().all(|claim| {
         let wt = tree(&site.env.root, site.ws, &claim.repo);
 
         !git.is_dirty(&wt)
-            && !git.has_unpushed(&wt)
+            && !unpushed(git, &wt, review.as_deref())
             && !git.has_stash(&wt, &[claim.branch.as_deref()])
     })
 }
@@ -198,7 +221,7 @@ mod tests {
     use ob_git::Git;
     use serde_json::json;
 
-    use super::{Site, named_leftovers};
+    use super::{Site, named_leftovers, unpushed};
     use crate::rm_types::Claim;
 
     fn git(wt: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -219,6 +242,25 @@ mod tests {
         assert!(out.status.success(), "{args:?}");
 
         Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    }
+
+    #[test]
+    fn a_reviewed_prs_own_commits_are_not_unsaved_work() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let wt = dir.path();
+        git(wt, &["init", "--quiet"])?;
+        git(wt, &["commit", "--quiet", "--allow-empty", "-m", "theirs"])?;
+        let head = git(wt, &["rev-parse", "HEAD"])?;
+        let plain = unpushed(&Git::default(), wt, None);
+        let reviewed = unpushed(&Git::default(), wt, Some(&head));
+        std::fs::write(wt.join("mine.txt"), "mine\n")?;
+        git(wt, &["add", "mine.txt"])?;
+        git(wt, &["commit", "--quiet", "-m", "mine"])?;
+        let past_it = unpushed(&Git::default(), wt, Some(&head));
+
+        assert_eq!((plain, reviewed, past_it), (true, false, true));
+
+        Ok(())
     }
 
     #[test]

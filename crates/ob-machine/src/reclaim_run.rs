@@ -429,6 +429,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
             snapshot: Some(snapshot),
             machine,
             class_rank: &class_rank,
+            behind: &|ws| ob_fs::closeness::of_workspace(meta, ws),
             class_count,
             state,
             now,

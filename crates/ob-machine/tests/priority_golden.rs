@@ -115,10 +115,10 @@ impl priority::Config for Fake {
         self.enabled
     }
 
-    fn classes(&self) -> Vec<(String, String, u32)> {
+    fn classes(&self) -> Vec<(String, String, u32, u32)> {
         self.classes
             .iter()
-            .map(|(ws, class)| (ws.clone(), class.clone(), 2))
+            .map(|(ws, class)| (ws.clone(), class.clone(), 2, 0))
             .collect()
     }
 
@@ -216,12 +216,29 @@ fn whole_passes_match_ts() -> Res<()> {
 }
 
 #[test]
+fn work_far_from_shipping_lags_by_less_than_a_class_step() {
+    let lag = |behind| {
+        let target = ClassTarget {
+            name: "normal".to_owned(),
+            nice: 8,
+            background: false,
+            lag: 0,
+        };
+
+        priority::closeness_target(target, behind).lag
+    };
+
+    assert_eq!([lag(0), lag(2), lag(4), lag(6), lag(99)], [0, 1, 2, 3, 3]);
+}
+
+#[test]
 fn an_armada_priority_moves_the_class_nice_within_its_bounds() {
     let nice = |nice, armada| {
         let target = ClassTarget {
             name: "normal".to_owned(),
             nice,
             background: false,
+            lag: 0,
         };
 
         armada_target(target, armada).nice
