@@ -4,16 +4,18 @@ use std::f64::consts::TAU;
 
 use crate::body::{Body, Scene};
 use crate::craft::{self, Craft, Hull, Stride};
-use crate::effect::Dithered;
+use crate::effect::{self, Dithered, Shrunk};
 use crate::fleet::Status;
 use crate::font;
 use crate::palette::{self, Colour};
-use crate::pen::{self, Point};
+use crate::pen::{self, Point, Ring};
 use crate::sky;
-use crate::surface::{Sprites, Surface};
+use crate::surface::{Area, Ink, Sprites, Surface};
 
+use super::exit::{Pose, Way};
 use super::flight::Kind;
-use super::{Flyer, Motion, Sim, layout};
+use super::idle::{self, Around, Idle};
+use super::{Flyer, Link, Motion, RIPPLE, Sim, layout};
 
 /// Room a label takes, for keeping others off it.
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +65,7 @@ pub(super) fn frame<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut 
         u8::MAX,
     );
     sky::stars(onto, width, height, sim.clock);
+    new_stars(sim, onto);
     let shift = |at: Point| at.moved(wander.across, wander.down);
     sky::orbits(onto, shift(layout::centre(sim.size)), sim.size, sim.clock);
     let mut labels = bodies(sim, onto, sprites, wander);
@@ -70,7 +73,7 @@ pub(super) fn frame<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut 
         let colour = if particle.life < 0.5 {
             palette::DIM
         } else {
-            palette::SKY_BLUE
+            particle.colour
         };
         pen::dot(onto, shift(particle.at), colour);
     }
@@ -81,15 +84,17 @@ pub(super) fn frame<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut 
         .map(|flyer| (flyer, shift(bobbed(sim, flyer))))
         .collect();
     for &(flyer, at) in &placed {
-        draw_craft(sim, onto, sprites, flyer, at);
+        leaving_or_staying(sim, onto, sprites, flyer, at);
     }
     body_labels(sim, onto, sprites, wander);
     for (flyer, at) in placed {
         // a mother's name stands for the craft round her
-        if flyer.kind() != Kind::Escort {
+        if flyer.exit.is_none() && flyer.kind() != Kind::Escort {
             tag(onto, sprites, &mut labels, flyer, at);
         }
     }
+    ripples(sim, onto, shift(layout::centre(sim.size)));
+    status_line(sim, onto, sprites);
 }
 
 /// Draw the bodies, and give the room their labels take.
@@ -155,7 +160,8 @@ fn body_labels<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut Sprit
 
 /// An arrived craft rides a gentle swell.
 fn bobbed(sim: &Sim, flyer: &Flyer) -> Point {
-    if !flyer.arrived || sim.motion == Motion::Reduced {
+    let still = matches!(flyer.status, Status::Iceboxed | Status::Blocked);
+    if !flyer.arrived || still || sim.motion == Motion::Reduced {
         return flyer.at;
     }
     let reach = if flyer.kind() == Kind::Mother {
@@ -173,8 +179,9 @@ fn draw_craft<S: Surface + ?Sized>(
     onto: &mut S,
     sprites: &mut Sprites,
     flyer: &Flyer,
-    at: Point,
+    pose: Pose,
 ) {
+    let Pose { at, angle } = pose;
     let mother = flyer.kind() == Kind::Mother;
     let drive = flyer.drive.max(if flyer.speed > 5.0 { 10.0 } else { 0.0 });
     let hull = if mother {
@@ -187,7 +194,7 @@ fn draw_craft<S: Surface + ?Sized>(
     } else {
         Hull::Scout
     };
-    let (sin, cos) = flyer.angle.sin_cos();
+    let (sin, cos) = angle.sin_cos();
     let pods: Vec<_> = (0_u8..)
         .zip(&flyer.pods)
         .map(|(index, &race)| {
@@ -208,18 +215,205 @@ fn draw_craft<S: Surface + ?Sized>(
             (race, spot.moved(moved.across, moved.down))
         })
         .collect();
-    let dark = matches!(flyer.status, Status::Iceboxed | Status::Blocked);
+    let adrift = flyer.exit.is_some_and(|exit| exit.way == Way::CastOff);
+    let dark = adrift || matches!(flyer.status, Status::Iceboxed | Status::Blocked);
+    let blink = flyer.status == Status::Failing && (sim.clock * 7.0).sin() > 0.0;
     let craft = Craft {
         race: flyer.race,
         hull,
         at,
-        angle: flyer.angle.rem_euclid(TAU),
+        angle: angle.rem_euclid(TAU),
         load: (!dark).then_some(drive),
-        light: light(flyer.status),
+        light: if blink {
+            palette::DARK_RED
+        } else {
+            light(flyer.status)
+        },
         phase: flyer.phase,
         pods: &pods,
     };
     craft::draw(onto, sprites, &craft, sim.clock);
+}
+
+/// A craft with what it is doing round it, or on its way out.
+fn leaving_or_staying<S: Surface + ?Sized>(
+    sim: &Sim,
+    onto: &mut S,
+    sprites: &mut Sprites,
+    flyer: &Flyer,
+    at: Point,
+) {
+    let Some(exit) = flyer.exit else {
+        staying(sim, onto, sprites, flyer, at);
+        return;
+    };
+    let part = exit.part();
+    match exit.way {
+        Way::Fall if part > 0.94 => pen::dot(onto, at, palette::WHITE),
+        Way::Fall => {
+            let mut small = Shrunk::new(onto, at, 1.0 - part * 0.8);
+            draw_craft(
+                sim,
+                &mut small,
+                sprites,
+                flyer,
+                Pose {
+                    at,
+                    angle: flyer.angle,
+                },
+            );
+        }
+        Way::CastOff => {
+            let mut fading = Dithered::new(onto, 1.0 - part * part);
+            draw_craft(
+                sim,
+                &mut fading,
+                sprites,
+                flyer,
+                Pose {
+                    at,
+                    angle: flyer.angle,
+                },
+            );
+            for step in 1_u8..7 {
+                let back = f64::from(step) * 6.0;
+                let colour = if step % 2 == 1 {
+                    palette::DIM
+                } else {
+                    palette::FAINT
+                };
+                pen::dot(&mut fading, at.moved(-back, back / 2.0), colour);
+            }
+        }
+        Way::Fade => {
+            let mut fading = Dithered::new(onto, 1.0 - part);
+            draw_craft(
+                sim,
+                &mut fading,
+                sprites,
+                flyer,
+                Pose {
+                    at,
+                    angle: flyer.angle,
+                },
+            );
+        }
+    }
+}
+
+fn staying<S: Surface + ?Sized>(
+    sim: &Sim,
+    onto: &mut S,
+    sprites: &mut Sprites,
+    flyer: &Flyer,
+    at: Point,
+) {
+    let doing = flyer.doing();
+    let mother = flyer.kind() == Kind::Mother;
+    let idle = doing.idle().filter(|_| flyer.arrived);
+    let (at, angle) = match idle {
+        Some(Idle::Victory) if sim.motion == Motion::Full => {
+            idle::victory(at, flyer.angle, sim.clock, flyer.phase)
+        }
+        _ => (at, flyer.angle),
+    };
+    if flyer.status == Status::Blocked && flyer.arrived {
+        effect::mooring(onto, at, at.moved(-34.0, 0.0), sim.clock);
+    }
+    draw_craft(sim, onto, sprites, flyer, Pose { at, angle });
+    let around = Around {
+        at,
+        angle,
+        body: layout::body_at(flyer.body, sim.clock, sim.size),
+        radius: f64::from(flyer.body.radius()),
+        clock: sim.clock,
+        phase: flyer.phase,
+        problems: flyer.problems,
+    };
+    if let Some(idle) = idle {
+        around.draw(onto, sprites, idle);
+    }
+    if let Some(mark) = doing.mark() {
+        around.mark(onto, mark, if mother { 22.0 } else { 13.0 });
+    }
+}
+
+fn new_stars<S: Surface + ?Sized>(sim: &Sim, onto: &mut S) {
+    for &(at, lit) in &sim.stars {
+        let young = sim.clock - lit < 5.0;
+        if young {
+            pen::block(onto, at.moved(-1.0, 0.0), (3, 1), palette::FAINT);
+            pen::block(onto, at.moved(0.0, -1.0), (1, 3), palette::FAINT);
+        }
+        pen::dot(onto, at, palette::WHITE);
+    }
+}
+
+/// The rings a merge sends out from the black hole.
+fn ripples<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, hole: Point) {
+    for &start in &sim.ripples {
+        let part = (sim.clock - start) / RIPPLE;
+        let outer = 20.0 + part * 60.0;
+        let colour = if part < 0.5 {
+            palette::WHITE
+        } else {
+            palette::PURPLE
+        };
+        Ring::new(outer, outer * 0.4).draw(onto, hole, colour);
+        if part > 0.1 {
+            let inner = 14.0 + part * 46.0;
+            Ring::new(inner, inner * 0.4).draw(onto, hole, palette::GREEN);
+        }
+    }
+}
+
+/// The word along the bottom: what the screen waits on, or why it is empty.
+fn status_line<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut Sprites) {
+    let (width, height) = sim.size;
+    let foot = Point::new(f64::from(width) / 2.0, f64::from(height) - 10.0);
+    let spent = sim
+        .flyers
+        .iter()
+        .any(|flyer| flyer.status == Status::OutOfUsage);
+    let (text, colour) = match sim.link {
+        Link::Loading => {
+            let part = (sim.clock * 0.6) % 1.0;
+            let reach = 18.0 + part * 40.0;
+            let fade = if part < 0.5 {
+                palette::FAINT
+            } else {
+                palette::DIM
+            };
+            let ring = Ring {
+                every: 2,
+                ..Ring::new(reach, reach * 0.4)
+            };
+            ring.draw(onto, layout::centre(sim.size), fade);
+            ("LISTENING".to_owned(), palette::MUTED)
+        }
+        Link::Lost => {
+            let veil = Area {
+                left: 0,
+                top: 0,
+                width,
+                height,
+            };
+            let ink = Ink {
+                colour: palette::BLACK,
+                alpha: 140,
+            };
+            onto.rect(veil, ink);
+            let lit = sim.lost_for % 2.0 < 1.3;
+            let colour = if lit { palette::AMBER } else { palette::EMBER };
+            ("NO SIGNAL".to_owned(), colour)
+        }
+        Link::Live if sim.flyers.is_empty() => ("ALL QUIET".to_owned(), palette::MUTED),
+        Link::Live => match sim.reset.as_ref().filter(|_| spent) {
+            Some(reset) => (format!("RESETS {reset}"), palette::AMBER),
+            None => return,
+        },
+    };
+    font::write_centred(onto, sprites, &text, foot, colour);
 }
 
 /// How far under a body's middle its label starts.
@@ -279,6 +473,7 @@ fn tag<S: Surface + ?Sized>(
     let colour = match flyer.status {
         Status::NeedsYou => palette::AMBER,
         Status::Failing => palette::RED,
+        Status::Idle | Status::Waiting | Status::Working if flyer.mergeable => palette::GREEN,
         Status::Merged => palette::GREEN,
         Status::Closed
         | Status::Iceboxed

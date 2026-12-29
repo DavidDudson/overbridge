@@ -1,7 +1,9 @@
 //! The fleet in motion. The caller brings the clock and the seed, so the same ones with the same fleets always give
 //! the same frames.
 
+mod exit;
 mod flight;
+mod idle;
 mod layout;
 mod paint;
 
@@ -11,12 +13,17 @@ use std::time::Duration;
 
 use crate::body::Body;
 use crate::craft::Race;
-use crate::fleet::{Fleet, Mother, Ship, Status};
+use crate::fleet::{Fleet, Mother, Place, Ship, Status};
+use crate::palette::{self, Colour};
 use crate::pen::Point;
 use crate::seed::Seed;
 use crate::surface::{Sprites, Surface};
 
+use exit::{Exit, Way};
 use flight::{Helm, Kind, Neighbour};
+use idle::Doing;
+use ob_proto::gui::{Departure, DepartureOutcome};
+use ob_state::Stage;
 
 /// How long a body takes to come or go.
 const FADE: f64 = 0.5;
@@ -24,6 +31,10 @@ const FADE: f64 = 0.5;
 const LONGEST_STEP: f64 = 0.1;
 const TRAIL: usize = 30;
 const PARTICLES: usize = 160;
+/// The most stars merged work adds to the sky.
+const NEW_STARS: usize = 60;
+/// How long the ring of a merge lasts.
+const RIPPLE: f64 = 2.4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Motion {
@@ -66,6 +77,10 @@ struct Flyer {
     phase: f64,
     /// Where it has been, newest first, for the pods it tows.
     trail: VecDeque<Point>,
+    mergeable: bool,
+    problems: u64,
+    /// Set once it is leaving; it no longer takes a seat or holds a body.
+    exit: Option<Exit>,
 }
 
 impl Flyer {
@@ -79,7 +94,22 @@ impl Flyer {
 
     /// Past the last seat, so the body's counter stands for it.
     fn hidden(&self) -> bool {
-        self.kind() == Kind::Ship && self.slot >= layout::SEATS
+        self.exit.is_none() && self.kind() == Kind::Ship && self.slot >= layout::SEATS
+    }
+
+    /// Holding a seat at its body.
+    const fn seated(&self) -> bool {
+        self.exit.is_none() && matches!(self.kind(), Kind::Ship)
+    }
+
+    const fn doing(&self) -> Doing {
+        Doing {
+            status: self.status,
+            body: self.body,
+            kind: self.kind(),
+            mergeable: self.mergeable,
+            problems: self.problems,
+        }
     }
 }
 
@@ -89,6 +119,16 @@ struct Particle {
     velocity: Point,
     /// Seconds left.
     life: f64,
+    colour: Colour,
+}
+
+/// Whether there is a fleet to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Link {
+    Loading,
+    Live,
+    /// The server stopped answering: everything holds still.
+    Lost,
 }
 
 /// Where a craft stands.
@@ -99,6 +139,123 @@ pub struct Spot<'sim> {
     pub arrived: bool,
 }
 
+/// What a new fleet changes about the craft of the last one.
+#[derive(Debug)]
+struct Change {
+    /// Craft of the last fleet not yet found in the new one.
+    old: BTreeMap<Key, Flyer>,
+    leaving: Vec<Flyer>,
+    new: BTreeSet<Key>,
+    /// An armada's craft fall one after another, and their mother last.
+    falls: u32,
+}
+
+impl From<Vec<Flyer>> for Change {
+    fn from(flyers: Vec<Flyer>) -> Self {
+        let (leaving, staying): (Vec<Flyer>, Vec<Flyer>) =
+            flyers.into_iter().partition(|flyer| flyer.exit.is_some());
+        Self {
+            old: staying
+                .into_iter()
+                .map(|flyer| (flyer.key.clone(), flyer))
+                .collect(),
+            leaving,
+            new: BTreeSet::new(),
+            falls: 0,
+        }
+    }
+}
+
+impl Change {
+    /// The craft the last fleet had for `key`, which is still about.
+    fn keep(&mut self, key: &Key) -> Option<Flyer> {
+        self.leaving.retain(|flyer| flyer.key != *key);
+        let was = self.old.remove(key);
+        if was.is_none() {
+            self.new.insert(key.clone());
+        }
+        was
+    }
+
+    /// See off the craft of merged or closed work.
+    fn retire(&mut self, key: &Key, way: Way) {
+        // a counted craft was never drawn, so it has no way out to show
+        if let Some(was) = self.old.remove(key).filter(|was| !was.hidden()) {
+            self.leaving.push(leave(was, way, self.falls));
+            self.falls = self.falls.saturating_add(u32::from(way == Way::Fall));
+        }
+    }
+
+    /// Every craft on its way out, the ones the new fleet no longer has among them.
+    fn leaving(self, departures: &[Departure]) -> impl Iterator<Item = Flyer> + '_ {
+        let vanished = self
+            .old
+            .into_values()
+            .filter(|flyer| !flyer.hidden())
+            .map(|flyer| {
+                let way = way_of(&flyer.key, departures);
+                leave(flyer, way, 0)
+            });
+        self.leaving.into_iter().chain(vanished)
+    }
+}
+
+/// A craft on its way out, the `turn`th of those falling in together.
+fn leave(flyer: Flyer, way: Way, turn: u32) -> Flyer {
+    let delay = Duration::from_secs_f64(f64::from(turn) * exit::STAGGER);
+    Flyer {
+        exit: Some(Exit::new(way, flyer.at, flyer.angle, delay)),
+        escorts: None,
+        trail: VecDeque::new(),
+        ..flyer
+    }
+}
+
+/// Why a craft that is no longer in the fleet left.
+fn way_of(key: &Key, departures: &[Departure]) -> Way {
+    let outcome = departures.iter().find_map(|departure| match key {
+        Key::Ship(ws) if *ws == departure.ws => Some(departure.outcome),
+        Key::Ship(_) | Key::Mother(_) => None,
+    });
+    match outcome {
+        Some(DepartureOutcome::Merged) => Way::Fall,
+        Some(DepartureOutcome::Closed) => Way::CastOff,
+        _ => Way::Fade,
+    }
+}
+
+/// Exhaust behind a hard working craft, and smoke from a failing one.
+fn sparks(
+    seed: &mut Seed,
+    flyer: &Flyer,
+    (drive, angle): (f64, f64),
+    dt: f64,
+) -> [Option<Particle>; 2] {
+    let exhaust = (drive > 60.0 && !flyer.hidden() && seed.next() < dt * 7.0).then(|| {
+        let (sin, cos) = angle.sin_cos();
+        Particle {
+            at: flyer.at.moved(-cos * 17.0, -sin * 17.0),
+            velocity: Point::new(
+                -cos * 9.0 + seed.between(-3.0, 3.0),
+                -sin * 9.0 + seed.between(-3.0, 3.0),
+            ),
+            life: 1.0,
+            colour: palette::SKY_BLUE,
+        }
+    });
+    let smoke = (flyer.status == Status::Failing && !flyer.hidden() && seed.next() < dt * 5.0)
+        .then(|| {
+            let ember = seed.next() < 0.3;
+            Particle {
+                at: flyer.at.moved(seed.between(-3.0, 3.0), 0.0),
+                velocity: Point::new(seed.between(-2.0, 2.0), -6.0),
+                life: 1.6,
+                colour: if ember { palette::RED } else { palette::FAINT },
+            }
+        });
+    [exhaust, smoke]
+}
+
 /// The screensaver's scene: feed it fleets with [`Sim::sync`], move it with [`Sim::step`] and draw it with
 /// [`Sim::paint`].
 #[derive(Debug)]
@@ -107,7 +264,15 @@ pub struct Sim {
     motion: Motion,
     seed: Seed,
     clock: f64,
-    synced: bool,
+    link: Link,
+    /// Seconds since the link was lost, for what still blinks.
+    lost_for: f64,
+    /// When each merge's ring started.
+    ripples: Vec<f64>,
+    /// A star for each merge, and when it was lit.
+    stars: VecDeque<(Point, f64)>,
+    /// When the usage limit resets, as the caller words it.
+    reset: Option<String>,
     /// Mothers first, so their escorts see where they are now.
     flyers: Vec<Flyer>,
     /// How much of each body shows.
@@ -131,7 +296,11 @@ impl Sim {
             motion,
             seed: Seed::new(seed),
             clock: 0.0,
-            synced: false,
+            link: Link::Loading,
+            lost_for: 0.0,
+            ripples: Vec::new(),
+            stars: VecDeque::new(),
+            reset: None,
             flyers: Vec::new(),
             shown: BTreeMap::new(),
             particles: Vec::new(),
@@ -145,43 +314,72 @@ impl Sim {
         }
     }
 
-    /// Take in a new fleet. Craft in the first one start in their seats; later ones fly in.
+    /// The server stopped answering: hold everything where it is until the next [`Sim::sync`].
+    pub fn lose(&mut self) {
+        if self.link == Link::Live {
+            self.link = Link::Lost;
+            self.lost_for = 0.0;
+        }
+    }
+
+    /// When the usage limit resets, shown while a craft is out of usage.
+    pub fn set_reset(&mut self, reset: Option<String>) {
+        self.reset = reset;
+    }
+
+    /// Take in a new fleet. Craft in the first one start in their seats; later ones fly in, and those that are gone
+    /// leave by why they left. What merged or closed before the first one is not replayed.
     pub fn sync(&mut self, fleet: &Fleet) {
-        let mut old: BTreeMap<Key, Flyer> = std::mem::take(&mut self.flyers)
-            .into_iter()
-            .map(|flyer| (flyer.key.clone(), flyer))
-            .collect();
-        let mut new = BTreeSet::new();
-        for mother in &fleet.mothers {
-            let key = Key::Mother(mother.armada.clone());
-            let was = old.remove(&key);
-            if was.is_none() {
-                new.insert(key.clone());
-            }
-            let flyer = self.mother(key, mother, was);
-            self.flyers.push(flyer);
-        }
-        for ship in &fleet.ships {
-            let key = Key::Ship(ship.ws.clone());
-            let was = old.remove(&key);
-            if was.is_none() {
-                new.insert(key.clone());
-            }
-            if let Some(flyer) = self.ship(key, ship, &fleet.mothers, was) {
-                self.flyers.push(flyer);
-            }
-        }
+        let first = self.link == Link::Loading;
+        let mut change = Change::from(std::mem::take(&mut self.flyers));
+        let ships = self.sync_ships(fleet, &mut change);
+        self.sync_mothers(fleet, &mut change);
+        self.flyers.extend(ships);
         self.seat_all();
-        if !self.synced || self.motion == Motion::Reduced {
+        if first || self.motion == Motion::Reduced {
             self.settle();
         } else {
             let entry = Point::new(-24.0, f64::from(self.size.1) * 0.3);
             self.flyers
                 .iter_mut()
-                .filter(|flyer| new.contains(&flyer.key))
+                .filter(|flyer| change.new.contains(&flyer.key))
                 .for_each(|flyer| flyer.at = entry);
+            self.flyers.extend(change.leaving(&fleet.departures));
         }
-        self.synced = true;
+        self.link = Link::Live;
+    }
+
+    /// The craft of the fleet's ships that are still about.
+    fn sync_ships(&mut self, fleet: &Fleet, change: &mut Change) -> Vec<Flyer> {
+        let mut ships = Vec::new();
+        for ship in &fleet.ships {
+            let key = Key::Ship(ship.ws.clone());
+            let way = match (ship.status, ship.place) {
+                (Status::Merged, _) => Some(Way::Fall),
+                (_, Place::CastOff) => Some(Way::CastOff),
+                _ => None,
+            };
+            if let Some(way) = way {
+                change.retire(&key, way);
+                continue;
+            }
+            let was = change.keep(&key);
+            ships.extend(self.ship(key, ship, &fleet.mothers, was));
+        }
+        ships
+    }
+
+    fn sync_mothers(&mut self, fleet: &Fleet, change: &mut Change) {
+        for mother in &fleet.mothers {
+            let key = Key::Mother(mother.armada.clone());
+            if mother.finished {
+                change.retire(&key, Way::Fall);
+                continue;
+            }
+            let was = change.keep(&key);
+            let flyer = self.mother(key, mother, was);
+            self.flyers.push(flyer);
+        }
     }
 
     fn flyer(&mut self, key: Key, race: Race, body: Body, was: Option<Flyer>) -> Flyer {
@@ -213,6 +411,9 @@ impl Sim {
                 arrived: false,
                 phase: self.seed.next() * 9.0,
                 trail: VecDeque::new(),
+                mergeable: false,
+                problems: 0,
+                exit: None,
             },
         }
     }
@@ -241,7 +442,7 @@ impl Sim {
             // an escort is wherever its mother is
             (Some((.., body)), ..) => *body,
             // it stays where it is
-            (None, crate::fleet::Place::Hold(_), Some(was)) => was.body,
+            (None, Place::Hold(_), Some(was)) => was.body,
             (None, place, _) => place.body()?,
         };
         let flyer = self.flyer(key, ship.race, body, was);
@@ -257,6 +458,8 @@ impl Sim {
             chevrons: ship.chevrons,
             status: ship.status,
             load: ship.load,
+            mergeable: ship.stage == Stage::Mergeable,
+            problems: ship.problems,
             escorts: escort.map(|(armada, ..)| armada),
             slot,
             ..flyer
@@ -268,11 +471,11 @@ impl Sim {
         let mut taken: BTreeSet<(usize, usize)> = self
             .flyers
             .iter()
-            .filter(|flyer| flyer.kind() == Kind::Ship && !flyer.hidden())
+            .filter(|flyer| flyer.seated() && !flyer.hidden())
             .map(|flyer| (index_of(flyer.body), flyer.slot))
             .collect();
         for flyer in &mut self.flyers {
-            if flyer.kind() != Kind::Ship || !flyer.hidden() {
+            if !flyer.seated() || !flyer.hidden() {
                 continue;
             }
             let body = index_of(flyer.body);
@@ -355,9 +558,9 @@ impl Sim {
 
     /// The craft on a body's first orbit, which share it out evenly.
     fn ranked(&self, body: Body) -> impl Iterator<Item = &Flyer> {
-        self.flyers.iter().filter(move |other| {
-            other.kind() == Kind::Ship && other.body == body && other.slot < layout::INNER
-        })
+        self.flyers
+            .iter()
+            .filter(move |other| other.seated() && other.body == body && other.slot < layout::INNER)
     }
 
     /// Circling an arrived mother, or in formation behind one under way.
@@ -405,6 +608,8 @@ impl Sim {
             Body::Lint | Body::Typecheck | Body::Format | Body::Test | Body::Build | Body::Other
         );
         match flyer.kind() {
+            // stern to the buoy it is moored to
+            Kind::Ship | Kind::Escort if flyer.status == Status::Blocked => 0.0,
             Kind::Mother => 0.0,
             // nose to the body it works on
             Kind::Ship if checking && flyer.status == Status::Working => round + PI,
@@ -416,6 +621,7 @@ impl Sim {
     fn wanted(&self) -> BTreeSet<usize> {
         self.flyers
             .iter()
+            .filter(|flyer| flyer.exit.is_none())
             .map(|flyer| flyer.body)
             .chain([Body::Merge])
             .map(index_of)
@@ -428,11 +634,27 @@ impl Sim {
             return;
         }
         let dt = elapsed.as_secs_f64().min(LONGEST_STEP);
+        if self.link == Link::Lost {
+            self.lost_for += dt;
+            return;
+        }
         self.clock += dt;
         self.fade(dt);
         for index in 0..self.flyers.len() {
-            self.fly(index, dt);
+            if self
+                .flyers
+                .get(index)
+                .is_some_and(|flyer| flyer.exit.is_some())
+            {
+                self.depart(index, dt);
+            } else {
+                self.fly(index, dt);
+            }
         }
+        self.flyers
+            .retain(|flyer| flyer.exit.is_none_or(|exit| exit.part() < 1.0));
+        let clock = self.clock;
+        self.ripples.retain(|start| clock - start < RIPPLE);
         self.particles.retain_mut(|particle| {
             particle.at = particle
                 .at
@@ -458,6 +680,39 @@ impl Sim {
             };
             *shown > 0.0
         });
+    }
+
+    /// Move a leaving craft, and light a star for one that fell in.
+    fn depart(&mut self, index: usize, dt: f64) {
+        let hole = layout::body_at(Body::Merge, self.clock, self.size);
+        let width = f64::from(self.size.0);
+        let Some(flyer) = self.flyers.get_mut(index) else {
+            return;
+        };
+        let Some(exit) = flyer.exit.map(|exit| exit.older(dt)) else {
+            return;
+        };
+        let pose = exit.pose(hole, width);
+        flyer.exit = Some(exit);
+        flyer.at = pose.at;
+        flyer.angle = pose.angle;
+        flyer.arrived = false;
+        flyer.speed = 0.0;
+        flyer.drive = if exit.way == Way::Fall {
+            90.0
+        } else {
+            flyer.drive
+        };
+        if exit.way == Way::Fall && exit.part() >= 1.0 {
+            self.ripples.push(self.clock);
+            let spot = Point::new(
+                self.seed.next() * width,
+                self.seed.next() * f64::from(self.size.1),
+            );
+            self.stars.push_back((spot, self.clock));
+            let spare = self.stars.len().saturating_sub(NEW_STARS);
+            self.stars.drain(..spare);
+        }
     }
 
     fn fly(&mut self, index: usize, dt: f64) {
@@ -492,7 +747,10 @@ impl Sim {
             .iter()
             .enumerate()
             .filter(|(other, craft)| {
-                *other != index && !craft.hidden() && !(arrived && craft.arrived)
+                *other != index
+                    && craft.exit.is_none()
+                    && !craft.hidden()
+                    && !(arrived && craft.arrived)
             })
             .map(|(_, craft)| Neighbour {
                 at: craft.at,
@@ -504,25 +762,16 @@ impl Sim {
             .map(|body| (body, layout::body_at(body, self.clock, self.size)));
         let velocity = flight::steer(&helm, neighbours, bodies, dt);
         let speed = (velocity.across - drift.across).hypot(velocity.down - drift.down);
-        let heading = if speed > 5.0 {
-            velocity.down.atan2(velocity.across)
-        } else {
-            Self::resting(flyer, round)
+        let heading = match () {
+            // it tumbles until the repair starts
+            () if flyer.status == Status::Failing && arrived => flyer.angle + 0.5,
+            () if speed > 5.0 => velocity.down.atan2(velocity.across),
+            () => Self::resting(flyer, round),
         };
         let share = dt * if kind == Kind::Mother { 0.8 } else { 1.7 };
         let angle = flight::turn(flyer.angle, heading, share);
-        let exhaust = (drive > 60.0 && !flyer.hidden() && self.seed.next() < dt * 7.0).then(|| {
-            let (sin, cos) = angle.sin_cos();
-            Particle {
-                at: flyer.at.moved(-cos * 17.0, -sin * 17.0),
-                velocity: Point::new(
-                    -cos * 9.0 + self.seed.between(-3.0, 3.0),
-                    -sin * 9.0 + self.seed.between(-3.0, 3.0),
-                ),
-                life: 1.0,
-            }
-        });
-        self.particles.extend(exhaust);
+        let sparks = sparks(&mut self.seed, flyer, (drive, angle), dt);
+        self.particles.extend(sparks.into_iter().flatten());
         let Some(flyer) = self.flyers.get_mut(index) else {
             return;
         };
@@ -574,7 +823,7 @@ impl Sim {
             let here = || {
                 self.flyers
                     .iter()
-                    .filter(move |flyer| flyer.kind() == Kind::Ship && flyer.body == body)
+                    .filter(move |flyer| flyer.seated() && flyer.body == body)
             };
             let hidden = here().filter(|flyer| flyer.hidden()).count();
             (hidden > 0).then(|| (body, here().count(), hidden))

@@ -129,6 +129,11 @@ pub enum SpriteKey {
         width: u32,
         height: u32,
     },
+    /// Another bitmap at so many sixteenths of its size.
+    Shrunk {
+        of: Box<Self>,
+        level: u8,
+    },
     /// Another bitmap with some of its pixels dithered away.
     Dithered {
         of: Box<Self>,
