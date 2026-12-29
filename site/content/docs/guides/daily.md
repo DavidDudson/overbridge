@@ -23,6 +23,12 @@ weight = 3
 | change its model | `overbridge model <name> <model>` |
 | run a set of items in order | `/armada` in the orchestrator |
 
+## Look at a page or a recording
+
+`overbridge render page.html --size 800x600` writes a local page to a PNG. `overbridge frames demo.mp4 --at 1,2` takes frames from a video, or one every few seconds with `--every`, and `--crop WxH+X+Y` cuts each one. Both need `bubblewrap`, run with no network and write to the workspace's scratch folder.
+
+{{<demo name="cli-render" />}}
+
 ## Next
 
 Start another item as in [the work loop](@/docs/guides/loop.md), or try the [GUI](@/docs/guides/gui.md).
