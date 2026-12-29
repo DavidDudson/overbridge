@@ -282,9 +282,19 @@ pub(crate) fn read_prs(
     numbers: &[u64],
     fresh: bool,
 ) -> Option<Vec<(u64, Option<GhItem>)>> {
-    let repository = light_read::read(ctx, slug, (numbers, &[]), fresh).ok()?;
+    read_repo(ctx, slug, numbers, fresh).ok()
+}
 
-    Some(light_items(&repository, slug, numbers))
+/// [`read_prs`], keeping why the read failed.
+pub(crate) fn read_repo(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    numbers: &[u64],
+    fresh: bool,
+) -> Result<Vec<(u64, Option<GhItem>)>, String> {
+    let repository = light_read::read(ctx, slug, (numbers, &[]), fresh)?;
+
+    Ok(light_items(&repository, slug, numbers))
 }
 
 /// Read PR `number` of `slug` once and live: a person is waiting for the answer.

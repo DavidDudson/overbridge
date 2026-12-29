@@ -108,6 +108,7 @@ mod watch_local_review;
 mod watch_prs;
 mod watch_review;
 mod watch_session;
+mod watch_unreadable;
 mod watch_waits;
 mod watch_wake;
 mod window;
