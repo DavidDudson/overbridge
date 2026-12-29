@@ -109,27 +109,31 @@ const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
         Tone::Changed => None,
-        Tone::Added => Some(Token::StatusDone),
-        Tone::Removed => Some(Token::StatusFailed),
+        Tone::Added => Some(Token::DiffAddedInk),
+        Tone::Removed => Some(Token::DiffRemovedInk),
     }
 }
 
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
-        Tone::Added => Token::StatusDone,
-        Tone::Removed => Token::StatusFailed,
+        Tone::Added => Token::DiffAddedInk,
+        Tone::Removed => Token::DiffRemovedInk,
         Tone::Changed => Token::InkBright,
         Tone::Context => Token::InkMuted,
     }
 }
 
-/// Changed words are bold, as in git's word diffs.
 const fn weight(changed: bool) -> FontWeight {
     if changed {
         FontWeight::BOLD
     } else {
         FontWeight::NORMAL
     }
+}
+
+/// Bold does not show on a space, so a changed run of them is underlined.
+fn underlined(changed: bool, text: &str) -> bool {
+    changed && text.trim().is_empty()
 }
 
 /// The cursor row in a selection gets a bright bar, so the moving end stays visible.
@@ -1167,8 +1171,9 @@ impl DiffPane {
             Some(token) => piece.text_color(self.colour(token)),
             None => piece,
         };
-        if segment.changed {
-            piece.font_weight(weight(true))
+        let piece = piece.font_weight(weight(segment.changed));
+        if underlined(segment.changed, &segment.text) {
+            piece.underline()
         } else {
             piece
         }
@@ -3033,13 +3038,13 @@ Binary files a/i.png and b/i.png differ
             (Tone::Context, (syntax, Token::InkMuted, "\u{a0}\u{a0}")),
             (
                 Tone::Added,
-                (Some(Token::StatusDone), Token::StatusDone, "+\u{a0}"),
+                (Some(Token::DiffAddedInk), Token::DiffAddedInk, "+\u{a0}"),
             ),
             (
                 Tone::Removed,
                 (
-                    Some(Token::StatusFailed),
-                    Token::StatusFailed,
+                    Some(Token::DiffRemovedInk),
+                    Token::DiffRemovedInk,
                     "\u{2212}\u{a0}",
                 ),
             ),
@@ -3051,6 +3056,16 @@ Binary files a/i.png and b/i.png differ
                 "{tone:?}"
             );
         }
+    }
+
+    #[test]
+    fn only_a_changed_run_of_spaces_is_underlined() {
+        let cases = [(true, "  "), (true, "\t"), (true, "two"), (false, " ")];
+
+        assert_eq!(
+            cases.map(|(changed, text)| underlined(changed, text)),
+            [true, true, false, false]
+        );
     }
 
     #[test]
