@@ -37,7 +37,8 @@ impl Panel {
             | Content::Shell
             | Content::Editor
             | Content::Turns
-            | Content::Inbox => None,
+            | Content::Inbox
+            | Content::Tasks => None,
         }
     }
 

@@ -70,7 +70,7 @@
     "file": "{\"kind\":\"finding\",\"id\":\"b-882b5588986b\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"PRRT_2\",\"file\":\"src/b.ts\",\"line\":10,\"severity\":\"change-requested\",\"category\":\"potential issue\",\"summary\":\"Guard the null path.\",\"recommendation\":\"_⚠️ Potential issue_ | _🟠 Major_\\n\\n**Guard the null path.**\\n\\nDetails.\",\"repo\":\"repo-x\",\"pr\":12}\n{\"kind\":\"finding\",\"id\":\"b-7dee1223909f\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"PRRT_3\",\"file\":\"src/c.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"nitpick\",\"summary\":\"Rename x\",\"recommendation\":\"<!-- hidden -->\\n_🧹 Nitpick_ | _🔵 Trivial_\\n\\n**Rename x**\\n\\nmore\",\"repo\":\"repo-x\",\"pr\":12}\n"
   },
   {
-    "name": "human-and-empty-threads-are-none",
+    "name": "human-threads-count-and-empty-ones-do-not",
     "context": {
       "pr": "o/r#1",
       "threads": [
@@ -80,6 +80,7 @@
           "line": 1,
           "outdated": false,
           "bot": false,
+          "commit": "9F1C0DE4",
           "hunk": "",
           "comments": [
             {
@@ -115,8 +116,8 @@
         }
       ]
     },
-    "stdout": "{\"recorded\":0,\"pr\":1,\"findings\":[]}\n",
-    "file": ""
+    "stdout": "{\"recorded\":1,\"pr\":1,\"findings\":[{\"id\":\"b-214b7cd6103c\",\"thread\":\"PRRT_4\",\"source\":\"human\",\"file\":\"a.ts\",\"line\":1,\"severity\":\"unrated\",\"summary\":\"please change\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-214b7cd6103c\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"human\",\"reviewer\":\"alice\",\"thread\":\"PRRT_4\",\"file\":\"a.ts\",\"line\":1,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"please change\",\"recommendation\":\"please change\",\"repo\":\"r\",\"pr\":1,\"sha\":\"9f1c0de4\"}\n"
   },
   {
     "name": "no-line-and-other-bot",

@@ -261,7 +261,8 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
-        | Content::Inbox => artifacts_host::location(shell),
+        | Content::Inbox
+        | Content::Tasks => artifacts_host::location(shell),
     };
     let comment = (content == Content::Artifacts)
         .then(|| artifacts_host::comments_view::pick_button(shell, cx))
@@ -298,6 +299,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Shell
         | Content::Editor
         | Content::Turns
+        | Content::Tasks
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
         Content::Inbox => inbox_host::area(shell, ws, cx),
     };

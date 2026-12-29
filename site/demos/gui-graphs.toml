@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Perf trends and Checks queue graphs with axis ticks, stacked bars and gaps."
+width = 1280
+height = 720
+video = "gui-graphs-cd3bcd75.mp4"
+video_sha256 = "cd3bcd754415b1bed91ef07411724b8cb898c952c4abae1a7ab6c06623e32bdf"
+poster = "gui-graphs-b3e58ef8.png"
+poster_sha256 = "b3e58ef8cf1e93a9eb5ffd7b6f28ba3b62b4639a85346e22a4548c73d52153a2"
