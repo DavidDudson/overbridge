@@ -45,6 +45,8 @@ pub struct ButtonView {
     pub text: String,
     /// From the button's status command.
     pub color: Option<String>,
+    /// Drawn before the lineage.
+    pub left: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +126,11 @@ impl TopPane {
         self.press_digit(index.saturating_add(1));
     }
 
+    /// Asks the server to rerun every button's status and reread the PRs.
+    pub fn force_refresh(&mut self) {
+        self.intent = top::forced_refresh_request(&self.ws).map(Intent::Refresh);
+    }
+
     fn press_digit(&mut self, digit: usize) {
         let key = self
             .top
@@ -187,6 +194,7 @@ impl Pane<TopView> for TopPane {
                     digit: index.checked_add(1).filter(|digit| *digit <= DIGIT_BUTTONS),
                     text: button.text,
                     color: button.color.map(str::to_owned),
+                    left: button.left,
                 })
                 .collect(),
             notes,
@@ -263,6 +271,19 @@ mod tests {
             [(Some(1), "open", Some("green"))]
         );
         assert_eq!(view.notes, ["gh slow"]);
+    }
+
+    #[test]
+    fn a_button_takes_the_side_the_server_names() {
+        let view = loaded().view();
+
+        assert_eq!(
+            view.buttons
+                .iter()
+                .map(|button| button.left)
+                .collect::<Vec<_>>(),
+            [true]
+        );
     }
 
     #[test]

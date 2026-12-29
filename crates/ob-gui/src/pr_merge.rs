@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use ob_action::Action;
-use ob_gui_api::{Header, PrState};
+use ob_gui_api::{Header, HeaderPr, PrState};
 use ob_gui_views::ActionCall;
 use serde_json::Value;
 use url::Url;
@@ -40,7 +40,10 @@ fn reference(url: &str) -> Option<String> {
 }
 
 pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
-    let pr = lead(header).ok_or("no PR")?;
+    target_of(lead(header).ok_or("no PR")?)
+}
+
+pub(crate) fn target_of(pr: &HeaderPr) -> Result<Target, &'static str> {
     if pr.state != PrState::Mergeable {
         return Err("not mergeable");
     }
@@ -61,7 +64,10 @@ pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
 }
 
 pub(crate) fn draft_call(header: &Header) -> Result<ActionCall, &'static str> {
-    let pr = lead(header).ok_or("no PR")?;
+    draft_call_of(lead(header).ok_or("no PR")?)
+}
+
+pub(crate) fn draft_call_of(pr: &HeaderPr) -> Result<ActionCall, &'static str> {
     if !pr.claimed {
         return Err("not claimed by this workspace");
     }
@@ -99,6 +105,15 @@ pub(crate) struct Button {
     pub(crate) disabled: bool,
 }
 
+/// What one PR of the details panel offers; a refusal is why its button is off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RowActions {
+    pub(crate) draft_label: &'static str,
+    pub(crate) draft_refusal: Option<&'static str>,
+    pub(crate) merge_label: &'static str,
+    pub(crate) merge_refusal: Option<&'static str>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
     Armed(String, Instant),
@@ -134,14 +149,54 @@ impl Merges {
         }
     }
 
+    /// None for a merged or closed PR, which has nothing left to do.
+    pub(crate) fn row(
+        &self,
+        pr: &HeaderPr,
+        now: Instant,
+        down: Option<&'static str>,
+        merge_down: Option<&'static str>,
+    ) -> Option<RowActions> {
+        if matches!(pr.state, PrState::Merged | PrState::Closed) {
+            return None;
+        }
+        let button = self.button_of(pr, now, merge_down);
+        let merge_refusal = merge_down.or_else(|| {
+            button.map_or_else(
+                || target_of(pr).err(),
+                |shown| shown.disabled.then_some("merging"),
+            )
+        });
+
+        Some(RowActions {
+            draft_label: if pr.draft {
+                "Mark ready"
+            } else {
+                "Convert to draft"
+            },
+            draft_refusal: down.or_else(|| draft_call_of(pr).err()),
+            merge_label: button.map_or("Merge", |shown| shown.label),
+            merge_refusal,
+        })
+    }
+
     pub(crate) fn button(
         &self,
         header: &Header,
         now: Instant,
         refusal: Option<&str>,
     ) -> Option<Button> {
-        let reference = lead(header).and_then(|pr| reference(&pr.url))?;
-        let shown = target(header).ok();
+        self.button_of(lead(header)?, now, refusal)
+    }
+
+    pub(crate) fn button_of(
+        &self,
+        pr: &HeaderPr,
+        now: Instant,
+        refusal: Option<&str>,
+    ) -> Option<Button> {
+        let reference = reference(&pr.url)?;
+        let shown = target_of(pr).ok();
         let busy = |label| {
             Some(Button {
                 label,
@@ -169,7 +224,7 @@ impl Merges {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{HeaderPr, HeaderRepo};
+    use ob_gui_api::HeaderRepo;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -195,6 +250,30 @@ mod tests {
             }],
             ..Header::default()
         }
+    }
+
+    #[test]
+    fn a_row_offers_its_own_prs_actions_and_says_why_merge_is_off() {
+        let draft = HeaderPr {
+            draft: true,
+            ..pr()
+        };
+        let merges = Merges::default();
+        let now = Instant::now();
+
+        let row = merges.row(&draft, now, None, None).expect("open PR");
+        assert_eq!(row.draft_label, "Mark ready");
+        assert_eq!(row.draft_refusal, None);
+        assert_eq!(row.merge_refusal, Some("still a draft"));
+        let down = Some("server disconnected");
+        let off = merges.row(&pr(), now, down, down).expect("open PR");
+        assert_eq!(off.draft_refusal, down);
+        assert_eq!(off.merge_refusal, down);
+        let landed = HeaderPr {
+            state: PrState::Merged,
+            ..pr()
+        };
+        assert_eq!(merges.row(&landed, now, None, None), None);
     }
 
     #[test]

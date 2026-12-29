@@ -28,7 +28,8 @@
           "reviewers": [
             {
               "name": "Copilot",
-              "state": "none"
+              "state": "none",
+              "url": "https://example.test/app/pull/8"
             }
           ]
         }

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
+use ob_proto::gui::{ButtonSide, StateCard, Top, TopButton, TopLink};
 use ob_state::Headline;
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,6 +15,8 @@ pub struct ButtonIn {
     pub text: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub side: Option<ButtonSide>,
 }
 
 /// What `refreshTop` stores (`TopCache`), less what the GUI does not show; fields the model does not name (worktree,
@@ -77,6 +79,7 @@ pub fn top(input: Input) -> Top {
                 key: key.to_owned(),
                 text: button.text.clone(),
                 color: button.color.clone(),
+                side: button.side,
             })
             .collect(),
         message: cache.message,

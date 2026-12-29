@@ -212,12 +212,14 @@ pub(crate) fn row(
         .iter()
         .enumerate()
         .map(|(index, row)| line(index, row, theme, on_click));
-    let buttons = view
-        .buttons
-        .iter()
-        .enumerate()
-        .map(|(index, item)| button(index, item, down, theme, on_click));
-    let controls: Vec<Control> = lines.chain(buttons).collect();
+    let buttons = |left: bool| {
+        view.buttons
+            .iter()
+            .enumerate()
+            .filter(move |(_, item)| item.left == left)
+            .map(|(index, item)| button(index, item, down, theme, on_click))
+    };
+    let controls: Vec<Control> = buttons(true).chain(lines).chain(buttons(false)).collect();
 
     (!controls.is_empty() || note.is_some()).then(|| ViewHeader {
         controls,
@@ -266,6 +268,7 @@ mod tests {
                 digit: Some(1),
                 text: "open".to_owned(),
                 color: None,
+                left: false,
             }],
             ..empty.clone()
         };

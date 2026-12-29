@@ -4,7 +4,7 @@ use ob_action::Action;
 use ob_gui_api::control_ids::{
     ControlId, MORE_ADD_REPO, MORE_BUTTON, MORE_CLEAN_UP, MORE_EDITOR, MORE_FREEZE, MORE_HOLD,
     MORE_ITEM, MORE_MODEL, MORE_PR_AUTO, MORE_PR_NO_AUTO, MORE_PR_RERUN, MORE_PR_UPDATE,
-    MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RESTART, MORE_TERMINAL,
+    MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RECHECK, MORE_RESTART, MORE_TERMINAL,
 };
 use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
@@ -32,6 +32,7 @@ pub(crate) enum More {
     Hold,
     AddRepo,
     Ready,
+    Recheck,
     Pr(TopMenuPrAct),
     Freeze,
     CleanUp,
@@ -58,6 +59,7 @@ impl More {
             Self::Hold => "more:hold",
             Self::AddRepo => "more:add-repo",
             Self::Ready => "more:ready",
+            Self::Recheck => "more:recheck",
             Self::Pr(TopMenuPrAct::Update) => "more:pr-update",
             Self::Pr(TopMenuPrAct::Rerun) => "more:pr-rerun",
             Self::Pr(TopMenuPrAct::Auto) => "more:pr-auto",
@@ -80,6 +82,7 @@ impl More {
             Self::Hold => MORE_HOLD,
             Self::AddRepo => MORE_ADD_REPO,
             Self::Ready => MORE_READY,
+            Self::Recheck => MORE_RECHECK,
             Self::Pr(TopMenuPrAct::Update) => MORE_PR_UPDATE,
             Self::Pr(TopMenuPrAct::Rerun) => MORE_PR_RERUN,
             Self::Pr(TopMenuPrAct::Auto) => MORE_PR_AUTO,
@@ -102,6 +105,7 @@ impl More {
             Self::Hold => "Hold until a workspace or PR lets it go",
             Self::AddRepo => "Add a repo",
             Self::Ready => "Mark ready for review or convert to draft",
+            Self::Recheck => "Rerun button status",
             Self::Pr(_) => "PR",
             Self::Freeze => "Icebox or thaw",
             Self::CleanUp => "Clean up",
@@ -121,6 +125,7 @@ impl More {
             | Self::Hold
             | Self::AddRepo
             | Self::Ready
+            | Self::Recheck
             | Self::Pr(_) => None,
         }
     }
@@ -349,6 +354,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
         )
     }));
     let frozen = card.iceboxed.then(|| held_word(card).to_owned());
+    rows.push(row(More::Recheck, More::Recheck.title(), down.clone()));
     rows.push(model(
         facts.settings,
         down.clone().or_else(|| frozen.clone()),
@@ -464,6 +470,7 @@ mod tests {
                 ("Open in external terminal", None),
                 ("Open #7", None),
                 ("Run the check", None),
+                ("Rerun button status", None),
                 ("Model and effort", Some("no model to pick")),
                 ("Restart the agent", None),
                 ("Hold until a workspace or PR lets it go", None),
@@ -612,6 +619,7 @@ mod tests {
             refused,
             [
                 &More::Button("app/check".to_owned()),
+                &More::Recheck,
                 &More::Model,
                 &More::Restart,
                 &More::Hold,

@@ -6,6 +6,7 @@
   "AppRow": ["available", "dir", "id", "label", "log", "owner", "repo", "status", "workspace"],
   "AppStarter": [],
   "AppUsage": ["id", "memoryKb", "repo", "upSeconds", "workspace"],
+  "ButtonSide": [],
   "Apps": ["problems", "rows"],
   "AppsUsage": ["rows"],
   "Armada": ["items", "mode", "name", "paused"],

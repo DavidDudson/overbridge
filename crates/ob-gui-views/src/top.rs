@@ -7,7 +7,8 @@ use ob_gui_api::{
     PrState, Priority, Reviewer,
 };
 use ob_proto::gui::{
-    PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopJob, TopJobState, TopLink, TopPr,
+    ButtonSide, PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopJob, TopJobState,
+    TopLink, TopPr,
 };
 
 use crate::key::{plain, workspace};
@@ -56,6 +57,8 @@ pub struct ButtonLine<'model> {
     pub text: String,
     /// From the `status` command.
     pub color: Option<&'model str>,
+    /// Drawn before the lineage, not after it.
+    pub left: bool,
 }
 
 /// The shell carries it out.
@@ -237,6 +240,12 @@ fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
             .map(|reviewer| Reviewer {
                 name: plain(&reviewer.name),
                 state: plain(&reviewer.state),
+                url: reviewer
+                    .url
+                    .as_deref()
+                    .and_then(openable)
+                    .unwrap_or_default()
+                    .to_owned(),
             })
             .collect(),
         checks: pr.checks.as_ref().map(|checks| HeaderChecks {
@@ -317,6 +326,7 @@ fn button_line(button: &TopButton) -> ButtonLine<'_> {
         key: &button.key,
         text: plain(text.unwrap_or(fallback)),
         color: button.color.as_deref(),
+        left: button.side == Some(ButtonSide::Left),
     }
 }
 
@@ -332,6 +342,15 @@ pub fn refresh_request(ws: &str) -> Option<Request> {
     workspace(ws).map(|name| Request {
         method: "POST",
         path: format!("/refresh/top/{name}"),
+    })
+}
+
+/// A refresh that reruns every button's `status` command and rereads the PRs, cached or not.
+#[must_use]
+pub fn forced_refresh_request(ws: &str) -> Option<Request> {
+    refresh_request(ws).map(|request| Request {
+        path: format!("{}?force=1", request.path),
+        ..request
     })
 }
 
@@ -496,7 +515,8 @@ mod tests {
             got.repos[0].prs[0].reviewers,
             [Reviewer {
                 name: "Copilot".to_owned(),
-                state: "none".to_owned()
+                state: "none".to_owned(),
+                url: "https://example.test/app/pull/8".to_owned()
             }]
         );
         assert_eq!(got.repos[0].prs[0].title, "feat: x");
@@ -525,6 +545,7 @@ mod tests {
     ) {
         let mut top = fixture();
         top.buttons = vec![TopButton {
+            side: None,
             key: key.to_owned(),
             text: text.map(str::to_owned),
             color: None,
