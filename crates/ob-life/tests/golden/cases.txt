@@ -313,6 +313,7 @@ rl-ghost | - | relaunch ghost
 rlagents-iceboxed | - | relaunch w4
 mdl-prints-default | - | model w1
 mdlcfg-prints-root-model | - | model w1
+mdlplan-prints-effort | - | model w1
 mdlws-prints-own-model | - | model w1
 mdlbadcfg-config-error | - | model w1
 mdl-bad-model | - | model w1 'bad model'

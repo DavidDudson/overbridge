@@ -41,9 +41,22 @@ fn choose(role: &Value, limits: Option<Limits>) -> Planning {
 /// marked past planning, when this launch is no planning run or no `planning` role is set.
 pub(crate) fn at_launch(meta: &Path, ws: &str, root: &Value, now_ms: f64) -> Option<Planning> {
     let role = root.pointer("/agentRoles/planning");
-    let Some(role) = role.filter(|_| planning::applies(meta, ws)) else {
-        // best effort, as the record is: it only feeds a view
-        drop(planning::end(meta, ws));
+    let applies = planning::applies(meta, ws);
+    let Some(role) = role.filter(|_| applies) else {
+        // this launch starts on no planning choice, so none is left to show
+        if let Some(held) = planning::read(meta, ws) {
+            let done = held.done || !applies;
+            // best effort: a failed write leaves the old choice showing
+            drop(planning::write(
+                meta,
+                ws,
+                &Planning {
+                    done,
+                    ..Planning::default()
+                },
+            ));
+        }
+
         return None;
     };
     let limits = std::fs::read_to_string(meta.join("limits.json"))
@@ -60,12 +73,38 @@ pub(crate) fn at_launch(meta: &Path, ws: &str, root: &Value, now_ms: f64) -> Opt
 
 #[cfg(test)]
 mod tests {
+    use ob_fs::planning::{self, Planning};
     use ob_state::Limits;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
 
-    use super::choose;
+    use super::{at_launch, choose};
+
+    #[test]
+    fn a_launch_past_planning_forgets_the_choice() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = dir.path();
+        let chosen = Planning {
+            effort: Some("high".to_owned()),
+            reason: Some("no current usage reading".to_owned()),
+            ..Planning::default()
+        };
+        let past = Planning {
+            done: true,
+            ..Planning::default()
+        };
+
+        planning::write(meta, "w", &chosen).expect("record");
+        assert_eq!(at_launch(meta, "w", &json!({}), 0.0), None);
+        assert_eq!(planning::read(meta, "w"), Some(Planning::default()));
+
+        planning::write(meta, "w", &chosen).expect("record");
+        std::fs::create_dir_all(meta.join("phase")).expect("phase folder");
+        std::fs::write(meta.join("phase/w.json"), r#"{"phase":"implement"}"#).expect("phase");
+        assert_eq!(at_launch(meta, "w", &json!({}), 0.0), None);
+        assert_eq!(planning::read(meta, "w"), Some(past));
+    }
 
     #[rstest]
     #[case::low(Some(40.0), Some(12.0), "high", "5-hour limit 40% used, below 75%")]

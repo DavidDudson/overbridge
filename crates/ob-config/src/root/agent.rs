@@ -331,7 +331,6 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
     Some(Value::Object(out))
 }
 
-/// A bad name or value is reported at `at`.
 /// `agent-roles.planning.high-usage`: the effort from `at` percent of either usage limit on. Both keys are needed.
 fn parse_high_usage(pred: &mut Problems, layer: &Obj, at: &str) -> Option<Value> {
     let raw = def(layer, "high-usage")?;
@@ -358,6 +357,7 @@ fn parse_high_usage(pred: &mut Problems, layer: &Obj, at: &str) -> Option<Value>
     Some(json!({ "at": percent?, "effort": level? }))
 }
 
+/// A bad name or value is reported at `at`.
 fn env_pairs(pred: &mut Problems, env: &Obj, at: &str) -> Obj {
     let mut pairs = Obj::new();
 

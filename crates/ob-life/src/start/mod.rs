@@ -410,17 +410,18 @@ fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
 }
 
 /// Marks a new workspace's run, or forgets an earlier one's record under the same name.
-fn record_planning(ctx: &Ctx<'_>, ws: &str, planning: bool) -> Result<(), Failure> {
+fn record_planning(ctx: &mut Ctx<'_>, ws: &str, planning: bool) {
     let meta = ctx.env.meta();
 
     if !planning {
         ob_fs::planning::clear(&meta, ws);
 
-        return Ok(());
+        return;
     }
 
-    ob_fs::planning::write(&meta, ws, &ob_fs::planning::Planning::default())
-        .map_err(|fault| Failure::say(fault.to_string()))
+    if let Err(fault) = ob_fs::planning::write(&meta, ws, &ob_fs::planning::Planning::default()) {
+        log(ctx, &format!("warning: {fault}"));
+    }
 }
 
 /// Creates a workspace holding `repo` on `branch` and starts its agent, or starts the agent of the one already claiming it.
@@ -481,7 +482,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         return Err(fault);
     }
     scaffold(ctx, name)?;
-    record_planning(ctx, name, at.planning)?;
+    record_planning(ctx, name, at.planning);
     require_tab(
         ctx,
         &Opening {

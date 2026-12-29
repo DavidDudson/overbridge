@@ -183,9 +183,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
 
     // any phase but `plan` ends the planning run, so a later restart does not repeat its effort
-    let done = done.and_then(|()| match ask {
-        Ask::Set { phase: "plan", .. } => Ok(()),
-        Ask::Clear | Ask::Set { .. } => ob_fs::planning::end(&env.meta(), ws),
+    let done = done.inspect(|()| match ask {
+        Ask::Set { phase: "plan", .. } => {}
+        // best effort: the phase is written, and a failed record only repeats the planning effort
+        Ask::Clear | Ask::Set { .. } => drop(ob_fs::planning::end(&env.meta(), ws)),
     });
 
     match done {

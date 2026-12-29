@@ -49,7 +49,7 @@ pub fn write(meta: &Path, ws: &str, planning: &Planning) -> std::io::Result<()> 
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    crate::write_atomic(&path, format!("{text}\n").as_bytes()).map_err(Into::into)
+    crate::write_atomic(&path, format!("{text:#}\n").as_bytes()).map_err(Into::into)
 }
 
 /// Best effort: a record left behind only shows or repeats an old choice.
@@ -86,7 +86,7 @@ pub fn applies(meta: &Path, ws: &str) -> bool {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Planning, end, applies, read, write};
+    use super::{Planning, applies, end, read, write};
 
     #[test]
     fn a_marked_run_plans_until_its_phase_moves_on() {
