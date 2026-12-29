@@ -14,7 +14,7 @@ use ob_proto::gui::RepoCheckout;
 use crate::apps_menu;
 use crate::controls::button::Button;
 use crate::fonts::Typeset as _;
-use crate::repos_view::{OnIntent, ink};
+use crate::repos_view::{FixPress, OnIntent, ink};
 use crate::running::Entry;
 use crate::status_bar;
 
@@ -26,6 +26,7 @@ pub(crate) enum Intent {
     Toggle(Box<apps_menu::Row>),
     Edit { editor: String, dir: PathBuf },
     NewWorkspace(String),
+    Fix(FixPress),
 }
 
 pub(crate) struct Main<'a> {

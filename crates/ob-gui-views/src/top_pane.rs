@@ -80,6 +80,11 @@ impl TopPane {
         self.top.model().map_or_default(top::header)
     }
 
+    #[must_use]
+    pub const fn loaded(&self) -> bool {
+        self.top.model().is_some()
+    }
+
     /// Returns whether to redraw.
     pub fn changed(&mut self, fetch: &dyn Fetch, changed: &ViewKey) -> bool {
         *changed == ViewKey::Top(self.ws.clone()) && self.top.refresh(fetch, changed)

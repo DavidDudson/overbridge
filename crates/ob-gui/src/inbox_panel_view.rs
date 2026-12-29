@@ -5,18 +5,20 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::control_ids::{INBOX_PANEL_HIDE, INBOX_PANEL_ROW};
+use ob_gui_api::control_ids::{INBOX_PANEL_HIDE, INBOX_PANEL_ROW, INBOX_PANEL_WATCH};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use std::rc::Rc;
 
 use crate::click_log::Press as _;
+use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
-use crate::inbox_panel::{Body, Message, Panel};
+use crate::inbox_panel::{Body, Message, Panel, WatchLine};
 use crate::lucide::Lucide;
+use crate::more_menu::Row as MoreRow;
 
 /// A press on a row, with its id and whether it was open.
 pub(crate) type OnRow = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
@@ -68,8 +70,63 @@ fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
     div().child(head).children(detail).into_any_element()
 }
 
+type OnWatch = Box<dyn Fn(&mut Window, &mut App)>;
+
+/// `entry` is the More menu's watch row, so the button says and refuses what the menu does.
+pub(crate) struct Foot {
+    pub(crate) line: WatchLine,
+    pub(crate) entry: Option<MoreRow>,
+    pub(crate) on_press: OnWatch,
+}
+
+fn foot(watch: Foot, theme: &Theme) -> Div {
+    let Foot {
+        line,
+        entry,
+        on_press,
+    } = watch;
+    let muted = paint(theme, Some(Token::InkMuted));
+    let entry = entry.filter(|_| line.acts);
+    let reason = entry
+        .as_ref()
+        .and_then(|row| row.note.clone().or_else(|| row.reason.clone()));
+    let button = entry.map(move |row| {
+        div()
+            .debug_selector(|| "inbox-panel-watch".to_owned())
+            .flex_none()
+            .child(
+                Button::new("inbox-panel-watch", row.label, theme)
+                    .disabled(row.reason.is_some())
+                    .on_press(INBOX_PANEL_WATCH, move |_, window, cx| on_press(window, cx)),
+            )
+    });
+
+    div()
+        .flex_none()
+        .px(px(f32::from(space::S12)))
+        .py(px(f32::from(space::S8)))
+        .border_t_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S8)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(paint(theme, Some(line.ink)))
+                        .child(line.words),
+                )
+                .children(button),
+        )
+        .children(reason.map(|why| div().text_color(muted).child(why)))
+}
+
 pub(crate) fn view(
     panel: &Panel,
+    watch: Foot,
     theme: &Theme,
     on_row: &OnRow,
     on_hide: impl Fn(&mut Window, &mut App) + 'static,
@@ -139,5 +196,6 @@ pub(crate) fn view(
                 .py(px(f32::from(space::S4)))
                 .children(content),
         )
+        .child(foot(watch, theme))
         .into_any_element()
 }

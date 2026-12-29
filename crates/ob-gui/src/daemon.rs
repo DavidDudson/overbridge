@@ -215,10 +215,15 @@ impl Daemon {
 
     /// The server answers with a 2xx.
     pub(crate) fn post(&self, path: &str) -> Result<(), FetchError> {
+        self.post_reply(path).map(drop)
+    }
+
+    /// The body of a 2xx answer.
+    pub(crate) fn post_reply(&self, path: &str) -> Result<String, FetchError> {
         let reply = self.call("POST", path)?;
 
         if (200..300).contains(&reply.status) {
-            Ok(())
+            Ok(reply.body)
         } else {
             Err(failure(reply))
         }

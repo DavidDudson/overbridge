@@ -18,7 +18,7 @@ use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, RuleRow, W
 use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
-use ob_work::{ArtifactsWanted, gui_artifacts, worklist_decor, worklist_facts};
+use ob_work::{ArtifactsWanted, gui_artifacts, pr_decor, worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -284,6 +284,40 @@ fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
     }
 }
 
+/// `ob-view` runs no command, so obd joins what the `prs` decorators say.
+fn with_pr_decor(root: &Path, lists: &Lists, model: &mut Value) {
+    let env = Env {
+        cwd: root.to_path_buf(),
+        root: root.to_path_buf(),
+        name: None,
+    };
+    let own = [crate::export_run::ob_program()
+        .to_string_lossy()
+        .into_owned()];
+    let held = |kind| lists.get(kind);
+    let Some(decor) = pr_decor(&env, &own, held("prs"), held("reviews")) else {
+        return;
+    };
+
+    if let Some(rows) = model.get_mut("rows").and_then(Value::as_array_mut) {
+        for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+            let found = row
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(|url| decor.rows.get(url));
+            if let Some(found) = found.and_then(|found| serde_json::to_value(found).ok()) {
+                row.insert("decor".to_owned(), found);
+            }
+        }
+    }
+    if let Some(fields) = model.as_object_mut() {
+        fields.insert("columns".to_owned(), json!(decor.columns));
+        if let Some(error) = decor.error {
+            fields.insert("note".to_owned(), json!(error));
+        }
+    }
+}
+
 /// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
 /// leaves it out.
 fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
@@ -394,6 +428,7 @@ pub(crate) async fn answer(
     tops: Tops,
 ) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
+    let held_lists = lists.clone();
 
     if let Some(name) = rest.strip_prefix("config/") {
         return Some(config_section(&handle.root, name));
@@ -454,6 +489,9 @@ pub(crate) async fn answer(
         };
         if let Ok(model) = &mut built {
             with_settings(&root, &meta, &rest, model);
+            if rest.starts_with("prs/") {
+                with_pr_decor(&root, &held_lists, model);
+            }
         }
 
         built

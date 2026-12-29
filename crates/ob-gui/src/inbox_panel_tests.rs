@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use ob_proto::gui::Inbox;
+use ob_gui_api::{Header, HeaderLayer, HeaderPr, HeaderRepo, PrState, Token};
+use ob_proto::gui::{Inbox, TopMenu, TopMenuPr, TopWatch};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-use super::{Body, Message, NOTHING, Panel, panel};
+use super::{Body, Message, NOTHING, Panel, panel, watch_line};
 
 fn inbox(events: &serde_json::Value, handled: u64) -> Inbox {
     serde_json::from_value(json!({"ws": "w", "events": events, "handled": handled}))
@@ -131,4 +132,106 @@ fn without_messages_the_panel_says_why() {
             ("0 unread · 0 handled".to_owned(), Body::Said(NOTHING)),
         ]
     );
+}
+
+const URL: &str = "https://github.com/acme/app/pull/12";
+
+fn headed(state: PrState, layer: Option<HeaderLayer>) -> Header {
+    Header {
+        repos: vec![HeaderRepo {
+            repo: "app".to_owned(),
+            prs: vec![HeaderPr {
+                number: 12,
+                url: URL.to_owned(),
+                state,
+                layer,
+                ..HeaderPr::default()
+            }],
+        }],
+        ..Header::default()
+    }
+}
+
+fn menu(watch: Option<TopWatch>) -> TopMenu {
+    TopMenu {
+        ws: "w1".to_owned(),
+        dir: "/w1".to_owned(),
+        editor: None,
+        kept: None,
+        buttons: Vec::new(),
+        keys: Vec::new(),
+        prs: vec![TopMenuPr {
+            url: URL.to_owned(),
+            reference: "acme/app#12".to_owned(),
+            head: None,
+            watch,
+            entries: Vec::new(),
+        }],
+    }
+}
+
+#[test]
+fn the_watch_line_states_the_mark_and_takes_the_menus_entry() {
+    let cases = [
+        (TopWatch::Watching, "Watching #12", Token::InkMuted),
+        (TopWatch::Stuck, "Watching #12", Token::InkMuted),
+        (
+            TopWatch::Paused,
+            "Watching #12 is paused.",
+            Token::StatusAttention,
+        ),
+        (
+            TopWatch::Off,
+            "Not watching #12. It won't hear about CI, conflicts or reviews.",
+            Token::InkMuted,
+        ),
+        (
+            TopWatch::Pending,
+            "Not watching #12 yet. The watch takes it once the workspace finishes.",
+            Token::InkMuted,
+        ),
+    ];
+    for (watch, words, ink) in cases {
+        let line = watch_line(
+            Some(&headed(PrState::Pending, None)),
+            Some(&Ok(menu(Some(watch)))),
+        );
+
+        assert_eq!(
+            (line.words.as_str(), line.ink, line.acts),
+            (words, ink, true)
+        );
+    }
+}
+
+#[test]
+fn without_an_open_pr_the_watch_line_offers_nothing() {
+    let cases = [
+        (
+            Header::default(),
+            "Watching starts once it has a pull request.",
+        ),
+        (
+            headed(PrState::Merged, None),
+            "Merged, so it is no longer watched.",
+        ),
+        (
+            headed(PrState::Closed, None),
+            "Closed, so it is not watched.",
+        ),
+    ];
+    for (header, words) in cases {
+        let line = watch_line(Some(&header), Some(&Ok(menu(Some(TopWatch::Watching)))));
+
+        assert_eq!((line.words.as_str(), line.acts), (words, false));
+    }
+}
+
+#[test]
+fn the_watch_line_names_the_layer_of_a_stack() {
+    let layer = HeaderLayer { number: 2, of: 3 };
+    let header = headed(PrState::Pending, Some(layer));
+    let line = watch_line(Some(&header), Some(&Ok(menu(Some(TopWatch::Watching)))));
+
+    assert_eq!(line.words, "Watching #12 (layer 2 of 3)");
 }

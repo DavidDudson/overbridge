@@ -145,5 +145,7 @@ pub fn prs(input: Input) -> Prs {
         at,
         rows,
         review_env,
+        columns: Vec::new(),
+        note: None,
     }
 }

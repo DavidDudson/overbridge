@@ -2,12 +2,12 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, IntoElement as _};
-use ob_gui_views::ViewKey;
+use gpui::{AnyElement, Context, IntoElement as _, Window};
+use ob_gui_views::{ViewKey, agent_stop_call, fix_main_call};
 
-use super::{Shell, header_host, new_workspace};
+use super::{Goto, Reply, Shell, header_host, new_workspace};
 use crate::repos_page::{self, Intent};
-use crate::repos_view::{self, OnIntent};
+use crate::repos_view::{self, FixPress, OnIntent};
 use crate::tabs::Tab;
 
 /// Reading the view is what keeps obd syncing the checkout, so only the page shown reads it.
@@ -36,6 +36,23 @@ pub(super) fn pick(shell: &mut Shell, repo: Option<String>, cx: &mut Context<'_,
     cx.notify();
 }
 
+fn press_fix(shell: &mut Shell, press: FixPress, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    match press {
+        FixPress::Start(repo) => {
+            if !shell.repos.starting.insert(repo.clone()) {
+                return;
+            }
+            let call = fix_main_call(&repo);
+            shell.post_reply(Reply::FixPressed(Some(repo)), call, cx);
+            cx.notify();
+        }
+        FixPress::Stop(ws) => {
+            shell.post_reply(Reply::FixPressed(None), agent_stop_call(&ws), cx);
+        }
+        FixPress::Open(ws) => shell.follow(Goto::Workspace(ws), window, cx),
+    }
+}
+
 pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.entity().downgrade();
     let on_intent: OnIntent = Rc::new(move |intent, window, cx| {
@@ -49,6 +66,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 }
             }
             Intent::NewWorkspace(repo) => new_workspace::open_on(shell, &repo, window, cx),
+            Intent::Fix(press) => press_fix(shell, press, window, cx),
         });
     });
     repos_view::screen(&shell.repos, &shell.running.model, &shell.theme, &on_intent)

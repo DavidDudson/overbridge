@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Pressing Alt-U opens the Inbox panel, whose last line says the pull request is watched and offers to pause it."
+width = 1280
+height = 720
+video = "gui-watch-line-ca67944c.mp4"
+video_sha256 = "ca67944ca9e78d9ab1e38a14a3c3fc9d03a46bf94bb6d85aba984e91fdc25908"
+poster = "gui-watch-line-8bc0c39d.png"
+poster_sha256 = "8bc0c39d33a798e2aa7aa097f4807e3ec901a99d8163cd2e314974097b9e5116"

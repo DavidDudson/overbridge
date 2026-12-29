@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: a ready pull request's row offers merge and auto-merge, and the first press of m asks for a second."
+width = 1280
+height = 720
+video = "gui-pr-actions-48426889.mp4"
+video_sha256 = "484268891b6f83d57d2259d7bf10186ffbbde105aae401b4a9a4b6e3e25ba2e8"
+poster = "gui-pr-actions-4ea9d7a0.png"
+poster_sha256 = "4ea9d7a05eb47c165923d79c5752418f830f2610772cb74cf669cd903a9978ab"
