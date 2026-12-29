@@ -21,7 +21,7 @@ use crate::key::{PrKind, ViewKey};
 use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
-use crate::prs::{Entry, RowAct, Stage, listing, offers, stage_of};
+use crate::prs::{Entry, RowAct, Stage, listing, offers, stacks, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -1327,6 +1327,14 @@ impl PrsPane {
             ));
             return;
         }
+        if matches!(act, RowAct::Pr(PrAction::Merge | PrAction::Auto)) && self.is_stacked_above(row)
+        {
+            self.refused = Some(format!(
+                "{}: start from the bottom of the stack",
+                act.label()
+            ));
+            return;
+        }
         let call = act.call(row);
         self.refused = None;
         self.said = None;
@@ -1335,6 +1343,17 @@ impl PrsPane {
         } else {
             self.call = Some(call);
         }
+    }
+
+    /// The server merges a stack from its bottom, whichever layer asks.
+    fn is_stacked_above(&self, row: &PrRow) -> bool {
+        let list = if self.yours { &self.mine } else { &self.asked };
+        list.model().is_some_and(|list| {
+            stacks(list)
+                .iter()
+                .flatten()
+                .any(|layer| layer.depth > 0 && layer.row.url == row.url)
+        })
     }
 
     /// `A` turns auto-merge off where it is on.
@@ -1501,7 +1520,8 @@ impl PrsPane {
 
     fn act(&mut self, name: &str) -> bool {
         match name {
-            "r" => {
+            "r" if !self.bound.takes(name) => {
+                self.refused = None;
                 self.refresh = Some(if self.yours {
                     PrKind::Prs
                 } else {
@@ -1509,7 +1529,7 @@ impl PrsPane {
                 });
                 true
             }
-            " " if self.yours => {
+            " " if self.yours && !self.bound.takes(name) => {
                 self.toggle_stack();
                 true
             }
@@ -1523,7 +1543,10 @@ impl PrsPane {
             }
             // a binding the user set wins over the built-in key
             _other => {
-                let act = RowAct::named(name).filter(|_| !self.bound.takes(name));
+                let held_has_it = matches!(name, "m" | "w")
+                    && !self.yours
+                    && self.selected().is_some_and(|row| row.review.is_some());
+                let act = RowAct::named(name).filter(|_| !held_has_it && !self.bound.takes(name));
                 act.map(|act| self.press_key(act)).is_some()
             }
         }
@@ -2808,6 +2831,19 @@ mod tests {
         assert_eq!(call.action, action);
         assert_eq!(call.args.get("ref"), Some(&json!("app#1")));
         assert_eq!(call.args.get("head").is_some(), with_head);
+    }
+
+    #[test]
+    fn an_upper_stack_layer_does_not_merge() {
+        let mut pane = stacked_pane();
+        press(&mut pane, &[" ", "j", "m"]);
+
+        assert_eq!(pane.take_merge(), None);
+        assert!(
+            texts(&pane.lines())
+                .iter()
+                .any(|line| line.contains("bottom of the stack"))
+        );
     }
 
     #[test]
