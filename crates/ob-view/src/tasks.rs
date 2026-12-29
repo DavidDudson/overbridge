@@ -13,5 +13,8 @@ pub struct Input {
 
 #[must_use]
 pub fn tasks(input: &Input) -> TaskStatus {
-    ob_task::status(&input.ws, &input.tasks)
+    TaskStatus {
+        all: ob_task::rows(&input.tasks),
+        ..ob_task::status(&input.ws, &input.tasks)
+    }
 }
