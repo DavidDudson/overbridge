@@ -1102,6 +1102,33 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
 }
 
 #[gpui::test]
+fn the_header_button_opens_and_closes_the_turns_in_one_pane_and_in_a_split(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+
+    for width in [700.0, 1600.0] {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+
+        let drawn = [(); 2].map(|()| {
+            let button = cx.debug_bounds("header-turns").expect("a button");
+            cx.simulate_click(button.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| split_view::turns_drawn(shell))
+        });
+
+        assert_eq!(drawn, [true, false], "{width}");
+    }
+}
+
+#[gpui::test]
 fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

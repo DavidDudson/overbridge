@@ -15,6 +15,7 @@ use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
+use crate::shell::split_view;
 use crate::status_bar;
 use crate::tabs::Tab;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
@@ -378,7 +379,8 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
         // Needs the window, so `header_bar` takes it first.
-        Press::Browser => {}
+        // Both need the window, which `header_bar` has.
+        Press::Browser | Press::Turns => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -493,6 +495,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             .update(cx, |shell, cx| {
                 if press == Press::Browser {
                     browser_host::toggle(shell, window, cx);
+                } else if press == Press::Turns {
+                    shell.press_turns(window, cx);
                 } else {
                     header_press(shell, press, cx);
                 }
@@ -548,6 +552,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         indicators: indicators::indicators(&face),
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         browser: browser_host::offered(this),
+        turns: split_view::turns_drawn(this),
         open: top.details_open,
         graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
         fallback: Some(&fallback),
