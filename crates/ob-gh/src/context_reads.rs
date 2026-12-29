@@ -4,9 +4,8 @@
 //! The server passes its shared store and rate gate; a serverless command a throwaway store and no gate. The
 //! caller decides where a clone is (`bare`).
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -28,16 +27,6 @@ const GIT_LIMIT: Duration = Duration::from_secs(120);
 /// Where a registered repo's bare clone is, from its `owner/name`; none when no clone is registered.
 pub type BareOf = Box<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
-fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut source) = pipe {
-            drop(source.read_to_end(&mut buf));
-        }
-        String::from_utf8_lossy(&buf).trim().to_owned()
-    })
-}
-
 /// Git inside the bare clone of a registered repo.
 #[derive(Debug, Clone)]
 pub struct BareGit {
@@ -46,30 +35,24 @@ pub struct BareGit {
 
 impl BareGit {
     fn out(&self, args: &[&str]) -> GitResult {
-        let failed = GitResult {
-            ok: false,
-            stdout: String::new(),
-        };
-        let Ok(mut child) = Command::new("git")
+        let mut command = Command::new("git");
+
+        command
             .arg("--git-dir")
             .arg(&self.dir)
             .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
-            return failed;
-        };
-        let stdout = drain(child.stdout.take());
-        let status = ob_spawn::wait_within(&mut child, GIT_LIMIT);
-        let text = stdout.join().unwrap_or_default();
+            .env("GIT_TERMINAL_PROMPT", "0");
 
-        status.map_or(failed, |done| GitResult {
-            ok: done.success(),
-            stdout: text,
-        })
+        ob_spawn::capture(&mut command, GIT_LIMIT).map_or(
+            GitResult {
+                ok: false,
+                stdout: String::new(),
+            },
+            |said| GitResult {
+                ok: said.success,
+                stdout: said.stdout,
+            },
+        )
     }
 }
 
