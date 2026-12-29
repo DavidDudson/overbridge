@@ -44,12 +44,15 @@ struct Scripts {
     evals: BTreeMap<u64, String>,
     /// Since the agent last spoke. `None` is a script whose call is not in the transcript.
     delivered: BTreeSet<Option<String>>,
+    /// Calls were read since the last delivery, so the next one starts afresh.
+    spent: bool,
 }
 
 impl Scripts {
     fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
         let events = line_events(line);
         if flag(line, "isVirtual") {
+            self.spent = true;
             let owner = self.owner();
             return events
                 .into_iter()
@@ -91,7 +94,7 @@ impl Scripts {
             let id = field(block, "tool_use_id");
             if self.polls.contains(id) {
                 let text = block.get("content").map_or_default(result_text);
-                self.deliver(&text);
+                self.report(&text);
             } else if self.repls.contains(id) {
                 self.returned(line, id);
             }
@@ -105,7 +108,7 @@ impl Scripts {
             .filter(|result| flag(result, "asyncDispatched"))
             .and_then(|result| result.get("evalId")?.as_u64());
         let Some(eval) = receipt else {
-            self.delivered.insert(Some(id.to_owned()));
+            self.deliver([Some(id.to_owned())]);
             return;
         };
         self.evals.insert(eval, id.to_owned());
@@ -116,12 +119,23 @@ impl Scripts {
             .pointer("/attachment/envelopes")
             .and_then(Value::as_array);
         for envelope in envelopes.into_iter().flatten() {
-            self.deliver(envelope.as_str().unwrap_or_default());
+            self.report(envelope.as_str().unwrap_or_default());
         }
     }
 
-    fn deliver(&mut self, text: &str) {
-        let owners = ended(text).map(|eval| self.evals.get(&eval).cloned());
+    fn report(&mut self, text: &str) {
+        let owners: Vec<_> = ended(text)
+            .map(|eval| self.evals.get(&eval).cloned())
+            .collect();
+        self.deliver(owners);
+    }
+
+    fn deliver(&mut self, owners: impl IntoIterator<Item = Option<String>>) {
+        let mut owners = owners.into_iter().peekable();
+        if self.spent && owners.peek().is_some() {
+            self.delivered.clear();
+            self.spent = false;
+        }
         self.delivered.extend(owners);
     }
 }
@@ -372,6 +386,7 @@ mod tests {
     #[case::unknown_script(vec![attached(7)], None)]
     #[case::only_quoted(vec![result("p", &format!("<result>{}", end_of(1)), None)], None)]
     #[case::agent_spoke_since(vec![attached(1), call("r", "Read")], None)]
+    #[case::unanswered_delivery(vec![attached(1), inner("y"), attached(2)], Some("b"))]
     #[case::next_delivery(vec![attached(1), call("p2", "Poll"), result("p2", &end_of(2), None)], Some("b"))]
     fn an_inner_call_goes_under_the_one_script_delivered(
         #[case] delivery: Vec<String>,
