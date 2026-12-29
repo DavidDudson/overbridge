@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_ids::RepoSlug;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -393,15 +394,6 @@ fn flag(args: &Map<String, Value>, key: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// One owner or repository name of a pull request reference: letters, digits, `.`, `_` and `-`, and never a flag.
-fn slug_part(part: &str) -> bool {
-    !part.is_empty()
-        && !part.starts_with('-')
-        && part
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
-}
-
 /// `owner/repo#number`, as `watch toggle` and `prs act` take it.
 fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     let reference = args.get(key).and_then(Value::as_str);
@@ -410,9 +402,9 @@ fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusa
             text.split_once('#').is_some_and(|(repo, number)| {
                 !number.is_empty()
                     && number.bytes().all(|byte| byte.is_ascii_digit())
-                    && repo
-                        .split_once('/')
-                        .is_some_and(|(owner, name)| slug_part(owner) && slug_part(name))
+                    && !repo.starts_with('-')
+                    && !repo.contains("/-")
+                    && repo.parse::<RepoSlug>().is_ok()
             })
         })
         .ok_or_else(|| refused(400, format!("args.{key} must look like owner/repo#number")))
@@ -1800,6 +1792,8 @@ mod tests {
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), 403)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
+    #[case("watch-toggle", json!({"ref": "acme/-app#1"}), 400)]
+    #[case("watch-toggle", json!({"ref": "acme/..#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("pr-draft", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]

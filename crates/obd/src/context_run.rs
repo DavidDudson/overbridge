@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use ob_gh::{ContextDeps, PrContextStore};
+use ob_ids::RepoSlug;
 use serde_json::json;
 
 use crate::gh_run::{Also, query_value};
@@ -67,21 +68,10 @@ pub fn bare_of(root: &Path, slug: &str) -> Option<PathBuf> {
     Some(root.join(".bare").join(format!("{name}.git")))
 }
 
-pub(crate) fn is_slug(text: &str) -> bool {
-    let word = |part: &str| {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
-    };
-    text.split_once('/')
-        .is_some_and(|(owner, name)| word(owner) && word(name))
-}
-
 /// The repo, PR number and `fresh` of a query; none when the repo or number is not valid.
 #[must_use]
 pub(crate) fn parse(query: Option<&str>) -> Option<(String, u64, bool)> {
-    let repo = query_value(query, "repo").filter(|text| is_slug(text))?;
+    let repo = query_value(query, "repo").filter(|text| text.parse::<RepoSlug>().is_ok())?;
     let pr = query_value(query, "pr")?
         .parse::<u64>()
         .ok()

@@ -1,5 +1,6 @@
 //! What an `agent-rules` entry matches an item on: its priority, labels and the items above it.
 
+use ob_ids::RepoSlug;
 use serde_json::Value;
 use url::Url;
 
@@ -29,15 +30,10 @@ pub(super) fn issue_api_target(url: &str) -> Option<(String, String)> {
         parts.next()?,
         parts.next()?,
     );
-    let fits = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|found| found.is_ascii_alphanumeric() || matches!(found, '_' | '.' | '-'))
-    };
+    let slug = format!("{owner}/{name}").parse::<RepoSlug>().ok()?;
 
-    (kind == "issues" && root == "repos" && is_digits(number) && fits(owner) && fits(name))
-        .then(|| (format!("{owner}/{name}"), number.to_owned()))
+    (kind == "issues" && root == "repos" && is_digits(number))
+        .then(|| (slug.to_string(), number.to_owned()))
 }
 
 /// The facts `agent-rules` match on, none when the item cannot be read.

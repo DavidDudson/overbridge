@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use ob_automation::{Cursor, Entry, Outcome, Query};
+use ob_ids::RepoSlug;
 use ob_proto::gui::{Automation, AutomationOutcome, AutomationRow};
 use ob_units::Millis;
 use serde::Deserialize;
@@ -125,17 +126,10 @@ fn pr_url(target: &str) -> Option<String> {
     // a watch nudge names its workspace first
     let target = target.rsplit_once(':').map_or(target, |(_, pr)| pr);
     let (slug, number) = target.split_once('#')?;
-    let (owner, name) = slug.split_once('/')?;
-    let plain = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
-    };
+    let slug = slug.parse::<RepoSlug>().ok()?;
     let number = number.parse::<u64>().ok()?;
 
-    (plain(owner) && plain(name))
-        .then(|| format!("https://github.com/{owner}/{name}/pull/{number}"))
+    Some(format!("https://github.com/{slug}/pull/{number}"))
 }
 
 #[cfg(test)]

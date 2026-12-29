@@ -11,7 +11,7 @@ paths:
 - Keep `ob-argv` at layer 1 with no overbridge dependencies.
 - Keep `ArgError`'s `Display` equal to the text Node's `util.parseArgs` throws (unknown option with its `place it at the end of the command after '--'` hint, missing value, ambiguous option-like value, value given to a flag). A value is option-like when it is longer than one character and starts with `-`; an empty string is a value.
 
-- Use `ob-units` types (`Bytes`, `Tokens`, `Count`, `Millis`, `Percent`, `Ratio`) for quantities and `ob-ids` types (`WorkspaceName`, `RepoName`, `BranchName`, `SessionId`, `PrNumber`, `IssueNumber`, `AbsPath`, `RelPath`) for names in new Rust code. No bare primitives.
+- Use `ob-units` types (`Bytes`, `Tokens`, `Count`, `Millis`, `Percent`, `Ratio`) for quantities and `ob-ids` types (`WorkspaceName`, `RepoName`, `BranchName`, `SessionId`, `PrNumber`, `IssueNumber`, `AbsPath`, `RelPath`, `RepoSlug`) for names in new Rust code. No bare primitives.
 - Keep raw arithmetic inside `ob-units`; it is the only crate allowed it. Keep `Ratio` the one audited int-to-float cast.
 - Keep fields private, with no `Deref` and no fallible `new`. Build values with `FromStr` or `TryFrom` and a specific error type.
 - Keep `WorkspaceName` and `RepoName` validation equal to the workspace-name rules the CLI has always used, and `BranchName` to the `git check-ref-format` rules.

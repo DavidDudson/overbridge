@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 
 use ob_gh::LogTarget;
 use ob_gh::{Fetched, LogError, LogStore, RateBudget, RateGate, fetch_gated};
+use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 
 use crate::batch_run::BatchHandle;
-use crate::context_run::is_slug;
 use crate::handler::Reply;
 
 pub(crate) const ROUTE: &str = "/ci/logs";
@@ -63,7 +63,7 @@ fn parse(body: &[u8]) -> Result<(String, Wanted), &'static str> {
         return Err("body must be a JSON object");
     }
     let slug = text_of(&value, "slug")
-        .filter(|text| is_slug(text))
+        .filter(|text| text.parse::<RepoSlug>().is_ok())
         .ok_or("slug must be owner/name")?;
     let mut named = ["job", "run", "pr"]
         .into_iter()
