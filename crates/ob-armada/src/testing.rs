@@ -11,6 +11,7 @@ pub(crate) fn armada(mode: Mode, items: &[(&str, &[&str])]) -> Armada {
         pauses: 0,
         focus: None,
         at_once: None,
+        priority: None,
         items: items
             .iter()
             .map(|(id, after)| Item {

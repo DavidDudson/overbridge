@@ -188,6 +188,9 @@ pub struct Armada {
     /// Set for the loop queue: the most of its items at once, where a waiting one holds no place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at_once: Option<u32>,
+    /// Lower goes first; unset is the default every other workspace has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u32>,
     pub items: Vec<Item>,
 }
 

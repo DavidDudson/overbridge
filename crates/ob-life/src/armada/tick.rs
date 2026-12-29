@@ -15,18 +15,21 @@ use ob_armada::{
     Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Shelf, Stacking, Status, keep_started,
     observe, plan, start_failed, stuck,
 };
+use ob_cli::git::Cli;
+use ob_fs::armada_priority::DEFAULT;
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_inbox::push_once;
+use ob_proto::gui::WorkRow;
 use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
+use ob_work::worklist_facts;
 use serde_json::Value;
 
 use super::read::{Asked, Wanted, asked, facts};
 use super::shelve;
 use super::{landing, mode_word, section, store};
-use crate::Ctx;
 use crate::add::get_repo;
 use crate::block::watch_enabled;
 use crate::cleanup::root_limits;
@@ -35,9 +38,11 @@ use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::light_read;
 use crate::order::pid_alive;
+use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
+use crate::{Ctx, SessionApi};
 
 /// The inbox the orchestrator reads.
 const ORCHESTRATOR: &str = "@root";
@@ -687,6 +692,68 @@ fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<Option<Stri
     .map(Some)
 }
 
+/// The class rank of each item still to start or resume, by key. An item the work list does not hold
+/// is ranked by what its repo's rules see of its id.
+fn ranks(ctx: &Ctx<'_>, armada: &Armada) -> BTreeMap<String, usize> {
+    let waiting: Vec<&Item> = armada
+        .items
+        .iter()
+        .filter(|item| item.status == Status::Pending || item.shelf == Some(Shelf::Frozen))
+        .collect();
+
+    // one has nothing to be ordered against
+    if waiting.len() < 2 {
+        return BTreeMap::new();
+    }
+    let listed: Vec<WorkRow> = work_list(ctx.obd.map(|api| -> &dyn SessionApi { api }))
+        .and_then(|mut held| serde_json::from_value(held.get_mut("rows")?.take()).ok())
+        .unwrap_or_default();
+    let rows: Vec<WorkRow> = waiting
+        .iter()
+        .filter_map(|item| {
+            listed
+                .iter()
+                .find(|row| row.id == item.id && repos_in(row).contains(&item.repo))
+                .cloned()
+                .or_else(|| unlisted(item))
+        })
+        .collect();
+    let classes = worklist_facts(ctx.env, &Cli, &rows).classes;
+
+    waiting
+        .iter()
+        .zip(classes)
+        .filter_map(|(item, class)| Some((item.key(), class?.rank)))
+        .collect()
+}
+
+/// The repos a row can be started in.
+fn repos_in(row: &WorkRow) -> Vec<String> {
+    row.repos.clone().unwrap_or_else(|| vec![row.repo.clone()])
+}
+
+/// A row for an item the work list does not hold.
+fn unlisted(item: &Item) -> Option<WorkRow> {
+    serde_json::from_value(serde_json::json!({
+        "repo": item.repo,
+        "id": item.id,
+        "title": item.title,
+        "url": "",
+        "status": "todo",
+        "labels": [],
+        "blockedBy": [],
+        "updatedAt": "",
+    }))
+    .ok()
+}
+
+/// The names, the armada that goes first leading, so it takes the free places.
+fn by_priority(mut armadas: Vec<Armada>) -> Vec<String> {
+    armadas.sort_by_key(|armada| armada.priority.unwrap_or(DEFAULT));
+
+    armadas.into_iter().map(|armada| armada.name).collect()
+}
+
 /// One pass over `name`, starting at most `starts` workspaces; what it did.
 fn pass(
     ctx: &mut Ctx<'_>,
@@ -718,12 +785,15 @@ fn pass(
     rebase_claims(ctx, &armada)?;
     let stacking = stackings(ctx, &armada)?;
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
+    let ranks = ranks(ctx, &armada);
+    let class = |item: &Item| ranks.get(&item.key()).copied().unwrap_or(usize::MAX);
     let limits = Limits {
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
         now_ms: ctx.now_ms,
         freezes: shelve::freezes(ctx),
         repo: &repo,
+        class: &class,
     };
 
     for action in plan(&armada, limits) {
@@ -807,10 +877,7 @@ pub(crate) fn once(
 ) -> Result<Vec<String>, Failure> {
     let names = match name {
         Some(name) => vec![store::read(ctx, name)?.name],
-        None => store::all(ctx)?
-            .into_iter()
-            .map(|armada| armada.name)
-            .collect(),
+        None => by_priority(store::all(ctx)?),
     };
 
     if names.is_empty() {

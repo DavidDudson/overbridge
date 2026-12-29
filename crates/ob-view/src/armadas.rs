@@ -254,6 +254,7 @@ mod tests {
             pauses: 0,
             focus: Some("app#9".to_owned()),
             at_once: Some(2),
+            priority: None,
             items: vec![ob_armada::Item {
                 repo: "app".to_owned(),
                 id: "9".to_owned(),

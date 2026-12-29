@@ -16,6 +16,8 @@ pub struct Limits<'repo> {
     pub freezes: bool,
     /// A repo's stacking and its most layers, `0` for no cap.
     pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
+    /// An item's ticket priority, lower first: it picks which of the ready items goes.
+    pub class: &'repo dyn Fn(&Item) -> usize,
 }
 
 impl std::fmt::Debug for Limits<'_> {
@@ -99,9 +101,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
         .is_none()
         .then(|| focus_chain(armada))
         .filter(|chain| !chain.is_empty());
-    let ready = armada
-        .items
-        .iter()
+    let ready = by_class(armada, limits)
         .filter(|item| item.status == Status::Pending && item.shelf.is_none())
         .filter(|item| {
             held_to
@@ -142,9 +142,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
             .map(|item| Action::Resume { key: item.key() }),
     );
     // work already begun carries on before new work starts
-    let frozen = armada
-        .items
-        .iter()
+    let frozen = by_class(armada, limits)
         .filter(|item| item.shelf == Some(Shelf::Frozen))
         .filter(|item| {
             item.status.landed()
@@ -157,6 +155,17 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
     actions.extend(frozen.chain(ready).take(free));
 
     actions
+}
+
+/// The items in the order their tickets ask, ties in list order.
+fn by_class<'armada>(
+    armada: &'armada Armada,
+    limits: Limits<'_>,
+) -> impl Iterator<Item = &'armada Item> {
+    let mut items: Vec<&Item> = armada.items.iter().collect();
+    items.sort_by_cached_key(|item| (limits.class)(item));
+
+    items.into_iter()
 }
 
 /// Where `item` would go from, if anywhere.
@@ -306,6 +315,7 @@ mod tests {
             now_ms: 0,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         plan(fleet, limits).iter().map(word).collect()
@@ -365,6 +375,7 @@ mod tests {
             now_ms,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         if let Some(item) = fleet.item_mut("app#1") {
@@ -441,11 +452,30 @@ mod tests {
             now_ms: 0,
             freezes: false,
             repo: &repo,
+            class: &|_| 0,
         };
 
         let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
 
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_ready_ticket_with_the_higher_priority_starts_first() {
+        let fleet = armada(Mode::Merge, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        let repo = |_: &str| (Stacking::Off, 0);
+        let limits = Limits {
+            max_parallel: 2,
+            open: 2,
+            now_ms: 0,
+            freezes: false,
+            repo: &repo,
+            class: &|item| usize::from(item.id != "3"),
+        };
+
+        let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
+
+        assert_eq!(got, ["start app#3", "start app#1"]);
     }
 
     #[rstest]
@@ -506,6 +536,7 @@ mod tests {
             now_ms: 0,
             freezes: true,
             repo: &repo,
+            class: &|_| 0,
         };
 
         let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
@@ -530,6 +561,7 @@ mod tests {
             now_ms: 0,
             freezes: true,
             repo: &repo,
+            class: &|_| 0,
         };
 
         let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
