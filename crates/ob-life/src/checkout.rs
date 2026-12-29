@@ -83,13 +83,13 @@ fn resolve_target(
 
         return Ok(target);
     }
-    // gh stack runs its own git, which would run hooks
-    if hooks == ob_git::Hooks::Off {
-        return Ok(target);
-    }
     target.remote = gh.remote_stack(info.number);
 
-    if let Some(stack) = target.remote.as_ref().filter(|_stacked| !gh.has_stack()) {
+    if let Some(stack) = target
+        .remote
+        .as_ref()
+        .filter(|_stacked| hooks == ob_git::Hooks::Run && !gh.has_stack())
+    {
         let number = stack
             .number
             .map_or_else(String::new, |count| count.to_string());
@@ -250,8 +250,11 @@ fn claim_target(
 
         match (&target.remote, &target.url) {
             // a URL, because gh stack reads a bare number as a stack number first
-            (Some(_), Some(url)) => pull_stack(&gh, &tree, target, url)?,
-            (Some(_), None) | (None, _) => {
+            // gh stack runs its own git, which would run hooks
+            (Some(_), Some(url)) if target.hooks == ob_git::Hooks::Run => {
+                pull_stack(&gh, &tree, target, url)?;
+            }
+            _ => {
                 ob_git::switch_to(&tree, &target.branch, &target.base, target.hooks, GIT_LIMIT)
                     .map_err(|fault| git_said(&fault))?;
             }

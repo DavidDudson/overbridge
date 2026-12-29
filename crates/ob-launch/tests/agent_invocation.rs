@@ -257,6 +257,12 @@ fn a_review_agent_loads_nothing_from_the_pr_checkout() -> Res<()> {
         .collect();
     assert_eq!(argv.first(), Some(&"claude"));
     assert!(argv.ends_with(&["--setting-sources", "user"]), "{argv:?}");
+    assert!(argv.contains(&"--append-system-prompt"), "{argv:?}");
+    // the workspace's guard hooks come from the copy outside the PR checkout
+    assert!(
+        argv.contains(&"@ROOT@/.overbridge/workspaces/rv.settings.json"),
+        "{argv:?}"
+    );
     assert_eq!(
         got.pointer("/spec/env/GIT_CONFIG_KEY_0"),
         Some(&json!("core.hooksPath"))

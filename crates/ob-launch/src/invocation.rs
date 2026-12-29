@@ -338,14 +338,30 @@ fn agent_flags(
     flags
 }
 
+/// User settings only, so the brief in the workspace's `CLAUDE.md` is passed by hand. These go last,
+/// to win over a launch setting's own.
+fn review_flags(folder: &Path) -> Result<[String; 4], Failure> {
+    let brief =
+        std::fs::read_to_string(folder.join("CLAUDE.md")).map_err(|fault| io_failure(&fault))?;
+
+    Ok([
+        "--append-system-prompt".to_owned(),
+        brief,
+        "--setting-sources".to_owned(),
+        "user".to_owned(),
+    ])
+}
+
 /// Claude reads `.claude/settings.json` only from its own folder, so a start outside the workspace folder loads the workspace's own copy.
 fn settings_file(
     site: &Site<'_>,
     ws: &str,
     start: &Path,
+    review: bool,
     warned: &RefCell<Vec<String>>,
 ) -> Result<PathBuf, Failure> {
-    if start != site.env.root.join(ws) {
+    // a review start reads no project settings, so the workspace's hooks come from the copy too
+    if review || start != site.env.root.join(ws) {
         return Ok(site
             .env
             .meta()
@@ -432,10 +448,9 @@ pub fn invoke(
     let warned = RefCell::new(Vec::new());
     let mut flags = agent_flags(&record, &launch, extra);
     if review {
-        // last, so it wins over a launch setting's own
-        flags.extend(["--setting-sources", "user"].map(str::to_owned));
+        flags.extend(review_flags(&folder)?);
     }
-    let settings = settings_file(site, ws, &start, &warned)?;
+    let settings = settings_file(site, ws, &start, review, &warned)?;
     let argv = workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags);
     let plain = ShellRun {
         cmd: argv,
