@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use ob_ids::RepoSlug;
 use serde_json::Value;
 
 use crate::client::{GhClient, GhError, RestReply};
@@ -30,19 +31,6 @@ impl DiffCache {
     }
 }
 
-fn is_slug(repo: &str) -> bool {
-    let part = |text: &str| {
-        !text.is_empty()
-            && text != "."
-            && text != ".."
-            && text
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-    };
-    repo.split_once('/')
-        .is_some_and(|(owner, name)| part(owner) && part(name))
-}
-
 fn ok(reply: RestReply) -> Result<String, GhError> {
     if reply.status == 200 {
         return Ok(reply.body);
@@ -64,7 +52,7 @@ pub async fn open_pr_diff(
     number: u64,
     since: Option<&str>,
 ) -> Result<Option<String>, GhError> {
-    if !is_slug(repo) {
+    if repo.parse::<RepoSlug>().is_err() {
         return Err(GhError::Transport(format!("not a repository: {repo}")));
     }
     let path = format!("/repos/{repo}/pulls/{number}");

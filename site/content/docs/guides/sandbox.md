@@ -15,6 +15,8 @@ sandbox:
     - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
 ```
 
+Without a rule, a workspace may also reach its own saved tool results (`<claude config>/projects/<its folders>/<session>/tool-results`). Its transcripts and other workspaces' results are still recorded.
+
 A rule's `kind` is `net`, `localhost`, `fs`, `exec` or `tool`; its `action` is `allow`, `prompt` or `block`. Events keep the workspace, agent, tool, target and rule, never an argument or command line.
 
 `overbridge sandbox` prints the summary (default), the latest `events`, or `suggest` (allow rules for the most frequent would-prompt targets, ready for `guard propose`).

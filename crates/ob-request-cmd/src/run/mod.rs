@@ -18,9 +18,8 @@ use serde_json::json;
 
 use crate::history::{self, Event};
 use crate::redact::{nocase, redact_output};
-use crate::store::{
-    Finished, Limits, Record, Status, add_grant, argv_key_of, audit, read_request, transition,
-};
+use crate::store::{Finished, Limits, Record, Status, add_grant, audit, read_request, transition};
+use ob_request::argv_key;
 
 pub(crate) type RequestEnv = BTreeMap<String, String>;
 
@@ -759,7 +758,7 @@ pub(crate) fn approve(
     if scope == Decision::Workspace
         && let Err(err) = add_grant(
             ctx.meta,
-            (&record.ws, &argv_key_of(&record.argv), &record.cwd),
+            (&record.ws, &argv_key(&record.argv), &record.cwd),
             ctx.grant_ms,
             now(),
         )

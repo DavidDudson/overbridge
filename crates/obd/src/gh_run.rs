@@ -17,6 +17,7 @@ use ob_gh::{
     GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
     handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
 };
+use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -224,36 +225,11 @@ pub(crate) fn query_value(query: Option<&str>, key: &str) -> Option<String> {
         .map(decode)
 }
 
-fn hex_digit(byte: u8) -> Option<u8> {
-    char::from(byte)
-        .to_digit(16)
-        .and_then(|digit| u8::try_from(digit).ok())
-}
-
 /// Percent-decoding of a query value; `+` is a space.
 fn decode(text: &str) -> String {
-    let mut bytes = text.bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(text.len());
-    while let Some(byte) = bytes.next() {
-        match byte {
-            b'+' => out.push(b' '),
-            b'%' => {
-                let mut ahead = bytes.clone();
-                let pair = ahead
-                    .next()
-                    .and_then(hex_digit)
-                    .zip(ahead.next().and_then(hex_digit));
-                if let Some((high, low)) = pair {
-                    out.push(high.wrapping_shl(4) | low);
-                    bytes = ahead;
-                } else {
-                    out.push(byte);
-                }
-            }
-            _ => out.push(byte),
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    percent_decode_str(&text.replace('+', " "))
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 impl GhHandle {
@@ -447,6 +423,15 @@ mod tests {
                     .ok_or_else(|| GhError::Transport("down".into())),
             )
         }
+    }
+
+    #[rstest]
+    #[case::plus_is_a_space("a+b%2Bc", "a b+c")]
+    #[case::bad_escapes_stay("%zz%4%", "%zz%4%")]
+    #[case::percent_before_an_escape("%%41", "%A")]
+    #[case::not_utf8_is_replaced("%ff", "\u{fffd}")]
+    fn a_query_value_is_decoded_leniently(#[case] input: &str, #[case] want: &str) {
+        assert_eq!(decode(input), want);
     }
 
     #[rstest]

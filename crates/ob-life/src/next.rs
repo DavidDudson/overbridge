@@ -39,6 +39,7 @@ const URGENCY: [Attention; 4] = [
 fn stale_ms(state: &str) -> Option<i128> {
     match state {
         "busy" => Some(600_000),
+        "login" => Some(u64::MAX.into()),
         "empty" | "idle" | "done" | "bg" | "waiting" => Some(86_400_000),
         _ => None,
     }
@@ -83,9 +84,11 @@ pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static s
     let record = std::fs::read_to_string(meta.join("agent").join(format!("{tab}.json")))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())?;
-    let state = *["empty", "idle", "busy", "done", "bg", "waiting", "end"]
-        .iter()
-        .find(|known| Some(**known) == record.get("state").and_then(Value::as_str))?;
+    let state = *[
+        "empty", "idle", "busy", "done", "bg", "waiting", "login", "end",
+    ]
+    .iter()
+    .find(|known| Some(**known) == record.get("state").and_then(Value::as_str))?;
     let subagents = running_subagents(meta, tab, now);
     let live_shells = record
         .get("bg")
@@ -116,7 +119,7 @@ pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static s
 
 fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
     match live_state(meta, tab, now) {
-        Some("waiting") => Attention::Waiting,
+        Some("waiting" | "login") => Attention::Waiting,
         Some("done") => Attention::Done,
         Some("bg") => Attention::Background,
         _ => Attention::Other,

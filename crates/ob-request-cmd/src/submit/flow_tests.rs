@@ -8,7 +8,8 @@ use super::submit;
 use crate::reply::Facts;
 use crate::run::RunCtx;
 use crate::run::testkit::{ID, NOW, Rig, finished, lines, rig, strings, with_allowed, with_runner};
-use crate::store::{Status, add_grant, argv_key_of, read_request};
+use crate::store::{Status, add_grant, read_request};
+use ob_request::argv_key;
 
 /// As workspace w1 or none; the clock moves only when it waits.
 fn ask(rig: &Rig, ctx: &RunCtx<'_>, ws: Option<&str>, args: &[&str]) -> Option<(i32, String)> {
@@ -99,7 +100,7 @@ fn a_program_off_the_safe_path_is_rejected_and_audited() {
         audit_events(&rig),
         vec![json!({
             "at": NOW, "event": "rejected", "id": "-", "ws": "w1", "program": "nothere",
-            "argvKey": argv_key_of(&strings(&["nothere"])),
+            "argvKey": argv_key(&strings(&["nothere"])),
             "reason": "nothere is not an executable on a safe PATH",
         })]
     );
@@ -164,7 +165,7 @@ fn a_workspace_grant_runs_an_untainted_request_at_once() {
 
     add_grant(
         &rig.meta,
-        ("w1", &argv_key_of(&strings(&["tool", "go"])), &cwd),
+        ("w1", &argv_key(&strings(&["tool", "go"])), &cwd),
         3_600_000,
         NOW,
     )
@@ -195,7 +196,7 @@ fn a_tainted_turn_never_runs_even_with_a_grant() {
 
     add_grant(
         &rig.meta,
-        ("w1", &argv_key_of(&strings(&["tool"])), &cwd),
+        ("w1", &argv_key(&strings(&["tool"])), &cwd),
         3_600_000,
         NOW,
     )

@@ -8,7 +8,6 @@
 //! longest untouched going first.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -506,18 +505,9 @@ fn size_of(dir: &Path) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
-/// A short content hash.
 #[must_use]
 pub fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .take(16)
-        .fold(String::new(), |mut hex, byte| {
-            // writing to a String cannot fail
-            match write!(hex, "{byte:02x}") {
-                Ok(()) | Err(_) => hex,
-            }
-        })
+    crate::hex(Sha256::digest(bytes).iter().take(16))
 }
 
 /// The retained copies the record's receipts point at.

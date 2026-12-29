@@ -357,6 +357,55 @@ mod tests {
         }
     }
 
+    /// Answers only a batch read, and keeps the ids of each one.
+    #[derive(Default)]
+    struct Batches(std::sync::Mutex<Vec<Vec<String>>>);
+
+    impl Git for Batches {
+        fn run(&self, _dir: &Path, _args: &[&str], _input: &str) -> Result<String, Failure> {
+            Err(Failure::new("one git process per blob"))
+        }
+
+        fn blobs(&self, _dir: &Path, ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {
+            let mut asked: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+            asked.sort();
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(asked);
+            Ok(vec![None; ids.len()])
+        }
+    }
+
+    #[test]
+    fn every_blob_of_a_diff_is_read_in_one_batch() {
+        let diff = "diff --git a/a.rs b/a.rs
+index 1111111..2222222 100644
+--- a/a.rs
++++ b/a.rs
+@@ -1 +1 @@
+-a = 1
++a = 2
+diff --git a/b.rs b/b.rs
+index 3333333..4444444 100644
+--- a/b.rs
++++ b/b.rs
+@@ -1 +1 @@
+-b = 1
++b = 2
+";
+        let dir = tempfile::tempdir().expect("dir");
+        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let git = Batches::default();
+
+        add_items(dir.path(), diff, &mut notes, &git);
+
+        assert_eq!(
+            git.0.into_inner().expect("lock"),
+            [["1111111", "2222222", "3333333", "4444444"]]
+        );
+    }
+
     #[test]
     fn a_failed_batch_still_reads_each_blob_and_counts_as_a_part_read() {
         let diff = "diff --git a/a.toml b/a.toml

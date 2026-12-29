@@ -5,7 +5,8 @@ use super::{
     Decision, ExecInput, Plan, RequestEnv, RunCtx, approve, execute, preflight, safe_path,
     scrubbed_env,
 };
-use crate::store::{Finished, Status, argv_key_of, list_grants, read_request};
+use crate::store::{Finished, Status, list_grants, read_request};
+use ob_request::argv_key;
 
 #[test]
 fn approving_once_runs_the_program_and_records_the_result() {
@@ -128,7 +129,7 @@ fn a_workspace_approval_leaves_a_grant_for_the_same_argv_and_folder() {
             .iter()
             .map(|grant| (grant.ws.as_str(), grant.argv_key.clone(), grant.expires_at))
             .collect::<Vec<_>>(),
-        vec![("w1", argv_key_of(&record.argv), NOW + 1 + 1000)]
+        vec![("w1", argv_key(&record.argv), NOW + 1 + 1000)]
     );
 }
 

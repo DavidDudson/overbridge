@@ -355,11 +355,7 @@ pub fn ensure_token(path: &Path) -> std::io::Result<()> {
     }
     let mut bytes = [0_u8; 32];
     getrandom::fill(&mut bytes).map_err(|error| std::io::Error::other(error.to_string()))?;
-    let token: String = bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect();
+    let token = ob_fs::hex(&bytes);
 
     ob_fs::write_atomic_mode(path, token.as_bytes(), 0o600)
         .map_err(|error| std::io::Error::other(error.to_string()))

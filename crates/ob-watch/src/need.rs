@@ -162,12 +162,7 @@ pub fn need_hash(per_pr: &[(u64, Vec<Need>)]) -> String {
         })
         .collect::<Vec<_>>()
         .join(";");
-    Sha1::digest(text.as_bytes())
-        .iter()
-        .take(6)
-        .flat_map(|byte| [byte >> 4, byte & 0xf])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
+    ob_fs::hex(Sha1::digest(text.as_bytes()).iter().take(6))
 }
 
 #[cfg(test)]

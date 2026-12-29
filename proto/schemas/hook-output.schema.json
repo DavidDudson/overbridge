@@ -17,7 +17,8 @@
         "SubagentStop",
         "PermissionDenied",
         "PostToolBatch",
-        "Interrupt"
+        "Interrupt",
+        "StopFailure"
       ],
       "type": "string"
     },

@@ -1,7 +1,7 @@
 //! `run_shell` against a temp root with a state file and a git worktree, running real commands.
 
 use crate::support::Fixture;
-use ob_check::run_shell;
+use ob_check::{run_fmt, run_shell};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -105,6 +105,46 @@ fn a_command_that_cannot_start_fails_with_exit_1() {
         shell(&file, &["app", "--", "no-such-program-here"]),
         (1, vec!["overbridge: cannot run no-such-program-here: No such file or directory (os error 2)".to_owned()])
     );
+}
+
+/// The exit and the lines `run_fmt` logged.
+fn fmt(file: &Fixture, args: &[&str]) -> (i32, Vec<String>) {
+    let vars = file.vars.clone();
+    let env = Env::from_vars(
+        |kind| vars.get(kind).cloned(),
+        file.root().join("cq").join("app"),
+    )
+    .unwrap();
+    let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
+    let mut log = Vec::new();
+    let exit = run_fmt(&env, &words, &mut |line| log.push(line.to_owned()));
+
+    (exit, log)
+}
+
+#[test]
+fn fmt_runs_the_configured_format_command_in_the_dev_shell() {
+    let file = Fixture::new(
+        "shell:\n  enter: env SHELLVAR=on\ncommands:\n  format: echo $SHELLVAR > out.txt && exit 3\n",
+    );
+
+    assert_eq!(fmt(&file, &["app"]), (3, Vec::new()));
+    assert_eq!(
+        std::fs::read_to_string(file.root().join("cq").join("app").join("out.txt")).unwrap(),
+        "on\n"
+    );
+}
+
+const FMT_USAGE: &str = "overbridge: usage: overbridge fmt <repo> [--ws name] [--dir path]";
+
+#[rstest]
+#[case::unset(&["app"], "overbridge: app has no `commands.format` in overbridge.yml")]
+#[case::a_command(&["app", "--", "true"], FMT_USAGE)]
+#[case::no_repo(&[], FMT_USAGE)]
+fn fmt_refuses(#[case] args: &[&str], #[case] said: &str) {
+    let file = Fixture::new("");
+
+    assert_eq!(fmt(&file, args), (1, vec![said.to_owned()]));
 }
 
 #[test]

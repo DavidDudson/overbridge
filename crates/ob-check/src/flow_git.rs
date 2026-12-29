@@ -1,14 +1,11 @@
 //! The `git` calls behind a check's reuse stamp: bounded child runs, the worktree tree object, ref resolution and the worktree listing.
 
-use std::io::Read as _;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::thread;
 use std::time::Duration;
 
 use ob_checkq::pass::Worktree;
-use ob_spawn::wait_within;
 
 /// How long a `git` call that stamps a tree may run.
 const GIT_TIMEOUT_MS: u64 = 10_000;
@@ -19,24 +16,13 @@ const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 /// The output of a bounded `git` (or other) call, or none when it fails, runs over `timeout_ms` or prints over `max_bytes`.
 pub(crate) fn run_bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child: Child = cmd.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let limit = u64::try_from(max_bytes)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        drop(stdout.by_ref().take(limit).read_to_end(&mut buf));
-        buf
-    });
-    let status = wait_within(&mut child, Duration::from_millis(timeout_ms));
-    let bytes = reader.join().ok()?;
+    let limit = Duration::from_millis(timeout_ms);
+    let output = ob_spawn::output_capped(&mut cmd, limit, max_bytes).ok()?;
 
-    (status?.success() && bytes.len() <= max_bytes)
-        .then(|| String::from_utf8_lossy(&bytes).into_owned())
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 pub(crate) fn git_in(dir: &Path) -> Command {
@@ -105,5 +91,29 @@ impl Worktree for GitWorktree {
 
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {
         std::fs::read(Path::new(dir).join(path)).ok()
+    }
+
+    fn is_dir(&self, dir: &str, path: &str) -> bool {
+        Path::new(dir).join(path).is_dir()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    use super::run_bounded;
+
+    #[test]
+    fn a_grandchild_holding_stdout_does_not_outlast_the_limit() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 20 2>/dev/null & echo out"]);
+        let start = Instant::now();
+
+        let got = run_bounded(command, 500, 1024);
+
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(got, None);
     }
 }

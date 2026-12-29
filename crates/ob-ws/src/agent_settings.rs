@@ -178,7 +178,7 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
         "PermissionDenied".to_owned(),
         json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
     );
-    for event in ["PostToolBatch", "Interrupt"] {
+    for event in ["PostToolBatch", "Interrupt", "StopFailure"] {
         out.insert(event.to_owned(), state.clone());
     }
 
@@ -364,7 +364,8 @@ mod tests {
                 "PostToolUseFailure",
                 "PermissionDenied",
                 "PostToolBatch",
-                "Interrupt"
+                "Interrupt",
+                "StopFailure"
             ]
         );
         assert_eq!(

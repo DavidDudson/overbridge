@@ -16,6 +16,7 @@ use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::keep_fault::{cache_fault, workspace_fault};
 use crate::layout::own_command;
+use crate::login_watch;
 use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
@@ -164,6 +165,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         Some(root) => workspaces_of(root)?,
         None => &empty,
     };
+    let recovered = login_watch::turn(ctx);
     let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
     let world = World {
         env: ctx.env,
@@ -174,7 +176,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     };
     let found = candidates(workspaces, &|ws| cache_fault(held_value(obd, ws).as_ref()));
     let reaped = Reaper::new().reap(&found, ctx.now_ms, &world);
-    record_turn(ctx, world.acted.get());
+    record_turn(ctx, recovered | world.acted.get());
     writeln!(ctx.out, "{}", reap_marks(&reaped, ctx.now_ms))
         .map_err(|fault| Failure::say(format!("keep tick: {fault}")))?;
 

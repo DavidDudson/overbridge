@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
+use ob_ids::RepoSlug;
 use obd::reclaim_run::iso;
 use serde_json::{Map, Value, json};
 
@@ -34,13 +35,8 @@ fn say(text: impl Into<String>) -> Refusal {
 /// `owner/repo#number`, as `parseRef` of `src/pr-panel-actions.ts` reads it.
 fn parse_ref(text: &str) -> Option<(&str, u64)> {
     let (repo, digits) = text.split_once('#')?;
-    let (owner, name) = repo.split_once('/')?;
-    let plain = |part: &str| {
-        !part.is_empty() && !part.contains(['/', '#']) && !part.contains(char::is_whitespace)
-    };
 
-    if !plain(owner)
-        || !plain(name)
+    if repo.parse::<RepoSlug>().is_err()
         || digits.is_empty()
         || !digits.bytes().all(|byte| byte.is_ascii_digit())
     {

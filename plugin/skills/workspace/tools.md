@@ -153,5 +153,6 @@ Stays Bash:
 
 - `overbridge check`: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 - `overbridge shell`: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
+- `overbridge fmt`: it runs the repo's formatter in its dev shell and streams its output, as a Bash call does
 
 A command in neither list has no tool yet and still runs in Bash. `overbridge native-tools coverage` says how much of the history the tools cover.

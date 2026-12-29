@@ -10,6 +10,7 @@ use crate::git::run as git_out;
 use crate::node_args::parse;
 use crate::{Exit, Io};
 use ob_ids::GithubRepo;
+use ob_stacks::encode_component;
 
 /// What opens a link: the desktop's opener, or a recorder in a test.
 pub(crate) trait Opener {
@@ -38,27 +39,11 @@ impl Opener for Desktop {
     }
 }
 
-/// `encodeURIComponent`: everything but letters, digits and `-_.!~*'()` as upper-case `%XX` per UTF-8 byte.
-fn encode(part: &str) -> String {
-    part.bytes().fold(String::new(), |mut text, byte| {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            text.push(char::from(byte));
-        } else {
-            text.push('%');
-            text.extend(
-                [byte >> 4, byte & 15]
-                    .into_iter()
-                    .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-                    .map(|digit| digit.to_ascii_uppercase()),
-            );
-        }
-
-        text
-    })
-}
-
 fn encode_path(path: &str) -> String {
-    path.split('/').map(encode).collect::<Vec<_>>().join("/")
+    path.split('/')
+        .map(encode_component)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The editor link of an absolute path.

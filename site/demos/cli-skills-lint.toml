@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge skills lint names the lines of a skill file that hide a character, pipe a download into a shell or turn approvals off."
+width = 1280
+height = 720
+video = "cli-skills-lint-b69f22dd.mp4"
+video_sha256 = "b69f22ddadd7711ff2238e254806ae92e1cf77f8601f9dd7342b76f146800c00"
+poster = "cli-skills-lint-3de2f0b3.png"
+poster_sha256 = "3de2f0b385ae8d27f83938a5dba997d0982b9985c50ac7a658ab4e0c70167e5c"

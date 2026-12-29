@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -12,8 +12,8 @@ use ob_fs::{Pace as _, SystemPace};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
-use super::{Clock, Control, Marks, Probe, Refusal, obd_command, replace, run};
-use crate::{CallOptions, Client, clear_start_error, note_start_error, start_error};
+use super::{Clock, Control, Marks, Probe, Refusal, ensure, obd_command, run};
+use crate::{CallOptions, Client, Handshake, clear_start_error, note_start_error, start_error};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 /// A server that ends later than this had started.
@@ -110,6 +110,37 @@ impl Probe for Process {
             .map_or_else(|| "dev".to_owned(), |(_, value)| value.clone())
     }
 
+    fn serves(&self, pid: u32) -> bool {
+        let nul = |bytes: Vec<u8>| {
+            bytes
+                .split(|byte| *byte == 0)
+                .filter(|word| !word.is_empty())
+                .map(|word| String::from_utf8_lossy(word).into_owned())
+                .collect::<Vec<_>>()
+        };
+        let argv = std::fs::read(format!("/proc/{pid}/cmdline")).map_or_else(
+            |_| {
+                Command::new("ps")
+                    .args(["-p", &pid.to_string(), "-o", "args="])
+                    .output()
+                    .map_or_else(
+                        |_| Vec::new(),
+                        |shown| {
+                            String::from_utf8_lossy(&shown.stdout)
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect()
+                        },
+                    )
+            },
+            nul,
+        );
+        let environ =
+            std::fs::read(format!("/proc/{pid}/environ")).map_or_else(|_| Vec::new(), nul);
+
+        serves_root(&argv, &environ, &self.meta)
+    }
+
     fn comm(&self, pid: u32) -> Option<String> {
         if let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
             return Some(text.trim().to_owned());
@@ -124,6 +155,22 @@ impl Probe for Process {
             .success()
             .then(|| String::from_utf8_lossy(&shown.stdout).trim().to_owned())
     }
+}
+
+/// Whether these words run obd's server, and not a holder, for the root that owns `meta`. An unset root is taken as ours.
+fn serves_root(argv: &[String], environ: &[String], meta: &Path) -> bool {
+    let obd = argv.iter().any(|word| {
+        Path::new(word)
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().contains("obd"))
+    });
+    let root = environ
+        .iter()
+        .find_map(|entry| entry.strip_prefix("OVERBRIDGE_ROOT="))
+        .filter(|root| !root.is_empty());
+
+    obd && argv.last().is_some_and(|word| word == "serve")
+        && root.is_none_or(|root| Path::new(root).join(".overbridge") == meta)
 }
 
 impl Clock for Process {
@@ -249,8 +296,12 @@ pub fn server(args: &[&str], out: &mut dyn Write) -> Result<i32, Refusal> {
     run(&host, args, out)
 }
 
-/// Read the server's hello with this build's identity and replace a server older than it, saying on `out` what failed.
-pub fn replace_older(out: &mut dyn Write) {
+/// Before a window opens: have a server of this build answering, starting or replacing one as needed. Nothing is done
+/// while the server is disabled.
+///
+/// # Errors
+/// Why no server this build can talk to is answering.
+pub fn ensure_server(out: &mut dyn Write) -> Result<(), String> {
     let var = |name: &str| std::env::var(name).ok();
     let client = Client::from_env(
         var,
@@ -260,7 +311,20 @@ pub fn replace_older(out: &mut dyn Write) {
         SystemTime::now(),
     );
 
-    replace(&process(&var), &client.handshake(), out);
+    if client.disabled {
+        return Ok(());
+    }
+
+    let host = process(&var);
+    let verdict = client.handshake();
+    ensure(&host, &client.id, &verdict, out)?;
+
+    // a server that answered only after the wait still has its version to check
+    match (verdict, client.handshake()) {
+        (Handshake::NoHello, Handshake::NoHello) => Ok(()),
+        (Handshake::NoHello, again) => ensure(&host, &client.id, &again, out),
+        _ => Ok(()),
+    }
 }
 
 /// `overbridge serve`: run obd in the foreground with this process's stdio; its exit code.
@@ -313,6 +377,32 @@ mod tests {
         ] {
             let got = start_failure("obd", ExitStatus::from_raw(raw), ran_for);
             assert_eq!(got.is_some(), recorded, "status {raw} after {ran_for:?}");
+        }
+    }
+
+    #[test]
+    fn only_this_roots_server_may_be_stopped_unasked() {
+        let cases: [(&str, &str, bool); 6] = [
+            ("/bin/obd --stem server serve", "OVERBRIDGE_ROOT=/w", true),
+            ("sh /bin/obd serve", "HOME=/h", true),
+            (
+                "/bin/obd --stem server serve",
+                "OVERBRIDGE_ROOT=/other",
+                false,
+            ),
+            ("/bin/obd hold agent-x", "OVERBRIDGE_ROOT=/w", false),
+            ("node serve", "OVERBRIDGE_ROOT=/w", false),
+            ("bun run dev", "", false),
+        ];
+
+        for (argv, entry, ours) in cases {
+            let words: Vec<String> = argv.split(' ').map(str::to_owned).collect();
+
+            assert_eq!(
+                serves_root(&words, &[entry.to_owned()], Path::new("/w/.overbridge")),
+                ours,
+                "{argv} {entry}"
+            );
         }
     }
 }

@@ -283,9 +283,5 @@ pub fn random_id() -> String {
         bytes = (nanos ^ u128::from(std::process::id())).to_be_bytes();
     }
 
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 15])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
+    ob_fs::hex(&bytes)
 }

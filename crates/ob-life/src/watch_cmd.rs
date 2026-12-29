@@ -9,7 +9,9 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::inbox_wake;
 use crate::send::tell;
 use crate::state::read_workspace;
-use crate::watch_deliver::{deliver, deliver_to, notice_of, raise_causes, refuse_paused};
+use crate::watch_deliver::{
+    deliver, deliver_to, notice_of, raise_causes, refuse_logged_out, refuse_paused,
+};
 use crate::watch_fault::{EffectError, remove_because, said};
 use ob_fs::inbox::Notice;
 use ob_proto::state::WatchEntry;
@@ -107,6 +109,7 @@ fn effect(ctx: &mut Ctx<'_>, kind: &str, input: &Value) -> Result<Value, EffectE
                 .map_err(said)
         }
         "wake-deliver" => {
+            refuse_logged_out(ctx).map_err(said)?;
             refuse_paused(ctx, ws).map_err(said)?;
 
             deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?, &[])

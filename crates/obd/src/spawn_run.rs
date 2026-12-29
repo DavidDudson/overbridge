@@ -5,11 +5,13 @@
 //! too, which need no workspace). 400 `bad workspace name` for a name that does not decode, 404 `no
 //! workspace <ws>` for one the state does not hold, 502 `{error}` when the build fails.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_ws::LaunchRole;
+use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -31,22 +33,17 @@ pub(crate) fn named(path: &str) -> Option<&str> {
 
 /// Percent-decoding as `decodeURIComponent`; none for a bad escape or text that is not UTF-8.
 pub(crate) fn decode(text: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.bytes();
+    // the crate passes a bad escape through, so refuse it first
+    let well_formed = text.split('%').skip(1).all(|tail| {
+        tail.as_bytes()
+            .get(..2)
+            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+    });
 
-    while let Some(byte) = rest.next() {
-        if byte != b'%' {
-            bytes.push(byte);
-
-            continue;
-        }
-        let high = char::from(rest.next()?).to_digit(16)?;
-        let low = char::from(rest.next()?).to_digit(16)?;
-
-        bytes.push(u8::try_from(high.saturating_mul(16).saturating_add(low)).ok()?);
-    }
-
-    String::from_utf8(bytes).ok()
+    well_formed
+        .then(|| percent_decode_str(text).decode_utf8().ok())
+        .flatten()
+        .map(Cow::into_owned)
 }
 
 /// `NAME_RE`: `/^[A-Za-z0-9][A-Za-z0-9._-]*$/`.
@@ -242,6 +239,16 @@ mod tests {
                 decode("w1")
             ],
             [Some("w-1".to_owned()), None, None, Some("w1".to_owned())]
+        );
+        assert_eq!(
+            [
+                decode("%%41"),
+                decode("%4"),
+                decode("%+1"),
+                decode("%ff"),
+                decode("a+b%2fc"),
+            ],
+            [None, None, None, None, Some("a+b/c".to_owned())]
         );
         assert_eq!(
             [is_name("w-1.x"), is_name("-w"), is_name("a b"), is_name("")],

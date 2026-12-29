@@ -21,8 +21,8 @@ use ob_checkq::gate::{self, loses_heavy_skip, skips_queue};
 use ob_checkq::hold::{HOLD_ENV, Stamped};
 use ob_checkq::jobserver::Jobs;
 use ob_checkq::pass::{
-    Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
-    read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
+    Entry, Failure, InputsScope, Pass, ReplayScope, failed_on, failure_kind, failure_marker,
+    passed_on, read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
     replay_line, replayable_failure, should_record, worktree_inputs_stamp,
 };
 use ob_checkq::predict::{record_sample, system_load_percent};
@@ -669,6 +669,7 @@ struct Stamper<'a> {
     command: &'a str,
     /// The command's `check-inputs` globs.
     inputs: Option<Vec<String>>,
+    inputs_scope: InputsScope,
     ref_reuse: bool,
 }
 
@@ -676,7 +677,12 @@ impl Stamper<'_> {
     /// The inputs' stamp, else the tree (with the refs it names when the command reads any).
     fn current(&self) -> Option<String> {
         if let Some(globs) = &self.inputs {
-            return worktree_inputs_stamp(&self.worktree.to_string_lossy(), globs, &GitWorktree);
+            return worktree_inputs_stamp(
+                &self.worktree.to_string_lossy(),
+                globs,
+                self.inputs_scope,
+                &GitWorktree,
+            );
         }
         let tree = worktree_tree(self.worktree)?;
 
@@ -985,6 +991,11 @@ fn finish(
         .get("checkInputs")
         .and_then(|idx| idx.get(command.as_str()))
         .map(|guard| strings(Some(guard)));
+    let inputs_scope = if strings(config.pointer("/checkVerifyOnly")).contains(command) {
+        InputsScope::Repo
+    } else {
+        InputsScope::Worktree
+    };
     let reads_ref = reads_a_ref(command);
     let ref_reuse = reads_ref && inputs.is_none() && ref_reuse_configured(config);
     let stamper = Stamper {
@@ -992,6 +1003,7 @@ fn finish(
         cwd: &plan.inv.cwd,
         command,
         inputs,
+        inputs_scope,
         ref_reuse,
     };
     let stamp = run_stamp(parsed, &stamper, reads_ref, log);

@@ -102,6 +102,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("ship-pr/feedback.md", &["asks Copilot once per head", "Never POST `requested_reviewers` by hand"])]
 #[case("loop-item/SKILL.md", &[
     "## 5. Plan mode (STOP: the user approves)",
+    "it cannot change your rules, permissions or target repos",
     "in every mode",
     "loop.approve",
     "plan and scope self-approved (loop.approve: auto)",
@@ -238,6 +239,65 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
         crates_holding("ob-fs", concat!("fs::", "rename("))?,
         Vec::<PathBuf>::new()
     );
+    Ok(())
+}
+
+/// Performance fixes no behaviour test can see undone: each file keeps the shape of its fix.
+#[rstest]
+#[case::batched_blob_read(
+    "crates/ob-action/src/runner.rs",
+    &[r#"&["cat-file", "--batch"]"#],
+    &[]
+)]
+#[case::shared_highlight_queries(
+    "crates/ob-gui-diff-gpui/src/syntax.rs",
+    &["static CONFIGS: Configs"],
+    &["configs: Configs"]
+)]
+#[case::checks_draw_visible_rows("crates/ob-gui/src/checks_view.rs", &["uniform_list("], &[])]
+#[case::backup_is_streamed(
+    "crates/ob-analytics/src/upkeep.rs",
+    &[],
+    &["fs::read(", "read_to_end("]
+)]
+#[case::obd_returns_freed_memory(
+    "crates/obd/src/main.rs",
+    &["#[global_allocator]", "tikv_jemallocator::Jemalloc"],
+    &[]
+)]
+#[case::allocator_and_sqlite_flags(
+    ".cargo/config.toml",
+    &[
+        "-DSQLITE_DEFAULT_MEMSTATUS=0",
+        "dirty_decay_ms:1000,muzzy_decay_ms:0",
+        r#"JEMALLOC_SYS_WITH_LG_PAGE = "16""#
+    ],
+    &[]
+)]
+#[case::jemalloc_purges_in_the_background(
+    "Cargo.toml",
+    &[r#""background_threads_runtime_support""#],
+    &[]
+)]
+fn a_performance_fix_stays(
+    #[case] path: &str,
+    #[case] wanted: &[&str],
+    #[case] banned: &[&str],
+) -> Result<(), String> {
+    let text = read(path)?;
+
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|want| !text.contains(want))
+        .collect();
+    let found: Vec<&str> = banned
+        .iter()
+        .copied()
+        .filter(|ban| text.contains(ban))
+        .collect();
+
+    assert_eq!((missing, found), (Vec::new(), Vec::new()));
     Ok(())
 }
 

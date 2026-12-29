@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data after the Claude login expired: each stopped agent reads login expired until you run /login."
+width = 1280
+height = 720
+video = "gui-login-expired-72b76def.mp4"
+video_sha256 = "72b76defa0a472af0a9748d8a646752180064827187c62bc008a80224e457999"
+poster = "gui-login-expired-76cccd86.png"
+poster_sha256 = "76cccd86f39b0070e682d997df1cf3a655fd682b749e556ba59949d5ee5730f3"

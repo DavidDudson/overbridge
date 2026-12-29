@@ -26,3 +26,4 @@ paths:
 - Keep the reads of `GET /view/apps` in obd (`view_apps.rs`) and its filter and order in `ob-view` (`apps.rs`). Records of set-aside (admin, iceboxed, review) workspaces show only while they name an app; a browser panel's `@` record is never an app.
 - Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
 - Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.
+- In `ob-view`, parse `state.json` once per view build and hand the parsed value to whatever else needs it.

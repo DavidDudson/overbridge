@@ -3,13 +3,14 @@
 
 use std::io::Write;
 
+use ob_daemon_proto::handshake::BuildId;
 use serde_json::Value;
 
 use crate::Handshake;
 
 mod real;
 
-pub use real::{replace_older, serve, server};
+pub use real::{ensure_server, serve, server};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[&["server"], &["serve"]];
@@ -22,6 +23,8 @@ const KILL_GRACE_MS: u64 = 5_000;
 /// How long `restart` waits for the new daemon to answer.
 const START_WAIT_MS: u64 = 10_000;
 const TERM_STEP_MS: u64 = 100;
+/// A new daemon answers within tens of milliseconds, and the window waits on it.
+const START_STEP_MS: u64 = 10;
 const KILL_STEP_MS: u64 = 50;
 /// A pid file outlives a crash and the OS may hand its pid to anything: only a process named like ours counts.
 const SERVER_NAMES: [&str; 4] = ["bun", "overbridge", "node", "obd"];
@@ -35,6 +38,8 @@ pub(crate) trait Probe {
     fn alive(&self, pid: u32) -> bool;
     /// The process's command name.
     fn comm(&self, pid: u32) -> Option<String>;
+    /// Whether the process is provably this root's daemon, which is what stopping it unasked takes.
+    fn serves(&self, pid: u32) -> bool;
     /// The version of this process, the client that asks.
     fn client_version(&self) -> String;
 }
@@ -415,7 +420,10 @@ fn start_and_wait(host: &dyn Host) -> Option<Value> {
         if let Some(status) = host.status() {
             return Some(status);
         }
-        host.sleep_ms(TERM_STEP_MS);
+        if host.start_error().is_some() {
+            break;
+        }
+        host.sleep_ms(START_STEP_MS);
     }
     None
 }
@@ -492,25 +500,65 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
     }
 }
 
-/// Stop an older server and start this build's in its place. Every other verdict leaves the server alone: a newer or
+/// Leave a server answering that this client can talk to: start one when none answers, replace an older one. A newer or
 /// unrelated build is not this client's to replace.
-fn replace(host: &dyn Host, verdict: &Handshake, out: &mut dyn Write) {
-    let Handshake::Replace(hello) = verdict else {
-        return;
-    };
-    let old = &hello.id.version;
-
-    if !stop_server(host, false, out) {
-        say(
-            out,
-            &format!("the older server ({old}) did not stop. Run `overbridge server restart`"),
-        );
-    } else if start_and_wait(host).is_none() {
-        say(
-            out,
-            "server did not come back. Run `overbridge serve` to see why",
-        );
+fn ensure(
+    host: &dyn Host,
+    client: &BuildId,
+    verdict: &Handshake,
+    out: &mut dyn Write,
+) -> Result<(), String> {
+    match verdict {
+        Handshake::Match(_) => Ok(()),
+        Handshake::Refuse(_) | Handshake::Mismatch(_) => {
+            verdict.refusal(client).map_or(Ok(()), Err)
+        }
+        Handshake::Replace(hello) => {
+            if !stop_server(host, false, out) {
+                return Err(format!(
+                    "the older server ({}) did not stop. Run `overbridge server restart`",
+                    hello.id.version
+                ));
+            }
+            start_and_wait(host).map(drop).ok_or_else(|| no_start(host))
+        }
+        Handshake::NoHello => revive(host, out),
     }
+}
+
+/// Start a server where no hello came back. A live holder of the pid file makes a new one exit at once, so one that
+/// still answers nothing after the wait is stopped, and a stale pid file is cleared, before the second start.
+fn revive(host: &dyn Host, out: &mut dyn Write) -> Result<(), String> {
+    // a busy server can miss the short hello timeout and is left alone
+    if host.status().is_some() || start_and_wait(host).is_some() {
+        return Ok(());
+    }
+    if host.start_error().is_none() {
+        // stopping a hung server takes its whole grace, so say why nothing opens yet
+        say(out, "no server is answering. Restarting it");
+        let other = host
+            .pid_file()
+            .filter(|pid| host.alive(*pid) && !host.serves(*pid));
+        let cleared = if other.is_some() {
+            host.clear_files();
+            true
+        } else {
+            stop_server(host, true, out)
+        };
+        if cleared && start_and_wait(host).is_some() {
+            return Ok(());
+        }
+    }
+
+    Err(no_start(host))
+}
+
+fn no_start(host: &dyn Host) -> String {
+    let why = host
+        .start_error()
+        .map_or_else(String::new, |why| format!(": {why}"));
+
+    format!("the server did not start{why}. Run `overbridge serve` to see why")
 }
 
 /// The argv that runs obd in the foreground: obd is the server, and a second one exits at once. `self_cmd` is what obd runs
@@ -537,7 +585,6 @@ pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
 mod tests {
     use std::cell::{Cell, RefCell};
 
-    use obd::version::BuildId;
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
@@ -563,6 +610,8 @@ mod tests {
         file_pid: Option<u32>,
         name: Option<&'static str>,
         start_error: Option<&'static str>,
+        /// A terminated daemon stops being silent for the one started after it.
+        healed: Cell<bool>,
     }
 
     impl Fake {
@@ -577,6 +626,7 @@ mod tests {
                 file_pid: None,
                 name: None,
                 start_error: None,
+                healed: Cell::new(false),
             }
         }
 
@@ -587,7 +637,8 @@ mod tests {
 
     impl Probe for Fake {
         fn status(&self) -> Option<Value> {
-            (self.up.get() && !self.silent).then(|| json!({ "pid": 42, "version": "v1" }))
+            (self.up.get() && (!self.silent || self.healed.get()))
+                .then(|| json!({ "pid": 42, "version": "v1" }))
         }
         fn pid_file(&self) -> Option<u32> {
             self.file_pid
@@ -598,6 +649,9 @@ mod tests {
         fn comm(&self, _pid: u32) -> Option<String> {
             self.name.map(str::to_owned)
         }
+        fn serves(&self, _pid: u32) -> bool {
+            self.name != Some("node")
+        }
         fn client_version(&self) -> String {
             "v1".to_owned()
         }
@@ -607,6 +661,7 @@ mod tests {
         fn terminate(&self, _pid: u32) {
             self.note("term");
             if !self.stubborn {
+                self.healed.set(true);
                 self.up.set(false);
             }
         }
@@ -642,6 +697,7 @@ mod tests {
         }
         fn clear_files(&self) {
             self.note("clear");
+            self.healed.set(true);
         }
     }
 
@@ -750,51 +806,85 @@ mod tests {
     }
 
     #[test]
-    fn only_an_older_server_is_replaced() {
-        let hello = || Hello {
-            id: BuildId {
-                version: "v1".to_owned(),
-                build_time: None,
-            },
-            protocol: 1,
-            pid: Some(42),
-            started_at_ms: None,
-            exe: None,
-            exe_replaced: false,
+    fn a_window_gets_a_server_it_can_talk_to() {
+        let hello = || Hello::parse(r#"{"version":"v1"}"#).expect("hello");
+        let client = BuildId {
+            version: "v1".to_owned(),
+            build_time: None,
         };
-        let cases: [(Handshake, &[&str]); 5] = [
+        let hung = || Fake {
+            silent: true,
+            file_pid: Some(42),
+            name: Some("obd"),
+            ..Fake::new(Mood::Polite)
+        };
+        let broken = || Fake {
+            spawns: false,
+            start_error: Some("obd: not found"),
+            ..Fake::new(Mood::Down)
+        };
+        let not_started =
+            "the server did not start: obd: not found. Run `overbridge serve` to see why";
+        let cases: [(Fake, Handshake, &[&str], Option<&str>); 8] = [
+            (Fake::new(Mood::Down), Handshake::NoHello, &["spawn"], None),
+            (Fake::new(Mood::Polite), Handshake::NoHello, &[], None),
             (
+                hung(),
+                Handshake::NoHello,
+                &["spawn", "mark", "term", "unmark", "spawn"],
+                None,
+            ),
+            (
+                Fake {
+                    name: Some("node"),
+                    ..hung()
+                },
+                Handshake::NoHello,
+                &["spawn", "clear", "spawn"],
+                None,
+            ),
+            (broken(), Handshake::NoHello, &["spawn"], Some(not_started)),
+            (
+                Fake::new(Mood::Polite),
                 Handshake::Replace(hello()),
                 &["mark", "term", "unmark", "spawn"],
+                None,
             ),
-            (Handshake::Refuse(hello()), &[]),
-            (Handshake::Mismatch(hello()), &[]),
-            (Handshake::Match(hello()), &[]),
-            (Handshake::NoHello, &[]),
+            (
+                Fake::new(Mood::Stubborn),
+                Handshake::Replace(hello()),
+                &["mark", "term", "unmark"],
+                Some("the older server (v1) did not stop. Run `overbridge server restart`"),
+            ),
+            (
+                Fake::new(Mood::Polite),
+                Handshake::Match(hello()),
+                &[],
+                None,
+            ),
         ];
 
-        for (verdict, calls) in cases {
-            let host = Fake::new(Mood::Polite);
-
-            replace(&host, &verdict, &mut Vec::new());
+        for (host, verdict, calls, error) in cases {
+            let got = ensure(&host, &client, &verdict, &mut Vec::new());
 
             assert_eq!(*host.calls.borrow(), calls, "{verdict:?}");
+            assert_eq!(got.err().as_deref(), error, "{verdict:?}");
         }
     }
 
     #[test]
-    fn an_older_server_that_will_not_stop_is_never_killed() {
-        let host = Fake::new(Mood::Stubborn);
-        let hello = Hello::parse(r#"{"version":"v1"}"#).expect("hello");
-        let mut out = Vec::new();
+    fn a_newer_server_keeps_the_window_shut_and_is_left_running() {
+        let host = Fake::new(Mood::Polite);
+        let hello = Hello::parse(r#"{"version":"v2"}"#).expect("hello");
+        let client = BuildId {
+            version: "v1".to_owned(),
+            build_time: None,
+        };
 
-        replace(&host, &Handshake::Replace(hello), &mut out);
+        let got = ensure(&host, &client, &Handshake::Refuse(hello), &mut Vec::new());
 
-        assert_eq!(*host.calls.borrow(), ["mark", "term", "unmark"]);
-        assert_eq!(
-            String::from_utf8_lossy(&out),
-            "the older server (v1) did not stop. Run `overbridge server restart`\n"
-        );
+        assert!(got.is_err_and(|why| why.contains("the running server is v2")));
+        assert!(host.calls.borrow().is_empty());
     }
 
     #[test]

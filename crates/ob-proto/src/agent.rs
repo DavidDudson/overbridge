@@ -14,6 +14,7 @@ open_enum! {
         Done => "done",
         Bg => "bg",
         Waiting => "waiting",
+        Login => "login",
         End => "end",
     }
 }

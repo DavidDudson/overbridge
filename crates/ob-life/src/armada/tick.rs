@@ -677,6 +677,14 @@ fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<Option<Stri
             .ok_or_else(|| Failure::say(format!("no item {key}")))
     };
 
+    let launches = matches!(
+        action,
+        Action::Start { .. } | Action::Thaw { .. } | Action::Resume { .. }
+    );
+    if launches && ob_fs::login::expired(&ctx.env.meta()) {
+        return Ok(None);
+    }
+
     match action {
         Action::Start { key, base } => start_item(ctx, armada, (item(&key)?, base)),
         Action::Thaw { key, base } => thaw_item(ctx, armada, (item(&key)?, base)),

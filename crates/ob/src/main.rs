@@ -280,9 +280,11 @@ fn epoch_ms() -> u64 {
 
 /// Failures are reported here.
 fn shell_command(args: &[std::ffi::OsString]) -> Handled {
-    if args.first()? != "shell" {
-        return None;
-    }
+    let run = match args.first()?.to_str()? {
+        "shell" => ob_check::run_shell,
+        "fmt" => ob_check::run_fmt,
+        _ => return None,
+    };
     let refuse = |why: &str| {
         // a closed stderr cannot be reported anywhere
         writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
@@ -306,7 +308,7 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
         writeln!(stderr, "{line}").unwrap_or_default();
     };
 
-    Some(ob_check::run_shell(&env, &words, &mut log))
+    Some(run(&env, &words, &mut log))
 }
 
 /// `check` reports what it cannot read itself.
@@ -475,7 +477,7 @@ fn life_local(
             err,
             var: &|key| std::env::var(key).ok(),
             obd: obd.as_ref(),
-            before_window: &|| obd_client::replace_older(&mut std::io::stderr()),
+            before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
                 std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_default();

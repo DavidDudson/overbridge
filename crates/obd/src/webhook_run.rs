@@ -6,7 +6,6 @@
 use ob_automation::{Note, Outcome};
 use std::collections::HashSet;
 use std::convert::Infallible;
-use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
@@ -534,10 +533,7 @@ fn generated_secret(meta: &Path) -> std::io::Result<String> {
     }
     let mut bytes = [0_u8; 32];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    let secret = bytes.iter().fold(String::new(), |mut out, byte| {
-        let _infallible = write!(out, "{byte:02x}");
-        out
-    });
+    let secret = ob_fs::hex(&bytes);
     std::fs::create_dir_all(meta)?;
     ob_fs::write_atomic_mode(&path, format!("{secret}\n").as_bytes(), 0o600)
         .map_err(std::io::Error::from)?;
@@ -737,13 +733,7 @@ mod tests {
     fn signature(secret: &str, body: &str) -> String {
         let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("key");
         mac.update(body.as_bytes());
-        mac.finalize()
-            .into_bytes()
-            .iter()
-            .fold("sha256=".to_owned(), |mut out, byte| {
-                let _infallible = write!(out, "{byte:02x}");
-                out
-            })
+        format!("sha256={}", ob_fs::hex(&mac.finalize().into_bytes()))
     }
 
     async fn woken(state: &Path) {

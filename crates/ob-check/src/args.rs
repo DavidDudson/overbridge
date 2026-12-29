@@ -235,18 +235,37 @@ pub const SHELL_USAGE: &str = "usage: overbridge shell <repo> [--ws name] [--dir
 /// The result is a [`Parsed`] with only the repo, `--ws`, `--dir` and the command set.
 #[must_use]
 pub fn parse_shell(args: &[String]) -> Parse {
-    let cut = args.iter().position(|left| left == "--");
-    let before = cut.map_or(args, |at| args.get(..at).unwrap_or(args));
-    let flags = match read_flags(before, Command::Shell) {
+    let Some(at) = args.iter().position(|left| left == "--") else {
+        return parse_in_repo(args, Vec::new(), SHELL_USAGE);
+    };
+    let before = args.get(..at).unwrap_or(args);
+    let command = args.get(at.saturating_add(1)..).unwrap_or_default();
+
+    parse_in_repo(before, command.to_vec(), SHELL_USAGE)
+}
+
+/// The usage of `overbridge fmt`.
+pub const FMT_USAGE: &str = "usage: overbridge fmt <repo> [--ws name] [--dir path]";
+
+/// Parse the arguments after `fmt`: `shell`'s without a command, which the repo's config names.
+#[must_use]
+pub fn parse_fmt(args: &[String]) -> Parse {
+    if args.iter().any(|left| left == "--") {
+        return Parse::Refuse(FMT_USAGE.to_owned());
+    }
+    // a placeholder, replaced once the repo's config is read
+    parse_in_repo(args, vec![String::new()], FMT_USAGE)
+}
+
+/// One repo, `--ws`, `--dir` and a command that is not empty.
+fn parse_in_repo(args: &[String], command: Vec<String>, usage: &str) -> Parse {
+    let flags = match read_flags(args, Command::Shell) {
         Ok(read) => read,
         Err(text) => return Parse::Refuse(text),
     };
-    let command = cut
-        .and_then(|at| args.get(at.saturating_add(1)..))
-        .unwrap_or_default();
 
-    if flags.positionals.len() != 1 || cut.is_none() || command.is_empty() {
-        return Parse::Refuse(SHELL_USAGE.to_owned());
+    if flags.positionals.len() != 1 || command.is_empty() {
+        return Parse::Refuse(usage.to_owned());
     }
 
     Parse::Run(Box::new(Parsed {
@@ -259,7 +278,7 @@ pub fn parse_shell(args: &[String]) -> Parse {
         quiet: false,
         tail: None,
         grep: None,
-        command: command.to_vec(),
+        command,
         mode: CheckRunMode::Single,
     }))
 }

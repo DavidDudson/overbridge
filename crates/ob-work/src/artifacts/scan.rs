@@ -4,7 +4,6 @@
 //! A scan finds files the agent already writes (plan mode's folder, the handoff folder, the workspace's
 //! `TMPDIR`), storing nothing. Content with no file of its own is registered into `<meta>/artifacts/<ws>/`.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -169,17 +168,7 @@ impl Dirs<'_> {
         let Some(base) = &self.claude else {
             return false;
         };
-        let name: String = folder
-            .to_string_lossy()
-            .chars()
-            .flat_map(|letter| {
-                let kept = letter.is_ascii_alphanumeric();
-                std::iter::repeat_n(
-                    if kept { letter } else { '-' },
-                    if kept { 1 } else { letter.len_utf16() },
-                )
-            })
-            .collect();
+        let name = ob_fs::claude_project_folder(&folder.to_string_lossy());
 
         fs::read_dir(base.join("projects").join(name)).is_ok_and(|mut found| {
             found.any(|entry| {
@@ -276,13 +265,7 @@ impl Dirs<'_> {
 pub(super) fn id_of(key: &str) -> String {
     let digest = Sha1::digest(key.as_bytes());
 
-    let mut out = String::new();
-
-    for byte in digest.iter().take(4) {
-        write!(out, "{byte:02x}").unwrap_or_default();
-    }
-
-    out
+    ob_fs::hex(digest.iter().take(4))
 }
 
 /// The first heading, else the first non-blank line (cut to 80 columns), else `fallback`.

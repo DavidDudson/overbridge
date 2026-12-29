@@ -87,7 +87,7 @@ pub struct Table {
     /// The MCP server's name: tool names are `mcp__<server>__<tool>`.
     pub server: String,
     pub tools: Vec<ToolSpec>,
-    /// Commands that stay a Bash call (`check`, `shell`).
+    /// Commands that stay a Bash call (`check`, `shell`, `fmt`).
     pub stays_shell: Vec<Left>,
     /// Commands with no tool yet.
     pub planned: Vec<Left>,
@@ -172,7 +172,7 @@ mod tests {
             .map(|stay| stay.cli.as_str())
             .collect();
 
-        assert_eq!(stays, ["check", "shell"]);
+        assert_eq!(stays, ["check", "shell", "fmt"]);
         assert!(
             table
                 .tools

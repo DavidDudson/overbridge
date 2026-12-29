@@ -6,28 +6,7 @@ pub(crate) fn number(value: f64) -> String {
     format!("{}", value.round())
 }
 
-pub(crate) fn duration(ms: f64) -> String {
-    if ms < 1000.0 {
-        return format!("{}ms", number(ms));
-    }
-    if ms < 10_000.0 {
-        return format!("{}s", tenths(ms / 1000.0));
-    }
-    let seconds = (ms / 1000.0).round();
-    if seconds < 60.0 {
-        return format!("{seconds}s");
-    }
-    let minutes = (seconds / 60.0).floor();
-    if minutes < 60.0 {
-        return format!("{minutes}m{:0>2}s", number(seconds % 60.0));
-    }
-
-    format!(
-        "{}h{:0>2}m",
-        (minutes / 60.0).floor(),
-        number(minutes % 60.0)
-    )
-}
+pub(crate) use ob_time::duration::brief as duration;
 
 /// A token count split from a total, `unknown` when the record could not be split.
 pub(crate) fn split_tokens(count: Option<f64>) -> String {

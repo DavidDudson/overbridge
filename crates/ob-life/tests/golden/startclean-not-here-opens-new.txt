@@ -325,6 +325,17 @@ comments
           }
         ]
       }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/ob-hook",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }
@@ -578,6 +589,17 @@ comments
       }
     ],
     "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/ob-hook",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
       {
         "hooks": [
           {

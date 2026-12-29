@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 use thiserror::Error;
 
@@ -230,21 +229,12 @@ fn parse_group_line(line: &str, pgid: i32) -> Option<GroupMember> {
 
 /// `ps -A -o pgid=,stat=,time=`, for a system with no `/proc`; `None` when `ps` fails or takes over 5 s.
 fn members_from_ps(pgid: i32) -> Option<Vec<GroupMember>> {
-    let mut child = Command::new("ps")
-        .args(["-A", "-o", "pgid=,stat=,time="])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut out = child.stdout.take()?;
-    let reader = thread::spawn(move || {
-        let mut text = String::new();
-        out.read_to_string(&mut text).ok().map(|_| text)
-    });
-    let status = wait_within(&mut child, Duration::from_millis(PS_TIMEOUT_MS))?;
-    let text = reader.join().ok()??;
-    (status.success() && !text.is_empty()).then(|| {
+    let mut command = Command::new("ps");
+    command.args(["-A", "-o", "pgid=,stat=,time="]);
+    let output =
+        ob_spawn::output_within(&mut command, Duration::from_millis(PS_TIMEOUT_MS)).ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    (output.status.success() && !text.is_empty()).then(|| {
         text.lines()
             .filter_map(|lhs_line| parse_group_line(lhs_line, pgid))
             .collect()

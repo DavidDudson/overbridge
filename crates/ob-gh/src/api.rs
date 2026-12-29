@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ob_ids::RepoSlug;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -206,23 +207,12 @@ pub struct GhReply {
     pub error: Option<String>,
 }
 
-fn is_slug(text: &str) -> bool {
-    let part = |part_text: &str| {
-        !part_text.is_empty()
-            && part_text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
-    };
-    text.split_once('/')
-        .is_some_and(|(owner, name)| part(owner) && part(name))
-}
-
 /// Reject a request the server should not run: too many items, a bad repo, an unknown state.
 #[must_use]
 pub fn request_problem(request: &GhRequest) -> Option<String> {
     match request {
         GhRequest::Items { repo, numbers, .. } => {
-            if !is_slug(repo) {
+            if repo.parse::<RepoSlug>().is_err() {
                 return Some("repo must be owner/name".into());
             }
             if numbers.is_empty() || numbers.len() > MAX_NUMBERS || numbers.contains(&0) {
@@ -235,7 +225,7 @@ pub fn request_problem(request: &GhRequest) -> Option<String> {
         GhRequest::Heads {
             repo, heads, state, ..
         } => {
-            if !is_slug(repo) {
+            if repo.parse::<RepoSlug>().is_err() {
                 return Some("repo must be owner/name".into());
             }
             if heads.is_empty() || heads.len() > MAX_HEADS {
@@ -256,7 +246,7 @@ pub fn request_problem(request: &GhRequest) -> Option<String> {
             branches,
             ..
         } => {
-            if !is_slug(repo) {
+            if repo.parse::<RepoSlug>().is_err() {
                 return Some("repo must be owner/name".into());
             }
             let asked = numbers.len().saturating_add(branches.len());
@@ -513,7 +503,7 @@ async fn read_light<Transport: GraphQl>(
         let key = format!("light:{repo}:{query}");
         let got = bulk
             .raw(&key, (&query, &vars), fresh, |reply| {
-                light_repository(reply).map(drop)
+                light_repository(reply).map(drop).map_err(String::from)
             })
             .await?;
         let ListValue::Raw(reply) = got.value else {
@@ -574,7 +564,7 @@ pub fn parse_invalidation(
     ws: Option<&str>,
     numbers: Option<&str>,
 ) -> Result<Invalidation, String> {
-    if repo.is_some_and(|repo_name| !is_slug(repo_name)) {
+    if repo.is_some_and(|repo_name| repo_name.parse::<RepoSlug>().is_err()) {
         return Err("repo must be owner/name".into());
     }
     if ws.is_some_and(|ws_name| !is_ws_name(ws_name)) {

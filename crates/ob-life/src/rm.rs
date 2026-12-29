@@ -409,6 +409,7 @@ pub(crate) fn remove_guarded(
 
 /// End the lifecycle timing of `ws`: a record in its history, when it has one. A failed write is only reported.
 fn note_removed(env: &Env, ws: &str, err: &mut dyn Write) {
+    ob_fs::login::forget(&env.meta(), ws);
     let file = store::file_for(&env.meta().join("history"), ws);
 
     if !file.exists() {

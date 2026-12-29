@@ -408,6 +408,18 @@ fn waiting(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
 }
 
+fn login_expired(views: &mut Views) {
+    let cards = (1..).zip(LOGGED_OUT).map(|(number, (ws, title))| {
+        let mut card = group_row(number, LOGIN_ROW);
+        set(&mut card, "ws", json!(ws));
+        set(&mut card, "title", json!(title));
+
+        card
+    });
+    let cards = cards.collect();
+    set(&mut views.sidebar, "workspaces", cards);
+}
+
 fn ci_failing(views: &mut Views) {
     let mut prs = rows(&views.prs, "rows");
     for row in &mut prs {
@@ -434,6 +446,15 @@ type Row = (
     &'static str,
     Option<(&'static str, &'static str)>,
 );
+
+#[rustfmt::skip]
+const LOGIN_ROW: Row = ("waiting-for-input", "login", "pending.login", "login expired", Some(("login", "run /login in any agent")));
+
+const LOGGED_OUT: [(&str, &str); 3] = [
+    ("checkout-totals", "Round checkout totals once"),
+    ("search-index", "Rebuild the search index"),
+    ("flaky-upload", "Fix the flaky upload test"),
+];
 
 #[rustfmt::skip]
 const GROUPS: [Row; 16] = [
@@ -859,6 +880,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             replace_text(value, &TEXT_KEYS, UNICODE_TEXT);
         }),
         Scenario::Waiting => waiting(&mut views),
+        Scenario::LoginExpired => login_expired(&mut views),
         Scenario::CiFailing => ci_failing(&mut views),
         Scenario::ActionFails => {
             let mut served = serve(&views);

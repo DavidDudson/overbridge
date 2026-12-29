@@ -342,23 +342,7 @@ pub fn format_elapsed(ms: i64) -> String {
     format_duration(u64::try_from(ms).unwrap_or(0))
 }
 
-/// A duration as `42s`, `3m05s` or `2h07m`.
-#[must_use]
-pub fn format_duration(ms: u64) -> String {
-    let secs = ms.saturating_add(500) / 1000;
-
-    if secs < 60 {
-        return format!("{secs}s");
-    }
-
-    let mins = secs / 60;
-
-    if mins < 60 {
-        format!("{mins}m{:02}s", secs % 60)
-    } else {
-        format!("{}h{:02}m", mins / 60, mins % 60)
-    }
-}
+pub use ob_time::duration::clock as format_duration;
 
 #[cfg(test)]
 mod tests {

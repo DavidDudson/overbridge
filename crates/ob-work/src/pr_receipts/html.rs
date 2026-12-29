@@ -1,6 +1,9 @@
 //! The interactive artifact: each changed still beside its baseline, with swipe, fade and changed-pixel highlighting.
 //! One self-contained page of HTML and CSS, with no script.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+
 const PAGE: &str = include_str!("screenshot_diff.html");
 /// The column width when the new picture's own cannot be read.
 const DEFAULT_WIDTH: u32 = 1280;
@@ -15,40 +18,6 @@ pub(super) struct Pair<'doc> {
     pub after: Vec<u8>,
 }
 
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn sextet(group: u32, shift: u32) -> char {
-    usize::try_from((group >> shift) & 63)
-        .ok()
-        .and_then(|at| ALPHABET.get(at))
-        .map_or('=', |byte| char::from(*byte))
-}
-
-fn base64(bytes: &[u8]) -> String {
-    bytes
-        .chunks(3)
-        .flat_map(|chunk| {
-            let byte = |at| u32::from(chunk.get(at).copied().unwrap_or_default());
-            let group = (byte(0) << 16) | (byte(1) << 8) | byte(2);
-
-            [
-                sextet(group, 18),
-                sextet(group, 12),
-                if chunk.len() > 1 {
-                    sextet(group, 6)
-                } else {
-                    '='
-                },
-                if chunk.len() > 2 {
-                    sextet(group, 0)
-                } else {
-                    '='
-                },
-            ]
-        })
-        .collect()
-}
-
 /// `bytes` of an image as a `data:` URI, by its magic number.
 pub(crate) fn data_uri(bytes: &[u8]) -> String {
     let mime = match bytes.first() {
@@ -59,7 +28,7 @@ pub(crate) fn data_uri(bytes: &[u8]) -> String {
         _ => "image/webp",
     };
 
-    format!("data:{mime};base64,{}", base64(bytes))
+    format!("data:{mime};base64,{}", STANDARD.encode(bytes))
 }
 
 pub(crate) fn escaped(text: &str) -> String {
@@ -130,13 +99,12 @@ mod tests {
         .concat()
     }
 
-    #[rstest]
-    #[case(b"", "")]
-    #[case(b"f", "Zg==")]
-    #[case(b"fo", "Zm8=")]
-    #[case(b"foobar", "Zm9vYmFy")]
-    fn encodes_base64(#[case] bytes: &[u8], #[case] encoded: &str) {
-        assert_eq!(super::base64(bytes), encoded);
+    #[test]
+    fn a_data_uri_is_padded_standard_base64() {
+        assert_eq!(
+            super::data_uri(b"Gf\xff\xfe"),
+            "data:image/gif;base64,R2b//g=="
+        );
     }
 
     #[rstest]

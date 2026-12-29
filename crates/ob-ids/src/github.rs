@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use thiserror::Error;
 
+use crate::slug::is_part;
 use crate::{IssueNumber, PrNumber};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -92,11 +93,7 @@ impl GithubUrl {
 }
 
 fn part(text: &str) -> Option<String> {
-    let ok = !text.is_empty()
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'));
-    ok.then(|| text.to_owned())
+    is_part(text).then(|| text.to_owned())
 }
 
 fn repo(owner: &str, name: &str) -> Option<GithubRepo> {
@@ -280,6 +277,9 @@ mod tests {
             ("https://github.com/o", false),
             ("https://github.com/o/", false),
             ("https://github.com//r", false),
+            ("https://github.com/o/..", false),
+            ("https://github.com/../r", false),
+            ("https://github.com/o/...git", false),
             ("https://github.com/o/r/extra", false),
             ("https://github.com/o/r//", false),
             ("https://github.com/o/r?tab=readme", false),

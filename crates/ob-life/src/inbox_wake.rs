@@ -118,6 +118,10 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
     if crate::armada::shelve::holding(ctx, ws)?.is_some() {
         return Ok(false);
     }
+    // nothing woken now could answer; the events stay unread until a login works
+    if ob_fs::login::expired(&ctx.env.meta()) {
+        return Ok(false);
+    }
     let waiting = waking(&ctx.env.meta(), ws);
 
     if let Some(mark) = record.get("iceboxed").filter(|mark| !mark.is_null()) {

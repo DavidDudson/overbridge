@@ -1,7 +1,7 @@
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfMarks, PerfRepo, PerfWorkspace};
-use ob_units::{Count, Measure, Millis, Share, ShortCount, ShortSpan};
+use ob_units::{Count, Measure, Millis, Share, ShortCount};
 
 use crate::table::{Cell, Column, Kind, Row, Value};
 
@@ -133,7 +133,7 @@ fn count(figure: Figure) -> Cell {
 
 fn span(figure: Figure) -> Cell {
     let value = whole(figure);
-    cell(value, ShortSpan::from(Millis::from(value)).to_string())
+    cell(value, ob_time::duration::brief_millis(value))
 }
 
 fn unknown() -> Cell {
