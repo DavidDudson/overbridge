@@ -912,6 +912,64 @@ fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut Test
 }
 
 #[gpui::test]
+fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.simulate_keystrokes("alt-o");
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        let rows = r#"{"artifacts":[{"ws":"work","id":"a","kind":"plan","title":"Plan","source":"tmp","at":1}]}"#;
+        let list = ViewKey::Artifacts(Some("work".to_owned()));
+        artifacts_host::read(shell, &list, &Ok(rows.to_owned()), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    // The list read asked for the text, which fails with no server: answer it as one would.
+    shell.update(cx, |shell, cx| {
+        let rows = r##"{"artifacts":[{"ws":"work","id":"a","kind":"plan","title":"Plan","source":"tmp","at":1,"text":"# Plan\n\nAdd the store."}]}"##;
+        let one = ViewKey::Artifact("work".to_owned(), "a".to_owned());
+        artifacts_host::read(shell, &one, &Ok(rows.to_owned()), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("c");
+    cx.run_until_parked();
+    let block = cx.debug_bounds("artifact-block-1").expect("a paragraph");
+    cx.simulate_click(block.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("artifact-draft").is_some(),
+        "the click opens a comment"
+    );
+    cx.simulate_keystrokes("w h y enter");
+    cx.run_until_parked();
+    let written = shell.read_with(cx, |shell, _| artifacts_host::comments_view::held(shell));
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.run_until_parked();
+
+    let (kept, logged) = shell.read_with(cx, |shell, _| {
+        (
+            artifacts_host::comments_view::held(shell),
+            shell
+                .errors
+                .newest()
+                .any(|fault| fault.message.starts_with("work: comments not sent")),
+        )
+    });
+    assert_eq!(written, [("why".to_owned(), false)]);
+    assert_eq!((kept, logged), (written, true));
+}
+
+#[gpui::test]
 fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
@@ -935,6 +993,59 @@ fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppCo
     cx.simulate_keystrokes("alt-d");
     cx.run_until_parked();
     assert!(cx.debug_bounds("tasks-panel").is_none());
+}
+
+#[gpui::test]
+fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    let drawn = ["alt-u", "alt-k", "alt-u", "alt-u"].map(|chord| {
+        cx.simulate_keystrokes(chord);
+        cx.run_until_parked();
+        ["inbox-panel", "tasks-panel"].map(|panel| cx.debug_bounds(panel).is_some())
+    });
+
+    assert_eq!(
+        drawn,
+        [[true, false], [false, true], [true, false], [false, false]]
+    );
+}
+
+#[gpui::test]
+fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    shell.update(cx, |shell, cx| {
+        let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
+        header_host::peek_indicator(shell, press, cx);
+        let inbox = r#"{"ws":"work","handled":1,"events":[{"category":"info","summary":"Old",
+            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1}]}"#;
+        shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
+    });
+    cx.run_until_parked();
+    let row = |cx: &mut VisualTestContext| cx.debug_bounds("inbox-row-old").expect("a row");
+    let closed = row(cx);
+    cx.simulate_click(closed.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let chosen = shell.read_with(cx, |shell, _| shell.docked.opened("old"));
+    assert_eq!(chosen, Some(true));
 }
 
 #[gpui::test]

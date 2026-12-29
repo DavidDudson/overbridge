@@ -15,6 +15,7 @@ use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
 use super::{PAD, Shell, header_row, split_view};
+use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
 use crate::click_log::Press as _;
 use crate::controls::button::Button;
@@ -29,9 +30,13 @@ use crate::screens::Screen;
 use crate::sides::{Content, Side};
 use crate::tab_strip::{TabItem, TabStrip};
 
+#[path = "artifact_comments_view.rs"]
+pub(super) mod comments_view;
+
 #[derive(Default)]
 pub(super) struct ArtifactsHost {
     model: Model,
+    comments: Comments,
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,
@@ -476,7 +481,10 @@ fn header(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
         .and_then(|_| model.row())
         .map(|row| row.title.replace(char::is_control, " "));
     let header = ViewHeader {
-        controls: tabs.into_iter().collect(),
+        controls: tabs
+            .into_iter()
+            .chain(comments_view::pick_control(shell, cx))
+            .collect(),
         menu: settings(shell, cx),
         hint,
         ..ViewHeader::default()
@@ -498,7 +506,19 @@ fn muted(shell: &Shell, what: &'static str) -> Div {
         .child(what)
 }
 
-fn document(shell: &Shell) -> AnyElement {
+/// Rendered markdown, its links opening in the browser.
+fn markdown(id: String, body: String, selectable: bool) -> AnyElement {
+    TextView::markdown(gpui::SharedString::from(id), body)
+        .selectable(selectable)
+        .on_link_click(|url, _, _, cx| {
+            if crate::thread::message::web(url) {
+                cx.open_url(url);
+            }
+        })
+        .into_any_element()
+}
+
+fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
     let Some((row, body)) = model.row().zip(model.text()) else {
         let why = if model.failed_text() {
@@ -514,22 +534,28 @@ fn document(shell: &Shell) -> AnyElement {
     let plain = kind
         .and_then(std::path::Path::extension)
         .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
-    let content = if model.as_source() || plain {
-        div()
-            .font_family(fonts::MONO)
-            .child(body)
-            .into_any_element()
-    } else {
-        let id = gpui::SharedString::from(format!("artifact-{}-{}", row.ws, row.id));
-        TextView::markdown(id, body)
-            .selectable(true)
-            .on_link_click(|url, _, _, cx| {
-                if crate::thread::message::web(url) {
-                    cx.open_url(url);
-                }
-            })
-            .into_any_element()
-    };
+    let source = model.as_source() || plain;
+    let id = format!("artifact-{}-{}", row.ws, row.id);
+    let blocked = comments_view::document(shell, &body, cx, |index, block| {
+        if source {
+            div()
+                .font_family(fonts::MONO)
+                .child(block.to_owned())
+                .into_any_element()
+        } else {
+            markdown(format!("{id}-{index}"), block.to_owned(), false)
+        }
+    });
+    let content = blocked.unwrap_or_else(|| {
+        if source {
+            div()
+                .font_family(fonts::MONO)
+                .child(body)
+                .into_any_element()
+        } else {
+            markdown(id.clone(), body, true)
+        }
+    });
     let media = row
         .path
         .as_deref()
@@ -608,7 +634,8 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             .min_h_0()
             .flex()
             .flex_col()
-            .child(document(shell))
+            .child(document(shell, cx))
+            .children(comments_view::panel(shell, cx))
             .into_any_element(),
     };
     let weak = cx.weak_entity();

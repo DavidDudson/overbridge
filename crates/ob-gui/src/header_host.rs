@@ -436,17 +436,21 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
     popover_host::feed(this, input, cx);
 }
 
-fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &mut Context<'_, Shell>) {
+pub(super) fn peek_indicator(
+    this: &mut Shell,
+    act: indicators_view::Act,
+    cx: &mut Context<'_, Shell>,
+) {
     let input = match act {
-        // the list's two icons open the panel; their popover stays for the pointer
-        indicators_view::Act::Press(Kind::Tasks | Kind::Criteria) => {
-            close_panels(this);
-            docked_host::toggle(this, Docked::Tasks, cx);
-            Input::Dismiss
-        }
+        // an icon opens its panel; the popover stays for the pointer
         indicators_view::Act::Press(kind) => {
             close_panels(this);
-            Input::Press(Target::Indicator(kind))
+            let docked = match kind {
+                Kind::Inbox => Docked::Inbox,
+                Kind::Tasks | Kind::Criteria => Docked::Tasks,
+            };
+            docked_host::toggle(this, docked, cx);
+            Input::Dismiss
         }
         indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),
         indicators_view::Act::OverPanel(over) => Input::OverPanel(over),

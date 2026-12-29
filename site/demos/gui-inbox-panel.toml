@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Pressing Alt-U lists what the agent was sent where the diff was, and pressing it again brings the diff back."
+width = 1280
+height = 720
+video = "gui-inbox-panel-c68cea00.mp4"
+video_sha256 = "c68cea0093189350131b90bf01b71fc91f62f9034b69d44f4b0e1fa4ddedafca"
+poster = "gui-inbox-panel-b3cb74b6.png"
+poster_sha256 = "b3cb74b648e9e91caa8f723aeee1e2f6b98ff222373ca566237097658fcd7bd6"

@@ -64,8 +64,8 @@ use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
-    is_toggle_review, is_toggle_shell, is_toggle_tasks, is_toggle_top, is_toggle_turns,
-    is_zoom_side, plain_alt, tab_move, under_agent,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
+    tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -80,7 +80,6 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
-use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -564,6 +563,21 @@ fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
 
+fn window_terminals(root: PathBuf, launch: &Launch, section: &GuiViewsSection) -> Terminals {
+    let mut terminals = Terminals::new(root, launch.theme.clone());
+    terminals.configure(section, launch.settings.sock.as_deref());
+    // `bench` measures panes against the host its script starts
+    if let Some(stub) = launch
+        .stub
+        .as_ref()
+        .filter(|stub| stub.scenario() != Scenario::Bench)
+    {
+        terminals.use_host(stub.session_sock());
+    }
+
+    terminals
+}
+
 impl Shell {
     pub(crate) fn new(
         launch: Launch,
@@ -578,9 +592,8 @@ impl Shell {
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings, launch.options);
-        terminals.configure(&section, launch.settings.sock.as_deref());
+        let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -2550,6 +2563,9 @@ impl Shell {
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
+            Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
+                Place::Artifacts
+            }
             Overlay::None => Place::List,
         }
     }
@@ -3437,7 +3453,7 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ ViewKey::Tasks(_), body) = event {
+        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -4083,6 +4099,8 @@ impl Shell {
         if let Some(scenario) = stub::scenario_of(button) {
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
+                self.terminals.use_host(server.session_sock());
+                self.editors.clear();
                 format!("Scenario: {}", scenario.name())
             });
             return;
@@ -5256,8 +5274,8 @@ impl Shell {
             self.resume_in_shell(window, cx);
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
-        } else if is_toggle_tasks(event) {
-            docked_host::toggle(self, Docked::Tasks, cx);
+        } else if let Some(docked) = docked_host::chord(event) {
+            docked_host::toggle(self, docked, cx);
         } else {
             return false;
         }
@@ -5769,6 +5787,10 @@ impl Shell {
         }
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
             reviews_host::ask_thread_write(self, window, cx);
+            cx.notify();
+            return;
+        }
+        if artifacts_host::comments_view::key(self, &key, keystroke.key_char.as_deref(), cx) {
             cx.notify();
             return;
         }
