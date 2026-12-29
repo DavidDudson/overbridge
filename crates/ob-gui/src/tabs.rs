@@ -453,6 +453,10 @@ impl Tabs {
             .map(|call| (Tab::Prs, call))
     }
 
+    pub(crate) const fn take_prs_refresh(&mut self) -> Option<PrKind> {
+        self.prs.take_refresh()
+    }
+
     pub(crate) fn take_open(&mut self) -> Option<Goto> {
         self.work
             .take_open()

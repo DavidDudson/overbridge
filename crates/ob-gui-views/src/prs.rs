@@ -1,6 +1,8 @@
 //! PRs grouped by stage (what to do about each), what needs the user first.
 
 pub use ob_prlist::Stage;
+use std::collections::BTreeSet;
+
 use ob_prlist::StageFacts;
 use ob_proto::gui::{PrRow, Prs};
 
@@ -102,6 +104,83 @@ pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
             out.push(layers);
         }
     }
+    out
+}
+
+/// One row of your list: a PR on its own, a layer of an open stack, or a folded stack shown as its bottom PR.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry<'model> {
+    pub row: &'model PrRow,
+    /// Every PR of the row's stack, bottom first. Empty outside a stack.
+    pub stack: Vec<&'model PrRow>,
+    pub depth: usize,
+    pub folded: bool,
+}
+
+impl<'model> Entry<'model> {
+    /// The PRs a key on this row is about: the whole stack while it is folded.
+    #[must_use]
+    pub fn own(&self) -> Vec<&'model PrRow> {
+        if self.folded {
+            self.stack.clone()
+        } else {
+            vec![self.row]
+        }
+    }
+}
+
+/// [`sections`] with each stack kept together, folded unless `expanded` holds its bottom PR's URL. A stack takes the most
+/// urgent stage of its layers, so folding never hides what needs the user.
+#[must_use]
+pub fn listing<'model>(
+    list: &'model Prs,
+    expanded: &BTreeSet<String>,
+) -> Vec<(Stage, Vec<Entry<'model>>)> {
+    let stacks = stacks(list);
+    let holding = |pr: &PrRow| {
+        stacks
+            .iter()
+            .find(|stack| stack.iter().any(|layer| std::ptr::eq(layer.row, pr)))
+    };
+    let mut grouped: Vec<(Stage, Vec<Entry<'model>>)> = list
+        .rows
+        .iter()
+        .filter_map(|pr| {
+            let Some(stack) = holding(pr) else {
+                let alone = Entry {
+                    row: pr,
+                    stack: Vec::new(),
+                    depth: 0,
+                    folded: false,
+                };
+                return Some((stage_of(pr), vec![alone]));
+            };
+            let bottom = stack.first().filter(|layer| std::ptr::eq(layer.row, pr))?;
+            let rows: Vec<&PrRow> = stack.iter().map(|layer| layer.row).collect();
+            let stage = rows.iter().map(|row| stage_of(row)).min()?;
+            let folded = !expanded.contains(&bottom.row.url);
+            let shown = stack.iter().take(if folded { 1 } else { stack.len() });
+            let entries = shown
+                .map(|layer| Entry {
+                    row: layer.row,
+                    stack: rows.clone(),
+                    depth: layer.depth,
+                    folded,
+                })
+                .collect();
+            Some((stage, entries))
+        })
+        .collect();
+    grouped.sort_by_key(|(stage, _entries)| *stage);
+
+    let mut out: Vec<(Stage, Vec<Entry<'model>>)> = Vec::new();
+    for (stage, entries) in grouped {
+        match out.last_mut() {
+            Some((tail, rows)) if *tail == stage => rows.extend(entries),
+            _other => out.push((stage, entries)),
+        }
+    }
+
     out
 }
 
@@ -284,6 +363,42 @@ mod tests {
             stacks(&list).iter().map(|stack| numbers(stack)).collect();
 
         assert_eq!(got, [vec![(1, 0), (2, 1), (3, 2), (4, 2)]]);
+    }
+
+    #[rstest]
+    #[case::folded_takes_the_worst_stage(&[], vec![(Stage::Failing, vec![(1, true)]), (Stage::Ready, vec![(5, false)])])]
+    #[case::expanded_shows_every_layer(&["https://example.test/1"], vec![(Stage::Failing, vec![(1, false), (2, false)]), (Stage::Ready, vec![(5, false)])])]
+    fn a_stack_lists_as_one_row_until_it_is_expanded(
+        #[case] expanded: &[&str],
+        #[case] want: Vec<(Stage, Vec<(u64, bool)>)>,
+    ) {
+        let list = Prs {
+            kind: "prs".to_owned(),
+            at: 0,
+            review_env: None,
+            rows: vec![
+                on(5, "solo", "main"),
+                PrRow {
+                    ci: Some("failure".to_owned()),
+                    ..on(2, "b", "a")
+                },
+                on(1, "a", "main"),
+            ],
+        };
+        let expanded = expanded.iter().map(|url| (*url).to_owned()).collect();
+
+        let got: Vec<(Stage, Vec<(u64, bool)>)> = listing(&list, &expanded)
+            .into_iter()
+            .map(|(stage, entries)| {
+                let rows = entries
+                    .iter()
+                    .map(|entry| (entry.row.number, entry.folded))
+                    .collect();
+                (stage, rows)
+            })
+            .collect();
+
+        assert_eq!(got, want);
     }
 
     #[test]

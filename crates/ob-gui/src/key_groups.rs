@@ -114,7 +114,12 @@ const REVIEWS: &[Row] = &[
     row(&["m"], "Edit the overall comment"),
     row(&["w"], "Ask the agent to write the overall comment"),
     row(&["escape"], "Leave the findings"),
-    row(&["enter"], "Open the review workspace"),
+    row(
+        &["enter"],
+        "Open the review workspace, or your PR on GitHub",
+    ),
+    row(&[" "], "Show or fold your stack"),
+    row(&["r"], "Read the list from GitHub again"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];

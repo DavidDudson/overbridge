@@ -1,5 +1,6 @@
 //! The window glue of both reviews: the chunk pane over a tab and the Reviews screen.
 
+use crate::actions::DOWN;
 use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
@@ -26,13 +27,16 @@ use ob_gui_api::control_ids::{REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
 use ob_gui_diff_gpui::{OnPick, Pick};
-use ob_gui_views::{ActionCall, ViewLine};
+use ob_gui_views::{ActionCall, PrKind, ViewLine};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_row};
 
 const REVIEW_HEADER: &str = "review";
+/// A full list read from GitHub takes several queries.
+const REFRESH_LIMIT: Duration = Duration::from_secs(60);
 
 /// What the reviews keep in the window.
 pub(super) struct ReviewsHost {
@@ -496,6 +500,46 @@ pub(super) fn pick_in_review_diff(
     }
     ask_thread_write(this, window, cx);
     cx.notify();
+}
+
+/// Carries out what a key on either PR list left for the shell.
+pub(super) fn follow_list(this: &mut Shell, cx: &Context<'_, Shell>) {
+    reveal_review(this);
+    while let Some((from, call)) = this.tabs.take_call() {
+        this.post_tab_call(from, call, cx);
+    }
+    if let Some(kind) = this.tabs.take_prs_refresh() {
+        refresh_prs(this, kind, cx);
+    }
+}
+
+fn refresh_prs(this: &Shell, kind: PrKind, cx: &Context<'_, Shell>) {
+    let daemon = this.daemon.clone().filter(|_| !this.link.down());
+    cx.spawn(async move |this, cx| {
+        let result = cx
+            .background_executor()
+            .spawn(async move { post_refresh(daemon.as_ref(), kind) })
+            .await;
+        this.update(cx, |shell, cx| {
+            shell.tabs.posted(Tab::Prs, result.map(|()| String::new()));
+            shell.read_tab(Tab::Prs, cx);
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn post_refresh(daemon: Option<&Daemon>, kind: PrKind) -> Result<(), String> {
+    let list = match kind {
+        PrKind::Prs => "prs",
+        PrKind::Reviews => "reviews",
+    };
+    daemon
+        .ok_or_else(|| DOWN.to_owned())?
+        .within(REFRESH_LIMIT)
+        .post(&format!("/refresh/prlist/{list}?force=1"))
+        .map_err(|error| format!("Refresh: {error}"))
 }
 
 fn load_review_diff(this: &Shell, job: DiffJob, cx: &Context<'_, Shell>) {
