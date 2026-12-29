@@ -188,6 +188,22 @@ fn insert_call(tx: &Transaction<'_>, row: &CallRecord) -> rusqlite::Result<usize
     )
 }
 
+fn insert_click(
+    tx: &Transaction<'_>,
+    row: &ob_proto::clicks::ClickRecord,
+) -> rusqlite::Result<usize> {
+    tx.execute(
+        "INSERT INTO click (ts, at_ms, id, screen, input) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            int(row.at / 1000),
+            int(row.at),
+            row.id,
+            row.screen,
+            row.input.as_str(),
+        ],
+    )
+}
+
 #[derive(Deserialize)]
 struct Stamp {
     at: f64,
@@ -210,6 +226,9 @@ fn insert_line(tx: &Transaction<'_>, dir: &str, ws: &str, line: &[u8]) -> rusqli
 fn insert(tx: &Transaction<'_>, source: &Source, line: &[u8]) -> rusqlite::Result<usize> {
     if let Source::Lines { dir, ws } = source {
         return insert_line(tx, dir, ws, line);
+    }
+    if matches!(source, Source::Clicks) {
+        return serde_json::from_slice(line).map_or(Ok(0), |row| insert_click(tx, &row));
     }
     match (source, serde_json::from_slice(line)) {
         (Source::Jobs, Ok(HistoryRecord::Job(row))) => insert_job(tx, &row),

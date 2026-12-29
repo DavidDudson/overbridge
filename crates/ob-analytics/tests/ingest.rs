@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::SystemTime;
 
-use ob_analytics::{Source, Store, Total, backup_path, path};
+use ob_analytics::{Clicked, Source, Store, Total, backup_path, path};
 use pretty_assertions::assert_eq;
 
 fn job(name: &str, at: u64, outcome: &str) -> String {
@@ -109,6 +109,44 @@ fn a_call_row_is_counted_under_its_command() {
 }
 
 #[test]
+fn a_click_is_counted_per_control_screen_and_input_after_its_raw_row_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("clicks.jsonl");
+    let click = |id: &str, input: &str| {
+        format!("{{\"at\":1000,\"id\":\"{id}\",\"screen\":\"work\",\"input\":\"{input}\"}}\n")
+    };
+    append(
+        &log,
+        &[
+            click("work.refresh", "mouse"),
+            click("work.refresh", "mouse"),
+            click("work.refresh", "keyboard"),
+            "not json\n".to_owned(),
+        ]
+        .concat(),
+    );
+    let mut store = Store::open(&path(dir.path())).unwrap();
+
+    assert_eq!(store.ingest(&Source::Clicks, &log).unwrap(), 3);
+    assert!(
+        store
+            .upkeep(&backup_path(dir.path()), SystemTime::now())
+            .unwrap()
+    );
+
+    let clicked = |input: &str, count| Clicked {
+        id: "work.refresh".to_owned(),
+        screen: "work".to_owned(),
+        input: input.to_owned(),
+        count,
+    };
+    assert_eq!(
+        store.summary().unwrap().clicks,
+        [clicked("keyboard", 1), clicked("mouse", 2)]
+    );
+}
+
+#[test]
 fn a_database_from_a_newer_build_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let db = path(dir.path());
@@ -121,7 +159,7 @@ fn a_database_from_a_newer_build_is_refused() {
 
     assert_eq!(
         refused,
-        "analytics database is at version 99, this build knows 4"
+        "analytics database is at version 99, this build knows 5"
     );
 }
 
