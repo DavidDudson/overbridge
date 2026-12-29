@@ -36,7 +36,7 @@ pub(crate) struct DiffColumn {
     pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
     /// The browser or artifacts in Cinema or Full.
-    pub(crate) enlarged: Option<Enlarged>,
+    pub(crate) enlarged: Option<(String, Enlarged)>,
     /// The panel in the diff's place; what was there returns once it is gone.
     pub(crate) docked: Option<Docked>,
     saved_docked: Option<Docked>,
@@ -224,7 +224,8 @@ impl DiffColumn {
         let sides = self.sides;
         self.enlarged = self
             .enlarged
-            .filter(|held| sides.side_of(held.content) == Some(side));
+            .take()
+            .filter(|(_, held)| sides.side_of(held.content) == Some(side));
         if side != self.sides.beside_panel() {
             self.docked = None;
         }

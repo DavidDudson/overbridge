@@ -66,6 +66,7 @@ lucide! {
     LayoutGrid => "layout-grid",
     ListChecks => "list-checks",
     Loader => "loader",
+    Maximize => "maximize",
     Maximize2 => "maximize-2",
     MemoryStick => "memory-stick",
     MessageSquare => "message-square",

@@ -1023,6 +1023,9 @@ impl Shell {
     }
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            return;
+        }
         let side = self.agent_side();
         let other = match side {
             Side::Left => Side::Right,
@@ -1038,6 +1041,9 @@ impl Shell {
 
     /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            return;
+        }
         let shows = if self.diff_column.split.shows == Shows::Both {
             Shows::only(self.typing_side(window, cx))
         } else {

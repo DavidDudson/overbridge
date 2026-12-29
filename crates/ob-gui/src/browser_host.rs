@@ -218,7 +218,8 @@ fn put_away(shell: &Shell, ws: &str) -> bool {
         return true;
     };
 
-    shell.placement(ws) != Placement::Full
+    view_mode_host::on(shell, ws).is_none()
+        && shell.placement(ws) != Placement::Full
         && !shell.overlay.is_panel()
         && docked_host::shown(shell).is_none()
         && !split_view::drawn_sides(shell, ws).contains(&side)
@@ -640,6 +641,10 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         return;
     }
     if pressed.modifiers.contains(ShellModifiers::CTRL) && pressed.name == "l" {
+        // Full draws no address bar
+        if view_mode_host::full(shell).is_some() {
+            view_mode_host::leave(shell, window, cx);
+        }
         if let Some((field, _)) = &shell.browser.address {
             let focus = field.read(cx).focus_handle(cx);
             window.focus(&focus, cx);

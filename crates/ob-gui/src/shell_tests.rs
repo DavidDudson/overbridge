@@ -890,8 +890,8 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
 ) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
-        let one = listed(&[("work", "idle")]);
-        shell.controller.apply_sidebar(&one).expect("reads");
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
         shell.controller.open_workspace("work");
         cx.notify();
     });
@@ -920,20 +920,33 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
         });
 
         let seen = [
-            "shift-c", "shift-c", "shift-f", "shift-c", "escape", "shift-f", "escape", "shift-c",
-            "alt-z",
+            "shift-c", "shift-c", "shift-f", "shift-c", "escape", "shift-f", "escape",
         ]
         .map(|keys| press(cx, keys));
 
         assert_eq!(
-            seen[..8],
-            [cinema, beside, full, cinema, beside, full, beside, cinema],
+            seen,
+            [cinema, beside, full, cinema, beside, full, beside],
             "{content:?}"
         );
-        // alt-z takes over from the mode with its own single side
-        assert_eq!(seen[8].2, false, "{content:?}");
-        press(cx, "alt-z");
     }
+
+    // every chord that asks for a hidden pane ends the mode and shows it
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Browser);
+        cx.notify();
+    });
+    for chord in ["alt-a", "alt-z", "alt-d"] {
+        press(cx, "shift-c");
+        assert_eq!(press(cx, chord).0, 2, "{chord}");
+    }
+    press(cx, "shift-c");
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.go_to("other", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(
+        shell.read_with(cx, |shell, _| split_view::drawn_sides(shell, "other").len()),
+        2
+    );
 }
 
 #[gpui::test]

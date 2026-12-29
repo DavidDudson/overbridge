@@ -262,6 +262,8 @@ pub(super) fn diff_chord_on_sides(
     if shell.overlay.is_panel() || shell.placement(&ws) == Placement::Full {
         return false;
     }
+    // the diff is hidden under a mode: the chord shows it
+    shell.diff_column.enlarged = None;
     match sides.side_of(Content::Diff) {
         Some(Side::Right) => return false,
         Some(Side::Left) if shell.diff_column.has_keyboard(&ws, Width::Wide) => {

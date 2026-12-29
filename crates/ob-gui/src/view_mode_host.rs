@@ -8,7 +8,7 @@ use ob_gui_api::control_ids::{VIEW_CINEMA, VIEW_FULL, VIEW_NORMAL};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, Modifiers, Token};
 
-use super::{Overlay, Shell, artifacts_host, browser_host, docked_host, split_view};
+use super::{Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, split_view};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -22,10 +22,17 @@ use crate::view_mode::{self, Enlarged, Mode};
 use crate::workspace_card::{CardLook, one_line};
 
 /// Whether the window draws `ws`'s sides, with nothing over them.
+/// A mode asked in one workspace says nothing about another.
+fn asked_in(shell: &Shell, ws: &str) -> Option<Enlarged> {
+    let (at, held) = shell.diff_column.enlarged.as_ref()?;
+    (at == ws).then_some(*held)
+}
+
 fn open(shell: &Shell, ws: &str) -> bool {
     matches!(shell.controller.screen(), Screen::Fleet | Screen::Armada)
         && shell.open_tab().is_none()
         && shell.overlay == Overlay::None
+        && shell.cover == Cover::None
         && docked_host::shown(shell).is_none()
         && shell.full_diff().is_none()
         && shell.placement(ws) != Placement::Full
@@ -33,7 +40,7 @@ fn open(shell: &Shell, ws: &str) -> bool {
 
 /// The side that has the room now, and how far. None draws the normal window.
 pub(super) fn on(shell: &Shell, ws: &str) -> Option<(Side, Mode)> {
-    let held = shell.diff_column.enlarged?;
+    let held = asked_in(shell, ws)?;
     let side = split_view::split_sides(shell)?.side_of(held.content)?;
     (open(shell, ws) && !split_view::peeks(shell, ws, side)).then_some((side, held.mode))
 }
@@ -56,7 +63,7 @@ fn set(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.diff_column.enlarged = enlarged;
+    shell.diff_column.enlarged = focused(shell).map(str::to_owned).zip(enlarged);
     // the hidden side keeps no keyboard
     shell.diff_column.blur();
     shell.focus_top(false);
@@ -72,7 +79,11 @@ fn ask(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    let enlarged = view_mode::asked(shell.diff_column.enlarged, content, mode);
+    let enlarged = view_mode::asked(
+        focused(shell).and_then(|ws| asked_in(shell, ws)),
+        content,
+        mode,
+    );
     set(shell, enlarged, window, cx);
 }
 
@@ -96,7 +107,7 @@ fn keyed(shell: &Shell) -> Option<Content> {
         view_mode::target(
             sides,
             &split_view::drawn_sides(shell, ws),
-            shell.diff_column.enlarged,
+            focused(shell).and_then(|ws| asked_in(shell, ws)),
         )
     })
     .flatten()
@@ -126,7 +137,7 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
     if !split || !matches!(content, Content::Browser | Content::Artifacts) {
         return Vec::new();
     }
-    let now = view_mode::mode_of(shell.diff_column.enlarged, content);
+    let now = view_mode::mode_of(focused(shell).and_then(|ws| asked_in(shell, ws)), content);
     [
         (
             "view-cinema",
@@ -137,7 +148,7 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
         ),
         (
             "view-full",
-            Lucide::Maximize2,
+            Lucide::Maximize,
             "Full: only a small bar stays",
             VIEW_FULL,
             Mode::Full,
@@ -157,7 +168,7 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
 
 fn pick_mode(shell: &Shell, content: Content, cx: &Context<'_, Shell>) -> SegmentedControl {
     let weak = cx.weak_entity();
-    let now = view_mode::mode_of(shell.diff_column.enlarged, content);
+    let now = view_mode::mode_of(focused(shell).and_then(|ws| asked_in(shell, ws)), content);
     let selected = Mode::ALL.iter().position(|&mode| mode == now).unwrap_or(0);
     SegmentedControl::new(
         "view-mode",
