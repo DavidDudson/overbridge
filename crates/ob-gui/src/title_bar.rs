@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window,
-    div, px, svg,
+    AnyElement, App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Styled as _, Window, div, px, svg,
 };
 use gpui_component::TitleBar as Bar;
 use ob_gui_api::control_ids::{
