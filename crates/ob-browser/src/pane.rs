@@ -187,7 +187,7 @@ impl BrowserPane {
         }
     }
 
-    const fn streaming(&self) -> bool {
+    pub(crate) const fn streaming(&self) -> bool {
         self.cast.streaming()
     }
 

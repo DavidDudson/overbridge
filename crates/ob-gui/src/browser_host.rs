@@ -15,8 +15,9 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use ob_browser::{
-    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, Modifiers, MouseEvent,
-    MouseKind, ScreencastConfig, args, normalize_url, window_class,
+    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Holder, Launch, Modifiers,
+    MouseEvent, MouseKind, ScreencastConfig, args, normalize_url, socket_path, user_socket_dir,
+    window_class,
 };
 use ob_gui_api::control_ids::{
     BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_START, ControlId,
@@ -55,6 +56,9 @@ pub(super) struct BrowserHost {
     last_shown: Option<String>,
     /// Sessions taken out, whose processes end off the window's thread.
     retired: Vec<Live>,
+    /// The browsers this window holds for itself and an agent to share.
+    holders: BTreeMap<String, Holder>,
+    retired_holders: Vec<Holder>,
     /// A button went down on the page and has not come up.
     pressing: bool,
     /// What the browser side replaced, to put back when it closes.
@@ -292,11 +296,27 @@ fn close_idle(shell: &mut Shell) {
     }
 }
 
+/// Ends the workspace's browser, unless an agent is still connected to it.
 fn retire(shell: &mut Shell, ws: &str) {
     shell
         .browser
         .retired
         .extend(shell.browser.sessions.remove(ws));
+    if shell
+        .browser
+        .holders
+        .get(ws)
+        .is_some_and(|holder| !holder.agent_attached())
+    {
+        release_holder(shell, ws);
+    }
+}
+
+fn release_holder(shell: &mut Shell, ws: &str) {
+    shell
+        .browser
+        .retired_holders
+        .extend(shell.browser.holders.remove(ws));
 }
 
 /// Ending a browser waits for its processes, so it never runs on the window's thread.
@@ -308,10 +328,15 @@ fn drain_retired(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         }
         cx.background_spawn(async move { drop(bridge) }).detach();
     }
+    for holder in shell.browser.retired_holders.drain(..) {
+        cx.background_spawn(async move { drop(holder) }).detach();
+    }
 }
 
 fn lose(shell: &mut Shell, ws: &str, why: String) {
     retire(shell, ws);
+    // the browser is gone or unreachable, whoever is connected
+    release_holder(shell, ws);
     shell.report(format!("Browser for {ws}: {why}"));
     shell.browser.failed.insert(ws.to_owned(), why);
 }
@@ -329,18 +354,22 @@ fn start_ready(shell: &mut Shell, ws: &str) {
         return;
     };
     if let Some(url) = normalize_url(&url) {
-        start(shell, ws, &repo, &url);
+        start(shell, ws, &repo, &url, false);
     }
 }
 
-fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
+/// `typed` is an address the user entered, which a browser that is already open must go to.
+fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str, typed: bool) {
     if shell.header.apps.read().is_none()
         || browser_panel::settings(shell.header.apps.browsers(), ws, repo).off
     {
         return;
     }
     match launch(shell, ws, repo, url) {
-        Ok(live) => {
+        Ok((mut live, joined)) => {
+            if joined && typed {
+                live.bridge.pane().navigate(url);
+            }
             shell.browser.failed.remove(ws);
             shell.browser.sessions.insert(ws.to_owned(), live);
         }
@@ -348,11 +377,40 @@ fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
     }
 }
 
-fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String> {
+/// With `guard.browser-mcp` on, the browser is the one on the workspace's socket, which an agent drives too; the window holds
+/// it when nothing else does. The flag says it was already open.
+fn connect(
+    shell: &mut Shell,
+    ws: &str,
+    repo: &str,
+    list: Vec<String>,
+) -> Result<(Bridge, bool), String> {
+    let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());
+    let env = vec![("TMPDIR".to_owned(), BROWSER_TMPDIR.to_owned())];
+    let config = ScreencastConfig::default;
+
+    if !shell.header.apps.browser_drive() {
+        return Bridge::start(program, list, env, config())
+            .map(|bridge| (bridge, false))
+            .map_err(|why| why.to_string());
+    }
+
+    let socket = socket_path(&user_socket_dir(), repo, ws).map_err(|why| why.to_string())?;
+    if let Ok(bridge) = Bridge::connect(&socket, config()) {
+        return Ok((bridge, true));
+    }
+
+    let holder = Holder::start(&socket, program, list, env).map_err(|why| why.to_string())?;
+    let bridge = Bridge::connect(&socket, config()).map_err(|why| why.to_string())?;
+    shell.browser.holders.insert(ws.to_owned(), holder);
+
+    Ok((bridge, false))
+}
+
+fn launch(shell: &mut Shell, ws: &str, repo: &str, url: &str) -> Result<(Live, bool), String> {
     let profile = browser_panel::profile(&shell.root, repo, ws)?;
     let class = window_class(ws).map_err(|why| why.to_string())?;
     std::fs::create_dir_all(&profile).map_err(|why| why.to_string())?;
-    let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());
     let list = args(&Launch {
         url,
         profile_dir: &profile,
@@ -360,13 +418,11 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
         headless: true,
         cdp: Cdp::Pipe,
     });
-    let env = vec![("TMPDIR".to_owned(), BROWSER_TMPDIR.to_owned())];
-    let mut bridge = Bridge::start(program, list, env, ScreencastConfig::default())
-        .map_err(|why| why.to_string())?;
+    let (mut bridge, joined) = connect(shell, ws, repo, list)?;
     bridge.pane().navigated(url);
     bridge.pane().shown(true);
 
-    Ok(Live {
+    let live = Live {
         bridge,
         repo: repo.to_owned(),
         visible: true,
@@ -380,7 +436,9 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
         copied: None,
         memory_kb: None,
         sampled: None,
-    })
+    };
+
+    Ok((live, joined))
 }
 
 fn pump_task(cx: &Context<'_, Shell>) -> Task<()> {
@@ -438,7 +496,9 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
     }
     if live.sampled.is_none_or(|at| at.elapsed() >= MEMORY_EVERY) {
         live.sampled = Some(Instant::now());
-        sample(ws, live.bridge.pid(), cx);
+        if let Some(pid) = live.bridge.pid() {
+            sample(ws, pid, cx);
+        }
     }
 
     true
@@ -577,7 +637,7 @@ fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, She
         live.bridge.pane().navigate(&url);
     } else if let Some(at) = target(shell, &ws) {
         shell.browser.failed.remove(&ws);
-        start(shell, &ws, &at.repo, &url);
+        start(shell, &ws, &at.repo, &url, true);
     } else {
         shell.notice = Some("Add a repo to open a page".to_owned());
     }

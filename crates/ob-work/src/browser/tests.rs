@@ -14,6 +14,7 @@ struct Fake {
     spawned: RefCell<Vec<(String, Vec<String>)>>,
     ended: RefCell<Vec<u32>>,
     refuse: Cell<bool>,
+    socks: Option<PathBuf>,
 }
 
 impl Machine for Fake {
@@ -50,7 +51,9 @@ impl Machine for Fake {
     }
 
     fn socket_dir(&self) -> PathBuf {
-        PathBuf::from("/socks")
+        self.socks
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("/socks"))
     }
 }
 
@@ -177,6 +180,30 @@ fn a_second_open_does_not_start_another_browser() {
     assert_eq!(code(exit), Some(0));
     assert_eq!(machine.spawned.borrow().len(), 1);
     assert_eq!(err, "the browser is already open (pid 100)\n");
+}
+
+#[test]
+fn a_browser_the_window_holds_is_left_on_its_socket() {
+    let world = world();
+    let socks = tempfile::tempdir().unwrap();
+    let _window =
+        std::os::unix::net::UnixListener::bind(socks.path().join("app@ws1.sock")).unwrap();
+    let machine = Fake {
+        socks: Some(socks.path().to_path_buf()),
+        ..Fake::default()
+    };
+
+    let (exit, _out, err) = go(
+        &world,
+        &machine,
+        BrowserConfig::default(),
+        &Action::Open("about:blank"),
+        true,
+    );
+
+    assert_eq!(code(exit), Some(0));
+    assert_eq!(machine.spawned.borrow().len(), 0);
+    assert_eq!(err, "the browser is already open in the window\n");
 }
 
 #[test]
@@ -438,8 +465,11 @@ fn hold_serves_the_browsers_pipe_on_the_socket_until_it_exits() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("app@ws1.sock");
     let path = socket.display().to_string();
-    // the stand-in browser answers the first request byte it reads on fd 3, then exits
-    let script = "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0' >&4";
+    // the stand-in browser gives the client its session, answers the client's request and exits
+    let script = "head -c1 <&3 >/dev/null; \
+                  printf '{\"id\":1,\"result\":{\"sessionId\":\"A\"}}\\0' >&4; \
+                  grep -qz '\"method\":\"x\"' <&3; \
+                  printf '{\"id\":1,\"sessionId\":\"A\"}\\0' >&4";
     let holder = std::thread::spawn(move || {
         let (mut out, mut err) = (Vec::new(), Vec::new());
 

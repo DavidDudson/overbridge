@@ -6,6 +6,7 @@
 //! `open` runs Chromium under `ob browser hold`, serving its debugging pipe on the workspace's own socket, and
 //! `mcp` starts the `DevTools` server against it (see `hold_cmd`). Machine access goes through [`Machine`].
 
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use ob_apps::{Procs as _, Record, apps_dir, read_record, record_path, write_record};
@@ -171,6 +172,16 @@ fn open(
             io,
             &format!("the browser is already open (pid {})", record.pid),
         );
+
+        return Ok(());
+    }
+
+    // the window holds its browser itself, with no record: taking the socket would cut it off
+    if target.drive
+        && let Ok(socket) = socket_path(&machine.socket_dir(), target.repo, target.ws)
+        && UnixStream::connect(socket).is_ok()
+    {
+        note(io, "the browser is already open in the window");
 
         return Ok(());
     }

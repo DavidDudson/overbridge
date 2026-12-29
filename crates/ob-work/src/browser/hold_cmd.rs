@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use ob_browser::{ChildProcess, Shared, bind, guard_requests, serve, socket_path};
+use ob_browser::{ChildProcess, Hub, Shared, bind, guard_requests, serve, socket_path};
 
 use super::{Fail, Machine, Target};
 use crate::{Exit, Io};
@@ -58,13 +58,13 @@ pub(crate) fn hold(args: &[&str], io: &mut Io<'_>) -> Exit {
         Vec::new(),
     )
     .in_parent_group();
-    let Ok((_pid, input, output)) = browser.launch_piped() else {
+    let Ok((pid, input, output)) = browser.launch_piped() else {
         std::fs::remove_file(socket).unwrap_or_default();
 
         return say(io, "the browser did not start with its debugging pipe");
     };
 
-    serve(&listener, output, input);
+    serve(&listener, output, input, &Hub::new(pid));
     std::fs::remove_file(socket).unwrap_or_default();
 
     Exit::Code(0)
