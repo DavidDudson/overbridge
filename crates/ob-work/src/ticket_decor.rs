@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::fmt::Write as _;
 
 use ob_cli::Env;
 use ob_decor::{Badge, ListDecor, Record, list_decor, parse_record};
@@ -77,12 +76,7 @@ fn tickets_key(list: &[Ranked]) -> String {
         .collect();
     let digest = Sha1::digest(Value::Array(rows).to_string().as_bytes());
 
-    digest.iter().fold(String::new(), |mut out, byte| {
-        // writing to a String cannot fail
-        write!(out, "{byte:02x}").unwrap_or_default();
-
-        out
-    })
+    ob_fs::hex(&digest)
 }
 
 #[must_use]

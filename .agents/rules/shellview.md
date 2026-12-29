@@ -12,7 +12,7 @@ paths:
 - Pass a command through `blank_comment_quotes` before a new lexer or rule reads it, so a quote in a comment opens nothing.
 - Edit `proto/fixtures/shellview/corpus.jsonl` by hand with the behaviour change. `crates/ob-shellview/tests/corpus.rs` replays it in `just rs-test`.
 - Compile patterns lazily: the first-call cost budget is 0.3 ms (`cargo run --release -p ob-shellview --example startup`).
-- Keep one Rust copy of `shell_quote` (`quote.rs`); `ob-guard`, `ob-check` and `ob-mux` import it.
+- Keep one Rust copy of each quoting form in `quote.rs`: `shell_quote` (bare when safe) and `quoted` (always quoted). Import them; never write another. Durations come from `ob_time::duration` and lowercase hex from `ob_fs::hex` in the same way.
 - Keep lengths in UTF-16 units and whitespace as JavaScript defines it where output depends on them.
 
 - Keep dev-shell resolution tool-agnostic: no repo, tool or nix names in code.

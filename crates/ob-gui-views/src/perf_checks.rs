@@ -59,12 +59,7 @@ pub struct PerfChecks {
 }
 
 fn duration(ms: u64) -> String {
-    let secs = ms / 1000;
-    match (secs / 3600, secs / 60 % 60, secs % 60) {
-        (0, 0, secs) => format!("{secs}s"),
-        (0, mins, secs) => format!("{mins}m{secs:02}s"),
-        (hours, mins, _) => format!("{hours}h{mins:02}m"),
-    }
+    ob_time::duration::clock_secs(ms / 1000)
 }
 
 fn text(value: &str, token: Token) -> Cell {

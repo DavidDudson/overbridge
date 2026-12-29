@@ -7,6 +7,7 @@ pub mod capacity;
 mod cast;
 mod error;
 pub mod gui_focus;
+mod hex;
 pub mod inbox;
 mod jsonl;
 pub mod liveness;
@@ -28,6 +29,7 @@ pub use cast::{
     usize_from_f64,
 };
 pub use error::{FsError, LockError};
+pub use hex::hex;
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace, set_stale_aside};
 pub use meta::{MetaDir, find_root, resolve_root};

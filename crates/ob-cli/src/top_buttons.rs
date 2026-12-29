@@ -93,11 +93,7 @@ fn write_view_file(ask: &Ask<'_>, view: Option<&Json>) {
 }
 
 fn sha1_hex(text: &str) -> String {
-    Sha1::digest(text.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .concat()
+    ob_fs::hex(&Sha1::digest(text.as_bytes()))
 }
 
 /// What a repo's buttons see.

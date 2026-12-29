@@ -1,6 +1,6 @@
 //! The workspace inbox, `<meta>/inbox/<ws>.json`, under the `mkdir` lock its writers take.
 
-use std::fmt::Write as _;
+use crate::hex;
 use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -458,13 +458,6 @@ fn proof_mac(meta: &Path, ws: &str, id: &str, at_ms: u64, body: &str) -> Option<
     mac.update(format!("{ws}\0{id}\0{at_ms}\0{body}").as_bytes());
 
     Some(mac)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _written = write!(out, "{byte:02x}");
-        out
-    })
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {

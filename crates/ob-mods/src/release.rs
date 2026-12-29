@@ -1,6 +1,5 @@
 //! The GitHub release archive: find the latest, download, verify and swap it into an install folder.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -60,13 +59,7 @@ fn io_fail(path: &Path) -> impl Fn(std::io::Error) -> Fail {
 fn verify(archive: &Path, published: &Path) -> Res<()> {
     let bytes = fs::read(archive).map_err(io_fail(archive))?;
     let want = fs::read_to_string(published).map_err(io_fail(published))?;
-    let got = Sha256::digest(&bytes)
-        .iter()
-        .fold(String::new(), |mut hex, byte| {
-            // writing to a String cannot fail
-            write!(hex, "{byte:02x}").unwrap_or_default();
-            hex
-        });
+    let got = ob_fs::hex(&Sha256::digest(&bytes));
 
     if want.split_whitespace().next() == Some(got.as_str()) {
         Ok(())

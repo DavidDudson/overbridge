@@ -1,6 +1,7 @@
 //! The sidebar's background duties, run whether or not a sidebar is open: a `stage` history record
 //! when a workspace's progress bar moves, and a run of each due card decorator.
 
+use ob_fs::hex;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::Path;
@@ -144,14 +145,6 @@ fn json_of(repo: &InputRepo) -> String {
     parts.extend(repo.pr.iter().map(|pr| format!("\"pr\":{pr}")));
 
     format!("{{{}}}", parts.join(","))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
 }
 
 /// Keys a run's input by name, item, title and repos, so a change of agent state alone does not rerun before the refresh time.

@@ -4,6 +4,7 @@
 //! Also the scratch folder env. `overbridge git-hook` skips a pre-commit hook that `pre-commit` in `overbridge.yml`
 //! replaces.
 
+use ob_shellview::shell_quote;
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
@@ -84,25 +85,6 @@ pub fn scratch_env(root: &Path, ws: &str) -> std::io::Result<Env> {
         ("TMPDIR".to_owned(), dir.clone()),
         ("CLAUDE_CODE_TMPDIR".to_owned(), dir),
     ]))
-}
-
-fn plain(arg: &str) -> bool {
-    !arg.is_empty()
-        && arg.chars().all(|ch| {
-            ch.is_ascii_alphanumeric()
-                || matches!(
-                    ch,
-                    '_' | '@' | '%' | '+' | '=' | ':' | ',' | '.' | '/' | '-'
-                )
-        })
-}
-
-fn shell_quote(arg: &str) -> String {
-    if plain(arg) {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
 }
 
 /// 0 when `GIT_CONFIG_COUNT` is not a whole number, as git reads it.

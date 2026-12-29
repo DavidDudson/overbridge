@@ -77,23 +77,7 @@ pub fn percent(part: u64, whole: u64) -> String {
     format!("{}%", (float(part) / float(whole) * 100.0).round())
 }
 
-/// `5s`, `2m05s`, `1h00m`.
-#[must_use]
-pub fn duration(ms: u64) -> String {
-    let seconds = ms.saturating_add(500).checked_div(1000).unwrap_or(0);
-
-    if seconds < 60 {
-        return format!("{seconds}s");
-    }
-
-    let minutes = seconds / 60;
-
-    if minutes < 60 {
-        format!("{minutes}m{:02}s", seconds % 60)
-    } else {
-        format!("{}h{:02}m", minutes / 60, minutes % 60)
-    }
-}
+pub use ob_time::duration::clock as duration;
 
 /// The rows on screen: each turn, and under an expanded one its details and files. `clock` is a time of day, `HH:MM:SS`.
 #[must_use]

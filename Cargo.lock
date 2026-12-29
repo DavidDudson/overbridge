@@ -5263,6 +5263,7 @@ dependencies = [
  "ob-section",
  "ob-shellview",
  "ob-spawn",
+ "ob-time",
  "ob-units",
  "pretty_assertions",
  "regress",
@@ -5376,6 +5377,7 @@ dependencies = [
 name = "ob-daemon-proto"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-proto",
  "rstest",
  "serde_json",
@@ -5511,6 +5513,7 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-shellview",
  "ob-spawn",
  "ob-termtext",
  "ob-time",
@@ -6485,6 +6488,7 @@ dependencies = [
 name = "ob-table"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-time",
  "rstest",
 ]
 

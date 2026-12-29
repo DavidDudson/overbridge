@@ -58,19 +58,7 @@ fn step_after(steps: &[u64], value: u64) -> u64 {
         .unwrap_or(value)
 }
 
-#[must_use]
-pub fn duration_text(ms: u64) -> String {
-    let secs = ms.saturating_add(500) / 1000;
-    let mins = secs / 60;
-
-    if secs < 60 {
-        format!("{secs}s")
-    } else if mins < 60 {
-        format!("{mins}m{:02}s", secs % 60)
-    } else {
-        format!("{}h{:02}m", mins / 60, mins % 60)
-    }
-}
+pub use ob_time::duration::clock as duration_text;
 
 impl CallFilter {
     #[must_use]

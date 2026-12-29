@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::fmt::Write as _;
 
 use ob_decor::{Record, list_decor, parse_record};
 use ob_prs_cmd::{Decorated, PrRow};
@@ -102,14 +101,7 @@ pub(crate) fn prs_key(input: &Value) -> String {
 
     whole.insert("prs".to_owned(), Value::Array(prs));
 
-    Sha1::digest(Value::Object(whole).to_string().as_bytes())
-        .iter()
-        .fold(String::new(), |mut out, byte| {
-            // writing to a String cannot fail
-            write!(out, "{byte:02x}").unwrap_or_default();
-
-            out
-        })
+    ob_fs::hex(&Sha1::digest(Value::Object(whole).to_string().as_bytes()))
 }
 
 /// Rows and columns from the records, plus the first failed decorator's line. The error line reads `decorator <id>:

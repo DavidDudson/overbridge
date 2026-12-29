@@ -1,6 +1,7 @@
 //! RFC 3339 reading, the UTC text forms the cache files use and the local UTC offset, all through `jiff`.
 
 pub mod age;
+pub mod duration;
 pub mod local;
 pub mod span;
 
