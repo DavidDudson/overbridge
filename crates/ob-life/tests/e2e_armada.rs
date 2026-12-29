@@ -904,3 +904,105 @@ fn a_watch_effect_leaves_a_paused_armadas_workspace_alone() -> Res<()> {
 
     Ok(())
 }
+
+/// What a ticket `id` filed by the agent of `ws` is told of its armada.
+fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
+    let env = ob_cli::Env {
+        root: world.root.clone(),
+        cwd: world.root.clone(),
+        name: None,
+    };
+    let dir = world.root.join(ws).join("app");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let ticket = ob_work::Filed {
+        dir: &dir,
+        id,
+        title: "A follow-up",
+        parent: None,
+    };
+
+    ob_life::follow_up(
+        &env,
+        &ticket,
+        &mut ob_life::Io {
+            now_ms: 4_000_000_000_000,
+            out: &mut out,
+            err: &mut err,
+            var: &|key| match key {
+                "OVERBRIDGE_NAME" => Some(ws.to_owned()),
+                "CLAUDECODE" => Some("1".to_owned()),
+                _ => None,
+            },
+            obd: None,
+            stdin: &String::new,
+            before_window: &|| Ok(()),
+        },
+    )
+}
+
+#[test]
+fn a_ticket_filed_by_an_armada_agent_joins_it_also_after_it_closed() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(filed(&world, "w1", "8"), None);
+    assert_eq!(
+        filed(&world, "w-5", "9").as_deref(),
+        Some("added app#9 to armada epic, after app#5")
+    );
+
+    github(
+        &world,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","baseRefName":"main","mergeCommit":{"oid":"m9"},"headRefOid":"abc","isCrossRepository":false}]},"i6":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"},"i9":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"}}"#,
+    )?;
+    for _ in 0..4 {
+        run(&world, &server, &["tick"])?;
+    }
+    assert_eq!(run(&world, &server, &["ls"])?.out, "");
+
+    assert_eq!(
+        filed(&world, "w-5", "10").as_deref(),
+        Some("reopened it and added app#10 to armada epic, after app#5")
+    );
+    let status = run(&world, &server, &["status", "epic"])?;
+    assert!(status.out.contains("app#10  pending"), "{}", status.out);
+    assert!(!status.out.contains("closed"), "{}", status.out);
+
+    Ok(())
+}
+
+#[test]
+fn a_ticket_for_a_closed_armada_whose_name_was_taken_is_reported() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    github(
+        &world,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","baseRefName":"main","mergeCommit":{"oid":"m9"},"headRefOid":"abc","isCrossRepository":false}]},"i6":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"}}"#,
+    )?;
+    for _ in 0..3 {
+        run(&world, &server, &["tick"])?;
+    }
+    std::fs::write(
+        world.root.join("other.json"),
+        r#"{"repo":"app","items":[{"id":70}]}"#,
+    )?;
+    let other = world.root.join("other.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &other])?;
+
+    let told = filed(&world, "w-5", "9");
+
+    assert_eq!(
+        told.as_deref(),
+        Some("9 filed by w-5 was not added to armada epic: a new armada took the name epic")
+    );
+    let inbox = std::fs::read_to_string(world.root.join(".overbridge/inbox/@root.json"))?;
+    assert!(inbox.contains("was not added to armada epic"), "{inbox}");
+
+    Ok(())
+}
