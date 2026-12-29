@@ -84,7 +84,7 @@ struct Live {
     decoded: Option<Arc<[u8]>>,
     /// One decode at a time, so an older frame never replaces a newer one.
     decoding: bool,
-    /// The page's selection, waiting for the next draw or pump to reach the clipboard.
+    /// The page's selection, waiting for the next pump to reach the clipboard.
     copied: Option<String>,
     memory_kb: Option<u64>,
     sampled: Option<Instant>,
@@ -181,7 +181,11 @@ fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(sides) = split_view::split_sides(shell) else {
         return;
     };
-    if !listed(shell) || !shell.browser.auto.take(&ws) || drawn(shell, &ws).is_some() {
+    if !listed(shell)
+        || shell.placement(&ws) == Placement::Full
+        || !shell.browser.auto.take(&ws)
+        || drawn(shell, &ws).is_some()
+    {
         return;
     }
     let side = sides.beside_agent();
@@ -518,6 +522,10 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         cx.notify();
         return;
     };
+    if shell.placement(&ws) == Placement::Full {
+        shell.over.full = None;
+        shell.diff_column.close_full(&ws);
+    }
     if let Some(side) = drawn(shell, &ws) {
         shell.diff_column.sides = sides.picked(side, sides.restored(shell.browser.replaced));
         shell.diff_column.reveal(side);
