@@ -127,6 +127,8 @@ pub struct RootLayers {
     pub(crate) defaults: Option<Obj>,
     pub(crate) owners: Obj,
     pub(crate) repos: Obj,
+    /// `repos` of the app file, under `repos`.
+    pub(crate) app_repos: Obj,
     pub(crate) check_classes: Value,
     json: Value,
 }
