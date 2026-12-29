@@ -3,7 +3,7 @@ class Overbridge < Formula
   homepage "https://github.com/DavidDudson/overbridge"
   license "GPL-3.0-or-later"
 
-  # The release archives hold ob, obd, ob-hook and ob-gui beside share/overbridge. Intel Macs have no archive: use --HEAD.
+  # Release archives hold ob, obd, ob-hook and ob-gui beside share/overbridge. Intel Macs have no archive: use --HEAD.
   stable do
     on_macos do
       depends_on arch: :arm64
