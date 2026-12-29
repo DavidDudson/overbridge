@@ -1,7 +1,7 @@
 //! The one bounded wait for a child process, as `std` has no timed wait.
 //!
 //! A grandchild can hold a pipe open after its parent is gone, so a kill alone does not end a reader. Read a child's
-//! output through [`run`], [`capture`] or [`capture_group`].
+//! output through [`run`], [`capture`], [`capture_group`] or [`output_capped`].
 
 mod agent_env;
 mod program;
@@ -86,8 +86,8 @@ pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Resul
         .stderr(Stdio::piped())
         .spawn()?;
     let start = Instant::now();
-    let stdout = Drain::start(child.stdout.take());
-    let stderr = Drain::start(child.stderr.take());
+    let stdout = Drain::start(child.stdout.take(), u64::MAX);
+    let stderr = Drain::start(child.stderr.take(), u64::MAX);
     let status = loop {
         if stop.load(Ordering::Relaxed) {
             drop(child.kill());
@@ -142,12 +142,13 @@ struct Drain {
 }
 
 impl Drain {
-    fn start<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> Self {
+    /// Reads at most `cap` bytes, then closes the pipe.
+    fn start<Pipe: Read + Send + 'static>(pipe: Option<Pipe>, cap: u64) -> Self {
         let bytes = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&bytes);
         let reader = thread::spawn(move || {
             if let Some(open) = pipe {
-                keep(open, &sink);
+                keep(open.take(cap), &sink);
             }
         });
 
@@ -211,6 +212,16 @@ pub fn run(
     limit: Duration,
     group: Group,
 ) -> std::io::Result<Finished> {
+    run_capped(command, input, limit, group, u64::MAX)
+}
+
+fn run_capped(
+    command: &mut Command,
+    input: &[u8],
+    limit: Duration,
+    group: Group,
+    stdout_cap: u64,
+) -> std::io::Result<Finished> {
     if group != Group::Shared {
         command.process_group(0);
     }
@@ -224,8 +235,8 @@ pub fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let stdout = Drain::start(child.stdout.take());
-    let stderr = Drain::start(child.stderr.take());
+    let stdout = Drain::start(child.stdout.take(), stdout_cap);
+    let stderr = Drain::start(child.stderr.take(), u64::MAX);
 
     if let Some(mut stdin) = child.stdin.take() {
         let input = input.to_vec();
@@ -274,9 +285,14 @@ fn trimmed(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-fn finished(command: &mut Command, limit: Duration, group: Group) -> std::io::Result<Output> {
+fn finished(
+    command: &mut Command,
+    limit: Duration,
+    group: Group,
+    stdout_cap: u64,
+) -> std::io::Result<Output> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let done = run(command, &[], limit, group)?;
+    let done = run_capped(command, &[], limit, group, stdout_cap)?;
 
     if done.timed_out {
         return Err(std::io::Error::new(
@@ -305,7 +321,32 @@ fn captured(output: &Output) -> Captured {
 /// # Errors
 /// As [`capture`].
 pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
-    finished(command, limit, Group::Shared)
+    finished(command, limit, Group::Shared, u64::MAX)
+}
+
+/// [`output_within`] that holds no more than `max_bytes` of stdout.
+///
+/// # Errors
+/// As [`capture`], or the program printed more than `max_bytes` to stdout (`ErrorKind::InvalidData`).
+pub fn output_capped(
+    command: &mut Command,
+    limit: Duration,
+    max_bytes: usize,
+) -> std::io::Result<Output> {
+    // one byte past the cap tells a full output from a cut one
+    let cap = u64::try_from(max_bytes)
+        .unwrap_or(u64::MAX)
+        .saturating_add(1);
+    let output = finished(command, limit, Group::Shared, cap)?;
+
+    if output.stdout.len() > max_bytes {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            format!("stdout passed {max_bytes} bytes"),
+        ));
+    }
+
+    Ok(output)
 }
 
 /// Runs with no stdin and both outputs captured.
@@ -321,7 +362,7 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
 /// # Errors
 /// As [`capture`].
 pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
-    finished(command, limit, Group::Own).map(|output| captured(&output))
+    finished(command, limit, Group::Own, u64::MAX).map(|output| captured(&output))
 }
 
 #[cfg(test)]
@@ -452,6 +493,25 @@ mod tests {
 
         assert!(start.elapsed() < Duration::from_secs(10));
         assert_eq!(done.stdout, b"out\n".to_vec());
+    }
+
+    #[rstest]
+    #[case::at_the_cap("printf abcd", Ok(b"abcd".to_vec()))]
+    #[case::over_the_cap("printf abcde", Err(ErrorKind::InvalidData))]
+    #[case::endless("yes", Err(ErrorKind::InvalidData))]
+    fn a_capped_output_refuses_more_than_its_cap(
+        #[case] script: &str,
+        #[case] expected: Result<Vec<u8>, ErrorKind>,
+    ) {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+
+        let got = output_capped(&mut command, Duration::from_secs(10), 4);
+
+        assert_eq!(
+            got.map(|done| done.stdout).map_err(|err| err.kind()),
+            expected
+        );
     }
 
     #[test]
