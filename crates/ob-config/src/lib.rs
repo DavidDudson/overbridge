@@ -6,6 +6,7 @@
 //! A regular expression the `regex` crate rejects is not judged: a JS engine may accept it (look-around) or reject
 //! it with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file ("cannot judge this config").
 
+mod app_settings;
 mod approvals;
 mod bindings;
 mod close_fully;
@@ -32,6 +33,10 @@ mod set;
 mod validate;
 mod window_keys;
 
+pub use app_settings::{
+    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, read_app_settings,
+    read_root_text, save_setting, setting_origin,
+};
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
@@ -48,7 +53,7 @@ pub use repo::{Options, validate_config};
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
 pub use sections::{
-    Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section,
+    Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section, with_app,
 };
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
@@ -78,7 +83,7 @@ pub fn parse_config(text: &str, file: &str) -> Result<Json, ConfigError> {
     validate_config(Some(&parse_yaml(text, file)?), file, Options::default())
 }
 
-/// A missing file has no layers.
+/// A missing file has no layers. The app file beside it ([`APP_SETTINGS_FILE`]) sits under it.
 ///
 /// # Errors
 /// An unreadable file, bad YAML, or an invalid config.
@@ -88,7 +93,20 @@ pub fn load_root_layers(path: &Path) -> Result<RootLayers, ConfigError> {
         .map(|text| parse_yaml(&text, &file))
         .transpose()?;
 
-    root_layers_from(raw.as_ref(), &file)
+    root_layers_beside_app(raw.as_ref(), path)
+}
+
+/// The root layers of `config.yml` at `path`, parsed as `raw`, with the app file beside it under them.
+///
+/// # Errors
+/// A config or app file that does not load.
+pub fn root_layers_beside_app(raw: Option<&Json>, path: &Path) -> Result<RootLayers, ConfigError> {
+    let file = path.display().to_string();
+
+    read_app_settings(path)?.map_or_else(
+        || root_layers_from(raw, &file),
+        |app| app_settings::layered(raw, &app, &file),
+    )
 }
 
 /// A missing file means the root layers alone.

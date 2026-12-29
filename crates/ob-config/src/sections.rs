@@ -27,6 +27,10 @@ pub const SECTION_NAMES: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Default,
+    /// The top level of the app file.
+    App,
+    /// `repos.<name>` in the app file.
+    AppRepo,
     Root,
     /// `owners.<owner>` in the root `config.yml`.
     Owner(String),
@@ -42,7 +46,7 @@ impl Source {
     const fn may_set(&self, scope: Scope) -> bool {
         match scope {
             Scope::Repo => true,
-            Scope::Root => matches!(self, Self::Default | Self::Root | Self::Env(_)),
+            Scope::Root => matches!(self, Self::Default | Self::App | Self::Root | Self::Env(_)),
             Scope::RootPerRepo => !matches!(self, Self::RepoFile),
         }
     }
@@ -52,6 +56,7 @@ impl fmt::Display for Source {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Default => out.write_str("default"),
+            Self::App | Self::AppRepo => out.write_str("app"),
             Self::Root => out.write_str("root"),
             Self::Owner(name) => write!(out, "owner:{name}"),
             Self::Repo(name) => write!(out, "repo:{name}"),
@@ -115,6 +120,56 @@ pub fn layers_for(
     }
 
     out
+}
+
+/// `layers` with the app file's: its top level under them all, its `repos.<repo>` above the repo file, without the
+/// keys the root file's `repos.<repo>` sets.
+#[must_use]
+pub fn with_app(layers: Vec<Layer>, app: Option<&Value>, repo: Option<&str>) -> Vec<Layer> {
+    let top = app.cloned().map(|value| Layer {
+        source: Source::App,
+        value,
+    });
+    let fixed = layers
+        .iter()
+        .find(|layer| matches!(layer.source, Source::Repo(_)))
+        .map(|layer| &layer.value);
+    let own = named_layer(app, "repos", repo)
+        .and_then(|(_, value)| match fixed {
+            Some(fixed) => unfixed(value, fixed),
+            None => Some(value),
+        })
+        .map(|value| Layer {
+            source: Source::AppRepo,
+            value,
+        });
+    let env = layers
+        .iter()
+        .position(|layer| matches!(layer.source, Source::Env(_)))
+        .unwrap_or(layers.len());
+    let mut under = layers;
+    let over = under.split_off(env);
+
+    top.into_iter()
+        .chain(under)
+        .chain(own)
+        .chain(over)
+        .collect()
+}
+
+/// `value` without what `fixed` sets; none when `fixed` covers all of it.
+fn unfixed(value: Value, fixed: &Value) -> Option<Value> {
+    match (value, fixed) {
+        (Value::Object(map), Value::Object(fixed)) => Some(Value::Object(
+            map.into_iter()
+                .filter_map(|(key, value)| match fixed.get(&key) {
+                    Some(over) => unfixed(value, over).map(|kept| (key, kept)),
+                    None => Some((key, value)),
+                })
+                .collect(),
+        )),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
