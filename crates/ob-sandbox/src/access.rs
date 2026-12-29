@@ -475,8 +475,8 @@ fn exec_flag(program: &str, word: &str) -> Option<Vec<String>> {
         }
         "fd" => {
             let cluster = word.strip_prefix('-')?;
-            let at = cluster
-                .find(|ch: char| matches!(ch, 'x' | 'X') || FD_VALUE_SHORT.contains(ch))?;
+            let at =
+                cluster.find(|ch: char| matches!(ch, 'x' | 'X') || FD_VALUE_SHORT.contains(ch))?;
             let value = cluster.get(at..)?.strip_prefix(['x', 'X'])?;
 
             Some(
