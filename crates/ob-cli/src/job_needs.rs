@@ -1,6 +1,10 @@
 //! The `needs` edges of a head's checks, read from its workflow files.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::Value;
+
+use crate::job_times::Usual;
 
 /// One workflow file's jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,11 +106,72 @@ pub(crate) fn needs(workflows: &[Workflow], checks: &[(&str, &str)]) -> Vec<Vec<
         .collect()
 }
 
+/// For each of `checks`, the usual time of the longest chain of jobs waiting on it that GitHub has
+/// not listed yet. A job that never passed counts as none.
+pub(crate) fn tails(workflows: &[Workflow], checks: &[(&str, &str)], usual: &Usual) -> Vec<u64> {
+    checks
+        .iter()
+        .map(|(workflow, name)| {
+            let Some(found) = workflows.iter().find(|each| each.name == *workflow) else {
+                return 0;
+            };
+            let Some(job) = job_of(found, name) else {
+                return 0;
+            };
+            let listed: BTreeSet<&str> = checks
+                .iter()
+                .filter(|(other, _)| other == workflow)
+                .filter_map(|(_, peer)| job_of(found, peer).map(|peer| peer.key.as_str()))
+                .collect();
+
+            tail(
+                found,
+                usual.get(*workflow),
+                &listed,
+                &job.key,
+                found.jobs.len(),
+            )
+        })
+        .collect()
+}
+
+fn tail(
+    workflow: &Workflow,
+    times: Option<&BTreeMap<String, u64>>,
+    listed: &BTreeSet<&str>,
+    key: &str,
+    depth: usize,
+) -> u64 {
+    let Some(deeper) = depth.checked_sub(1) else {
+        return 0;
+    };
+
+    workflow
+        .jobs
+        .iter()
+        .filter(|job| {
+            !listed.contains(job.key.as_str()) && job.needs.iter().any(|need| need == key)
+        })
+        .map(|job| {
+            let own = times
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| job_of(workflow, name).is_some_and(|of| of.key == job.key))
+                .map(|(_, took)| *took)
+                .max()
+                .unwrap_or(0);
+
+            own.saturating_add(tail(workflow, times, listed, &job.key, deeper))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{needs, parse};
+    use super::{needs, parse, tails};
 
     const CI: &str = r"
 name: CI
@@ -127,6 +192,27 @@ jobs:
   report:
     needs: gui
 ";
+
+    #[test]
+    fn the_tail_is_the_longest_chain_of_jobs_not_listed_yet() {
+        let workflows = [parse(".github/workflows/ci.yml", CI).unwrap()];
+        let times = [
+            ("test linux", 5),
+            ("ci-ok", 2),
+            ("lint / gui", 3),
+            ("report", 9),
+        ]
+        .map(|(job, took)| (job.to_owned(), took));
+        let usual = [("CI".to_owned(), times.into())].into();
+
+        let got = tails(
+            &workflows,
+            &[("CI", "changes"), ("CI", "rust / gui")],
+            &usual,
+        );
+
+        assert_eq!(got, [12, 2]);
+    }
 
     #[test]
     fn matrix_and_called_jobs_resolve_to_the_checks_they_wait_on() {

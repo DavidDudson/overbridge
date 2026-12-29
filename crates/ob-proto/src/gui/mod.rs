@@ -1318,6 +1318,12 @@ pub struct TopJob {
     /// The names of the same workflow's checks this one waits on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<String>,
+    /// How long this job usually takes; only while unfinished and once it passed before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ms: Option<u64>,
+    /// How long the jobs GitHub has not listed yet, which wait on this one, usually take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_ms: Option<u64>,
 }
 
 /// A PR a top-panel link names.

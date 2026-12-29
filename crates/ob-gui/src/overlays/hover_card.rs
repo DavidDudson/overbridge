@@ -494,6 +494,8 @@ mod tests {
                 started_at: None,
                 completed_at: None,
                 needs: Vec::new(),
+                expected_ms: None,
+                tail_ms: None,
             }],
             ..claim(None, &[])
         };
@@ -522,6 +524,8 @@ mod tests {
             started_at: None,
             completed_at: None,
             needs: needs.iter().map(|&need| need.to_owned()).collect(),
+            expected_ms: None,
+            tail_ms: None,
         };
         let chain = vec![job("a", &[]), job("b", &["a"]), job("c", &["b"])];
 

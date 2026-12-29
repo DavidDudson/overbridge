@@ -32,6 +32,65 @@ pub struct HeaderJob {
     pub completed_at: Option<u64>,
     /// Names of the same workflow's jobs.
     pub needs: Vec<String>,
+    /// How long it usually takes, once it passed before.
+    pub expected_ms: Option<u64>,
+    /// The usual time of the jobs not listed yet that wait on it.
+    pub tail_ms: Option<u64>,
+}
+
+/// When the unfinished jobs are expected to be done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    /// Ms from now; 0 once they are past their usual time.
+    In(u64),
+    Unknown,
+}
+
+/// The end of the longest chain of `needs`; none when no job is left. Unknown while an unfinished
+/// job has no usual time or is held by a gate.
+#[must_use]
+pub fn finish(jobs: &[HeaderJob], now: u64) -> Option<Finish> {
+    let open: Vec<&HeaderJob> = jobs.iter().filter(|job| !job.state.finished()).collect();
+    if open.is_empty() {
+        return None;
+    }
+    let known = open
+        .iter()
+        .all(|job| job.state != JobState::Waiting && job.expected_ms.is_some());
+    if !known {
+        return Some(Finish::Unknown);
+    }
+    let ends = (0..open.len()).fold(vec![now; open.len()], |held, _| {
+        open.iter()
+            .map(|job| {
+                let takes = job.expected_ms.unwrap_or(0);
+
+                if job.state == JobState::Running {
+                    let started = job.started_at.unwrap_or(now);
+
+                    return started.saturating_add(takes).max(now);
+                }
+
+                open.iter()
+                    .zip(&held)
+                    .filter(|(other, _)| {
+                        other.workflow == job.workflow && job.needs.contains(&other.name)
+                    })
+                    .map(|(_, end)| *end)
+                    .max()
+                    .unwrap_or(now)
+                    .saturating_add(takes)
+            })
+            .collect()
+    });
+    let last = open
+        .iter()
+        .zip(ends)
+        .map(|(job, end)| end.saturating_add(job.tail_ms.unwrap_or(0)))
+        .max()
+        .unwrap_or(now);
+
+    Some(Finish::In(last.saturating_sub(now)))
 }
 
 /// How far a claim's checks are.
@@ -226,7 +285,7 @@ pub fn job_groups(jobs: &[HeaderJob], now: u64) -> Vec<JobGroup<'_>> {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CiMark, CiState, HeaderJob, JobState, job_groups};
+    use super::{CiMark, CiState, Finish, HeaderJob, JobState, finish, job_groups};
     use crate::HeaderChecks;
 
     fn job(name: &str, workflow: &str, state: JobState, needs: &[&str]) -> HeaderJob {
@@ -238,6 +297,42 @@ mod tests {
             started_at: Some(1_000),
             completed_at: state.finished().then_some(4_000),
             needs: needs.iter().map(|&need| need.to_owned()).collect(),
+            expected_ms: None,
+            tail_ms: None,
+        }
+    }
+
+    #[test]
+    fn the_finish_follows_the_longest_chain_and_needs_every_usual_time() {
+        use JobState::{Passed, Queued, Running, Waiting};
+
+        let timed = |name, state, needs: &[&str], expected_ms, tail_ms| HeaderJob {
+            expected_ms,
+            tail_ms,
+            ..job(name, "CI", state, needs)
+        };
+        let chain = |running, queued| {
+            vec![
+                timed("changes", Passed, &[], None, None),
+                timed("test", Running, &["changes"], running, None),
+                timed("lint", Running, &["changes"], Some(5_000), None),
+                timed("ok", Queued, &["test", "lint"], queued, Some(1_000)),
+            ]
+        };
+        // every job of `chain` started at 1_000
+        let cases = [
+            (chain(Some(20_000), Some(2_000)), Some(Finish::In(14_000))),
+            (chain(Some(2_000), Some(2_000)), Some(Finish::In(3_000))),
+            (chain(Some(20_000), None), Some(Finish::Unknown)),
+            (
+                vec![timed("deploy", Waiting, &[], Some(1_000), None)],
+                Some(Finish::Unknown),
+            ),
+            (vec![timed("test", Passed, &[], None, None)], None),
+        ];
+
+        for (jobs, want) in cases {
+            assert_eq!(finish(&jobs, 10_000), want, "{jobs:?}");
         }
     }
 
