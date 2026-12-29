@@ -2,9 +2,10 @@ use ob_gui_api::Token;
 use ob_proto::gui::{PrChange, PrReviewEnv, PrRow};
 
 use crate::lines::{Mark, Span, ViewLine};
+use crate::prs::{RowAct, Stage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Bucket {
+pub enum Bucket {
     Ready,
     Reading,
     Author,
@@ -13,7 +14,7 @@ pub(crate) enum Bucket {
 
 impl Bucket {
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub const fn title(self) -> &'static str {
         match self {
             Self::Ready => "Ready to review",
             Self::Reading => "Agent reviewing",
@@ -23,8 +24,83 @@ impl Bucket {
     }
 }
 
+/// The section a row is listed under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// A review asked of you, by what to do about it.
+    Asked(Bucket),
+    /// A PR of yours, by its stage.
+    Yours(Stage),
+}
+
+impl Standing {
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Asked(bucket) => bucket.title(),
+            Self::Yours(stage) => stage.title(),
+        }
+    }
+}
+
+/// One PR of the list, as a card draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrCard {
+    pub url: String,
+    /// `repo#number`.
+    pub reference: String,
+    /// The title line, with the decorator columns.
+    pub head: Vec<Span>,
+    pub facts: Vec<Span>,
+    /// The merge order of its change, on the selected card only.
+    pub change: Vec<ViewLine>,
+    pub selected: bool,
+    /// Its review workspace.
+    pub workspace: Option<String>,
+    pub standing: Standing,
+    pub depth: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewSection {
+    pub standing: Standing,
+    /// Rows found, shown or folded.
+    pub count: usize,
+    pub open: bool,
+    /// The cursor is on the folded head.
+    pub ringed: bool,
+    pub cards: Vec<PrCard>,
+}
+
+/// What a card's menu offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowChoice {
+    Workspace,
+    Act(RowAct),
+    Silence,
+    Unsilence,
+    Stack,
+    Open,
+    Refresh,
+}
+
+impl RowChoice {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Workspace => "Open review workspace",
+            Self::Act(act) => act.label(),
+            Self::Silence => "Silence",
+            Self::Unsilence => "Stop silencing",
+            Self::Stack => "Expand or fold the stack",
+            Self::Open => "Open on GitHub",
+            Self::Refresh => "Refresh from GitHub",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Sort {
+pub enum Sort {
     #[default]
     Status,
     Age,
@@ -33,7 +109,7 @@ pub(crate) enum Sort {
 
 impl Sort {
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Status => "by status",
             Self::Age => "by age",
@@ -42,7 +118,7 @@ impl Sort {
     }
 
     #[must_use]
-    pub(crate) const fn next(self) -> Self {
+    pub const fn next(self) -> Self {
         match self {
             Self::Status => Self::Age,
             Self::Age => Self::Name,

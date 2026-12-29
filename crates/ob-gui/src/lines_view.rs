@@ -5,8 +5,7 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, Div, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _,
-    ScrollHandle, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, StyledText,
-    div, px, rgb,
+    StrikethroughStyle, Styled as _, StyledText, div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::{Theme, Token, metrics::size};
@@ -61,18 +60,6 @@ fn unavailable(rows: &[ViewLine], theme: &Theme) -> Option<Div> {
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme, false)
-}
-
-/// `scroll_to_item` on `scroll` brings a row into view.
-pub(crate) fn scrolled(
-    rows: &[ViewLine],
-    theme: &Theme,
-    scroll: &ScrollHandle,
-) -> impl IntoElement + use<> {
-    column(rows, theme, false)
-        .id("scrolled-lines")
-        .overflow_y_scroll()
-        .track_scroll(scroll)
 }
 
 pub(crate) fn grid(
@@ -264,38 +251,47 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
                 Token::Deck
             };
 
-            let line = div().flex().gap(px(GAP)).bg(paint(background));
-            let line = if wrap { line } else { line.whitespace_nowrap() };
-
-            line.children(row.spans.iter().map(|span| {
-                let run = div().text_color(paint(span.token));
-                let run = if wrap { run.min_w_0() } else { run };
-
-                match span.mark {
-                    Some(Mark::Silenced) => run
-                        .flex()
-                        .items_center()
-                        .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
-                    Some(Mark::Check(icon)) => run.flex().flex_none().items_center().child(
-                        div().id(("line-check", index)).child(check_icon::hovered(
-                            icon,
-                            size::CHECK_ICON,
-                            span.token,
-                            theme,
-                        )),
-                    ),
-                    Some(
-                        Mark::Added
-                        | Mark::Removed
-                        | Mark::AddedWord
-                        | Mark::RemovedWord
-                        | Mark::Fault,
-                    )
-                    | None => run.child(span.text.trim_end().to_owned()),
-                }
-            }))
+            runs(index, row, theme, wrap).bg(paint(background))
         }))
         .children(unavailable(rows, theme))
+}
+
+/// A row's spans alone, with no ground or padding, for a card that paints its own.
+pub(crate) fn bare(row: &ViewLine, theme: &Theme) -> Div {
+    runs(0, row, theme, true).flex_wrap()
+}
+
+fn runs(index: usize, row: &ViewLine, theme: &Theme, wrap: bool) -> Div {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let line = div().flex().gap(px(GAP));
+    let line = if wrap { line } else { line.whitespace_nowrap() };
+
+    line.children(row.spans.iter().map(|span| {
+        let run = div().text_color(paint(span.token));
+        let run = if wrap { run.min_w_0() } else { run };
+
+        match span.mark {
+            Some(Mark::Silenced) => run
+                .flex()
+                .items_center()
+                .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
+            Some(Mark::Check(icon)) => {
+                run.flex()
+                    .flex_none()
+                    .items_center()
+                    .child(div().id(("line-check", index)).child(check_icon::hovered(
+                        icon,
+                        size::CHECK_ICON,
+                        span.token,
+                        theme,
+                    )))
+            }
+            Some(
+                Mark::Added | Mark::Removed | Mark::AddedWord | Mark::RemovedWord | Mark::Fault,
+            )
+            | None => run.child(span.text.trim_end().to_owned()),
+        }
+    }))
 }
 
 #[cfg(test)]

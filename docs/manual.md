@@ -1316,7 +1316,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists your open PRs and those waiting for your review (`tab` switches). PR actions for a workspace are in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 

@@ -515,6 +515,7 @@ fn gauges(theme: &Theme) -> Vec<AnyElement> {
 fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let shown = |block, open, ringed, badges| {
         let head = Head {
+            icon: None,
             block,
             name: block_name(block),
             open,

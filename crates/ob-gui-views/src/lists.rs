@@ -22,7 +22,10 @@ use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Entry, RowAct, Stage, listing, offers, stacks, stage_of};
-use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
+use crate::reviews::{
+    Bucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort, Standing, arranged, change_lines,
+    row_lines, targets,
+};
 use crate::slot::Slot;
 use crate::work_decor::pr_spans;
 use crate::work_detail::{self, WorkDetail};
@@ -1129,6 +1132,28 @@ pub enum Goto {
     Finished(String),
 }
 
+/// What the cursor can rest on: a row, or a folded section's head.
+#[derive(Debug)]
+enum Stop<'list> {
+    Head(Standing),
+    Row(Standing, Entry<'list>),
+}
+
+impl Stop<'_> {
+    fn is_on(&self, url: &str) -> bool {
+        matches!(self, Self::Row(_, entry) if entry.row.url == url)
+    }
+}
+
+fn found(query: &ob_gui_api::Query, row: &PrRow) -> bool {
+    query.is_empty()
+        || query.finds(&[
+            format!("{}#{}", row.repo, row.number).as_str(),
+            &row.title,
+            &row.author,
+        ])
+}
+
 /// Grouped by what to do about each.
 #[derive(Debug)]
 pub struct PrsPane {
@@ -1143,6 +1168,8 @@ pub struct PrsPane {
     refused: Option<String>,
     /// Stacks of yours shown layer by layer, by bottom PR URL.
     expanded: BTreeSet<String>,
+    folded: Vec<Standing>,
+    query: ob_gui_api::Query,
     /// Calls behind `call`, when one key is about several PRs.
     queued: Vec<ActionCall>,
     refresh: Option<PrKind>,
@@ -1165,6 +1192,8 @@ impl Default for PrsPane {
             open: None,
             refused: None,
             expanded: BTreeSet::new(),
+            folded: vec![Standing::Asked(Bucket::Silenced)],
+            query: ob_gui_api::Query::default(),
             queued: Vec::new(),
             refresh: None,
             merge: None,
@@ -1376,39 +1405,248 @@ impl PrsPane {
         self.press(if on { stops } else { act });
     }
 
-    fn entries(&self) -> Vec<(Stage, Vec<Entry<'_>>)> {
-        self.mine
-            .model()
-            .map_or_default(|list| listing(list, &self.expanded))
-    }
-
-    fn selected_entry(&self) -> Option<Entry<'_>> {
-        self.entries()
-            .into_iter()
-            .flat_map(|(_, entries)| entries)
-            .nth(self.cursor)
-    }
-
-    fn ordered(&self) -> Vec<&PrRow> {
+    fn grouped(&self) -> Vec<(Standing, Vec<Entry<'_>>)> {
         let Some(list) = self.shown().model() else {
             return Vec::new();
         };
-        if self.yours {
+        let groups: Vec<(Standing, Vec<Entry<'_>>)> = if self.yours {
             listing(list, &self.expanded)
                 .into_iter()
-                .flat_map(|(_, entries)| entries)
-                .map(|entry| entry.row)
+                .map(|(stage, entries)| (Standing::Yours(stage), entries))
                 .collect()
         } else {
             arranged(&list.rows, self.sort)
-                .into_iter()
-                .map(|(_, row)| row)
+                .chunk_by(|(left, _), (right, _)| left == right)
+                .filter_map(|rows| {
+                    let (bucket, _) = rows.first()?;
+                    let entries = rows.iter().map(|(_, row)| Entry {
+                        row,
+                        stack: Vec::new(),
+                        depth: 0,
+                        folded: false,
+                    });
+                    Some((Standing::Asked(*bucket), entries.collect()))
+                })
                 .collect()
+        };
+        groups
+            .into_iter()
+            .map(|(standing, entries)| {
+                let entries = entries
+                    .into_iter()
+                    .filter(|entry| entry.own().iter().any(|row| found(&self.query, row)))
+                    .collect::<Vec<_>>();
+                (standing, entries)
+            })
+            .filter(|(_, entries)| !entries.is_empty())
+            .collect()
+    }
+
+    /// A search draws every section open without changing its fold.
+    fn is_open(&self, standing: Standing) -> bool {
+        !self.query.is_empty() || !self.folded.contains(&standing)
+    }
+
+    fn stops(&self) -> Vec<Stop<'_>> {
+        self.grouped()
+            .into_iter()
+            .flat_map(|(standing, entries)| {
+                if self.is_open(standing) {
+                    entries
+                        .into_iter()
+                        .map(|entry| Stop::Row(standing, entry))
+                        .collect()
+                } else {
+                    vec![Stop::Head(standing)]
+                }
+            })
+            .collect()
+    }
+
+    fn selected_stop(&self) -> Option<Stop<'_>> {
+        self.stops().into_iter().nth(self.cursor)
+    }
+
+    fn selected_entry(&self) -> Option<Entry<'_>> {
+        match self.selected_stop()? {
+            Stop::Row(_, entry) => Some(entry),
+            Stop::Head(_) => None,
         }
     }
 
     fn selected(&self) -> Option<&PrRow> {
-        self.ordered().get(self.cursor).copied()
+        self.selected_entry().map(|entry| entry.row)
+    }
+
+    /// Lists only the rows `typed` finds.
+    pub fn search(&mut self, typed: &str) {
+        let kept = self.selected().map(|row| row.url.clone());
+        self.query = ob_gui_api::Query::new(typed);
+        self.reselect(kept.as_deref());
+    }
+
+    /// Folds or opens a section, keeping the cursor on its row, else on the folded head.
+    pub fn toggle_section(&mut self, standing: Standing) {
+        let kept = self.selected().map(|row| row.url.clone());
+        if self.folded.contains(&standing) {
+            self.folded.retain(|folded| *folded != standing);
+        } else {
+            self.folded.push(standing);
+        }
+        let stops = self.stops();
+        let at = kept
+            .and_then(|url| stops.iter().position(|stop| stop.is_on(&url)))
+            .or_else(|| {
+                stops.iter().position(|stop| match stop {
+                    Stop::Head(head) => *head == standing,
+                    Stop::Row(of, _) => *of == standing,
+                })
+            });
+        self.cursor = at.unwrap_or_else(|| step(self.cursor, 0, stops.len()));
+    }
+
+    /// Moves the cursor to a listed row.
+    pub fn select(&mut self, url: &str) {
+        let at = self.stops().iter().position(|stop| stop.is_on(url));
+        self.cursor = at.unwrap_or(self.cursor);
+    }
+
+    #[must_use]
+    pub const fn yours(&self) -> bool {
+        self.yours
+    }
+
+    #[must_use]
+    pub const fn sort(&self) -> Sort {
+        self.sort
+    }
+
+    pub const fn show_yours(&mut self, yours: bool) {
+        if self.yours != yours {
+            self.yours = yours;
+            self.cursor = 0;
+        }
+    }
+
+    pub fn next_sort(&mut self) {
+        let kept = self.selected().map(|row| row.url.clone());
+        self.sort = self.sort.next();
+        self.reselect(kept.as_deref());
+    }
+
+    /// The review workspaces the reviews asked of you name; none while yours are shown.
+    #[must_use]
+    pub fn listed_workspaces(&self) -> BTreeSet<&str> {
+        self.asked
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter_map(|row| row.review.as_ref())
+            .map(|env| env.ws.as_str())
+            .collect()
+    }
+
+    /// How many reviews are asked of you.
+    #[must_use]
+    pub fn asked_count(&self) -> usize {
+        self.asked.model().map_or(0, |list| list.rows.len())
+    }
+
+    #[must_use]
+    pub fn cards(&self) -> Vec<ReviewSection> {
+        let Some(list) = self.shown().model() else {
+            return Vec::new();
+        };
+        let at = self.selected_stop();
+        let on = self.selected();
+        self.grouped()
+            .into_iter()
+            .map(|(standing, entries)| {
+                let open = self.is_open(standing);
+                ReviewSection {
+                    standing,
+                    count: entries.len(),
+                    open,
+                    ringed: matches!(&at, Some(Stop::Head(head)) if *head == standing),
+                    cards: entries
+                        .iter()
+                        .filter(|_| open)
+                        .map(|entry| {
+                            let selected = on.is_some_and(|row| std::ptr::eq(row, entry.row));
+                            card(list, standing, entry, selected)
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    /// What the menu of the row offers.
+    #[must_use]
+    pub fn choices(&self, url: &str) -> Vec<RowChoice> {
+        let Some(entry) = self.stops().into_iter().find_map(|stop| match stop {
+            Stop::Row(_, entry) if entry.row.url == url => Some(entry),
+            Stop::Head(_) | Stop::Row(..) => None,
+        }) else {
+            return Vec::new();
+        };
+        let workspace = (!self.yours && entry.row.review.is_some()).then_some(RowChoice::Workspace);
+        let silenced = entry.own().iter().all(|row| row.silenced == Some(true));
+        let silence = if silenced {
+            RowChoice::Unsilence
+        } else {
+            RowChoice::Silence
+        };
+        workspace
+            .into_iter()
+            .chain(offers(entry.row).into_iter().map(RowChoice::Act))
+            .chain([silence])
+            .chain((!entry.stack.is_empty()).then_some(RowChoice::Stack))
+            .chain([RowChoice::Open, RowChoice::Refresh])
+            .collect()
+    }
+
+    /// Does a menu's choice to the row, which takes the cursor first.
+    pub fn choose(&mut self, url: &str, choice: RowChoice) {
+        self.select(url);
+        if self.selected().is_none_or(|row| row.url != url) {
+            return;
+        }
+        match choice {
+            RowChoice::Act(act) => self.press(act),
+            RowChoice::Silence | RowChoice::Unsilence => self.row_key("x"),
+            RowChoice::Workspace => self.row_key("enter"),
+            RowChoice::Stack => self.toggle_stack(),
+            RowChoice::Open if self.yours => self.open = Some(Goto::Url(url.to_owned())),
+            RowChoice::Open => self.row_key("o"),
+            RowChoice::Refresh => self.ask_refresh(),
+        }
+    }
+
+    fn row_key(&mut self, name: &str) {
+        if self.yours {
+            self.act_yours(name);
+        } else {
+            self.act_review(name);
+        }
+    }
+
+    fn ask_refresh(&mut self) {
+        self.refused = None;
+        self.refresh = Some(if self.yours {
+            PrKind::Prs
+        } else {
+            PrKind::Reviews
+        });
+    }
+
+    /// Folds or opens the section under the cursor, or your stack under it.
+    fn space(&mut self) {
+        match self.selected_stop() {
+            Some(Stop::Row(_, entry)) if !entry.stack.is_empty() => self.toggle_stack(),
+            Some(Stop::Head(standing) | Stop::Row(standing, _)) => self.toggle_section(standing),
+            None => {}
+        }
     }
 
     #[must_use]
@@ -1428,9 +1666,9 @@ impl PrsPane {
     }
 
     fn reselect(&mut self, url: Option<&str>) {
-        let rows = self.ordered();
-        let found = url.and_then(|url| rows.iter().position(|row| row.url == url));
-        self.cursor = found.unwrap_or_else(|| step(self.cursor, 0, rows.len()));
+        let stops = self.stops();
+        let found = url.and_then(|url| stops.iter().position(|stop| stop.is_on(url)));
+        self.cursor = found.unwrap_or_else(|| step(self.cursor, 0, stops.len()));
     }
 
     /// None until a list naming the PR has been read.
@@ -1449,24 +1687,19 @@ impl PrsPane {
     }
 
     fn count(&self) -> usize {
-        self.ordered().len()
+        self.stops().len()
     }
 
+    /// What the list says beside its rows: faults, the server's answers and notes.
     #[must_use]
-    pub fn lines(&self) -> Vec<ViewLine> {
-        let tabs = if self.yours {
-            "reviews [prs]".to_owned()
-        } else {
-            format!("[reviews] prs · sorted {}", self.sort.label())
-        };
-        let mut out = vec![ViewLine::plain(tabs, Token::InkMuted)];
-        out.extend(
-            self.shown()
-                .error()
-                .into_iter()
-                .chain(self.refused.as_deref())
-                .map(error_line),
-        );
+    pub fn notices(&self) -> Vec<ViewLine> {
+        let mut out: Vec<ViewLine> = self
+            .shown()
+            .error()
+            .into_iter()
+            .chain(self.refused.as_deref())
+            .map(error_line)
+            .collect();
         out.extend(self.bound.lines(self.shown().error().is_some()));
         out.extend(
             self.said
@@ -1487,73 +1720,65 @@ impl PrsPane {
         if list.rows.is_empty() {
             out.push(ViewLine::plain("No PRs", Token::InkMuted));
         }
+
+        out
+    }
+
+    fn entry_lines(&self, list: &Prs, entry: &Entry<'_>, selected: bool) -> Vec<ViewLine> {
         if self.yours {
-            self.push_yours(list, &mut out);
+            let mut line = yours_line(entry);
+            line.spans.extend(pr_spans(entry.row, &list.columns));
+            return vec![selected_at(line, selected)];
+        }
+        let [mut head, facts] = row_lines(entry.row, selected);
+        head.spans.extend(pr_spans(entry.row, &list.columns));
+        let change = selected.then(|| change_lines(entry.row));
+        [head, facts]
+            .into_iter()
+            .chain(change.into_iter().flatten())
+            .collect()
+    }
+
+    /// The list as text.
+    #[must_use]
+    pub fn lines(&self) -> Vec<ViewLine> {
+        let tabs = if self.yours {
+            "reviews [prs]".to_owned()
         } else {
-            self.push_reviews(list, &mut out);
+            format!("[reviews] prs · sorted {}", self.sort.label())
+        };
+        let mut out = vec![ViewLine::plain(tabs, Token::InkMuted)];
+        out.extend(self.notices());
+        let Some(list) = self.shown().model() else {
+            return out;
+        };
+        let at = self.selected_stop();
+        let on = self.selected();
+        for (standing, entries) in self.grouped() {
+            let ringed = matches!(&at, Some(Stop::Head(head)) if *head == standing);
+            let head = format!("{} ({})", standing.title(), entries.len());
+            out.push(selected_at(ViewLine::plain(head, Token::InkBright), ringed));
+            for entry in entries.iter().filter(|_| self.is_open(standing)) {
+                let selected = on.is_some_and(|row| std::ptr::eq(row, entry.row));
+                out.extend(self.entry_lines(list, entry, selected));
+            }
         }
 
         out
     }
 
-    fn push_reviews(&self, list: &Prs, out: &mut Vec<ViewLine>) {
-        let rows = arranged(&list.rows, self.sort);
-        let mut head = None;
-        for (index, (bucket, pr)) in rows.iter().enumerate() {
-            if head != Some(*bucket) {
-                head = Some(*bucket);
-                let count = rows.iter().filter(|(other, _)| other == bucket).count();
-                out.push(ViewLine::plain(
-                    format!("{} ({count})", bucket.title()),
-                    Token::InkBright,
-                ));
-            }
-            let [mut head, facts] = row_lines(pr, index == self.cursor);
-            head.spans.extend(pr_spans(pr, &list.columns));
-            out.extend([head, facts]);
-            if index == self.cursor {
-                out.extend(change_lines(pr));
-            }
-        }
-    }
-
-    fn push_yours(&self, list: &Prs, out: &mut Vec<ViewLine>) {
-        let mut index = 0_usize;
-        for (stage, entries) in listing(list, &self.expanded) {
-            out.push(ViewLine::plain(
-                format!("{} ({})", stage.title(), entries.len()),
-                Token::InkBright,
-            ));
-            for entry in entries {
-                let mut line = yours_line(&entry);
-                line.spans.extend(pr_spans(entry.row, &list.columns));
-                out.push(selected_at(line, index == self.cursor));
-                index = index.saturating_add(1);
-            }
-        }
-    }
-
     fn act(&mut self, name: &str) -> bool {
         match name {
             "r" if !self.bound.takes(name) => {
-                self.refused = None;
-                self.refresh = Some(if self.yours {
-                    PrKind::Prs
-                } else {
-                    PrKind::Reviews
-                });
+                self.ask_refresh();
                 true
             }
-            " " if self.yours && !self.bound.takes(name) => {
-                self.toggle_stack();
+            " " if !self.bound.takes(name) => {
+                self.space();
                 true
             }
             "o" | "x" | "enter" => {
-                if self.yours {
-                    self.act_yours(name);
-                } else {
-                    self.act_review(name);
-                }
+                self.row_key(name);
                 true
             }
             // a binding the user set wins over the built-in key
@@ -1626,6 +1851,45 @@ impl PrsPane {
     }
 }
 
+fn card(list: &Prs, standing: Standing, entry: &Entry<'_>, selected: bool) -> PrCard {
+    let pr = entry.row;
+    let muted = entry.own().iter().any(|row| row.silenced == Some(true));
+    let title = if muted { Token::InkMuted } else { Token::Ink };
+    let mark = match (entry.stack.first(), entry.folded, entry.depth) {
+        (Some(_), true, _) => "▸ ",
+        (Some(_), false, 0) => "▾ ",
+        _ => "",
+    };
+    let above = entry.stack.len().saturating_sub(1);
+    let stacked = entry
+        .folded
+        .then(|| Span::new(format!("  +{above} stacked"), Token::InkMuted));
+    let [_, facts] = row_lines(pr, false);
+
+    PrCard {
+        url: pr.url.clone(),
+        reference: format!("{mark}{}#{}", pr.repo, pr.number),
+        head: muted
+            .then(|| Span::mark(crate::Mark::Silenced, Token::InkMuted))
+            .into_iter()
+            .chain([Span::new(pr.title.as_str(), title)])
+            .chain(stacked)
+            .chain(pr_spans(pr, &list.columns))
+            .collect(),
+        // the first span is the line's indent
+        facts: facts.spans.into_iter().skip(1).collect(),
+        change: if selected {
+            change_lines(pr)
+        } else {
+            Vec::new()
+        },
+        selected,
+        workspace: pr.review.as_ref().map(|env| env.ws.clone()),
+        standing,
+        depth: entry.depth,
+    }
+}
+
 fn yours_line(entry: &Entry<'_>) -> ViewLine {
     let pr = entry.row;
     let mark = match (entry.stack.first(), entry.folded, entry.depth) {
@@ -1668,12 +1932,9 @@ impl Pane<Vec<ViewLine>> for PrsPane {
         {
             self.cursor = step(self.cursor, by, self.count());
         } else if name == "tab" {
-            self.yours = !self.yours;
-            self.cursor = 0;
+            self.show_yours(!self.yours);
         } else if name == "s" && !self.yours {
-            let kept = self.selected().map(|row| row.url.clone());
-            self.sort = self.sort.next();
-            self.reselect(kept.as_deref());
+            self.next_sort();
         } else if !self.act(&name) && !self.press_bound(&name) {
             return KeyOutcome::Ignored;
         }
@@ -3030,10 +3291,62 @@ mod tests {
                 "  acme/app#9 feat: nine",
                 "    dev",
                 "Silenced (1)",
-                "  acme/app#8 feat: eight",
-                "    dev · via acme/core",
             ]
         );
+    }
+
+    #[test]
+    fn a_folded_section_is_one_stop_that_space_opens_and_folds_again() {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+        let silenced = |pane: &PrsPane| {
+            pane.cards()
+                .into_iter()
+                .next_back()
+                .map(|section| (section.open, section.ringed, section.cards.len()))
+        };
+
+        press(&mut pane, &["G"]);
+        assert_eq!(silenced(&pane), Some((false, true, 0)));
+        press(&mut pane, &[" "]);
+        assert_eq!(silenced(&pane), Some((true, false, 1)));
+        press(&mut pane, &[" "]);
+        assert_eq!(silenced(&pane), Some((false, true, 0)));
+    }
+
+    #[rstest]
+    #[case::title("nine", &["acme/app#9"])]
+    #[case::number("app#8", &["acme/app#8"])]
+    #[case::nothing("zzz", &[])]
+    fn a_search_lists_what_it_finds_with_every_section_open(
+        #[case] typed: &str,
+        #[case] want: &[&str],
+    ) {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+
+        pane.search(typed);
+
+        let found: Vec<String> = pane
+            .cards()
+            .into_iter()
+            .flat_map(|section| section.cards)
+            .map(|card| card.reference)
+            .collect();
+        assert_eq!(found, want);
+    }
+
+    #[test]
+    fn a_menu_choice_acts_on_its_own_row() {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+        let url = pane.cards()[1].cards[0].url.clone();
+
+        let offered = pane.choices(&url);
+        pane.choose(&url, RowChoice::Silence);
+
+        assert!(offered.contains(&RowChoice::Silence) && offered.contains(&RowChoice::Open));
+        assert_eq!(pane.take_call(), Some(silence_toggle_call(&url)));
     }
 
     #[test]

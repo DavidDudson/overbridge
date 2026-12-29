@@ -198,6 +198,8 @@ mod panel_host;
 mod popover_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "review_sidebar.rs"]
+mod review_sidebar;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "screensaver_host.rs"]
@@ -2629,7 +2631,11 @@ impl Shell {
                 .iter()
                 .filter(|card| !card.review)
                 .count(),
-            Screen::Reviews => self.controller.review_count(),
+            Screen::Reviews => self
+                .tabs
+                .prs()
+                .asked_count()
+                .saturating_add(review_sidebar::unlisted(self).len()),
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
@@ -4203,7 +4209,7 @@ impl Shell {
             }
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
-            return Some(reviews_host::reviews_area(self, &rows, window, cx));
+            return Some(reviews_host::reviews_area(self, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
             return Some(self.checks_area(cx));
@@ -5925,6 +5931,15 @@ impl Shell {
         }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
+        // a workspace key acts on the selected PR's workspace, never on one the list does not mark
+        if self.open_tab() == Some(Tab::Prs) {
+            let ws = self.tabs.prs().review_workspace().map(str::to_owned);
+            let marked = ws.is_some_and(|ws| self.controller.point_at(&ws));
+            if !marked && Controller::deletes(key) {
+                cx.notify();
+                return;
+            }
+        }
         let outcome = self.controller.press(key);
         let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
@@ -6382,6 +6397,13 @@ impl Shell {
         }
     }
 
+    fn review_list(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let listed = self.listed_pull_requests();
+        let pointer = list_pointer(cx, listed, self.link.state());
+
+        review_sidebar::body(self, width, &pointer, window, cx).into_any_element()
+    }
+
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
@@ -6597,13 +6619,13 @@ impl Shell {
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .child(self.search.row(width, &self.theme))
             .children(self.list_status())
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(self.workspace_list(window, cx)),
-            )
+            .child(div().flex_1().min_h_0().overflow_hidden().child(
+                if self.controller.screen() == Screen::Reviews {
+                    self.review_list(width, window, cx)
+                } else {
+                    self.workspace_list(window, cx)
+                },
+            ))
             .children(self.list_note())
             .child(
                 div()
@@ -6732,18 +6754,13 @@ impl Shell {
             .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(
-                (orchestrating || self.controller.column_shown() == Column::Gone)
-                    .then(|| self.list_note())
-                    .flatten(),
-            );
+            .children(orchestrating.then(|| self.list_note()).flatten());
         div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .children(match self.controller.column_shown() {
-                Column::Gone => None,
                 column if orchestrating || column == Column::Rail => {
                     Some(self.rail_column(orchestrating, cx))
                 }
