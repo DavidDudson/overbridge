@@ -16,6 +16,7 @@ mod redact_tests;
 mod shell_view;
 mod split;
 mod tokens;
+mod waits;
 
 pub use bash_pattern::{
     MAX_PATTERN, OutputSize, PatternResult, ScriptProfile, bash_pattern, collapse_word,
@@ -33,3 +34,4 @@ pub use shell_view::{
 };
 pub use split::{Refused, split_command};
 pub use tokens::command_pieces;
+pub use waits::{LONG_WAIT_SECONDS, ScriptWait, script_wait, shell_waits_in_loop};

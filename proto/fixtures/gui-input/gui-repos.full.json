@@ -1,4 +1,5 @@
 {
+  "fixes": { "api": "fix-main-api" },
   "registry": {
     "api": "acme/api",
     "docs": "acme/docs",

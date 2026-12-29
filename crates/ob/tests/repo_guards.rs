@@ -1547,7 +1547,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 native: ob_guard::NativeMode::Off,
                 native_allow: Vec::new(),
                 native_loaded: false,
-                gh_issue: ob_guard::gh_issue::GhIssue::Refused,
+                gh_direct: ob_guard::gh_direct::GhDirect::Refused,
             },
         )
     } else {
@@ -1558,7 +1558,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 ws: "w1".to_owned(),
                 home: PathBuf::from("/home/u"),
                 repos: Some(vec!["app".to_owned()]),
-                gh_issue: ob_guard::gh_issue::GhIssue::Refused,
+                gh_direct: ob_guard::gh_direct::GhDirect::Refused,
                 ..Ctx::default()
             },
         )

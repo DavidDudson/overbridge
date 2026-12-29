@@ -5,7 +5,7 @@ pub mod capacity;
 pub mod config;
 pub mod decide;
 pub mod deny;
-pub mod gh_issue;
+pub mod gh_direct;
 pub mod gh_nudge;
 pub mod gh_write;
 pub mod log_reads;

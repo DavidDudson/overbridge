@@ -15,6 +15,9 @@ pub struct Input {
     pub mains: Option<MainsIn>,
     #[serde(default)]
     pub releases: Option<ReleasesIn>,
+    /// By repo name, the workspace whose agent fixes its main.
+    #[serde(default)]
+    pub fixes: BTreeMap<String, String>,
     pub now: u64,
 }
 
@@ -92,6 +95,7 @@ pub fn repos(input: Input) -> Repos {
                 let release = release_of(&repo, input.releases.as_ref(), input.now);
 
                 Repo {
+                    fix: input.fixes.get(&repo).cloned(),
                     repo,
                     state,
                     main,

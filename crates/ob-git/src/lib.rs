@@ -21,7 +21,7 @@ pub use gix_backend::GixGit;
 pub use prune::Tracked;
 pub use run::{GitOutput, GitRunError, git_text, run_git};
 pub use scratch::{drop_scratch_trees, registered_worktrees, trusted_scratch_root};
-pub use switch::{detach, fetch, fetch_pull_head, is_branch_name, switch_to};
+pub use switch::{Hooks, detach, fetch, fetch_pull_head, is_branch_name, switch_to};
 
 use std::path::Path;
 

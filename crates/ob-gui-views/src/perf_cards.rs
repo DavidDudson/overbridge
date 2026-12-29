@@ -3,6 +3,7 @@ use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfHour, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
 use ob_units::{Count, Measure, ShortCount};
 
+use crate::perf_controls;
 use crate::perf_dashboard::stage_label;
 use crate::perf_fmt::{ago, usd};
 use crate::perf_pane::PerfView;
@@ -119,6 +120,7 @@ pub(crate) enum Cards {
     Reclaimed,
     Idle,
     QueueHours,
+    Controls,
 }
 
 impl Cards {
@@ -132,6 +134,7 @@ impl Cards {
             PerfView::Reclaimed => Some(Self::Reclaimed),
             PerfView::Idle => Some(Self::Idle),
             PerfView::QueueHours => Some(Self::QueueHours),
+            PerfView::Controls => Some(Self::Controls),
             PerfView::Dashboard
             | PerfView::Sessions
             | PerfView::Usage
@@ -158,6 +161,7 @@ impl Cards {
             Self::Reclaimed => &RECLAIMED,
             Self::Idle => &IDLE,
             Self::QueueHours => &QUEUE_HOURS,
+            Self::Controls => &perf_controls::COLUMNS,
         }
     }
 
@@ -171,6 +175,7 @@ impl Cards {
             Self::Reclaimed => "Nothing reclaimed in this window",
             Self::Idle => "No idle claims",
             Self::QueueHours => "No check runs in this window",
+            Self::Controls => "Click counts are unavailable",
         }
     }
 
@@ -232,6 +237,7 @@ impl Cards {
                     .collect()
             }
             Self::QueueHours => found.pressure.hours.iter().map(hour_row).collect(),
+            Self::Controls => perf_controls::rows(perf),
         }
     }
 }

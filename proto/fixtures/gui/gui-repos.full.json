@@ -32,7 +32,8 @@
           { "pr": 35, "title": "fix: retry a dropped upload", "url": "https://github.com/acme/api/pull/35", "ticket": "9", "by": "sam", "at": 1698000000000 }
         ],
         "steps": [{"kind": "merged", "state": "done", "detail": "2 merged"}, {"kind": "ci", "state": "done"}, {"kind": "tag", "state": "done", "detail": "v1.5.0"}, {"kind": "build", "state": "done"}, {"kind": "approval", "state": "waiting"}, {"kind": "production", "state": "not-reached"}]
-      }
+      },
+      "fix": "fix-main-api"
     },
     {
       "repo": "docs",

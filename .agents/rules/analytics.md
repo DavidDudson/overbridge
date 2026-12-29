@@ -13,6 +13,7 @@ paths:
 - Index `record` only for a query that reads the index. Logs overlap in time, so each log's transaction rewrites most of an index that does not lead with `(dir, ws)`.
 - Add a log as a `Source` variant with its row insert, and pass its path from obd.
 - Keep rollups maintained by insert triggers; add a source's triggers in its migration. Job, call and click rows are deleted after 30 days, history lines only past 16 MiB per file (the largest log cap; never set it below one), rollups never.
+- Count clicks inside a window from raw rows, so a window is never longer than the days they are kept; read "last used" from `click_daily.last_ms`.
 - Store a history line whole in `record`; it is safe only while history holds no prompt or command text.
 - Trim a log that is ingested with an atomic rename, never in place.
 - Fold the perf views in obd from the database through `ob_history::store::Logs`; fall back to the files when the database cannot catch up.

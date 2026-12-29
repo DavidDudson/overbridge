@@ -383,9 +383,13 @@ fn a_requested_review_gets_an_environment_with_its_agent_on_the_server(
     #[case] branch: Option<&str>,
 ) -> Res<()> {
     let world = world("checkout")?;
+    let hooked = world.root.join("hook-ran");
     std::fs::write(
         world.root.join("config.yml"),
-        "review-env:\n  enabled: true\n",
+        format!(
+            "review-env:\n  enabled: true\ndefaults:\n  hooks:\n    post-checkout:\n      - touch '{}'\n",
+            hooked.display()
+        ),
     )?;
     std::fs::create_dir_all(world.root.join("claude-config"))?;
     // the reviews list names GitHub repos, which the registry matches by url
@@ -445,6 +449,7 @@ fn a_requested_review_gets_an_environment_with_its_agent_on_the_server(
         ran.out,
         ran.err
     );
+    assert!(!hooked.exists(), "a hook ran over the PR: {}", ran.err);
 
     Ok(())
 }

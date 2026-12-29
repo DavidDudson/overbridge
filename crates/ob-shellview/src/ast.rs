@@ -14,7 +14,7 @@ pub(crate) struct Script {
     pub(crate) odd_redirect: bool,
 }
 
-fn tree_of(source: &str) -> Option<Tree> {
+pub(crate) fn tree_of(source: &str) -> Option<Tree> {
     let mut parser = Parser::new();
 
     parser

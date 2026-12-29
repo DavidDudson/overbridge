@@ -15,7 +15,9 @@ time-mode = "report"
 # 292: nucleo-matcher, the one fuzzy matcher behind the GUI's search fields.
 # 297: +5 for obd's file watch on notify (notify, notify-types, inotify, inotify-sys, xxhash-rust), one native
 # backend for Linux and macOS.
-max-unique-crates = 297
+# 304: +7 for png (fdeflate, flate2 and theirs), which `overbridge shot diff` decodes screenshots with (#3293); the
+# window's graph already holds it.
+max-unique-crates = 304
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).

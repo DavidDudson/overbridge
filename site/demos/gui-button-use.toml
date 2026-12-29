@@ -1,0 +1,7 @@
+description = "Button use on sample data: every control with its clicks, screen and last use, never-clicked ones first."
+width = 1280
+height = 720
+video = "gui-button-use-30283949.mp4"
+video_sha256 = "3028394943177276af03a08e017479a87a6e184dd0ca6df08ff61d1112ba4850"
+poster = "gui-button-use-c03c4076.png"
+poster_sha256 = "c03c4076ecdee5a74025c6fe881f2252907f77935ae347fcd822154983eec5c4"

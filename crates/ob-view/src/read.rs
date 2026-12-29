@@ -12,17 +12,17 @@ use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
-    SidebarDecorator,
+    BrowserCard, CheckKind, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
+    SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
-use ob_state::{KindWords, Registry, StateSection, StepFacts};
+use ob_state::{KindWords, Registry, StateSection, StepFacts, check_kind};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
-use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
+use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
     armada_summary, armadas, automation, caches, components, departures, facts, find, finished,
     held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
@@ -432,9 +432,38 @@ fn mains_in(meta: &Path) -> Option<sidebar::MainsIn> {
         .and_then(|text| serde_json::from_str(&text).ok())
 }
 
+/// The workspaces `start --fix-main` made, by the topic it records.
+fn fixes_in(meta: &Path, repos: &BTreeMap<String, Option<String>>) -> BTreeMap<String, String> {
+    let Some(state) = fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    else {
+        return BTreeMap::new();
+    };
+    let by_topic: BTreeMap<&str, &str> = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(ws, record)| Some((record.get("topic")?.as_str()?, ws.as_str())))
+        .collect();
+
+    repos
+        .keys()
+        .filter_map(|repo| {
+            let topic = format!("task:{repo}:fix-main-{repo}");
+
+            Some((repo.clone(), (*by_topic.get(topic.as_str())?).to_owned()))
+        })
+        .collect()
+}
+
 fn repos_view(meta: &Path, now: u64) -> repos::Input {
+    let registry = meta.parent().map_or_else(BTreeMap::new, registry);
+
     repos::Input {
-        registry: meta.parent().map_or_else(BTreeMap::new, registry),
+        fixes: fixes_in(meta, &registry),
+        registry,
         mains: mains_in(meta),
         releases: fs::read_to_string(meta.join("unreleased.json"))
             .ok()
@@ -699,11 +728,20 @@ struct Draw<'a> {
     kinds: &'a [KindWords],
     /// `state.json`, read once for every card.
     state: OnceCell<Value>,
+    /// Your PR list, held by obd.
+    pr_list: Option<&'a Value>,
+    /// Its rows, read once for every card.
+    prs: OnceCell<Vec<CheckIn>>,
 }
 
 impl Draw<'_> {
     fn held(&self, ws: &str) -> Option<&Value> {
         self.tops.get(ws).map(Arc::as_ref)
+    }
+
+    fn prs(&self) -> &[CheckIn] {
+        self.prs
+            .get_or_init(|| caches::sidebar_checks(self.meta, self.pr_list))
     }
 
     fn step_facts(&self, ws: &str) -> StepFacts {
@@ -737,7 +775,31 @@ fn card_of(
         busy,
         &draw.step_facts(ws),
     ));
+    let problems = progress::problems(draw.meta, ws, draw.held(ws), draw.prs());
+    drawn.problems = (problems > 0).then(|| u64::from(problems));
+    drawn.check = state_check(&seen.checks);
     drawn
+}
+
+/// The longest-running check, else the longest-queued one. `checks` are oldest first.
+fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
+    let running = checks
+        .iter()
+        .filter(|check| check.running_since_ms.is_some())
+        .min_by_key(|check| check.running_since_ms);
+    let shown = running.or_else(|| checks.first())?;
+
+    Some(StateCheck {
+        kind: match check_kind(&shown.command) {
+            ob_state::CheckKind::Lint => CheckKind::Lint,
+            ob_state::CheckKind::Types => CheckKind::Types,
+            ob_state::CheckKind::Format => CheckKind::Format,
+            ob_state::CheckKind::Test => CheckKind::Test,
+            ob_state::CheckKind::Build => CheckKind::Build,
+            ob_state::CheckKind::Other => CheckKind::Other,
+        },
+        running: running.is_some(),
+    })
 }
 
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
@@ -1223,7 +1285,7 @@ fn sidebar_view(
         state: read,
         agents,
         turns,
-        checks: caches::sidebar_checks(meta, settings.lists.get("prs")),
+        checks: draw.prs().to_vec(),
         inbox,
         stuck,
         marks,
@@ -1518,6 +1580,8 @@ pub fn view_with(
         work: settings.worklist.as_deref(),
         kinds: &settings.kinds,
         state: OnceCell::new(),
+        pr_list: settings.lists.get("prs"),
+        prs: OnceCell::new(),
     };
 
     if extra.is_some() {

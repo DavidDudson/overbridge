@@ -34,5 +34,7 @@ pub(crate) fn card(facts: &Facts, at: u64, look: &Registry) -> StateCard {
             })
             .collect(),
         progress: None,
+        check: None,
+        problems: None,
     }
 }

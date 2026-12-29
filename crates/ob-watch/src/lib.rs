@@ -59,7 +59,7 @@ pub use unreadable::{
     repo_readers, unreadable_step,
 };
 pub use waits::{
-    MainBranch, WAIT_FORMS, WaitEnd, WaitReads, WaitVerdict, describe_wait, parse_wait, stranding,
-    wait_ends, wait_verdict, waiting,
+    FinishedRun, MainBranch, RunKey, Runs, WAIT_FORMS, WaitEnd, WaitReads, WaitVerdict,
+    describe_wait, parse_runs, parse_wait, run_key, stranding, wait_ends, wait_verdict, waiting,
 };
 pub use wake::{calls_for_wake, thaws, thaws_any};

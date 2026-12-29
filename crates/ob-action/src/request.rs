@@ -105,10 +105,14 @@ pub enum Action {
     AdminStart,
     /// Drops a local-review mark (a human decision).
     LocalReviewClear,
+    /// Starts the one agent that fixes a repo's red default branch (a human decision).
+    FixMain,
+    /// Stops a workspace's agent and keeps the workspace (a human decision).
+    AgentStop,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 63] = [
+const ALL: [Action; 65] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -172,6 +176,8 @@ const ALL: [Action; 63] = [
     Action::Add,
     Action::AdminStart,
     Action::LocalReviewClear,
+    Action::FixMain,
+    Action::AgentStop,
 ];
 
 impl Action {
@@ -246,6 +252,8 @@ impl Action {
             Self::Block => "block",
             Self::Add => "add",
             Self::AdminStart => "admin-start",
+            Self::FixMain => "fix-main",
+            Self::AgentStop => "agent-stop",
             Self::LocalReviewClear => "local-review-clear",
         }
     }
@@ -288,6 +296,8 @@ impl Action {
                 | Self::Add
                 | Self::AdminStart
                 | Self::LocalReviewClear
+                | Self::FixMain
+                | Self::AgentStop
         )
     }
 }
@@ -604,7 +614,9 @@ fn top_args(
         | Action::Block
         | Action::Add
         | Action::AdminStart
-        | Action::LocalReviewClear => {}
+        | Action::LocalReviewClear
+        | Action::FixMain
+        | Action::AgentStop => {}
     }
     Ok(())
 }
@@ -1033,10 +1045,12 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::ThreadReply
         | Action::ThreadResolve
         | Action::Block
-        | Action::Add => {
+        | Action::Add
+        | Action::AgentStop => {
             vec![action.name().to_owned()]
         }
         Action::AdminStart => vec!["admin".to_owned(), "start".to_owned()],
+        Action::FixMain => vec!["start".to_owned()],
         Action::LocalReviewClear => vec!["local-review".to_owned(), "clear".to_owned()],
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
@@ -1115,9 +1129,14 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LevelMapping => level_args(args, &mut line)?,
-        Action::ShipRequest | Action::ArmadaPause | Action::ArmadaResume | Action::ArmadaRetry => {
+        Action::ShipRequest
+        | Action::AgentStop
+        | Action::ArmadaPause
+        | Action::ArmadaResume
+        | Action::ArmadaRetry => {
             words_args(action, args, &mut line)?;
         }
+        Action::FixMain => fix_main_args(args, &mut line)?,
         Action::ArmadaFocus | Action::ArmadaPriority => armada_args(action, args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
@@ -1256,13 +1275,22 @@ fn admin_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     Ok(())
 }
 
+/// `start <repo> --fix-main`: the command builds the prompt itself.
+fn fix_main_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["repo"])?;
+    line.push(word(args, "repo")?.to_owned());
+    line.push("--fix-main".to_owned());
+    Ok(())
+}
+
 /// An action whose arguments are all words, in the order the command takes them.
 fn words_args(
     action: Action,
     args: &Map<String, Value>,
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
-    let wanted: &[&str] = match (action == Action::ShipRequest, action == Action::ArmadaRetry) {
+    let by_workspace = matches!(action, Action::ShipRequest | Action::AgentStop);
+    let wanted: &[&str] = match (by_workspace, action == Action::ArmadaRetry) {
         (true, _) => &["workspace"],
         (_, true) => &["name", "item"],
         _ => &["name"],
@@ -1416,7 +1444,8 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Send, [text]) => {
             args.insert("text".to_owned(), Value::String((*text).to_owned()));
         }
-        (Action::Start, [id, flags @ ..]) => {
+        // a flag in the id's place is another kind of start, which the command reads itself
+        (Action::Start, [id, flags @ ..]) if !id.starts_with('-') => {
             args.insert("id".to_owned(), Value::String((*id).to_owned()));
             prompt_flag(&mut args, flags)?;
         }
@@ -1672,6 +1701,8 @@ mod tests {
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
+    #[case("fix-main", json!({"repo": "web"}), &["start", "web", "--fix-main"])]
+    #[case("agent-stop", json!({"workspace": "w1"}), &["agent-stop", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]
     #[case("review-send", json!({"workspace": "w1", "event": "request-changes", "at": "t", "force": true}), &["review", "post", "--request-changes", "--ws", "w1", "--at", "t", "--force"])]
@@ -1829,6 +1860,7 @@ mod tests {
     #[case(&["send", "w1", "hello there"], true)]
     #[case(&["start", "app", "ENG-1", "--prompt", "x"], true)]
     #[case(&["start", "app", "--task", "slug"], false)]
+    #[case(&["start", "app", "--fix-main"], false)]
     #[case(&["icebox", "w1", "--bogus"], false)]
     #[case(&["icebox"], false)]
     #[case(&["rm", "--force"], false)]

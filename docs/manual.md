@@ -32,6 +32,7 @@ The guard decides within 20 s: a call still undecided is blocked unless the tool
 | `overbridge start app 12` | workspace `gh-app-12` on the issue's branch, with an agent running `/loop-item`. A workspace that already exists gets its agent started if none runs |
 | `overbridge start app ENG-123` | a Jira item: workspace `ENG-123` |
 | `overbridge start app --task file-x --prompt 'file a ticket for X'` | no item yet: workspace `file-x` on branch `task/file-x` |
+| `overbridge start app --fix-main` | `app`'s main is failing: one agent in `fix-main-app` fixes it and opens a PR |
 | `overbridge start app --many 12 13 14` | one workspace per item in parallel (`--jobs n`), paced by machine pressure and the check queue. Tunables: [`life.start-many`](config-sections-reference.md#life) |
 | `overbridge start app --stack 12 13 14` | items in dependency order, bottom first: workspace `gh-app-12-stack` (or `--name <slug>`) with a gh stack of one layer per item, claim and HEAD on layer 1 |
 | `overbridge start app 12` inside `file-x` | re-binds `file-x` to the item it filed or explored, with no new workspace |
@@ -126,7 +127,7 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 
 ### Icebox and pause
 
-A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither.
+A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither. The window's Work screen lists both under **Held** (`v` cycles List, Graph, Held); **Thaw** or `z` thaws one.
 
 `overbridge icebox <name>` iceboxes a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and ends the agent. Claims and worktrees stay.
 
@@ -160,7 +161,7 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 | Command | Unblocks when |
 | --- | --- |
-| `overbridge wait <name> --until <condition>... [--pause]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--pause` (`--icebox` until the next major release) it is paused until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself. From the next major release, waits that can never be met leave it iceboxed instead of waking it |
+| `overbridge wait <name> --until <condition>... [--pause]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `run-done:<repo>/<workflow.yml>@<branch or tag>` (a run that finishes after you register), `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--pause` (`--icebox` until the next major release) it is paused until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself. From the next major release, waits that can never be met leave it iceboxed instead of waking it |
 | `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). Refused: itself, a missing or departing blocker, a cycle |
 | `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). The only way to follow a PR you did not open |
 
@@ -441,6 +442,15 @@ Nothing waits on CI: agents push and stop, and the watch brings them back. The g
 
 A hook paces subagents across all workspaces: a new one waits while `max-running` (6) run or every core is over `max-cpu-percent` busy (85), and is refused after `wait-seconds` (600). Set them under `agent-gate` in the root `config.yml`, or `agent-gate: false`.
 
+### Page and video images
+
+Both write to the scratch folder's `media` with no network. Without `--out`, a run never replaces an earlier image.
+
+| Command | Does |
+| --- | --- |
+| `overbridge render <page.html> [--size WxH] [--out name]` | render a local page to PNG in `<scratch>/media` with no network. Linux with `bwrap` 0.10+ and `chromium` (or `OVERBRIDGE_BROWSER_BIN`). The input is a file in the workspace or scratch folder; for a Zola site, build with `zola build -u file://$PWD/site/public` |
+| `overbridge frames <video> (--at s,... \| --every s) [--crop WxH+X+Y] [--out name]` | frames of a local video as PNGs in `<scratch>/media` with no network, at most 100. Linux with `bwrap` 0.10+ and `ffmpeg` |
+
 ### Audited commands
 
 Each acts only for the bound workspace and is recorded in its history.
@@ -448,6 +458,8 @@ Each acts only for the bound workspace and is recorded in its history.
 | Command | Does |
 | --- | --- |
 | `overbridge repo unlock [repo]` | remove a stale `index.lock` (over 60 s old, no git process holding the worktree) of this workspace's worktree |
+| `overbridge shot gui <scenario> [--size WxH] [--bin path] [--out file.png]` | screenshot `ob-gui` on a stub scenario into the scratch folder (default `shots/<scenario>-<size>.png`; `--bin` defaults to `target/debug/ob-gui`, built first). Linux, with `cage`, `grim`, `wlr-randr` and lavapipe: run it in the dev shell |
+| `overbridge shot diff <before.png> <after.png>` | print `identical`, or the changed pixel count and the box around it (`WxH+X+Y`), for two PNGs in the workspace or its scratch folder |
 | `overbridge plan page <plan.json> [--check]` | check a plan manifest and write `plan.html`. Refuses open questions, a `ui` change with no design, an `api` or `db` change with no example, a `perf` change with under three baseline runs |
 | `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` | publish a PR's evidence (screenshot, recording, perf, transcript, diagram; [format](../plugin/skills/ship-pr/receipts.md)). Refuses missing evidence, a `changed` entry with no `before`, or a file that looks like a credential. Needs `pr-artifacts: true`, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview |
 | `overbridge pr reply <thread-id> (--body t \| --body-file f\|-)`, `pr resolve <thread-id>` | answer or resolve a bot's review thread on a claimed PR. A thread a person wrote in is refused, as is a review environment |

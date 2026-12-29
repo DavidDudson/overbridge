@@ -1,0 +1,20 @@
+{
+  "name": "bash-wake-sleep-quoted-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo 'until true; do sleep 60; done'"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

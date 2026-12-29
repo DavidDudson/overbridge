@@ -6,10 +6,10 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, WORK_FILTER, WORK_GROUP_EPIC, WORK_GROUP_NEXT, WORK_GROUP_REPO, WORK_LEVEL_EPICS,
     WORK_LEVEL_TASKS, WORK_SCOPE_ALL, WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SHOW_BLOCKED,
-    WORK_VIEW_GRAPH, WORK_VIEW_LIST,
+    WORK_VIEW_GRAPH, WORK_VIEW_HELD, WORK_VIEW_LIST,
 };
 use ob_gui_api::metrics::size;
-use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
+use ob_gui_views::{Chip, ChipState, Grouping, WorkView, WorklistScope};
 
 use crate::controls::text_field::TextField;
 use crate::controls::view_header::{Control, OnChoice, OnPress, ViewHeader};
@@ -48,7 +48,12 @@ pub(crate) fn scope_switch(
 
 const SCOPE_CONTROLS: [ControlId; 3] = [WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SCOPE_ALL];
 const GROUP_CONTROLS: [ControlId; 3] = [WORK_GROUP_REPO, WORK_GROUP_NEXT, WORK_GROUP_EPIC];
-const VIEW_CONTROLS: [ControlId; 2] = [WORK_VIEW_LIST, WORK_VIEW_GRAPH];
+const VIEW_CONTROLS: [ControlId; 3] = [WORK_VIEW_LIST, WORK_VIEW_GRAPH, WORK_VIEW_HELD];
+const VIEWS: [(WorkView, &str); 3] = [
+    (WorkView::List, "List"),
+    (WorkView::Graph, "Graph"),
+    (WorkView::Held, "Held"),
+];
 const LEVEL_CONTROLS: [ControlId; 2] = [WORK_LEVEL_TASKS, WORK_LEVEL_EPICS];
 
 const GROUPINGS: [(Grouping, &str); 3] = [
@@ -98,16 +103,24 @@ pub(crate) fn blocked_toggle(
 }
 
 pub(crate) fn view_switch(
-    graph: bool,
+    view: WorkView,
     theme: &Theme,
-    pick: impl Fn(bool, &mut Window, &mut App) + 'static,
+    pick: impl Fn(WorkView, &mut Window, &mut App) + 'static,
 ) -> Control {
-    let select: OnChoice = Rc::new(move |index, window, cx| pick(index == 1, window, cx));
+    let on = VIEWS
+        .iter()
+        .position(|(option, _)| *option == view)
+        .unwrap_or(VIEWS.len());
+    let select: OnChoice = Rc::new(move |index, window, cx| {
+        if let Some((chosen, _)) = VIEWS.get(index) {
+            pick(*chosen, window, cx);
+        }
+    });
 
     Control::choice(
         ("work-view", &VIEW_CONTROLS),
-        &["List", "Graph"],
-        usize::from(graph),
+        &VIEWS.map(|(_, label)| label),
+        on,
         theme,
         &select,
     )
@@ -129,16 +142,16 @@ pub(crate) fn level_switch(
     )
 }
 
-/// The switches, then the chips; the filter field stays in the row at any width.
+/// The switches, then the chips when the view lists tickets; the filter field stays in the row at any width.
 pub(crate) fn work_bar(
-    chips: [ChipState; 8],
+    chips: Option<[ChipState; 8]>,
     filter: &Entity<InputState>,
     theme: &Theme,
     switches: Vec<Control>,
     toggle: impl Fn(Chip, &mut Window, &mut App) + 'static,
 ) -> ViewHeader {
     let toggle = Rc::new(toggle);
-    let buttons = chips.map(|state| {
+    let buttons = chips.into_iter().flatten().map(|state| {
         let toggle = Rc::clone(&toggle);
         let press: OnPress = Rc::new(move |window, cx| toggle(state.chip, window, cx));
         Control::button(

@@ -61,7 +61,7 @@ fn holds(
     if !git(&["cat-file", "-e", head])?.success {
         let reference = format!("refs/overbridge/pull/{number}");
 
-        ob_git::fetch_pull_head(bare, number, &reference, GIT_LIMIT)
+        ob_git::fetch_pull_head(bare, number, &reference, ob_git::Hooks::Run, GIT_LIMIT)
             .map_err(|fault| Failure::say(fault.to_string()))?;
     }
 

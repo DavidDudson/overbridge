@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::gh_issue::GhIssue;
+use crate::gh_direct::GhDirect;
 
 use ob_proto::hook;
 use serde_json::{Map, Value};
@@ -31,8 +31,8 @@ pub struct Ctx {
     pub read_root_config: Option<bool>,
     pub setting: Setting,
     pub deny: Vec<Deny>,
-    /// `gh issue` forms overbridge covers.
-    pub gh_issue: GhIssue,
+    /// Whether direct GitHub access is refused.
+    pub gh_direct: GhDirect,
     /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
     /// `guard.require-check-scripts`: package scripts that go through `overbridge check` too.
@@ -113,6 +113,7 @@ const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
 const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
 const GLOB_TOOL: &str = "Glob";
+const REPL_TOOL: &str = "REPL";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
 
@@ -274,6 +275,19 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
         return crate::bash::check(input, &scope);
     }
 
+    if tool == FETCH_TOOL
+        && ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = fetch_refusal(ti)
+    {
+        return Verdict::Block(reason);
+    }
+
+    if tool == REPL_TOOL && ctx.check_wake {
+        return string_field(ti, "code")
+            .and_then(crate::refusals::script_wait_refusal)
+            .map_or(Verdict::Allow, |reason| Verdict::Block(reason.to_owned()));
+    }
+
     if let Some(command) = pr_tool_command(tool, ti) {
         return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
     }
@@ -303,6 +317,14 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     Verdict::Allow
+}
+
+pub(crate) const FETCH_TOOL: &str = "WebFetch";
+
+pub(crate) fn fetch_refusal(ti: &Map<String, Value>) -> Option<String> {
+    let url = string_field(ti, "url")?.to_owned();
+
+    crate::gh_direct::refused_request(&[url])
 }
 
 fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
@@ -390,6 +412,24 @@ mod tests {
             setting: Setting::Own,
             ..Ctx::default()
         }
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, "https://api.github.com/repos/o/r", true)]
+    #[case::stable(false, "https://api.github.com/repos/o/r", false)]
+    #[case::website(true, "https://github.com/o/r", false)]
+    fn an_api_fetch_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] url: &str,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            gh_direct: next_major.into(),
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(&call("WebFetch", &json!({ "url": url })), &ctx);
+
+        assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
     }
 
     #[rstest::rstest]

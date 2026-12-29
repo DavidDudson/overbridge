@@ -1912,5 +1912,11 @@
         }
       }
     }
-  }
+  },
+  "controls": [
+    { "id": "split.diff", "screen": "fleet", "count": 41, "lastMs": 760 },
+    { "id": "screen.perf", "screen": "fleet", "count": 58, "lastMs": 990 },
+    { "id": "dialog.cancel", "screen": "fleet", "count": 2, "lastMs": 500 },
+    { "id": "work.zoom-fit", "screen": "work", "count": 0, "lastMs": 100 }
+  ]
 }

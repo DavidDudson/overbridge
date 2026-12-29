@@ -20,6 +20,7 @@
       },
       "ws2": {
         "created": "2026-01-02T00:00:00.000Z",
+        "admin": { "reason": "root config" },
         "repos": {},
         "iceboxed": {
           "since": "2026-01-03T00:00:00.000Z",
@@ -55,6 +56,15 @@
       "endedAt": 1759999998000,
       "edits": 3,
       "errors": 0
+    }
+  },
+  "cards": {
+    "ws1": {
+      "headline": { "key": "run.working", "class": "running", "glyph": "*", "color": "green", "text": "working" },
+      "chips": [],
+      "pending": [],
+      "check": { "kind": "test", "running": true },
+      "problems": 2
     }
   },
   "tops": {

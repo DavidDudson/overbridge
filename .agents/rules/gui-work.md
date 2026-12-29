@@ -14,6 +14,7 @@ paths:
 - Join an armada card's facts from the sidebar, PR and work list views in `crates/ob-gui-views/src/armada_card.rs`; leave out a value none of them has.
 - Add a way to group the list as a `Grouping` variant in `crates/ob-gui-views/src/work_groups.rs`. List each ticket under one heading; a ticket of several repos goes under a heading naming them all.
 - Add a field to the selected ticket's panel as a line in `crates/ob-gui-views/src/work_detail.rs`; `ob-gui` only draws the lines.
+- List held workspaces in the Held view from the sidebar's cards (`work_held.rs`), never a read of their own. It takes `v`, the move keys, `z` (thaw) and `/`, and draws no picks, panel or chips.
 - Read a Work list of a chosen scope from `/view/worklist?scope=` and refresh it with the same `scope`; the list without one stays as the repos configure it. Narrow to a repo in the pane, never in obd.
 - Keep blocked tickets (`worklist::blocked`) off the Work list by default. "Show blocked" and the Blocked chip bring them back, and the graph always draws them.
 - Choose the "Pick up next" suggestions and word their reasons only in `crates/ob-gui-views/src/work_picks.rs`; a new rank reason is a case of `clause`. `ob-gui` only draws them.

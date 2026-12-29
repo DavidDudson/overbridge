@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Start work item in the command palette takes an item id alone, with an optional repository and first prompt."
+width = 1280
+height = 720
+video = "gui-start-item-2435ad72.mp4"
+video_sha256 = "2435ad72eb9b394946c758db88c8cd720c6ef3b9588c406d2b2d85a11745a55d"
+poster = "gui-start-item-67799455.png"
+poster_sha256 = "6779945541724139b65f4fd616c2f58015940cb01aade84677c6811ff42cef5a"
