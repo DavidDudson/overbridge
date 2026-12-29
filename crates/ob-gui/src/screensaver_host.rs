@@ -21,7 +21,6 @@ use ob_proto::gui::{Armadas, Departures, Sidebar};
 
 use super::Shell;
 use crate::status_bar;
-use crate::tabs::Reader;
 use crate::worker::Event;
 
 /// How long without input starts it. None until the config can set it, so only the palette starts it.
@@ -47,6 +46,10 @@ struct Gate {
 
 #[derive(Default)]
 struct Feed {
+    /// The views asked for that have not answered. The fleet waits for them, so none lands as a change.
+    waiting: Vec<ViewKey>,
+    /// Whether a fleet has been made.
+    synced: bool,
     sidebar: Option<Sidebar>,
     armadas: Option<Armadas>,
     procs: Option<Procs>,
@@ -55,16 +58,22 @@ struct Feed {
 }
 
 impl Feed {
-    /// Whether the body was one the fleet is made from.
+    fn expect(&mut self, key: ViewKey) {
+        if !self.waiting.contains(&key) {
+            self.waiting.push(key);
+        }
+    }
+
+    /// Take one of `VIEWS`' answers, no body for a failed read. True when the fleet can be made.
     #[expect(
         clippy::wildcard_enum_match_arm,
         reason = "only what `VIEWS` lists is made into the fleet"
     )]
-    fn take(&mut self, key: &ViewKey, body: &str) -> bool {
-        fn read<T: serde::de::DeserializeOwned>(body: &str, into: &mut Option<T>) -> bool {
-            serde_json::from_str(body)
-                .map(|view| *into = Some(view))
-                .is_ok()
+    fn answer(&mut self, key: &ViewKey, body: Option<&str>) -> bool {
+        fn read<T: serde::de::DeserializeOwned>(body: Option<&str>, into: &mut Option<T>) {
+            if let Some(view) = body.and_then(|text| serde_json::from_str(text).ok()) {
+                *into = Some(view);
+            }
         }
         match key {
             ViewKey::Sidebar => read(body, &mut self.sidebar),
@@ -72,8 +81,11 @@ impl Feed {
             ViewKey::Procs => read(body, &mut self.procs),
             ViewKey::Checks => read(body, &mut self.queue),
             ViewKey::Departures => read(body, &mut self.departures),
-            _ => false,
+            _ => return false,
         }
+        self.waiting.retain(|asked| asked != key);
+
+        self.waiting.is_empty()
     }
 }
 
@@ -132,16 +144,19 @@ pub(super) fn open(shell: &mut Shell, window: &Window, cx: &mut Context<'_, Shel
     let view = cx.new(|cx| Screensaver::new(seed, window, still, cx));
     shell.screensaver.showing = Some(Showing {
         view,
-        feed: Feed::default(),
+        feed: Feed {
+            waiting: VIEWS.to_vec(),
+            ..Feed::default()
+        },
     });
     shell.screensaver.gate.open.set(true);
     for key in VIEWS {
-        read(shell, key, cx);
+        shell.read_view(key, cx);
     }
     cx.notify();
 }
 
-fn close(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+pub(super) fn close(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let Some(showing) = shell.screensaver.showing.take() else {
         return;
     };
@@ -184,18 +199,9 @@ fn wait(gate: Rc<Gate>, after: Duration, window: &Window, cx: &Context<'_, Shell
     })
 }
 
-fn read(shell: &Shell, key: ViewKey, cx: &Context<'_, Shell>) {
-    let reader = Reader::new(key, shell.daemon.clone());
-    cx.spawn(async move |this, cx| {
-        let (key, body) = cx
-            .background_executor()
-            .spawn(async move { reader.run() })
-            .await;
-        if let Ok(body) = body {
-            drop(this.update(cx, |shell, cx| feed(shell, &key, &body, cx)));
-        }
-    })
-    .detach();
+/// Whether a read of the view is still of use to the screensaver.
+pub(super) fn wants(shell: &Shell, key: &ViewKey) -> bool {
+    shell.screensaver.is_open() && VIEWS.contains(key)
 }
 
 /// What the worker tells the shell, for as long as the screensaver shows.
@@ -205,33 +211,46 @@ pub(super) fn on_event(shell: &mut Shell, event: &Event, cx: &mut Context<'_, Sh
         return;
     }
     match event {
-        Event::Read(key, Ok(body)) => feed(shell, key, body, cx),
-        Event::Stale(ViewKey::Departures) => read(shell, ViewKey::Departures, cx),
-        Event::ChecksStale { queue: true } => read(shell, ViewKey::Checks, cx),
+        Event::Read(key, body) => on_read(shell, key, body.as_deref().ok(), cx),
+        Event::Stale(ViewKey::Departures) => shell.read_view(ViewKey::Departures, cx),
+        Event::ChecksStale { queue: true } => shell.read_view(ViewKey::Checks, cx),
         _ => {}
     }
 }
 
-fn feed(shell: &mut Shell, key: &ViewKey, body: &str, cx: &mut Context<'_, Shell>) {
+/// A view's answer, no body for a failed read.
+pub(super) fn on_read(
+    shell: &mut Shell,
+    key: &ViewKey,
+    body: Option<&str>,
+    cx: &mut Context<'_, Shell>,
+) {
     let Some(showing) = shell.screensaver.showing.as_mut() else {
         return;
     };
     let held = &mut showing.feed;
-    if !held.take(key, body) {
-        return;
+    // why a craft left is only in the departures, which the list's change can outrun
+    let outrun = *key == ViewKey::Sidebar && held.synced;
+    if outrun {
+        held.expect(ViewKey::Departures);
     }
-    let Some(sidebar) = held.sidebar.as_ref() else {
-        return;
-    };
-    let views = Views {
-        sidebar,
-        queue: held.queue.as_ref(),
-        procs: held.procs.as_ref(),
-        armadas: held.armadas.as_ref(),
-        departures: held.departures.as_ref(),
-    };
-    let ships = fleet(&views, &BTreeMap::new());
-    showing.view.update(cx, |view, cx| view.sync(&ships, cx));
+    if held.answer(key, body)
+        && let Some(sidebar) = held.sidebar.as_ref()
+    {
+        let views = Views {
+            sidebar,
+            queue: held.queue.as_ref(),
+            procs: held.procs.as_ref(),
+            armadas: held.armadas.as_ref(),
+            departures: held.departures.as_ref(),
+        };
+        let ships = fleet(&views, &BTreeMap::new());
+        held.synced = true;
+        showing.view.update(cx, |view, cx| view.sync(&ships, cx));
+    }
+    if outrun {
+        shell.read_view(ViewKey::Departures, cx);
+    }
 }
 
 /// When a spent usage window resets, the later one if both are.
@@ -262,6 +281,8 @@ pub(super) fn layer(shell: &Shell, cx: &mut Context<'_, Shell>) -> Option<AnyEle
     let cover = div()
         .size_full()
         .occlude()
+        // keeps the shell's focus in the frame, so what had the keyboard still has it on waking
+        .track_focus(&shell.focus)
         .child(view.clone())
         .child(waker(cx.weak_entity(), Rc::clone(&shell.screensaver.gate)));
     Some(
@@ -282,6 +303,13 @@ fn waker(shell: WeakEntity<Shell>, gate: Rc<Gate>) -> impl IntoElement {
                 held.swallow_release.set(true);
                 cx.stop_propagation();
                 wake(&pressed, window, cx);
+            });
+            // a tap's release arrives before the next frame is drawn
+            let released = Rc::clone(&gate);
+            heard(window, move |_: &MouseUpEvent, _, cx| {
+                if released.swallow_release.take() {
+                    cx.stop_propagation();
+                }
             });
             let moved = shell.clone();
             heard(window, move |_: &MouseMoveEvent, window, cx| {
@@ -309,7 +337,11 @@ pub(super) fn watcher(shell: &Shell) -> impl IntoElement + use<> {
                 move |cx: &mut App| gate.last_input.set(Some(cx.background_executor().now()))
             };
             let (pressed, moved, scrolled) = (touch(&gate), touch(&gate), touch(&gate));
-            heard(window, move |_: &MouseDownEvent, _, cx| pressed(cx));
+            let fresh = Rc::clone(&gate);
+            heard(window, move |_: &MouseDownEvent, _, cx| {
+                fresh.swallow_release.set(false);
+                pressed(cx);
+            });
             heard(window, move |_: &MouseMoveEvent, _, cx| moved(cx));
             heard(window, move |_: &ScrollEvent, _, cx| scrolled(cx));
             let released = Rc::clone(&gate);

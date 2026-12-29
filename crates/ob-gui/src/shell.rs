@@ -2124,6 +2124,7 @@ impl Shell {
                 .spawn(async move { reader.run() })
                 .await;
             this.update(cx, |shell, cx| {
+                screensaver_host::on_read(shell, &key, body.as_deref().ok(), cx);
                 shell.tab_read(&key, body, cx);
                 shell.finish_read(&key, cx);
             })
@@ -2135,7 +2136,8 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
-        if self.tabs.gates.finish(key) && (peeked || wanted) {
+        let showing = screensaver_host::wants(self, key);
+        if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -3370,6 +3372,8 @@ impl Shell {
                 artifacts_host::stale(self, ws.as_deref(), cx);
                 false
             }
+            // the screensaver reads it while it shows
+            Event::Stale(ViewKey::Departures) => false,
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -7228,6 +7232,7 @@ impl Render for Shell {
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
+                screensaver_host::close(shell, window, cx);
                 shell.go_to(&ws, window, cx);
                 window.activate_window();
             });
