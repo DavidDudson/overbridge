@@ -123,6 +123,7 @@ values! {
     MIN_TERMINAL = 120,
     VERB_COLUMN = 48,
     PICKER = 160,
+    SHORT_PICKER = 104,
     BUTTON_PAD = 16,
     TITLE_BAR = 44,
     PANE_HEADER = 40,

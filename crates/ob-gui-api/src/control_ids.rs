@@ -323,6 +323,7 @@ controls! {
     BROWSER_BACK => "browser.back",
     BROWSER_FORWARD => "browser.forward",
     BROWSER_RELOAD => "browser.reload",
+    BROWSER_SIZE => "browser.size",
     BROWSER_START => "browser.start",
     AUDIT_FOLLOW => "audit.follow",
     CHECKS_LOCAL => "checks.local",

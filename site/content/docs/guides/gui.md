@@ -47,6 +47,8 @@ Alt chords move between workspaces and tabs and show each side pane. [Panes and 
 
 The globe button in the workspace header, the leader then `b`, or the palette shows the workspace's browser beside the agent, and gives the side back. It opens the workspace's running app, with back, forward, reload and an address bar, and takes clicks, the wheel and keys. Ctrl-L moves to the address bar. With no app running, type an address or start the app from the empty pane. With `browser.mode: auto` the side also opens when an app becomes ready, unless you hid it.
 
+The size menu beside the address bar sets the page's real viewport: Fill (the side's own size), Laptop (1440 × 900), Tablet (820 × 1180) and Mobile (390 × 844), both with touch, Half (half your screen's width, its full height) and Custom (type `WIDTHxHEIGHT`, each side 1 to 10000, and press Enter). A page too big for the side is shrunk to fit, never enlarged, and a line under it shows its size and scale. The window remembers the pick.
+
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
 
 ## Diff layout

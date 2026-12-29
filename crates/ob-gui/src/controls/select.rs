@@ -74,6 +74,7 @@ pub(crate) struct Select {
     disabled: bool,
     show_focus: bool,
     inline: bool,
+    short: bool,
 }
 
 impl Select {
@@ -114,7 +115,15 @@ impl Select {
             disabled: false,
             show_focus: false,
             inline: false,
+            short: false,
         }
+    }
+
+    /// Inline at the width of one short word, for a row that has little room.
+    pub(crate) const fn short(mut self) -> Self {
+        self.inline = true;
+        self.short = true;
+        self
     }
 
     pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
@@ -181,12 +190,17 @@ impl RenderOnce for Select {
                 .text_color(colour(Token::Ink))
                 .child(self.label)
         });
+        let width = if self.short {
+            size::SHORT_PICKER
+        } else {
+            size::PICKER
+        };
         div()
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S4)))
             .when(self.inline, |select| {
-                select.flex_none().w(px(f32::from(size::PICKER)))
+                select.flex_none().w(px(f32::from(width)))
             })
             .children(caption)
             .child(ringed_field(trigger, focused.then(|| colour(Token::Focus))))

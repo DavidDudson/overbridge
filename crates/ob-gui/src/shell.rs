@@ -635,7 +635,7 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
-            browser: browser_host::BrowserHost::default(),
+            browser: browser_host::BrowserHost::new(saved.page),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -5136,6 +5136,7 @@ impl Shell {
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
+            page: self.browser.size,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
