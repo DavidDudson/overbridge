@@ -12,7 +12,7 @@ use ob_cli::worklist_board::js_trim;
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use ob_gh::{
     CliError, GhCall, GhProcess, GhRunner as _, LineComment, add_to_pending, find_pending,
-    submit_pending, withdraw_pending,
+    submit_pending, unplaceable, withdraw_pending,
 };
 use serde_json::{Value, json};
 
@@ -416,7 +416,30 @@ fn graphql(gh: Gh<'_>, query: &str, variables: &Value) -> Result<Value, String> 
     let body = json!({ "query": query, "variables": variables }).to_string();
     let reply = gh(&["api", "graphql", "--input", "-"], Some(&body));
     // gh exits non-zero on a GraphQL error but still prints the reply that names it
-    serde_json::from_str(&reply.stdout).map_err(|_unparsed| js_trim(&reply.stderr).to_owned())
+    let answer: Value = serde_json::from_str(&reply.stdout)
+        .map_err(|_unparsed| js_trim(&reply.stderr).to_owned())?;
+    if reply.ok || answer.pointer("/errors/0").is_some() {
+        return Ok(answer);
+    }
+
+    Err(answer
+        .pointer("/message")
+        .and_then(Value::as_str)
+        .map_or_else(|| js_trim(&reply.stderr).to_owned(), str::to_owned))
+}
+
+/// Takes the added comments out again, and says which send failed and what stayed behind.
+fn taken_back(run: ob_gh::Graphql<'_>, added: &[String], why: &str) -> NotSent {
+    let left = withdraw_pending(run, added);
+    let stayed = if left == 0 {
+        String::new()
+    } else {
+        format!(". {left} added comments are still in your pending review")
+    };
+
+    NotSent(format!(
+        "the review may not have been sent ({why}){stayed}. Check the PR before you try again"
+    ))
 }
 
 /// Add the comments to the viewer's pending review and submit that, their own pending comments with it.
@@ -456,7 +479,8 @@ fn join_pending(
                 added.push(id);
                 placed.push(note);
             }
-            Err(_refused) => unplaced.push(note),
+            Err(why) if unplaceable(&why) => unplaced.push(note),
+            Err(why) => return Err(taken_back(&run, &added, &why)),
         }
     }
     let was_folded = !unplaced.is_empty();
@@ -470,10 +494,11 @@ fn join_pending(
             send.held.pr.try_into().unwrap_or_default(),
         )
         .is_ok_and(|found| found.review.is_some_and(|review| review.id == pending.id));
-        if still_pending {
-            withdraw_pending(&run, &added);
-        }
-        return Err(not_sent(why));
+        return Err(if still_pending {
+            taken_back(&run, &added, &why)
+        } else {
+            not_sent(why)
+        });
     }
 
     Ok((

@@ -18,6 +18,8 @@ const DISCARD: &str =
 const DROP: &str = "mutation($id:ID!){ deletePullRequestReview(input:{pullRequestReviewId:$id}){ clientMutationId } }";
 const SUBMIT: &str = "mutation($id:ID!,$event:PullRequestReviewEvent!,$body:String){ submitPullRequestReview(input:{pullRequestReviewId:$id,event:$event,body:$body}){ clientMutationId } }";
 
+const NOT_IN_DIFF: &str = "GitHub refused the comment: its lines are not in the diff";
+
 /// A comment on one line, or on the lines from `start` to `line` of one side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineComment<'a> {
@@ -115,7 +117,13 @@ pub fn add_to(run: Graphql<'_>, review: &str, comment: LineComment<'_>) -> Resul
         &reply,
         "/data/addPullRequestReviewThread/thread/comments/nodes/0/id",
     )
-    .ok_or_else(|| "GitHub refused the comment: its lines are not in the diff".to_owned())
+    .ok_or_else(|| NOT_IN_DIFF.to_owned())
+}
+
+/// Whether `why` says GitHub cannot place the comment, so trying it again cannot help.
+#[must_use]
+pub fn unplaceable(why: &str) -> bool {
+    why == NOT_IN_DIFF || why.contains("must be part of the diff")
 }
 
 /// Save `comment` in the pending review, opening one on `head` when there is none.
@@ -176,11 +184,12 @@ pub fn submit(run: Graphql<'_>, review: &str, event: &str, body: &str) -> Result
     .map(drop)
 }
 
-/// Delete pending comments again, after a send that added them failed.
-pub fn withdraw(run: Graphql<'_>, ids: &[String]) {
-    for id in ids {
-        let _best_effort = ask(run, DISCARD, json!({ "id": id }));
-    }
+/// Delete pending comments again, after a send that added them failed. Gives how many are left.
+#[must_use]
+pub fn withdraw(run: Graphql<'_>, ids: &[String]) -> usize {
+    ids.iter()
+        .filter(|id| ask(run, DISCARD, json!({ "id": id })).is_err())
+        .count()
 }
 
 #[cfg(test)]
@@ -287,6 +296,18 @@ mod tests {
                 true,
                 ["find", "open", "add", "drop"].map(str::to_owned).to_vec()
             )
+        );
+    }
+
+    #[test]
+    fn a_withdraw_counts_the_comments_it_could_not_delete() {
+        let refused = json!({ "errors": [{ "message": "no" }] });
+        let script = Script::new(vec![json!({}), refused]);
+        let ids = ["C1", "C2"].map(str::to_owned);
+
+        assert_eq!(
+            withdraw(&|query, vars| Ok(script.run(query, vars)), &ids),
+            1
         );
     }
 

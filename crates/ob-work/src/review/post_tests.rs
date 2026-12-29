@@ -165,7 +165,7 @@ fn every_recorded_post_calls_gh_and_prints_what_typescript_did() {
 
 /// A viewer with their own pending review: the plain post is refused and the held comments join it.
 /// Gives the exit and the GraphQL operations asked for, in order.
-fn play_pending(submit: &Value) -> (Exit, Vec<&'static str>) {
+fn play_pending(add: Option<&Value>, submit: &Value) -> (Exit, Vec<&'static str>) {
     let golden = golden();
     let mut case = golden["cases"][0].clone();
     let mut held: Value = serde_json::from_str(case["held"].as_str().expect("held")).expect("json");
@@ -185,6 +185,9 @@ fn play_pending(submit: &Value) -> (Exit, Vec<&'static str>) {
         } } }).to_string() },
         submit,
     ]);
+    if let Some(add) = add {
+        case["script"]["posts"][2] = add.clone();
+    }
     let found = case["script"]["posts"][1].clone();
     case["script"]["posts"]
         .as_array_mut()
@@ -214,11 +217,14 @@ fn play_pending(submit: &Value) -> (Exit, Vec<&'static str>) {
 
 #[test]
 fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fails() {
-    let sent = play_pending(&json!({ "ok": true, "stdout": "{}" }));
-    let failed = play_pending(&json!({
-        "ok": false,
-        "stdout": json!({ "errors": [{ "message": "no" }] }).to_string(),
-    }));
+    let sent = play_pending(None, &json!({ "ok": true, "stdout": "{}" }));
+    let failed = play_pending(
+        None,
+        &json!({
+            "ok": false,
+            "stdout": json!({ "errors": [{ "message": "no" }] }).to_string(),
+        }),
+    );
     let joined = vec![
         "reviews(states:PENDING",
         "addPullRequestReviewThread",
@@ -228,7 +234,27 @@ fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fail
     withdrawn.extend(["reviews(states:PENDING", "deletePullRequestReviewComment"]);
 
     assert_eq!(sent, (Exit::Code(0), joined));
-    assert_eq!(failed, (Exit::Code(1), withdrawn));
+    let limited = play_pending(
+        None,
+        &json!({
+            "ok": false,
+            "stdout": json!({ "message": "API rate limit exceeded" }).to_string(),
+        }),
+    );
+    let add_lost = play_pending(
+        Some(&json!({ "ok": false, "stderr": "timed out" })),
+        &json!({ "ok": true, "stdout": "{}" }),
+    );
+
+    assert_eq!(failed, (Exit::Code(1), withdrawn.clone()));
+    assert_eq!(limited, (Exit::Code(1), withdrawn));
+    assert_eq!(
+        add_lost,
+        (
+            Exit::Code(1),
+            vec!["reviews(states:PENDING", "addPullRequestReviewThread"]
+        )
+    );
 }
 
 #[test]
