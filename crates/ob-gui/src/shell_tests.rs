@@ -129,17 +129,14 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
     cx.simulate_input("start work item");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    cx.simulate_input("ab");
-    cx.simulate_keystrokes("alt-s ctrl-k");
-    cx.simulate_input("c");
+    assert!(cx.update(Window::has_active_dialog));
 
-    assert_eq!(
-        shell.read_with(cx, |shell, _| (
-            shell.cover,
-            shell.controller.prompt().map(str::to_owned)
-        )),
-        (Cover::None, Some("abc".to_owned()))
-    );
+    // An id with no repo to take asks for one.
+    cx.simulate_input("123");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert!(cx.update(Window::has_active_dialog));
 }
 
 const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;

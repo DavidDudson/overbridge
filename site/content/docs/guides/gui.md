@@ -83,7 +83,7 @@ The Work screen suggests the tickets with nothing in the way. **Loop** on a sugg
 
 ## Starting work
 
-An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket.
+An agent pane with no session has a **Start agent** button: the server starts the agent, resuming the workspace's conversation, and the pane attaches. **New workspace…** in the command palette asks for a name and, optionally, a repository, then creates the workspace. The Work screen starts a ticket. **Start work item** in the palette takes an item id, an optional repository and an optional first prompt. With no repository it uses the one the focused workspace holds, and otherwise asks. With no prompt the agent runs the item loop.
 
 The ⋯ menu and the command palette also hold the selected workspace until another workspace or a PR (`owner/name#number` or its URL) lets it go, and add a repository to it. **New admin workspace…** in the palette takes an optional name and repositories. The drop control on a local-review row of the Reviews screen clears the mark.
 

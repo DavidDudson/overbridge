@@ -93,6 +93,7 @@ controls! {
     WORKSPACE_HOLD => "workspace.hold",
     WORKSPACE_ADD_REPO => "workspace.add-repo",
     WORKSPACE_ADMIN => "workspace.admin",
+    WORKSPACE_START_ITEM => "workspace.start-item",
     AGENT_START => "agent.start",
     AGENT_PICKER => "agent.picker",
     AGENT_PICK_MODEL => "agent.pick-model",

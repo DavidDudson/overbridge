@@ -381,6 +381,46 @@ pub fn start_call(repo: &str, id: &str) -> ActionCall {
     ActionCall::new(Action::Start, [("repo", repo.into()), ("id", id.into())])
 }
 
+/// What the fields of a work item to start come to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemStart {
+    Run(ActionCall),
+    AskRepo,
+    NoId,
+    /// The server's own reason for not taking a field.
+    Refused(String),
+}
+
+/// An empty `repo` takes the one repo in `held`. An empty `prompt` leaves the agent its item loop.
+#[must_use]
+pub fn item_start(id: &str, repo: &str, prompt: &str, held: &[String]) -> ItemStart {
+    let repo = match (repo, held) {
+        ("", [only]) => only.as_str(),
+        (named, _) => named,
+    };
+    if id.is_empty() {
+        return ItemStart::NoId;
+    }
+
+    if repo.is_empty() {
+        return ItemStart::AskRepo;
+    }
+
+    let prompt = (!prompt.is_empty()).then(|| ("prompt", prompt.into()));
+
+    let call = ActionCall::new(
+        Action::Start,
+        [("repo", repo.into()), ("id", id.into())]
+            .into_iter()
+            .chain(prompt),
+    );
+
+    match ob_action::argv(call.action, &call.args) {
+        Ok(_) => ItemStart::Run(call),
+        Err(refusal) => ItemStart::Refused(refusal.error),
+    }
+}
+
 /// `items` are `<repo>#<id>`.
 #[must_use]
 pub(crate) fn loop_start_call(items: &[String], at_once: u32) -> ActionCall {
@@ -538,6 +578,57 @@ mod tests {
 
     fn args(call: &ActionCall) -> Value {
         Value::Object(call.args.clone())
+    }
+
+    #[test]
+    fn a_work_item_starts_in_the_named_or_only_held_repo() {
+        let run = |args: Value| {
+            ItemStart::Run(ActionCall {
+                action: Action::Start,
+                args: args.as_object().expect("an object").clone(),
+            })
+        };
+        let one: &[&str] = &["app"];
+        let two: &[&str] = &["app", "web"];
+
+        for (id, repo, prompt, held, want) in [
+            ("7", "", "", one, run(json!({"repo": "app", "id": "7"}))),
+            ("7", "web", "", one, run(json!({"repo": "web", "id": "7"}))),
+            (
+                "7",
+                "web",
+                "fix the test",
+                two,
+                run(json!({"repo": "web", "id": "7", "prompt": "fix the test"})),
+            ),
+            ("7", "", "", two, ItemStart::AskRepo),
+            ("7", "", "", &[], ItemStart::AskRepo),
+            ("", "app", "", one, ItemStart::NoId),
+            (
+                "7",
+                "",
+                "- fix it",
+                one,
+                ItemStart::Refused(
+                    "args.prompt must be non-empty text that does not start with a dash".to_owned(),
+                ),
+            ),
+            (
+                "ENG 7",
+                "",
+                "",
+                one,
+                ItemStart::Refused("args.id must be a plain word".to_owned()),
+            ),
+        ] {
+            let held: Vec<String> = held.iter().map(|name| (*name).to_owned()).collect();
+
+            assert_eq!(
+                item_start(id, repo, prompt, &held),
+                want,
+                "{id} {repo} {held:?}"
+            );
+        }
     }
 
     #[test]
