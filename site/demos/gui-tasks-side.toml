@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Pressing Alt-K shows the agent's tasks beside Claude, with what raised a task, and pressing it again gives the side back."
+width = 1280
+height = 720
+video = "gui-tasks-side-c09f91e3.mp4"
+video_sha256 = "c09f91e3d915bccaa8a85a4d58e5a2beb319798516c9160e91da24435f4e2ad7"
+poster = "gui-tasks-side-4e570635.png"
+poster_sha256 = "4e570635ff8c02727d9fecfd054b0ac08b535fb7ac542d343dc10d811fb96d0d"

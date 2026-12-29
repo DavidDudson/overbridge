@@ -93,75 +93,35 @@ fn churn_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
     }
 }
 
-/// Churn, the layout, then the context width while there is one to change.
+/// Churn, then the layout.
 pub(super) fn view_controls(
     layout_id: &'static str,
     pane: &DiffPane,
     theme: &Theme,
     on_pick: &OnPick,
 ) -> Vec<Control> {
+    vec![
+        churn_control(pane, theme, on_pick),
+        layout_control(layout_id, pane, theme, on_pick),
+    ]
+}
+
+/// The context width while there is one to change, then the item names.
+fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
     let everything = pane.state().everything();
-    let view = churn_control(pane, theme, on_pick);
     let context = pane.context_lines().filter(|_| !everything).map(|lines| {
-        let label = format!("Context {lines}");
-        let click = Rc::clone(on_pick);
-        let button = Button::new("diff-context", label.clone(), theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_press(DIFF_CONTEXT, move |_, window, cx| {
-                click(Pick::Command(Command::ToggleRelaxed), window, cx);
-            });
-        let item = Item::new(label.clone()).checked(pane.state().relaxed());
-        Control {
-            width: button_width(&label),
-            inline: div()
-                .debug_selector(|| "diff-context".to_owned())
-                .child(button)
-                .into_any_element(),
-            entries: vec![picks(item, DIFF_CONTEXT, on_pick, Command::ToggleRelaxed)],
-        }
+        let item = Item::new(format!("Context {lines}")).checked(pane.state().relaxed());
+        picks(item, DIFF_CONTEXT, on_pick, Command::ToggleRelaxed)
     });
-    let layout = layout_control(layout_id, pane, theme, on_pick);
-    let names = names_control(pane, theme, on_pick);
-    [view, layout]
+    let names = Item::new("Item names").checked(pane.state().item_names());
+    context
         .into_iter()
-        .chain(context)
-        .chain([names])
-        .collect()
+        .chain([picks(names, DIFF_ITEM_NAMES, on_pick, Command::ItemNames)])
 }
 
-/// Shows or hides the changed items list and hunk names.
-fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
-    let label = "Item names";
-    let shown = pane.state().item_names();
-    let click = Rc::clone(on_pick);
-    let button = Button::new("diff-item-names", label, theme)
-        .in_bar()
-        .variant(if shown {
-            Variant::Secondary
-        } else {
-            Variant::Ghost
-        })
-        .on_press(DIFF_ITEM_NAMES, move |_, window, cx| {
-            click(Pick::Command(Command::ItemNames), window, cx);
-        });
-    Control {
-        width: button_width(label),
-        inline: div()
-            .debug_selector(|| "diff-item-names".to_owned())
-            .child(button)
-            .into_any_element(),
-        entries: vec![picks(
-            Item::new(label).checked(shown),
-            DIFF_ITEM_NAMES,
-            on_pick,
-            Command::ItemNames,
-        )],
-    }
-}
-
-/// The settings used less, always in the menu.
-pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
+/// Always in the menu: the `scopes` the host switches between, then the settings used less.
+pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick, scopes: Vec<Entry>) -> Vec<Entry> {
+    let separator = (!scopes.is_empty()).then_some(Entry::Separator);
     let step =
         |label: &'static str, control, command| picks(Item::new(label), control, on_pick, command);
     let history = (!pane.is_read_only()).then(|| {
@@ -182,9 +142,12 @@ pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
         ]
     });
     let threads = Item::new("Show threads").checked(!pane.state().threads_hidden());
-    history
+    scopes
         .into_iter()
-        .flatten()
+        .chain(separator)
+        .chain(shown_entries(pane, on_pick))
+        .chain([Entry::Separator])
+        .chain(history.into_iter().flatten())
         .chain([
             picks(threads, DIFF_THREADS, on_pick, Command::Threads),
             Entry::Separator,

@@ -292,6 +292,46 @@ fn armada(body: Body) -> Fleet {
 }
 
 #[test]
+fn a_mother_that_changes_planet_drops_the_berth_a_crowd_pushed_her_to() {
+    let mothers = |names: &[&str], body: Body| Fleet {
+        mothers: names
+            .iter()
+            .map(|name| Mother {
+                armada: (*name).to_owned(),
+                race: Race::Haulwhales,
+                body,
+                escorts: Vec::new(),
+                finished: false,
+            })
+            .collect(),
+        ..fleet(Vec::new())
+    };
+    // where the frame writes the armada's name
+    let named = |sim: &Sim| {
+        let mut list = DrawList::default();
+        sim.paint(&mut list, &mut Sprites::default());
+        list.ops().iter().find_map(|op| {
+            let Op::Sprite {
+                sprite, left, top, ..
+            } = op
+            else {
+                return None;
+            };
+            matches!(sprite.key(), SpriteKey::Word { text, .. } if text == "e")
+                .then_some((*left, *top))
+        })
+    };
+    let mut moved = Sim::new(6, SIZE, Motion::Reduced);
+    moved.sync(&mothers(&["a", "b", "c", "d", "e"], Body::Test));
+    moved.sync(&mothers(&["e"], Body::Plan));
+    let mut fresh = Sim::new(6, SIZE, Motion::Reduced);
+    fresh.sync(&mothers(&["e"], Body::Plan));
+
+    assert!(named(&fresh).is_some());
+    assert_eq!(named(&moved), named(&fresh));
+}
+
+#[test]
 fn a_holding_escort_goes_with_its_mother() {
     let mut sim = Sim::new(6, SIZE, Motion::Full);
     sim.sync(&fleet(vec![ship("a", Body::Ci)]));

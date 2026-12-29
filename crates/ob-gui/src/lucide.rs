@@ -29,6 +29,7 @@ macro_rules! lucide {
 lucide! {
     Archive => "archive",
     Cinema => "cinema",
+    AppWindow => "app-window",
     ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",
     RotateCw => "rotate-cw",
@@ -60,6 +61,7 @@ lucide! {
     GitBranch => "git-branch",
     GitMerge => "git-merge",
     GitPullRequest => "git-pull-request",
+    History => "history",
     Hourglass => "hourglass",
     Layers => "layers",
     Inbox => "inbox",
@@ -80,6 +82,7 @@ lucide! {
     Paperclip => "paperclip",
     Pause => "pause",
     Pencil => "pencil",
+    Moon => "moon",
     Play => "play",
     Plus => "plus",
     Search => "search",

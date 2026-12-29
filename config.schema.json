@@ -68,14 +68,33 @@
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake, planning. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "orchestrator": { "$ref": "#/$defs/agent-role" },
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
-        "check-wake": { "$ref": "#/$defs/agent-role" }
+        "check-wake": { "$ref": "#/$defs/agent-role" },
+        "planning": {
+          "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": { "$ref": "#/$defs/agent-role/properties/model" },
+            "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
+            "high-usage": {
+              "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["at", "effort"],
+              "properties": {
+                "at": { "type": "integer", "minimum": 1, "maximum": 100 },
+                "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
+              }
+            }
+          }
+        }
       }
     },
     "mods-dir": {
@@ -464,7 +483,7 @@
           "type": "boolean"
         },
         "browser-mcp": {
-          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. Default: false.",
+          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. When on, the window also shares its browser with the agent. Default: false.",
           "type": "boolean"
         },
         "require-check": {
@@ -581,6 +600,7 @@
           }
         },
         "local-review": { "description": "Whether finished work waits for your local review before it ships. Root config.yml only (defaults, owners.<owner>, repos.<name>); wins over watch.local-review. Unset in both: off when your role on the repo is ADMIN (owner), on for MAINTAIN, WRITE or an unknown role.", "type": "boolean" },
+        "pr-open": { "description": "How a new PR opens: draft (default), ready, or ready-on-green (a draft that the server, with the watch on, marks ready once its checks pass; a PR with no checks, no ready-on-green marker, or a ready or draft state ever changed, is left alone). Root config.yml only (defaults, owners.<owner>, repos.<name>).", "enum": ["draft", "ready", "ready-on-green"] },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },

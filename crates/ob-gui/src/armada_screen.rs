@@ -9,9 +9,9 @@ use gpui::{
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
-    ARMADA_CLEAR_FOCUS, ARMADA_FOCUS, ARMADA_ITEM, ARMADA_LANDED, ARMADA_LOWER,
-    ARMADA_ORCHESTRATOR, ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME, ARMADA_RETRY,
-    ARMADA_ROW, ARMADA_SELECT, ARMADA_SUMMARY, ControlId,
+    ARMADA_CLEAR_FOCUS, ARMADA_DONE, ARMADA_FOCUS, ARMADA_ITEM, ARMADA_LOWER, ARMADA_ORCHESTRATOR,
+    ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME, ARMADA_RETRY, ARMADA_ROW, ARMADA_SELECT,
+    ARMADA_SUMMARY, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -41,10 +41,10 @@ pub(crate) enum ArmadaInput {
     ClearFocus,
     /// Steps down the order the armadas go in; negative raises it.
     Reprioritise(i32),
-    /// By its place among the armada's items.
+    /// By its node's place in the graph.
     Item(usize),
     Url(String),
-    ToggleLanded,
+    ToggleDone,
     Orchestrator,
     /// Between the armada's work and its summary.
     ToggleSummary,
@@ -53,6 +53,7 @@ pub(crate) enum ArmadaInput {
 }
 
 pub(crate) type OnArmada = Rc<dyn Fn(ArmadaInput, &mut Window, &mut App)>;
+pub(crate) type Menu<'a> = &'a dyn Fn(&str, AnyElement) -> AnyElement;
 
 fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
@@ -130,7 +131,13 @@ fn empty(theme: &Theme, on: &OnArmada) -> Div {
     ])
 }
 
-fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyElement {
+fn entry(
+    index: usize,
+    entry: ArmadaEntry,
+    theme: &Theme,
+    on: &OnArmada,
+    menu: Menu<'_>,
+) -> AnyElement {
     let on = Rc::clone(on);
     let line = div()
         .flex()
@@ -153,8 +160,9 @@ fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyE
         return line.into_any_element();
     }
     let name = entry.name;
-
-    line.id(("armada-entry", index))
+    let of = name.clone();
+    let line = line
+        .id(("armada-entry", index))
         .clickable_unless(entry.selected, theme)
         .on_press(ARMADA_SELECT, move |_, window, cx| {
             on(ArmadaInput::Select(name.clone()), window, cx);
@@ -167,7 +175,9 @@ fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyE
                 Token::Deck
             }),
         ))
-        .into_any_element()
+        .into_any_element();
+
+    menu(&of, line)
 }
 
 fn cell(token: Token, value: impl Into<SharedString>, width: u16, theme: &Theme) -> Div {
@@ -425,8 +435,21 @@ fn summary_toggle(shown: bool, ctx: &Ctx<'_>) -> Control {
     )
 }
 
+/// Reads only, so a down server leaves it on.
+fn done_toggle(shown: bool, ctx: &Ctx<'_>) -> Control {
+    let label = if shown { "Hide done" } else { "Show done" };
+
+    action_unless(
+        None,
+        ("armada-done", ARMADA_DONE),
+        label,
+        ArmadaInput::ToggleDone,
+        ctx,
+    )
+}
+
 /// The name, then what is done to the armada and its graph.
-fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
+fn header(detail: &ArmadaDetail, shows_done: bool, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     let theme = ctx.theme;
     let name = Control {
         width: button_width(&detail.name),
@@ -468,13 +491,21 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
 
     let priority = (!detail.finished).then(|| priority_controls(detail, ctx));
 
+    let done = (detail.done > 0).then(|| done_toggle(shows_done, ctx));
+
     ViewHeader {
-        controls: [Some(name), Some(summary_toggle(false, ctx)), pause, clear]
-            .into_iter()
-            .flatten()
-            .chain(priority.into_iter().flatten())
-            .chain([zoom])
-            .collect(),
+        controls: [
+            Some(name),
+            Some(summary_toggle(false, ctx)),
+            done,
+            pause,
+            clear,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(priority.into_iter().flatten())
+        .chain([zoom])
+        .collect(),
         hint: Some(format!("{} \u{b7} left lands first{lime}", detail.state)),
         ..ViewHeader::default()
     }
@@ -494,46 +525,23 @@ fn stats(detail: &ArmadaDetail, theme: &Theme) -> Div {
         )
 }
 
-fn work(pane: &ArmadaPane, detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
-    let Ctx { theme, on, .. } = *ctx;
+fn work(detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
+    let Ctx { theme, .. } = *ctx;
     let title = if detail.finished {
         format!("Items {}", detail.rows.len())
     } else {
-        format!("Remaining {}", detail.rows.len())
+        let left = detail.rows.iter().filter(|row| !row.landed).count();
+        format!("Remaining {left}")
     };
-    let fold = (detail.folded > 0).then(|| {
-        let on = Rc::clone(on);
-        let mark = if pane.shows_landed() {
-            "\u{25be}"
-        } else {
-            "\u{25b8}"
-        };
-        ink(
-            Token::InkMuted,
-            format!("{mark} {} landed", detail.folded),
-            theme,
-        )
-        .px(px(f32::from(space::S8)))
-        .py(px(f32::from(space::S4)))
-        .id("armada-landed")
-        .clickable(theme)
-        .on_press(ARMADA_LANDED, move |_, window, cx| {
-            on(ArmadaInput::ToggleLanded, window, cx);
-        })
-    });
     let remove = detail.finished.then(|| {
         ink(
             Token::InkMuted,
-            format!("Remove it with `overbridge armada rm {}`.", detail.name),
+            "Right-click it in the list to remove it.",
             theme,
         )
         .p(px(f32::from(space::S8)))
     });
-    let rows = detail
-        .rows
-        .into_iter()
-        .chain(detail.landed_rows)
-        .map(|row| table_row(row, ctx));
+    let rows = detail.rows.into_iter().map(|row| table_row(row, ctx));
 
     div()
         .flex()
@@ -544,7 +552,6 @@ fn work(pane: &ArmadaPane, detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
                 .px(px(f32::from(space::S8))),
         )
         .children(rows)
-        .children(fold)
         .children(remove)
 }
 
@@ -713,6 +720,8 @@ pub(crate) struct Hands<'a> {
     pub(crate) input: &'a OnInput,
     pub(crate) on: &'a OnArmada,
     pub(crate) draw: &'a dyn Fn(ViewHeader) -> Div,
+    /// Puts the armada's right-click menu on its line of the list.
+    pub(crate) menu: Menu<'a>,
 }
 
 pub(crate) fn screen(
@@ -721,7 +730,12 @@ pub(crate) fn screen(
     theme: &Theme,
     hands: &Hands<'_>,
 ) -> AnyElement {
-    let &Hands { input, on, draw } = hands;
+    let &Hands {
+        input,
+        on,
+        draw,
+        menu,
+    } = hands;
     for error in pane.errors() {
         lines_view::fault(error);
     }
@@ -754,7 +768,7 @@ pub(crate) fn screen(
             entries
                 .into_iter()
                 .enumerate()
-                .map(|(index, found)| entry(index, found, theme, on)),
+                .map(|(index, found)| entry(index, found, theme, on, menu)),
         );
     let ctx = Ctx { theme, on, down };
     let work_of = pane.detail().zip(pane.graph());
@@ -769,7 +783,12 @@ pub(crate) fn screen(
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(draw(header(&detail, &ctx, controls(theme, &view, input))))
+            .child(draw(header(
+                &detail,
+                pane.shows_done(),
+                &ctx,
+                controls(theme, &view, input),
+            )))
             .child(stats(&detail, theme))
             .child(div().flex_1().min_h_0().child(work_graph(
                 graph,
@@ -784,7 +803,7 @@ pub(crate) fn screen(
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(work(pane, detail, &ctx)),
+                    .child(work(detail, &ctx)),
             )
     });
 

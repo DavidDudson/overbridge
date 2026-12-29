@@ -25,7 +25,7 @@ use crate::watch_deliver::can_open;
 const ASK_GRACE_MS: u64 = 10 * 60_000;
 
 /// The record of `ws`, none when it is gone.
-fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Failure> {
+pub(super) fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Failure> {
     let Some(root) = read_state_value(ctx)? else {
         return Ok(None);
     };
@@ -47,7 +47,7 @@ fn reason_of(record: &Map<String, Value>) -> Option<&str> {
     )
 }
 
-fn paused_icebox(record: &Map<String, Value>) -> bool {
+pub(super) fn paused_icebox(record: &Map<String, Value>) -> bool {
     reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str())
 }
 

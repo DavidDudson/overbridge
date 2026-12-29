@@ -9,7 +9,8 @@
 //! anything is written where possible.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_fs::outcome::Disposition;
@@ -82,24 +83,38 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces
-/// that reason. A missing file has none.
-fn declined(file: &Path) -> BTreeSet<String> {
-    let newest: BTreeMap<String, bool> = ob_fs::read::<Value>(file).map_or_default(|lines| {
+/// Each finding's newest decision in `file` taken in `span`: true when it was actioned.
+fn newest_decisions(file: &Path, span: Range<f64>) -> BTreeMap<String, bool> {
+    ob_fs::read::<Value>(file).map_or_default(|lines| {
         lines
             .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
+            .filter(|line| span.contains(&line.get("at").and_then(Value::as_f64).unwrap_or(0.0)))
             .filter_map(|line| {
-                let not_actioned =
-                    line.get("outcome").and_then(Value::as_str) == Some("not-actioned");
+                let actioned = line.get("outcome").and_then(Value::as_str) == Some("actioned");
 
-                Some((line.get("id")?.as_str()?.to_owned(), not_actioned))
+                Some((line.get("id")?.as_str()?.to_owned(), actioned))
             })
             .collect()
-    });
+    })
+}
 
-    newest
+/// The file the decisions on `ws`'s findings are kept in.
+pub(crate) fn decisions_file(meta: &Path, ws: &str) -> PathBuf {
+    writers::file_of(&meta.join("findings"), ws)
+}
+
+/// The decisions on `ws`'s findings made in `span`, by finding id: true when fixed. The span ends where
+/// the next panel starts, whose findings can carry the same ids.
+pub(crate) fn decided(meta: &Path, ws: &str, span: Range<f64>) -> BTreeMap<String, bool> {
+    newest_decisions(&decisions_file(meta, ws), span)
+}
+
+/// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces
+/// a decision the user or an earlier step already made.
+fn declined(file: &Path) -> BTreeSet<String> {
+    newest_decisions(file, 0.0..f64::INFINITY)
         .into_iter()
-        .filter_map(|(id, not_actioned)| not_actioned.then_some(id))
+        .filter_map(|(id, actioned)| (!actioned).then_some(id))
         .collect()
 }
 
@@ -165,7 +180,13 @@ fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) ->
 }
 
 /// Record the findings' dispositions in the findings store and the workspace's outcome record.
-fn record_decisions(meta: &Path, ws: &str, io: &mut Io<'_>, (fixed, skipped): (&[&str], &[&str])) {
+fn record_decisions(
+    meta: &Path,
+    ws: &str,
+    heads: Option<(&str, &str)>,
+    io: &mut Io<'_>,
+    (fixed, skipped): (&[&str], &[&str]),
+) {
     let store = meta.join("findings");
     let kept = declined(&writers::file_of(&store, ws));
     let actioned = fixed.iter().map(|id| {
@@ -179,7 +200,14 @@ fn record_decisions(meta: &Path, ws: &str, io: &mut Io<'_>, (fixed, skipped): (&
         });
     let dispositions: Vec<Value> = actioned.chain(left).collect();
 
-    if !append(&store, ws, &dispositions) {
+    let stored = append(&store, ws, &dispositions)
+        && heads.is_none_or(|(reviewed, head)| {
+            let ids = fixed.iter().copied().collect();
+
+            writers::stamp_fixes(meta, ws, &ids, (reviewed, head), io.now_ms)
+        });
+
+    if !stored {
         drop(writeln!(
             io.err,
             "overbridge review: could not record the finding decisions"
@@ -281,7 +309,18 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 .join(format!("{}.jsonl", safe_name(ws))),
         );
     }
-    record_decisions(&meta, ws, io, (fixed, skipped));
+    let head = crate::git::run(&env.cwd, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
+    let reviewed = plan
+        .get("scope")
+        .and_then(|scope| scope.get("head"))
+        .and_then(Value::as_str);
+    record_decisions(
+        &meta,
+        ws,
+        reviewed.zip(head.as_deref()),
+        io,
+        (fixed, skipped),
+    );
 
     print(io, &format!("recorded {} outcome(s)", outcomes.len()))
 }

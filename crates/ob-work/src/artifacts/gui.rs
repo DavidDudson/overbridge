@@ -41,11 +41,12 @@ pub fn gui_artifacts(root: &Path, wanted: Wanted<'_>, now_ms: f64) -> Option<Inp
     if place.is_some_and(|ws| ws != ORCHESTRATOR && !name_ok(ws)) {
         return None;
     }
-    let listed = scan::scan_artifacts(&dirs(root, now_ms), place);
+    let dirs = dirs(root, now_ms);
+    let listed = scan::scan_artifacts(&dirs, place);
     let artifacts = match wanted {
         Wanted::One(_, id) => {
             let one = listed.iter().find(|artifact| artifact.id == id)?;
-            vec![found(one, Some(scan::artifact_text(one)))]
+            vec![found(one, Some(scan::artifact_text(&dirs, one)))]
         }
         Wanted::All | Wanted::Workspace(_) => listed
             .iter()

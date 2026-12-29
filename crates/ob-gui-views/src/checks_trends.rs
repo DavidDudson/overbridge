@@ -3,9 +3,9 @@ use ob_proto::gui::Figure;
 use ob_proto::gui::checks::{Split, Spread, TargetSeries, Trends};
 use ob_table::duration_text;
 
+use crate::chart::{Bucket, Graph, Marks, line, stacked, ticks};
 use crate::key::plain;
 use crate::perf_history::age;
-use crate::perf_machine::{Bar, Graph, Hovered, runs};
 use crate::perf_usage::size;
 
 /// What the stacked graphs' bars are split by.
@@ -34,12 +34,11 @@ impl SplitBy {
     }
 }
 
-/// One group of the stacked graphs, with its value in the hovered bucket.
+/// One group of the stacked graphs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegendEntry {
     pub label: String,
     pub token: Token,
-    pub value: Option<String>,
 }
 
 /// The group past the named ones sums the rest, and takes no series colour.
@@ -54,8 +53,8 @@ struct Plot<'a> {
     name: &'static str,
     resource: Option<Resource>,
     series: &'a [Option<Figure>],
-    /// Each group's part of `series`; empty draws a line.
-    parts: Vec<&'a [Figure]>,
+    /// Each group's name and part of `series`; empty draws a line.
+    parts: Vec<(String, &'a [Figure])>,
     show: fn(f64) -> String,
 }
 
@@ -87,7 +86,10 @@ fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
             name: "CPU",
             resource: Some(Resource::Cpu),
             series: &found.cpu,
-            parts: groups.iter().map(|group| group.cpu.as_slice()).collect(),
+            parts: groups
+                .iter()
+                .map(|group| (plain(&group.label), group.cpu.as_slice()))
+                .collect(),
             show: cores,
         },
         Plot {
@@ -103,7 +105,7 @@ fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
             series: &found.waiting,
             parts: groups
                 .iter()
-                .map(|group| group.waiting.as_slice())
+                .map(|group| (plain(&group.label), group.waiting.as_slice()))
                 .collect(),
             show: count,
         },
@@ -117,18 +119,12 @@ fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
     ]
 }
 
-fn picked(plot: &Plot<'_>, at: Option<usize>, hovered: Hovered) -> Option<usize> {
-    hovered
-        .filter(|(graph, sample)| Some(*graph) == at && *sample < plot.series.len())
-        .map(|(_, sample)| sample)
-}
-
-pub(crate) fn graphs(found: &Trends, by: SplitBy, hovered: Hovered) -> [Graph; 4] {
-    drawn((found.from, found.to), plots(found, by), hovered)
+pub(crate) fn graphs(found: &Trends, by: SplitBy) -> [Graph; 4] {
+    drawn((found.from, found.to), plots(found, by))
 }
 
 /// The picked target's own graphs.
-pub(crate) fn target_graphs(found: &TargetSeries, hovered: Hovered) -> [Graph; 4] {
+pub(crate) fn target_graphs(found: &TargetSeries) -> [Graph; 4] {
     let plot = |name, series, show: fn(f64) -> String| Plot {
         name,
         resource: None,
@@ -143,11 +139,11 @@ pub(crate) fn target_graphs(found: &TargetSeries, hovered: Hovered) -> [Graph; 4
         plot("Tests", &found.tests, count),
     ];
 
-    drawn((found.from, found.to), plots, hovered)
+    drawn((found.from, found.to), plots)
 }
 
 /// The picked command's run times over the window, their spread and the load they ran under.
-pub(crate) fn spread_graphs(found: &Spread, hovered: Hovered) -> [Graph; 4] {
+pub(crate) fn spread_graphs(found: &Spread) -> [Graph; 4] {
     let plot = |name, series, show: fn(f64) -> String| Plot {
         name,
         resource: None,
@@ -155,46 +151,36 @@ pub(crate) fn spread_graphs(found: &Spread, hovered: Hovered) -> [Graph; 4] {
         parts: Vec::new(),
         show,
     };
-    let mut places = 0_usize..;
     let span = (found.from, found.to);
     let [mean, p90, load] = [
         plot("Mean run", found.mean_ms.as_slice(), millis),
         plot("p90 run", &found.p90_ms, millis),
         plot("Load", &found.load, percent),
     ]
-    .map(|plot| {
-        let picked = picked(&plot, places.next(), hovered);
+    .map(|plot| graph(span, plot));
 
-        graph(span, &plot, picked)
-    });
-
-    [mean, p90, load, histogram(found, hovered)]
+    [mean, p90, load, histogram(found)]
 }
 
-/// Runs by how long they took, one bar a bin; hovering one names its span.
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-fn histogram(found: &Spread, hovered: Hovered) -> Graph {
-    const PLACE: usize = 3;
-    let samples = found.bins.len();
+fn runs_count(value: f64) -> String {
+    format!("{value:.0}")
+}
+
+/// Runs by how long they took, one bar a bin.
+fn histogram(found: &Spread) -> Graph {
     let highest = found.bins.iter().map(|bin| bin.runs).max().unwrap_or(0);
     let total: u64 = found.bins.iter().map(|bin| u64::from(bin.runs)).sum();
-    let picked = hovered
-        .filter(|(graph, sample)| *graph == PLACE && *sample < samples)
-        .map(|(_, sample)| sample);
-    let shown = picked.and_then(|at| found.bins.get(at));
+    let top = f64::from(highest.max(1));
+    let values = found
+        .bins
+        .iter()
+        .map(|bin| Some(f64::from(bin.runs)))
+        .collect();
 
     Graph {
         name: "Spread".into(),
         resource: None,
-        latest: format!("{} runs", shown.map_or(total, |bin| u64::from(bin.runs))),
-        ago: shown.map(|bin| bin.label.clone()),
-        cursor: picked.map(|at| (at as f32 + 0.5) / samples as f32),
-        samples,
+        latest: format!("{total} runs"),
         summary: found
             .bins
             .iter()
@@ -202,93 +188,38 @@ fn histogram(found: &Spread, hovered: Hovered) -> Graph {
             .map(|bin| bin.label.as_str())
             .collect::<Vec<_>>()
             .join(" "),
-        top: highest.to_string(),
         levels: Vec::new(),
-        runs: Vec::new(),
-        median: Vec::new(),
-        split: true,
-        bars: found
+        ticks: ticks(top, runs_count),
+        buckets: found
             .bins
             .iter()
-            .enumerate()
-            .filter(|(_, bin)| bin.runs > 0)
-            .map(|(at, bin)| Bar {
-                at,
-                from: 0.0,
-                to: (f64::from(bin.runs) / f64::from(highest.max(1))) as f32,
-                token: Token::Series(0),
+            .map(|bin| Bucket {
+                tick: bin.label.clone(),
+                title: bin.label.clone(),
             })
             .collect(),
+        marks: Marks::Bars,
+        series: stacked(
+            vec![("runs".to_owned(), Token::Series(0), values)],
+            found.bins.len(),
+            top,
+            runs_count,
+        ),
     }
 }
 
-fn drawn(span: (i64, i64), plots: [Plot<'_>; 4], hovered: Hovered) -> [Graph; 4] {
-    let mut places = 0_usize..;
-
-    plots.map(|plot| {
-        let picked = picked(&plot, places.next(), hovered);
-
-        graph(span, &plot, picked)
-    })
+fn drawn(span: (i64, i64), plots: [Plot<'_>; 4]) -> [Graph; 4] {
+    plots.map(|plot| graph(span, plot))
 }
 
-/// The split's groups, reading the hovered bucket of a stacked graph.
-pub(crate) fn legend(found: &Trends, by: SplitBy, hovered: Hovered) -> Vec<LegendEntry> {
-    let read = plots(found, by)
-        .into_iter()
-        .enumerate()
-        .find_map(|(at, plot)| {
-            let sample = picked(&plot, Some(at), hovered)?;
-
-            (!plot.parts.is_empty()).then_some((plot, sample))
-        });
-
+/// The split's groups.
+pub(crate) fn legend(found: &Trends, by: SplitBy) -> Vec<LegendEntry> {
     by.of(found)
         .iter()
         .enumerate()
         .map(|(at, group)| LegendEntry {
             label: plain(&group.label),
             token: colour(at),
-            value: read.as_ref().and_then(|(plot, sample)| {
-                plot.series.get(*sample).copied().flatten()?;
-                let part = plot.parts.get(at)?.get(*sample)?;
-
-                Some((plot.show)(part.get()))
-            }),
-        })
-        .collect()
-}
-
-/// The parts of each bucket that has a total, stacked from the bottom.
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "a screen position needs no more than f32"
-)]
-fn stacked(plot: &Plot<'_>, top: f64) -> Vec<Bar> {
-    let height = |value: f64| (value / top).clamp(0.0, 1.0) as f32;
-
-    plot.series
-        .iter()
-        .enumerate()
-        .filter(|(_, total)| total.is_some())
-        .flat_map(|(at, _)| {
-            plot.parts
-                .iter()
-                .enumerate()
-                .scan(0.0, move |below, (group, part)| {
-                    let value = part.get(at).map_or(0.0, |value| value.get());
-                    let from = *below;
-                    *below += value;
-
-                    Some((value > 0.0).then(|| Bar {
-                        at,
-                        from: height(from),
-                        to: height(*below),
-                        token: colour(group),
-                    }))
-                })
-                .flatten()
         })
         .collect()
 }
@@ -297,26 +228,22 @@ fn stacked(plot: &Plot<'_>, top: f64) -> Vec<Bar> {
     clippy::as_conversions,
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32, and epoch milliseconds keep their whole part"
+    reason = "epoch milliseconds keep their whole part in f64"
 )]
-fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Graph {
+fn graph((from, to): (i64, i64), plot: Plot<'_>) -> Graph {
     let Plot {
         name,
         resource,
         series,
+        parts,
         show,
-        ..
-    } = *plot;
-    let split = !plot.parts.is_empty();
+    } = plot;
     let values = || series.iter().flatten().map(|value| value.get());
     let highest = values().fold(0.0, f64::max);
     let top = if highest > 0.0 { highest } else { 1.0 };
     let samples = series.len();
     let count = values().count() as f64;
-    let shown = picked.map_or_else(
-        || series.iter().rev().flatten().next().copied(),
-        |at| series.get(at).copied().flatten(),
-    );
+    let shown = series.iter().rev().flatten().next().copied();
     let summary = if count > 0.0 {
         let average = values().sum::<f64>() / count;
 
@@ -324,32 +251,57 @@ fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Grap
     } else {
         "No data".to_owned()
     };
+    let stacks = !parts.is_empty();
+    let buckets = series
+        .iter()
+        .enumerate()
+        .map(|(at, total)| {
+            let share = (at as f64 + 0.5) / samples as f64;
+            let middle = to.saturating_sub(from) as f64 * share;
+            let ago = age(to, from.saturating_add(middle as i64));
+
+            let title = total.filter(|_| stacks).map_or_else(
+                || format!("{ago} ago"),
+                |total| format!("{ago} ago  \u{b7}  {}", show(total.get())),
+            );
+
+            Bucket { title, tick: ago }
+        })
+        .collect();
+    let (marks, series) = if parts.is_empty() {
+        let token = resource.map_or(Token::Series(0), Resource::token);
+        let values = series.iter().map(|value| value.map(Figure::get));
+
+        (Marks::Lines, vec![line(name, token, values, top, show)])
+    } else {
+        let groups = parts
+            .into_iter()
+            .enumerate()
+            .map(|(group, (label, part))| {
+                // a bucket with no total was not measured, whatever its parts read
+                let values = series
+                    .iter()
+                    .enumerate()
+                    .map(|(at, total)| total.map(|_| part.get(at).map_or(0.0, |value| value.get())))
+                    .collect();
+
+                (label, colour(group), values)
+            })
+            .collect();
+
+        (Marks::Bars, stacked(groups, samples, top, show))
+    };
 
     Graph {
         name: name.into(),
         resource,
         latest: shown.map_or_else(|| "-".to_owned(), |value| show(value.get())),
-        ago: picked.map(|at| {
-            let share = (at as f64 + 0.5) / samples as f64;
-            let middle = to.saturating_sub(from) as f64 * share;
-
-            format!("{} ago", age(to, from.saturating_add(middle as i64)))
-        }),
-        cursor: picked.map(|at| {
-            if split {
-                (at as f32 + 0.5) / samples as f32
-            } else {
-                at as f32 / samples.saturating_sub(1).max(1) as f32
-            }
-        }),
-        samples,
         summary,
-        top: show(top),
         levels: Vec::new(),
-        runs: if split { Vec::new() } else { runs(series, top) },
-        median: Vec::new(),
-        split,
-        bars: stacked(plot, top),
+        ticks: ticks(top, show),
+        buckets,
+        marks,
+        series,
     }
 }
 
@@ -377,7 +329,7 @@ mod tests {
 
     #[test]
     fn only_the_cpu_and_memory_trends_are_tagged_with_a_resource() {
-        let tags = graphs(&trends(), SplitBy::Kind, None).map(|graph| graph.resource);
+        let tags = graphs(&trends(), SplitBy::Kind).map(|graph| graph.resource);
 
         assert_eq!(
             tags,
@@ -387,8 +339,7 @@ mod tests {
 
     #[test]
     fn each_graph_says_its_last_value_and_its_window_figures() {
-        let shown =
-            graphs(&trends(), SplitBy::Kind, None).map(|graph| (graph.latest, graph.summary));
+        let shown = graphs(&trends(), SplitBy::Kind).map(|graph| (graph.latest, graph.summary));
         let text = |latest: &str, summary: &str| (latest.to_owned(), summary.to_owned());
 
         assert_eq!(
@@ -411,44 +362,46 @@ mod tests {
     }
 
     #[test]
-    fn a_split_graph_stacks_its_groups_and_the_legend_reads_the_hovered_bucket() {
+    fn a_split_graph_stacks_its_groups_and_reads_each_of_a_bucket() {
         let found = Trends {
             by_workspace: vec![split("ws-a", [0.75, 2.0]), split("ws-b", [0.25, 1.0])],
             ..trends()
         };
 
-        let [cpu, memory, ..] = graphs(&found, SplitBy::Workspace, Some((0, 0)));
-        let bars: Vec<(usize, f32, f32, Token)> = cpu
-            .bars
+        let [cpu, memory, ..] = graphs(&found, SplitBy::Workspace);
+        let spans: Vec<(f32, f32, Token)> = cpu
+            .series
             .iter()
-            .map(|bar| (bar.at, bar.from, bar.to, bar.token))
-            .collect();
-        let read: Vec<(String, Option<String>)> = legend(&found, SplitBy::Workspace, Some((0, 0)))
-            .into_iter()
-            .map(|entry| (entry.label, entry.value))
+            .flat_map(|series| {
+                series
+                    .points
+                    .iter()
+                    .flatten()
+                    .map(|point| (point.from, point.up, series.token))
+            })
             .collect();
 
         assert_eq!(
-            bars,
+            spans,
             [
-                (0, 0.0, 0.25, Token::Series(0)),
-                (0, 0.25, 1.0 / 3.0, Token::Series(1)),
-                (1, 0.0, 2.0 / 3.0, Token::Series(0)),
-                (1, 2.0 / 3.0, 1.0, Token::Series(1)),
+                (0.0, 0.25, Token::Series(0)),
+                (0.0, 2.0 / 3.0, Token::Series(0)),
+                (0.25, 1.0 / 3.0, Token::Series(1)),
+                (2.0 / 3.0, 1.0, Token::Series(1)),
             ]
         );
-        assert_eq!((cpu.runs.len(), memory.bars.len()), (0, 0));
+        assert_eq!((cpu.marks, memory.marks), (Marks::Bars, Marks::Lines));
         assert_eq!(
-            read,
-            [
-                ("ws-a".to_owned(), Some("0.8 cores".to_owned())),
-                ("ws-b".to_owned(), Some("0.2 cores".to_owned())),
-            ]
+            cpu.reading(0).map(|read| read.rows),
+            Some(vec![
+                (Token::Series(0), "ws-a", "0.8 cores"),
+                (Token::Series(1), "ws-b", "0.2 cores"),
+            ])
         );
     }
 
     #[test]
-    fn an_unmeasured_bucket_reads_no_value_and_an_idle_graph_stays_split() {
+    fn a_measured_zero_is_read_and_an_idle_graph_stays_split() {
         let found = Trends {
             cpu: vec![None, None],
             waiting: vec![Some(Figure::from(0.0)); 2],
@@ -456,25 +409,33 @@ mod tests {
             ..trends()
         };
 
-        let [_, _, queue, _] = graphs(&found, SplitBy::Workspace, None);
-        let read = legend(&found, SplitBy::Workspace, Some((0, 0)));
+        let [_, _, queue, _] = graphs(&found, SplitBy::Workspace);
 
-        assert_eq!((queue.split, queue.bars.len()), (true, 0));
         assert_eq!(
-            read.into_iter()
-                .map(|entry| entry.value)
-                .collect::<Vec<_>>(),
-            [None]
+            (queue.marks, queue.reading(0).map(|read| read.rows)),
+            (Marks::Bars, Some(vec![(Token::Series(0), "ws-a", "0.0")]))
         );
     }
 
     #[test]
-    fn a_hovered_sample_replaces_the_last_value() {
-        let [cpu, ..] = graphs(&trends(), SplitBy::Kind, Some((0, 0)));
+    fn a_bucket_is_headed_by_how_long_ago_it_was() {
+        let [cpu, ..] = graphs(&trends(), SplitBy::Kind);
+
+        assert_eq!(cpu.reading(0).map(|read| read.title), Some("3m ago"));
+    }
+
+    #[test]
+    fn a_stacked_bucket_is_headed_by_its_total_too() {
+        let found = Trends {
+            by_workspace: vec![split("ws-a", [1.0, 3.0])],
+            ..trends()
+        };
+
+        let [cpu, ..] = graphs(&found, SplitBy::Workspace);
 
         assert_eq!(
-            (cpu.latest, cpu.ago),
-            ("1.0 cores".to_owned(), Some("3m ago".to_owned()))
+            cpu.reading(0).map(|read| read.title),
+            Some("3m ago  \u{b7}  1.0 cores")
         );
     }
 }

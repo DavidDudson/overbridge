@@ -189,6 +189,7 @@ impl Real<'_> {
             review_ship_pr: self.review_ship_pr(),
             approvals: self.approvals(),
             close_fully: self.close_fully(),
+            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref()),
             watch: self.watch(),
         }
     }

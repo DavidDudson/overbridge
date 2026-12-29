@@ -151,6 +151,15 @@ pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
     ActionCall::new(action, [("name", name.into())])
 }
 
+/// `workspaces` removes the armada's workspaces too.
+#[must_use]
+pub fn armada_rm_call(name: &str, workspaces: bool) -> ActionCall {
+    ActionCall::new(
+        Action::ArmadaRm,
+        [("name", name.into()), ("workspaces", workspaces.into())],
+    )
+}
+
 #[must_use]
 pub fn armada_retry_call(name: &str, item: &str) -> ActionCall {
     ActionCall::new(
@@ -222,6 +231,14 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
 #[must_use]
 pub fn silence_toggle_call(url: &str) -> ActionCall {
     ActionCall::new(Action::SilenceToggle, [("url", url.into())])
+}
+/// Silences the item, whatever it was.
+#[must_use]
+pub fn silence_on_call(url: &str) -> ActionCall {
+    ActionCall::new(
+        Action::SilenceToggle,
+        [("url", url.into()), ("on", true.into())],
+    )
 }
 /// The user's answer to a guessed blocker.
 #[must_use]

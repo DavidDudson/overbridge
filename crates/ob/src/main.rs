@@ -1022,6 +1022,26 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
     ))
 }
 
+/// Add a filed item to the armada its filer works for, saying what was done.
+fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
+    let env = Env::from_process()?;
+    let (mut out, mut err) = (std::io::sink(), std::io::stderr());
+
+    ob_life::follow_up(
+        &env,
+        filed,
+        &mut ob_life::Io {
+            now_ms: epoch_ms(),
+            out: &mut out,
+            err: &mut err,
+            var: &|key| std::env::var(key).ok(),
+            obd: None,
+            before_window: &|| Ok(()),
+            stdin: &String::new,
+        },
+    )
+}
+
 /// None when not handled here (nothing was printed).
 fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -1046,10 +1066,11 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         std::time::SystemTime::now(),
     ));
     let mut serve = || {
-        let exit = ob_work::run_with(
+        let exit = ob_work::run_filing(
             &env,
             &words,
             &server,
+            &|filed| follow_up(filed),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

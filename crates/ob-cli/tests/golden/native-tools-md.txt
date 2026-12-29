@@ -38,7 +38,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__armada_retry` | `overbridge armada retry` | `name`, `item` | orchestrator |
 | `mcp__overbridge__armada_pause` | `overbridge armada pause` | `name` | orchestrator |
 | `mcp__overbridge__armada_resume` | `overbridge armada resume` | `name` | orchestrator |
-| `mcp__overbridge__armada_rm` | `overbridge armada rm` | `name` | orchestrator |
+| `mcp__overbridge__armada_rm` | `overbridge armada rm` | `name`, `?workspaces` | orchestrator |
 | `mcp__overbridge__armada_tick` | `overbridge armada tick` | `?name` | orchestrator |
 | `mcp__overbridge__armada_blocked` | `overbridge armada blocked` | `?on`, `?why` | workspace |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |

@@ -233,7 +233,20 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
     });
     let recommendation = text(record, "recommendation").unwrap_or_default();
 
+    let commits = record.get("sha").map(|_| {
+        let fixed = decision
+            .filter(|made| made.contains_key("fixSha"))
+            .map(|made| format!(", fixed in {}", shown(made, "fixSha")));
+
+        format!(
+            "    found in {}{}",
+            shown(record, "sha"),
+            fixed.unwrap_or_default()
+        )
+    });
+
     std::iter::once(head)
+        .chain(commits)
         .chain(decided)
         .chain(recommendation.split('\n').map(|row| format!("    {row}")))
         .collect::<Vec<_>>()

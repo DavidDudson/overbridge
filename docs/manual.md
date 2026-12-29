@@ -257,6 +257,7 @@ agent-roles:
 | `implementer` | every workspace agent |
 | `reviewer` | the `default`-model personas of a review panel |
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
+| `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
 A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
@@ -351,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>] [--priority <1-99>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
-| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
+| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm [--workspaces]`, `tick` | manage. `rm` keeps the workspaces unless `--workspaces` removes those with no unsaved work that you did not icebox |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
@@ -1108,7 +1109,7 @@ A root `guard` block applies to every workspace.
 | `read-root-config` | default `true`: agents may Read, Grep and Glob the root `config.yml`; keep secrets out of it |
 | `deny` | `{ pattern, reason }` regexes on Bash commands |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
-| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it |
+| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
 
 ```yaml
 guard:
@@ -1274,7 +1275,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
@@ -1464,7 +1465,7 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 
 ## Review findings
 
-Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
+Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
 
 ## Extending
 

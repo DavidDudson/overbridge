@@ -213,7 +213,7 @@ pub(super) fn reviews_area(
     if let Some(view) = this.tabs.want_held() {
         this.read_view(view, cx);
     }
-    this.reviews.diff.mark(this.tabs.held().model());
+    this.reviews.diff.sync(this.tabs.held());
     let width = f32::from(window.viewport_size().width);
     let sidebar = layout(
         width,
@@ -425,6 +425,11 @@ fn review_diff_area(
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width);
     let chosen = this.picked_layout();
+    let above = if beside && !beneath {
+        held_above(this)
+    } else {
+        0
+    };
     let Some(pane) = this.reviews.diff.pane() else {
         return div()
             .p(px(f32::from(space::S8)))
@@ -442,7 +447,7 @@ fn review_diff_area(
     let under = if beneath {
         u32::from(viewport.height).saturating_mul(2) / 5
     } else {
-        0
+        above
     };
     pane.resized(Size {
         width: u32::from(viewport.width),
@@ -467,6 +472,15 @@ fn review_diff_area(
         },
         body,
     )
+}
+
+/// What the held findings take over the diff in its column, as last drawn: rows sized without it run
+/// below the window, and so does a line scrolled to.
+fn held_above(this: &mut Shell) -> u32 {
+    if this.tabs.held().view().is_empty() {
+        return 0;
+    }
+    u32::from(this.reviews.held_scroll.bounds().size.height)
 }
 
 /// The review diff's header: its pane is read only, and its scope button switches the review span.
@@ -532,11 +546,10 @@ fn review_header(
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
             diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
-        let before_names = controls.len().saturating_sub(1);
-        controls.splice(before_names..before_names, span);
+        controls.extend(span);
         ViewHeader {
             controls,
-            menu: diff_header::menu_entries(pane, on_pick),
+            menu: diff_header::menu_entries(pane, on_pick, Vec::new()),
             end,
             hint: None,
             keep_hint: false,

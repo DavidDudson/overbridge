@@ -5043,6 +5043,22 @@
     }
   },
   {
+    "name": "agent pr-open bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    pr-open: true\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.pr-open: expected draft, ready or ready-on-green"
+    }
+  },
+  {
+    "name": "agent pr-open repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  pr-open: ready\n",
+    "expect": {
+      "err": "f.yml:\n  agent.pr-open: only allowed in the root config.yml, so a checked-out branch can't open its PR as ready"
+    }
+  },
+  {
     "name": "agent approvals bad",
     "kind": "root",
     "yaml": "defaults:\n  agent:\n    approvals: { comments: 1, wat: true }\n",
@@ -5055,7 +5071,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
     }
   },
   {
@@ -11352,11 +11368,19 @@
     }
   },
   {
+    "name": "agent-roles planning bad",
+    "kind": "root",
+    "yaml": "agent-roles:\n  implementer: { high-usage: {} }\n  planning: { high-usage: { at: 0, effort: huge } }\n",
+    "expect": {
+      "err": "config.yml:\n  agent-roles.implementer.high-usage: unknown key (allowed: model, effort)\n  agent-roles.planning.high-usage.at: expected a whole percent from 1 to 100\n  agent-roles.planning.high-usage.effort: expected one of low, medium, high, xhigh, max (got \"huge\")"
+    }
+  },
+  {
     "name": "agent-roles bad",
     "kind": "root",
     "yaml": "agent-roles:\n  wat: {}\n  reviewer: { model: -x, effort: huge, speed: 1 }\n  check-wake: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
+      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake, planning)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
     }
   },
   {
@@ -25601,7 +25625,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
     }
   },
   {

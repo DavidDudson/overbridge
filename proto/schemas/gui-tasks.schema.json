@@ -149,6 +149,13 @@
           ],
           "description": "The last resolution, absent if none. A failed task is still open."
         },
+        "source": {
+          "description": "What raised it, such as `ci:owner/repo#12`; none for a task the agent added.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "startedAt": {
           "type": [
             "string",

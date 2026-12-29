@@ -32,7 +32,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE,
+    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -41,12 +41,13 @@ use ob_gui_api::{
     Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
+    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -64,7 +65,7 @@ use crate::chords::{
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    tab_move, under_agent,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -72,9 +73,7 @@ use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
-use crate::controls::paint;
-use crate::controls::segmented_control::SegmentedControl;
-use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
+use crate::controls::view_header::{ViewHeader, button_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
@@ -88,7 +87,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit, summary_height};
+use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -194,8 +193,12 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popout_host.rs"]
+mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "probe_host.rs"]
+mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "reviews_host.rs"]
@@ -492,6 +495,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     browser: browser_host::BrowserHost,
+    popouts: popout_host::Popouts,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -603,9 +607,10 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let refused = requests_refused(under_agent(), launch.stub.as_ref());
+        let requests =
+            RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -636,11 +641,12 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews,
+            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
+            popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -846,6 +852,11 @@ impl Shell {
         );
         let then = Then {
             file,
+            code: self
+                .over
+                .switches
+                .get(&ws)
+                .and_then(|switch| switch.then.code.clone()),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -1770,6 +1781,21 @@ impl Shell {
         cx.notify();
     }
 
+    fn turns_shown(&self) -> bool {
+        !self.overlay.covers() && split_view::turns_drawn(self)
+    }
+
+    /// The header's button, which closes the turns it shows whether or not they have the keyboard.
+    fn press_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.turns_shown() {
+            self.close_turns(window, cx);
+            cx.notify();
+        } else {
+            self.focus_turns(false);
+            self.toggle_turns(window, cx);
+        }
+    }
+
     fn close_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.focus_turns(false);
         if let Some(sides) = split_view::split_sides(self) {
@@ -1931,6 +1957,9 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok()) {
+            self.diffs.show_code(&ws, code);
+        }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
             (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
@@ -1947,6 +1976,19 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            let then = Then {
+                file,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        }
+    }
+
+    /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
+    fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
@@ -1960,13 +2002,30 @@ impl Shell {
                 Some(_) | None => self.flip_diff(cx),
             }
         }
-        if self.diff_on_screen().as_deref() == Some(ws) {
+        let shown = self.diff_on_screen().as_deref() == Some(ws);
+        if shown {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
-            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        }
+        shown
+    }
+
+    /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
+    #[expect(
+        dead_code,
+        reason = "the findings, key change and feedback panels are its callers"
+    )]
+    pub(crate) fn show_code(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        commits: Option<CommitRange>,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, commits);
             let then = Then {
-                file,
+                code: Some(code),
                 ..Then::default()
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
@@ -2673,6 +2732,7 @@ impl Shell {
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
+        let screensaver = select.clone();
         let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
@@ -2687,6 +2747,10 @@ impl Shell {
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_screensaver(move |_, window, cx| {
+                let _gone =
+                    screensaver.update(cx, |shell, cx| screensaver_host::open(shell, window, cx));
             })
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
@@ -2966,7 +3030,7 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Armada, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
@@ -2995,9 +3059,12 @@ impl Shell {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             // asked from outside the pane, whose own note may not be drawn
-            Reply::Paused => {
-                if let Err(why) = &result {
-                    self.report(why);
+            Reply::Armada => {
+                match &result {
+                    Err(why) => self.report(why),
+                    Ok(said) => armadas::kept(said)
+                        .into_iter()
+                        .for_each(|kept| self.report(kept)),
                 }
                 self.tabs.posted(Tab::Armada, result);
             }
@@ -3053,10 +3120,8 @@ impl Shell {
     fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
-        if pick.clicked() {
-            window.focus(&self.focus, cx);
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
-        }
+        window.focus(&self.focus, cx);
+        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -4481,6 +4546,9 @@ impl Shell {
 
     /// The width of the side that draws `content`.
     fn side_width(&self, workspace: &str, content: Content) -> f32 {
+        if let Some(width) = popout_host::width(self, content) {
+            return width;
+        }
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
@@ -4580,7 +4648,14 @@ impl Shell {
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
-            .unwrap_or(0);
+            // a commit range is none of the choices
+            .unwrap_or_else(|| {
+                if pane.scope() == Scope::Commits {
+                    SCOPES.len()
+                } else {
+                    0
+                }
+            });
         let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
@@ -4590,16 +4665,15 @@ impl Shell {
             *last = format!("Turn {}", turn.clock);
         }
         let body = pane.view_picking(&on_pick);
-        let scope = self.scope_control(workspace, labels, selected, cx);
+        let scopes = Self::scope_entries(workspace, &labels, selected, cx);
         let pane = self.diffs.get(workspace)?;
-        let mut controls = vec![scope];
-        let menu = diff_header::menu_entries(pane, &on_pick);
-        controls.extend(diff_header::view_controls(
-            "diff-layout",
-            pane,
-            &self.theme,
-            &on_pick,
-        ));
+        let named = labels
+            .get(selected)
+            .filter(|_| pane.scope() != Scope::Branch)
+            .map(|label| Self::scope_name(&self.theme, label));
+        let end = named.into_iter().chain(end).collect();
+        let menu = diff_header::menu_entries(pane, &on_pick, scopes);
+        let controls = diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick);
         let header = ViewHeader {
             controls,
             menu,
@@ -4613,14 +4687,13 @@ impl Shell {
         Some((header, body))
     }
 
-    fn scope_control(
-        &self,
+    fn scope_entries(
         workspace: &str,
-        labels: [String; 3],
+        labels: &[String; 3],
         selected: usize,
         cx: &Context<'_, Self>,
-    ) -> Control {
-        let entries = labels
+    ) -> Vec<Entry> {
+        labels
             .iter()
             .zip(SCOPES)
             .zip(SCOPE_CONTROLS)
@@ -4637,28 +4710,16 @@ impl Shell {
                     });
                 Entry::Item(item)
             })
-            .collect();
-        let width = segments_width(&labels);
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
-            .in_bar()
-            .on_press(&SCOPE_CONTROLS, move |index, window, cx| {
-                let Some(scope) = SCOPES.get(index) else {
-                    return;
-                };
-                shell
-                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
-                    .unwrap_or_default();
-            });
-        Control {
-            width,
-            inline: div()
-                .debug_selector(|| "diff-scope".to_owned())
-                .child(switch)
-                .into_any_element(),
-            entries,
-        }
+            .collect()
+    }
+
+    /// The bar's word for a scope other than the default, with its width.
+    fn scope_name(theme: &Theme, label: &str) -> (f32, AnyElement) {
+        let name = div()
+            .debug_selector(|| "diff-scope".to_owned())
+            .text_color(rgb(theme.color(Token::Ink).hex()))
+            .child(label.to_owned());
+        (button_width(label), name.into_any_element())
     }
 
     fn pane_area(
@@ -5127,6 +5188,7 @@ impl Shell {
         }
         self.take_hidden_keys(window, cx);
         self.attach_visible_terminal(cx);
+        docked_host::follow(self, cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
@@ -5161,7 +5223,7 @@ impl Shell {
         }
         let saved = Saved {
             split: self.diff_column.split,
-            sides: self.diff_column.sides,
+            sides: popout_host::saved_sides(self),
             docked: self.diff_column.docked,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
@@ -6339,14 +6401,7 @@ impl Shell {
         if self.top.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
-        let summary = if split_view::turns_drawn(self) {
-            0.0
-        } else {
-            summary_height()
-        };
-
         f32::from(pr_header::height(&header_host::header(self)))
-            + summary
             + self.banner_height()
             + self.top_line_height()
     }
@@ -6508,16 +6563,25 @@ impl Shell {
         }
     }
 
-    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
-        let url = self
-            .controller
+    fn pull_request_url(&self, ws: &str) -> Option<&str> {
+        self.controller
             .workspaces()
             .cards()
             .iter()
             .find(|card| card.ws == ws)
             .and_then(pull_request)
-            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
-        match url {
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number))
+    }
+
+    fn silence_review(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(call) = self.pull_request_url(ws).map(silence_on_call) {
+            self.carry_out(Outcome::Act(call), window, cx);
+            cx.notify();
+        }
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        match self.pull_request_url(ws) {
             Some(url) => cx.open_url(url),
             None => self.notice = Some(format!("No PR address for {ws}")),
         }
@@ -6620,7 +6684,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(width, &self.theme))
+            .child(self.search.row(&self.theme))
             .children(self.list_status())
             .child(
                 div()
@@ -6742,7 +6806,6 @@ impl Shell {
             self.terminals.show(Vec::new());
         }
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let strip = self.turns_strip(cx);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
             .relative()
@@ -6754,7 +6817,6 @@ impl Shell {
             .children(header)
             .children(top)
             .children(orchestrating.then(|| self.list_status()).flatten())
-            .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
             .children(
@@ -6777,42 +6839,12 @@ impl Shell {
             .child(main)
     }
 
-    /// The summary row above the pane, while no side shows the turns.
-    fn turns_strip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let top = self
-            .top
-            .as_ref()
-            .filter(|_| !split_view::turns_drawn(self))?;
-        let summary_hover = paint(&self.theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
-        let strip = turns_summary(&self.theme, &top.turns.summary(false))
-            .relative()
-            .w_full()
-            .flex_none()
-            .border_b_1()
-            .border_color(rgb(self.theme.color(edge_of(false)).hex()))
-            .child(
-                div()
-                    .id("turns-summary")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(summary_height()))
-                    .cursor_pointer()
-                    // It lies over the summary's text, so its fill lets that show through.
-                    .hover(move |style| style.bg(summary_hover))
-                    .on_press(TURNS_TOGGLE, cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
-            );
-
-        Some(strip.into_any_element())
-    }
-
     /// The summary row and every turn, for whichever pane shows them.
     fn turns_content(&mut self, ws: &str, cx: &Context<'_, Self>) -> AnyElement {
         let Some(top) = self.top.as_mut().filter(|top| top.host.ws() == ws) else {
             return self.unavailable("No turns here");
         };
-        let summary = top.turns.summary(true);
+        let summary = top.turns.summary();
         let count = top.turns.line_count();
         top.follow_turn(top.turns.selected_line());
         // The list draws its rows after this frame's failures are taken.
@@ -6962,7 +6994,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
-    Paused,
+    Armada,
     Review(String),
     Bound(Tab),
     Looped,
@@ -7019,6 +7051,7 @@ struct Switch {
 #[derive(Default)]
 struct Then {
     file: Option<(String, String)>,
+    code: Option<CodeRef>,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }
@@ -7180,18 +7213,39 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
-        pause_armada: {
-            let armada = cx.entity().downgrade();
+        armada: armada_hands(cx, server),
+        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+        silence: {
+            let shell = cx.entity().downgrade();
 
-            Rc::new(move |name, pause, _, cx| {
-                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+            Rc::new(move |ws, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
             })
         },
-        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
     }
 }
 
-const SUMMARY_HOVER_OPACITY: f32 = 0.6;
+fn armada_hands(cx: &Context<'_, Shell>, server: Server) -> workspace_list::ArmadaHands {
+    let paused = cx.entity().downgrade();
+    let ended = paused.clone();
+
+    workspace_list::ArmadaHands {
+        server,
+        pause: Rc::new(move |name, pause, _, cx| {
+            let _gone = paused.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+        }),
+        end: Rc::new(move |name, ending, window, cx| {
+            let ended = ended.clone();
+            let name = name.to_owned();
+            // The menu gives the keyboard back as it closes, so ask after that.
+            window.defer(cx, move |window, cx| {
+                let _gone = ended.update(cx, |shell, cx| {
+                    armada_host::end(shell, &name, ending, window, cx);
+                });
+            });
+        }),
+    }
+}
 
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
@@ -7257,8 +7311,12 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        browser_host::sync(self, window, cx);
+        // a browser in its own window is synced by that window
+        if !popout_host::out(self, popout_host::Panel::Browser) {
+            browser_host::sync(self, window, cx);
+        }
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
@@ -7272,6 +7330,7 @@ impl Render for Shell {
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
+            probe_host::write(self, cx);
             writeln!(std::io::stderr(), "frame").unwrap_or_default();
         }
 

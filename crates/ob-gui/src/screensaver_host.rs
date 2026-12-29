@@ -23,7 +23,7 @@ use super::Shell;
 use crate::status_bar;
 use crate::worker::Event;
 
-/// How long without input starts it. None until the config can set it, so only the palette starts it.
+/// How long without input starts it. None until the config can set it, so nothing starts it by itself.
 const IDLE_AFTER: Option<Duration> = None;
 
 /// What the fleet is made from.

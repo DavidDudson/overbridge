@@ -34,12 +34,15 @@ fn newest_copies(sorted: &[Object]) -> Vec<Object> {
 
             continue;
         };
-        let first = order.get(slot).and_then(|found| found.get("at")).cloned();
+        let first = order.get(slot);
         let mut copy = record.clone();
 
-        if let Some(first_at) = first {
-            copy.insert("at".to_owned(), first_at);
-        }
+        // when and where it was first found outlive a later copy
+        copy.extend(["at", "sha"].into_iter().filter_map(|key| {
+            let value = first.and_then(|found| found.get(key))?;
+
+            Some((key.to_owned(), value.clone()))
+        }));
 
         if let Some(entry) = order.get_mut(slot) {
             *entry = copy;
@@ -158,6 +161,25 @@ mod tests {
         assert_eq!(
             folded.findings.first().map(|found| at(&found.record)),
             Some(10.0)
+        );
+    }
+
+    #[test]
+    fn a_later_copy_keeps_the_commit_the_finding_was_first_found_in() {
+        let found_in = |at: u32, sha: &str| {
+            let mut record = finding("a", at, "s");
+
+            record.insert("sha".to_owned(), json!(sha));
+            record
+        };
+        let folded = resolve(vec![found_in(10, "aaaaaaa"), found_in(30, "bbbbbbb")], 0.0);
+
+        assert_eq!(
+            folded
+                .findings
+                .first()
+                .map(|found| shown(&found.record, "sha")),
+            Some("aaaaaaa".to_owned())
         );
     }
 
