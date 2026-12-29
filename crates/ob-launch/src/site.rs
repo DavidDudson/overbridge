@@ -38,7 +38,7 @@ pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    ob_spawn::find_program(name, var("PATH")?)
+    ob_spawn::find_program(name, var("PATH").unwrap_or_default())
 }
 
 pub fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
@@ -292,5 +292,12 @@ mod tests {
         let found = on_path("tmux", &|_| Some(dir.path().display().to_string()));
 
         assert_eq!(found, None);
+    }
+
+    #[test]
+    fn an_explicit_path_is_found_with_no_path_set() {
+        let found = on_path("/bin/sh", &|_| None);
+
+        assert_eq!(found, Some(PathBuf::from("/bin/sh")));
     }
 }
