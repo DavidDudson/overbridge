@@ -239,6 +239,7 @@ pub(crate) fn thaw_in(
 
         if asked {
             record.shift_remove("waits");
+            record.shift_remove("stranded");
         }
 
         Ok(())

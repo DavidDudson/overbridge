@@ -366,7 +366,7 @@
       ]
     },
     "check-wake": {
-      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false: the agent's check waits in the call and gives up. Root-only.",
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested pause-after-minutes with only queued checks left is paused until then. false: the agent's check waits in the call and gives up. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -374,7 +374,8 @@
           "additionalProperties": false,
           "properties": {
             "agent-wait-seconds": { "description": "How long an agent's check waits for its turn before it detaches. Default: 30.", "type": "integer", "minimum": 1 },
-            "icebox-after-minutes": { "description": "How long an agent rests with only queued checks before its workspace is iceboxed; false never iceboxes it. Default: 10.", "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": false }] }
+            "pause-after-minutes": { "description": "How long an agent rests with only queued checks before its workspace is paused; false never pauses it. Default: 10.", "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": false }] },
+            "icebox-after-minutes": { "description": "Old name of pause-after-minutes, refused from the next major release.", "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": false }] }
           }
         }
       ]

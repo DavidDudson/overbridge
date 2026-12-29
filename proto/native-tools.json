@@ -454,7 +454,12 @@
         },
         {
           "name": "icebox",
-          "description": "Also freeze the workspace until a condition is met",
+          "description": "Old name of pause, refused from the next major release",
+          "type": "boolean"
+        },
+        {
+          "name": "pause",
+          "description": "Also pause the workspace until a condition is met",
           "type": "boolean"
         }
       ],
@@ -923,7 +928,35 @@
       "cli": [
         "icebox"
       ],
-      "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work, unless wait-inbox=true without prune or drop-worktree (checks then keep running)."
+      "description": "Icebox a workspace until a person thaws it: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work. wait-inbox=true is the old name of the pause tool."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "prune",
+          "description": "Delete the repo's icebox.prune paths (untracked only)",
+          "type": "boolean"
+        },
+        {
+          "name": "drop-worktree",
+          "description": "Remove worktrees, keep branches",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "pause",
+      "cli": [
+        "pause"
+      ],
+      "description": "Pause a workspace until its next inbox event: stop apps, write a handoff, close its tab. Claims, unsaved work and checks are kept."
     },
     {
       "positionals": [

@@ -35,6 +35,7 @@ mcp__overbridge__tab [orchestrator]             overbridge tab
 mcp__overbridge__thaw [orchestrator]            overbridge thaw
 mcp__overbridge__relaunch [orchestrator]        overbridge relaunch
 mcp__overbridge__icebox [orchestrator]          overbridge icebox
+mcp__overbridge__pause [orchestrator]           overbridge pause
 mcp__overbridge__model [orchestrator]           overbridge model
 mcp__overbridge__rm [orchestrator]              overbridge rm
 mcp__overbridge__cleanup [orchestrator]         overbridge cleanup

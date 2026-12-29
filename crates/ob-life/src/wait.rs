@@ -1,4 +1,4 @@
-//! `overbridge wait <name> --until <condition>... [--icebox]`: register what a workspace waits for. The watch
+//! `overbridge wait <name> --until <condition>... [--pause]`: register what a workspace waits for. The watch
 //! tick (`watch_waits`) writes one inbox event when a condition is met or can no longer be.
 
 use std::collections::BTreeMap;
@@ -7,7 +7,6 @@ use ob_proto::state::Wait;
 use ob_watch::{BlockReads, WAIT_FORMS, WaitVerdict, describe_wait, parse_wait, wait_verdict};
 use serde_json::json;
 
-use crate::Ctx;
 use crate::args::parse;
 use crate::block::{read_prs, watch_enabled};
 use crate::caller::current_caller;
@@ -17,9 +16,10 @@ use crate::layout::ORCHESTRATION;
 use crate::order::is_removing;
 use crate::state::{read_workspace, require_ws, with_state, workspace};
 use crate::wait_reads::wait_reads;
+use crate::{Ctx, next_major};
 
 const USAGE: &str =
-    "usage: overbridge wait <name> --until <condition> [--until <condition>...] [--icebox]";
+    "usage: overbridge wait <name> --until <condition> [--until <condition>...] [--pause]";
 
 /// Read every PR the waits name, live: a person or agent is waiting for the answer.
 fn live_reads(ctx: &Ctx<'_>, waits: &[Wait]) -> BlockReads {
@@ -68,6 +68,7 @@ fn store(ctx: &mut Ctx<'_>, ws: &str, waits: Option<&[Wait]>) -> Result<(), Fail
     with_state(ctx, |_ctx, state| {
         let record = workspace(state, ws)?;
 
+        record.shift_remove("stranded");
         match waits {
             Some(waits) => {
                 record.insert("waits".to_owned(), waits);
@@ -83,7 +84,10 @@ fn store(ctx: &mut Ctx<'_>, ws: &str, waits: Option<&[Wait]>) -> Result<(), Fail
 
 /// `overbridge wait`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &["until"], &["icebox"])?;
+    let parsed = parse(words, &["until"], &["icebox", "pause"])?;
+    if parsed.flag("icebox") && next_major(ctx) {
+        return Err(Failure::say("`wait --icebox` is now `wait --pause`"));
+    }
     let [asked] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -139,7 +143,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     // stored first: freezing closes the tab of the agent that may be running this
     store(ctx, &ws, Some(&waits))?;
 
-    if !parsed.flag("icebox") {
+    let pauses = parsed.flag("pause");
+    if !(pauses || parsed.flag("icebox")) {
         drop(writeln!(
             ctx.out,
             "{ws} waits for {named}. An inbox event says when"
@@ -177,7 +182,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "iceboxed {ws} until {named}. The handoff is at {path}"
+        "{} {ws} until {named}. The handoff is at {path}",
+        if pauses { "paused" } else { "iceboxed" }
     ));
 
     Ok(())

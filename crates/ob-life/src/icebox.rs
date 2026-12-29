@@ -17,9 +17,8 @@ use ob_git::{CliGit, Git, GitRead as _, Tracked};
 use ob_proto::state::IceboxReason;
 use ob_ws::{ConfigError, Handoff, Reason, Row, repo_config, write as write_handoff};
 
-use crate::Ctx;
 use crate::add::{GIT_LIMIT, get_repo};
-use crate::args::parse;
+use crate::args::{Parsed, parse};
 use crate::failure::Failure;
 use crate::layout::ORCHESTRATION;
 use crate::next::{attention_tabs, landing_tab};
@@ -28,6 +27,7 @@ use crate::order::is_removing;
 use crate::session_agent;
 use crate::state::{read_workspace, repo_names, require_ws, with_state, workspace};
 use crate::up::headless;
+use crate::{Ctx, next_major};
 
 const USAGE: &str = "usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]";
 const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
@@ -601,6 +601,35 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let [asked] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
+    if parsed.flag("wait-inbox") && next_major(ctx) {
+        return Err(Failure::say(
+            "`icebox --wait-inbox` is now `overbridge pause <name>`",
+        ));
+    }
+    let inbox = parsed.flag("wait-inbox").then_some("iceboxed");
+
+    hold(ctx, asked, &parsed, inbox)
+}
+
+/// `overbridge pause`: an inbox event resumes it.
+pub(crate) fn pause(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    let parsed = parse(words, &[], &["prune", "drop-worktree"])?;
+    let [asked] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(
+            "usage: overbridge pause <name> [--prune] [--drop-worktree]",
+        ));
+    };
+
+    hold(ctx, asked, &parsed, Some("paused"))
+}
+
+/// Freeze `asked`. `inbox` is the word to report when an inbox event is to resume it.
+fn hold(
+    ctx: &mut Ctx<'_>,
+    asked: &str,
+    parsed: &Parsed,
+    inbox: Option<&str>,
+) -> Result<(), Failure> {
     let ws = require_ws(ctx, Some(asked))?;
     let record = read_workspace(ctx, &ws)?;
     let reclaim = Reclaim {
@@ -620,7 +649,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         &ws,
         &record,
         &Freezing {
-            reason: if parsed.flag("wait-inbox") {
+            reason: if inbox.is_some() {
                 "inbox-wait"
             } else {
                 "frozen"
@@ -632,7 +661,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         },
     )?;
 
-    drop(writeln!(ctx.out, "iceboxed {ws}. The handoff is at {path}"));
+    let done = inbox.unwrap_or("iceboxed");
+
+    drop(writeln!(ctx.out, "{done} {ws}. The handoff is at {path}"));
 
     Ok(())
 }

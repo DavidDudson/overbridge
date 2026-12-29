@@ -315,12 +315,12 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
 }
 
 fn tick(server: &Server, world: &World, path: &str) -> Res<()> {
-    let ran = run_as(
-        server,
-        world,
-        &["watch", "effect", "blockers"],
-        &[("PATH", path)],
-    )?;
+    tick_with(server, world, path, &[])
+}
+
+fn tick_with(server: &Server, world: &World, path: &str, vars: &[(&str, &str)]) -> Res<()> {
+    let vars = [&[("PATH", path)], vars].concat();
+    let ran = run_as(server, world, &["watch", "effect", "blockers"], &vars)?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
 
@@ -528,6 +528,36 @@ fn a_pr_blocker_closed_unmerged_reaches_the_inbox() -> Res<()> {
         events.contains("can no longer happen: acme/app#4 was closed without merging"),
         "{events}"
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_wait_that_can_never_be_met_wakes_today_and_is_marked_from_the_next_release() -> Res<()> {
+    for (next, woken) in [("", true), ("1", false)] {
+        let server = Server::start(&format!("wait-gone-{next}"));
+        session(&server)?;
+        assert!(
+            server
+                .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+                .ok
+        );
+        let world = world("go")?;
+        pushed(&world)?;
+        let (_running_bin, running) = fake_gh("OPEN", "PENDING")?;
+        let (_closed_bin, closed) = fake_gh("CLOSED", "SUCCESS")?;
+        let words = ["wait", "w2", "--until", "pr-passes:acme/app#4", "--pause"];
+        let registered = run_as(&server, &world, &words, &[("PATH", &running)])?;
+
+        assert_eq!(registered.code, 0, "{}", registered.err);
+
+        tick_with(&server, &world, &closed, &[("OVERBRIDGE_NEXT", next)])?;
+        let record = state(&world)?["workspaces"]["w2"].clone();
+
+        assert_eq!(inbox(&world, "w2").is_ok(), woken, "{record}");
+        assert_eq!(record["stranded"].is_object(), !woken, "{record}");
+        assert_eq!(record["waits"].is_array(), !woken, "{record}");
+    }
 
     Ok(())
 }

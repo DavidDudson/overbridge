@@ -60,7 +60,7 @@ pub(super) fn shelved(record: &Value) -> bool {
 
 /// Whether a pause stops the work in flight.
 pub(super) fn freezes(ctx: &Ctx<'_>) -> bool {
-    ob_proc::next_major() || (ctx.var)("OVERBRIDGE_NEXT").as_deref() == Some("1")
+    crate::next_major(ctx)
 }
 
 /// The armada whose pause holds `ws`: nothing may start or wake its agent. One thawed by hand is not held.

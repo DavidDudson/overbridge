@@ -26,7 +26,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
-| `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox` | any |
+| `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox`, `?pause` | any |
 | `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus`, `?priority` | orchestrator |
 | `mcp__overbridge__armada_ls` | `overbridge armada ls` | `?closed` | any |
 | `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
@@ -45,6 +45,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__thaw` | `overbridge thaw` | `workspace`, `?prompt` | orchestrator |
 | `mcp__overbridge__relaunch` | `overbridge relaunch` | `workspace`, `?no-code-mode`, `?chrome`, `?prompt`, `?fresh`, `?force` | orchestrator |
 | `mcp__overbridge__icebox` | `overbridge icebox` | `workspace`, `?wait-inbox`, `?prune`, `?drop-worktree` | orchestrator |
+| `mcp__overbridge__pause` | `overbridge pause` | `workspace`, `?prune`, `?drop-worktree` | orchestrator |
 | `mcp__overbridge__model` | `overbridge model` | `workspace`, `?model`, `?effort`, `?fresh`, `?force`, `?when-idle`, `?check` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |
