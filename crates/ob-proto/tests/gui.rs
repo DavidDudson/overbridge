@@ -63,6 +63,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-artifacts" => round_trip::<ob_proto::gui::Artifacts>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
             "gui-automation" => round_trip::<ob_proto::gui::Automation>(&json, &file),
+            "gui-departures" => round_trip::<ob_proto::gui::Departures>(&json, &file),
             "gui-releases" => round_trip::<ob_proto::gui::Releases>(&json, &file),
             "gui-finished" => round_trip::<ob_proto::gui::Finished>(&json, &file),
             "gui-finished-summary" => round_trip::<ob_proto::gui::FinishedSummary>(&json, &file),
