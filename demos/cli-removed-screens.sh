@@ -1,4 +1,4 @@
-# A terminal demo: commands the window covers are refused from the next major. `just demo-tui cli-removed-screens`.
+# A terminal demo: artifacts ls/view and explore sync are refused from the next major. `just demo-tui cli-removed-screens`.
 kind=tui
 description="With OVERBRIDGE_NEXT=1, overbridge artifacts ls and explore sync are refused and point at the window."
 poster_at_seconds=10
