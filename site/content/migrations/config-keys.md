@@ -9,7 +9,7 @@ release = "next major"
 
 ## Who is affected
 
-You have any of these in the root `config.yml`: the `logs` block, `timeouts.pass-seconds`, `timeouts.job-seconds`, `timeouts.gh-seconds` or `timeouts.query-seconds`. Or you have `browser.mode: auto` or `browser.idle-close-minutes` there or in a repo's `overbridge.yml`.
+You have any of these in the root `config.yml`: the `logs` block, `timeouts.pass-seconds`, `timeouts.job-seconds`, `timeouts.gh-seconds` or `timeouts.query-seconds`.
 
 ## Steps
 
@@ -19,14 +19,14 @@ You have any of these in the root `config.yml`: the `logs` block, `timeouts.pass
    OVERBRIDGE_NEXT=1 overbridge migrate --dry-run
    ```
 
-2. Delete each listed key. Replace `browser.mode: auto` with `manual`, the default, or delete the line.
+2. Delete each listed key.
 
 ## Check
 
 A real `overbridge migrate` records this step as done, so the list is not a check afterwards. In your workspaces folder, this prints nothing once every key is gone:
 
 ```sh
-grep -nE '^logs:|pass-seconds|job-seconds|gh-seconds|query-seconds|idle-close-minutes|mode: *auto' config.yml */*/overbridge.yml
+grep -nE '^logs:|pass-seconds|job-seconds|gh-seconds|query-seconds' config.yml
 ```
 
 ## Go back

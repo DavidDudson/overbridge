@@ -237,11 +237,15 @@ pub fn paste_request(text: &str) -> Request {
     }
 }
 
+/// A field's selection is not the window's; a password field gives nothing, as in the browser.
+const SELECTION: &str = "(()=>{const e=document.activeElement;if(e&&e.type==='password')return '';\
+return e&&typeof e.selectionStart==='number'?e.value.slice(e.selectionStart,e.selectionEnd):String(window.getSelection())})()";
+
 #[must_use]
 pub fn copy_request() -> Request {
     Request {
         method: "Runtime.evaluate",
-        params: json!({ "expression": "String(window.getSelection())", "returnByValue": true }),
+        params: json!({ "expression": SELECTION, "returnByValue": true }),
     }
 }
 
@@ -250,7 +254,6 @@ pub fn copy_request() -> Request {
 pub fn cast_request(command: CastCommand) -> Option<Request> {
     match command {
         CastCommand::Start {
-            every_nth_frame,
             quality,
             max_width,
             max_height,
@@ -261,7 +264,6 @@ pub fn cast_request(command: CastCommand) -> Option<Request> {
                 "quality": quality,
                 "maxWidth": max_width,
                 "maxHeight": max_height,
-                "everyNthFrame": every_nth_frame,
             }),
         }),
         CastCommand::Stop => Some(Request {
@@ -485,7 +487,7 @@ mod tests {
     #[rstest]
     #[case(CastCommand::Stop, Some(("Page.stopScreencast", json!({}))))]
     #[case(CastCommand::Ack { session_id: 7 }, Some(("Page.screencastFrameAck", json!({"sessionId": 7}))))]
-    #[case(CastCommand::Start { every_nth_frame: 6, quality: 70, max_width: 1920, max_height: 1080 }, Some(("Page.startScreencast", json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080, "everyNthFrame": 6}))))]
+    #[case(CastCommand::Start { quality: 70, max_width: 1920, max_height: 1080 }, Some(("Page.startScreencast", json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080}))))]
     #[case(CastCommand::Paint, None)]
     fn screencast_commands_become_requests(
         #[case] command: CastCommand,

@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::{SPLIT_CONTENT, SPLIT_OPEN_EDITOR};
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use super::{Overlay, PAD, Shell, artifacts_host, docked_host};
+use super::{Overlay, PAD, Shell, artifacts_host, browser_host, docked_host};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
@@ -53,6 +53,15 @@ pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
     }
+}
+
+/// The side of the split that draws `content` itself, not under a followed diff or an editor.
+pub(super) fn shows(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
+    drawn_sides(shell, ws).into_iter().find(|&side| {
+        shell.diff_column.sides.of(side) == content
+            && !peeks(shell, ws, side)
+            && !editor_covers(shell, ws, side)
+    })
 }
 
 fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
@@ -435,7 +444,7 @@ pub(super) fn side_pane(
             let id = session_id(ws, PaneKind::Shell);
             terminal_content(shell, ws, &id, cx)
         }
-        (None, Content::Browser) => shell.unavailable("The browser pane is not built yet"),
+        (None, Content::Browser) => browser_host::area(shell, ws, cx),
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
@@ -445,7 +454,8 @@ pub(super) fn side_pane(
         return turns_side(shell, ws, side, body, cx);
     }
     if !diff {
-        return shell.framed_pane(ws, Some((side, false)), body, cx);
+        let keyboard = content == Content::Browser && browser_host::has_keyboard(shell);
+        return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell
         .diff_column

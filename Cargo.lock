@@ -6699,6 +6699,7 @@ dependencies = [
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",
+ "ob-browser",
  "ob-cache",
  "ob-checkq",
  "ob-checks",

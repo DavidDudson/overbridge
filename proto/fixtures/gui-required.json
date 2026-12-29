@@ -2,6 +2,8 @@
   "Agent": ["agent", "ws"],
   "AgentSettings": ["effort", "model"],
   "AgentState": [],
+  "AppBrowser": ["auto", "idleCloseMinutes", "off"],
+  "CheckoutBrowser": ["browser", "repo", "workspace"],
   "AppProblem": ["owner", "reason", "repo", "workspace"],
   "AppRow": ["available", "dir", "id", "label", "log", "owner", "repo", "status", "workspace"],
   "AppStarter": [],

@@ -44,6 +44,7 @@ ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
+ob-browser = { path = "../ob-browser" }
 ob-config = { path = "../ob-config" }
 ob-diff = { path = "../ob-diff" }
 ob-items = { path = "../ob-items" }

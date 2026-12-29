@@ -1954,6 +1954,18 @@ wire_enum! {
     }
 }
 
+/// How the GUI's browser pane treats a repo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppBrowser {
+    /// `browser.mode: auto`: a ready app opens the pane.
+    pub auto: bool,
+    /// `browser.mode: off`: there is no pane.
+    pub off: bool,
+    /// 0 keeps a hidden browser.
+    pub idle_close_minutes: u32,
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -2040,6 +2052,18 @@ pub struct Components {
 pub struct Apps {
     pub rows: Vec<AppRow>,
     pub problems: Vec<AppProblem>,
+    /// The checkouts whose `browser` settings are not the defaults, with or without apps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub browsers: Vec<CheckoutBrowser>,
+}
+
+/// One checkout's `browser` settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutBrowser {
+    pub workspace: String,
+    pub repo: String,
+    pub browser: AppBrowser,
 }
 
 /// A file a turn changed.
