@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Deferred, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, App, Deferred, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
     APPS_MENU, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
-    PR_MERGE, PR_OPEN,
+    PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
@@ -30,6 +30,7 @@ use crate::overlays::surface;
 use crate::overlays::tooltip::Tooltip;
 use crate::pr_header::{self, CARD_ROW, ROW};
 use crate::pr_log::{PrLog, State};
+use crate::pr_merge::RowActions;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Press {
@@ -42,6 +43,10 @@ pub(crate) enum Press {
     OverChecksPanel(bool),
     CloseChecks,
     Merge,
+    /// The URL of the PR to merge.
+    RowMerge(String),
+    /// The URL of the PR to mark ready or convert to draft.
+    RowDraft(String),
     FailedLog,
     CloseLog,
     Open(String),
@@ -78,6 +83,8 @@ pub(crate) struct Bar<'a> {
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
+    /// One per PR, in the header's order.
+    pub(crate) rows: &'a [Option<RowActions>],
     pub(crate) failed_log: bool,
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
@@ -246,8 +253,8 @@ fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl Int
 
 fn pr_row(
     index: usize,
-    repo: &str,
-    pr: &HeaderPr,
+    (repo, pr): (&str, &HeaderPr),
+    actions: Option<RowActions>,
     theme: &Theme,
     on_press: &OnPress,
 ) -> impl IntoElement {
@@ -296,7 +303,7 @@ fn pr_row(
                 .child(div().flex_1().min_w_0().truncate().child(pr.title.clone()))
                 .child(words(word, token, theme)),
         )
-        .children(pr_header::reviewers_text(pr).map(|listed| words(listed, Token::InkMuted, theme)))
+        .children(reviewers(index, pr, theme, on_press))
         .children(
             pr.checks
                 .as_ref()
@@ -308,16 +315,94 @@ fn pr_row(
                 }),
         )
         .children(links)
+        .children(actions.map(|actions| row_actions(index, pr, actions, theme, on_press)))
 }
 
-fn details(header: &Header, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+/// Each reviewer with a page is a button to it.
+fn reviewers(index: usize, pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<Div> {
+    (!pr.reviewers.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .children(pr.reviewers.iter().enumerate().map(|(at, reviewer)| {
+                let label = pr_header::reviewer_text(reviewer);
+                if reviewer.url.is_empty() {
+                    return words(label, Token::InkMuted, theme).into_any_element();
+                }
+                let open = Rc::clone(on_press);
+                let url = reviewer.url.clone();
+
+                div()
+                    .id(("pr-reviewers", index))
+                    .child(Button::new(("pr-reviewer", at), label, theme).on_press(
+                        PR_REVIEWER,
+                        move |_, window, cx| {
+                            open(Press::Open(url.clone()), window, cx);
+                        },
+                    ))
+                    .into_any_element()
+            }))
+    })
+}
+
+fn row_actions(
+    index: usize,
+    pr: &HeaderPr,
+    actions: RowActions,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> Div {
+    let (draft, merge) = (Rc::clone(on_press), Rc::clone(on_press));
+    let (drafted, merged) = (pr.url.clone(), pr.url.clone());
+
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .child(
+            Button::new(("pr-row-draft", index), actions.draft_label, theme)
+                .disabled(actions.draft_refusal.is_some())
+                .on_press(PR_ROW_DRAFT, move |_, window, cx| {
+                    draft(Press::RowDraft(drafted.clone()), window, cx);
+                }),
+        )
+        .child(
+            Button::new(("pr-row-merge", index), actions.merge_label, theme)
+                .disabled(actions.merge_off)
+                .on_press(PR_ROW_MERGE, move |_, window, cx| {
+                    merge(Press::RowMerge(merged.clone()), window, cx);
+                }),
+        )
+        .children(
+            actions
+                .draft_refusal
+                .filter(|why| actions.merge_refusal != Some(*why))
+                .into_iter()
+                .chain(actions.merge_refusal)
+                .map(|why| words(why.to_owned(), Token::InkMuted, theme)),
+        )
+}
+
+fn details(
+    header: &Header,
+    actions: &[Option<RowActions>],
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl IntoElement {
     let close = Rc::clone(on_press);
     let rows: Vec<_> = header
         .repos
         .iter()
         .flat_map(|repo| repo.prs.iter().map(|pr| (repo.repo.as_str(), pr)))
         .enumerate()
-        .map(|(index, (repo, pr))| pr_row(index, repo, pr, theme, on_press))
+        .map(|(index, (repo, pr))| {
+            let offered = actions.get(index).copied().flatten();
+
+            pr_row(index, (repo, pr), offered, theme, on_press)
+        })
         .collect();
 
     surface(div(), theme, radius::POPUP)
@@ -437,7 +522,7 @@ pub(crate) fn header(
     });
     let panel = bar.log.map(|log| dropped(log_panel(log, theme, on_press)));
     let popover = (bar.open && pr_header::lead(header).is_some())
-        .then(|| dropped(details(header, theme, on_press)));
+        .then(|| dropped(details(header, bar.rows, theme, on_press)));
 
     let graph = pr_header::lead(header)
         .and_then(|pr| Some((pr, pr.checks.as_ref()?, bar.graph_at?)))

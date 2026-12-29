@@ -1269,6 +1269,9 @@ pub struct TopReviewer {
     pub name: String,
     /// `reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.
     pub state: String,
+    /// The reviewer's page on the PR; absent from a cache that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// A PR's checks, `CodeRabbit`'s left out.
@@ -1384,6 +1387,17 @@ pub struct TopButton {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Absent means right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<ButtonSide>,
+}
+
+wire_enum! {
+    /// Which end of the header's row a configured button takes.
+    ButtonSide {
+        Left => "left",
+        Right => "right",
+    }
 }
 
 /// `GET /gui/top/<ws>`: the top panel's lineage, PRs and buttons.

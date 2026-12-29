@@ -1,5 +1,13 @@
 {
   "$defs": {
+    "ButtonSide": {
+      "examples": [
+        "left",
+        "right",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "CheckKind": {
       "examples": [
         "lint",
@@ -393,6 +401,17 @@
           "description": "`<repo>/<id>`.",
           "type": "string"
         },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent means right."
+        },
         "text": {
           "type": [
             "string",
@@ -719,6 +738,13 @@
         "state": {
           "description": "`reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.",
           "type": "string"
+        },
+        "url": {
+          "description": "The reviewer's page on the PR; absent from a cache that predates it.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

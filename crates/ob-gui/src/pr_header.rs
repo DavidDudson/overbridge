@@ -1,4 +1,4 @@
-use ob_gui_api::{Header, HeaderPr, PrState, Token};
+use ob_gui_api::{Header, HeaderPr, PrState, Reviewer, Token};
 
 use crate::{pr_log, pr_merge};
 
@@ -133,14 +133,8 @@ pub(crate) fn checks_text(pr: &HeaderPr) -> Option<(String, Token)> {
     })
 }
 
-pub(crate) fn reviewers_text(pr: &HeaderPr) -> Option<String> {
-    let listed: Vec<_> = pr
-        .reviewers
-        .iter()
-        .map(|reviewer| format!("{}: {}", reviewer.name, reviewer.state))
-        .collect();
-
-    (!listed.is_empty()).then(|| listed.join(" · "))
+pub(crate) fn reviewer_text(reviewer: &Reviewer) -> String {
+    format!("{}: {}", reviewer.name, reviewer.state)
 }
 
 pub(crate) fn title(header: &Header) -> Option<&str> {

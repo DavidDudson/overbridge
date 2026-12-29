@@ -69,6 +69,10 @@ While a workspace has checks running or queued, the header above its agent shows
 
 {{<demo name="gui-header-checks" />}}
 
+The PR header's details panel opens a reviewer's review and offers **Mark ready** or **Convert to draft** and **Merge** for every PR of the workspace. A [button](@/docs/reference/manual.md#buttons) with `side: left` sits before the lineage chips in the header row, and **Rerun button status** in the ⋯ menu and the command palette runs every status command again.
+
+{{<demo name="gui-header-parity" />}}
+
 ## Checks, Perf and Running
 
 - **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
@@ -99,7 +103,7 @@ A banner above a held workspace's pane says why it is held, what it waits on and
 
 ## More menu
 
-The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
+The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, rerun button status, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
 
 To change the window, see [GUI development](@/docs/guides/gui-development.md).
 

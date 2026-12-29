@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. A configured button with side left sits first in the header row, and the command palette runs Rerun button status."
+width = 1280
+height = 720
+video = "gui-header-parity-b819ead5.mp4"
+video_sha256 = "b819ead5c1e39cda5b34d40f41c40f27346ad306909d2dc001237bcd023b4c5d"
+poster = "gui-header-parity-aaf54a94.png"
+poster_sha256 = "aaf54a9437a19e38c8e42b2f5cc4c4d9026f198d2c5ec8b4776ba48bb23ae72e"

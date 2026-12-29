@@ -68,6 +68,8 @@ pub struct HeaderLayer {
 pub struct Reviewer {
     pub name: String,
     pub state: String,
+    /// Empty when there is no page to open.
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
