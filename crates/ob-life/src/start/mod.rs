@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use ob_config::{CONFIG_FILE, ROOT_CONFIG_FILE, parse_yaml, resolve_config};
 use ob_git::{Git, GitRead as _, RepoSpec, bare_path};
-use ob_mux::TabFocus;
 use ob_spawn::capture;
 use ob_stacks::worktree_path;
 use ob_work::{ItemNames, branch_stamp};
@@ -25,15 +24,14 @@ use crate::add::{get_repo, scaffold};
 use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
-use crate::layout::tab_spec;
 use crate::names;
 use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
-use crate::opening::{Opening, log, require_tab, verify_agent};
+use crate::opening::{Opening, log, require_tab};
 use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
-use crate::state::{agent_of, read_state_value, read_workspace};
+use crate::state::{agent_of, read_state_value};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
@@ -406,7 +404,7 @@ fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
     ))
 }
 
-/// Creates a workspace holding `repo` on `branch` with a background tab, or shows the tab of the one already claiming it.
+/// Creates a workspace holding `repo` on `branch` and starts its agent, or starts the agent of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
         repo,
@@ -452,7 +450,6 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         // a refused claim must not leave an empty workspace behind
         let mut io = RemoveIo {
             err: &mut *ctx.err,
-            mux: ctx.mux,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
@@ -465,26 +462,18 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         return Err(fault);
     }
     scaffold(ctx, name)?;
-    let record = read_workspace(ctx, name)?;
-    let first = prompts.prompt.or(prompts.default);
-
     require_tab(
         ctx,
         &Opening {
             ws: name,
-            record: &record,
-            prompt: first,
+            prompt: prompts.prompt.or(prompts.default),
             resume: false,
-            focus: TabFocus::Background,
             role: LaunchRole::Implementer,
         },
     )?;
     drop(writeln!(ctx.out, "{name}"));
-    let cwd = tab_spec(ctx, name, &record, (LaunchRole::Implementer, first), false)?
-        .main
-        .cwd;
 
-    verify_agent(ctx, name, &cwd, first)
+    Ok(())
 }
 
 /// `overbridge start <repo> <id>`.

@@ -1,292 +1,34 @@
-//! `overbridge layout`: the tmux script for a fresh session.
-//!
-//! Tabs are data (`TabSpec`): the orchestration tabs, then each non-iceboxed workspace. `ob_mux::script`
-//! renders the script and server config. A tab resumes its agent when a transcript exists.
+//! What the lifecycle commands share about the workspaces and the orchestration tabs.
 
-use ob_ws::LaunchRole;
-use std::path::Path;
-
-use ob_mux::layout::{PaneSpec, TabSpec};
-use ob_mux::script::{Leader, render};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::host::session_name;
-use crate::state::{js_key_order, mapping_or_empty, read_state_value, repo_names};
+use crate::state::{js_key_order, mapping_or_empty, read_state_value};
 
-type Record = Map<String, Value>;
-
-const SIDEBAR_WIDTH: u32 = 60;
-const TOP_ROWS: u32 = 3;
-const TURNS_ROWS: u32 = 6;
-
-/// The tabs for work across workspaces, in order: the tab and the `overbridge` pane that replaces Claude, if any.
-pub(crate) const ORCHESTRATION: [(&str, Option<&str>); 7] = [
-    ("@root", None),
-    ("@work", Some("worklist")),
-    ("@prs", Some("prs")),
-    ("@requests", Some("requests")),
-    ("@local-review", Some("local-review-pane")),
-    ("@perf", Some("perf")),
-    ("@explore", Some("explore")),
+/// The tabs for work across workspaces, in order.
+pub(crate) const ORCHESTRATION: [&str; 7] = [
+    "@root",
+    "@work",
+    "@prs",
+    "@requests",
+    "@local-review",
+    "@perf",
+    "@explore",
 ];
 
 pub(crate) fn is_tab(name: &str) -> bool {
-    ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
+    ORCHESTRATION.contains(&name)
 }
 
-/// What a tab opens with.
-struct Options {
-    resume: bool,
-    focus: bool,
-    role: LaunchRole,
-    agent_dir: Option<String>,
-    /// The agent's first message.
-    prompt: Option<String>,
-}
-
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
-const fn pane(name: String, cwd: String, command: Vec<String>) -> PaneSpec {
-    PaneSpec {
-        name,
-        cwd,
-        command,
-        size: None,
-        frame: false,
-        percent: None,
-    }
-}
-
-fn then(own: &[String], words: &[&str]) -> Vec<String> {
-    own.iter()
-        .cloned()
-        .chain(words.iter().map(|word| (*word).to_owned()))
-        .collect()
-}
-
-/// The agent's own words after the `--` `overbridge claude` drops: `--continue`, then the first message after its own `--`.
-fn agent_extra(resume: bool, prompt: Option<&str>) -> Vec<String> {
-    let mut words = Vec::new();
-
-    if resume {
-        words.push("--continue".to_owned());
-    }
-    if let Some(text) = prompt.filter(|text| !text.is_empty()) {
-        words.extend(["--".to_owned(), text.to_owned()]);
-    }
-    if !words.is_empty() {
-        words.insert(0, "--".to_owned());
-    }
-
-    words
-}
-
-fn workspace_tab(ctx: &Ctx<'_>, name: &str, width: u32, opts: &Options) -> TabSpec {
-    let own = own_command(ctx);
-    let dir = text(&ctx.env.root.join(name));
-    let mut claude = then(&own, &["claude", name]);
-    claude.extend(opts.role.words().iter().map(|word| (*word).to_owned()));
-    claude.extend(agent_extra(opts.resume, opts.prompt.as_deref()));
-
-    let mut sidebar = pane(
-        "sidebar".to_owned(),
-        dir.clone(),
-        then(&own, &["sidebar", "--ws", name]),
-    );
-    sidebar.size = Some(width);
-
-    let mut top = pane(
-        "top".to_owned(),
-        dir.clone(),
-        then(&own, &["top", "--ws", name]),
-    );
-    top.size = Some(TOP_ROWS);
-
-    let mut main = pane(
-        format!("{name} · claude"),
-        opts.agent_dir.clone().unwrap_or_else(|| dir.clone()),
-        claude,
-    );
-    main.frame = true;
-
-    let mut side = pane(
-        format!("{name} · diff"),
-        dir.clone(),
-        then(&own, &["diff", "pane", "--ws", name]),
-    );
-    side.frame = true;
-
-    let mut turns = pane(
-        format!("{name} · turns"),
-        dir,
-        then(&own, &["turns", "--ws", name]),
-    );
-    turns.size = Some(TURNS_ROWS);
-    turns.frame = true;
-
-    TabSpec {
-        name: name.to_owned(),
-        focus: opts.focus,
-        sidebar,
-        top: Some(top),
-        main,
-        side: Some(side),
-        turns: Some(turns),
-    }
-}
-
-/// The tab the keepers reopen for orchestration tab `tab`: focused, never resumed.
-pub(crate) fn orchestration_spec(
-    ctx: &Ctx<'_>,
-    tab: &str,
-    own_pane: Option<&str>,
-) -> Result<TabSpec, Failure> {
-    let width = sidebar_width(&repos_table(ctx)?)?;
-    let opts = Options {
-        resume: false,
-        focus: true,
-        role: LaunchRole::Implementer,
-        agent_dir: None,
-        prompt: None,
-    };
-
-    Ok(orchestration_tab(ctx, tab, own_pane, width, &opts))
-}
-
-fn orchestration_tab(
-    ctx: &Ctx<'_>,
-    tab: &str,
-    own_pane: Option<&str>,
-    width: u32,
-    opts: &Options,
-) -> TabSpec {
-    let own = own_command(ctx);
-    let dir = text(&ctx.env.root);
-    let (name, command) = own_pane.map_or_else(
-        || {
-            let mut claude = then(&own, &["claude", tab]);
-            if opts.resume {
-                claude.push("--continue".to_owned());
-            }
-            (format!("{tab} · claude"), claude)
-        },
-        |word| (format!("{tab} · {word}"), then(&own, &[word])),
-    );
-    let mut main = pane(name, dir.clone(), command);
-    main.frame = own_pane.is_none();
-
-    let mut sidebar = pane(
-        "sidebar".to_owned(),
-        dir,
-        then(&own, &["sidebar", "--ws", tab]),
-    );
-    sidebar.size = Some(width);
-
-    TabSpec {
-        name: tab.to_owned(),
-        focus: opts.focus,
-        sidebar,
-        top: None,
-        main,
-        side: None,
-        turns: None,
-    }
-}
-
-/// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
+/// The program that runs overbridge in a child: `OVERBRIDGE_SELF` split on spaces, else this executable.
 pub(crate) fn own_command(ctx: &Ctx<'_>) -> Vec<String> {
     ob_launch::own_command(ctx.var)
-}
-
-fn has_transcript(ctx: &Ctx<'_>, dir: &str) -> bool {
-    ob_launch::has_transcript(ctx.var, dir)
 }
 
 /// A workspace agent's start folder: the first repo's worktree, or the workspace folder with no repo or when only it holds transcripts.
 pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String]) -> String {
     ob_launch::agent_dir(ctx.env, ctx.var, name, repos)
-}
-
-/// Whether `ws`'s agent has a conversation to `--continue`.
-pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> bool {
-    ob_launch::can_resume(ctx.env, ctx.var, ws, repos)
-}
-
-/// The tab `overbridge tab` opens for workspace `name`: its agent starts on `prompt`, and in the folder it keeps its conversation in.
-pub(crate) fn tab_spec(
-    ctx: &Ctx<'_>,
-    name: &str,
-    record: &Record,
-    (role, prompt): (LaunchRole, Option<&str>),
-    resume: bool,
-) -> Result<TabSpec, Failure> {
-    let width = sidebar_width(&repos_table(ctx)?)?;
-    let repos = repo_names(record)?;
-    let opts = Options {
-        resume,
-        focus: true,
-        role,
-        agent_dir: Some(agent_dir(ctx, name, &repos)),
-        prompt: prompt.map(str::to_owned),
-    };
-
-    Ok(workspace_tab(ctx, name, width, &opts))
-}
-
-/// `[sidebar] width`: an integer from 12 to 200, a float with a whole value counting as one; a `sidebar` that is not a table sets nothing.
-fn sidebar_width(table: &toml::Table) -> Result<u32, Failure> {
-    let bad = || Failure::say("repos.toml: sidebar.width must be an integer from 12 to 200");
-    let Some(toml::Value::Table(section)) = table.get("sidebar") else {
-        return Ok(SIDEBAR_WIDTH);
-    };
-    let in_range = |columns: u32| (12..=200).contains(&columns);
-
-    match section.get("width") {
-        None => Ok(SIDEBAR_WIDTH),
-        Some(toml::Value::Integer(width)) => u32::try_from(*width)
-            .ok()
-            .filter(|columns| in_range(*columns))
-            .ok_or_else(bad),
-        // a float prints without a fraction or exponent only when its value is whole
-        Some(toml::Value::Float(width)) => format!("{width}")
-            .parse::<u32>()
-            .ok()
-            .filter(|columns| in_range(*columns))
-            .ok_or_else(bad),
-        Some(
-            toml::Value::String(_)
-            | toml::Value::Boolean(_)
-            | toml::Value::Datetime(_)
-            | toml::Value::Array(_)
-            | toml::Value::Table(_),
-        ) => Err(bad()),
-    }
-}
-
-pub(crate) const BAD_LEADER: &str = "repos.toml: keys.leader must be \"off\", or \"ctrl-\" or \"alt-\" and then \"space\" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as \"ctrl-space\"";
-
-/// Whether `[keys] leader` is set to something that is neither `off` nor a leader that is free to take.
-fn bad_leader(table: &toml::Table) -> bool {
-    match table
-        .get("keys")
-        .and_then(toml::Value::as_table)
-        .and_then(|keys| keys.get("leader"))
-    {
-        None => false,
-        Some(toml::Value::String(text)) => text != "off" && Leader::parse(text).is_none(),
-        Some(
-            toml::Value::Integer(_)
-            | toml::Value::Float(_)
-            | toml::Value::Boolean(_)
-            | toml::Value::Datetime(_)
-            | toml::Value::Array(_)
-            | toml::Value::Table(_),
-        ) => true,
-    }
 }
 
 /// `repos.toml` as a table; empty when there is no file.
@@ -299,23 +41,8 @@ pub(crate) fn repos_table(ctx: &Ctx<'_>) -> Result<toml::Table, Failure> {
     }
 }
 
-/// The repos a record claims, by key: a string or an array has one key per element.
-fn claimed_repos(record: &Record) -> Vec<String> {
-    match record.get("repos") {
-        Some(Value::Object(repos)) => js_key_order(repos).into_iter().cloned().collect(),
-        Some(Value::Array(items)) => (0..items.len()).map(|index| index.to_string()).collect(),
-        Some(Value::String(text)) => (0..text.encode_utf16().count())
-            .map(|index| index.to_string())
-            .collect(),
-        Some(Value::Null | Value::Bool(_) | Value::Number(_)) | None => Vec::new(),
-    }
-}
-
-/// The workspaces that get a tab: name and where the agent starts.
-pub(crate) type Tabbed = Vec<(String, String)>;
-
-/// Every workspace that gets a tab, in the sidebar's order, with where its agent starts.
-pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
+/// Every workspace that gets an agent, in the sidebar's order.
+pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Vec<String>, Failure> {
     let state = read_state_value(ctx)?;
     let all = state
         .as_ref()
@@ -325,27 +52,52 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
 
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
 
-    let mut out = Vec::new();
-    for name in names {
-        let record = mapping_or_empty(all.and_then(|found| found.get(name)));
+    Ok(names
+        .into_iter()
+        .filter(|name| {
+            mapping_or_empty(all.and_then(|found| found.get(*name)))
+                .get("iceboxed")
+                .is_none()
+        })
+        .cloned()
+        .collect())
+}
 
-        if record.get("iceboxed").is_some() {
-            continue;
+/// The leader chord of the window's keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Leader {
+    pub(crate) ctrl: bool,
+    pub(crate) key: String,
+}
+
+/// Letters `ctrl-` cannot take: the terminal and the shell read them.
+const CONTROL_LETTERS: [&str; 8] = ["c", "d", "z", "h", "i", "j", "l", "m"];
+
+impl Leader {
+    /// None unless `ctrl-` or `alt-` with `space` or a free letter.
+    fn parse(text: &str) -> Option<Self> {
+        let lower = text.trim().to_lowercase();
+        let (modifier, key) = lower.split_once('-')?;
+        let letter = key.len() == 1 && key.chars().all(|ch| ch.is_ascii_lowercase());
+
+        if !(letter || key == "space") || !(modifier == "ctrl" || modifier == "alt") {
+            return None;
         }
-        let repos = claimed_repos(&record);
-        let start = agent_dir(ctx, name, &repos);
-        out.push((name.clone(), start));
+
+        let ctrl = modifier == "ctrl";
+
+        if (ctrl && CONTROL_LETTERS.contains(&key)) || (!ctrl && key == "w") {
+            return None;
+        }
+
+        Some(Self {
+            ctrl,
+            key: key.to_owned(),
+        })
     }
-    Ok(out)
 }
 
-/// What a fresh session is built from.
-pub(crate) struct Planned {
-    /// The tmux script that opens every tab.
-    pub(crate) script: String,
-}
-
-/// The configured leader: `ctrl-space` unless `off`, or unless the setting is bad, which warns and uses the default.
+/// The configured leader: `ctrl-space` unless `off`; a bad setting uses the default.
 pub(crate) fn leader_of(table: &toml::Table) -> Option<Leader> {
     let default = || Leader {
         ctrl: true,
@@ -369,57 +121,4 @@ pub(crate) fn leader_of(table: &toml::Table) -> Option<Leader> {
         )
         | None => Some(default()),
     }
-}
-
-/// The script of a fresh session over `tabs`; a bad leader is warned about, not refused.
-pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure> {
-    let table = repos_table(ctx)?;
-    let width = sidebar_width(&table)?;
-    if bad_leader(&table) {
-        drop(writeln!(
-            ctx.err,
-            "overbridge: {BAD_LEADER}. Using the default leader"
-        ));
-    }
-
-    let mut specs = Vec::new();
-    let root_dir = text(&ctx.env.root);
-
-    for (index, (tab, own_pane)) in ORCHESTRATION.iter().enumerate() {
-        let resume = own_pane.is_none() && has_transcript(ctx, &root_dir);
-        let opts = Options {
-            resume,
-            focus: index == 0,
-            role: LaunchRole::Implementer,
-            agent_dir: None,
-            prompt: None,
-        };
-        specs.push(orchestration_tab(ctx, tab, *own_pane, width, &opts));
-    }
-    for (name, start) in tabs {
-        let resume = has_transcript(ctx, start);
-        let opts = Options {
-            resume,
-            focus: false,
-            role: LaunchRole::Implementer,
-            agent_dir: Some(start.clone()),
-            prompt: None,
-        };
-        specs.push(workspace_tab(ctx, name, width, &opts));
-    }
-
-    Ok(Planned {
-        script: render(&session_name(ctx.var), &specs),
-    })
-}
-
-/// `overbridge layout`: print the tmux script of a fresh session.
-pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    drop(writeln!(ctx.err, "layout: generated tmux script"));
-    let tabs = tabbed(ctx)?;
-    let planned = plan(ctx, &tabs)?;
-
-    // a closed stdout ends the script early and is not an error of the command
-    drop(write!(ctx.out, "{}", planned.script));
-    Ok(())
 }

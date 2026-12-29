@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the fixture root the lifecycle goldens run over: a bare clone of `app` and workspaces w1 (on feat/x) and w2
 # (detached, already marked for cleanup), each with a real linked worktree. Usage: world.sh <root> [variant]
-# The variants `send`, `go`, `layout*` and `frz*` add the workspaces w3 and w4 (iceboxed), which hold no worktree.
+# The variants `send`, `go` and `frz*` add the workspaces w3 and w4 (iceboxed), which hold no worktree.
 set -euo pipefail
 root="$1"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next* | up* | gui* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layoutnames | go | next* | up* | gui* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -80,81 +80,32 @@ case "${2:-}" in
   mdlws) jq '.workspaces.w1.launch = {env: {}, args: ["--model", "haiku"]}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
-# layout variants: the sidebar width, the leader, and a transcript for resume
 case "${2:-}" in
-  layoutwide) printf '[sidebar]\nwidth = 80\n[keys]\nleader = "alt-x"\n' >> "$root/repos.toml" ;;
-  layoutnarrow) printf '[sidebar]\nwidth = 5\n' >> "$root/repos.toml" ;;
-  layoutoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
-  layoutbadleader) printf '[keys]\nleader = "ctrl-c"\n' >> "$root/repos.toml" ;;
-  layoutresume)
-    real="$(cd "$root" && pwd -P)"
-    for dir in "$real/w1/app" "$real/w3" "$real"; do
-      folder="$real/claude-config/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
-      mkdir -p "$folder" && : > "$folder/a.jsonl"
-    done ;;
-  layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
-  layoutscalar) { printf 'sidebar = 5\nkeys = 1\n'; cat "$root/repos.toml"; } > "$root/repos.tmp"; mv "$root/repos.tmp" "$root/repos.toml" ;;
-  layoutfloat) printf '[sidebar]\nwidth = 80.0\n' >> "$root/repos.toml" ;;
-  layoutfraction) printf '[sidebar]\nwidth = 80.5\n' >> "$root/repos.toml" ;;
-  layoutstring) printf '[sidebar]\nwidth = "wide"\n' >> "$root/repos.toml" ;;
-  layoutrecord) jq '.workspaces.w1 = 5' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
-  layoutrepos) jq '.workspaces.w1.repos = "ab" | del(.workspaces.w2.repos) | .workspaces.w3.repos = [7]' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   layoutnames | nextnames*)
     jq '.workspaces.a_b = .workspaces.w1 | .workspaces["a.b"] = .workspaces.w2 | .workspaces["a-b"] = .workspaces.w2 | .workspaces.w01 = .workspaces.w2 | .workspaces["05"] = .workspaces.w2 | .workspaces["5"] = .workspaces.w2 | .workspaces.W10 = .workspaces.w2 | .workspaces.w2x = .workspaces.w2' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
-# up and gui variants: a tmux that logs its words to tmux.log, a GUI that reports and exits 3
+# go and next variants: an open window showing no workspace, held by the test process
+case "${2:-}" in go | next*) printf '{"%s": null}\n' "$PPID" > "$root/.overbridge/gui-current.json" ;; esac
+
+# up and gui variants: a GUI that reports and exits 3
 case "${2:-}" in
   up* | gui*)
     mkdir -p "$root/bin" "$root/home" "$root/claude-config"
-    cat > "$root/bin/tmux" <<'SH'
-#!/bin/sh
-here="$(cd "$(dirname "$0")/.." && pwd)"
-printf '%s\n' "$*" >> "$here/tmux.log"
-if [ "$1" = has-session ] && [ ! -e "$here/tmux.alive" ]; then exit 1; fi
-exit 0
-SH
     cat > "$root/bin/ob-gui" <<'SH'
 #!/bin/sh
 echo "gui theme=$OB_GUI_THEME args=$# root=$OB_GUI_ROOT sock=${OB_GUI_SOCKET:+set}" >> "$(dirname "$0")/../gui.log"
 exit 3
 SH
-    chmod +x "$root/bin/tmux" "$root/bin/ob-gui" ;;
+    chmod +x "$root/bin/ob-gui" ;;
 esac
 case "${2:-}" in
   guirun) printf '[gui]\nenabled = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
   guimissing) printf '[gui]\nenabled = true\n' >> "$root/repos.toml"; rm -f "$root/bin/ob-gui" ;;
   upguirun | upguifresh) printf '[gui]\nenabled = true\ndefault = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
   upguinotheme) printf '[gui]\nenabled = true\ndefault = true\ntheme = ""\n' >> "$root/repos.toml" ;;
-esac
-
-# keys variants: the leader in repos.toml and the bindings block of the root config
-case "${2:-}" in
-  keysleader) printf '[keys]\nleader = "alt-x"\n' >> "$root/repos.toml" ;;
-  keysoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
-  keysbadleader) printf '[keys]\nleader = "alt-w"\n' >> "$root/repos.toml" ;;
-  keysbindings)
-    cat > "$root/config.yml" <<'YAML'
-version: 1
-bindings:
-  sidebar:
-    N: { label: note, prompt: Note, run: 'overbridge note "$OVERBRIDGE_INPUT"' }
-    j: { label: jump, run: echo hi }
-    "1": { label: digit, run: echo one }
-  tickets:
-    T: { label: ticket sync, send: /ticket-sync, to: '@root' }
-    o: { label: opener, run: open }
-  prs:
-    C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
-    A: { label: auto, send: /auto }
-    w: { label: watching, send: /watch, prompt: Why }
-YAML
-    ;;
-  keysbadbindings)
-    printf 'version: 1\nbindings:\n  sidebar:\n    N: { label: note, run: 7 }\n    P: { label: both }\n' > "$root/config.yml" ;;
-  keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
 esac
 
 # add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin)

@@ -1,55 +1,34 @@
 //! `send` and agent-notifying watch effects: each lands as one event in the workspace's inbox.
 //!
-//! obd is a fake on a private socket and tmux a private server, so the user's sessions are untouched.
+//! obd is a fake on a private socket, so the user's sessions are untouched.
 
 mod common;
 mod fake_list;
-mod tmux;
+#[expect(dead_code, reason = "this binary reads nothing typed into a session")]
+mod fake_obd;
 
 use std::path::Path;
 
 use common::{Opts, Ran, Res, drive, drive_with, world};
 use fake_list::FakeList;
-use ob_mux::exec::System;
-use ob_mux::tmux::{Client, Options};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
-use tmux::{Server, args};
 
-/// A tab `tab` with an agent-titled pane that stays open (so the server lives on).
-fn open_agent_pane(server: &Server, tab: &str) -> Res<()> {
-    let script = "cat";
-    let opened = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        tab,
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "sh",
-        "-c",
-        script,
-    ]);
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
 
-    if !opened.ok {
-        return Err(format!("tmux new-session failed: {}", opened.stderr).into());
-    }
-    let titled = server.tmux(&[
-        "select-pane",
-        "-t",
-        &format!("ob:{tab}"),
-        "-T",
-        &format!("{tab} · claude"),
-    ]);
+/// A live launcher for `ws`, so its agent counts as running.
+fn run_agent(root: &Path, ws: &str) -> Res<()> {
+    let pid = std::process::id();
 
-    if titled.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux select-pane failed: {}", titled.stderr).into())
-    }
+    ob_pty::supervise::write_launcher(
+        &root.join(".overbridge"),
+        ws,
+        ob_pty::supervise::Launcher { pid, child: pid },
+    )?;
+
+    Ok(())
 }
 
 fn text_of(event: &serde_json::Value, key: &str) -> String {
@@ -78,10 +57,9 @@ fn inbox(root: &Path) -> Res<Vec<(String, String)>> {
 #[test]
 fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> {
     let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
     let words = args(&["send", "w3", "/pickup #3\nthen ship"]);
 
-    let ran = drive(&world, None, &words, &mux, &[])?;
+    let ran = drive(&world, None, &words, &[])?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
@@ -102,15 +80,8 @@ fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> 
 #[test]
 fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()> {
     let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
 
-    let ran = drive(
-        &world,
-        None,
-        &args(&["send", "@root", "status?"]),
-        &mux,
-        &[],
-    )?;
+    let ran = drive(&world, None, &args(&["send", "@root", "status?"]), &[])?;
     let held = std::fs::read_to_string(world.root.join(".overbridge/inbox/@root.json"))?;
 
     assert_eq!(
@@ -119,7 +90,7 @@ fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()>
     );
     assert!(held.contains("status?"), "{held}");
 
-    let pane_only = drive(&world, None, &args(&["send", "@prs", "status?"]), &mux, &[])?;
+    let pane_only = drive(&world, None, &args(&["send", "@prs", "status?"]), &[])?;
 
     assert_eq!(pane_only.code, 1, "{}", pane_only.out);
 
@@ -143,14 +114,12 @@ fn tasks(root: &Path) -> Res<Vec<(String, String)>> {
         }))
 }
 
-fn effect(world: &common::World, server: &Server, kind: &str, input: &str) -> Res<Ran> {
+fn effect(world: &common::World, kind: &str, input: &str) -> Res<Ran> {
     drive_with(
         world,
         None,
         &args(&["watch", "effect", kind]),
-        &server.client("ob"),
         Opts {
-            extra: &[],
             stdin: input,
             ..Opts::default()
         },
@@ -159,15 +128,9 @@ fn effect(world: &common::World, server: &Server, kind: &str, input: &str) -> Re
 
 #[test]
 fn the_nudge_effect_puts_the_prompt_in_the_inbox_and_answers_true() -> Res<()> {
-    let server = Server::start("nudge-effect");
     let world = world("send")?;
 
-    let ran = effect(
-        &world,
-        &server,
-        "nudge",
-        r#"{"ws":"w3","prompt":"CI is green"}"#,
-    )?;
+    let ran = effect(&world, "nudge", r#"{"ws":"w3","prompt":"CI is green"}"#)?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
@@ -183,12 +146,10 @@ fn the_nudge_effect_puts_the_prompt_in_the_inbox_and_answers_true() -> Res<()> {
 
 #[test]
 fn a_nudge_opens_the_task_of_its_cause() -> Res<()> {
-    let server = Server::start("nudge-causes");
     let world = world("send")?;
 
     effect(
         &world,
-        &server,
         "nudge",
         r#"{"ws":"w3","prompt":"fix it","causes":[{"kind":"ci","repo":"o/r","pr":7}]}"#,
     )?;
@@ -203,10 +164,9 @@ fn a_nudge_opens_the_task_of_its_cause() -> Res<()> {
 
 #[test]
 fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
-    let server = Server::start("nudge-fails");
     let world = world("send")?;
 
-    let no_ws = effect(&world, &server, "nudge", "{}")?;
+    let no_ws = effect(&world, "nudge", "{}")?;
 
     assert_eq!(
         (no_ws.code, no_ws.out.as_str()),
@@ -218,9 +178,8 @@ fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
 
 #[test]
 fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
-    let server = Server::start("remove-refused");
     let world = world("send")?;
-    let ran = effect(&world, &server, "remove", r#"{"ws":"@prs"}"#)?;
+    let ran = effect(&world, "remove", r#"{"ws":"@prs"}"#)?;
     let reply: serde_json::Value = serde_json::from_str(&ran.out)?;
 
     assert_eq!(
@@ -235,12 +194,21 @@ fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
 
 #[test]
 fn the_deliver_effect_puts_the_task_in_a_live_agents_inbox() -> Res<()> {
-    let server = Server::start("deliver-effect");
     let world = world("send")?;
-    open_agent_pane(&server, "w3")?;
+    let obd = FakeObd::serving(&[])?;
+    run_agent(&world.root, "w3")?;
     let input = r#"{"entry":{"repo":"r","slug":"o/r","branch":"b","pr":7,"ws":"w3","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"fix CI"}"#;
 
-    let ran = effect(&world, &server, "deliver", input)?;
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "deliver"]),
+        Opts {
+            stdin: input,
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )?;
 
     assert_eq!(
         (ran.code, ran.out.as_str()),
@@ -303,16 +271,14 @@ fn watched_conflict(root: &Path) -> Res<FakeList> {
 
 #[test]
 fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
-    let server = Server::start("wake-conflict");
-    open_agent_pane(&server, "w3")?;
     let world = world("send")?;
+    run_agent(&world.root, "w3")?;
     let list = watched_conflict(&world.root)?;
 
     let ran = drive_with(
         &world,
         None,
         &args(&["watch", "wake", "o/r#7"]),
-        &server.client("ob"),
         Opts {
             obd: Some(&list.api),
             ..Opts::default()
@@ -344,9 +310,8 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
 
 #[test]
 fn a_conflict_that_auto_syncs_wakes_no_agent() -> Res<()> {
-    let server = Server::start("auto-sync");
-    open_agent_pane(&server, "other")?;
     let world = world("send")?;
+    let obd = FakeObd::serving(&[])?;
     let worktree = world.root.join("w3/app");
     std::fs::create_dir_all(&worktree)?;
 
@@ -388,10 +353,10 @@ fn a_conflict_that_auto_syncs_wakes_no_agent() -> Res<()> {
         &world,
         None,
         &args(&["watch", "effect", "deliver"]),
-        &server.client("ob"),
         Opts {
             extra: &[("OVERBRIDGE_SELF", &own)],
             stdin: input,
+            obd: Some(&obd.api),
             ..Opts::default()
         },
     )?;

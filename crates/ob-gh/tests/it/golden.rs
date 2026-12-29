@@ -109,6 +109,14 @@ impl GhDeps for Deps {
     async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
         run_gh_request(&self.rig.bulk, req).await
     }
+    fn diff(
+        &self,
+        repo: &str,
+        number: u64,
+        fresh: bool,
+    ) -> impl Future<Output = Result<String, String>> + Send {
+        std::future::ready(Ok(format!("diff of {repo}#{number} fresh={fresh}\n")))
+    }
     fn repo(&self) -> Option<String> {
         self.repo.clone()
     }
@@ -243,6 +251,37 @@ async fn issues_with_comments_prints_them_under_the_item() {
     assert_eq!(
         out,
         "#7 issue OPEN \"t\" u  (live)\n2 comments, showing the newest 1\n--- kim 2026-01-02T00:00:00Z\nsecond\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pr_with_comments_prints_its_body_and_comments() {
+    let node = json!({
+        "__typename": "PullRequest", "number": 7, "title": "t", "state": "OPEN", "url": "u",
+        "headRefName": "f", "body": "why",
+        "repository": { "nameWithOwner": "acme/app" },
+        "comments": { "totalCount": 1, "nodes": [
+            { "body": "ok", "createdAt": "2026-01-02T00:00:00Z", "author": { "login": "kim" } },
+        ] },
+    });
+    let reply = json!({ "data": { "repository": { "i7": node } } });
+
+    let (code, out, _) = ran(&["issues", "7", "--body", "--comments"], reply).await;
+
+    assert_eq!(code, 0);
+    assert!(
+        out.ends_with("why\n--- kim 2026-01-02T00:00:00Z\nok\n"),
+        "{out}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn diff_prints_the_named_prs_diff_as_read() {
+    let (code, out, sent) = ran(&["diff", "#7", "--fresh"], json!({})).await;
+
+    assert_eq!(
+        (code, out.as_str(), sent.len()),
+        (0, "diff of acme/app#7 fresh=true\n", 0)
     );
 }
 

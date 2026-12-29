@@ -1,57 +1,44 @@
-//! `icebox --prune` and `--drop-worktree` and the apps an icebox stops, over real git worktrees, real processes and a real tmux server.
+//! `icebox --prune` and `--drop-worktree` and the apps an icebox stops, over real git worktrees and real processes.
 
+#[expect(dead_code, reason = "this binary runs every command with options")]
 mod common;
-mod tmux;
+mod fake_obd;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive_with, world};
+use fake_obd::FakeObd;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use tmux::{Server, args};
 
-fn session(server: &Server) -> Res<()> {
-    let made = server.tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "ob",
-        "-n",
-        "@root",
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "cat",
-    ]);
-
-    if made.ok {
-        Ok(())
-    } else {
-        Err(format!("tmux could not start: {}", made.stderr).into())
-    }
+fn server() -> Res<FakeObd> {
+    Ok(FakeObd::serving(&[
+        "/agent/ensure/w1",
+        "/session/workspace/w1/reap",
+    ])?)
 }
 
-fn open_tab(server: &Server, name: &str) {
-    let opened = server.tmux(&["new-window", "-d", "-t", "ob", "-n", name, "cat"]);
-    assert!(opened.ok, "tmux could not open {name}: {}", opened.stderr);
+fn run(obd: &FakeObd, world: &World, words: &[&str]) -> Res<Ran> {
+    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+    drive_with(
+        world,
+        None,
+        &words,
+        Opts {
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )
 }
 
-fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
-    drive(world, None, &args(words), &server.client("ob"), &[])
+/// What a server is asked when `w1`'s agent is ended.
+fn reaped() -> [(String, String); 1] {
+    [("/session/workspace/w1/reap".to_owned(), String::new())]
 }
 
 fn state(world: &World) -> Res<Value> {
     Ok(serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?)
-}
-
-fn windows(server: &Server) -> Vec<String> {
-    server
-        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
-        .stdout
-        .lines()
-        .map(str::to_owned)
-        .collect()
 }
 
 /// The worktrees git lists for the bare clone of `app`.
@@ -79,13 +66,11 @@ fn process_alive(pid: u64) -> bool {
 
 #[test]
 fn pruning_deletes_only_what_git_ignores_and_keeps_the_rest_with_its_reason() -> Res<()> {
-    let server = Server::start("freeze-prune");
-    session(&server)?;
-    open_tab(&server, "w1");
+    let obd = server()?;
     let world = world("frzprune")?;
     let app = world.root.join("w1/app");
 
-    let ran = run(&server, &world, &["icebox", "w1", "--prune"])?;
+    let ran = run(&obd, &world, &["icebox", "w1", "--prune"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert!(
@@ -100,20 +85,18 @@ fn pruning_deletes_only_what_git_ignores_and_keeps_the_rest_with_its_reason() ->
     assert!(!app.join("node_modules").exists());
     assert!(app.join("tracked.txt").exists() && app.join("kept.md").exists());
     assert!(std::path::Path::new(&format!("{}.out/out.txt", world.root.display())).exists());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), reaped());
 
     Ok(())
 }
 
 #[test]
 fn dropping_removes_the_worktree_and_records_the_branch_for_thaw() -> Res<()> {
-    let server = Server::start("freeze-drop");
-    session(&server)?;
-    open_tab(&server, "w1");
+    let obd = server()?;
     let world = world("frzprune")?;
 
     let ran = run(
-        &server,
+        &obd,
         &world,
         &["icebox", "w1", "--prune", "--drop-worktree"],
     )?;
@@ -139,20 +122,18 @@ fn dropping_removes_the_worktree_and_records_the_branch_for_thaw() -> Res<()> {
         handoff.contains("was run and recreated the worktrees."),
         "{handoff}"
     );
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), reaped());
 
     Ok(())
 }
 
 #[test]
 fn a_drop_that_would_lose_ignored_files_is_refused_before_anything_changes() -> Res<()> {
-    let server = Server::start("freeze-lose");
-    session(&server)?;
-    open_tab(&server, "w1");
+    let obd = server()?;
     let world = world("frzprune")?;
     let before = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
 
-    let ran = run(&server, &world, &["icebox", "w1", "--drop-worktree"])?;
+    let ran = run(&obd, &world, &["icebox", "w1", "--drop-worktree"])?;
 
     assert_eq!(
         (ran.code, ran.err.as_str()),
@@ -166,19 +147,17 @@ fn a_drop_that_would_lose_ignored_files_is_refused_before_anything_changes() -> 
         before
     );
     assert!(world.root.join("w1/app/node_modules/pkg/a.js").exists());
-    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(obd.typed(), []);
 
     Ok(())
 }
 
 #[test]
-fn a_drop_git_refuses_leaves_the_workspace_iceboxed_and_still_closes_its_tab() -> Res<()> {
-    let server = Server::start("freeze-locked");
-    session(&server)?;
-    open_tab(&server, "w1");
+fn a_drop_git_refuses_leaves_the_workspace_iceboxed_and_still_ends_its_agent() -> Res<()> {
+    let obd = server()?;
     let world = world("frzlocked")?;
 
-    let ran = run(&server, &world, &["icebox", "w1", "--drop-worktree"])?;
+    let ran = run(&obd, &world, &["icebox", "w1", "--drop-worktree"])?;
 
     assert_eq!(ran.code, 1);
     assert!(
@@ -190,16 +169,14 @@ fn a_drop_git_refuses_leaves_the_workspace_iceboxed_and_still_closes_its_tab() -
     );
     assert!(state(&world)?["workspaces"]["w1"]["iceboxed"].is_object());
     assert!(world.root.join("w1/app").exists());
-    assert_eq!(windows(&server), ["@root"]);
+    assert_eq!(obd.typed(), reaped());
 
     Ok(())
 }
 
 #[test]
 fn an_icebox_stops_every_running_app_whatever_its_when_and_closes_the_browser_panel() -> Res<()> {
-    let server = Server::start("freeze-apps");
-    session(&server)?;
-    open_tab(&server, "w1");
+    let obd = server()?;
     let world = world("frzapp")?;
     let records = world.root.join("w1/.overbridge/apps/app");
     let mut pids = Vec::new();
@@ -213,7 +190,7 @@ fn an_icebox_stops_every_running_app_whatever_its_when_and_closes_the_browser_pa
     }
     assert!(process_alive(pids[0]));
 
-    let ran = run(&server, &world, &["icebox", "w1"])?;
+    let ran = run(&obd, &world, &["icebox", "w1"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
 

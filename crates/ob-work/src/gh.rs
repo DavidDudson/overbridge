@@ -8,7 +8,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
-use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read_locally};
+use ob_gh::{
+    ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally, read_locally,
+};
 use ob_ids::GithubRepo;
 use serde_json::Value;
 
@@ -81,6 +83,23 @@ impl GhDeps for Deps<'_> {
         }
     }
 
+    async fn diff(&self, repo: &str, number: u64, fresh: bool) -> Result<String, String> {
+        let query = format!(
+            "/view/pr-diff?repo={repo}&number={number}&raw=1{}",
+            if fresh { "&fresh=1" } else { "" }
+        );
+        let served = self
+            .server
+            .get(&query)
+            .filter(|(status, _)| *status == 200)
+            .and_then(|(_, body)| served_diff(&body));
+
+        match served {
+            Some(read) => read,
+            None => pr_diff_locally(repo, number, fresh).await,
+        }
+    }
+
     fn repo(&self) -> Option<String> {
         if let Some(here) = slug_of_dir(&self.env.cwd) {
             return Some(here);
@@ -137,7 +156,15 @@ impl GhDeps for Deps<'_> {
     }
 }
 
-/// `gh <issues|pr-state|linked|prs|search> ...`.
+/// `{"diff"}` or `{"error"}`; anything else is no answer.
+fn served_diff(body: &str) -> Option<Result<String, String>> {
+    let reply: Value = serde_json::from_str(body).ok()?;
+    let text = |key: &str| reply.get(key)?.as_str().map(str::to_owned);
+
+    text("diff").map(Ok).or_else(|| text("error").map(Err))
+}
+
+/// `gh <issues|pr-state|linked|prs|search|diff> ...`.
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
@@ -220,6 +247,20 @@ mod tests {
             String::from_utf8_lossy(&out).into_owned(),
             String::from_utf8_lossy(&err).into_owned(),
         )
+    }
+
+    #[rstest]
+    #[case::diff(r#"{"diff":"d\n"}"#, Some(Ok("d\n")))]
+    #[case::error(r#"{"error":"no"}"#, Some(Err("no")))]
+    #[case::view(r#"{"repos":[]}"#, None)]
+    #[case::not_json("", None)]
+    fn a_served_diff_is_read_from_the_reply(
+        #[case] body: &str,
+        #[case] want: Option<Result<&str, &str>>,
+    ) {
+        let want = want.map(|read| read.map(str::to_owned).map_err(str::to_owned));
+
+        assert_eq!(served_diff(body), want);
     }
 
     #[test]

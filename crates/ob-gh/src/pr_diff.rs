@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ob_ids::RepoSlug;
 use serde_json::Value;
 
-use crate::client::{GhClient, GhError, RestReply};
+use crate::client::{ClientConfig, GhClient, GhError, RestReply};
 use crate::interdiff::interdiff;
+use crate::rate::{RateGate, system_clock};
 
 const DIFF: &str = "application/vnd.github.diff";
 
@@ -52,15 +53,82 @@ pub async fn open_pr_diff(
     number: u64,
     since: Option<&str>,
 ) -> Result<Option<String>, GhError> {
-    if repo.parse::<RepoSlug>().is_err() {
-        return Err(GhError::Transport(format!("not a repository: {repo}")));
-    }
-    let path = format!("/repos/{repo}/pulls/{number}");
+    let path = pull_path(repo, number)?;
     let pull = ok(client.rest_get(&path, &[], false).await?)?;
     let pull = serde_json::from_str::<Value>(&pull).unwrap_or_default();
     if pull.get("state").and_then(Value::as_str) != Some("open") {
         return Ok(None);
     }
+    let target = Target {
+        client,
+        repo,
+        path,
+        fresh: false,
+    };
+    diff_at(&target, cache, &pull, since).await.map(Some)
+}
+
+fn pull_path(repo: &str, number: u64) -> Result<String, GhError> {
+    if repo.parse::<RepoSlug>().is_err() {
+        return Err(GhError::Transport(format!("not a repository: {repo}")));
+    }
+    Ok(format!("/repos/{repo}/pulls/{number}"))
+}
+
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "the `# Errors` section is a comment, which needs approval"
+)]
+pub async fn pr_diff(
+    client: &GhClient,
+    cache: &DiffCache,
+    repo: &str,
+    number: u64,
+    fresh: bool,
+) -> Result<String, GhError> {
+    let path = pull_path(repo, number)?;
+    let pull = ok(client.rest_get(&path, &[], fresh).await?)?;
+    let pull = serde_json::from_str::<Value>(&pull).unwrap_or_default();
+    let target = Target {
+        client,
+        repo,
+        path,
+        fresh,
+    };
+    diff_at(&target, cache, &pull, None).await
+}
+
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "the `# Errors` section is a comment, which needs approval"
+)]
+pub async fn pr_diff_locally(repo: &str, number: u64, fresh: bool) -> Result<String, String> {
+    let gate = Arc::new(RateGate::for_process(system_clock()));
+    let client = GhClient::connect(ClientConfig::default(), gate)
+        .await
+        .map_err(|error| error.to_string())?;
+    pr_diff(&client, &DiffCache::default(), repo, number, fresh)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+struct Target<'a> {
+    client: &'a GhClient,
+    repo: &'a str,
+    path: String,
+    fresh: bool,
+}
+
+async fn diff_at(
+    target: &Target<'_>,
+    cache: &DiffCache,
+    pull: &Value,
+    since: Option<&str>,
+) -> Result<String, GhError> {
+    let Target {
+        repo, path, fresh, ..
+    } = target;
+    let number = path.rsplit('/').next().unwrap_or_default();
     let commit = |pointer: &str| {
         pull.pointer(pointer)
             .and_then(Value::as_str)
@@ -73,24 +141,32 @@ pub async fn open_pr_diff(
             since.unwrap_or_default()
         )
     });
-    if let Some(kept) = key.as_deref().and_then(|key| cache.get(key)) {
-        return Ok(Some(kept));
+    if let Some(kept) = key
+        .as_deref()
+        .filter(|_| !*fresh)
+        .and_then(|key| cache.get(key))
+    {
+        return Ok(kept);
     }
-    let diff = read_diff(client, repo, &path, (base, head), since).await?;
+    let diff = read_diff(target, (base, head), since).await?;
     if let Some(key) = key {
         cache.put(key, &diff);
     }
-    Ok(Some(diff))
+    Ok(diff)
 }
 
 async fn read_diff(
-    client: &GhClient,
-    repo: &str,
-    path: &str,
+    target: &Target<'_>,
     (base, head): (&str, &str),
     since: Option<&str>,
 ) -> Result<String, GhError> {
-    let whole = ok(client.rest_get(path, &[("accept", DIFF)], false).await?)?;
+    let Target {
+        client,
+        repo,
+        path,
+        fresh,
+    } = target;
+    let whole = ok(client.rest_get(path, &[("accept", DIFF)], *fresh).await?)?;
     let Some(since) = since else {
         return Ok(whole);
     };
@@ -239,8 +315,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::client::{ClientConfig, Token};
-    use crate::rate::{RateGate, system_clock};
+    use crate::client::Token;
     use crate::testkit::{Reply, Request, Stub};
 
     fn pulls(request: &Request) -> Reply {
@@ -382,6 +457,49 @@ mod tests {
 
         assert_eq!(read[1].0, read[0].0);
         assert_eq!((read[0].1, read[1].1), (5, 6));
+    }
+
+    #[tokio::test]
+    async fn a_diff_is_held_by_its_head_commit_until_read_fresh() {
+        let stub = Stub::start(pulls).await;
+        let config = ClientConfig {
+            api_base: stub.url(),
+            token: Token::Fixed("tok".into()),
+            ..ClientConfig::default()
+        };
+        let gate = Arc::new(RateGate::new(system_clock()));
+        let client = GhClient::connect(config, gate).await.unwrap();
+        let cache = DiffCache::default();
+        let mut requests = Vec::new();
+
+        for fresh in [false, false, true] {
+            pr_diff(&client, &cache, "acme/app", 4, fresh)
+                .await
+                .unwrap();
+            requests.push(stub.requests().len());
+        }
+
+        assert_eq!(requests, [2, 3, 5]);
+    }
+
+    #[tokio::test]
+    async fn a_closed_pr_still_has_a_diff_to_read() {
+        let stub = Stub::start(pulls).await;
+        let config = ClientConfig {
+            api_base: stub.url(),
+            token: Token::Fixed("tok".into()),
+            ..ClientConfig::default()
+        };
+        let gate = Arc::new(RateGate::new(system_clock()));
+        let client = GhClient::connect(config, gate).await.unwrap();
+
+        let read = pr_diff(&client, &DiffCache::default(), "acme/app", 2, false).await;
+
+        assert_eq!(
+            read.map_err(|error| error.to_string()),
+            Err("GitHub returned HTTP 406: too large".to_owned())
+        );
+        assert_eq!(stub.requests().len(), 2);
     }
 
     #[tokio::test]

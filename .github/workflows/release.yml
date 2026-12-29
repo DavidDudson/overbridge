@@ -115,6 +115,8 @@ jobs:
           if [ -n "$breaking" ]; then flags+=(--notes "$(printf '## Breaking changes\n\nGated changes stay off outside nightlies and OVERBRIDGE_NEXT=1.\n\n%s' "$breaking")"); fi
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then flags+=(--prerelease --latest=false); fi
           cargo run --locked -q -p xtask -- version-set "$VERSION"
+          .github/scripts/nix-prebuilt.sh write "$tag" "$ASSETS" > nix/prebuilt.json
+          git add nix/prebuilt.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qam "chore(release): $tag"
           sha=$(git rev-parse HEAD)
@@ -122,6 +124,49 @@ jobs:
           trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
           .github/scripts/publish-release.sh "$tag" "$ASSETS" \
             --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}"
+
+  # The tag's flake fetches the published archives. `release`, the branch Nix users follow, moves only once they match
+  # and build. A separate job, so it can be rerun alone.
+  nix:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # the release branch
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.version.outputs.version }}
+          fetch-depth: 0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Check the hashes against the published assets
+        run: .github/scripts/nix-prebuilt.sh check nix/prebuilt.json
+      - name: Build from the release archive
+        shell: bash
+        run: |
+          # A file the flake ignores would silently build from source.
+          drv=$(nix path-info --derivation .#ob)
+          nix-store -q --requisites "$drv" | grep -- '-overbridge-prebuilt-'
+          for bin in ob obd ob-hook; do
+            out=$(nix build ".#$bin" --no-link --print-out-paths --print-build-logs)
+            if [ "$bin" != ob-hook ]; then
+              "$out/bin/$bin" --version | grep -F "$VERSION"
+              test -d "$out/share/overbridge/plugin"
+            fi
+          done
+      - name: Move the release branch
+        if: github.event_name != 'schedule'
+        shell: bash
+        run: |
+          # A rerun of an older release must not move the branch back.
+          newest=$(git tag --list 'v[0-9]*' --sort=-v:refname | sed '/-/d' | sed -n 1p)
+          if [ "$newest" != "v$VERSION" ]; then
+            echo "v$VERSION is older than $newest; release stays"
+            exit 0
+          fi
+          git push -f origin HEAD:refs/heads/release
 
   # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A separate job, so a failed
   # dispatch does not skip the tap and can be rerun alone.

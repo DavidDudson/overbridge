@@ -36,6 +36,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
 ob-action = { path = "../ob-action" }
+ob-worktree = { path = "../ob-worktree" }
 ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
@@ -67,7 +68,6 @@ ob-localreview = { path = "../ob-localreview" }
 ob-launch = { path = "../ob-launch" }
 ob-lsp = { path = "../ob-lsp" }
 ob-meter = { path = "../ob-meter" }
-ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-perf = { path = "../ob-perf" }
 ob-proto = { path = "../ob-proto" }

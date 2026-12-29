@@ -6,7 +6,6 @@
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
 
-use ob_mux::TabFocus;
 use ob_ws::{Hook, HookContext, thaw_first_message};
 
 use crate::Ctx;
@@ -198,29 +197,22 @@ fn run_restore_hooks(
     }
 }
 
-/// Thaw `ws` (whose `record` was just read): leave the icebox, then open its tab in front, continuing the agent's conversation.
+/// Thaw `ws` (whose `record` was just read): leave the icebox, then start its agent, continuing the agent's conversation.
 pub(crate) fn thaw(
     ctx: &mut Ctx<'_>,
     ws: &str,
     record: &Map<String, Value>,
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
-    thaw_in(
-        ctx,
-        ws,
-        record,
-        (LaunchRole::Implementer, prompt, true),
-        TabFocus::Foreground,
-    )
+    thaw_in(ctx, ws, record, (LaunchRole::Implementer, prompt, true))
 }
 
-/// `thaw` opening the tab with `focus`: the check wake thaws in the background.
+/// [`thaw`] with the role, prompt and whether to resume.
 pub(crate) fn thaw_in(
     ctx: &mut Ctx<'_>,
     ws: &str,
     record: &Map<String, Value>,
     (role, prompt, resume): (LaunchRole, Option<&str>, bool),
-    focus: TabFocus,
 ) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
         return Err(Failure::say(format!("{ws} is not iceboxed")));
@@ -253,14 +245,11 @@ pub(crate) fn thaw_in(
         run_restore_hooks(ctx, ws, &claimed, &dropped);
     }
     let first = thaw_first_message(prompt);
-    let record = read_workspace(ctx, ws)?;
 
     let opening = Opening {
         ws,
-        record: &record,
         prompt: Some(&first),
         resume,
-        focus,
         role,
     };
 

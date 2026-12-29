@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge skills lint fails a skill whose body is over 25000 bytes and reports its size and the limit."
+width = 1280
+height = 720
+video = "cli-skills-lint-size-34455f86.mp4"
+video_sha256 = "34455f86183b73ae1a2f0a7eab2d1a7136847138e2a7c89ba898f88415329c72"
+poster = "cli-skills-lint-size-a3a14faa.png"
+poster_sha256 = "a3a14faacf3537ed49a55a7911713e5b39f36b9ca4a13e86ae7c258101b44d7e"

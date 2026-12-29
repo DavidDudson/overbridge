@@ -1,11 +1,15 @@
 //! `overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear`: this workspace's agent phase
-//! before its PR exists. `plan` also forgets the last item's local progress facts.
+//! before its PR exists. `plan` also forgets the last item's local progress facts. A change of phase with the context
+//! window fuller than `work.handoff.context-pct` prints the instruction to write a handoff.
 
 use std::path::Path;
 
 use ob_cli::Env;
+use ob_section::Section as _;
+use ob_state::gauge_of;
 use serde_json::{Map, Value, json};
 
+use crate::config::WorkSection;
 use crate::review::facts;
 use crate::skill::{refuse, unknown_option};
 use crate::{Exit, Io};
@@ -101,6 +105,34 @@ pub(crate) fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String 
     format!("{}\n", Value::Object(fields))
 }
 
+/// Whether the record at `path` already holds this phase and layer.
+fn is_current(path: &Path, phase: &str, layer: Option<(u64, u64)>) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|held| {
+        serde_json::from_str::<Value>(&held)
+            .ok()
+            .and_then(|fields| fields.get("at")?.as_u64())
+            .is_some_and(|at| record(phase, layer, at) == held)
+    })
+}
+
+/// The handoff instruction, when a threshold is set and a fresh context reading is above it.
+fn handoff_due(env: &Env, ws: &str, now_ms: u64) -> Option<String> {
+    let config = std::fs::read_to_string(env.root.join("config.yml")).ok()?;
+    let config = ob_config::parse_yaml(&config, "config.yml").ok()?;
+    let limit = WorkSection::load(&config).ok()?.handoff.context_pct?;
+    let path = env.meta().join("context").join(format!("{ws}.json"));
+    let context = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let used = gauge_of(&context, None, Value::from(now_ms).as_f64()?)?.pct;
+
+    (used > u64::from(limit)).then(|| {
+        format!(
+            "Context is {used}% used (handoff threshold {limit}%). Write a handoff now, then carry on: call \
+             handoff_new with reason \"context\" and fill in the file as the read-handoff skill's \
+             HANDOFF-FORMAT.md says."
+        )
+    })
+}
+
 fn write(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -136,7 +168,17 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             if phase == "plan" {
                 facts::clear(&env.meta(), ws);
             }
-            write(&path, &record(phase, layer, io.now_ms))
+            let changed = !is_current(&path, phase, layer);
+            let written = write(&path, &record(phase, layer, io.now_ms));
+
+            if changed
+                && written.is_ok()
+                && let Some(due) = handoff_due(env, ws, io.now_ms)
+            {
+                // The phase is recorded whether or not the caller still reads.
+                drop(writeln!(io.out, "{due}"));
+            }
+            written
         }
     };
 
@@ -232,6 +274,64 @@ mod tests {
         assert_eq!(go(&env, &["--clear"], 2).0, Exit::Code(0));
         assert!(!dir.path().join(".overbridge/phase/w.json").exists());
         assert_eq!(go(&env, &["--clear"], 3).0, Exit::Code(0));
+    }
+
+    /// Stdout of a successful run at 700 s, after writing the files given.
+    fn said(env: &Env, config: Option<&str>, context: Option<&str>, args: &[&str]) -> String {
+        if let Some(config) = config {
+            std::fs::write(env.root.join("config.yml"), config).expect("config");
+        }
+        if let Some(context) = context {
+            std::fs::create_dir_all(env.meta().join("context")).expect("dir");
+            std::fs::write(env.meta().join("context/w.json"), context).expect("context");
+        }
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            env,
+            args,
+            &mut Io {
+                now_ms: 700_000,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(exit, Exit::Code(0));
+        String::from_utf8(out).expect("utf8")
+    }
+
+    const AT_SEVENTY: &str = "work:\n  handoff:\n    context-pct: 70\n";
+    const DUE: &str = "Context is 71% used (handoff threshold 70%). Write a handoff now, then carry on: call handoff_new with reason \"context\" and fill in the file as the read-handoff skill's HANDOFF-FORMAT.md says.\n";
+
+    #[rstest]
+    #[case::above(Some(AT_SEVENTY), Some(r#"{"at":700000,"pct":71}"#), DUE)]
+    #[case::at_the_threshold(Some(AT_SEVENTY), Some(r#"{"at":700000,"pct":70}"#), "")]
+    #[case::unset(Some("version: 1\n"), Some(r#"{"at":700000,"pct":99}"#), "")]
+    #[case::no_config(None, Some(r#"{"at":700000,"pct":99}"#), "")]
+    #[case::no_reading(Some(AT_SEVENTY), None, "")]
+    #[case::stale_reading(Some(AT_SEVENTY), Some(r#"{"at":1,"pct":99}"#), "")]
+    fn a_phase_change_asks_for_a_handoff_only_above_the_threshold(
+        #[case] config: Option<&str>,
+        #[case] context: Option<&str>,
+        #[case] printed: &str,
+    ) {
+        let (_dir, env) = root_with("w");
+
+        assert_eq!(said(&env, config, context, &["implement"]), printed);
+    }
+
+    #[test]
+    fn the_same_phase_again_asks_nothing_and_the_next_layer_asks() {
+        let (_dir, env) = root_with("w");
+        let context = Some(r#"{"at":700000,"pct":71}"#);
+        let first = ["implement", "--stack", "1/2"];
+
+        assert_eq!(said(&env, Some(AT_SEVENTY), context, &first), DUE);
+        assert_eq!(said(&env, None, None, &first), "");
+        assert_eq!(
+            said(&env, None, None, &["implement", "--stack", "2/2"]),
+            DUE
+        );
     }
 
     #[test]

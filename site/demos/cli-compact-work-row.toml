@@ -1,0 +1,7 @@
+description = "In Claude Code with compact-work, the row of a REPL script says why it ran and how many commands, reads and edits it made, with the failed command and the changed files under it."
+width = 1280
+height = 720
+video = "cli-compact-work-row-f38890e3.mp4"
+video_sha256 = "f38890e3bb1236982df48ff194feafde491eb91bc9c07a687cdd87c709e68cae"
+poster = "cli-compact-work-row-5a27ab14.png"
+poster_sha256 = "5a27ab146480fc12f1b9115450846cab6c3b934ecc9dfa798fcd48bf1c5902b9"

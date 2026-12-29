@@ -1,6 +1,6 @@
 # Stats export, version 1
 
-`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Perf tab's data) as JSON lines. It is the
+`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Perf screen's data) as JSON lines. It is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
@@ -156,7 +156,7 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 
 One report per `overbridge check` run or answered-from-store call in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
-`failed` or `other` (`other` is a killed run, such as a stop from the @perf check queue view, one the queue gave up on with exit 75, or a reused or replayed call: none is a result of the command), `duration` is the
+`failed` or `other` (`other` is a killed run, such as a stop from the Checks queue view, one the queue gave up on with exit 75, or a reused or replayed call: none is a result of the command), `duration` is the
 run time in ms, `flaky` is `true` (else absent) when the command both failed and passed on the run's worktree tree, `suite` is the repo, and `extra` is `{cls, command, exit, outcome, queue_ms, killed}` (a reused or replayed call has exactly those, with `queue_ms` 0 and `exit` 1 only when replayed; filter on `outcome`, one of `passed`, `failed`, `never-ran`, `timed-out`, `stalled`, `killed`, `missing-tool`, `reused`, `replayed`; a pass rate is `passed` over `passed`, `failed`, `timed-out`, `stalled` and `missing-tool`) plus, on a failed run, `reason` (`compile`, `test`, `lint`, `budget`, `environment`, `empty` for a run that left no output to read, or `unknown`; absent on records from before reasons) and, when the output counted them, `failed_tests`, plus the optional fields under [Added to version 1](#added-to-version-1-all-optional) (`command` is the short command label, or with `--full-commands` the redacted command line). `extra.rerun` is `true` (else absent) on a run that came after a failed run of the same command in its workspace.
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
@@ -170,7 +170,7 @@ reviewed diff). Each entry of `reviewers` is `{name, inScope, found, kept}`: `fo
 
 ### Stage spans
 
-One line per stretch of a workspace in one stage of the sidebar's progress bar (added within version 1). The server appends a `stage` history
+One line per stretch of a workspace in one stage of a workspace card's progress bar (added within version 1). The server appends a `stage` history
 record each time a workspace's bar changes stage. A span runs from that record to the next, and the last span runs to the export time. Removing a workspace ends its span, and a workspace that is no longer listed ends at its last record.
 Each turn, check run and subagent counts against the span it started in. Spans come from the whole history and are cut to the window, so a stage
 entered before the window still owns the time inside it. History from before stages were recorded is one `unknown` span.

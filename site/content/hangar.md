@@ -3,7 +3,7 @@ title = "Hangar"
 template = "page.html"
 +++
 
-To get overbridge aboard you need Claude Code, `git`, `gh` and `tmux` on your PATH, and a [Nerd Font](https://www.nerdfonts.com) in your terminal for the pane icons. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
+To get overbridge aboard you need Claude Code, `git` and `gh` on your PATH, and a desktop to show the window. SSH and headless use are not supported.
 
 Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 

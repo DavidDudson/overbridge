@@ -14,7 +14,7 @@ paths:
 - A new native `ob-cli` command needs a `PORTED` row, a `run` arm and a golden case; `every_ported_command_has_a_golden_case` fails without one.
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.
 - Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows.
-- Keep git, gh, tmux, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Mux`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
+- Keep git, gh, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
 - Run a `git -C` call through `ob_git::run_git` or `git_text`: it is time-limited and metered.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.
 - Write a failure as `overbridge: <message>` on stderr with exit 1.

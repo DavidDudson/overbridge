@@ -9,23 +9,8 @@ use std::path::Path;
 use std::process::Command;
 
 use common::{Res, World, drive, golden_dir, world};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-
-/// `pr` never touches tmux.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
-
-fn mux() -> Client<NoTmux> {
-    Client::new(NoTmux, Options::default())
-}
 
 fn text(value: &Value) -> Res<&str> {
     value.as_str().ok_or_else(|| "a string".into())
@@ -127,7 +112,7 @@ fn every_case_prints_and_writes_what_the_golden_says() -> Res<()> {
         if !words.iter().any(|word| word == "--ws") {
             words.extend(["--ws".to_owned(), text(&spec["ws"])?.to_owned()]);
         }
-        let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+        let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
         let after = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
         let golden = std::fs::read_to_string(dir.join(format!("{name}.out")))?;
         let (head, state) = golden.split_once("--- state\n").ok_or("state section")?;
@@ -172,7 +157,7 @@ fn a_found_pr_runs_the_post_pr_hooks_with_the_claim() -> Res<()> {
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["pr", "app", "--ws", "w1"].map(str::to_owned);
-    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert!(hook.exists(), "hook did not run: {}", ran.err);
@@ -205,7 +190,7 @@ fn cleaned(state: &str, catalog: &str) -> Res<(String, String)> {
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["pr", "--ws", "w1"].map(str::to_owned);
-    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
 
     Ok((ran.err, std::fs::read_to_string(sent)?))
 }
@@ -282,7 +267,7 @@ fn looked_up(recorded: Option<u64>, view: &str, rest: &str) -> Res<(i32, String,
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["pr", "--ws", "w1"].map(str::to_owned);
-    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
     let after: Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?;
@@ -348,7 +333,7 @@ fn a_failed_lookup_keeps_its_claim_and_records_the_others() -> Res<()> {
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["pr", "--ws", "w1"].map(str::to_owned);
-    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
     let after: Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?;
@@ -386,13 +371,7 @@ fn a_pr_created_through_overbridge_is_recorded() -> Res<()> {
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["gh", "pr", "create", "--in", "app", "--fill"].map(str::to_owned);
-    let ran = drive(
-        &world,
-        Some("w1"),
-        &words,
-        &mux(),
-        &[("PATH", path.as_str())],
-    )?;
+    let ran = drive(&world, Some("w1"), &words, &[("PATH", path.as_str())])?;
     let state: Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?;

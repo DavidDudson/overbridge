@@ -1,15 +1,13 @@
 //! `rm <name> --background-finish`: the worker that finishes a removal `begin_removal` started.
 //!
-//! It waits for the tab to close, checks from the network that the workspace is still cleanable (a kill skips
+//! It checks from the network that the workspace is still cleanable (a kill skips
 //! that), stops its apps, keeps its links for stats and removes it. A failure restores the workspace, error on
-//! its card and tab reopened. Every outcome goes in the sidebar's cleanup log.
+//! its card and agent restarted. Every outcome goes in the sidebar's cleanup log.
 
 use ob_ws::LaunchRole;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ob_cli::Env;
-use ob_fs::{Pace as _, SystemPace};
-use ob_mux::{Mux, TabFocus};
 use ob_proc::tree::is_orchestration_tab;
 use ob_pty::supervise::now_ms;
 use serde_json::Value;
@@ -32,15 +30,6 @@ use crate::up::headless;
 const DEFAULT_CAUSE: &str = "cleanup";
 /// The cause that removes whatever its git or PR state.
 pub(crate) const KILL: &str = "kill";
-
-/// Wait for `ws`'s tab to close, so nothing in it still writes to the worktree; gives up after `timeout`.
-fn wait_tab_gone(mux: &dyn Mux, ws: &str, timeout: Duration, poll: Duration) {
-    let started = Instant::now();
-
-    while mux.tabs().iter().any(|tab| tab == ws) && started.elapsed() < timeout {
-        SystemPace.pause(poll);
-    }
-}
 
 /// The record of `ws` in state, or the failure for a workspace it does not list.
 fn read_record(env: &Env, ws: &str) -> Result<Record, RemoveError> {
@@ -91,7 +80,7 @@ fn recheck_cleanable(
         .map_err(|kept| failed(format!("{ws} {kept}; not removed")))
 }
 
-/// What the worker does once the tab is gone: everything up to and including the removal and its log line.
+/// What the worker does: everything up to and including the removal and its log line.
 struct Job<'job> {
     ws: &'job str,
     label: &'job str,
@@ -103,15 +92,6 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     let (env, ws) = (ctx.env, job.ws);
     let section = limits(&env.root)?;
     let kill = job.cause == KILL;
-
-    if ctx.mux.in_session() {
-        wait_tab_gone(
-            ctx.mux,
-            ws,
-            millis(section.tab_gone_timeout),
-            millis(section.tab_gone_poll),
-        );
-    }
 
     let checked = if kill {
         None
@@ -148,7 +128,6 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     let stage = recorded_stage(&meta, ws, job.created);
     let mut io = RemoveIo {
         err: &mut *ctx.err,
-        mux: ctx.mux,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };
@@ -173,7 +152,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     Ok(())
 }
 
-/// Bring `ws` back after a failed removal: no longer removing, the error on its card, its tab reopened.
+/// Bring `ws` back after a failed removal: no longer removing, the error on its card, its agent restarted.
 fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     let meta = ctx.env.meta();
     let kept = update_state(&meta, |state| {
@@ -203,33 +182,34 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     })
     .unwrap_or(false);
 
-    if !(kept && (ctx.mux.in_session() || headless(ctx).is_some())) {
+    if !(kept && headless(ctx).is_some()) {
         return;
     }
     let Ok(record) = read_record(ctx.env, ws) else {
         return;
     };
     // a paused workspace has no agent to start again
-    if !ctx.mux.in_session() && record.contains_key("iceboxed") {
+    if record.contains_key("iceboxed") {
         return;
     }
     let opened = open_tab(
         ctx,
         &Opening {
             ws,
-            record: &record,
             prompt: None,
-            resume: !ctx.mux.in_session(),
-            focus: TabFocus::Background,
+            resume: true,
             role: LaunchRole::Implementer,
         },
     );
 
-    if opened.is_ok_and(|result| result.ok) {
+    if opened.is_ok() {
         return;
     }
     // best effort, so the recorded removal error is not masked; nobody reads this detached worker's log, so the card gets the recovery command
-    let hint = format!("{ws} has no tab. Open it with: {}", tab_command(ws, None));
+    let hint = format!(
+        "{ws} has no agent. Start it with: {}",
+        tab_command(ws, None)
+    );
 
     log(ctx, &hint);
     let noted = update_state(&meta, |state| {

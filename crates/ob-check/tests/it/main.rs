@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod agent;
 #[cfg(test)]
+mod fails_on_base;
+#[cfg(test)]
 mod flow;
 #[cfg(test)]
 mod pre_commit;

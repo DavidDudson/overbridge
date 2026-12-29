@@ -11,19 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use fake_top::FakeTop;
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-
-/// A multiplexer with no session: every tmux call fails.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
 
 fn now_ms() -> Res<u64> {
     Ok(u64::try_from(
@@ -116,7 +105,6 @@ fn sweep_in(world: &World, extra: &[(&str, &str)]) -> Res<Ran> {
     let own = world.root.join("fake-ob");
     exe::write(&own, "#!/bin/sh\nexit 0\n")?;
     let own = own.to_string_lossy().into_owned();
-    let mux = Client::new(NoTmux, Options::default());
 
     let obd = FakeTop::serving(world.root.join(".overbridge/top"))?;
 
@@ -124,7 +112,6 @@ fn sweep_in(world: &World, extra: &[(&str, &str)]) -> Res<Ran> {
         world,
         None,
         &["top".to_owned(), "sweep".to_owned()],
-        &mux,
         Opts {
             extra: &[&[("OVERBRIDGE_SELF", own.as_str())], extra].concat(),
             obd: Some(&obd.api),
@@ -236,15 +223,8 @@ fn entry(trigger: &str, action: &str, ws: Option<&str>) -> (String, String, Opti
 #[test]
 fn a_keep_tick_that_removes_a_workspace_or_does_nothing_says_so() -> Res<()> {
     let world = world("")?;
-    let mux = Client::new(NoTmux, Options::default());
 
-    drive(
-        &world,
-        None,
-        &["keep".to_owned(), "tick".to_owned()],
-        &mux,
-        &[],
-    )?;
+    drive(&world, None, &["keep".to_owned(), "tick".to_owned()], &[])?;
 
     assert!(logged(&world).iter().any(|(trigger, ..)| trigger == "keep"));
 
@@ -347,13 +327,11 @@ fn a_merge_only_a_leftover_file_reports_removes_nothing_without_a_server() -> Re
     let world = world("")?;
     merged_w1(&world)?;
     pushed(&world)?;
-    let mux = Client::new(NoTmux, Options::default());
 
     let ran = drive(
         &world,
         None,
         &["top".to_owned(), "sweep".to_owned()],
-        &mux,
         &[("OVERBRIDGE_SELF", "true")],
     )?;
 

@@ -22,6 +22,7 @@ use ob_sweep::{
 use ob_ws::{agent_detail, at_rest};
 use serde_json::{Map, Value, json};
 
+use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::heads::read_head_sha;
@@ -33,12 +34,11 @@ use crate::merge_cancel::cancel_merged;
 use crate::opening::log;
 use crate::order::{is_removing, pid_alive};
 use crate::rm::claims_of;
-use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
+use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::{Record as SharedTop, claimed_cache, has_merged, held_top};
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, no_unsaved_work, read_again};
 use crate::state::{read_state_value, update_state, workspaces_of};
-use crate::{Ctx, Session};
 
 type Record = Map<String, Value>;
 
@@ -544,7 +544,6 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
 /// Start removing each workspace the sweep decided to remove, logging the refusal or why it goes.
 fn remove_all(
     ctx: &mut Ctx<'_>,
-    session: &dyn Session,
     removals: &[ob_sweep::Removal],
     world: &World<'_>,
 ) -> BTreeSet<String> {
@@ -558,13 +557,10 @@ fn remove_all(
             "every PR has merged"
         };
         let begin = Begin {
-            previous: None,
-            landing: Landing::IfFocused,
             cause: Some(removal.cause.as_str()),
         };
         let io = BeginIo {
             now_ms: ctx.now_ms,
-            mux: session,
             spawn: &spawn,
             top: &|held| world.top(held).map(Value::Object),
         };
@@ -620,11 +616,7 @@ fn record_scan(ctx: &Ctx<'_>, outcome: &ob_sweep::SweepOutcome, started: usize) 
 }
 
 /// `overbridge top sweep`: the words after `sweep`. Options are read and ignored.
-pub(crate) fn run(
-    ctx: &mut Ctx<'_>,
-    session: &dyn Session,
-    words: &[&str],
-) -> Result<i32, Failure> {
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     parse(words, &["ws"], &["force"])?;
     let Some(root) = read_state_value(ctx)? else {
         return Ok(0);
@@ -663,7 +655,7 @@ pub(crate) fn run(
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
     keep_changed_iceboxes(ctx, &mut outcome.removals, &set_aside);
-    let started = remove_all(ctx, session, &outcome.removals, &world);
+    let started = remove_all(ctx, &outcome.removals, &world);
     settle_check_waits(ctx, &set_aside, &started);
     record_scan(ctx, &outcome, started.len());
     log(ctx, &summary(&outcome));

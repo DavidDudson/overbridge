@@ -1,19 +1,15 @@
 //! Removal without making the user wait: refuse on unsaved work, mark removing, start the detached worker
-//! (`rm <ws> --background-finish`), then move the user to another tab and close the removed one.
+//! (`rm <ws> --background-finish`).
 
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_cli::Env;
 use ob_git::Git;
-use ob_mux::Mux;
 use ob_proc::tree::is_orchestration_tab;
 use serde_json::{Value, json};
 
-use crate::next::{Attention, attention_tabs, landing_tab};
-use crate::opening::sidebar_pane_in;
 use crate::order::is_removing;
 use crate::rm::{claims_of, limits, listed_workspaces};
 use crate::rm_cache::top_record;
@@ -21,28 +17,13 @@ use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use crate::state::update_state;
-use crate::{Ctx, Session};
 
 /// The cause a removal is credited to when the caller names none: the Cleanup button.
 const DEFAULT_CAUSE: &str = "cleanup";
 
-/// When `begin_removal` moves the user to another tab.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Landing {
-    /// Always: right for Cleanup, pressed from the workspace's own tab.
-    Always,
-    /// Only when the removed tab has focus: a removal the user did not start must not move them off their tab.
-    IfFocused,
-    /// Never: the caller moves the user itself (a frontend asking the daemon, which has no tab to leave).
-    Stay,
-}
-
-/// Who asks, and how the user is moved.
+/// Who asks.
 #[derive(Debug, Clone, Copy)]
 pub struct Begin<'begin> {
-    /// The tab the user came from, when known; the landing tab when it is still listed.
-    pub previous: Option<&'begin str>,
-    pub landing: Landing,
     /// Cleanup log credit: `cleanup` (default), `merged`, `session-ended`, `kill`, `watching` or `paused`.
     /// `kill` skips every unsaved-work check and discards that work.
     pub cause: Option<&'begin str>,
@@ -63,8 +44,6 @@ impl SpawnError {
 pub struct BeginIo<'io> {
     /// The clock, in ms since the epoch.
     pub now_ms: u64,
-    /// The multiplexer whose tabs are switched and closed.
-    pub mux: &'io dyn Session,
     /// Starts the detached worker for a workspace and returns its pid; see [`worker_spawner`].
     pub spawn: &'io dyn Fn(&str) -> Result<u32, SpawnError>,
     pub top: &'io dyn Fn(&str) -> Option<Value>,
@@ -114,42 +93,6 @@ pub fn worker_spawner(
 
         Ok(pid)
     }
-}
-
-/// Switch to `landing` first, then close `ws`'s tab by id, so the close never depends on which tab has focus.
-pub fn leave_tab(mux: &dyn Mux, meta: &Path, ws: &str, landing: Option<&str>) {
-    if let Some(tab) = landing {
-        // a switch that fails leaves the user where they are; the close still goes ahead
-        drop(mux.go_to_tab(tab, sidebar_pane_in(meta, tab).as_deref()));
-    }
-
-    mux.close_tab(ws);
-}
-
-/// The sidebar's tabs with what each agent is doing; when the sidebar's order cannot be worked out, the multiplexer's own list.
-fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
-    let (mut out, mut err) = (std::io::sink(), std::io::sink());
-    let ctx = Ctx {
-        env,
-        now_ms: io.now_ms,
-        out: &mut out,
-        err: &mut err,
-        mux: io.mux,
-        tabs: io.mux,
-        var: &|_name| None,
-        host: None,
-        obd: None,
-        stdin: &String::new,
-        before_window: &|| Ok(()),
-    };
-
-    attention_tabs(&ctx).unwrap_or_else(|_unordered| {
-        io.mux
-            .tabs()
-            .into_iter()
-            .map(|tab| (tab, Attention::Other))
-            .collect()
-    })
 }
 
 /// Mark `ws` removing under the state lock; false when another sidebar got there first.
@@ -212,7 +155,7 @@ fn record_worker(env: &Env, ws: &str, pid: Option<u32>) -> Result<(), RemoveErro
 }
 
 /// Remove `ws` without making the user wait: refuse on unsaved work (`kill` does not look), else mark it
-/// removing (sidebars hide it), start the worker, switch to the landing tab and close `ws`'s tab.
+/// removing (sidebars hide it) and start the worker.
 ///
 /// The outcome goes in the cleanup log, the worker's output in `<meta>/remove/<ws>.log`.
 ///
@@ -229,7 +172,7 @@ pub fn begin_removal(
         return Err(failed(orchestration_refusal(ws)));
     }
     let cause = begin.cause.unwrap_or(DEFAULT_CAUSE);
-    // a config the worker would refuse is refused here, while the tab is open and nothing is marked removing
+    // a config the worker would refuse is refused here, while nothing is marked removing
     limits(&env.root)?;
     let listed = listed_workspaces(env)?;
     let record = listed
@@ -256,13 +199,6 @@ pub fn begin_removal(
             )));
         }
     }
-    let in_session = io.mux.in_session();
-    let list = if in_session {
-        tabs_with_state(env, io)
-    } else {
-        Vec::new()
-    };
-
     // several sidebars can start the same automatic removal at once, so the check and the mark share one lock
     if !claim(env, ws, cause, io)? {
         return Err(already());
@@ -277,19 +213,5 @@ pub fn begin_removal(
         }
     };
 
-    record_worker(env, ws, Some(pid))?;
-
-    if in_session && begin.landing != Landing::Stay {
-        let switch_away =
-            begin.landing != Landing::IfFocused || io.mux.current_tab().as_deref() == Some(ws);
-        let landing = if switch_away {
-            landing_tab(&list, ws, begin.previous)
-        } else {
-            None
-        };
-
-        leave_tab(io.mux, &env.meta(), ws, landing.as_deref());
-    }
-
-    Ok(())
+    record_worker(env, ws, Some(pid))
 }

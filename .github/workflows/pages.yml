@@ -11,7 +11,6 @@ on:
       - ".github/scripts/demo.sh"
       - "changelog/**"
       - "crates/ob-cli/tests/golden/help.txt"
-      - "crates/ob-life/tests/fixtures/key-owners.json"
       - "crates/ob-gui/tests/fixtures/gui-keys.json"
       - "crates/ob-cli/tests/golden/env-vars.md"
       - "crates/ob-cli/src/env_vars.rs"

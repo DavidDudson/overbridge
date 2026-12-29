@@ -1,16 +1,14 @@
 //! `overbridge rm <name> --begin [--cause <cause>]`: refuse on unsaved work, mark removing, start the detached
 //! worker.
-//!
-//! Never moves tabs: focus is the calling frontend's, so a daemon running this has no tab to leave.
 
+use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::layout::own_command;
-use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
+use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
 use crate::rm_unsaved::read_again;
-use crate::{Ctx, Session};
 
 const USAGE: &str = "usage: overbridge rm <name> --begin [--cause cleanup|kill|watching]";
 
@@ -18,7 +16,7 @@ const USAGE: &str = "usage: overbridge rm <name> --begin [--cause cleanup|kill|w
 const CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
 /// `overbridge rm <name> --begin`.
-pub(crate) fn run(ctx: &Ctx<'_>, session: &dyn Session, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words, &["cause"], &["begin"])?;
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
@@ -33,14 +31,9 @@ pub(crate) fn run(ctx: &Ctx<'_>, session: &dyn Session, words: &[&str]) -> Resul
     begin_removal(
         ctx.env,
         name,
-        &Begin {
-            previous: None,
-            landing: Landing::Stay,
-            cause,
-        },
+        &Begin { cause },
         &BeginIo {
             now_ms: ctx.now_ms,
-            mux: session,
             spawn: &spawn,
             top: &|held| {
                 let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });

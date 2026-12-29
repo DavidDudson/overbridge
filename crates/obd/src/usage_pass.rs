@@ -6,7 +6,6 @@ use std::path::Path;
 
 use ob_proc::model::ProcInfo;
 use ob_proc::subagents;
-use ob_proc::tree::{LiveHostInput, live_host_of};
 use ob_proc::usage;
 
 /// A snapshot older than this is not compared against.
@@ -25,15 +24,6 @@ pub fn known_workspaces(meta: &Path) -> HashSet<String> {
                 .map(|item| item.keys().cloned().collect())
         })
         .unwrap_or_default()
-}
-
-/// The session `overbridge up` last launched: the last line of `launch.log` is `<time> tmux <session> <action> ...`.
-#[must_use]
-pub fn live_session(meta: &Path) -> Option<String> {
-    let text = fs::read_to_string(meta.join("launch.log")).ok()?;
-    let mut words = text.trim_end().lines().next_back()?.split(' ');
-    let (_time, word, session) = (words.next()?, words.next()?, words.next()?);
-    (word == "tmux" && !session.is_empty()).then(|| session.to_owned())
 }
 
 /// The pid in `<meta>/server.pid` (obd's own when it fronts the server).
@@ -77,14 +67,6 @@ pub fn sample(
 ) -> usage::Snapshot {
     let previous = previous.filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
-    let live_host = live_session(meta).and_then(|session| {
-        live_host_of(&LiveHostInput {
-            procs,
-            root: &root_text,
-            session: &session,
-        })
-        .map(|headers| headers.pid)
-    });
     let known = known_workspaces(meta);
     let subagents =
         |ws: &str| subagents::list(&meta.join("agent").join(format!("{ws}.sub")), now_ms);
@@ -93,7 +75,7 @@ pub fn sample(
         procs,
         root: &root_text,
         server_pid: server_pid(meta),
-        live_host,
+        live_host: None,
         known: &known,
         subagents: &subagents,
         previous,
@@ -127,17 +109,6 @@ mod tests {
 
         assert_eq!(got, ["a", "b"]);
         assert!(known_workspaces(meta_with(&[]).path()).is_empty());
-    }
-
-    #[test]
-    fn live_session_is_the_last_tmux_launch() {
-        let dir = meta_with(&[("launch.log", "1 tmux old up\n2 tmux live up x\n")]);
-
-        assert_eq!(live_session(dir.path()).as_deref(), Some("live"));
-        assert_eq!(
-            live_session(meta_with(&[("launch.log", "2 zellij s up\n")]).path()),
-            None
-        );
     }
 
     #[test]

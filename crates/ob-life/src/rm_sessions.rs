@@ -91,10 +91,6 @@ mod tests {
                 body: "no".to_owned(),
             })
         }
-
-        fn attach(&self, _ws: &str) -> Option<Box<dyn std::io::Read>> {
-            None
-        }
     }
 
     #[test]

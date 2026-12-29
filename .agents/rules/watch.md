@@ -21,7 +21,7 @@ paths:
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line.
 - Nudge through the workspace's inbox. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
-- Thaw an iceboxed workspace only through the inbox: senders write an event and the `inbox-wake` effect alone thaws it. Which events thaw it is decided in `crates/ob-watch/src/wake.rs`. Delivering a task may still reopen the tab of one that is not iceboxed.
+- Thaw an iceboxed workspace only through the inbox: senders write an event and the `inbox-wake` effect alone thaws it. Which events thaw it is decided in `crates/ob-watch/src/wake.rs`. Delivering a task may still start the agent of one that is not iceboxed.
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.
@@ -49,5 +49,5 @@ paths:
 - Read gh-stack catalogs only through `ob-stacks`. An unreadable catalog is a `StackError` so a claim never fails open.
 - Widen a claim to every layer of its stack with `cover`.
 - Pick a branch's holder as the first workspace in name order whose claim overlaps.
-- With no tmux session the tick runs without a session, and a live supervisor pid stands for the agent pane (`MuxFacts::agent_up`), the workspace the window shows counts as focused, and the review pass is off.
+- Treat a live supervisor pid as a running agent (`agent_up`) and the workspace the window shows as focused. The tick runs no review pass.
 - Send each `deliver` and `nudge` effect with its `causes`; each cause opens or reopens its task. An effect without `causes` opens none.

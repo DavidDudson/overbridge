@@ -12,7 +12,6 @@ paths:
   - "crates/ob-meter/src/gh.rs"
   - "crates/ob-cli/src/*_refresh.rs"
   - "crates/ob-cli/src/worklist_board.rs"
-  - "crates/ob-mux/src/exec.rs"
   - "crates/ob-life/src/**"
   - "crates/ob-launch/src/site.rs"
   - "crates/ob-work/src/**"
@@ -27,6 +26,7 @@ paths:
 - `overbridge gh pr create|edit|ready|merge` (`ob-life` `gh_pr`) passes its words to the real `gh pr`. A new verb joins it, `ob_guard::gh_write::own_gh` and a `gh_pr_<verb>` tool together, so the guard reads all three the same.
 - Route a new GitHub read through `GhClient`, never a `gh` spawn. inside `GhClient`, `connect` is the only `gh` spawn (`gh auth token`).
 - The one exception to the two rules above: `overbridge gh api` runs the real `gh api`, and `passthrough::api_read` alone decides what is proven to read (cached, `--read-only`, invalidation). Keep it no looser than `ob_guard::gh_write`. A cached read runs with the server's environment, so never let one read it (jq `env`) or leave GitHub (a full URL).
+- Read a PR diff through `pr_diff` or `open_pr_diff` and its `DiffCache`, keyed by the base and head commits.
 - Send every request through the `RateGate`: replies feed it and a paused gate refuses before sending.
 - A poller reads through obd's store, never a `gh` spawn of its own: a child through the `light` op of `/gh/read` (`ob-life`'s `light_read`), obd itself through `GhHandle::raw`. `gh` runs only when nothing answers there; a server's failed read stays failed. Ask only the fields the poller uses, with `rateLimit`, and keep light rows out of the item store.
 - Give a gate `with_marker(<meta>/gh-limit)` so processes share one pause, and a client `for_caller` so the ledger names it.

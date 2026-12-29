@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// Newest comments an issue read keeps; the cache holds them, so a hit must stay cheap.
+/// Newest comments an issue or PR read keeps; the cache holds them, so a hit must stay cheap.
 pub(crate) const COMMENTS_KEPT: usize = 30;
 
 /// Issue or PR.
@@ -139,10 +139,10 @@ pub struct GhItem {
     /// Issue: the issues that block it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub blocked_by: Option<Vec<ItemRef>>,
-    /// Issue: the newest comments, oldest first.
+    /// The newest comments, oldest first.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub comments: Option<Vec<ItemComment>>,
-    /// Issue: how many comments it has.
+    /// How many comments it has.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub comment_count: Option<u64>,
     /// Issue: assigned logins.

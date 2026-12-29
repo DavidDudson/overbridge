@@ -245,7 +245,7 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 /// Performance fixes no behaviour test can see undone: each file keeps the shape of its fix.
 #[rstest]
 #[case::batched_blob_read(
-    "crates/ob-action/src/runner.rs",
+    "crates/ob-worktree/src/runner.rs",
     &[r#"&["cat-file", "--batch"]"#],
     &[]
 )]
@@ -775,6 +775,77 @@ fn a_release_publishes_only_its_own_complete_draft(
     assert_eq!(code == 0, published, "{err}");
     let made = fs::read_to_string(fake.path().join("calls")).map_err(|error| error.to_string())?;
     assert_eq!(made, calls);
+    Ok(())
+}
+
+const X86_SRI: &str = "sha256-o3i/ferKthnkvAPb1zy2y0O8AbzJalKOsyglzFeJxr4=";
+const ARM_SRI: &str = "sha256-uUyUbeVta9LYxnzGdboDnTUXg3jiYTjUSzgHXS4c5gI=";
+
+fn release_archives() -> Result<tempfile::TempDir, String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    for (file, text) in [
+        ("overbridge-v1-x86_64-linux.tar.gz", "x86\n"),
+        ("overbridge-v1-aarch64-linux.tar.gz", "arm\n"),
+    ] {
+        fs::write(dir.path().join(file), text).map_err(|error| error.to_string())?;
+    }
+    Ok(dir)
+}
+
+#[test]
+fn a_release_records_each_linux_archive_for_nix() -> Result<(), String> {
+    let assets = release_archives()?;
+    let args = [Path::new("write"), Path::new("v1"), assets.path()];
+    let env = [("GITHUB_REPOSITORY", "owner/name")];
+
+    let (code, out, err) = run_script("nix-prebuilt.sh", &args, "", &env)?;
+
+    assert_eq!(code, 0, "{err}");
+    let written: serde_json::Value =
+        serde_json::from_str(&out).map_err(|error| error.to_string())?;
+    let base = "https://github.com/owner/name/releases/download/v1";
+    assert_eq!(
+        written,
+        serde_json::json!({"version": "1", "assets": {
+            "x86_64-linux": {"url": format!("{base}/overbridge-v1-x86_64-linux.tar.gz"), "hash": X86_SRI},
+            "aarch64-linux": {"url": format!("{base}/overbridge-v1-aarch64-linux.tar.gz"), "hash": ARM_SRI},
+        }})
+    );
+    Ok(())
+}
+
+#[rstest]
+#[case::matching_hashes(&[("x86_64", X86_SRI), ("aarch64", ARM_SRI)], 0, "")]
+#[case::a_wrong_hash(&[("x86_64", X86_SRI), ("aarch64", X86_SRI)], 1, "aarch64-linux.tar.gz is sha256-uUyU")]
+#[case::a_missing_asset(&[("riscv64", X86_SRI)], 37, "")]
+#[case::no_assets(&[], 1, "names no asset")]
+fn a_release_checks_the_hashes_nix_will_fetch(
+    #[case] rows: &[(&str, &str)],
+    #[case] code: i32,
+    #[case] why: &str,
+) -> Result<(), String> {
+    let assets = release_archives()?;
+    let entries: serde_json::Map<String, serde_json::Value> = rows
+        .iter()
+        .map(|(arch, hash)| {
+            let url = format!(
+                "file://{}/overbridge-v1-{arch}-linux.tar.gz",
+                assets.path().display()
+            );
+            (
+                (*arch).to_owned(),
+                serde_json::json!({"url": url, "hash": hash}),
+            )
+        })
+        .collect();
+    let file = assets.path().join("prebuilt.json");
+    let text = serde_json::json!({"version": "1", "assets": entries}).to_string();
+    fs::write(&file, text).map_err(|error| error.to_string())?;
+
+    let (got, _, err) = run_script("nix-prebuilt.sh", &[Path::new("check"), &file], "", &[])?;
+
+    assert_eq!(got, code, "{err}");
+    assert!(err.contains(why), "{err}");
     Ok(())
 }
 

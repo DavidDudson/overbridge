@@ -3,19 +3,8 @@
 mod common;
 
 use common::{Res, drive, world};
-use ob_mux::exec::{Exec, Outcome};
-use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-
-/// A multiplexer with no session: every tmux call fails.
-struct NoTmux;
-
-impl Exec for NoTmux {
-    fn run(&self, _cmd: &[String]) -> Outcome {
-        Outcome::failure("")
-    }
-}
 
 #[test]
 fn adds_a_worktree_claims_it_and_scaffolds_then_refuses_a_second_add() -> Res<()> {
@@ -32,7 +21,6 @@ fn adds_a_worktree_claims_it_and_scaffolds_then_refuses_a_second_add() -> Res<()
         ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
         ("OVERBRIDGE_PACKAGE", package.as_str()),
     ];
-    let mux = Client::new(NoTmux, Options::default());
     let args = |words: &[&str]| {
         words
             .iter()
@@ -40,13 +28,7 @@ fn adds_a_worktree_claims_it_and_scaffolds_then_refuses_a_second_add() -> Res<()
             .collect::<Vec<_>>()
     };
 
-    let first = drive(
-        &world,
-        None,
-        &args(&["add", "lib", "--ws", "w5"]),
-        &mux,
-        &env,
-    )?;
+    let first = drive(&world, None, &args(&["add", "lib", "--ws", "w5"]), &env)?;
     assert_eq!(first.code, 0, "{}", first.err);
     assert_eq!(first.out, "");
     assert!(first.err.contains("adding lib to w5"), "{}", first.err);
@@ -63,13 +45,7 @@ fn adds_a_worktree_claims_it_and_scaffolds_then_refuses_a_second_add() -> Res<()
     assert!(brief.contains("lib"), "{brief}");
     assert!(world.root.join("w5/.claude/settings.json").is_file());
 
-    let second = drive(
-        &world,
-        None,
-        &args(&["add", "lib", "--ws", "w5"]),
-        &mux,
-        &env,
-    )?;
+    let second = drive(&world, None, &args(&["add", "lib", "--ws", "w5"]), &env)?;
     assert_eq!(second.code, 1);
     assert!(
         second.err.contains("lib is already in w5"),

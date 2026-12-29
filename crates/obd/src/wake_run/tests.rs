@@ -10,7 +10,6 @@ struct World {
     live: bool,
     agent: AgentView,
     pane: bool,
-    in_session: bool,
 }
 
 impl WakeWorld for World {
@@ -25,9 +24,6 @@ impl WakeWorld for World {
     }
     fn focused(&self) -> Option<String> {
         None
-    }
-    fn in_session(&self) -> bool {
-        self.in_session
     }
 }
 
@@ -129,7 +125,6 @@ fn open() -> World {
         live: true,
         agent: IDLE,
         pane: true,
-        in_session: true,
     }
 }
 
@@ -317,37 +312,12 @@ fn an_iceboxed_workspaces_results_go_to_its_inbox_and_nothing_is_typed() {
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {}, "iceboxed": { "since": "t", "reason": "check-wait" } }));
     let mut acts = Acts::default();
-    let world = World {
-        in_session: false,
-        ..open()
-    };
-    let got = run(dir.path(), &st, 5_000, &world, &mut acts);
+    let got = run(dir.path(), &st, 5_000, &open(), &mut acts);
 
     assert_eq!(got.delivered, vec!["w".to_owned()]);
     assert_eq!(acts.calls, vec!["report w".to_owned()]);
     assert_eq!(left(dir.path()), 0);
     assert_eq!(inbox::waking(dir.path(), "w").len(), 1);
-}
-
-#[test]
-fn results_wait_uncounted_while_no_session_can_take_them() {
-    let dir = tempfile::tempdir().expect("tmp");
-    seed(dir.path(), true);
-    let st = state(&json!({ "repos": {} }));
-    let world = World {
-        in_session: false,
-        ..open()
-    };
-    let mut acts = Acts {
-        refuse: true,
-        ..Acts::default()
-    };
-
-    run(dir.path(), &st, 1_000, &world, &mut acts);
-    run(dir.path(), &st, 7_200_000, &world, &mut acts);
-
-    assert_eq!(acts.calls, Vec::<String>::new());
-    assert_eq!(left(dir.path()), 1);
 }
 
 #[test]

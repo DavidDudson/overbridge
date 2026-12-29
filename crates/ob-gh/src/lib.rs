@@ -89,7 +89,7 @@ pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for,
 };
-pub use pr_diff::{DiffCache, open_pr_diff};
+pub use pr_diff::{DiffCache, open_pr_diff, pr_diff, pr_diff_locally};
 pub use pr_green::{GREEN_FILE, record_greens};
 pub use pr_times::{TIMES_FILE, record_times};
 pub use prlist::{

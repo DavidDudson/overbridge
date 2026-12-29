@@ -1,7 +1,6 @@
 //! `overbridge admin start [name] [-r repo]...`: the user starts an admin workspace. An agent never opens one.
 
 use ob_cli::env::workspace_of;
-use ob_mux::TabFocus;
 use ob_ws::LaunchRole;
 use ob_ws::admin_name;
 use serde_json::{Value, json};
@@ -12,7 +11,7 @@ use crate::failure::Failure;
 use crate::names::free_name;
 use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_workspace, with_state};
+use crate::state::with_state;
 
 const USAGE: &str = "usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
 const REFUSED: &str = "overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
@@ -108,20 +107,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             Failure::say(format!("could not write the admin mark on {ws}. {rm_hint}"))
         }
     })?;
-    let record = read_workspace(ctx, &ws).map_err(|_unreadable| {
-        Failure::say(format!(
-            "could not read {ws} back to open its tab. {rm_hint}"
-        ))
-    })?;
-
     require_tab(
         ctx,
         &Opening {
             ws: &ws,
-            record: &record,
             prompt: None,
             resume: false,
-            focus: TabFocus::Background,
             role: LaunchRole::Implementer,
         },
     )

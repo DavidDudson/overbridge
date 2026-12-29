@@ -35,7 +35,7 @@ use tracing::Level;
 /// The @prs list is trusted for triggers while younger than this; the tick refreshes it first.
 pub const WATCH_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
 
-/// How long after a fire a missing agent pane still counts as starting.
+/// How long after a fire a missing agent still counts as starting.
 pub const AGENT_START_GRACE_MS: u64 = 5 * 60_000;
 
 /// Most workspaces a tick recreates for PRs that have none, so many conflicting PRs do not all open
@@ -133,8 +133,8 @@ pub trait WatchAgents {
     fn agent(&self, ws: &str) -> AgentInfo;
     /// No uncommitted, stashed or unpushed work.
     fn clean(&self, ws: &str) -> bool;
-    /// Whether the workspace has its agent up: its pane, or with no tmux its server session.
-    fn has_agent_pane(&self, ws: &str) -> bool;
+    /// Whether the workspace has its agent up on the server.
+    fn has_agent_up(&self, ws: &str) -> bool;
     /// Results were just delivered to `ws` for checks it waits on.
     fn waits_on_checks(&self, ws: &str) -> bool;
     /// The tab in view: never removed under the user.
@@ -934,7 +934,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         now: u64,
     ) -> Option<&'static str> {
         let Firing { entry, item, .. } = *firing;
-        // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
+        // an agent the last fire started may not be up yet, so it counts as up until AGENT_START_GRACE_MS has passed
         let just_fired = entry
             .fired_at
             .as_deref()
@@ -942,9 +942,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
             .is_some_and(|at| {
                 i128::from(now).saturating_sub(i128::from(at)) < i128::from(AGENT_START_GRACE_MS)
             });
-        let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
+        let agent_up = just_fired || self.port.has_agent_up(&entry.ws);
         // a removed workspace comes back, a frozen or departing one waits, and a running or asking agent finishes first; one
-        // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
+        // with no agent up has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
         // next tick, once the agent rests again
         if messaged.contains(&entry.ws) {
             return Some("the workspace already got a task this pass");
@@ -956,7 +956,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         if !takes_tasks(&*self.port, item) {
             return Some("the workspace takes no tasks: a review, being removed or iceboxed");
         }
-        (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
+        (agent_up && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
             .then_some("the agent is busy")
     }
 

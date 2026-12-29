@@ -68,6 +68,9 @@ pub struct Rule {
     /// Patterns for the target: a host (`*.github.com`), `host:port`, a path (`~/.cache/*`) or a program name. `*` matches any run of characters.
     #[serde(rename = "match")]
     pub matches: Vec<String>,
+    /// Limits the rule to accesses these programs make (`gh`, `python*`); any caller when empty.
+    #[serde(default)]
+    pub programs: Vec<String>,
     /// What it decides.
     pub action: Action,
     /// This rule's own mode; the section's when unset. `off` leaves the rule out.
@@ -90,6 +93,8 @@ pub struct SandboxSection {
     pub allow_exec: Vec<String>,
     /// Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
     pub allow_paths: Vec<String>,
+    /// MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.
+    pub allow_mcp: Vec<String>,
     /// Keep allowed accesses too, so the Stats counts show the share that passes.
     pub log_allowed: bool,
     /// Rules tried before the built-in ones.
@@ -133,7 +138,6 @@ impl Default for SandboxSection {
                 "jq",
                 "git",
                 "gh",
-                "awk",
                 "date",
                 "basename",
                 "dirname",
@@ -154,6 +158,7 @@ impl Default for SandboxSection {
             ]
             .map(str::to_owned)
             .to_vec(),
+            allow_mcp: Vec::new(),
             log_allowed: false,
             rules: Vec::new(),
         }
@@ -179,6 +184,7 @@ mod tests {
 
         assert_eq!(section.mode, Mode::Observe);
         assert_eq!(section.web_ports, ["47821"]);
+        assert_eq!(section.allow_mcp, Vec::<String>::new());
     }
 
     #[test]

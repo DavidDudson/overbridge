@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ob_action::{DiffView, RepoDiff};
 use ob_cli::diff_settings::{Settings, settings_for};
-use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff};
+use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff, pr_diff};
 
 use crate::diff_notes::notes_of;
 use crate::diff_run::env_of;
@@ -86,6 +86,24 @@ fn view_in(root: &Path, repo: &str, read: Result<Option<String>, GhError>) -> Di
     view_of(repo, read, settings_of(root, repo))
 }
 
+fn flagged(query: Option<&str>, name: &str) -> bool {
+    query.is_some_and(|query| {
+        query
+            .split('&')
+            .any(|part| part.split_once('=') == Some((name, "1")))
+    })
+}
+
+fn raw_reply(read: Result<String, GhError>) -> Reply {
+    Reply::json(
+        200,
+        &match read {
+            Ok(diff) => serde_json::json!({ "diff": diff }),
+            Err(error) => serde_json::json!({ "error": error.to_string() }),
+        },
+    )
+}
+
 pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply {
     let Some((repo, number, since)) = named(query) else {
         return Reply::json(
@@ -93,6 +111,10 @@ pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply 
             &serde_json::json!({ "error": "repo and number are needed" }),
         );
     };
+    if flagged(query, "raw") {
+        let fresh = flagged(query, "fresh");
+        return raw_reply(pr_diff(&handle.gh, &handle.cache, repo, number, fresh).await);
+    }
     let read = open_pr_diff(&handle.gh, &handle.cache, repo, number, since).await;
     let (repo, root) = (repo.to_owned(), handle.root.clone());
     tokio::task::spawn_blocking(move || {
@@ -111,6 +133,24 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::read(Ok("d\n".to_owned()), r#"{"diff":"d\n"}"#)]
+    #[case::failed(Err(GhError::Transport("down".into())), r#"{"error":"GitHub request failed: down"}"#)]
+    fn a_raw_read_answers_the_diff_or_why_not(
+        #[case] read: Result<String, GhError>,
+        #[case] want: &str,
+    ) {
+        assert_eq!(raw_reply(read).body, want);
+    }
+
+    #[rstest]
+    #[case::set("number=7&raw=1", true)]
+    #[case::off("number=7&raw=0", false)]
+    #[case::absent("number=7", false)]
+    fn a_flag_is_set_only_by_one(#[case] query: &str, #[case] want: bool) {
+        assert_eq!(flagged(Some(query), "raw"), want);
+    }
 
     #[rstest]
     #[case::both(Some("repo=acme/app&number=7"), Some(("acme/app", 7, None)))]

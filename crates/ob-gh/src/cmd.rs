@@ -23,7 +23,8 @@ pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>.
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
        overbridge gh list [--state open|closed|all] [--label l]... [--assignee u] [--repo r] [--limit n] [--json] [--fresh]   issues, newest update first
        overbridge gh api <endpoint> [gh api flags] [--fresh]                         gh api, with reads from the server's shared cache
-       --comments (issues): the newest 30 comments under each issue
+       overbridge gh diff <n> [--repo r] [--fresh]                                  the PR's diff, cached by its head commit
+       --comments: the newest 30 conversation comments under each issue or PR
 Reads come from the server's shared cache and say how old they are; --fresh reads live. Write issues with overbridge item, PRs with gh.";
 
 /// The workspace's claimed PR, for `pr-state` with no number.
@@ -45,6 +46,13 @@ pub trait GhDeps: Sync {
     fn repo(&self) -> Option<String>;
     /// This workspace's claimed PR and the local head.
     fn claimed(&self) -> Option<ClaimedPr>;
+    /// A PR's unified diff: the server's cached one, or a local read when no server answers.
+    fn diff(
+        &self,
+        repo: &str,
+        number: u64,
+        fresh: bool,
+    ) -> impl Future<Output = Result<String, String>> + Send;
     /// Standard output.
     fn out(&self, text: &str);
     /// Standard error.
@@ -260,7 +268,7 @@ fn link_lines(item: &GhItem, asked: &dyn Fn(&str) -> bool) -> Vec<String> {
 
 fn comment_lines(item: &GhItem) -> Vec<String> {
     let Some(comments) = &item.comments else {
-        return vec!["no comments read: PR threads come from overbridge pr context".into()];
+        return vec!["no comments read: read again with --fresh".into()];
     };
     let total = item.comment_count.unwrap_or_default();
     let shown = u64::try_from(comments.len()).unwrap_or(u64::MAX);
@@ -544,6 +552,8 @@ enum Plan {
         need: Need,
         fields: Vec<String>,
     },
+    /// One PR's diff.
+    Diff { repo: String, number: u64 },
     /// One request and how its reply prints.
     One { request: GhRequest, show: Show },
     /// One request per repo; the numbers asked of each, in order.
@@ -838,6 +848,14 @@ fn plan_search(positionals: &[String], flags: &Flags, limit: usize) -> Result<Pl
     Ok(Plan::One { request, show })
 }
 
+fn plan_diff(positionals: &[String], repo: Option<&str>) -> Result<Plan, PlanError> {
+    let [token] = positionals else {
+        return Err(PlanError::Usage);
+    };
+    let (repo, number) = parse_ref(token, repo)?;
+    Ok(Plan::Diff { repo, number })
+}
+
 fn plan<Deps: GhDeps>(
     sub: &str,
     positionals: &[String],
@@ -851,6 +869,7 @@ fn plan<Deps: GhDeps>(
         "prs" => plan_prs(run, limit),
         "search" => plan_search(positionals, &run.flags, limit),
         "list" => plan_list(positionals, run, limit),
+        "diff" => plan_diff(positionals, run.repo.as_deref()),
         _ => Err(PlanError::Usage),
     }
 }
@@ -985,6 +1004,11 @@ pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i3
             .items(&tokens, need, &fields)
             .await
             .map_err(|CmdError(text)| text),
+        Plan::Diff { repo, number } => {
+            let diff = deps.diff(&repo, number, run.flags.fresh).await?;
+            deps.out(&diff);
+            Ok(0)
+        }
         Plan::One { request, show } => {
             let reply = deps.ask(&request).await?;
             Ok(print_one(&run, &show, &reply))
