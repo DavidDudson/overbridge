@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use gpui::{
-    InputEvent as _, Modifiers, MouseButton, ScrollDelta, TestAppContext, VisualTestContext, point, px};
+    InputEvent as _, Modifiers, MouseButton, ScrollDelta, TestAppContext, VisualTestContext, point,
+    px,
+};
 use ob_gui_api::Theme;
 use ob_terminal_gpui::PaneKind;
 use pretty_assertions::assert_eq;

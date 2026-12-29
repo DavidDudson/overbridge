@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Bounds, Context, Corners, IntoElement, Pixels, Point, Render, RenderImage, Rgba, Size, Styled as _,
-    Task, Window, canvas, fill, px,
+    Bounds, Context, Corners, IntoElement, Pixels, Point, Render, RenderImage, Rgba, Size,
+    Styled as _, Task, Window, canvas, fill, px,
 };
 use ob_gui_api::metrics::motion;
 use ob_gui_screensaver::fleet::Fleet;
@@ -194,7 +194,10 @@ impl Render for Screensaver {
 
 /// GPUI paints a bitmap with no opacity of its own, so a fade is baked into it, in few enough steps to reuse.
 const fn level(alpha: u8) -> u8 {
-    alpha.saturating_add(8).saturating_div(17).saturating_mul(17)
+    alpha
+        .saturating_add(8)
+        .saturating_div(17)
+        .saturating_mul(17)
 }
 
 fn draw(window: &mut Window, to: Bounds<Pixels>, bitmap: Arc<RenderImage>) {

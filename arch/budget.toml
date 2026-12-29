@@ -53,7 +53,14 @@ proc-macro-allow = [
 [gui]
 # ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds only a few crates
 # beyond GPUI.
-crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui", "ob-gui-screensaver-gpui", "ob-gui-drive"]
+crates = [
+  "ob-gui",
+  "ob-terminal",
+  "ob-terminal-gpui",
+  "ob-gui-diff-gpui",
+  "ob-gui-screensaver-gpui",
+  "ob-gui-drive",
+]
 # Measured: 441 crates and 37 proc-macros for the window scaffold (GPUI with its wgpu, font, Wayland/X11 and portal
 # stack); 451 of 460 with ob-terminal.
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.

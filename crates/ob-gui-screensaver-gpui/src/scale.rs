@@ -87,7 +87,13 @@ mod tests {
         };
         image.rect(dot, Colour(0x0011_2233).into());
 
-        let line = [[0x33, 0x22, 0x11, 0x88], [0x33, 0x22, 0x11, 0x88], [0; 4], [0; 4]].concat();
+        let line = [
+            [0x33, 0x22, 0x11, 0x88],
+            [0x33, 0x22, 0x11, 0x88],
+            [0; 4],
+            [0; 4],
+        ]
+        .concat();
         assert_eq!(upscale(&image, 2, 0x88), [line.clone(), line].concat());
     }
 }
