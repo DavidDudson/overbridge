@@ -7,10 +7,8 @@ use jiff::Timestamp;
 use ob_gui_api::Token;
 use ob_proto::gui::{Inbox, InboxRoute, InboxRow, InboxSender};
 
-use crate::indicators::clean;
+use crate::indicators::{age, clean, NOTHING};
 use crate::lucide::Lucide;
-
-pub(crate) const NOTHING: &str = "Nothing has been sent to this agent.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Message {
@@ -129,18 +127,6 @@ const fn delivery(event: &InboxRow) -> &'static str {
     }
 }
 
-fn age(at_ms: u64, now_ms: u64) -> String {
-    let secs = now_ms.saturating_sub(at_ms) / 1000;
-    if secs < 60 {
-        return "just now".to_owned();
-    }
-
-    format!(
-        "{} ago",
-        ob_time::age::SECONDS.unsigned_ms(secs.saturating_mul(1_000))
-    )
-}
-
 fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Message {
     let (icon, ink) = kind(&event.category);
     let line: Vec<String> = event
@@ -148,11 +134,11 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
         .and_then(sender)
         .map(str::to_owned)
         .into_iter()
-        .chain([age(event.at_ms, now_ms), delivery(event).to_owned()])
+        .chain([since(event.at_ms, now_ms), delivery(event).to_owned()])
         .collect();
     let arrived = event.read_at_ms.map_or_else(
         || format!("How it arrived: {}", delivery(event)),
-        |read| format!("How it arrived: {}, {}", delivery(event), age(read, now_ms)),
+        |read| format!("How it arrived: {}, {}", delivery(event), since(read, now_ms)),
     );
     let report = event
         .report_path
@@ -179,3 +165,7 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
 #[cfg(test)]
 #[path = "inbox_panel_tests.rs"]
 mod tests;
+
+fn since(at_ms: u64, now_ms: u64) -> String {
+    age(now_ms.saturating_sub(at_ms) / 1000)
+}
