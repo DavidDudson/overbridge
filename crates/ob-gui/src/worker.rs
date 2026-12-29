@@ -457,17 +457,27 @@ pub(crate) fn load_chat(sock: &Path) -> ChatSection {
     .unwrap_or_default()
 }
 
-/// Defaults (on after five idle minutes) when it cannot be read.
+/// Off when it cannot be read, so a failed read never overrides `enabled: false`.
 pub(crate) fn load_screensaver(sock: &Path) -> ScreensaverSection {
-    Daemon::new(
+    let reply = Daemon::new(
         sock.to_path_buf(),
         std_duration(GuiViewsSection::default().request_timeout),
     )
-    .get("/view/config/screensaver")
-    .ok()
-    .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
-    .and_then(|value| ScreensaverSection::load(&serde_json::json!({ "screensaver": value })).ok())
-    .unwrap_or_default()
+    .get("/view/config/screensaver");
+
+    screensaver_of(reply.ok().as_deref()).unwrap_or_else(|| {
+        log::warn!("the screensaver stays off: its config section could not be read");
+        ScreensaverSection {
+            enabled: false,
+            ..ScreensaverSection::default()
+        }
+    })
+}
+
+fn screensaver_of(body: Option<&str>) -> Option<ScreensaverSection> {
+    let value = serde_json::from_str::<serde_json::Value>(body?).ok()?;
+
+    ScreensaverSection::load(&serde_json::json!({ "screensaver": value })).ok()
 }
 
 /// None when `settings` names no socket.
@@ -528,6 +538,21 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn only_a_section_that_reads_can_turn_the_screensaver_on() {
+        for (body, enabled) in [
+            (Some("{}"), Some(true)),
+            (Some(r#"{"enabled":false}"#), Some(false)),
+            (Some(r#"{"enabled":false,"idle":"soon"}"#), None),
+            (Some("no such section"), None),
+            (None, None),
+        ] {
+            let read = screensaver_of(body).map(|section| section.enabled);
+
+            assert_eq!(read, enabled, "{body:?}");
+        }
+    }
 
     #[test]
     fn one_rebuild_reads_no_view_and_marks_stats_stale_once() {

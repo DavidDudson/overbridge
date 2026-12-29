@@ -1005,7 +1005,7 @@
           "default": "5m"
         },
         "labels": {
-          "description": "Whether each craft and mother ship shows its item id or workspace name.",
+          "description": "Whether craft show their item id or workspace name, and mother ships their armada name.",
           "type": "boolean",
           "default": true
         },

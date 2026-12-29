@@ -20,7 +20,7 @@ pub struct ScreensaverSection {
     #[serde(deserialize_with = "above_zero")]
     #[schemars(with = "String")]
     pub idle: ob_units::Duration,
-    /// Whether each craft and mother ship shows its item id or workspace name.
+    /// Whether craft show their item id or workspace name, and mother ships their armada name.
     pub labels: bool,
     /// The race a repo flies, by repo name; a repo not listed gets one from its name.
     pub races: BTreeMap<String, Race>,

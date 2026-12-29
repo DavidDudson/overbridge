@@ -125,7 +125,7 @@ const fn listed(shell: &Shell) -> bool {
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
-    if shell.browser.window_hidden || !listed(shell) {
+    if shell.browser.window_hidden || shell.screensaver.is_open() || !listed(shell) {
         return None;
     }
 

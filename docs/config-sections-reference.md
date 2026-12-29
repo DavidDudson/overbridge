@@ -143,7 +143,7 @@ Reload: restart. Set from: the root config.yml only.
 |---|---|---|---|
 | `screensaver.enabled` | boolean | `true` | Whether it starts by itself; off, only the command palette starts it. |
 | `screensaver.idle` | string | `"5m"` | How long without input starts it, such as `5m`; more than zero. |
-| `screensaver.labels` | boolean | `true` | Whether each craft and mother ship shows its item id or workspace name. |
+| `screensaver.labels` | boolean | `true` | Whether craft show their item id or workspace name, and mother ships their armada name. |
 | `screensaver.races` | object | `{}` | The race a repo flies, by repo name; a repo not listed gets one from its name. |
 
 ## stack

@@ -71,8 +71,7 @@ const BUILT: [&str; 32] = [
     "checks",
 ];
 
-/// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
-/// own reads.
+/// The config sections a frontend may read from `GET /view/config/<section>`.
 const CONFIG_SECTIONS: [&str; 3] = ["gui-views", "gui-chat", "screensaver"];
 
 /// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a

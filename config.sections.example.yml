@@ -184,7 +184,7 @@ screensaver:
   enabled: true
   # How long without input starts it, such as `5m`; more than zero.
   idle: "5m"
-  # Whether each craft and mother ship shows its item id or workspace name.
+  # Whether craft show their item id or workspace name, and mother ships their armada name.
   labels: true
   # The race a repo flies, by repo name; a repo not listed gets one from its name.
   races: {}
