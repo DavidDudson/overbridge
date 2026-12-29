@@ -137,7 +137,17 @@ pub(crate) fn join(ctx: &Ctx<'_>, ticket: &Filed<'_>) -> Option<String> {
     };
     let name = home.name.clone();
 
-    match add(ctx, &ws, &home, ticket) {
+    let added = add(ctx, &ws, &home, ticket).or_else(|fault| match self::home(ctx, &ws) {
+        // a pass closed it between the read and the write
+        Ok(Some(again))
+            if home.closed_at.is_none() && again.closed_at.is_some() && again.name == name =>
+        {
+            add(ctx, &ws, &again, ticket)
+        }
+        _ => Err(fault),
+    });
+
+    match added {
         Ok(said) => {
             let note = ob_automation::Note::done(("armada", "follow-up"), &said).target(&name);
             journal(ctx).note(&note);

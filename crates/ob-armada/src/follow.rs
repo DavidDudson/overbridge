@@ -30,9 +30,18 @@ pub fn follow(armada: &Armada, ws: &str, filed: Item, parent: Option<&str>) -> A
             .chain([filed])
             .collect();
 
+        let filers = armada
+            .items
+            .iter()
+            .filter(|item| item.status.landed() && item.workspace.as_deref() == Some(ws))
+            .cloned();
+        let next = refill(Some(armada), &queued, at_once);
+
         return Armada {
             paused: armada.paused,
-            ..refill(Some(armada), &queued, at_once)
+            focus: armada.focus.clone(),
+            items: filers.chain(next.items.iter().cloned()).collect(),
+            ..next
         };
     }
     let mut after: Vec<String> = armada
@@ -56,7 +65,11 @@ pub fn follow(armada: &Armada, ws: &str, filed: Item, parent: Option<&str>) -> A
             .items
             .iter()
             .cloned()
-            .chain([Item { after, ..filed }])
+            .chain([Item {
+                follows: after.clone(),
+                after,
+                ..filed
+            }])
             .collect(),
         ..armada.clone()
     }
@@ -106,10 +119,23 @@ mod tests {
     }
 
     #[test]
+    fn a_loop_remembers_a_merged_filer_for_its_next_ticket() {
+        let mut found = running();
+        found.at_once = Some(1);
+        put(&mut found, "2", Status::Merged);
+
+        let next = follow(&found, "ws-2", filed("3"), None);
+        let last = follow(&next, "ws-2", filed("4"), None);
+
+        assert!(last.item("app#4").is_some() && works_in(&last, "ws-2"));
+    }
+
+    #[test]
     fn a_paused_loop_queues_it_behind_the_rest_and_stays_paused() {
         let mut found = running();
         found.at_once = Some(1);
         found.paused = true;
+        found.focus = Some("app#2".to_owned());
 
         let next = follow(&found, "ws-2", filed("3"), None);
         let listed: Vec<(String, Vec<String>)> = next
@@ -119,9 +145,10 @@ mod tests {
             .collect();
 
         assert_eq!(
-            (next.paused, listed),
+            (next.paused, next.focus.as_deref(), listed),
             (
                 true,
+                Some("app#2"),
                 vec![
                     ("app#2".to_owned(), vec!["app#1".to_owned()]),
                     ("app#3".to_owned(), vec![]),
