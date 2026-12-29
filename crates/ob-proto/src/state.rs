@@ -270,7 +270,81 @@ pub struct Iceboxed {
     pub extra: Extra,
 }
 
+/// How a held or waiting workspace comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Standing {
+    /// A live trigger resumes it by itself.
+    Paused,
+    /// Only a person revives it.
+    Iceboxed,
+    /// It waits for a local review.
+    LocalReview,
+}
+
+impl Standing {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Paused => "paused",
+            Self::Iceboxed => "iceboxed",
+            Self::LocalReview => "local review",
+        }
+    }
+}
+
+impl IceboxReason {
+    /// The one derivation of a held workspace's standing. `dead` says its trigger can no longer fire.
+    #[must_use]
+    pub const fn standing(&self, dead: bool) -> Standing {
+        match self {
+            Self::LocalReview => Standing::LocalReview,
+            Self::Blocked | Self::Paused | Self::CheckWait | Self::InboxWait if !dead => {
+                Standing::Paused
+            }
+            Self::Blocked
+            | Self::Paused
+            | Self::CheckWait
+            | Self::InboxWait
+            | Self::Frozen
+            | Self::ArmadaPaused
+            | Self::Unrecognized(_) => Standing::Iceboxed,
+        }
+    }
+}
+
+impl Workspace {
+    /// Why the watch found that none of its waits can be met any more.
+    #[must_use]
+    pub fn stranded(&self) -> Option<&str> {
+        self.extra.get("stranded")?.get("why")?.as_str()
+    }
+
+    /// None for a workspace that is neither held nor waiting. `lost` is a dead trigger that state does not record,
+    /// such as a stalled armada item.
+    #[must_use]
+    pub fn standing(&self, lost: bool) -> Option<Standing> {
+        let dead = lost || self.stranded().is_some();
+
+        match &self.iceboxed {
+            Some(ice) => Some(ice.standing(dead)),
+            None if self.waits.as_ref().is_some_and(|waits| !waits.is_empty()) => {
+                Some(IceboxReason::InboxWait.standing(dead))
+            }
+            None => None,
+        }
+    }
+}
+
 impl Iceboxed {
+    /// `lost` is a dead trigger that the record does not say.
+    #[must_use]
+    pub fn standing(&self, lost: bool) -> Standing {
+        let gone = self.blocked.as_ref().is_some_and(|on| on.gone.is_some());
+
+        self.reason().standing(lost || gone)
+    }
+
     /// The icebox reason; a record without one is blocked if it names a blocker, else frozen.
     #[must_use]
     pub fn reason(&self) -> IceboxReason {

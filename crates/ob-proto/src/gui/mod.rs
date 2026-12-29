@@ -845,6 +845,16 @@ wire_enum! {
         ArmadaPaused => "armada-paused",
         // the machine-pressure loop stopped its processes; it is not iceboxed
         Asleep => "asleep",
+        // its waits can never be met; it keeps its tab
+        Stranded => "stranded",
+    }
+}
+
+wire_enum! {
+    HoldStanding {
+        Paused => "paused",
+        Iceboxed => "iceboxed",
+        LocalReview => "local-review",
     }
 }
 
@@ -853,6 +863,12 @@ wire_enum! {
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
     pub reason: HoldReason,
+    /// Whether it resumes by itself; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing: Option<HoldStanding>,
+    /// Why its trigger can no longer fire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     /// Epoch ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,

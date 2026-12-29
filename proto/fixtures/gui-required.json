@@ -78,6 +78,7 @@
   "HoldPr": ["number", "slug"],
   "HoldReading": ["meter", "pct", "under"],
   "HoldReason": [],
+  "HoldStanding": [],
   "HunkNote": ["blocks"],
   "IdleWorkspace": ["idleDays", "ws"],
   "Inbox": ["events", "ws"],

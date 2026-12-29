@@ -172,6 +172,8 @@ const fn icon_of(group: Group) -> Lucide {
         | Group::WaitingOnOthers
         | Group::Idle
         | Group::Done
+        | Group::Paused
+        | Group::LocalReview
         | Group::Iceboxed => Lucide::TriangleAlert,
     }
 }

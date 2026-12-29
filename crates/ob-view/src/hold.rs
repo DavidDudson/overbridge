@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{Hold, HoldPr, HoldReading, HoldReason};
-use ob_proto::state::Blocked;
+use ob_proto::gui::{Hold, HoldPr, HoldReading, HoldReason, HoldStanding};
+use ob_proto::state::{Blocked, IceboxReason, Standing};
 use ob_worklist::epoch_ms;
 use serde::Deserialize;
 use serde_json::Value;
@@ -27,6 +27,8 @@ pub struct Holds {
 const fn blank(reason: HoldReason, since: Option<u64>) -> Hold {
     Hold {
         reason,
+        standing: None,
+        why: None,
         since,
         pr: None,
         workspace: None,
@@ -89,6 +91,7 @@ fn iced(ws: &str, iceboxed: &IceboxIn, holds: &Holds) -> Hold {
         | HoldReason::InboxWait
         | HoldReason::ArmadaPaused
         | HoldReason::Asleep
+        | HoldReason::Stranded
         | HoldReason::Unknown => hold,
     }
 }
@@ -125,16 +128,70 @@ fn unless_lost(hold: Hold, holds: &Holds) -> Hold {
     }
 }
 
-/// None for a workspace that is neither iceboxed nor stopped.
-pub(crate) fn hold_of(ws: &str, iceboxed: Option<&IceboxIn>, holds: &Holds) -> Option<Hold> {
-    let asleep = || {
-        holds.asleep.get(ws).map(|since| Hold {
-            machine: holds.machine.clone(),
-            ..blank(HoldReason::Asleep, Some(*since))
+pub(crate) const fn wire_standing(standing: Standing) -> HoldStanding {
+    match standing {
+        Standing::Paused => HoldStanding::Paused,
+        Standing::Iceboxed => HoldStanding::Iceboxed,
+        Standing::LocalReview => HoldStanding::LocalReview,
+    }
+}
+
+/// The stored reason of a record, read by the one derivation in `ob_proto`.
+fn stored_reason(iceboxed: &IceboxIn) -> IceboxReason {
+    let named = iceboxed.reason.as_ref().and_then(Value::as_str);
+    let unnamed = if iceboxed.blocked.is_some() {
+        "blocked"
+    } else {
+        "frozen"
+    };
+
+    IceboxReason::deserialize(Value::from(named.unwrap_or(unnamed)))
+        .unwrap_or_else(|_| IceboxReason::Unrecognized(String::new()))
+}
+
+/// None for a workspace that is neither held, stopped nor stranded. `stranded` is why none of its waits can be met.
+pub(crate) fn hold_of(
+    ws: &str,
+    iceboxed: Option<&IceboxIn>,
+    stranded: Option<&str>,
+    holds: &Holds,
+) -> Option<Hold> {
+    let why = stranded.map(str::to_owned);
+    let held = |iceboxed: &IceboxIn| {
+        let hold = iced(ws, iceboxed, holds);
+        let gone = hold.gone || why.is_some();
+        let lost = iceboxed
+            .blocked
+            .as_ref()
+            .and_then(|on| on.pointer("/gone/why"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+
+        Hold {
+            standing: Some(wire_standing(stored_reason(iceboxed).standing(gone))),
+            why: why.clone().or(lost),
+            gone,
+            ..hold
+        }
+    };
+    let open = || {
+        let stuck = why.as_ref().map(|why| Hold {
+            standing: Some(wire_standing(IceboxReason::InboxWait.standing(true))),
+            why: Some(why.clone()),
+            gone: true,
+            ..blank(HoldReason::Stranded, None)
+        });
+
+        stuck.or_else(|| {
+            holds.asleep.get(ws).map(|since| Hold {
+                standing: Some(wire_standing(IceboxReason::Paused.standing(false))),
+                machine: holds.machine.clone(),
+                ..blank(HoldReason::Asleep, Some(*since))
+            })
         })
     };
 
-    iceboxed.map_or_else(asleep, |iceboxed| Some(iced(ws, iceboxed, holds)))
+    iceboxed.map_or_else(open, |iceboxed| Some(held(iceboxed)))
 }
 
 #[cfg(test)]
@@ -160,7 +217,39 @@ mod tests {
             )]),
         };
 
-        hold_of("w", Some(&iceboxed), &holds)
+        hold_of("w", Some(&iceboxed), None, &holds)
+    }
+
+    /// The hold without what the standing adds, which its own test covers.
+    fn bare(hold: Hold) -> Hold {
+        Hold {
+            standing: None,
+            why: None,
+            ..hold
+        }
+    }
+
+    #[test]
+    fn a_held_record_stands_as_its_trigger_allows() {
+        let cases = [
+            (json!({}), HoldStanding::Iceboxed),
+            (json!({"reason": "check-wait"}), HoldStanding::Paused),
+            (json!({"reason": "local review"}), HoldStanding::LocalReview),
+            (
+                json!({"reason": "blocked", "blocked": {"armada": "night", "onItem": "app#7"}}),
+                HoldStanding::Paused,
+            ),
+            (
+                json!({"reason": "blocked", "blocked": {"armada": "night", "onItem": "app#9"}}),
+                HoldStanding::Iceboxed,
+            ),
+        ];
+
+        for (record, want) in cases {
+            let standing = held(record.clone()).and_then(|hold| hold.standing);
+
+            assert_eq!(standing, Some(want), "{record}");
+        }
     }
 
     #[test]
@@ -244,7 +333,7 @@ mod tests {
         ];
 
         for (record, want) in cases {
-            assert_eq!(held(record.clone()), Some(want), "{record}");
+            assert_eq!(held(record.clone()).map(bare), Some(want), "{record}");
         }
     }
 
@@ -256,7 +345,10 @@ mod tests {
         };
 
         assert_eq!(
-            (hold_of("a", None, &holds), hold_of("b", None, &holds)),
+            (
+                hold_of("a", None, None, &holds).map(bare),
+                hold_of("b", None, None, &holds)
+            ),
             (Some(blank(HoldReason::Asleep, Some(5))), None)
         );
     }

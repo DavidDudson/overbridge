@@ -8,6 +8,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocked on other (app:feat/1-x #5)",
+    "standing": "paused",
     "removing": false,
     "proposals": 0
   },
@@ -20,6 +21,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocked on other",
+    "standing": "paused",
     "removing": false,
     "proposals": 0
   },
@@ -32,6 +34,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocked on o/r#7",
+    "standing": "paused",
     "removing": false,
     "proposals": 0
   },
@@ -44,6 +47,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocker o/r#7 closed, not merged",
+    "standing": "iceboxed",
     "removing": false,
     "proposals": 0
   },
@@ -56,6 +60,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocker other removed, not merged",
+    "standing": "iceboxed",
     "removing": false,
     "proposals": 0
   },
@@ -68,6 +73,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "blocked on other (b)",
+    "standing": "paused",
     "removing": false,
     "proposals": 0
   },

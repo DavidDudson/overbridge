@@ -19,6 +19,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "frozen",
+    "standing": "iceboxed",
     "removing": false,
     "proposals": 0
   },
@@ -31,6 +32,7 @@
     "dirty": false,
     "iceboxed": true,
     "reason": "paused",
+    "standing": "paused",
     "removing": false,
     "proposals": 0
   },

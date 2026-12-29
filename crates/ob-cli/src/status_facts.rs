@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ob_proto::state::{IceboxReason, Iceboxed, Standing};
+use serde::Deserialize as _;
 use serde_json::{Map, Value};
 
 /// How long a removal with no worker pid counts as in flight.
@@ -255,6 +257,23 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
         Some(blocked) if reason == "blocked" => blocked_label(blocked),
         _ => reason,
     }
+}
+
+/// Whether a held or waiting workspace resumes by itself; None for any other.
+pub(crate) fn standing(work: &Map<String, Value>) -> Option<&'static str> {
+    let stranded = work.get("stranded").is_some_and(truthy);
+    let held = work.get("iceboxed").filter(|row| !row.is_null());
+    let waits = work.get("waits").and_then(Value::as_array);
+
+    held.map(|record| {
+        Iceboxed::deserialize(record).map_or(Standing::Iceboxed, |record| record.standing(stranded))
+    })
+    .or_else(|| {
+        waits
+            .filter(|waits| !waits.is_empty())
+            .map(|_| IceboxReason::InboxWait.standing(stranded))
+    })
+    .map(Standing::word)
 }
 
 /// What a blocked workspace waits on, or that its blocker went without merging.

@@ -12,6 +12,10 @@ pub enum Block {
     Active,
     /// At rest.
     Quiet,
+    /// Resumes by itself.
+    Paused,
+    /// Waits for a local review.
+    LocalReview,
     /// Iceboxed.
     Frozen,
 }
@@ -23,6 +27,8 @@ impl Block {
             Self::NeedsYou => "needs you",
             Self::Active => "active",
             Self::Quiet => "quiet",
+            Self::Paused => "paused",
+            Self::LocalReview => "local review",
             Self::Frozen => "iceboxed",
         }
     }
@@ -47,12 +53,14 @@ pub enum Group {
     WaitingOnOthers,
     Idle,
     Done,
+    Paused,
+    LocalReview,
     Iceboxed,
 }
 
 impl Group {
     /// Every group in list order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::CommentProposals,
         Self::WaitingForInput,
         Self::PlanToApprove,
@@ -68,6 +76,8 @@ impl Group {
         Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
+        Self::Paused,
+        Self::LocalReview,
         Self::Iceboxed,
     ];
 
@@ -90,6 +100,8 @@ impl Group {
             Self::WaitingOnOthers => "waiting-on-others",
             Self::Idle => "idle",
             Self::Done => "done",
+            Self::Paused => "paused",
+            Self::LocalReview => "local-review",
             Self::Iceboxed => "iceboxed",
         }
     }
@@ -117,6 +129,8 @@ impl Group {
             Self::WaitingOnOthers => "Waiting on others",
             Self::Idle => "Idle",
             Self::Done => "Done",
+            Self::Paused => "Paused",
+            Self::LocalReview => "Local review",
             Self::Iceboxed => "Iceboxed",
         }
     }
@@ -140,7 +154,7 @@ impl Group {
             Self::WaitingOnOthers => "wait.reviewer",
             Self::Idle => "rest.idle",
             Self::Done => "rest.merged",
-            Self::Iceboxed => "rest.paused",
+            Self::Paused | Self::LocalReview | Self::Iceboxed => "rest.paused",
         }
     }
 
@@ -162,9 +176,23 @@ impl Group {
             | Self::WaitingOnCi
             | Self::WaitingOnOthers => Block::Active,
             Self::Idle | Self::Done => Block::Quiet,
+            Self::Paused => Block::Paused,
+            Self::LocalReview => Block::LocalReview,
             Self::Iceboxed => Block::Frozen,
         }
     }
+}
+
+/// Why a workspace is set aside, if it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Held {
+    #[default]
+    No,
+    /// Only a person revives it.
+    Iceboxed,
+    /// Held or waiting, and resumes by itself.
+    Paused,
+    LocalReview,
 }
 
 /// What the grouping reads of one workspace.
@@ -177,7 +205,7 @@ pub struct GroupFacts<'a> {
     pub pending: &'a [(&'a str, u64)],
     /// When the headline began, epoch ms, for a group with no pending item.
     pub since: Option<u64>,
-    pub iceboxed: bool,
+    pub held: Held,
     pub removing: bool,
     /// The agent marked the workspace ready for cleanup.
     pub cleanup_marked: bool,
@@ -240,8 +268,14 @@ pub fn busy_headline(action: Option<&str>) -> &'static str {
 /// the headline, so comment proposals sit in `CommentProposals` while the agent works.
 #[must_use]
 pub fn group_of(facts: &GroupFacts<'_>) -> Group {
-    if facts.iceboxed {
-        return Group::Iceboxed;
+    let held = [
+        (facts.held == Held::Iceboxed, Group::Iceboxed),
+        (facts.held == Held::LocalReview, Group::LocalReview),
+        (facts.held == Held::Paused, Group::Paused),
+    ];
+
+    if let Some((_, group)) = held.into_iter().find(|(set, _)| *set) {
+        return group;
     }
 
     if facts.removing {
@@ -409,7 +443,7 @@ mod tests {
         );
         assert_eq!(
             group_of(&GroupFacts {
-                iceboxed: true,
+                held: Held::Iceboxed,
                 ..facts("pending.plan", &[("plan-approval", 1)])
             }),
             Group::Iceboxed
@@ -530,7 +564,7 @@ mod tests {
                     headline,
                     pending,
                     since: *since,
-                    iceboxed: *iceboxed,
+                    held: if *iceboxed { Held::Iceboxed } else { Held::No },
                     ..GroupFacts::default()
                 };
 

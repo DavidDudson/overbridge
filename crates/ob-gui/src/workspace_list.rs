@@ -142,6 +142,8 @@ fn head_ink(section: &str) -> Token {
             | Group::WaitingOnOthers
             | Group::Idle
             | Group::Done
+            | Group::Paused
+            | Group::LocalReview
             | Group::Iceboxed => Token::InkMuted,
             Group::CommentProposals
             | Group::WaitingForInput

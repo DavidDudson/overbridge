@@ -14,6 +14,7 @@ use ob_gui_views::{
 use ob_proto::gui::{Armadas, Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
 use crate::armadas;
+use crate::card_menu::held_word;
 use crate::layout::Column;
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
@@ -988,7 +989,7 @@ fn freeze_card(card: &Card) -> Outcome {
 
 fn restart_card(card: &Card) -> Outcome {
     if card.iceboxed {
-        return Outcome::Notice(format!("{} is iceboxed; thaw it first", card.ws));
+        return Outcome::Notice(format!("{} is {}; thaw it first", card.ws, held_word(card)));
     }
     Outcome::Act(relaunch_call(&card.ws))
 }
@@ -1885,7 +1886,7 @@ mod tests {
             .iter()
             .map(|card| card.ws.as_str())
             .collect();
-        assert_eq!(names, ["ws1", "ws2"]);
+        assert_eq!(names, ["ws2", "ws1"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
     }
 

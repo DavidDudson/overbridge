@@ -436,7 +436,7 @@ type Row = (
 );
 
 #[rustfmt::skip]
-const GROUPS: [Row; 16] = [
+const GROUPS: [Row; 18] = [
     ("comment-proposals", "idle", "pending.comments", "2 comment proposals", Some(("comment-approval", "Approve 2 comments?"))),
     ("waiting-for-input", "waiting", "pending.question", "asks a question", Some(("question", "Keep the old flag?"))),
     ("plan-to-approve", "waiting", "pending.plan", "plan to approve", Some(("plan-approval", "Approve the plan?"))),
@@ -452,6 +452,8 @@ const GROUPS: [Row; 16] = [
     ("waiting-on-others", "idle", "wait.review", "waiting on review", None),
     ("idle", "idle", "rest.idle", "idle", None),
     ("done", "done", "rest.merged", "merged", None),
+    ("paused", "idle", "rest.paused", "paused", None),
+    ("local-review", "idle", "rest.paused", "local review", None),
     ("iceboxed", "idle", "rest.idle", "iceboxed", None),
 ];
 
@@ -1152,6 +1154,8 @@ mod tests {
                 "waiting-on-others",
                 "idle",
                 "done",
+                "paused",
+                "local-review",
                 "iceboxed",
             ]
         );
