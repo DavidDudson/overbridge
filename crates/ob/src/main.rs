@@ -23,8 +23,9 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
         shell_command,
+        fails_on_base,
         check,
         work,
         life,
@@ -276,6 +277,20 @@ fn epoch_ms() -> u64 {
         .map_or(0, |elapsed| {
             u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+/// The command `check --fails-on-base` queues.
+fn fails_on_base(args: &[std::ffi::OsString]) -> Handled {
+    let (first, rest) = args.split_first()?;
+    if first != "fails-on-base" {
+        return None;
+    }
+    let words: Option<Vec<String>> = rest
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect();
+
+    Some(ob_check::run_fails_on_base(&Env::from_process()?, &words?))
 }
 
 /// Failures are reported here.
