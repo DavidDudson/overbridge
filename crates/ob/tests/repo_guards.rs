@@ -727,7 +727,17 @@ gh() {
         shift
       done
       case "$method ${path##*/}" in
-        "GET releases") jq -r "$filter" "$db" ;;
+        "GET releases")
+          # The new draft stays off the list for the first $LAG reads that could see it.
+          if [ -n "${LAG:-}" ] && jq -e 'any(.id == 9)' "$db" >/dev/null; then
+            echo >>"$FAKE/reads"
+            if [ "$(wc -l <"$FAKE/reads")" -le "$LAG" ]; then
+              jq 'map(select(.id != 9))' "$db" | jq -r "$filter"
+              return
+            fi
+          fi
+          jq -r "$filter" "$db"
+          ;;
         GET\ *) jq ".[] | select(.id == ${path##*/})" "$db" | jq -r "$filter" ;;
         *) echo "$method ${path##*/}$fields" >>"$FAKE/calls" ;;
       esac
@@ -737,11 +747,14 @@ gh() {
 "#;
 
 #[rstest]
-#[case::drops_every_stale_draft("", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
-#[case::missing_tarball("x86_64-linux.tar.gz$", false, "DELETE 1\nDELETE 2\n")]
-#[case::missing_checksum("aarch64-linux.tar.gz.sha256", false, "DELETE 1\nDELETE 2\n")]
+#[case::drops_every_stale_draft("", "0", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
+#[case::the_list_trails_the_create("", "2", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
+#[case::never_listed("", "99", false, "DELETE 1\nDELETE 2\n")]
+#[case::missing_tarball("x86_64-linux.tar.gz$", "0", false, "DELETE 1\nDELETE 2\n")]
+#[case::missing_checksum("aarch64-linux.tar.gz.sha256", "0", false, "DELETE 1\nDELETE 2\n")]
 fn a_release_publishes_only_its_own_complete_draft(
     #[case] lose: &str,
+    #[case] lag: &str,
     #[case] published: bool,
     #[case] calls: &str,
 ) -> Result<(), String> {
@@ -767,6 +780,8 @@ fn a_release_publishes_only_its_own_complete_draft(
         ("FAKE", dir),
         ("GITHUB_REPOSITORY", "owner/name"),
         ("LOSE", lose),
+        ("LAG", lag),
+        ("RETRY_DELAY", "0"),
     ];
     let args = [Path::new("v1"), fake.path()];
 
