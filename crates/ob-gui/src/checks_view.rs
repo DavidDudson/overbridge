@@ -8,6 +8,10 @@ use gpui::{
     ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
     UniformListScrollHandle, Window, div, px, rgb, uniform_list,
 };
+use ob_gui_api::control_ids::{
+    CHECKS_FILTER, CHECKS_KEEP, CHECKS_KILL_CONFIRM, CHECKS_SELECT, CHECKS_SORT, CHECKS_SPLIT,
+    CHECKS_TAB, CHECKS_THRESHOLD, CHECKS_WINDOW,
+};
 use ob_gui_api::{
     Theme, Token,
     metrics::{radius, size, space, text},
@@ -15,6 +19,7 @@ use ob_gui_api::{
 use ob_gui_views::{CheckAct, CheckHead, CheckLine, ChecksPane, ChecksScreen, RowActs};
 
 use crate::check_icon::check_icon;
+use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::view_header::{
@@ -159,7 +164,7 @@ fn tabs(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> Control {
         .enumerate()
         .map(|(at, title)| {
             let on_press = pressing(pick, ChecksPick::Tab, at);
-            press_entry(title, Some(at == shown.tab), &on_press)
+            press_entry(title, Some(at == shown.tab), CHECKS_TAB, &on_press)
         })
         .collect();
     let items = shown
@@ -169,7 +174,7 @@ fn tabs(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> Control {
         .collect();
     let select = choosing(pick, ChecksPick::Tab);
     let strip = TabStrip::new("checks-tabs", items, shown.tab, theme)
-        .on_select(move |at, window, cx| select(at, window, cx));
+        .on_press(CHECKS_TAB, move |at, window, cx| select(at, window, cx));
     Control {
         width: shown.tabs.iter().map(|title| button_width(title)).sum(),
         inline: strip.into_any_element(),
@@ -181,12 +186,18 @@ fn tabs(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> Control {
 pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> ViewHeader {
     let window = shown.window.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Window);
-        Control::choice("checks-window", &WINDOWS, selected, theme, &on_select)
+        Control::choice(
+            ("checks-window", CHECKS_WINDOW),
+            &WINDOWS,
+            selected,
+            theme,
+            &on_select,
+        )
     });
     let filters = shown.filters.iter().enumerate().map(|(at, (label, on))| {
         let on_press = pressing(pick, ChecksPick::Filter, at);
         Control::button(
-            ("checks-filter", at),
+            (("checks-filter", at), CHECKS_FILTER),
             (*label).to_owned(),
             Some(*on),
             theme,
@@ -195,11 +206,23 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     });
     let threshold = shown.threshold.as_ref().map(|label| {
         let on_press = pressing(pick, |_| ChecksPick::Threshold, 0);
-        Control::button("checks-threshold", label.clone(), None, theme, &on_press)
+        Control::button(
+            ("checks-threshold", CHECKS_THRESHOLD),
+            label.clone(),
+            None,
+            theme,
+            &on_press,
+        )
     });
     let split = shown.split.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Split);
-        Control::choice("checks-split", shown.splits, selected, theme, &on_select)
+        Control::choice(
+            ("checks-split", CHECKS_SPLIT),
+            shown.splits,
+            selected,
+            theme,
+            &on_select,
+        )
     });
 
     let (lead, trail) = if shown.split_leads {
@@ -300,7 +323,9 @@ fn table(
             column(at, &shown.columns)
                 .id(("checks-column", at))
                 .clickable(theme)
-                .on_click(move |_, window, cx| pick(ChecksPick::Column(at), window, cx))
+                .on_press(CHECKS_SORT, move |_, window, cx| {
+                    pick(ChecksPick::Column(at), window, cx);
+                })
                 .child(head(found))
         }))
         .when(acting, |header| {
@@ -409,7 +434,7 @@ fn line(
         Button::new(name, act.label(), theme)
             .variant(variant)
             .in_bar()
-            .on_click(move |_, window, cx| {
+            .on_press(act.control(), move |_, window, cx| {
                 cx.stop_propagation();
                 pick(ChecksPick::Act(id.clone(), act), window, cx);
             })
@@ -428,7 +453,9 @@ fn line(
             Token::Deck
         }))
         .clickable_unless(row.selected, theme)
-        .on_click(move |_, window, cx| select(ChecksPick::Row(id.clone()), window, cx))
+        .on_press(CHECKS_SELECT, move |_, window, cx| {
+            select(ChecksPick::Row(id.clone()), window, cx);
+        })
         .children(row.cells.iter().enumerate().map(|(at, cell)| {
             let base = column(at, columns).text_color(paint(row.token));
             if command == Some(at) {
@@ -465,9 +492,15 @@ fn confirm(question: &str, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let answer = |id: &'static str, label: &'static str, yes: bool| {
         let pick = Rc::clone(pick);
+        let control = if yes {
+            CHECKS_KILL_CONFIRM
+        } else {
+            CHECKS_KEEP
+        };
 
-        Button::new(id, label, theme)
-            .on_click(move |_, window, cx| pick(ChecksPick::Answer(yes), window, cx))
+        Button::new(id, label, theme).on_press(control, move |_, window, cx| {
+            pick(ChecksPick::Answer(yes), window, cx);
+        })
     };
 
     div()

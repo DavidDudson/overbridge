@@ -9,10 +9,12 @@ use gpui::{
 };
 use gpui_component::WindowExt as _;
 use gpui_component::dialog::DialogEntrance;
+use ob_gui_api::control_ids::{ControlId, DIALOG_CANCEL, DIALOG_CONFIRM};
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{shadow, surface};
+use crate::click_log;
 use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -46,9 +48,17 @@ fn choose(action: Option<&Action>, window: &mut Window, cx: &mut App) {
 
 /// Enter outside a button, such as in a body field, never answers a destructive dialog. The result keeps the library from
 /// closing it a second time.
-fn entered(destructive: bool, action: Option<&Action>, window: &mut Window, cx: &mut App) -> bool {
+fn entered(
+    destructive: bool,
+    confirm: Option<&(ControlId, Action)>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     if !destructive {
-        choose(action, window, cx);
+        if let Some((control, _)) = confirm {
+            click_log::record(*control, window, cx);
+        }
+        choose(confirm.map(|(_, action)| action), window, cx);
     }
     false
 }
@@ -62,8 +72,8 @@ pub(crate) struct Dialog {
     destructive: bool,
     width: u16,
     body: Option<Body>,
-    other: Option<(SharedString, Action)>,
-    on_confirm: Option<Action>,
+    other: Option<(SharedString, ControlId, Action)>,
+    on_confirm: Option<(ControlId, Action)>,
 }
 
 impl Dialog {
@@ -110,14 +120,19 @@ impl Dialog {
     pub(crate) fn other(
         mut self,
         label: impl Into<SharedString>,
+        control: ControlId,
         action: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        self.other = Some((label.into(), Rc::new(action)));
+        self.other = Some((label.into(), control, Rc::new(action)));
         self
     }
 
-    pub(crate) fn on_confirm(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_confirm = Some(Rc::new(action));
+    pub(crate) fn on_press(
+        mut self,
+        control: ControlId,
+        action: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_confirm = Some((control, Rc::new(action)));
         self
     }
 
@@ -180,21 +195,26 @@ impl Dialog {
                 }
                 None => button.show_focus(first_focus(self.destructive) == choice),
             };
-            let action = match choice {
-                Choice::Cancel => None,
-                Choice::Confirm => self.on_confirm.clone(),
+            let (control, action) = match (choice, &self.on_confirm) {
+                (Choice::Cancel, _) => (DIALOG_CANCEL, None),
+                (Choice::Confirm, None) => (DIALOG_CONFIRM, None),
+                (Choice::Confirm, Some((control, action))) => (*control, Some(Rc::clone(action))),
             };
             let button = match choice {
                 Choice::Cancel => button,
                 Choice::Confirm if self.destructive => button.variant(Variant::Danger),
                 Choice::Confirm => button.variant(Variant::Primary),
             };
-            button.on_click(move |_, window, cx| choose(action.as_ref(), window, cx))
+            button.on_press(control, move |_, window, cx| {
+                choose(action.as_ref(), window, cx);
+            })
         };
-        let other = self.other.clone().map(|(label, action)| {
+        let other = self.other.clone().map(|(label, control, action)| {
             Button::new("dialog-other", label, theme)
                 .variant(Variant::Ghost)
-                .on_click(move |_, window, cx| choose(Some(&action), window, cx))
+                .on_press(control, move |_, window, cx| {
+                    choose(Some(&action), window, cx);
+                })
         });
         let pad = px(f32::from(space::S24));
         div()

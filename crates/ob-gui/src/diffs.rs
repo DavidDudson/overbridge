@@ -530,6 +530,7 @@ pub(crate) fn pane_config() -> DiffConfig {
         row_height: text::CODE.line_height,
         number_width: 56.0,
         ligatures: true,
+        record: crate::click_log::record,
         ..DiffConfig::default()
     }
 }

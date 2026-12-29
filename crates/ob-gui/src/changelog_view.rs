@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
+use ob_gui_api::control_ids::CHANGELOG_SIDE;
 use ob_gui_api::{Theme, Token, metrics::size, metrics::space};
 use ob_gui_views::{ChangelogPane, ChangelogSide, ViewLine};
 
@@ -31,7 +32,7 @@ pub(crate) fn controls(pane: &ChangelogPane, theme: &Theme, on_side: &OnSide) ->
     });
 
     vec![Control::choice(
-        "changelog-side",
+        ("changelog-side", CHANGELOG_SIDE),
         &LABELS,
         selected,
         theme,

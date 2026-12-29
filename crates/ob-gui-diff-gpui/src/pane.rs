@@ -10,6 +10,11 @@ use gpui::{
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, Row, SpanCache};
+use ob_gui_api::control_ids::{
+    ControlId, DIFF_COMMAND, DIFF_COMMENT, DIFF_FILE, DIFF_FILE_LIST, DIFF_GAP, DIFF_HIDDEN,
+    DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_REPLY, DIFF_RESOLVE_THREAD,
+    DIFF_SEND_COMMENTS, DIFF_THREAD_FOLD, DIFF_THREADS,
+};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
@@ -51,6 +56,8 @@ pub struct DiffConfig {
     pub syntax_max_bytes: usize,
     /// Reload period in follow mode.
     pub follow_interval_ms: u64,
+    /// Records a press on a control of the pane, whose log the host holds.
+    pub record: fn(ControlId, &Window, &App),
 }
 
 impl Default for DiffConfig {
@@ -66,6 +73,7 @@ impl Default for DiffConfig {
             span_cache: 4096,
             syntax_max_bytes: 262_144,
             follow_interval_ms: 2000,
+            record: |_, _, _| {},
         }
     }
 }
@@ -181,6 +189,31 @@ pub enum Pick {
     Minimap(usize, usize),
     /// Does what the command's key does.
     Command(Command),
+}
+
+impl Pick {
+    /// `None` for the wheel, which presses nothing.
+    const fn control(self) -> Option<ControlId> {
+        match self {
+            Self::Wheel(_) | Self::ColumnWheel(_) => None,
+            Self::List => Some(DIFF_FILE_LIST),
+            Self::Row(_) => Some(DIFF_LIST_ROW),
+            Self::File(_) => Some(DIFF_FILE),
+            Self::Hidden(_) => Some(DIFF_HIDDEN),
+            Self::Item(_) => Some(DIFF_ITEM),
+            Self::Gap(_) => Some(DIFF_GAP),
+            Self::Thread(_) => Some(DIFF_THREAD_FOLD),
+            Self::Threads => Some(DIFF_THREADS),
+            Self::Comment(..) => Some(DIFF_COMMENT),
+            Self::Send => Some(DIFF_SEND_COMMENTS),
+            Self::Line(_) => Some(DIFF_LINE),
+            Self::Hunk(_) => Some(DIFF_HUNK),
+            Self::Minimap(..) => Some(DIFF_MINIMAP),
+            Self::Command(Command::Reply) => Some(DIFF_REPLY),
+            Self::Command(Command::ResolveThread) => Some(DIFF_RESOLVE_THREAD),
+            Self::Command(_) => Some(DIFF_COMMAND),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1460,6 +1493,7 @@ impl DiffPane {
     fn minimap(&self, on_pick: Option<&OnPick>) -> Div {
         let marks = self.state.minimap(self.rows);
         let count = marks.len();
+        let record = self.config.record;
         let buckets: Vec<Div> = marks
             .into_iter()
             .enumerate()
@@ -1473,6 +1507,7 @@ impl DiffPane {
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cx.stop_propagation();
+                        record(DIFF_MINIMAP, window, cx);
                         on_pick(Pick::Minimap(at, count), window, cx);
                     })
             })
@@ -1507,10 +1542,14 @@ impl DiffPane {
         let selected = gpui::Fill::from(self.colour(Token::Selected));
         let filled = row.style().background == Some(selected);
         let hull = self.colour(Token::Hull);
+        let (record, control) = (self.config.record, pick.control());
         row.cursor_pointer()
             .hover(move |style| if filled { style } else { style.bg(hull) })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 cx.stop_propagation();
+                if let Some(control) = control {
+                    record(control, window, cx);
+                }
                 on_pick(pick, window, cx);
             })
     }

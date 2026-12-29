@@ -4,6 +4,7 @@ use gpui::{
 };
 use gpui_component::input::TextareaState;
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::GALLERY;
 use ob_gui_api::metrics::size;
 
 use super::approval_prompt::{ApprovalPrompt, Ask};
@@ -50,7 +51,7 @@ fn call(
 ) -> ToolCall {
     ToolCall::new(id, verb, argument, outcome, theme)
         .reason(reason)
-        .on_toggle(|_, _, _| {})
+        .on_press(GALLERY, |_, _, _| {})
 }
 
 pub(crate) fn tool_calls(theme: &Theme) -> Vec<AnyElement> {

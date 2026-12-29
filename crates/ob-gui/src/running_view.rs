@@ -5,9 +5,14 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use jiff::tz::TimeZone;
+use ob_gui_api::control_ids::{
+    ControlId, RUNNING_CANCEL_STOP, RUNNING_CONFIRM_STOP, RUNNING_FILTER, RUNNING_GO_TO,
+    RUNNING_OPEN, RUNNING_SELECT, RUNNING_SORT, RUNNING_STOP_LEFTOVER,
+};
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
@@ -88,7 +93,9 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
             .text_color(paint(theme, Some(Token::InkMuted)))
             .id(("running-head", at))
             .clickable(theme)
-            .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
+            .on_press(RUNNING_SORT, move |_, window, cx| {
+                on_intent(Intent::Sort(at), window, cx);
+            });
 
         div().child(head)
     });
@@ -119,7 +126,7 @@ fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Vec<Control>
                 Rc::new(move |window, cx| on_intent(Intent::Filter(chip), window, cx));
 
             Control::button(
-                chip.label(),
+                (chip.label(), RUNNING_FILTER),
                 format!("{} {count}", chip.label()),
                 Some(on),
                 theme,
@@ -161,7 +168,7 @@ fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
 }
 
 fn button(
-    id: (&'static str, usize),
+    (id, control): ((&'static str, usize), ControlId),
     label: &'static str,
     intent: Intent,
     theme: &Theme,
@@ -171,7 +178,9 @@ fn button(
 
     Button::new(id, label, theme)
         .in_bar()
-        .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
+        .on_press(control, move |_, window, cx| {
+            on_intent(intent.clone(), window, cx);
+        })
 }
 
 struct Look<'a> {
@@ -197,7 +206,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     let app = &entry.app;
     let open = app.url.clone().map(|url| {
         button(
-            ("running-open", index),
+            (("running-open", index), RUNNING_OPEN),
             "Open",
             Intent::Open(url),
             theme,
@@ -205,7 +214,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         )
     });
     let toggle = button(
-        ("running-toggle", index),
+        (("running-toggle", index), app.toggle.control()),
         app.toggle.label(),
         Intent::Toggle(Box::new(app.clone())),
         theme,
@@ -214,7 +223,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     .disabled(down || app.blocked);
     let go = entry.goes_to.clone().map(|ws| {
         button(
-            ("running-go", index),
+            (("running-go", index), RUNNING_GO_TO),
             match ws {
                 Destination::Workspace(_) => "Go to workspace",
                 Destination::Repo(_) => "Go to repo",
@@ -269,7 +278,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     )
     .id(("running-row", index))
     .clickable_unless(Some(index) == cursor, theme)
-    .on_click(select)
+    .on_press(RUNNING_SELECT, select)
     .bg(paint(
         theme,
         Some(if Some(index) == cursor {
@@ -323,7 +332,7 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
             line()
                 .child(
                     button(
-                        ("running-confirm", 0),
+                        (("running-confirm", 0), RUNNING_CONFIRM_STOP),
                         "Stop",
                         Intent::Confirm,
                         theme,
@@ -332,7 +341,7 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
                     .disabled(down),
                 )
                 .child(button(
-                    ("running-cancel", 0),
+                    (("running-cancel", 0), RUNNING_CANCEL_STOP),
                     "Cancel",
                     Intent::Cancel,
                     theme,
@@ -385,7 +394,7 @@ fn stop_left(
         let width = button_width(&label);
         let button = Button::new(("running-stop-left", 0_usize), label, theme)
             .in_bar()
-            .on_click({
+            .on_press(RUNNING_STOP_LEFTOVER, {
                 let on_intent = Rc::clone(on_intent);
                 move |_, window, cx| on_intent(Intent::AskStop, window, cx)
             })

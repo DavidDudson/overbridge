@@ -6,10 +6,12 @@ use gpui::{
     relative, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{WORK_GROUP_FOLD, WORK_SELECT, WORK_SORT};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{GroupHead, Mark, Span, TableHead, WorkLine, WorkTable};
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -58,7 +60,7 @@ fn group_heading(head: &GroupHead, theme: &Theme, fold: OnFold) -> AnyElement {
         .border_b_1()
         .border_color(paint(Token::Line))
         .clickable(theme)
-        .on_click(move |_, window, cx| fold(&key, window, cx))
+        .on_press(WORK_GROUP_FOLD, move |_, window, cx| fold(&key, window, cx))
         .child(
             Icon::new(chevron)
                 .with_size(px(f32::from(size::ICON)))
@@ -128,7 +130,7 @@ fn head_row(
                         .id(SharedString::from(format!("work-head-{index}")))
                         .text_color(paint(ink))
                         .clickable(theme)
-                        .on_click(move |_, window, cx| sort(id, window, cx))
+                        .on_press(WORK_SORT, move |_, window, cx| sort(id, window, cx))
                         .child(title(head))
                 }),
         )
@@ -199,7 +201,7 @@ pub(crate) fn work_table(
         work_row(work, theme, &widths, title_at)
             .id(("work-row", index))
             .clickable_unless(work.line.selected, theme)
-            .on_click(move |_, window, cx| select(index, window, cx))
+            .on_press(WORK_SELECT, move |_, window, cx| select(index, window, cx))
     };
 
     let mut body: Vec<AnyElement> = table

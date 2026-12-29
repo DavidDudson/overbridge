@@ -1,13 +1,12 @@
 //! What the Repos screen says a repo has merged and not released.
 
-use gpui::{
-    Div, InteractiveElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
-};
+use gpui::{Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, div, px};
+use ob_gui_api::control_ids::REPOS_RELEASE_PR;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_proto::gui::{Repo, RepoRelease, Unreleased};
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -91,7 +90,7 @@ fn merge_row(id: String, words: String, merge: &Unreleased, theme: &Theme) -> Di
             }))
             .id(SharedString::from(id))
             .clickable(theme)
-            .on_click(move |_, _, cx| cx.open_url(&url)),
+            .on_press(REPOS_RELEASE_PR, move |_, _, cx| cx.open_url(&url)),
     )
 }
 

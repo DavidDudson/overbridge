@@ -242,6 +242,137 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
     Ok(())
 }
 
+/// The raw press handlers left in the window crates: the file, how many, and why they stay.
+const RAW_PRESSES: &[(&str, usize, &str)] = &[
+    (
+        "ob-gui-diff-gpui/src/pane.rs",
+        2,
+        "records through `DiffConfig::record`",
+    ),
+    (
+        "ob-gui/src/agent_usage_view.rs",
+        1,
+        "pins on mouse down and records there",
+    ),
+    (
+        "ob-gui/src/controls/button.rs",
+        1,
+        "the library button, its handler wrapped to record",
+    ),
+    (
+        "ob-gui/src/controls/checkbox.rs",
+        1,
+        "the library checkbox, its handler wrapped to record",
+    ),
+    (
+        "ob-gui/src/controls/icon_button.rs",
+        1,
+        "the library button, its handler wrapped to record",
+    ),
+    (
+        "ob-gui/src/controls/segmented_control.rs",
+        1,
+        "the library group, its handler wrapped to record",
+    ),
+    (
+        "ob-gui/src/controls/switch.rs",
+        2,
+        "a recorded library switch, and a prevented default",
+    ),
+    (
+        "ob-gui/src/indicators_view.rs",
+        1,
+        "opens on mouse down and records there",
+    ),
+    (
+        "ob-gui/src/local_checks_view.rs",
+        1,
+        "opens on mouse down and records there",
+    ),
+    (
+        "ob-gui/src/overlays/command_palette.rs",
+        1,
+        "the library list, whose choice records",
+    ),
+    (
+        "ob-gui/src/overlays/context_menu.rs",
+        2,
+        "a recorded item, and the right click that opens a menu",
+    ),
+    (
+        "ob-gui/src/overlays/shortcuts.rs",
+        1,
+        "only stops propagation",
+    ),
+    (
+        "ob-gui/src/overlays/tooltip.rs",
+        1,
+        "only prevents the default",
+    ),
+    (
+        "ob-gui/src/shell.rs",
+        2,
+        "a divider records only its double click",
+    ),
+    (
+        "ob-gui/src/tab_strip.rs",
+        1,
+        "the library tab, which records before its handler",
+    ),
+    ("ob-gui/src/work_graph.rs", 2, "a drag that pans the graph"),
+    (
+        "ob-terminal-gpui/src/view.rs",
+        6,
+        "terminal input, not controls",
+    ),
+];
+
+/// A press no `ControlId` names is missing from the click log. Test code counts too.
+#[test]
+fn a_press_in_the_window_is_recorded() -> Result<(), String> {
+    let raw = [
+        ".on_click(",
+        ".on_mouse_down(",
+        ".on_mouse_up(",
+        ".on_aux_click(",
+        ".on_any_mouse_down(",
+        ".on_change(",
+        ".on_confirm(",
+    ];
+    let crates = repo().join("crates");
+    let mut files = Vec::new();
+    for name in ["ob-gui", "ob-gui-diff-gpui", "ob-terminal-gpui"] {
+        files_holding(&crates.join(name).join("src"), ".on_", &mut files)?;
+    }
+    let counted = files
+        .iter()
+        .filter(|path| !path.ends_with("click_log.rs"))
+        .map(|path| {
+            let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+            let name = path
+                .strip_prefix(&crates)
+                .map_err(|error| error.to_string())?;
+            let count: usize = raw.iter().map(|needle| text.matches(needle).count()).sum();
+            Ok((name.display().to_string(), count))
+        })
+        .collect::<Result<Vec<(String, usize)>, String>>()?;
+    let mut found: Vec<(String, usize)> = counted
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .collect();
+    found.sort();
+    let allowed: Vec<(String, usize)> = RAW_PRESSES
+        .iter()
+        .map(|&(name, count, _why)| (name.to_owned(), count))
+        .collect();
+
+    assert_eq!(
+        found, allowed,
+        "a raw press handler: take it through `on_press` with a `ControlId` from `control_ids.rs`"
+    );
+    Ok(())
+}
+
 /// Performance fixes no behaviour test can see undone: each file keeps the shape of its fix.
 #[rstest]
 #[case::batched_blob_read(

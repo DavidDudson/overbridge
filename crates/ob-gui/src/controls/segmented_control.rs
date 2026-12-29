@@ -8,10 +8,12 @@ use gpui::{
 };
 use gpui_component::Icon;
 use gpui_component::button::{Toggle, ToggleGroup};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{focus_within, paint, ringed};
+use crate::click_log;
 use crate::lucide::Lucide;
 
 type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -106,11 +108,15 @@ impl SegmentedControl {
         self
     }
 
-    pub(crate) fn on_select(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_select = Some(Rc::new(handler));
+        self.on_select = Some(Rc::new(move |index, window, cx| {
+            click_log::record(control, window, cx);
+            handler(index, window, cx);
+        }));
         self
     }
 }

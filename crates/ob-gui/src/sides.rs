@@ -1,5 +1,9 @@
 //! What each side of the main split shows. One choice for every workspace.
 
+use ob_gui_api::control_ids::{
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_SHELL,
+    SPLIT_TURNS,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +19,18 @@ pub(crate) enum Content {
 }
 
 impl Content {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Claude => SPLIT_CLAUDE,
+            Self::Diff => SPLIT_DIFF,
+            Self::Browser => SPLIT_BROWSER,
+            Self::Shell => SPLIT_SHELL,
+            Self::Editor => SPLIT_EDITOR,
+            Self::Turns => SPLIT_TURNS,
+            Self::Artifacts => SPLIT_ARTIFACTS,
+        }
+    }
+
     pub(crate) const ALL: [Self; 7] = [
         Self::Claude,
         Self::Diff,

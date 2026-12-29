@@ -7,6 +7,9 @@ use gpui::{
 };
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{
+    ARMADA_HEAD, ARMADA_PAUSE, ARMADA_RESUME, WORKSPACE_GROUP_FOLD, WORKSPACE_OPEN,
+};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
@@ -16,6 +19,7 @@ use crate::actions;
 use crate::armada_view;
 use crate::armadas;
 use crate::card_menu::{choices, pull_request};
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
 use crate::count_badge::count_badge;
@@ -57,8 +61,9 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     for choice in choices(card, listed, pointer.server) {
         let choose = Rc::clone(&pointer.choose);
         let ws = card.ws.clone();
-        let mut item = Item::new(choice.label)
-            .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
+        let mut item = Item::new(choice.label).on_press(choice.control, move |window, cx| {
+            choose(&ws, choice.action, window, cx);
+        });
         if let Some(reason) = choice.reason {
             item = item.disabled(reason);
         }
@@ -78,7 +83,10 @@ fn armada_menu(head: &ArmadaHead, pointer: &Pointer) -> Vec<Entry> {
     if let Some((label, pause)) = armadas::pause_entry(head) {
         let choose = Rc::clone(&pointer.pause_armada);
         let name = head.name.clone();
-        let item = Item::new(label).on_click(move |window, cx| choose(&name, pause, window, cx));
+        let item = Item::new(label).on_press(
+            if pause { ARMADA_PAUSE } else { ARMADA_RESUME },
+            move |window, cx| choose(&name, pause, window, cx),
+        );
         entries.push(Entry::Item(if pointer.server == Server::Disconnected {
             item.disabled(actions::DOWN)
         } else {
@@ -292,7 +300,7 @@ pub(crate) fn list(
                 let toggle = Rc::clone(&pointer.toggle_armada);
                 let name = head.name.clone();
                 let face = armada_view::head(head, open, needs_you, theme)
-                    .on_click(move |_, window, cx| toggle(&name, window, cx));
+                    .on_press(ARMADA_HEAD, move |_, window, cx| toggle(&name, window, cx));
 
                 let row = ring(face, selected && keyboard, theme).flex_none();
                 let id = SharedString::from(format!("armada-menu-{}", head.name));
@@ -326,7 +334,9 @@ pub(crate) fn list(
                 let name = block.to_owned();
 
                 let face =
-                    head(&shown, theme).on_click(move |_, window, cx| toggle(&name, window, cx));
+                    head(&shown, theme).on_press(WORKSPACE_GROUP_FOLD, move |_, window, cx| {
+                        toggle(&name, window, cx);
+                    });
 
                 ring(face, shown.ringed, theme)
                     .flex_none()
@@ -393,7 +403,9 @@ fn card_row(
         })
         .relative()
         .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
-        .on_click(move |_, window, cx| open(&opened, window, cx))
+        .on_press(WORKSPACE_OPEN, move |_, window, cx| {
+            open(&opened, window, cx);
+        })
         .flex_none()
         .child(workspace_card::card(&card.ws, look, marks, theme))
         .children(shown);

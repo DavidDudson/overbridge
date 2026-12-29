@@ -2,6 +2,7 @@
 
 use gpui::{App, Div, InteractiveElement as _, ParentElement as _, Window, div};
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::DIFF_LAYOUT;
 use ob_gui_diff_gpui::{Command, Mode, Pick};
 
 use crate::controls::segmented_control::SegmentedControl;
@@ -31,7 +32,7 @@ pub(super) fn control(
         theme,
     )
     .in_bar()
-    .on_select(move |index, window, cx| {
+    .on_press(DIFF_LAYOUT, move |index, window, cx| {
         if let Some((mode, ..)) = LAYOUTS.get(index) {
             on_pick(Pick::Command(Command::Layout(*mode)), window, cx);
         }

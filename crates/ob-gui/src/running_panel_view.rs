@@ -5,6 +5,7 @@ use gpui::{
     Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
+use ob_gui_api::control_ids::{ControlId, RUNNING_OPEN, RUNNING_OPEN_LOG, RUNNING_RESTART};
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -27,11 +28,18 @@ pub(crate) struct Panel<'a> {
     pub(crate) on_intent: &'a OnIntent,
 }
 
-fn button(panel: &Panel<'_>, id: &'static str, label: &'static str, intent: Intent) -> Button {
+fn button(
+    panel: &Panel<'_>,
+    control: ControlId,
+    id: &'static str,
+    label: &'static str,
+    intent: Intent,
+) -> Button {
     let on_intent = Rc::clone(panel.on_intent);
 
-    Button::new(id, label, panel.theme)
-        .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
+    Button::new(id, label, panel.theme).on_press(control, move |_, window, cx| {
+        on_intent(intent.clone(), window, cx);
+    })
 }
 
 fn ink(panel: &Panel<'_>, token: Token, value: impl Into<String>) -> Div {
@@ -46,12 +54,20 @@ fn actions(panel: &Panel<'_>) -> Div {
     let open = app
         .url
         .clone()
-        .map(|url| button(panel, "panel-open", "Open", Intent::Open(url)));
+        .map(|url| button(panel, RUNNING_OPEN, "panel-open", "Open", Intent::Open(url)));
     let restart = app.restartable.then(|| {
-        button(panel, "panel-restart", "Restart", Intent::Restart(row())).disabled(panel.down)
+        button(
+            panel,
+            RUNNING_RESTART,
+            "panel-restart",
+            "Restart",
+            Intent::Restart(row()),
+        )
+        .disabled(panel.down)
     });
     let toggle = button(
         panel,
+        app.toggle.control(),
         "panel-toggle",
         app.toggle.label(),
         Intent::Toggle(row()),
@@ -112,6 +128,7 @@ pub(crate) fn panel(panel: &Panel<'_>) -> Div {
         .child(ink(panel, Token::InkBright, "Log").typeset(text::LABEL_STRONG))
         .child(button(
             panel,
+            RUNNING_OPEN_LOG,
             "panel-log",
             "Open the whole log",
             Intent::Log(entry.app.log.clone()),
