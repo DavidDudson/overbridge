@@ -159,6 +159,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("review post", &[]),
     ("scratch-tree", &[]),
     ("shell", &["ws", "dir"]),
+    ("shot gui", &["size", "bin", "out"]),
     ("fmt", &["ws", "dir"]),
     ("skills lint", &[]),
     ("thaw", &["prompt"]),

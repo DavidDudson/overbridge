@@ -6582,6 +6582,7 @@ dependencies = [
  "ob-watch",
  "ob-worklist",
  "ob-ws",
+ "png",
  "pretty_assertions",
  "regex",
  "regress",

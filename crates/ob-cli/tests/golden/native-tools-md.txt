@@ -77,6 +77,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__handoff_new` | `overbridge handoff new` | `?reason` | workspace |
 | `mcp__overbridge__handoff_picked_up` | `overbridge handoff picked-up` | `?file` | workspace |
 | `mcp__overbridge__plan_page` | `overbridge plan page` | `manifest`, `?check` | workspace |
+| `mcp__overbridge__shot_diff` | `overbridge shot diff` | `before`, `after` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
 | `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |
@@ -158,6 +159,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 
 Stays Bash:
 
+- `overbridge shot gui`: it runs a freshly built window in the caller's dev shell: a tool call would run agent-built code outside the sandbox
 - `overbridge check`: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 - `overbridge shell`: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
 - `overbridge fmt`: it runs the repo's formatter in its dev shell and streams its output, as a Bash call does

@@ -448,6 +448,8 @@ Each acts only for the bound workspace and is recorded in its history.
 | Command | Does |
 | --- | --- |
 | `overbridge repo unlock [repo]` | remove a stale `index.lock` (over 60 s old, no git process holding the worktree) of this workspace's worktree |
+| `overbridge shot gui <scenario> [--size WxH] [--bin path] [--out file.png]` | screenshot `ob-gui` on a stub scenario into the scratch folder (default `shots/<scenario>-<size>.png`; `--bin` defaults to `target/debug/ob-gui`, built first). Linux, with `cage`, `grim`, `wlr-randr` and lavapipe: run it in the dev shell |
+| `overbridge shot diff <before.png> <after.png>` | print `identical`, or the changed pixel count and the box around it (`WxH+X+Y`), for two PNGs in the workspace or its scratch folder |
 | `overbridge plan page <plan.json> [--check]` | check a plan manifest and write `plan.html`. Refuses open questions, a `ui` change with no design, an `api` or `db` change with no example, a `perf` change with under three baseline runs |
 | `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` | publish a PR's evidence (screenshot, recording, perf, transcript, diagram; [format](../plugin/skills/ship-pr/receipts.md)). Refuses missing evidence, a `changed` entry with no `before`, or a file that looks like a credential. Needs `pr-artifacts: true`, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview |
 | `overbridge pr reply <thread-id> (--body t \| --body-file f\|-)`, `pr resolve <thread-id>` | answer or resolve a bot's review thread on a claimed PR. A thread a person wrote in is refused, as is a review environment |

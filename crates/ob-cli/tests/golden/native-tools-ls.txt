@@ -67,6 +67,7 @@ mcp__overbridge__handoff_latest [workspace]     overbridge handoff latest
 mcp__overbridge__handoff_new [workspace]        overbridge handoff new
 mcp__overbridge__handoff_picked_up [workspace]  overbridge handoff picked-up
 mcp__overbridge__plan_page [workspace]          overbridge plan page
+mcp__overbridge__shot_diff [workspace]          overbridge shot diff
 mcp__overbridge__item_view [any]                overbridge item view
 mcp__overbridge__item_brief [any]               overbridge item brief
 mcp__overbridge__item_from_branch [any]         overbridge item from-branch
@@ -145,6 +146,7 @@ mcp__overbridge__lsp_rename_preview [workspace] overbridge lsp rename-preview
 mcp__overbridge__browser_status [workspace]     overbridge browser status
 mcp__overbridge__browser_open [workspace]       overbridge browser open
 mcp__overbridge__browser_close [workspace]      overbridge browser close
+(stays Bash)                                    overbridge shot gui: it runs a freshly built window in the caller's dev shell: a tool call would run agent-built code outside the sandbox
 (stays Bash)                                    overbridge check: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 (stays Bash)                                    overbridge shell: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
 (stays Bash)                                    overbridge fmt: it runs the repo's formatter in its dev shell and streams its output, as a Bash call does
