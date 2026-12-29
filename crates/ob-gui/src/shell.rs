@@ -2673,6 +2673,7 @@ impl Shell {
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
+        let screensaver = select.clone();
         let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
@@ -2687,6 +2688,10 @@ impl Shell {
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_screensaver(move |_, window, cx| {
+                let _gone = screensaver
+                    .update(cx, |shell, cx| screensaver_host::open(shell, window, cx));
             })
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));

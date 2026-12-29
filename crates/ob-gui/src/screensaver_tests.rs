@@ -98,6 +98,18 @@ fn the_palette_starts_it(cx: &mut TestAppContext) {
     assert!(showing(&shell, cx));
 }
 
+/// The button's own release and the pointer resting on it must not wake what it started.
+#[gpui::test]
+fn the_title_bar_button_starts_it(cx: &mut TestAppContext) {
+    let (shell, cx) = shell(cx);
+    let button = cx.debug_bounds("title-screensaver").expect("a button");
+
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+
+    assert!(showing(&shell, cx));
+}
+
 #[gpui::test]
 fn a_terminal_underneath_sends_no_frames_while_it_shows(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
