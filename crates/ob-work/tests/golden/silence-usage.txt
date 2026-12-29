@@ -1,1 +1,1 @@
-overbridge: usage: overbridge silence [ls|refresh|toggle <url>]
+overbridge: usage: overbridge silence [ls|refresh|toggle <url> [--on]]

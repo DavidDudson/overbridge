@@ -1,4 +1,7 @@
-//! `overbridge review dismiss [--ws name]`: stop reviewing a PR. The review environment is removed and its request is never opened again.
+//! `overbridge review dismiss [--ws name]`: stop reviewing a PR. The review environment is removed and its request is not opened again.
+//! Removing a review environment with `rm` keeps it closed the same way. The sweep forgets it once the request is gone.
+
+use std::path::Path;
 
 use ob_cli::Env;
 use serde_json::{Value, json};
@@ -27,6 +30,58 @@ fn key_of(state: &Value, ws: &str) -> Option<String> {
         review.get("slug")?.as_str()?,
         review.get("pr")?.as_i64()?,
     ))
+}
+
+/// The key of the review environment `ws` holds now; read it before a removal drops the record.
+pub(crate) fn held_key(meta: &Path, ws: &str) -> Option<String> {
+    let state: Value = ob_fs::read_json(&meta.join("state.json")).ok().flatten()?;
+
+    key_of(&state, ws)
+}
+
+/// Keeps the request `key` closed; true when it was not already.
+pub(crate) fn keep_closed(meta: &Path, key: &str) -> Result<bool, Failure> {
+    update_state(meta, |current| {
+        let before = current.get("reviewDismissed").cloned();
+
+        dismiss_in(current, key);
+
+        Ok(current.get("reviewDismissed") != before.as_ref())
+    })
+}
+
+/// Runs `remove` with the request `key` already closed, so no tick in between opens it again.
+/// A refused removal leaves the request as it was.
+pub(crate) fn closing<Out>(
+    meta: &Path,
+    key: Option<&str>,
+    remove: impl FnOnce() -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
+    let added = match key {
+        Some(key) => keep_closed(meta, key)?.then_some(key),
+        None => None,
+    };
+    let removed = remove();
+
+    if let (Err(_), Some(key)) = (&removed, added) {
+        update_state(meta, |current| {
+            forget_in(current, &[key.to_owned()]);
+
+            Ok(())
+        })?;
+    }
+
+    removed
+}
+
+/// `state` without `keys` among its dismissed requests.
+pub(crate) fn forget_in(state: &mut Value, keys: &[String]) {
+    if let Some(kept) = state
+        .get_mut("reviewDismissed")
+        .and_then(Value::as_array_mut)
+    {
+        kept.retain(|seen| !keys.iter().any(|key| seen.as_str() == Some(key)));
+    }
 }
 
 /// `state` with `key` among its dismissed requests, once.
@@ -91,11 +146,7 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
 
         return Ok(());
     }
-    update_state(&env.meta(), |current| {
-        dismiss_in(current, &key);
-
-        Ok(())
-    })?;
+    keep_closed(&env.meta(), &key)?;
     drop(writeln!(io.out, "dismissed {name}"));
 
     Ok(())
@@ -118,7 +169,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{dismiss_in, key_of, review_key};
+    use super::{closing, dismiss_in, forget_in, key_of, review_key};
+    use crate::failure::Failure;
 
     #[test]
     fn the_key_is_the_lower_cased_slug_and_the_number() {
@@ -132,6 +184,36 @@ mod tests {
         assert_eq!(key_of(&state, "r").as_deref(), Some("a/b#7"));
         assert_eq!(key_of(&state, "p"), None);
         assert_eq!(key_of(&state, "gone"), None);
+    }
+
+    #[test]
+    fn a_refused_removal_leaves_only_what_was_dismissed_before()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"workspaces":{},"reviewDismissed":["a/b#1"]}"#,
+        )?;
+        let refuse = || Err::<(), _>(Failure::say("unsaved".to_owned()));
+
+        for key in ["a/b#1", "a/b#2"] {
+            drop(closing(dir.path(), Some(key), refuse));
+        }
+        let state: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json"))?)?;
+
+        assert_eq!(state["reviewDismissed"], json!(["a/b#1"]));
+
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_named_dismissals_are_forgotten() {
+        let mut state = json!({"reviewDismissed": ["x/y#1", "a/b#7"]});
+
+        forget_in(&mut state, &["x/y#1".to_owned()]);
+
+        assert_eq!(state, json!({"reviewDismissed": ["a/b#7"]}));
     }
 
     #[test]

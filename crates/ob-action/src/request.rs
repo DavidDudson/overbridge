@@ -563,8 +563,11 @@ fn top_args(
             line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
         }
         Action::SilenceToggle => {
-            only(args, &["url"])?;
+            only(args, &["url", "on"])?;
             line.push(word(args, "url")?.to_owned());
+            if flag(args, "on")? {
+                line.push("--on".to_owned());
+            }
         }
         Action::WatchToggle | Action::WatchWake => {
             only(args, &["ref"])?;
@@ -1664,6 +1667,11 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("url", url);
             Action::SilenceToggle
         }
+        ["silence", "toggle", url, "--on"] => {
+            args.insert("url".to_owned(), Value::String((*url).to_owned()));
+            args.insert("on".to_owned(), Value::Bool(true));
+            Action::SilenceToggle
+        }
         ["worklist", "levels", mapping] => {
             put("mapping", mapping);
             Action::LevelMapping
@@ -1830,6 +1838,7 @@ mod tests {
     #[case("armada-focus", json!({"name": "night"}), &["armada", "focus", "night"])]
     #[case("armada-priority", json!({"name": "night", "priority": "1"}), &["armada", "priority", "night", "1"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
+    #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1", "on": true}), &["silence", "toggle", "https://github.com/acme/app/issues/1", "--on"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
