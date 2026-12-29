@@ -17,6 +17,7 @@ fn prune(db: &Connection, now: SystemTime) -> Result<(), AnalyticsError> {
     for sql in [
         "DELETE FROM job WHERE ts < ?1",
         "DELETE FROM call WHERE ts < ?1",
+        "DELETE FROM click WHERE ts < ?1",
     ] {
         db.execute(sql, [cutoff])?;
     }
@@ -83,7 +84,7 @@ mod tests {
     fn history_lines_are_dropped_by_size_per_file_and_not_by_age() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(
-            "CREATE TABLE job (ts INTEGER); CREATE TABLE call (ts INTEGER);
+            "CREATE TABLE job (ts INTEGER); CREATE TABLE call (ts INTEGER); CREATE TABLE click (ts INTEGER);
              CREATE TABLE record (ts INTEGER, dir TEXT, ws TEXT, line TEXT);
              INSERT INTO record VALUES (1, 'history', 'small', 'old');
              INSERT INTO record VALUES (2, 'history', 'big', 'oldest');

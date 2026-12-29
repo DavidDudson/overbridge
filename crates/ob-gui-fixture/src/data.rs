@@ -301,7 +301,7 @@ fn held_review() -> Value {
     held
 }
 
-fn set(value: &mut Value, key: &str, new: Value) {
+pub(crate) fn set(value: &mut Value, key: &str, new: Value) {
     if let Some(map) = value.as_object_mut() {
         map.insert(key.to_owned(), new);
     }
@@ -452,6 +452,9 @@ type Row = (
 );
 
 #[rustfmt::skip]
+const REQUEST_ROW: Row = ("requests", "idle", "pending.request", "1 request", Some(("request", "Run the migration?")));
+
+#[rustfmt::skip]
 const LOGIN_ROW: Row = ("paused", "login", "pending.login", "login expired", Some(("login", "run /login in any agent")));
 
 const LOGGED_OUT: [(&str, &str); 3] = [
@@ -575,6 +578,60 @@ fn header_cards(views: &mut Views) {
     });
     let cards = cards.collect();
     set(&mut views.sidebar, "workspaces", cards);
+}
+
+/// The request kinds that are still open, counted on `ws1`'s card.
+fn demo(views: &mut Views) {
+    views.requests = load(REQUEST_KINDS);
+    let open = rows(&views.requests, "rows").len();
+    let mut cards = rows(&views.sidebar, "workspaces");
+    if let Some(card) = cards.first_mut() {
+        let state = group_row(1, REQUEST_ROW).get("state").cloned();
+        set(card, "state", state.unwrap_or_default());
+        set(card, "group", json!("requests"));
+        count_requests(card, open);
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(cards));
+}
+
+/// Sets the open requests a card with a request entry shows, dropping the entry at none. False for a card without one.
+pub(crate) fn count_requests(card: &mut Value, open: usize) -> bool {
+    let Some(pending) = card
+        .pointer_mut("/state/pending")
+        .and_then(Value::as_array_mut)
+    else {
+        return false;
+    };
+    let Some(at) = pending.iter().position(|entry| entry["kind"] == "request") else {
+        return false;
+    };
+    if open == 0 {
+        pending.remove(at);
+        set(card, "group", json!("burning-tokens"));
+    } else if let Some(entry) = pending.get_mut(at) {
+        set(entry, "count", json!(open));
+    }
+    let text = match open {
+        0 => "implementing".to_owned(),
+        1 => "1 request".to_owned(),
+        many => format!("{many} requests"),
+    };
+    if let Some(headline) = card.pointer_mut("/state/headline") {
+        set(headline, "text", json!(text));
+        if open == 0 {
+            set(headline, "key", json!("run.working"));
+            set(headline, "class", json!("run"));
+        }
+    }
+
+    true
+}
+
+pub(crate) fn bare_top() -> Value {
+    HEADERS
+        .iter()
+        .find(|(name, _)| *name == "bare")
+        .map_or(Value::Null, |(_, top)| load(top))
 }
 
 /// The first two agents that need the user are still attaching.
@@ -906,6 +963,16 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
+        Scenario::Demo => {
+            demo(&mut views);
+            let mut served = serve(&views);
+            served.insert(
+                ACTION_PATH.to_owned(),
+                reply(&json!({"id": "fixture", "status": "ok", "output": "", "error": ""})),
+            );
+
+            return served;
+        }
         Scenario::Orchestrator => {
             let mut served = serve(&views);
             served.insert(

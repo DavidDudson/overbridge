@@ -9,10 +9,12 @@ use gpui::{
 };
 use gpui_base::{Tab, Tabs};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{ControlId, TAB_CLOSE};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::agent_status::AgentState;
+use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
@@ -33,6 +35,7 @@ pub(crate) struct TabItem {
     leading: Option<Leading>,
     badge: Option<u32>,
     closable: bool,
+    control: Option<ControlId>,
 }
 
 impl TabItem {
@@ -42,6 +45,7 @@ impl TabItem {
             leading: None,
             badge: None,
             closable: false,
+            control: None,
         }
     }
 
@@ -52,6 +56,12 @@ impl TabItem {
 
     pub(crate) const fn badge(mut self, count: u32) -> Self {
         self.badge = Some(count);
+        self
+    }
+
+    /// What a press of this tab records, in place of the strip's own.
+    pub(crate) const fn control(mut self, control: ControlId) -> Self {
+        self.control = Some(control);
         self
     }
 
@@ -97,7 +107,7 @@ pub(crate) struct TabStrip {
     theme: Theme,
     keyboard: bool,
     tall: bool,
-    on_select: Option<OnTab>,
+    on_select: Option<(ControlId, OnTab)>,
     on_close: Option<OnTab>,
 }
 
@@ -131,11 +141,12 @@ impl TabStrip {
         self
     }
 
-    pub(crate) fn on_select(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_select = Some(Rc::new(handler));
+        self.on_select = Some((control, Rc::new(handler)));
         self
     }
 
@@ -146,6 +157,13 @@ impl TabStrip {
         self.on_close = Some(Rc::new(handler));
         self
     }
+}
+
+fn selecting(tab: Tab, control: ControlId, index: usize, handler: OnTab, theme: &Theme) -> Tab {
+    tab.clickable(theme).on_click(move |_, window, cx| {
+        click_log::record(control, window, cx);
+        handler(index, window, cx);
+    })
 }
 
 impl RenderOnce for TabStrip {
@@ -168,11 +186,13 @@ impl RenderOnce for TabStrip {
                     tall: self.tall,
                     count,
                 };
+                let own = item.control;
                 let tab = draw.tab(item, self.on_close.clone());
                 match self.on_select.clone() {
-                    Some(handler) => tab
-                        .clickable(&self.theme)
-                        .on_click(move |_, window, cx| handler(index, window, cx)),
+                    Some((control, handler)) => {
+                        let control = own.unwrap_or(control);
+                        selecting(tab, control, index, handler, &self.theme)
+                    }
                     None => tab,
                 }
             })
@@ -326,7 +346,7 @@ impl Draw<'_> {
         let index = self.index;
         let id = SharedString::from(format!("{}-close", self.group));
         let button = IconButton::new(id, Lucide::Close, format!("Close {title}"), self.theme)
-            .on_click(move |_, window, cx| {
+            .on_press(TAB_CLOSE, move |_, window, cx| {
                 // The tab under the button would otherwise be selected as it closes.
                 cx.stop_propagation();
                 if let Some(handler) = &on_close {

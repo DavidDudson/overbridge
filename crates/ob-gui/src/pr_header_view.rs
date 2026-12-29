@@ -4,12 +4,17 @@ use gpui::{
     AnyElement, App, Deferred, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
+use ob_gui_api::control_ids::{
+    APPS_MENU, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
+    PR_MERGE, PR_OPEN,
+};
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
 
 use crate::apps_menu::{Menu, Row};
 use crate::apps_menu_view::{self, Panel};
 use crate::ci_view;
+use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -104,21 +109,27 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         let on_press = Rc::clone(on_press);
         Button::new("pr-failed-log", "Failed log", theme)
             .in_bar()
-            .on_click(move |_, window, cx| on_press(Press::FailedLog, window, cx))
+            .on_press(PR_FAILED_LOG, move |_, window, cx| {
+                on_press(Press::FailedLog, window, cx);
+            })
     });
     let merge = merge.map(|merge| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-merge", merge.label, theme)
             .in_bar()
             .disabled(merge.disabled)
-            .on_click(move |_, window, cx| on_press(Press::Merge, window, cx))
+            .on_press(PR_MERGE, move |_, window, cx| {
+                on_press(Press::Merge, window, cx);
+            })
     });
     let lead = pr_header::lead(header);
     let details = lead.map(|_| {
         let on_press = Rc::clone(on_press);
         IconButton::new("pr-details", Lucide::GitPullRequest, "PR details", theme)
             .on(open)
-            .on_click(move |_, window, cx| on_press(Press::Toggle, window, cx))
+            .on_press(PR_DETAILS, move |_, window, cx| {
+                on_press(Press::Toggle, window, cx);
+            })
     });
     let details = details.map(|button| {
         let on_press = Rc::clone(on_press);
@@ -194,7 +205,7 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
         div()
             .id("pr-checks-hover")
             .clickable(theme)
-            .on_click(move |_, window, cx| {
+            .on_press(PR_CHECKS_PIN, move |_, window, cx| {
                 pin(Press::PinChecks, window, cx);
             })
             .flex()
@@ -227,7 +238,9 @@ fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl Int
             Button::new("apps", label, theme)
                 .in_bar()
                 .icon(Lucide::Play)
-                .on_click(move |_, window, cx| press(Press::Apps, window, cx)),
+                .on_press(APPS_MENU, move |_, window, cx| {
+                    press(Press::Apps, window, cx);
+                }),
         )
 }
 
@@ -250,13 +263,17 @@ fn pr_row(
             .flex()
             .gap(px(f32::from(space::S8)))
             .child(
-                Button::new(("pr-open", index), "Open in browser", theme)
-                    .on_click(move |_, window, cx| open(Press::Open(opened.clone()), window, cx)),
+                Button::new(("pr-open", index), "Open in browser", theme).on_press(
+                    PR_OPEN,
+                    move |_, window, cx| {
+                        open(Press::Open(opened.clone()), window, cx);
+                    },
+                ),
             )
             .child(
                 Button::new(("pr-copy", index), "Copy link", theme)
                     .icon(Lucide::Copy)
-                    .on_click(move |_, window, cx| {
+                    .on_press(PR_COPY_LINK, move |_, window, cx| {
                         copy(Press::Copy(copied.clone()), window, cx);
                     }),
             )
@@ -322,7 +339,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                 Button::new("pr-log-copy", "Copy", theme)
                     .in_bar()
                     .icon(Lucide::Copy)
-                    .on_click(move |_, window, cx| {
+                    .on_press(PR_LOG_COPY, move |_, window, cx| {
                         on_press(Press::Copy(text.clone()), window, cx);
                     }),
             )
@@ -359,7 +376,9 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                 .child(
                     Button::new("pr-log-close", "Close", theme)
                         .in_bar()
-                        .on_click(move |_, window, cx| close(Press::CloseLog, window, cx)),
+                        .on_press(PR_LOG_CLOSE, move |_, window, cx| {
+                            close(Press::CloseLog, window, cx);
+                        }),
                 ),
         )
         .child(

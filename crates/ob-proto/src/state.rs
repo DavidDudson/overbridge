@@ -77,6 +77,9 @@ open_enum! {
     }
 }
 
+/// Every form `overbridge wait --until` takes.
+pub const WAIT_FORMS: &str = "pr-merged:<pr>, pr-broken:<pr>, pr-passes:<pr> (owner/name#n or a PR URL), issue-pr:<issue> (has an open PR), issue-merged:<issue> (a PR of it merged), issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow file such as release.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window such as 10m>, after:<time such as 30m, 2h or 1d, or an ISO UTC time>";
+
 open_enum! {
     /// What a wait waits for.
     WaitKind {

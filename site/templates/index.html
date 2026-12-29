@@ -6,7 +6,7 @@
 <section class="hero">
   <div>
     <h1>One agent per task, each in its own workspace.</h1>
-    <p class="lede">overbridge gives every issue or ticket its own git worktree, tmux tab and Claude Code session. The session cannot touch any other workspace.</p>
+    <p class="lede">overbridge gives every issue or ticket its own git worktree and Claude Code session. The session cannot touch any other workspace.</p>
     <p><a class="btn" href="{{ get_url(path='hangar/') }}">Install</a></p>
     <div class="jump" aria-hidden="true"></div>
   </div>
@@ -17,7 +17,7 @@ overbridge repo add app git@github.com:you/app.git
 overbridge new scratch -r app
 overbridge up
 overbridge start app 12</code></pre>
-    <p class="cap">The last line opens workspace <code>gh-app-12</code> on the issue's branch, in a new tab running the plan-then-implement loop.</p>
+    <p class="cap">The last line opens workspace <code>gh-app-12</code> on the issue's branch, with an agent running the plan-then-implement loop.</p>
   </div></div>
 </section>
 
@@ -34,17 +34,16 @@ overbridge start app 12</code></pre>
 
 <section class="band split">
   <div>
-    <h2>One tab per workspace</h2>
-    <p>Each tab has a sidebar of workspaces, a top panel of actions, the agent with a turns panel above it, and a diff and terminal that open to its right.</p>
-    <p>Alt+1 to 9 jump between tabs. The first tab is the orchestrator: a Claude session in the root that coordinates work across workspaces.</p>
+    <h2>One window for every workspace</h2>
+    <p>Pick a workspace from the list to see its agent, with its pull request above and its diff, turns and terminal one key away.</p>
+    <p>Alt+1 to 9 jump between workspaces. F1 is the orchestrator: a Claude session in the root that coordinates work across workspaces.</p>
   </div>
-  <pre class="layout" aria-label="Layout of one workspace tab"><code>┌─────────┬──────────────────────────┐
-│         │ top panel                │
-│ sidebar ├───────────────┬──────────┤
-│         │ turns         │          │
-│ gh-app  ├───────────────┤ diff     │
-│ ENG-123 │ agent         │          │
-└─────────┴───────────────┴──────────┘</code></pre>
+  <pre class="layout" aria-label="Layout of the window"><code>┌───────────┬──────────────┬──────────┐
+│           │ pull request │          │
+│ workspace ├──────────────┤ diff     │
+│ list      │ agent        │          │
+│           │              │          │
+└───────────┴──────────────┴──────────┘</code></pre>
 </section>
 
 <section class="band">
@@ -72,10 +71,10 @@ overbridge start app 12</code></pre>
 </section>
 
 <section class="band">
-  <h2>Around the terminal</h2>
+  <h2>Behind the window</h2>
   <ul class="readouts">
     <li><b>obd</b><span>A daemon keeps PR cards and workspace state fresh.</span></li>
-    <li><b>GUI</b><span>A native window over the same workspaces.</span></li>
+    <li><b>CLI</b><span>Creates, checks out and removes workspaces.</span></li>
     <li><b>MCP tools</b><span>The same commands, as native tools for agents.</span></li>
     <li><b>Skills</b><span>A Claude Code plugin with the loop, ship, merge and audit skills.</span></li>
   </ul>
@@ -94,7 +93,7 @@ overbridge start app 12</code></pre>
 
 <section class="band" id="install">
   <h2>Install</h2>
-  <p>You need Claude Code, <code>git</code>, <code>gh</code> and <code>tmux</code> on your PATH.</p>
+  <p>You need Claude Code, <code>git</code> and <code>gh</code> on your PATH, and a desktop to show the window.</p>
   <div class="tabs">
     <input type="radio" name="i" id="i1" checked><label for="i1">Nix</label>
     <input type="radio" name="i" id="i4"><label for="i4">Homebrew</label>
@@ -103,10 +102,10 @@ overbridge start app 12</code></pre>
     <div class="panel"><pre><code>nix profile install github:DavidDudson/overbridge</code></pre></div>
     <div class="panel"><pre><code>brew install DavidDudson/tap/overbridge
 export OVERBRIDGE_SELF=overbridge   # in your shell profile</code></pre></div>
-    <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and link its <code>ob</code> as <code>overbridge</code> from a folder on your PATH.</p></div>
+    <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and link its <code>ob</code> as <code>overbridge</code>, and <code>ob-gui</code>, from a folder on your PATH.</p></div>
     <div class="panel"><pre><code>git clone https://github.com/DavidDudson/overbridge
 cd overbridge
-cargo build --release --locked -p ob -p obd -p ob-hook</code></pre></div>
+cargo build --release --locked -p ob -p obd -p ob-hook -p ob-gui</code></pre></div>
   </div>
   <p><a class="btn" href="{{ get_url(path='hangar/') }}">Full install guide</a></p>
 </section>

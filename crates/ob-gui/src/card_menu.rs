@@ -1,5 +1,8 @@
 //! Pure, so tested without a window.
 
+use ob_gui_api::control_ids::{
+    CARD_EDITOR, CARD_ICEBOX, CARD_OPEN_PR, CARD_REMOVE, CARD_RESTART, CARD_THAW, ControlId,
+};
 use ob_gui_api::{Action, Card};
 use ob_state::Group;
 
@@ -9,6 +12,7 @@ use crate::status_bar::Server;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
     pub(crate) label: &'static str,
+    pub(crate) control: ControlId,
     pub(crate) action: Action,
     /// Why it cannot be chosen.
     pub(crate) reason: Option<&'static str>,
@@ -34,8 +38,9 @@ pub(crate) fn held_word(card: &Card) -> &'static str {
 
 /// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
 pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] {
-    let of = |label, action, reason| Choice {
+    let of = |label, control, action, reason| Choice {
         label,
+        control,
         action,
         reason,
     };
@@ -49,12 +54,12 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
     let thawed = offline.or_else(|| (!card.iceboxed).then_some("not held"));
 
     [
-        of("Open in editor", Action::Edit, None),
-        of("Open PR", Action::Open, no_address),
-        of(RESTART, Action::Restart, frozen),
-        of("Icebox", Action::Freeze, frozen),
-        of("Thaw", Action::Freeze, thawed),
-        of("Remove workspace…", Action::Dismiss, offline),
+        of("Open in editor", CARD_EDITOR, Action::Edit, None),
+        of("Open PR", CARD_OPEN_PR, Action::Open, no_address),
+        of(RESTART, CARD_RESTART, Action::Restart, frozen),
+        of("Icebox", CARD_ICEBOX, Action::Freeze, frozen),
+        of("Thaw", CARD_THAW, Action::Freeze, thawed),
+        of("Remove workspace…", CARD_REMOVE, Action::Dismiss, offline),
     ]
 }
 

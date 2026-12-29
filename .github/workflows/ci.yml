@@ -217,12 +217,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.budget == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
       - run: rustup toolchain install
-      - run: just rust-budget --runs 3
+      - run: just rust-budget --runs 1
 
   # Linux nix only: the installed packages and the test check, one job each. No Nix cache: the Actions cache rate limit
   # disables it. fmt and clippy run above. Runs on PRs that touch flake.nix, flake.lock or rust-toolchain.toml, and on

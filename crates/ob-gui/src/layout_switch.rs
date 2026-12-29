@@ -2,6 +2,9 @@
 
 use gpui::{App, Div, InteractiveElement as _, ParentElement as _, Window, div};
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::{
+    ControlId, DIFF_LAYOUT_SPLIT, DIFF_LAYOUT_UNIFIED, DIFF_LAYOUT_WORDS,
+};
 use ob_gui_diff_gpui::{Command, Mode, Pick};
 
 use crate::controls::segmented_control::SegmentedControl;
@@ -12,6 +15,9 @@ pub(super) const LAYOUTS: [(Mode, Lucide, &str); 3] = [
     (Mode::Split, Lucide::Columns2, "Side by side"),
     (Mode::Words, Lucide::WholeWord, "Word diff"),
 ];
+
+pub(super) const LAYOUT_CONTROLS: [ControlId; LAYOUTS.len()] =
+    [DIFF_LAYOUT_UNIFIED, DIFF_LAYOUT_SPLIT, DIFF_LAYOUT_WORDS];
 
 /// The segments show `mode`. A click leaves the keyboard where it is, so the diff keys still work.
 pub(super) fn control(
@@ -31,7 +37,7 @@ pub(super) fn control(
         theme,
     )
     .in_bar()
-    .on_select(move |index, window, cx| {
+    .on_press(&LAYOUT_CONTROLS, move |index, window, cx| {
         if let Some((mode, ..)) = LAYOUTS.get(index) {
             on_pick(Pick::Command(Command::Layout(*mode)), window, cx);
         }

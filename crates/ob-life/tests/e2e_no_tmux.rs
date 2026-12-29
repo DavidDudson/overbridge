@@ -8,6 +8,7 @@ use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use fake_obd::FakeObd;
 use ob_fs::gui_focus;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 
 fn run(world: &World, obd: &FakeObd, words: &[&str]) -> Res<Ran> {
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
@@ -60,26 +61,13 @@ fn a_removal_that_fails_on_the_server_starts_the_agent_again() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn an_icebox_waiting_on_checks_is_refused_and_keeps_its_agent() -> Res<()> {
-    let world = world("add")?;
-    let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
-    run(&world, &obd, &["new", "fresh"])?;
-
-    let ran = run(&world, &obd, &["icebox", "fresh", "--wait-inbox"])?;
-
-    let reaped = obd
-        .typed()
-        .iter()
-        .any(|(path, _body)| path.ends_with("/reap"));
-    assert_eq!((ran.code, reaped), (1, false), "{}", ran.err);
-    assert!(ran.err.ends_with("nothing would wake it"), "{}", ran.err);
-
-    Ok(())
-}
-
-#[test]
-fn a_block_is_refused_and_keeps_its_agent() -> Res<()> {
+#[rstest]
+#[case::waiting_on_checks(&["pause", "fresh"], "check-result")]
+#[case::blocked(&["block", "fresh", "--on", "other"], "next-stack")]
+fn a_paused_agent_is_stopped_and_its_inbox_event_starts_it_again(
+    #[case] pause: &[&str],
+    #[case] category: &str,
+) -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&[
         "/agent/ensure/fresh",
@@ -89,14 +77,22 @@ fn a_block_is_refused_and_keeps_its_agent() -> Res<()> {
     run(&world, &obd, &["new", "fresh"])?;
     run(&world, &obd, &["new", "other", "app"])?;
 
-    let ran = run(&world, &obd, &["block", "fresh", "--on", "other"])?;
-
+    let paused = run(&world, &obd, pause)?;
     let reaped = obd
         .typed()
         .iter()
         .any(|(path, _body)| path.ends_with("/reap"));
-    assert_eq!((ran.code, reaped), (1, false), "{}", ran.err);
-    assert!(ran.err.ends_with("nothing would wake it"), "{}", ran.err);
+    assert_eq!((paused.code, reaped), (0, true), "{}", paused.err);
+
+    write_event(&world, category, 0)?;
+    let woken = effect(&world, &obd, "inbox-wake", r#"{"ws":"fresh"}"#)?;
+
+    assert_eq!(
+        (woken.out.as_str(), restarts(&obd).len()),
+        (r#"{"ok":true,"value":true}"#, 1),
+        "{}",
+        woken.err
+    );
 
     Ok(())
 }
@@ -175,6 +171,24 @@ fn effect(world: &World, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
     )
 }
 
+/// Leave one unread event of `category`, `age_ms` old, in the inbox of `fresh`.
+fn write_event(world: &World, category: &str, age_ms: u128) -> Res<()> {
+    let inbox = world.root.join(".overbridge/inbox");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis();
+    let at = now.saturating_sub(age_ms);
+    std::fs::create_dir_all(&inbox)?;
+    std::fs::write(
+        inbox.join("fresh.json"),
+        format!(
+            r#"{{"events":[{{"id":"e1","category":"{category}","priority":1,"atMs":{at},"summary":"s","body":"b"}}]}}"#
+        ),
+    )?;
+
+    Ok(())
+}
+
 /// The bodies sent to start `fresh` after its creation.
 fn restarts(obd: &FakeObd) -> Vec<String> {
     obd.typed()
@@ -212,18 +226,7 @@ fn an_inbox_event_starts_an_ended_agent() -> Res<()> {
     let world = world("add")?;
     let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
     run(&world, &obd, &["new", "fresh"])?;
-    let inbox = world.root.join(".overbridge/inbox");
-    let at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_millis()
-        .saturating_sub(120_000);
-    std::fs::create_dir_all(&inbox)?;
-    std::fs::write(
-        inbox.join("fresh.json"),
-        format!(
-            r#"{{"events":[{{"id":"e1","category":"review-feedback","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
-        ),
-    )?;
+    write_event(&world, "review-feedback", 120_000)?;
 
     let ran = effect(&world, &obd, "inbox-wake", r#"{"ws":"fresh"}"#)?;
 

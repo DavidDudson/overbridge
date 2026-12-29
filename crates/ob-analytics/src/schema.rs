@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::AnalyticsError;
 
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
 "
 CREATE TABLE cursor (
     source TEXT PRIMARY KEY,
@@ -114,6 +114,29 @@ CREATE TRIGGER record_daily AFTER INSERT ON record BEGIN
 END;
 ",
     "DROP INDEX record_ts;",
+    "
+CREATE TABLE click (
+    ts INTEGER NOT NULL,
+    at_ms INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    screen TEXT NOT NULL,
+    input TEXT NOT NULL
+) STRICT;
+CREATE INDEX click_ts ON click (ts);
+CREATE TABLE click_daily (
+    day INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    screen TEXT NOT NULL,
+    input TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, id, screen, input)
+) STRICT;
+CREATE TRIGGER click_daily_rollup AFTER INSERT ON click BEGIN
+    INSERT INTO click_daily (day, id, screen, input, count)
+    VALUES (new.ts - new.ts % 86400, new.id, new.screen, new.input, 1)
+    ON CONFLICT (day, id, screen, input) DO UPDATE SET count = count + 1;
+END;
+",
 ];
 
 pub(crate) fn create_private(path: &Path) -> std::io::Result<()> {

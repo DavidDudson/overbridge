@@ -95,10 +95,8 @@ fn button(
 
     Button::new((name, at), offered.label, theme)
         .variant(variant)
-        .on_click(move |event, window, cx| {
-            if event.click_count() <= 1 {
-                press(offered.key, window, cx);
-            }
+        .on_single_press(offered.control(), move |_, window, cx| {
+            press(offered.key, window, cx);
         })
 }
 

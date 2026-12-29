@@ -9,10 +9,12 @@ use gpui::{
 };
 use gpui_component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_component::{Disableable as _, IndexPath, Sizable as _, WindowExt as _};
+use ob_gui_api::control_ids::PALETTE_CHOOSE;
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Query, Theme, Token};
 
 use super::surface;
+use crate::click_log;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::match_text::marked;
@@ -266,6 +268,7 @@ impl CommandPalette {
             Some(Row::NewThread(query)) => Chosen::NewThread(query.clone()),
             None => return,
         };
+        click_log::record(PALETTE_CHOOSE, window, cx);
         if std::mem::take(&mut self.in_dialog) {
             window.close_dialog(cx);
         }

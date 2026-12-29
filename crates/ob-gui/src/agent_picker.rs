@@ -1,4 +1,8 @@
 use ob_action::Action;
+use ob_gui_api::control_ids::{
+    AGENT_PICK_EFFORT_HIGH, AGENT_PICK_EFFORT_LOW, AGENT_PICK_EFFORT_MAX, AGENT_PICK_EFFORT_MEDIUM,
+    ControlId,
+};
 use ob_gui_views::ActionCall;
 use ob_proto::gui::{AgentSettings, SettingSource};
 use serde_json::Value;
@@ -9,6 +13,12 @@ const EFFORTS: [(&str, &str); 4] = [
     ("medium", "Medium"),
     ("high", "High"),
     ("max", "Max"),
+];
+pub(crate) const EFFORT_CONTROLS: [ControlId; EFFORTS.len()] = [
+    AGENT_PICK_EFFORT_LOW,
+    AGENT_PICK_EFFORT_MEDIUM,
+    AGENT_PICK_EFFORT_HIGH,
+    AGENT_PICK_EFFORT_MAX,
 ];
 const CLEAR: &str = "default";
 const UNSET: &str = "Default";

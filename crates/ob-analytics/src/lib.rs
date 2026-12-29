@@ -32,12 +32,13 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub use ingest::Resume;
-pub use summary::{Summary, Total};
+pub use summary::{Clicked, Summary, Total};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Jobs,
     Calls,
+    Clicks,
     Lines { dir: &'static str, ws: String },
 }
 
@@ -46,6 +47,7 @@ impl Source {
         match self {
             Self::Jobs => "jobs".to_owned(),
             Self::Calls => "calls".to_owned(),
+            Self::Clicks => "clicks".to_owned(),
             Self::Lines { dir, ws } => format!("{dir}/{ws}"),
         }
     }

@@ -2,6 +2,7 @@
 //! `<meta>/job-history/server.jsonl` for `history --by jobs`. The counters live in `ob-meter`.
 
 pub mod calls;
+pub mod clicks;
 
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};

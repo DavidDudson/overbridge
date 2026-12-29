@@ -304,15 +304,11 @@ fn action_host(
     }
 }
 
-/// Answer `GET /view/diff/<ws>` and tell the frontends when a workspace's diff moves behind their back.
+/// Answer `GET /view/diff/<ws>`.
 fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let handle =
         obd::diff_run::DiffHandle::new(cfg.root.clone()).with_lists(core.prlists().clone());
-    core.set_diffs(handle.clone());
-    let events = std::sync::Arc::clone(core);
-    tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
-        events.events().publish(key);
-    }));
+    core.set_diffs(handle);
 }
 
 fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

@@ -32,6 +32,7 @@ fn logs(meta: &Path) -> Vec<(Source, PathBuf)> {
     let mut logs = vec![
         (Source::Jobs, ob_job::path(meta)),
         (Source::Calls, ob_job::calls::path(meta)),
+        (Source::Clicks, ob_job::clicks::path(meta)),
     ];
     for dir in RECORD_DIRS {
         let folder = meta.join(dir);
@@ -186,7 +187,7 @@ mod tests {
         let body: Value = serde_json::from_str(&reply.body).unwrap();
         assert_eq!(
             body,
-            json!({"jobs": [{"name": "sweep", "count": 1, "errors": 0, "ms": 5.0}], "calls": []})
+            json!({"jobs": [{"name": "sweep", "count": 1, "errors": 0, "ms": 5.0}], "calls": [], "clicks": []})
         );
     }
 

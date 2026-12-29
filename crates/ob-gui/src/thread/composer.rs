@@ -9,6 +9,9 @@ use gpui::{
 };
 use gpui_component::input::{Textarea, TextareaState};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{
+    COMPOSER_ATTACH, COMPOSER_SEND, COMPOSER_SEND_NOW, COMPOSER_STOP, COMPOSER_UNQUEUE, ControlId,
+};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -26,6 +29,18 @@ pub(crate) enum ComposerAction {
     Stop,
     SendNow,
     Unqueue,
+}
+
+impl ComposerAction {
+    const fn control(self) -> ControlId {
+        match self {
+            Self::Attach => COMPOSER_ATTACH,
+            Self::Send => COMPOSER_SEND,
+            Self::Stop => COMPOSER_STOP,
+            Self::SendNow => COMPOSER_SEND_NOW,
+            Self::Unqueue => COMPOSER_UNQUEUE,
+        }
+    }
 }
 
 /// The options are those its state was made with.
@@ -186,7 +201,7 @@ impl Composer {
             .child(
                 Button::new(self.part("send-now"), "Send now", &self.theme)
                     .variant(Variant::Ghost)
-                    .on_click(move |_, window, cx| send(window, cx)),
+                    .on_press(COMPOSER_SEND_NOW, move |_, window, cx| send(window, cx)),
             )
             .child(
                 IconButton::new(
@@ -195,7 +210,7 @@ impl Composer {
                     "Remove the queued message",
                     &self.theme,
                 )
-                .on_click(move |_, window, cx| unqueue(window, cx)),
+                .on_press(COMPOSER_UNQUEUE, move |_, window, cx| unqueue(window, cx)),
             )
     }
 
@@ -229,7 +244,7 @@ impl Composer {
                     "Attach a file",
                     &self.theme,
                 )
-                .on_click(move |_, window, cx| attach(window, cx)),
+                .on_press(COMPOSER_ATTACH, move |_, window, cx| attach(window, cx)),
             )
             .child(pick(&self.agent, "Agent"))
             .child(pick(&self.permission, "Permission mode"))
@@ -240,7 +255,7 @@ impl Composer {
                     .variant(variant)
                     .icon(icon)
                     .disabled(off)
-                    .on_click(move |_, window, cx| act(window, cx)),
+                    .on_press(action.control(), move |_, window, cx| act(window, cx)),
             )
     }
 }

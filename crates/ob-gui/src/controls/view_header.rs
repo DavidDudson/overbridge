@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Styled as _, Window, div, px, rgb,
 };
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
@@ -59,9 +60,14 @@ pub(crate) type OnChoice = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 pub(crate) type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A menu entry that presses, ticked when it toggles something that is on.
-pub(crate) fn press_entry(label: &str, on: Option<bool>, on_press: &OnPress) -> Entry {
+pub(crate) fn press_entry(
+    label: &str,
+    on: Option<bool>,
+    control: ControlId,
+    on_press: &OnPress,
+) -> Entry {
     let press = Rc::clone(on_press);
-    let item = Item::new(label.to_owned()).on_click(move |window, cx| press(window, cx));
+    let item = Item::new(label.to_owned()).on_press(control, move |window, cx| press(window, cx));
     Entry::Item(match on {
         Some(on) => item.checked(on),
         None => item,
@@ -71,7 +77,7 @@ pub(crate) fn press_entry(label: &str, on: Option<bool>, on_press: &OnPress) -> 
 impl Control {
     /// A button in the row, filled while what it toggles is on.
     pub(crate) fn button(
-        id: impl Into<ElementId>,
+        (id, control): (impl Into<ElementId>, ControlId),
         label: String,
         on: Option<bool>,
         theme: &Theme,
@@ -83,12 +89,12 @@ impl Control {
         } else {
             Variant::Ghost
         };
-        let entries = vec![press_entry(&label, on, on_press)];
+        let entries = vec![press_entry(&label, on, control, on_press)];
         let width = button_width(&label);
         let button = Button::new(id, label, theme)
             .variant(variant)
             .in_bar()
-            .on_click(move |_, window, cx| press(window, cx));
+            .on_press(control, move |_, window, cx| press(window, cx));
         Self {
             width,
             inline: button.into_any_element(),
@@ -97,26 +103,27 @@ impl Control {
     }
 
     /// A segmented control in the row, and its choices as entries in the menu.
-    pub(crate) fn choice(
-        id: &'static str,
-        labels: &[&'static str],
+    pub(crate) fn choice<const N: usize>(
+        (id, controls): (&'static str, &[ControlId; N]),
+        labels: &[&'static str; N],
         selected: usize,
         theme: &Theme,
         on_select: &OnChoice,
     ) -> Self {
         let entries = labels
             .iter()
+            .zip(controls)
             .enumerate()
-            .map(|(at, label)| {
+            .map(|(at, (label, &control))| {
                 let pick = Rc::clone(on_select);
                 let item = Item::new(*label).checked(at == selected);
-                Entry::Item(item.on_click(move |window, cx| pick(at, window, cx)))
+                Entry::Item(item.on_press(control, move |window, cx| pick(at, window, cx)))
             })
             .collect();
         let select = Rc::clone(on_select);
         let switch = SegmentedControl::new(id, labels.iter().copied(), selected, theme)
             .in_bar()
-            .on_select(move |at, window, cx| select(at, window, cx));
+            .on_press(controls, move |at, window, cx| select(at, window, cx));
         Self {
             width: segments_width(labels),
             inline: switch.into_any_element(),

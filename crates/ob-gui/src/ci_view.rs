@@ -7,9 +7,11 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::PR_CI_JOB;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{CiMark, CiState, HeaderJob, JobGroup, JobState, Theme, Token, job_groups};
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -142,7 +144,9 @@ fn pressable(
     frame
         .id(SharedString::from(format!("job-{group}-{column}-{row}")))
         .clickable(theme)
-        .on_click(move |_, window, cx| open(Press::Open(url.clone()), window, cx))
+        .on_press(PR_CI_JOB, move |_, window, cx| {
+            open(Press::Open(url.clone()), window, cx);
+        })
         .into_any_element()
 }
 

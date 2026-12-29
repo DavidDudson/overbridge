@@ -4,6 +4,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, div, px,
 };
+use ob_gui_api::control_ids::{APPS_LOG, APPS_OPEN};
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -33,14 +34,18 @@ fn app_row(
         let on_press = Rc::clone(on_press);
         Button::new(("app-open", index), "Open", theme)
             .in_bar()
-            .on_click(move |_, window, cx| on_press(Press::Open(url.clone()), window, cx))
+            .on_press(APPS_OPEN, move |_, window, cx| {
+                on_press(Press::Open(url.clone()), window, cx);
+            })
     });
     let log = {
         let on_press = Rc::clone(on_press);
         let pressed = row.clone();
         Button::new(("app-log", index), "Log", theme)
             .in_bar()
-            .on_click(move |_, window, cx| on_press(Press::AppLog(pressed.clone()), window, cx))
+            .on_press(APPS_LOG, move |_, window, cx| {
+                on_press(Press::AppLog(pressed.clone()), window, cx);
+            })
     };
     let toggle = {
         let on_press = Rc::clone(on_press);
@@ -48,7 +53,9 @@ fn app_row(
         Button::new(("app-toggle", index), row.toggle.label(), theme)
             .in_bar()
             .disabled(down || row.blocked)
-            .on_click(move |_, window, cx| on_press(Press::App(pressed.clone()), window, cx))
+            .on_press(row.toggle.control(), move |_, window, cx| {
+                on_press(Press::App(pressed.clone()), window, cx);
+            })
     };
 
     div()

@@ -1,12 +1,14 @@
 use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, px, rgb,
+    Styled as _, WeakEntity, Window, div, px, rgb,
 };
+use ob_gui_api::control_ids::ORCHESTRATOR_ANSWER;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{Block, Pending, Prompt, Question, ToolCall};
 use serde_json::Value;
 
+use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::Typeset as _;
 use crate::orchestrator_thread::clean;
@@ -103,7 +105,7 @@ impl Asked {
                 return line.into_any_element();
             }
             line.clickable(theme)
-                .on_click(press(shell.clone(), number))
+                .on_press(ORCHESTRATOR_ANSWER, press(shell.clone(), number))
                 .into_any_element()
         };
         let hint = match (self.numbers(), sent) {
