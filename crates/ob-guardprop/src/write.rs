@@ -108,13 +108,25 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
         &advice(env.config_file, &made.id, diff.as_deref()).map_or_else(
             || {
                 format!(
-                    "proposal {}: the user decides with `overbridge guard apply {}`",
+                    "proposal {}: {}",
                     made.id,
-                    short(&made.id)
+                    decide_hint(&made.id, ob_proc::next_major())
                 )
             },
             |advice| format!("proposal {}: {advice}", made.id),
         ),
+    )
+}
+
+/// How the user decides a proposal: the window is the only way from the next major release.
+fn decide_hint(id: &str, next_major: bool) -> String {
+    if next_major {
+        return "the user decides in the window's requests panel".to_owned();
+    }
+
+    format!(
+        "the user decides with `overbridge guard apply {}`",
+        short(id)
     )
 }
 
@@ -167,5 +179,22 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
             ),
         ),
         Err(problem) => refused(1, "draft", &problem.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::decide_hint;
+
+    #[rstest]
+    #[case::terminal(false, "the user decides with `overbridge guard apply 0123abcd`")]
+    #[case::window_only(true, "the user decides in the window's requests panel")]
+    fn the_decision_hint_names_what_the_release_offers(
+        #[case] next_major: bool,
+        #[case] want: &str,
+    ) {
+        assert_eq!(decide_hint("0123abcd", next_major), want);
     }
 }

@@ -163,9 +163,12 @@ pub enum Front {
     Window,
     /// A terminal pane, which the window replaces: refuse it.
     Pane,
+    /// A command only a person at a terminal called, which the window replaces: refuse it.
+    Removed,
 }
 
-/// From the next major release the window is the only interface: a bare `overbridge` opens it and no pane runs.
+/// From the next major release the window is the only interface: a bare `overbridge` opens it, and neither a pane nor a
+/// command no agent, hook, skill, script or window action calls runs.
 #[must_use]
 pub fn front(args: &[OsString], next_major: bool) -> Front {
     if !next_major {
@@ -185,12 +188,23 @@ pub fn front(args: &[OsString], next_major: bool) -> Front {
         | [
             "explore" | "perf" | "prs" | "requests" | "reviews" | "top" | "worklist" | "propose-ui",
         ]
+        | ["artifacts", "viewer", ..]
         | ["diff", "pane" | "viewer", ..]
         | ["explore", "panel", ..]
         | ["top", "press", ..] => Front::Pane,
         ["top", flag, ..] if flag.starts_with("--ws") => Front::Pane,
         // `decide` is how the window answers a proposal
         ["propose-ui", word, ..] if *word != "decide" => Front::Pane,
+        // resume is the manual recovery for processes a pressure pass stopped
+        ["reclaim", "resume", ..] => Front::Run,
+        ["priority" | "reclaim" | "sandbox" | "usage", ..]
+        | ["decorators" | "diff"]
+        | ["decorators", "ls", ..]
+        | ["guard", "apply" | "reject", ..]
+        | ["propose", "open", ..]
+        | ["request", "approve" | "deny" | "ls" | "show", ..]
+        | ["watch", "rm", ..] => Front::Removed,
+        ["diff", flag, ..] if flag.starts_with('-') => Front::Removed,
         _ => Front::Run,
     }
 }
@@ -243,14 +257,40 @@ mod tests {
     #[case::top_refresh(&["top", "refresh", "--ws", "w1"], Front::Run)]
     #[case::top_run(&["top", "run", "deploy"], Front::Run)]
     #[case::diff_pane(&["diff", "pane", "--ws", "w1"], Front::Pane)]
-    #[case::diff_stats(&["diff", "--stats"], Front::Run)]
+    #[case::diff_print(&["diff"], Front::Removed)]
+    #[case::diff_stats(&["diff", "--stats"], Front::Removed)]
+    #[case::diff_focus(&["diff", "focus", "a.rs"], Front::Run)]
+    #[case::diff_patch(&["diff", "patch", "w1"], Front::Run)]
+    #[case::artifacts_viewer(&["artifacts", "viewer"], Front::Pane)]
+    #[case::artifacts_add(&["artifacts", "add"], Front::Run)]
+    #[case::priority(&["priority", "apply"], Front::Removed)]
+    #[case::reclaim(&["reclaim"], Front::Removed)]
+    #[case::reclaim_resume(&["reclaim", "resume"], Front::Run)]
+    #[case::usage(&["usage"], Front::Removed)]
+    #[case::sandbox(&["sandbox", "events"], Front::Removed)]
+    #[case::decorators_list(&["decorators"], Front::Removed)]
+    #[case::decorators_ls(&["decorators", "ls"], Front::Removed)]
+    #[case::decorators_refresh(&["decorators", "refresh"], Front::Run)]
+    #[case::decorators_run(&["decorators", "run", "x"], Front::Run)]
+    #[case::watch_rm(&["watch", "rm", "a/b#1"], Front::Removed)]
+    #[case::watch_ls(&["watch", "ls"], Front::Run)]
+    #[case::guard_apply(&["guard", "apply", "3"], Front::Removed)]
+    #[case::guard_apply_from_the_window(&["guard", "apply-shown", "3"], Front::Run)]
+    #[case::guard_show(&["guard", "show", "3"], Front::Run)]
+    #[case::guard_hook(&["guard"], Front::Run)]
+    #[case::propose_open(&["propose", "open"], Front::Removed)]
+    #[case::propose_add(&["propose", "add"], Front::Run)]
+    #[case::request_approve(&["request", "approve", "ab"], Front::Removed)]
+    #[case::request_approve_from_the_window(&["request", "approve-shown", "ab"], Front::Run)]
+    #[case::request_revoke(&["request", "revoke", "w1"], Front::Run)]
+    #[case::request_create(&["request", "--why", "x"], Front::Run)]
     #[case::layout_fit(&["layout", "fit", "%1", "9"], Front::Pane)]
     #[case::explore_list(&["explore"], Front::Pane)]
     #[case::explore_sync(&["explore", "sync", "api"], Front::Run)]
     #[case::proposal_pane(&["propose-ui", "--ws", "w1"], Front::Pane)]
     #[case::proposal_decision(&["propose-ui", "decide", "3"], Front::Run)]
     #[case::requests_pane(&["requests"], Front::Pane)]
-    #[case::a_request(&["request", "ls"], Front::Run)]
+    #[case::request_list(&["request", "ls"], Front::Removed)]
     #[case::up(&["up"], Front::Run)]
     fn the_next_major_runs_no_pane(#[case] words: &[&str], #[case] want: Front) {
         assert_eq!(
@@ -260,6 +300,28 @@ mod tests {
     }
 
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
+
+    #[test]
+    fn every_command_in_the_next_major_help_runs() {
+        let help = ob_cli::help::text("", true);
+        let refused: Vec<&str> = help
+            .lines()
+            .filter_map(|line| line.strip_prefix("  overbridge "))
+            .filter(|line| {
+                let words: Vec<OsString> = line
+                    .split_whitespace()
+                    .take_while(|word| {
+                        word.starts_with(|ch: char| ch.is_ascii_lowercase() || ch == '-')
+                    })
+                    .map(|word| word.split('|').next().unwrap_or(word).into())
+                    .collect();
+
+                matches!(front(&words, true), Front::Pane | Front::Removed)
+            })
+            .collect();
+
+        assert_eq!(refused, Vec::<&str>::new());
+    }
 
     #[rstest]
     #[case::server_off(Server::Off, false, true)]

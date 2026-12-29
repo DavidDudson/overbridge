@@ -133,9 +133,10 @@ pub fn run_with_sections(
             return logs::run(env, rest)
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
-        ["help" | "-h" | "--help"] | [] => {
-            Some(help::text(&std::env::var("PATH").unwrap_or_default()))
-        }
+        ["help" | "-h" | "--help"] | [] => Some(help::text(
+            &std::env::var("PATH").unwrap_or_default(),
+            ob_proc::next_major(),
+        )),
         ["native-tools", rest @ ..] => {
             return native_tools::run(rest).map_or_else(
                 |failure| Outcome::Failed(failure.to_string()),
