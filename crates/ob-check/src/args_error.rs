@@ -1,5 +1,5 @@
 /// The `check` usage line, appended to most refusals.
-pub const USAGE: &str = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+pub const USAGE: &str = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --fails-on-base [--base ref] -- <cmd>...\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
 /// A `--grep` source that is not a regular expression.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -1,6 +1,6 @@
 //! The flags of `check` and `shell`.
 
-const BOOLEANS: [&str; 8] = [
+const BOOLEANS: [&str; 9] = [
     "force",
     "fresh",
     "quiet",
@@ -9,6 +9,7 @@ const BOOLEANS: [&str; 8] = [
     "changed",
     "assertions",
     "pre-commit",
+    "fails-on-base",
 ];
 
 #[derive(Default)]

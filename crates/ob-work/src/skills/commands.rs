@@ -27,6 +27,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
             "changed",
             "targets",
             "assertions",
+            "fails-on-base",
             "pre-commit",
         ],
     ),

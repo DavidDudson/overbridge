@@ -405,7 +405,7 @@ persona-dirs:
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
 | `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
 | `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
-| `overbridge skills lint [dir...]` | check skill files, including hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
+| `overbridge skills lint [dir...]` | check skill files, including a `SKILL.md` body over 25,000 bytes, hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
 
@@ -604,6 +604,7 @@ An audit of agent access, on by default, that blocks and prompts nothing. It rec
 ```yaml
 sandbox:
   mode: observe          # observe (default) or off
+  allow-mcp: []          # MCP servers whose tools pass; claude-in-chrome is would-block unless listed
   web-ports: ["47821", "3000-3999"]
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]
@@ -748,6 +749,7 @@ defaults:
 | `check [repo] --changed [--base ref] [--targets lint,typecheck,test]` | each changed project's targets as separate checks, a table, and the command that reruns only the failures. Without `nx.json` it runs `commands.lint`, `typecheck` and `test`; in Cargo repos, clippy and tests of changed packages and their dependents |
 | `check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` | build Nx projects one check at a time, dependencies first |
 | `check [repo] --assertions [--base ref]` | fail tests with no assertion, lowered coverage thresholds and new snapshot files; warn on skipped or weakened tests. Also run first by `--changed` |
+| `check [repo] --fails-on-base [--base ref] -- <cmd>` | prove a bug-fix test: `<cmd>` runs the one changed spec, which must pass on the branch and fail on the base code. It reads cargo, vitest, jest, pytest and bun test output, and a base run that breaks for another reason is not proof |
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
 - `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite). Where `commands.<target>` runs a `check-scope.full-suite-recipes` recipe under `enforce`, `--changed` never runs it for a `cargo` target: it covers the reached packages with their dependents, or only those the changed files sit in or map to when that would be all of them, and leaves the rest to CI.
