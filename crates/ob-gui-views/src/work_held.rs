@@ -7,7 +7,7 @@ use crate::lines::{ViewLine, error_line};
 use crate::worklist::natural_key;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeldRow {
+pub struct HeldWorkspaceRow {
     pub ws: String,
     /// `iceboxed`, `paused`, or what it waits on.
     pub why: String,
@@ -19,20 +19,21 @@ pub struct HeldRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeldList {
-    /// Why the last thaw was refused.
+pub struct HeldWorkspaceList {
+    /// The pane's last refusal or warning, a refused thaw among them.
     pub above: Vec<ViewLine>,
-    pub rows: Vec<HeldRow>,
+    pub rows: Vec<HeldWorkspaceRow>,
     /// Said when there is no row.
     pub empty: &'static str,
 }
 
 /// The held workspaces and which one the keys act on.
 #[derive(Debug, Default)]
-pub(crate) struct Held {
+pub(crate) struct HeldWorkspaces {
     entries: Vec<Entry>,
     picked: Option<String>,
     at: usize,
+    unread: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,9 +85,9 @@ fn words(filter: &str) -> Vec<String> {
     filter.split_whitespace().map(str::to_lowercase).collect()
 }
 
-impl Held {
+impl HeldWorkspaces {
     /// Oldest first, the ones of unknown age last.
-    pub(crate) fn set(&mut self, cards: &[Card]) {
+    pub(crate) fn set(&mut self, cards: &[Card], unread: Option<&'static str>) {
         let mut entries: Vec<Entry> = cards
             .iter()
             .filter(|card| card.iceboxed)
@@ -95,6 +96,7 @@ impl Held {
         entries
             .sort_by_cached_key(|entry| (entry.since.unwrap_or(u64::MAX), natural_key(&entry.ws)));
         self.entries = entries;
+        self.unread = unread;
     }
 
     fn shown(&self, filter: &str) -> Vec<&Entry> {
@@ -134,13 +136,18 @@ impl Held {
         self.picked = picked;
     }
 
-    pub(crate) fn list(&self, filter: &str, now_ms: i64, refused: Option<&str>) -> HeldList {
+    pub(crate) fn list(
+        &self,
+        filter: &str,
+        now_ms: i64,
+        refused: Option<&str>,
+    ) -> HeldWorkspaceList {
         let shown = self.shown(filter);
         let cursor = self.cursor_in(&shown);
         let rows = shown
             .iter()
             .enumerate()
-            .map(|(at, entry)| HeldRow {
+            .map(|(at, entry)| HeldWorkspaceRow {
                 ws: entry.ws.clone(),
                 why: entry.why.clone(),
                 age: entry
@@ -152,11 +159,11 @@ impl Held {
             })
             .collect();
 
-        HeldList {
+        HeldWorkspaceList {
             above: refused.map(error_line).into_iter().collect(),
             rows,
             empty: if self.entries.is_empty() {
-                "No frozen or iceboxed workspaces."
+                self.unread.unwrap_or("No frozen or iceboxed workspaces.")
             } else {
                 "No held workspace matches the filter."
             },

@@ -32,6 +32,7 @@ use ob_proto::gui::LevelMapping;
 use std::rc::Rc;
 
 use super::{BOARDS_READ_LIMIT, Overlay, Shell, header_row};
+use crate::workspace_list::ListState;
 
 /// What the Work screen keeps outside its pane.
 pub(super) struct WorkHost {
@@ -104,9 +105,14 @@ pub(super) fn area(
     this.tabs
         .work()
         .set_needs_you(this.controller.needs_you().clone());
+    let unread = match this.list_state {
+        ListState::Loading => Some("Loading workspaces…"),
+        ListState::Failed(_) => Some("Workspaces unavailable."),
+        ListState::Ready => None,
+    };
     this.tabs
         .work()
-        .set_held(this.controller.workspaces().cards());
+        .set_held(this.controller.workspaces().cards(), unread);
     let view = this.tabs.work().work_view();
     let table = match view {
         WorkView::List => work_rows(this, cx),
@@ -254,6 +260,10 @@ fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
     let view = view_switch(chosen_view, &this.theme, move |view, _, cx| {
         let _gone = viewer.update(cx, |shell, cx| {
             shell.tabs.work().show(view);
+            shell
+                .work
+                .scroll
+                .scroll_to_item(shell.tabs.work().scroll_row());
             cx.notify();
         });
     });

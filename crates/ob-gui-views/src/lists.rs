@@ -26,7 +26,7 @@ use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
-use crate::work_held::{Held, HeldList};
+use crate::work_held::{HeldWorkspaceList, HeldWorkspaces};
 use crate::work_picks::{self, Looping, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
@@ -119,7 +119,7 @@ pub struct WorklistPane {
     starts: Starts,
     looping: Looping,
     shown_as: WorkView,
-    held: Held,
+    held: HeldWorkspaces,
     graph_view: GraphView,
     level: Level,
     initiative: Option<String>,
@@ -166,7 +166,7 @@ impl Default for WorklistPane {
             starts: Starts::default(),
             looping: Looping::default(),
             shown_as: WorkView::default(),
-            held: Held::default(),
+            held: HeldWorkspaces::default(),
             graph_view: GraphView::default(),
             level: Level::Tasks,
             initiative: None,
@@ -615,18 +615,22 @@ impl WorklistPane {
     pub fn show(&mut self, view: WorkView) {
         let kept = self.selected_key();
         self.shown_as = view;
+        if view == WorkView::Held {
+            self.bound.cancel();
+            self.side = Side::Ticket;
+        }
         self.starts.cancel_pick();
         self.reselect(kept.as_deref());
         self.graph_view.ask_reveal();
     }
 
-    /// The workspaces the Held view lists from.
-    pub fn set_held(&mut self, cards: &[Card]) {
-        self.held.set(cards);
+    /// The workspaces the Held view lists from; `unread` says why there may be none yet.
+    pub fn set_held(&mut self, cards: &[Card], unread: Option<&'static str>) {
+        self.held.set(cards, unread);
     }
 
     #[must_use]
-    pub fn held(&self) -> HeldList {
+    pub fn held(&self) -> HeldWorkspaceList {
         self.held
             .list(&self.query.filter, self.now_ms, self.refused.as_deref())
     }
@@ -637,10 +641,7 @@ impl WorklistPane {
     }
 
     fn held_key(&mut self, name: &str) -> KeyOutcome {
-        if let Some(by) = delta(name) {
-            self.held
-                .move_by(&self.query.filter, |at, len| step(at, by, len));
-        } else if let Some(by) = jump(name) {
+        if let Some(by) = delta(name).or_else(|| jump(name)) {
             self.held
                 .move_by(&self.query.filter, |at, len| step(at, by, len));
         } else if name == "v" {
@@ -1774,13 +1775,23 @@ mod tests {
     #[test]
     fn the_held_view_lists_iceboxed_workspaces_oldest_first_and_z_thaws_the_selected_one() {
         let mut pane = WorklistPane::new();
-        pane.set_held(&[
+        pane.set_held(&[], Some("Loading workspaces…"));
+        assert_eq!(pane.held().empty, "Loading workspaces…");
+        let cards = [
             held_card("ws10", true, None),
             held_card("ws2", true, Some(2_000)),
             held_card("awake", false, None),
             held_card("ws1", true, Some(1_000)),
-        ]);
+        ];
+        pane.set_held(&cards, None);
+        pane.refresh(&served(WORKLIST));
+        pane.refresh_bindings(&served(
+            r#"{"bindings":[{"key":"C","label":"say","prompt":"what","digest":"d1"}],"prs":[]}"#,
+        ));
+        press(&mut pane, &["C"]);
+        assert!(pane.prompting());
         pane.show(WorkView::Held);
+        assert!(!pane.prompting());
         let listed = |pane: &WorklistPane| -> Vec<String> {
             pane.held().rows.into_iter().map(|row| row.ws).collect()
         };

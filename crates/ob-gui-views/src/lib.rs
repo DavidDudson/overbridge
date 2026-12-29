@@ -133,7 +133,7 @@ pub use usage_chips::{
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};
-pub use work_held::{HeldList, HeldRow};
+pub use work_held::{HeldWorkspaceList, HeldWorkspaceRow};
 pub use work_picks::{LoopControl, MOST_AT_ONCE, Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};

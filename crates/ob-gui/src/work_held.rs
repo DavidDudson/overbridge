@@ -9,14 +9,14 @@ use gpui::{
 use ob_gui_api::control_ids::WORK_HELD_THAW;
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{HeldList, HeldRow};
+use ob_gui_views::{HeldWorkspaceList, HeldWorkspaceRow};
 
 use crate::controls::button::{Button, Variant};
 use crate::lines_view;
 
 type OnThaw = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
-fn row(at: usize, found: &HeldRow, theme: &Theme, thaw: &OnThaw) -> AnyElement {
+fn row(at: usize, found: &HeldWorkspaceRow, theme: &Theme, thaw: &OnThaw) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let background = if found.selected {
         Token::Selected
@@ -74,7 +74,7 @@ fn row(at: usize, found: &HeldRow, theme: &Theme, thaw: &OnThaw) -> AnyElement {
 }
 
 pub(crate) fn work_held(
-    list: &HeldList,
+    list: &HeldWorkspaceList,
     theme: &Theme,
     scroll: &ScrollHandle,
     thaw: impl Fn(&str, &mut Window, &mut App) + 'static,
