@@ -21,7 +21,7 @@ Run each through the check queue: `overbridge check <repo> -- <command>`. To run
 
 ## A bug fix proves its spec
 
-On a bug fix, run `overbridge check <repo> --fails-on-base -- <command that runs one changed spec>` for each spec that proves the fix. It passes only when the spec passes on the branch and fails on the merge base (`--base <ref>` names another base, as on a stacked layer). "not proven" is a finding: fix the spec, or name in the pre-push report why no spec can run without the fix.
+On a bug fix, run `overbridge check <repo> --fails-on-base -- <command that runs one changed spec>` for each spec that proves the fix. It passes only when the spec passes on the branch and fails on the merge base (`--base <ref>` names another base, as on a stacked layer). "not proven" is a finding: fix the spec, or name in the pre-push report why no spec can run without the fix. It reads the failed-test line of cargo, vitest, jest, pytest and bun test; another runner is never proven, so say so in the report and leave the spec as it is.
 
 ## Push back on what is missing
 

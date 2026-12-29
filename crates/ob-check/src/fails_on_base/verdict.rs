@@ -3,15 +3,20 @@
 use ob_termtext::strip_ansi;
 
 /// Output that says a test ran and failed, one pattern per runner: cargo, vitest and jest, pytest, bun.
-const TEST_FAILED: [&str; 4] = [
+const TEST_FAILED: [&str; 5] = [
     r"test result: FAILED",
     r"(?:^|\n)\s*Tests:?\s+[1-9]\d* failed",
     r"=+ [^\n]*\b[1-9]\d* failed\b",
+    r"(?:^|\n)[1-9]\d* failed\b[^\n]* in [\d.]+s",
     r"(?:^|\n)\s*[1-9]\d* fail(?:\n|$)",
 ];
 
 /// Output that says the run broke before or around its tests: a compile error, a missing module or file.
-const BROKEN: [&str; 8] = [
+const BROKEN: [&str; 12] = [
+    r"ENOENT",
+    r"No such file or directory",
+    r"ModuleNotFoundError",
+    r"ImportError",
     r"could not compile",
     r"error\[E\d+\]",
     r"Cannot find (?:module|package)",
@@ -92,6 +97,12 @@ mod tests {
     )]
     #[case::jest("Tests:       1 failed, 1 total\n", Verdict::Proven)]
     #[case::pytest("===== 1 failed, 2 passed in 0.1s =====", Verdict::Proven)]
+    #[case::pytest_quiet("1 failed, 2 passed in 0.10s", Verdict::Proven)]
+    #[case::missing_fixture("ENOENT: no such file\nTests:       1 failed", Verdict::BrokenOnBase)]
+    #[case::python_import(
+        "ModuleNotFoundError: x\n=== 1 failed in 1s ===",
+        Verdict::BrokenOnBase
+    )]
     #[case::bun(" 0 pass\n 1 fail\n", Verdict::Proven)]
     #[case::cargo_compile(
         "error[E0425]: cannot find function\nerror: could not compile `a`",

@@ -23,7 +23,10 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// A branch whose fix turns `src.ts` from `bug` into `fixed` and adds `a.spec.ts`.
 #[rstest]
-#[case::proven("grep -q fixed src.ts || { echo '1 fail'; exit 1; }", 0)]
+#[case::proven(
+    "test -d node_modules/dep && grep -q fixed src.ts || { echo '1 fail'; exit 1; }",
+    0
+)]
 #[case::passes_on_base("true", 1)]
 #[case::breaks_on_base("grep -q fixed src.ts || { echo 'Cannot find module'; exit 1; }", 1)]
 #[case::fails_on_branch("echo '1 fail'; exit 1", 1)]
@@ -33,6 +36,8 @@ fn judges_the_spec_and_leaves_the_worktree(#[case] script: &str, #[case] code: i
     std::fs::create_dir_all(&dir).unwrap();
     git(&dir, &["init", "--quiet"]);
     std::fs::write(dir.join("src.ts"), "bug\n").unwrap();
+    std::fs::write(dir.join(".gitignore"), "node_modules/\n").unwrap();
+    std::fs::create_dir_all(dir.join("node_modules/dep")).unwrap();
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "--quiet", "-m", "base"]);
     let base = git(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
