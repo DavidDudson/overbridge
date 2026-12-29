@@ -965,7 +965,7 @@ mod tests {
         let one_gone = framed(&mut pane);
 
         assert_eq!((same_items, one_gone), (panned, fitted));
-        assert!(panned != fitted);
+        assert_ne!(panned, fitted);
     }
 
     #[test]
