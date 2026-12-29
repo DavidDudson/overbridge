@@ -438,7 +438,7 @@ fn cut(text: String, limit: usize) -> String {
 fn take(
     events: &mut [Value],
     limit: usize,
-    now_ms: u64,
+    (now_ms, turn): (u64, Option<u64>),
     trusted: impl Fn(&Value) -> bool,
     route: &dyn Fn(u64) -> Route,
 ) -> Vec<String> {
@@ -480,6 +480,9 @@ fn take(
         if let Some(fields) = event.as_object_mut() {
             fields.insert("readAtMs".to_owned(), json!(now_ms));
             fields.insert("route".to_owned(), json!(by.key()));
+            if let Some(at) = turn {
+                fields.insert("turnAt".to_owned(), json!(at));
+            }
             taken.push(text);
             shipping |= signed;
         }
@@ -600,7 +603,7 @@ pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
     let now = epoch_ms(&SystemPace);
     let trusted = |event: &Value| vouched(meta, ws, event, now);
     // nothing here is saved, so the route is never seen
-    let text = take(&mut held, limit, TAKEN, trusted, &|_| Route::Wait).join("\n\n");
+    let text = take(&mut held, limit, (TAKEN, None), trusted, &|_| Route::Wait).join("\n\n");
     let ids = held
         .iter()
         .filter(|event| event.get("readAtMs").and_then(Value::as_u64) == Some(TAKEN))
@@ -618,6 +621,7 @@ pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms
         return false;
     };
     let mut held = events(&file);
+    let turn = open_turn(meta, ws);
 
     for event in &mut held {
         let delivered = ids.iter().any(|id| id == text_of(event, "id"));
@@ -625,10 +629,67 @@ pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms
         if let Some(fields) = event.as_object_mut().filter(|_| delivered) {
             fields.insert("readAtMs".to_owned(), json!(now_ms));
             fields.insert("route".to_owned(), json!(Route::Wait.key()));
+            if let Some(at) = turn {
+                fields.insert("turnAt".to_owned(), json!(at));
+            }
         }
     }
 
     save(&file, &held)
+}
+
+/// The newest turn of `<meta>/turn/<ws>.ring.json` (`ob-turn` writes it): its start, whether it is open, and when the one before it ended.
+fn newest_turn(meta: &Path, ws: &str) -> Option<(u64, bool, u64)> {
+    let ring = root(&meta.join("turn").join(format!("{ws}.ring.json")))?;
+    let mut turns = ring.as_array()?.iter().rev();
+    let last = turns.next()?;
+    let before = turns
+        .next()
+        // an interrupted turn has no end time, so its start bounds what came after it
+        .and_then(|turn| turn.get("endedAt").or_else(|| turn.get("at"))?.as_u64())
+        .unwrap_or_default();
+
+    Some((last.get("at")?.as_u64()?, last.get("end").is_none(), before))
+}
+
+/// The start of the turn still running, which is the one that handles what is delivered now.
+#[must_use]
+pub fn open_turn(meta: &Path, ws: &str) -> Option<u64> {
+    newest_turn(meta, ws).and_then(|(at, open, _)| open.then_some(at))
+}
+
+/// Gives the running turn what a session start delivered before its prompt: read on a wake, since the last turn ended, in no turn yet.
+pub fn claim_turn(meta: &Path, ws: &str, pace: &impl Pace) {
+    let Some((at, true, since)) = newest_turn(meta, ws) else {
+        return;
+    };
+    let unclaimed = |event: &Value| {
+        event.get("turnAt").is_none()
+            && text_of(event, "route") == Route::Wake.key()
+            && event
+                .get("readAtMs")
+                .and_then(Value::as_u64)
+                .is_some_and(|read| read >= since)
+    };
+    let file = path(meta, ws);
+
+    // Nothing to claim: take no lock.
+    if !events(&file).iter().any(unclaimed) {
+        return;
+    }
+    let Some(_lock) = lock(&file, pace) else {
+        return;
+    };
+    let mut held = events(&file);
+
+    for event in &mut held {
+        let mine = unclaimed(event);
+
+        if let Some(fields) = event.as_object_mut().filter(|_| mine) {
+            fields.insert("turnAt".to_owned(), json!(at));
+        }
+    }
+    save(&file, &held);
 }
 
 /// The secret only a person's frontends read, in the meta folder; it signs the ship requests a person made.
@@ -728,7 +789,8 @@ pub fn take_unread(
     };
     let mut held = events(&file);
     let trusted = |event: &Value| vouched(meta, ws, event, now_ms);
-    let taken = take(&mut held, limit, now_ms, trusted, route);
+    let turn = open_turn(meta, ws);
+    let taken = take(&mut held, limit, (now_ms, turn), trusted, route);
     let written = save(&file, &held);
 
     Ok((written && !taken.is_empty()).then(|| taken.join("\n\n")))
@@ -1350,6 +1412,59 @@ mod tests {
             [200, 100 + 24 * 60 * 60 * 1000].map(|now| found[0].is_recent(now)),
             [true, false]
         );
+    }
+
+    fn ring(meta: &Path, turns: &Value) {
+        fs::create_dir_all(meta.join("turn")).unwrap();
+        fs::write(meta.join("turn/w1.ring.json"), turns.to_string()).unwrap();
+    }
+
+    fn turns_of(meta: &Path) -> Vec<Option<u64>> {
+        events(&path(meta, "w1"))
+            .iter()
+            .map(|event| event.get("turnAt").and_then(Value::as_u64))
+            .collect()
+    }
+
+    #[rstest]
+    #[case::running(json!([{"at": 3}]), Some(3))]
+    #[case::stopped(json!([{"at": 3, "end": {}}]), None)]
+    #[case::no_turns(json!([]), None)]
+    fn a_delivery_records_the_running_turn(#[case] turns: Value, #[case] want: Option<u64>) {
+        let meta = tempfile::tempdir().unwrap();
+        ring(meta.path(), &turns);
+        seed(meta.path(), &json!([event("a", 1, "one")]));
+
+        delivered(meta.path(), "w1");
+
+        assert_eq!(turns_of(meta.path()), [want]);
+    }
+
+    #[test]
+    fn a_prompt_claims_only_what_a_session_start_delivered() {
+        let meta = tempfile::tempdir().unwrap();
+        let read = |id: &str, route: &str, at: u64| {
+            let mut one = event(id, 1, id);
+            one["route"] = json!(route);
+            one["readAtMs"] = json!(at);
+            one
+        };
+        seed(
+            meta.path(),
+            &json!([
+                read("woke", "wake", 20),
+                read("older", "wake", 5),
+                read("called", "tool-call", 20)
+            ]),
+        );
+        ring(
+            meta.path(),
+            &json!([{"at": 1, "end": {}, "endedAt": 10}, {"at": 30}]),
+        );
+
+        claim_turn(meta.path(), "w1", &SystemPace);
+
+        assert_eq!(turns_of(meta.path()), [Some(30), None, None]);
     }
 
     #[test]

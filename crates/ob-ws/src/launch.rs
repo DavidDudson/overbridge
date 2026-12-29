@@ -387,6 +387,7 @@ pub fn resolve_settings(
         effort: setting(EFFORT_ARG),
         pending: false,
         error: None,
+        reason: None,
     }
 }
 

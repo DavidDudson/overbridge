@@ -4,11 +4,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_config::load_root_layers;
 use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System, invocation};
-use ob_proto::gui::AgentSettings;
+use ob_fs::planning::Planning;
+use ob_proto::gui::{AgentSettings, SettingSource};
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
@@ -20,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::chosen::{Chosen, chosen_orchestrator};
 use crate::failure::Failure;
+use crate::planning;
 use crate::site::{
     Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, on_path, own_command,
     scaffold, trusted,
@@ -95,23 +97,41 @@ pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
     (!is_empty_launch(&launch)).then_some(launch)
 }
 
-/// `implementer`, under `check-wake` for an agent started by a finished check.
-fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
-    let implementer = role_of(root, "implementer");
-    let wake = match role {
-        LaunchRole::Implementer => None,
-        LaunchRole::CheckWake => role_of(root, "check-wake"),
-    };
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
+}
 
-    match (implementer, wake) {
+fn over(base: Option<AgentLaunch>, over: Option<AgentLaunch>) -> Option<AgentLaunch> {
+    match (base, over) {
         (Some(base), Some(over)) => Some(layer_role(&base, &over)),
         (base, over) => over.or(base),
     }
 }
 
+/// `implementer`, under a planning run's choice, under `check-wake` for an agent started by a finished check.
+fn workspace_role(
+    root: &Value,
+    planning: Option<&Planning>,
+    role: LaunchRole,
+) -> Option<AgentLaunch> {
+    let planning = planning
+        .map(|chosen| role_launch(chosen.model.as_deref(), chosen.effort.as_deref()))
+        .filter(|launch| !is_empty_launch(launch));
+    let implementer = over(role_of(root, "implementer"), planning);
+    let wake = match role {
+        LaunchRole::Implementer => None,
+        LaunchRole::CheckWake => role_of(root, "check-wake"),
+    };
+
+    over(implementer, wake)
+}
+
 /// The workspace's own launch settings override the root's `agent-launch`.
 fn launch_of_workspace(
     site: &Site<'_>,
+    ws: &str,
     record: &serde_json::Map<String, Value>,
     agent: &str,
     role: LaunchRole,
@@ -126,7 +146,10 @@ fn launch_of_workspace(
     let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
 
     let role = (agent == "claude")
-        .then(|| workspace_role(layers.to_json(), role))
+        .then(|| {
+            let planning = planning::at_launch(&site.env.meta(), ws, layers.to_json(), now_ms());
+            workspace_role(layers.to_json(), planning.as_ref(), role)
+        })
         .flatten();
 
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
@@ -152,9 +175,16 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
         .pointer("/agentLaunch/claude")
         .and_then(|found| serde_json::from_value(found.clone()).ok());
     let own = current_launch(&record)?;
-    let role = workspace_role(layers, LaunchRole::Implementer);
+    let planning = ob_fs::planning::read(&env.meta(), ws);
+    let role = workspace_role(layers, planning.as_ref(), LaunchRole::Implementer);
+    let mut settings = resolve_settings(&own, root.as_ref(), role.as_ref());
 
-    Ok(Some(resolve_settings(&own, root.as_ref(), role.as_ref())))
+    // a setting of the workspace's own or of `agent-launch` wins, so the reason would explain nothing
+    if settings.effort.source == SettingSource::Role {
+        settings.reason = planning.and_then(|chosen| chosen.reason);
+    }
+
+    Ok(Some(settings))
 }
 
 fn orchestrator_settings(env: &ob_cli::Env) -> Result<AgentSettings, Failure> {
@@ -424,7 +454,7 @@ pub fn invoke(
             "{ws} was made for agy, which overbridge no longer runs. Remove it with `overbridge rm {ws}`"
         )));
     }
-    let launch = launch_of_workspace(site, &record, &agent, role)?;
+    let launch = launch_of_workspace(site, ws, &record, &agent, role)?;
     // its worktrees hold someone else's PR, so nothing in them runs by itself
     let review = is_review(&record);
 
@@ -609,9 +639,30 @@ mod tests {
         let root: Value = serde_json::from_str(root)?;
         let own = own.iter().map(|word| (*word).to_owned()).collect();
         let own = ob_ws::launch_of(BTreeMap::new(), own);
-        let got = workspace_role(&root, role).map(|found| layer_role(&found, &own).args);
+        let got = workspace_role(&root, None, role).map(|found| layer_role(&found, &own).args);
 
         assert_eq!(got.unwrap_or_default(), want);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_planning_choice_sits_over_the_implementer() -> Result<(), serde_json::Error> {
+        let root: Value = serde_json::from_str(BOTH)?;
+        let chosen = Planning {
+            effort: Some("max".to_owned()),
+            ..Planning::default()
+        };
+        let got = workspace_role(&root, Some(&chosen), LaunchRole::Implementer);
+
+        assert_eq!(
+            got.map(|found| found.args),
+            Some(
+                ["--model", "i", "--effort", "max"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )
+        );
 
         Ok(())
     }

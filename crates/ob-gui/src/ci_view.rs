@@ -9,7 +9,9 @@ use gpui::{
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::PR_CI_JOB;
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{CiMark, CiState, HeaderJob, JobGroup, JobState, Theme, Token, job_groups};
+use ob_gui_api::{
+    CiMark, CiState, Finish, HeaderJob, JobGroup, JobState, Theme, Token, finish, job_groups,
+};
 
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
@@ -88,6 +90,22 @@ fn elapsed(ms: u64) -> String {
         0 => format!("{seconds}s"),
         minutes => format!("{minutes}m{:02}s", seconds % 60),
     }
+}
+
+/// How long the CI still takes, in words; none when no job is left.
+fn left(jobs: &[HeaderJob], now: u64) -> Option<String> {
+    finish(jobs, now).map(|finish| match finish {
+        Finish::In(0) => "due any moment".to_owned(),
+        Finish::In(ms) => format!("about {} left", elapsed(ms)),
+        Finish::Unknown => "finish time unknown".to_owned(),
+    })
+}
+
+fn caption(said: String, theme: &Theme) -> Div {
+    div()
+        .typeset(text::CAPTION)
+        .text_color(paint(theme, Some(Token::InkMuted)))
+        .child(said)
 }
 
 fn group_title(group: &JobGroup<'_>) -> String {
@@ -233,10 +251,10 @@ pub(crate) fn graph(
         .gap(px(f32::from(space::S12)))
         .p(px(f32::from(space::S12)))
         .children(words.map(|words| {
-            div()
-                .typeset(text::CAPTION)
-                .text_color(paint(theme, Some(Token::InkMuted)))
-                .child(words)
+            let said =
+                left(jobs, now).map_or_else(|| words.clone(), |left| format!("{words} · {left}"));
+
+            caption(said, theme)
         }))
         .children(groups)
 }
@@ -275,6 +293,7 @@ pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S8)))
+        .children(left(jobs, now).map(|left| caption(left, theme)))
         .children(groups)
 }
 
@@ -284,12 +303,36 @@ mod tests {
 
     use ob_gui_api::{HeaderJob, JobState};
 
-    use super::{elapsed, shortlist};
+    use super::{elapsed, left, shortlist};
 
     #[test]
     fn elapsed_time_reads_in_minutes_once_there_is_one() {
         assert_eq!(elapsed(59_999), "59s");
         assert_eq!(elapsed(125_000), "2m05s");
+    }
+
+    #[test]
+    fn the_time_left_reads_as_unknown_due_or_a_length() {
+        let job = |started_at, expected_ms| HeaderJob {
+            name: "test".to_owned(),
+            workflow: String::new(),
+            state: JobState::Running,
+            url: String::new(),
+            started_at: Some(started_at),
+            completed_at: None,
+            needs: Vec::new(),
+            expected_ms,
+            tail_ms: None,
+        };
+        let cases = [
+            (job(0, None), "finish time unknown"),
+            (job(0, Some(1_000)), "due any moment"),
+            (job(10_000, Some(125_000)), "about 2m05s left"),
+        ];
+
+        for (job, want) in cases {
+            assert_eq!(left(&[job], 10_000).as_deref(), Some(want));
+        }
     }
 
     #[test]
@@ -302,6 +345,8 @@ mod tests {
             started_at: None,
             completed_at: None,
             needs: Vec::new(),
+            expected_ms: None,
+            tail_ms: None,
         };
         let all = [
             job("fmt", JobState::Passed),

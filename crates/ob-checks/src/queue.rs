@@ -115,17 +115,18 @@ pub fn check_rows(
         .iter()
         .chain(waiting)
         .any(|ticket| ticket.armada.is_none());
+    let unplaced = running
+        .iter()
+        .chain(waiting)
+        .any(|ticket| ticket.behind.is_none());
     let key = move |ticket: &Ticket| {
-        if by_class {
-            let plain = Ticket {
-                armada: None,
-                ..ticket.clone()
-            };
+        let plain = Ticket {
+            armada: ticket.armada.filter(|_| !by_class),
+            behind: ticket.behind.filter(|_| !by_class && !unplaced),
+            ..ticket.clone()
+        };
 
-            sort_key(&plain, overrides)
-        } else {
-            sort_key(ticket, overrides)
-        }
+        sort_key(&plain, overrides)
     };
 
     running
@@ -508,6 +509,7 @@ mod tests {
             lane: None,
             requeued_at_ms: None,
             armada: None,
+            behind: None,
         }
     }
 
@@ -568,6 +570,7 @@ mod tests {
                 lane: None,
                 requeued_at_ms: None,
                 armada: None,
+                behind: None,
             },
             key: 0,
             running,

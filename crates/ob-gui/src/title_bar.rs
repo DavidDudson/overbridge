@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window,
-    div, px, svg,
+    AnyElement, App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Styled as _, Window, div, px, svg,
 };
 use gpui_component::TitleBar as Bar;
 use ob_gui_api::control_ids::{
-    ControlId, SCREEN_FLEET, TITLE_CLOSE_WINDOW, TITLE_SETTINGS, TITLE_SHORTCUTS,
+    ControlId, SCREEN_FLEET, TITLE_CLOSE_WINDOW, TITLE_SCREENSAVER, TITLE_SETTINGS, TITLE_SHORTCUTS,
 };
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
@@ -28,7 +28,9 @@ pub(crate) struct TitleBar {
     active: usize,
     theme: Theme,
     trailing: Option<AnyElement>,
+    focused: Option<AnyElement>,
     on_screen: Option<OnScreen>,
+    on_screensaver: Option<OnClick>,
     on_settings: Option<OnClick>,
     on_help: Option<OnClick>,
     on_close_window: Option<OnClick>,
@@ -41,7 +43,9 @@ impl TitleBar {
             active,
             theme: theme.clone(),
             trailing: None,
+            focused: None,
             on_screen: None,
+            on_screensaver: None,
             on_settings: None,
             on_help: None,
             on_close_window: None,
@@ -54,11 +58,25 @@ impl TitleBar {
         self
     }
 
+    /// In place of the screens and buttons; the window's own controls stay.
+    pub(crate) fn focused(mut self, row: impl IntoElement) -> Self {
+        self.focused = Some(row.into_any_element());
+        self
+    }
+
     pub(crate) fn on_screen(
         mut self,
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_screen = Some(Box::new(handler));
+        self
+    }
+
+    pub(crate) fn on_screensaver(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_screensaver = Some(Box::new(handler));
         self
     }
 
@@ -111,6 +129,17 @@ impl RenderOnce for TitleBar {
                 Some(on_settings),
             )
         });
+        let screensaver = self.on_screensaver.map(|on_screensaver| {
+            div()
+                .debug_selector(|| "title-screensaver".to_owned())
+                .child(button(
+                    "title-screensaver",
+                    Lucide::Moon,
+                    "Start screensaver",
+                    TITLE_SCREENSAVER,
+                    Some(on_screensaver),
+                ))
+        });
         let help = button(
             "title-help",
             Lucide::CircleQuestionMark,
@@ -134,13 +163,16 @@ impl RenderOnce for TitleBar {
                 None => window.remove_window(),
             }
         };
-        Bar::new()
+        let bar = Bar::new()
             .h(px(f32::from(size::TITLE_BAR)))
             .bg(paint(&theme, Some(Token::Deck)))
             .pr(px(f32::from(space::S8)))
-            .on_close_window(close)
-            .child(
-                div()
+            .on_close_window(close);
+        if let Some(focused) = self.focused {
+            return bar.child(focused);
+        }
+        bar.child(
+            div()
                     .flex()
                     .flex_1()
                     .w_0()
@@ -160,9 +192,10 @@ impl RenderOnce for TitleBar {
                     )
                     .child(div().flex_1().min_w_0().h_full().child(screens))
                     .children(self.trailing)
+                    .children(screensaver)
                     .children(settings)
                     .child(help),
-            )
+        )
     }
 }
 

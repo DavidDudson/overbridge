@@ -33,6 +33,10 @@ pub(crate) enum Step {
     Shot(String),
     /// Holds the picture this many milliseconds, so a viewer of a recording can read it.
     Wait(u64),
+    /// Waits until the window draws a `state` line containing this text.
+    Expect(String),
+    /// Moves the stub on, as `POST /fixture/advance/<name>` does.
+    Advance(String),
 }
 
 const MODIFIERS: [&str; 4] = ["ctrl", "shift", "alt", "logo"];
@@ -54,9 +58,13 @@ pub(crate) fn parse(source: &str) -> Result<Vec<(usize, Step)>, String> {
 
 fn step(line: &str) -> Option<Step> {
     let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
-    // the text of `type` keeps its spaces
+    // the text of `type` and `expect` keeps its spaces
     if verb == "type" {
         return (!rest.is_empty()).then(|| Step::Text(rest.to_owned()));
+    }
+    if verb == "expect" {
+        let want = rest.trim();
+        return (!want.is_empty()).then(|| Step::Expect(want.to_owned()));
     }
     let words: Vec<&str> = rest.split_whitespace().collect();
     match (verb, words.as_slice()) {
@@ -69,6 +77,7 @@ fn step(line: &str) -> Option<Step> {
         ("key", [chord]) => key(chord),
         ("wait", [millis]) => millis.parse().ok().filter(|n| *n != 0).map(Step::Wait),
         ("shot", [name]) if !name.contains('/') => Some(Step::Shot((*name).to_owned())),
+        ("advance", [name]) if !name.contains('/') => Some(Step::Advance((*name).to_owned())),
         _ => None,
     }
 }
@@ -146,7 +155,7 @@ mod tests {
 
     #[test]
     fn each_line_is_a_step_and_keeps_its_line_number() {
-        let source = "# open the palette\nkey ctrl+shift+p\n\ntype  new tab \nmove 10 20\nclick\nclick right\ndrag 30 40\nscroll -3\nshot open\nwait 500\n";
+        let source = "# open the palette\nkey ctrl+shift+p\n\ntype  new tab \nmove 10 20\nclick\nclick right\ndrag 30 40\nscroll -3\nshot open\nwait 500\nexpect  term Tests passed \nadvance agent-edit\n";
         let want = vec![
             (
                 2,
@@ -163,6 +172,8 @@ mod tests {
             (9, Step::Scroll(-3)),
             (10, Step::Shot("open".into())),
             (11, Step::Wait(500)),
+            (12, Step::Expect("term Tests passed".into())),
+            (13, Step::Advance("agent-edit".into())),
         ];
         assert_eq!(parse(source), Ok(want));
     }
@@ -180,6 +191,8 @@ mod tests {
             "type",
             "wait 0",
             "wait 1.5",
+            "expect",
+            "advance a/b",
         ];
         for line in cases {
             assert_eq!(parse(line), Err(format!("line 1 is not a step: {line}")));

@@ -1,0 +1,7 @@
+description = "In a terminal, the root config.yml sets agent.pr-open to ready-on-green, overbridge config check accepts it and refuses an unknown value."
+width = 1280
+height = 720
+video = "cli-pr-open-fe6a15c6.mp4"
+video_sha256 = "fe6a15c674ff9414f90d54cc96ac10ac23793d2c317ad16cff8226b8e4cdd877"
+poster = "cli-pr-open-34a089fc.png"
+poster_sha256 = "34a089fce3ab53950905da552403196cf4418ad88aa8c8b20e506d0f5c125396"

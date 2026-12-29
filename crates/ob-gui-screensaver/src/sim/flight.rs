@@ -45,7 +45,7 @@ pub(super) fn distance(from: Point, to: Point) -> f64 {
 /// `wish` pushed off a craft that is too close.
 fn part(wish: Point, at: Point, other: Neighbour, big: bool) -> Point {
     let (away, gap) = apart(at, other.at);
-    let limit = if big || other.mother { 30.0 } else { 13.0 };
+    let limit = if big || other.mother { 22.0 } else { 13.0 };
     if gap >= limit {
         return wish;
     }
@@ -57,9 +57,9 @@ fn part(wish: Point, at: Point, other: Neighbour, big: bool) -> Point {
 fn round(wish: Point, at: Point, (body, centre): (Body, Point), big: bool) -> Point {
     let (away, gap) = apart(at, centre);
     let clearance = match (body, big) {
-        (Body::Merge, true) => 54.0,
+        (Body::Merge, true) => 40.0,
         (Body::Merge, false) => 25.0,
-        (_, true) => f64::from(body.radius()) + 31.0,
+        (_, true) => f64::from(body.radius()) + 22.0,
         (_, false) => f64::from(body.radius()) + 12.0,
     };
     if gap >= clearance {

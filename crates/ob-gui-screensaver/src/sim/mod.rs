@@ -1,6 +1,7 @@
 //! The fleet in motion. The caller brings the clock and the seed, so the same ones with the same fleets always give
 //! the same frames.
 
+mod berth;
 mod exit;
 mod flight;
 mod idle;
@@ -19,6 +20,7 @@ use crate::pen::Point;
 use crate::seed::Seed;
 use crate::surface::{Sprites, Surface};
 
+use berth::{Berth, Harbour};
 use exit::{Exit, Way};
 use flight::{Helm, Kind, Neighbour};
 use idle::Doing;
@@ -279,6 +281,8 @@ pub struct Sim {
     flyers: Vec<Flyer>,
     /// How much of each body shows.
     shown: BTreeMap<usize, f64>,
+    /// Where each armada's mother waits, by the armada's name.
+    berths: BTreeMap<String, (Body, Berth)>,
     particles: Vec<Particle>,
 }
 
@@ -306,6 +310,7 @@ impl Sim {
             reset: None,
             flyers: Vec::new(),
             shown: BTreeMap::new(),
+            berths: BTreeMap::new(),
             particles: Vec::new(),
         }
     }
@@ -499,8 +504,41 @@ impl Sim {
         }
     }
 
+    /// Give every mother a berth clear of the planets and the other armadas, keeping the one she has at that planet while it is.
+    fn moor(&mut self) {
+        let wanted = self.wanted();
+        let bodies = Body::ALL
+            .into_iter()
+            .filter(|body| wanted.contains(&index_of(*body)));
+        let mut harbour = Harbour::new(bodies, self.clock, self.size);
+        let mothers: Vec<(&String, Body)> = self
+            .flyers
+            .iter()
+            .filter(|flyer| flyer.exit.is_none())
+            .filter_map(|flyer| match &flyer.key {
+                Key::Mother(name) => Some((name, flyer.body)),
+                Key::Ship(_) => None,
+            })
+            .collect();
+        // those that stay put go first, so a newcomer never moves them
+        let mut berths: BTreeMap<String, (Body, Berth)> = mothers
+            .iter()
+            .filter_map(|&(name, body)| {
+                let (_, berth) = *self.berths.get(name).filter(|(at, _)| *at == body)?;
+                Some((name.clone(), (body, harbour.keep(body, berth)?)))
+            })
+            .collect();
+        for (name, body) in mothers {
+            berths
+                .entry(name.clone())
+                .or_insert_with(|| (body, harbour.take(body)));
+        }
+        self.berths = berths;
+    }
+
     /// Put every craft in its seat at once, with every body fully there or gone.
     fn settle(&mut self) {
+        self.moor();
         for index in 0..self.flyers.len() {
             let Some(flyer) = self.flyers.get(index) else {
                 continue;
@@ -552,7 +590,16 @@ impl Sim {
     /// Where a craft is heading, and the angle round what it circles there.
     fn goal(&self, flyer: &Flyer) -> (Point, f64) {
         match flyer.kind() {
-            Kind::Mother => (layout::flagship_at(flyer.body, self.clock, self.size), 0.0),
+            Kind::Mother => {
+                let berth = match &flyer.key {
+                    Key::Mother(name) => self
+                        .berths
+                        .get(name)
+                        .map_or_else(Berth::default, |&(_, berth)| berth),
+                    Key::Ship(_) => Berth::default(),
+                };
+                (berth::at(flyer.body, berth, self.clock, self.size), 0.0)
+            }
             Kind::Escort => self.escort_goal(flyer),
             Kind::Ship => {
                 let rank = self
@@ -580,12 +627,12 @@ impl Sim {
     /// Circling an arrived mother, or in formation behind one under way.
     fn escort_goal(&self, flyer: &Flyer) -> (Point, f64) {
         const FORMATION: [(f64, f64); 6] = [
-            (-6.0, -27.0),
-            (-6.0, 27.0),
-            (-39.0, -17.0),
-            (-39.0, 17.0),
-            (28.0, -23.0),
-            (28.0, 23.0),
+            (-4.0, -19.0),
+            (-4.0, 19.0),
+            (-28.0, -12.0),
+            (-28.0, 12.0),
+            (20.0, -17.0),
+            (20.0, 17.0),
         ];
         let mother = self.flyers.iter().find(|other| {
             matches!((&other.key, &flyer.escorts), (Key::Mother(name), Some(of)) if name == of)
@@ -602,7 +649,7 @@ impl Sim {
                 .count();
             let angle = number(flyer.slot) / number(escorts.max(1)) * 2.0 * PI + self.clock * 0.16;
             let (sin, cos) = angle.sin_cos();
-            return (mother.at.moved(cos * 47.0, sin * 27.0), angle);
+            return (mother.at.moved(cos * 31.0, sin * 19.0), angle);
         }
         let place = flyer.slot.checked_rem(FORMATION.len()).unwrap_or(0);
         let (along, out) = FORMATION.get(place).copied().unwrap_or_default();
@@ -654,6 +701,7 @@ impl Sim {
         }
         self.clock += dt;
         self.fade(dt);
+        self.moor();
         for index in 0..self.flyers.len() {
             if self
                 .flyers
@@ -738,9 +786,13 @@ impl Sim {
         // an escort is not there before its mother is
         let waiting =
             kind == Kind::Escort && self.mother_of(flyer).is_some_and(|mother| !mother.arrived);
-        let arrived = flyer.arrived
-            || !waiting
-                && flight::distance(goal, flyer.at) < if kind == Kind::Ship { 5.0 } else { 9.0 };
+        let near = match kind {
+            Kind::Ship => 5.0,
+            Kind::Mother => 9.0,
+            // its mark circles the mother, and it trails that by this much
+            Kind::Escort => 20.0,
+        };
+        let arrived = flyer.arrived || !waiting && flight::distance(goal, flyer.at) < near;
         let load = self.load_of(flyer);
         let drive = flyer.drive + (load - flyer.drive) * (dt * 1.2).min(1.0);
         let drift = self.mother_of(flyer).map_or_else(

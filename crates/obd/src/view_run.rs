@@ -254,7 +254,7 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
         .into_owned()];
 
     facts.decor = decorate
-        .then(|| worklist_decor(&env, &own, rows, &facts.classes))
+        .then(|| worklist_decor(&env, &own, rows, &facts.classes, &facts.behind))
         .flatten();
 
     facts

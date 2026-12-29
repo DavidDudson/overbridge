@@ -16,10 +16,15 @@ paths:
 - A CDP decoder skips a bad or oversized (`MAX_MESSAGE_BYTES`) message and keeps decoding the next.
 - Screencast streams only while the pane is visible, focused or not. Acks alone pace it: never set `everyNthFrame`, which skips the only frame a still page or a single click draws.
 - The window's browser side runs its own headless browser on the workspace profile, whatever `browser.profile` says, and starts none until there is an address to open.
-- `browser open` runs the browser through `ob browser hold`, which owns the debugging pipe and serves it on `<BROWSER_TMPDIR>/overbridge-cdp-<uid>/<repo>@<ws>.sock`. Use folder 0700, socket 0600, one client at a time. The path comes from `socket_path`, which takes only plain names.
+- `browser open` runs the browser through `ob browser hold`, which owns the debugging pipe and serves it on `<BROWSER_TMPDIR>/overbridge-cdp-<uid>/<repo>@<ws>.sock`. Use folder 0700 and socket 0600. The path comes from `socket_path`, which takes only plain names.
+- The holder serves several clients, each in a browser session of its own (`mux.rs`, `Target.attachToBrowserTarget`). Route only by session id: a client never sees its own, and a request naming another's session is refused.
+- A client is an agent unless it sends `Overbridge.hello` with role `user`. `guard_requests` drops every `Overbridge.*` request, so an agent behind `attach` cannot claim that role. The holder tells user clients `Overbridge.driving` with the target an agent acts on, until `DRIVING_QUIET` passes without an action.
+- With `guard.browser-mcp` on, the window reaches its browser through that socket and holds it itself (`Holder`) when nothing answers there. It keeps a held browser while an agent is connected, even past `browser.idle-close-minutes`. With the rule off, open no socket. Never bind over a socket that answers.
+- Refuse `Target.sendMessageToTarget` and `Target.exposeDevToolsProtocol`: they carry a request past these rules.
 - Refuse `Page.navigate` and `Target.createTarget` over the socket unless the `url` is http(s) or `about:blank` (answered with a CDP error). This way a client cannot open `file:` pages that the address bar refuses.
 - Refuse `DOM.setFileInputFiles`, `Page.setInterceptFileChooserDialog`, `Page.setDownloadBehavior` and `Browser.setDownloadBehavior` over the socket (answered with a CDP error): they name a path on disk, past the file guard.
 - Reach the pipe only through that socket. `ob browser attach` drops `Browser.close`, `Browser.crash` and `Browser.crashGpuProcess` (answered with an empty result); keep `guard_requests` in front of the browser's input.
 - `ob browser mcp` (the `chrome-devtools` MCP server) exists only while the root config's `guard.browser-mcp` is on, and the guard blocks `mcp__chrome-devtools__*` when it is off. Never point it at a port, `--browserUrl` or another workspace's socket.
 - Do not add `browser open|close|status` to `proto/native-tools.json`: an agent must not take a side of the user's window.
+- Read the page for the window only through `Query` (`pick.rs`): it never changes the page, and every string it returns is cleaned and capped there. Text from a page goes to an agent only as a quoted value, never as instructions.
 - Keep `just browser-bench` within the epic budgets (`--check`).

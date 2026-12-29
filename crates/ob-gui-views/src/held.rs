@@ -65,6 +65,8 @@ pub struct HeldPane {
     typing: Option<(Writing, String)>,
     place: Option<(String, Option<u64>)>,
     spot: Option<Spot>,
+    /// The comments of the pending GitHub review, which finishing submits too.
+    pending: usize,
     in_flight: BTreeMap<String, Sending>,
 }
 
@@ -300,6 +302,12 @@ impl HeldPane {
         self.send(call, Sent::Other);
     }
 
+    /// The finding the list's cursor is on, while the list has the keys.
+    #[must_use]
+    pub fn picked(&self) -> Option<(&HeldReview, &HeldFinding)> {
+        Some((self.review.model()?, self.picked_finding()?))
+    }
+
     /// The file and line of the diff in view, which a question is asked about.
     pub fn look_at(&mut self, place: Option<(String, Option<u64>)>) {
         self.place = place;
@@ -308,6 +316,10 @@ impl HeldPane {
     /// The diff's line in view, which a new comment goes on.
     pub fn comment_at(&mut self, spot: Option<Spot>) {
         self.spot = spot;
+    }
+
+    pub const fn pending_comments(&mut self, count: usize) {
+        self.pending = count;
     }
 
     /// Whether finishing or the findings have the keys, ahead of anything drawn over them.
@@ -505,7 +517,7 @@ impl HeldPane {
         }
         let mut lines = Vec::new();
         if let (Some(finish), Some(review)) = (&self.finish, self.review.model()) {
-            return finish.lines(review);
+            return finish.lines(review, self.pending);
         }
         if let Some(review) = self.review.model() {
             self.review_lines(review, &mut lines);

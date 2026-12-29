@@ -47,6 +47,7 @@ pub struct BrowserPane {
     typed: Option<String>,
     frame: Option<Arc<[u8]>>,
     outbox: Vec<Request>,
+    emulation: Option<Emulation>,
 }
 
 impl BrowserPane {
@@ -67,6 +68,7 @@ impl BrowserPane {
             typed: None,
             frame: None,
             outbox: Vec::new(),
+            emulation: None,
         }
     }
 
@@ -77,9 +79,18 @@ impl BrowserPane {
 
     /// `None` is the pane's own size; sent with the next pump.
     pub fn emulate(&mut self, emulation: Option<Emulation>) {
+        self.emulation = emulation;
+
         match emulation {
             Some(size) => self.outbox.extend(size.requests()),
             None => self.outbox.extend(clear_requests()),
+        }
+    }
+
+    /// Queues the emulation again, for a page that has not had it.
+    pub(crate) fn emulate_again(&mut self) {
+        if let Some(size) = self.emulation {
+            self.outbox.extend(size.requests());
         }
     }
 
@@ -167,27 +178,34 @@ impl BrowserPane {
         }
     }
 
+    /// A point of the pane on the page; none before the pane has a size.
+    #[must_use]
+    pub fn page_point(&self, left: u32, top: u32) -> Option<(u32, u32)> {
+        self.viewport().map(|view| view.page_point(left, top))
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.size.map(|size| Viewport {
+            pane_width: size.width,
+            pane_height: size.height,
+            page_width: self.page.width,
+            page_height: self.page.height,
+        })
+    }
+
     /// In the pane's pixels.
     pub fn mouse(&mut self, event: MouseEvent) {
-        let Some(size) = self.size else {
+        let Some(view) = self.viewport() else {
             return;
         };
 
         if self.streaming() {
             self.cast(CastEvent::Input);
-            self.outbox.push(mouse_request(
-                Viewport {
-                    pane_width: size.width,
-                    pane_height: size.height,
-                    page_width: self.page.width,
-                    page_height: self.page.height,
-                },
-                event,
-            ));
+            self.outbox.push(mouse_request(view, event));
         }
     }
 
-    const fn streaming(&self) -> bool {
+    pub(crate) const fn streaming(&self) -> bool {
         self.cast.streaming()
     }
 

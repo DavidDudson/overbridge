@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge item create from an armada workspace files a ticket that joins the armada and waits on the ticket being worked."
+width = 1280
+height = 720
+video = "cli-armada-follow-up-e434cddc.mp4"
+video_sha256 = "e434cddc0b91956ad7a601fa97286e904b4a28425037df16410135b243e28891"
+poster = "cli-armada-follow-up-3f4a0c2f.png"
+poster_sha256 = "3f4a0c2fc9321fc1bc63db16a4069f52a0e95a2fc2ec8bd0f98f71ba1faa983e"

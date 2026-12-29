@@ -83,6 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 groups: &groups,
                 machine,
                 class_rank: &rank,
+                behind: &|_| 0,
                 class_count: 3,
                 config: machine_config,
             },

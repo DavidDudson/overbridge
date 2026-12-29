@@ -216,6 +216,7 @@ pub struct PressureDeps<'a> {
     pub machine: Machine,
     /// A workspace's priority class rank (0 highest), and how many classes there are.
     pub class_rank: &'a dyn Fn(&str) -> usize,
+    pub behind: &'a dyn Fn(&str) -> u32,
     pub class_count: usize,
     pub state: PressureState,
     pub now: f64,
@@ -364,6 +365,7 @@ pub fn pressure_pass(
             groups: &snapshot.groups,
             machine: deps.machine,
             class_rank: deps.class_rank,
+            behind: deps.behind,
             class_count: deps.class_count,
             config: item,
         },

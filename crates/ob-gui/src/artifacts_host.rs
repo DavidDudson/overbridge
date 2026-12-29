@@ -7,14 +7,15 @@ use gpui::{
 use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
     ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE, ARTIFACTS_PLAY, ARTIFACTS_SCOPE,
-    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, TITLE_ARTIFACTS,
+    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
-use super::{PAD, Shell, header_row, split_view};
+use super::popout_host::{self, Panel};
+use super::{PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
 use crate::click_log::Press as _;
@@ -36,7 +37,7 @@ pub(super) mod comments_view;
 #[derive(Default)]
 pub(super) struct ArtifactsHost {
     model: Model,
-    comments: Comments,
+    pub(super) comments: Comments,
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,
@@ -76,7 +77,8 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
-    if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
+    let out = popout_host::out(shell, Panel::Artifacts);
+    if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
     {
         shell.read_view(key, cx);
@@ -113,6 +115,9 @@ pub(super) fn read(
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Artifacts, cx) {
+        return;
+    }
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
@@ -123,7 +128,10 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     };
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (side, sides.restored(shell.artifacts.replaced)),
+        (Some(side), _) => (
+            side,
+            sides.restored(popout_host::in_column(shell, shell.artifacts.replaced)),
+        ),
         (None, Some(side)) => (side, Content::Artifacts),
         (None, None) => (sides.beside_agent(), Content::Artifacts),
     };
@@ -149,7 +157,7 @@ pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
     }
 }
 
-/// The title bar icon, while the shown workspace has artifacts. Hovering it lists them.
+/// The workspace header's icon, while the workspace has artifacts. Hovering it lists them.
 pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = shell.controller.workspaces().focused()?;
     if shell.controller.screen() != Screen::Fleet {
@@ -158,14 +166,14 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
     shell.artifacts.model.own().next()?;
     let weak = cx.weak_entity();
     let button = IconButton::new(
-        "title-artifacts",
+        "header-artifacts",
         Lucide::Artifacts,
         "Artifacts",
         &shell.theme,
     )
     .on(drawn(shell, ws).is_some())
     .untipped()
-    .on_press(TITLE_ARTIFACTS, move |_, window, cx| {
+    .on_press(HEADER_ARTIFACTS, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
     });
     let Hover { icon, list: over } = shell.artifacts.hover;
@@ -174,15 +182,16 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
             .absolute()
             .top_full()
             .right_0()
-            .child(deferred(list(shell, cx)))
+            .child(deferred(list(shell, cx)).with_priority(1))
     });
     let weak = cx.weak_entity();
 
     Some(
         div()
-            .id("title-artifacts-hover")
-            .debug_selector(|| "title-artifacts".to_owned())
+            .id("header-artifacts-hover")
+            .debug_selector(|| "header-artifacts".to_owned())
             .relative()
+            .flex_none()
             .self_stretch()
             .flex()
             .items_center()
@@ -315,6 +324,17 @@ fn act(
 }
 
 /// The scope, the form and the editor, behind the header's menu.
+fn edit_at_home(
+    shell: &mut Shell,
+    (ws, path): (String, String),
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.edit_path(&ws, (path.as_ref(), None), window, cx);
+    });
+}
+
 fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let model = &shell.artifacts.model;
     let (all, source) = (model.all(), model.as_source());
@@ -340,7 +360,7 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
                 let own = shell.controller.workspaces().focused().map(str::to_owned);
                 let place = if ws == "@root" { own } else { Some(ws.clone()) };
                 if let Some(place) = place {
-                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                    edit_at_home(shell, (place, path.clone()), window, cx);
                 }
             },
         )
@@ -608,8 +628,11 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                let folder = shell.root.join(&ws);
-                shell.start_editor(&ws, (&folder, None), window, cx);
+                let ws = ws.clone();
+                popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+                    let folder = shell.root.join(&ws);
+                    shell.start_editor(&ws, (&folder, None), window, cx);
+                });
             });
         },
     );
@@ -617,6 +640,15 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     muted(shell, "No artifacts yet")
         .child(open)
         .into_any_element()
+}
+
+/// The picked artifact's file, or its title when it has none.
+pub(super) fn location(shell: &Shell) -> Option<String> {
+    shell
+        .artifacts
+        .model
+        .row()
+        .map(|row| row.path.clone().unwrap_or_else(|| row.title.clone()))
 }
 
 /// The side's body: the header with a tab per artifact, then the picked one.
@@ -650,7 +682,10 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
                 window.focus(&shell.focus, cx);
             });
         })
-        .child(header(shell, ws, cx))
+        .children(
+            (popout_host::out(shell, Panel::Artifacts) || view_mode_host::full(shell).is_none())
+                .then(|| header(shell, ws, cx)),
+        )
         .child(body)
         .into_any_element()
 }

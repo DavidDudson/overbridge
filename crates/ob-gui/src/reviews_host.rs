@@ -13,7 +13,7 @@ use crate::layout::{diff_files, layout, review_list};
 use crate::lines_view;
 use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::dialog::Dialog as ConfirmDialog;
-use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
+use crate::review_diff::{DiffJob, Post, ReadDiffs, ReviewDiff};
 use crate::review_host::{self, ReviewHost};
 use crate::tabs::Tab;
 use gpui::{
@@ -51,10 +51,16 @@ pub(super) struct ReviewsHost {
 }
 
 impl ReviewsHost {
-    pub(super) fn new(root: PathBuf, daemon: Option<Daemon>) -> Self {
+    /// `kept` is where the viewed marks are saved; none keeps them until the window closes.
+    pub(super) fn new(root: PathBuf, daemon: Option<Daemon>, kept: Option<PathBuf>) -> Self {
+        let pane = ReviewHost::new(root, daemon);
+        let (pane, diff) = match kept {
+            Some(kept) => (pane.keeping(kept.clone()), ReviewDiff::keeping(kept)),
+            None => (pane, ReviewDiff::default()),
+        };
         Self {
-            pane: ReviewHost::new(root, daemon),
-            diff: ReviewDiff::default(),
+            pane,
+            diff,
             held_scroll: ScrollHandle::new(),
         }
     }
@@ -201,6 +207,29 @@ pub(super) fn review_diff_key(this: &mut Shell, key: &Key, cx: &Context<'_, Shel
     used
 }
 
+/// Points the held pane at what the diff shows.
+fn place_held(this: &mut Shell, list: Option<f32>, full: bool) {
+    let beside = list.is_some();
+    let place = (beside || full)
+        .then(|| this.reviews.diff.place())
+        .flatten();
+    this.tabs.held().look_at(place);
+    let shown = this.tabs.held().model().cloned();
+    let spot = shown
+        .filter(|_| beside && !full)
+        .and_then(|review| this.reviews.diff.spot(&review));
+    this.tabs.held().comment_at(spot);
+    count_pending(this);
+}
+
+/// Tells Finish how many pending comments its submit would carry.
+fn count_pending(this: &mut Shell) {
+    let pending = this.tabs.held().model().map_or(0, |review| {
+        this.reviews.diff.pending_comments(&review.slug, review.pr)
+    });
+    this.tabs.held().pending_comments(pending);
+}
+
 pub(super) fn reviews_area(
     this: &mut Shell,
     rows: &[ViewLine],
@@ -213,7 +242,7 @@ pub(super) fn reviews_area(
     if let Some(view) = this.tabs.want_held() {
         this.read_view(view, cx);
     }
-    this.reviews.diff.mark(this.tabs.held().model());
+    this.reviews.diff.sync(this.tabs.held());
     let width = f32::from(window.viewport_size().width);
     let sidebar = layout(
         width,
@@ -223,14 +252,7 @@ pub(super) fn reviews_area(
     .sidebar;
     let beside = review_list(width, sidebar);
     let full = this.reviews.diff.full();
-    let diff_shown = beside.is_some() || full;
-    let place = diff_shown.then(|| this.reviews.diff.place()).flatten();
-    this.tabs.held().look_at(place);
-    let shown = this.tabs.held().model().cloned();
-    let spot = shown
-        .filter(|_| beside.is_some() && !full)
-        .and_then(|review| this.reviews.diff.spot(&review));
-    this.tabs.held().comment_at(spot);
+    place_held(this, beside, full);
     if this.controller.review_count() == 0 && this.tabs.prs().no_reviews() {
         return empty_state::no_reviews(&this.theme).into_any_element();
     }
@@ -425,6 +447,11 @@ fn review_diff_area(
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width);
     let chosen = this.picked_layout();
+    let above = if beside && !beneath {
+        held_above(this)
+    } else {
+        0
+    };
     let Some(pane) = this.reviews.diff.pane() else {
         return div()
             .p(px(f32::from(space::S8)))
@@ -442,7 +469,7 @@ fn review_diff_area(
     let under = if beneath {
         u32::from(viewport.height).saturating_mul(2) / 5
     } else {
-        0
+        above
     };
     pane.resized(Size {
         width: u32::from(viewport.width),
@@ -467,6 +494,15 @@ fn review_diff_area(
         },
         body,
     )
+}
+
+/// What the held findings take over the diff in its column, as last drawn: rows sized without it run
+/// below the window, and so does a line scrolled to.
+fn held_above(this: &mut Shell) -> u32 {
+    if this.tabs.held().view().is_empty() {
+        return 0;
+    }
+    u32::from(this.reviews.held_scroll.bounds().size.height)
 }
 
 /// The review diff's header: its pane is read only, and its scope button switches the review span.
@@ -532,11 +568,10 @@ fn review_header(
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
             diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
-        let before_names = controls.len().saturating_sub(1);
-        controls.splice(before_names..before_names, span);
+        controls.extend(span);
         ViewHeader {
             controls,
-            menu: diff_header::menu_entries(pane, on_pick),
+            menu: diff_header::menu_entries(pane, on_pick, Vec::new()),
             end,
             hint: None,
             keep_hint: false,
@@ -631,6 +666,9 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
     if let Some(mode) = this.reviews.diff.take_layout() {
         this.keep_layout(mode, cx);
     }
+    if let Some(post) = this.reviews.diff.take_post() {
+        send_pending(this, post, cx);
+    }
     let Some(ask) = this.reviews.diff.take_ask() else {
         return;
     };
@@ -647,6 +685,37 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
             });
         })
         .open(&this.theme, window, cx);
+}
+
+fn send_pending(this: &mut Shell, post: Post, cx: &mut Context<'_, Shell>) {
+    let saving = post.saving;
+    let pending = match post.call.and_then(|call| this.actions.prepare(&call)) {
+        Ok(pending) => pending.within(REMOVAL_LIMIT),
+        Err(message) => {
+            this.reviews.diff.posted(saving, Err(()));
+            this.report(message);
+            cx.notify();
+            return;
+        }
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        this.update(cx, |shell, cx| {
+            shell
+                .reviews
+                .diff
+                .posted(saving, sent.as_ref().map(drop).map_err(drop));
+            if let Err(message) = sent {
+                shell.report(message);
+            }
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
 }
 
 fn send_thread_write(

@@ -14,7 +14,13 @@ const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
-const ROLES: &[&str] = &["orchestrator", "implementer", "reviewer", "check-wake"];
+const ROLES: &[&str] = &[
+    "orchestrator",
+    "implementer",
+    "reviewer",
+    "check-wake",
+    "planning",
+];
 
 /// The effort levels Claude Code takes.
 pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
@@ -295,7 +301,12 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
             continue;
         };
 
-        pred.unknown_keys(layer, &["model", "effort"], &at);
+        let keys: &[&str] = if *role == "planning" {
+            &["model", "effort", "high-usage"]
+        } else {
+            &["model", "effort"]
+        };
+        pred.unknown_keys(layer, keys, &at);
         let mut entry = Obj::new();
 
         if let Some(model) = pred.string(layer, "model", &at, false) {
@@ -309,10 +320,41 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
         if let Some(level) = pred.one_of(effort.as_deref(), EFFORTS, &format!("{at}.effort")) {
             entry.insert("effort".into(), level.into());
         }
+        if *role == "planning"
+            && let Some(high) = parse_high_usage(pred, layer, &at)
+        {
+            entry.insert("highUsage".into(), high);
+        }
         out.insert((*role).into(), Value::Object(entry));
     }
 
     Some(Value::Object(out))
+}
+
+/// `agent-roles.planning.high-usage`: the effort from `at` percent of either usage limit on. Both keys are needed.
+fn parse_high_usage(pred: &mut Problems, layer: &Obj, at: &str) -> Option<Value> {
+    let raw = def(layer, "high-usage")?;
+    let at = format!("{at}.high-usage");
+    let Value::Object(raw) = raw else {
+        pred.add(&at, "expected a mapping with at and effort");
+
+        return None;
+    };
+    pred.unknown_keys(raw, &["at", "effort"], &at);
+    let percent = def(raw, "at")
+        .and_then(Value::as_u64)
+        .filter(|percent| (1..=100).contains(percent));
+
+    if percent.is_none() {
+        pred.add(
+            &format!("{at}.at"),
+            "expected a whole percent from 1 to 100",
+        );
+    }
+    let effort = pred.string(raw, "effort", &at, true);
+    let level = pred.one_of(effort.as_deref(), EFFORTS, &format!("{at}.effort"));
+
+    Some(json!({ "at": percent?, "effort": level? }))
 }
 
 /// A bad name or value is reported at `at`.

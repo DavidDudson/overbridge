@@ -18,7 +18,7 @@ use crate::{Exit, Io, Server};
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 8] = [
+const ACTIONS: [&str; 9] = [
     "merge",
     "ready",
     "draft",
@@ -27,6 +27,7 @@ const ACTIONS: [&str; 8] = [
     "auto",
     "no-auto",
     "automerge",
+    "ready-green",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
@@ -781,7 +782,9 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     let flag = args.get(2).copied();
 
     let worktree = match args.get(4..) {
-        Some(["--worktree", dir]) if *action == "automerge" => Some(std::path::PathBuf::from(dir)),
+        Some(["--worktree", dir]) if matches!(*action, "automerge" | "ready-green") => {
+            Some(std::path::PathBuf::from(dir))
+        }
         _ => None,
     };
 
@@ -798,7 +801,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         head: sha,
     };
 
-    if matches!(*action, "merge" | "auto" | "automerge") && sha.is_none() {
+    if matches!(*action, "merge" | "auto" | "automerge" | "ready-green") && sha.is_none() {
         return Ok(format!("PR #{number}: no head commit known. Refresh first"));
     }
     let run = Act {
@@ -824,6 +827,28 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         return Ok(
             match pr_automerge::hold(run.gh, &GitCheckout, &candidate, &run.values, run.now_ms) {
                 Ok(()) => run.merge(&target),
+                Err(why) => format!("PR #{number}: held: {why}"),
+            },
+        );
+    }
+
+    if *action == "ready-green" {
+        let candidate = Candidate {
+            repo,
+            number,
+            head: sha.unwrap_or_default(),
+            worktree,
+        };
+
+        return Ok(
+            match pr_automerge::hold_draft(
+                run.gh,
+                &GitCheckout,
+                &candidate,
+                &run.values,
+                run.now_ms,
+            ) {
+                Ok(()) => run.ready(&target),
                 Err(why) => format!("PR #{number}: held: {why}"),
             },
         );

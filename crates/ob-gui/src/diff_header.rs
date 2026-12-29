@@ -7,7 +7,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
     DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
-    DIFF_RELOAD, DIFF_THREADS,
+    DIFF_RELOAD, DIFF_SINCE_VIEW, DIFF_THREADS, DIFF_VIEWED,
 };
 use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 
@@ -93,75 +93,91 @@ fn churn_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
     }
 }
 
-/// Churn, the layout, then the context width while there is one to change.
+/// Marks what is at the cursor viewed, and narrows the diff to what is not.
+fn viewed_controls(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> [Control; 2] {
+    let since = pane.state().since_view();
+    let count = pane.state().viewed_count();
+    let narrowed = if since {
+        format!("Since last view \u{b7} {count} viewed hidden")
+    } else {
+        "Since last view".to_owned()
+    };
+    let control = |id, selector: &'static str, label: String, command, on: bool| {
+        let click = Rc::clone(on_pick);
+        let button = Button::new(selector, label.clone(), theme)
+            .in_bar()
+            .variant(if on {
+                Variant::Secondary
+            } else {
+                Variant::Ghost
+            })
+            .on_press(id, move |_, window, cx| {
+                click(Pick::Command(command), window, cx);
+            });
+        Control {
+            width: button_width(&label),
+            inline: div()
+                .debug_selector(move || selector.to_owned())
+                .child(button)
+                .into_any_element(),
+            entries: vec![picks(Item::new(label).checked(on), id, on_pick, command)],
+        }
+    };
+    [
+        control(
+            DIFF_VIEWED,
+            "diff-viewed",
+            "Viewed".to_owned(),
+            Command::Viewed,
+            false,
+        ),
+        control(
+            DIFF_SINCE_VIEW,
+            "diff-since-view",
+            narrowed,
+            Command::SinceView,
+            since,
+        ),
+    ]
+}
+
+/// The viewed marks where they are kept, churn, then the layout.
 pub(super) fn view_controls(
     layout_id: &'static str,
     pane: &DiffPane,
     theme: &Theme,
     on_pick: &OnPick,
 ) -> Vec<Control> {
-    let everything = pane.state().everything();
-    let view = churn_control(pane, theme, on_pick);
-    let context = pane.context_lines().filter(|_| !everything).map(|lines| {
-        let label = format!("Context {lines}");
-        let click = Rc::clone(on_pick);
-        let button = Button::new("diff-context", label.clone(), theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_press(DIFF_CONTEXT, move |_, window, cx| {
-                click(Pick::Command(Command::ToggleRelaxed), window, cx);
-            });
-        let item = Item::new(label.clone()).checked(pane.state().relaxed());
-        Control {
-            width: button_width(&label),
-            inline: div()
-                .debug_selector(|| "diff-context".to_owned())
-                .child(button)
-                .into_any_element(),
-            entries: vec![picks(item, DIFF_CONTEXT, on_pick, Command::ToggleRelaxed)],
-        }
-    });
-    let layout = layout_control(layout_id, pane, theme, on_pick);
-    let names = names_control(pane, theme, on_pick);
-    [view, layout]
+    let viewed = pane
+        .state()
+        .keeps_viewed()
+        .then(|| viewed_controls(pane, theme, on_pick));
+    viewed
         .into_iter()
-        .chain(context)
-        .chain([names])
+        .flatten()
+        .chain([
+            churn_control(pane, theme, on_pick),
+            layout_control(layout_id, pane, theme, on_pick),
+        ])
         .collect()
 }
 
-/// Shows or hides the changed items list and hunk names.
-fn names_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
-    let label = "Item names";
-    let shown = pane.state().item_names();
-    let click = Rc::clone(on_pick);
-    let button = Button::new("diff-item-names", label, theme)
-        .in_bar()
-        .variant(if shown {
-            Variant::Secondary
-        } else {
-            Variant::Ghost
-        })
-        .on_press(DIFF_ITEM_NAMES, move |_, window, cx| {
-            click(Pick::Command(Command::ItemNames), window, cx);
-        });
-    Control {
-        width: button_width(label),
-        inline: div()
-            .debug_selector(|| "diff-item-names".to_owned())
-            .child(button)
-            .into_any_element(),
-        entries: vec![picks(
-            Item::new(label).checked(shown),
-            DIFF_ITEM_NAMES,
-            on_pick,
-            Command::ItemNames,
-        )],
-    }
+/// The context width while there is one to change, then the item names.
+fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
+    let everything = pane.state().everything();
+    let context = pane.context_lines().filter(|_| !everything).map(|lines| {
+        let item = Item::new(format!("Context {lines}")).checked(pane.state().relaxed());
+        picks(item, DIFF_CONTEXT, on_pick, Command::ToggleRelaxed)
+    });
+    let names = Item::new("Item names").checked(pane.state().item_names());
+    context
+        .into_iter()
+        .chain([picks(names, DIFF_ITEM_NAMES, on_pick, Command::ItemNames)])
 }
 
-/// The settings used less, always in the menu.
-pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
+/// Always in the menu: the `scopes` the host switches between, then the settings used less.
+pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick, scopes: Vec<Entry>) -> Vec<Entry> {
+    let separator = (!scopes.is_empty()).then_some(Entry::Separator);
     let step =
         |label: &'static str, control, command| picks(Item::new(label), control, on_pick, command);
     let history = (!pane.is_read_only()).then(|| {
@@ -182,9 +198,12 @@ pub(super) fn menu_entries(pane: &DiffPane, on_pick: &OnPick) -> Vec<Entry> {
         ]
     });
     let threads = Item::new("Show threads").checked(!pane.state().threads_hidden());
-    history
+    scopes
         .into_iter()
-        .flatten()
+        .chain(separator)
+        .chain(shown_entries(pane, on_pick))
+        .chain([Entry::Separator])
+        .chain(history.into_iter().flatten())
         .chain([
             picks(threads, DIFF_THREADS, on_pick, Command::Threads),
             Entry::Separator,

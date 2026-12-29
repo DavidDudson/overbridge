@@ -1,0 +1,7 @@
+description = "The Reviews screen on sample data. A comment is written on a line of the pull request, saved, and shows inline as pending."
+width = 1280
+height = 720
+video = "gui-review-comment-6e915568.mp4"
+video_sha256 = "6e9155682c8ea9caddfeb1ea57fedd549eb0012c0bb545ec90f03e577183eba3"
+poster = "gui-review-comment-d37c834b.png"
+poster_sha256 = "d37c834b6637c5cb00ac5df584cfe25bd563aa995652a4cc19ef265f3fbcea3a"

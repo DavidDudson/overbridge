@@ -192,6 +192,38 @@ pub(crate) fn create(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     })
 }
 
+/// Change the armada `closed` was the record of, reopening it when none is open under its name.
+/// `change` refuses an armada it does not belong in.
+pub(crate) fn reopen<Out>(
+    ctx: &Ctx<'_>,
+    closed: &Armada,
+    change: impl FnOnce(&mut Armada) -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
+    let mut reopened = false;
+    let out = update(ctx, &closed.name, |held| {
+        reopened = held.name.is_empty();
+        if reopened {
+            *held = Armada {
+                closed_at: None,
+                ..closed.clone()
+            };
+        }
+
+        change(held)
+    })?;
+
+    if reopened && let Some(at) = closed.closed_at {
+        let record = dir(ctx)
+            .join(CLOSED)
+            .join(format!("{}.{at}.json", closed.name));
+
+        // left behind, it is only a second record of the same armada
+        drop(std::fs::remove_file(record));
+    }
+
+    Ok(out)
+}
+
 /// Make or change the armada `name` under its lock.
 pub(crate) fn upsert<Out>(
     ctx: &Ctx<'_>,
@@ -219,14 +251,9 @@ pub(crate) fn change<Out>(
     })
 }
 
-pub(crate) fn remove(ctx: &mut Ctx<'_>, name: &str) -> Result<(), Failure> {
+pub(crate) fn remove(ctx: &Ctx<'_>, name: &str) -> Result<(), Failure> {
     let file = path(ctx, name)?;
 
     std::fs::remove_file(&file).map_err(|fault| unread(name, &file, &fault))?;
-    drop(writeln!(
-        ctx.out,
-        "removed armada {name}; its workspaces stay"
-    ));
-
     Ok(())
 }
