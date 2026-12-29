@@ -239,11 +239,11 @@ impl Pending {
             return Err("the same decision is still running from another window".to_owned());
         }
 
-        Err(if reply.error.trim().is_empty() {
-            "Action failed: server gave no error".to_owned()
-        } else {
-            reply.error.trim().to_owned()
-        })
+        let error = match reply.error.trim() {
+            "" => "Action failed: server gave no error",
+            error => error,
+        };
+        Err(crate::armadas::failed(error, &reply.output))
     }
 }
 

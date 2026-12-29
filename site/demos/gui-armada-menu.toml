@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data: right-clicking an armada opens a menu with pause, disband and remove, and disband and remove each say what happens to the workspaces before they do anything."
 width = 1280
 height = 720
-video = "gui-armada-menu-35f308b7.mp4"
-video_sha256 = "35f308b7f3fe15db2ce7ac122144d3edaee7f80bad8d200a4133a7827b131e83"
-poster = "gui-armada-menu-543e424f.png"
-poster_sha256 = "543e424f079bbfe9b0a2aeab15995e1e451fe442fc648b6e09253f2d444e5668"
+video = "gui-armada-menu-445f95a6.mp4"
+video_sha256 = "445f95a66a7f007302bc270c04cbb8a57472b5acb22eba96fa2133fe757ec203"
+poster = "gui-armada-menu-41121f5b.png"
+poster_sha256 = "41121f5bbc22b7cbeeaecd76d89abcbd43da02ad876d3fb422516ecbb38a5d61"

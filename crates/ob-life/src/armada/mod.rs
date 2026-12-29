@@ -483,7 +483,7 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
 }
 
 /// Why removing the armada leaves the workspace of `item` alone, as `rm --backup` does.
-fn held_back(ctx: &Ctx<'_>, ws: &str) -> Result<Option<&'static str>, Failure> {
+fn held_back(ctx: &Ctx<'_>, name: &str, ws: &str) -> Result<Option<&'static str>, Failure> {
     let Some(record) = shelve::record_of(ctx, ws)? else {
         return Ok(None);
     };
@@ -492,7 +492,8 @@ fn held_back(ctx: &Ctx<'_>, ws: &str) -> Result<Option<&'static str>, Failure> {
     let own_freeze = shelve::paused_icebox(&record)
         || record
             .get("iceboxed")
-            .is_some_and(|mark| mark.get("blocked").is_some());
+            .and_then(|mark| mark.pointer("/blocked/armada")?.as_str())
+            == Some(name);
 
     Ok(if marked("admin") {
         Some("an admin workspace")
@@ -504,7 +505,7 @@ fn held_back(ctx: &Ctx<'_>, ws: &str) -> Result<Option<&'static str>, Failure> {
 }
 
 /// Removes each unlanded workspace; returns the items whose workspace stays.
-fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Result<Vec<Item>, Failure> {
+fn remove_members(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<Vec<Item>, Failure> {
     let mut kept = Vec::new();
 
     for item in items {
@@ -512,7 +513,7 @@ fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Result<Vec<Item>, Failur
             kept.push(item.clone());
             continue;
         };
-        let why = if let Some(why) = held_back(ctx, ws)? {
+        let why = if let Some(why) = held_back(ctx, name, ws)? {
             why.to_owned()
         } else {
             let mut io = RemoveIo {
@@ -539,7 +540,7 @@ fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure
     let _held = tick::hold(ctx)?;
     let armada = store::read(ctx, name)?;
     let kept = if workspaces {
-        remove_members(ctx, &armada.items)?
+        remove_members(ctx, name, &armada.items)?
     } else {
         armada.items.clone()
     };

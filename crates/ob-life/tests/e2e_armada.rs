@@ -629,6 +629,10 @@ fn removing_an_armada_keeps_only_a_workspace_iceboxed_by_hand() -> Res<()> {
     let cases = [
         (serde_json::json!({ "reason": "mine" }), true),
         (
+            serde_json::json!({ "reason": "blocked", "blocked": { "on": "app#9" } }),
+            true,
+        ),
+        (
             serde_json::json!({ "reason": "blocked", "blocked": { "armada": "epic" } }),
             false,
         ),

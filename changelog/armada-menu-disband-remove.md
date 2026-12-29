@@ -6,5 +6,5 @@ date = 2026-12-30
 [extra]
 group = "added"
 docs = "docs/guides/armada.md"
-media = "demos/gui-armada-menu-35f308b7.mp4"
+media = "demos/gui-armada-menu-445f95a6.mp4"
 +++

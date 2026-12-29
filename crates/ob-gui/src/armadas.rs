@@ -28,6 +28,11 @@ pub(crate) fn kept(said: &str) -> Option<String> {
     (!kept.is_empty()).then(|| kept.join("\n"))
 }
 
+/// The error of a failed action, after what it had already kept.
+pub(crate) fn failed(error: &str, said: &str) -> String {
+    kept(said).map_or_else(|| error.to_owned(), |kept| format!("{kept}\n{error}"))
+}
+
 /// The two ways an armada ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ending {
@@ -62,7 +67,7 @@ pub(crate) fn ending_ask(head: &ArmadaHead, ending: Ending) -> Ask {
         (Ending::Remove, Some(spaces)) => (
             "Remove",
             format!(
-                "Removes the armada and {spaces}. A workspace with unsaved work, or one you iceboxed, is kept and a paused one carries on. Pull requests stay open."
+                "Removes the armada and {spaces}, paused or blocked included. A workspace with unsaved work, or one you iceboxed, is kept. A kept paused one carries on. Pull requests stay open."
             ),
         ),
     };
@@ -287,6 +292,11 @@ mod tests {
             Some("kept w-5: iceboxed")
         );
         assert_eq!(super::kept("removed armada epic\n"), None);
+        assert_eq!(
+            super::failed("no inbox", "kept w-5: iceboxed\n"),
+            "kept w-5: iceboxed\nno inbox"
+        );
+        assert_eq!(super::failed("no inbox", ""), "no inbox");
     }
 
     #[test]
@@ -302,7 +312,7 @@ mod tests {
             (
                 Ending::Remove,
                 1,
-                "Removes the armada and its workspace. A workspace with unsaved work, or one you iceboxed, is kept and a paused one carries on. Pull requests stay open.",
+                "Removes the armada and its workspace, paused or blocked included. A workspace with unsaved work, or one you iceboxed, is kept. A kept paused one carries on. Pull requests stay open.",
             ),
         ];
 
