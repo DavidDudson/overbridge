@@ -5231,6 +5231,7 @@ dependencies = [
  "ob-glob",
  "ob-proc",
  "ob-proto",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",

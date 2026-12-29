@@ -3,6 +3,8 @@
 //! Each default is a literal equal to the constant it replaces; `defaults_are_the_old_constants`
 //! pins both until a consumer reads this section. Existing `check-queue:` keys (parallelism, waits, stalls) keep their block and are not repeated here.
 
+use std::collections::BTreeMap;
+
 use ob_section::{Reload, Scope, Section};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
 use schemars::JsonSchema;
@@ -205,11 +207,42 @@ impl Section for CheckqSection {
     const ENV: bool = false;
 }
 
+/// Builds run on each new default-branch commit of a repo, so checks find them in the cache.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct WarmSection {
+    /// A registered repo's name to its shell commands, run in order (dependency install, then the library builds).
+    pub repos: BTreeMap<String, Vec<String>>,
+}
+
+impl Section for WarmSection {
+    const NAME: &'static str = "warm";
+    const RELOAD: Reload = Reload::Hot;
+    const SCOPE: Scope = Scope::Root;
+    const ENV: bool = false;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::json;
+
+    #[test]
+    fn warm_reads_commands_by_repo_and_refuses_unknown_keys() {
+        let read = |block: serde_json::Value| {
+            WarmSection::load(&json!({ "warm": block })).map(|section| section.repos)
+        };
+
+        assert_eq!(
+            read(json!({ "repos": { "app": ["make"] } })).ok(),
+            Some(BTreeMap::from([(
+                "app".to_owned(),
+                vec!["make".to_owned()]
+            )]))
+        );
+        read(json!({ "repo": {} })).unwrap_err();
+    }
 
     #[test]
     fn defaults_serialize_to_the_old_values() {

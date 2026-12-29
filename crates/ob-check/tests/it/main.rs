@@ -14,3 +14,5 @@ mod shell;
 mod signals;
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod warm;

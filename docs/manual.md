@@ -764,6 +764,19 @@ defaults:
     full-suite-recipes: []
 ```
 
+**Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
+
+```yaml
+# <root>/config.yml (root only)
+warm:
+  repos:
+    app:
+      - pnpm install --frozen-lockfile
+      - nx run-many -t build -p 'tag:type:lib'
+```
+
+The commands run through `sh -c` in the repo's dev shell, in a worktree of their own, at the lowest CPU priority. A commit is built once, pass or fail (`<meta>/warm/<repo>.log`), when any fetch brings it in. The build stops as soon as a check is queued and starts again once the queue is empty. Nx 22 or newer is needed for worktrees to share hits.
+
 **Queueing.**
 
 - Tickets start by priority class, then age. With nothing running the first starts at once; beside a running check, only while CPU is under `max-cpu-percent` and load under `max-load-percent`. `max-parallel` caps each lane (heavy and light).

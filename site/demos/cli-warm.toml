@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge check --warm builds a new default-branch commit once, writes its log and records the commit."
+width = 1280
+height = 720
+video = "cli-warm-a9e43a9a.mp4"
+video_sha256 = "a9e43a9a9b88399482ae096a8ffdfb15ba3643497149cc4161b634b871cc7ae3"
+poster = "cli-warm-22970e05.png"
+poster_sha256 = "22970e05ac307b6da17d97d21778830018a45eb8e5b1d6b0997e3ca435f6ee0f"

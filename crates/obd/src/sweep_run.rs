@@ -27,6 +27,7 @@ use serde_json::{Map, Value, json};
 use crate::export_run::ob_program;
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::warm_run::Warm;
 
 pub(crate) const ROUTE: &str = "/sweep";
 
@@ -47,6 +48,7 @@ struct Inner {
     program: OsString,
     stats: Mutex<Stats>,
     running: AtomicBool,
+    warm: Warm,
 }
 
 #[derive(Clone)]
@@ -75,6 +77,7 @@ impl SweepHandle {
             inner: Arc::new(Inner {
                 meta: meta_dir(root),
                 root: root.to_path_buf(),
+                warm: Warm::new(root, program.clone()),
                 program,
                 stats: Mutex::new(Stats::default()),
                 running: AtomicBool::new(false),
@@ -94,6 +97,12 @@ impl SweepHandle {
 
         tokio::spawn(async move {
             inner.run_once(epoch_ms()).await;
+        });
+        // its own task: a build must never hold the sweep back
+        let inner = Arc::clone(&self.inner);
+
+        tokio::spawn(async move {
+            inner.warm.run_once(std::time::Instant::now()).await;
         });
     }
 
