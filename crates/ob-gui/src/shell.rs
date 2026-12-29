@@ -76,6 +76,7 @@ use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
 use crate::daemon::{self, Daemon};
+use crate::docked::Docked;
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
@@ -3989,6 +3990,10 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::CiPanel => {
+                self.over.full = None;
+                docked_host::show(self, Docked::Ci, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
