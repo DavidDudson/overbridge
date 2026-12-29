@@ -9,6 +9,7 @@ use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
 use ob_cli::worklist_values::Values;
 use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_ids::RepoSlug;
 use serde_json::Value;
 
 use crate::pr_automerge::{self, Candidate, GitCheckout};
@@ -94,29 +95,11 @@ fn failure(reply: &Reply) -> String {
     }
 }
 
-const fn is_js_space(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
-}
-
 /// `owner/name#n` as its parts. A number past 15 digits is not read (JavaScript would round it).
 fn parse_ref(text: &str) -> Option<(&str, u64)> {
     let (repo, digits) = text.split_once('#')?;
-    let (owner, name) = repo.split_once('/')?;
-    let plain =
-        |part: &str| !part.is_empty() && !part.contains('/') && !part.chars().any(is_js_space);
 
-    if !plain(owner)
-        || !plain(name)
+    if repo.parse::<RepoSlug>().is_err()
         || digits.is_empty()
         || digits.len() > 15
         || !digits.bytes().all(|byte| byte.is_ascii_digit())
@@ -1152,6 +1135,7 @@ mod tests {
     fn a_reference_is_owner_name_hash_number() {
         assert_eq!(parse_ref("a/b#007"), Some(("a/b", 7)));
         assert_eq!(parse_ref("a/b/c#1"), None);
+        assert_eq!(parse_ref("a/..#1"), None);
         assert_eq!(parse_ref("a b/c#1"), None);
         assert_eq!(parse_ref("a/b#1x"), None);
         assert_eq!(parse_ref("a/b#"), None);
