@@ -344,7 +344,7 @@ pub fn prompt_for(
 
     let retarget = if wants.retarget {
         format!(
-            " First retarget it with `gh pr edit {url} --base <default branch>`, so its changes are not stranded."
+            " First retarget it with `overbridge gh pr edit {url} --base <default branch>`, so its changes are not stranded."
         )
     } else {
         String::new()
@@ -436,7 +436,7 @@ mod tests {
         assert_eq!(kinds(&first), [(TriggerKind::Retarget, "abc")]);
         assert_eq!(
             prompt_for(&first, URL, None, None),
-            "/merge-main (overbridge watch: its parent #3100 already merged on https://github.com/o/r/pull/7). First retarget it with `gh pr edit https://github.com/o/r/pull/7 --base <default branch>`, so its changes are not stranded. Then push and stop."
+            "/merge-main (overbridge watch: its parent #3100 already merged on https://github.com/o/r/pull/7). First retarget it with `overbridge gh pr edit https://github.com/o/r/pull/7 --base <default branch>`, so its changes are not stranded. Then push and stop."
         );
 
         let after = mark_fired(&watched, &first, "2026-12-15T00:00:00.000Z");

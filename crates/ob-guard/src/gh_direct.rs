@@ -1,5 +1,6 @@
 //! The refusal of direct GitHub access: `gh` calls of the nouns below and requests to api.github.com.
 
+use crate::gh_write::without_repo;
 use ob_shellview::Invocation;
 
 /// Whether direct GitHub access is refused: it is from the next major release.
@@ -61,7 +62,7 @@ const PR_FIELDS: [&str; 11] = [
 /// Flags that change what `gh` prints or opens, which no overbridge command takes.
 const OUTPUT: [&str; 7] = ["--web", "-w", "--jq", "-q", "--template", "-t", "--json"];
 
-/// Subcommands of one noun, the flags and `--json` fields its command lacks, and that command.
+/// Subcommands of one noun, the flags its command lacks, the `--json` fields it prints, and that command.
 struct Form {
     noun: &'static str,
     subs: &'static [&'static str],
@@ -411,19 +412,6 @@ pub(crate) fn refused_request(args: &[String]) -> Option<String> {
     ))
 }
 
-/// The words of `args` without `-R <repo>`.
-fn without_repo(args: &[String]) -> impl Iterator<Item = &str> {
-    args.iter().enumerate().filter_map(|(at, word)| {
-        let is_flag = matches!(word.as_str(), "-R" | "--repo") || word.starts_with("--repo=");
-        let is_value = at
-            .checked_sub(1)
-            .and_then(|before| args.get(before))
-            .is_some_and(|before| matches!(before.as_str(), "-R" | "--repo"));
-
-        (!is_flag && !is_value).then_some(word.as_str())
-    })
-}
-
 /// The fields `--json` asks for.
 fn json_fields<'words>(words: &'words [&str]) -> impl Iterator<Item = &'words str> {
     words
@@ -447,6 +435,7 @@ mod tests {
     #[rstest]
     #[case::view("gh issue view 12", "overbridge gh issues")]
     #[case::repo_first("gh -R o/r issue view 12", "overbridge gh issues")]
+    #[case::repo_attached("gh -Ro/r issue view 12", "overbridge gh issues")]
     #[case::known_fields("gh issue view 12 --json title,comments", "overbridge gh issues")]
     #[case::list("cd a && gh issue list --label bug", "overbridge gh list")]
     #[case::create("gh issue create --title t --body b", "overbridge item create")]

@@ -19,7 +19,7 @@ Then `ListAgents`. Match each row's `session` to a row by exact name. A session 
 
 ## 2. Skip what needs no assessment
 
-One `overbridge gh prs --repo OWNER/REPO --state merged --limit 100 --json` per repo
+One `overbridge gh prs --repo OWNER/REPO --search "sort:updated-desc" --state merged --limit 100 --json` per repo
 (`mcp__overbridge__repo_ls` gives the URL). Skip a row when:
 
 | condition | reason |

@@ -31,7 +31,7 @@ pub struct Ctx {
     pub read_root_config: Option<bool>,
     pub setting: Setting,
     pub deny: Vec<Deny>,
-    /// `gh issue` forms overbridge covers.
+    /// Whether direct GitHub access is refused.
     pub gh_direct: GhDirect,
     /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
