@@ -104,7 +104,10 @@ fn green_draft(row: &Value) -> bool {
 /// A PR GitHub auto-merge could still wait on. `prs act arm` re-reads it live.
 fn armable(opted: &BTreeSet<String>, row: &Value) -> bool {
     opted.contains(&text(row, "repo").to_ascii_lowercase())
-        && !matches!(text(row, "mergeState"), "CLEAN" | "DIRTY")
+        && !matches!(
+            text(row, "mergeState"),
+            "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
+        )
         && text(row, "decision") != "CHANGES_REQUESTED"
         && ["draft", "merged", "crossRepo", "queued", "autoMerge"]
             .iter()
@@ -516,6 +519,7 @@ mod tests {
     #[rstest]
     #[case::blocked("mergeState", json!("BLOCKED"), &["arm"])]
     #[case::clean_is_never_armed("mergeState", json!("CLEAN"), &[])]
+    #[case::unstable_is_refused_by_github("mergeState", json!("UNSTABLE"), &[])]
     #[case::draft("draft", json!(true), &[])]
     #[case::already_on("autoMerge", json!(true), &[])]
     #[case::unclaimed("branch", json!("feat/other"), &["arm"])]

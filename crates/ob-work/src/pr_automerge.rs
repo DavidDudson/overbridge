@@ -78,6 +78,18 @@ fn pr_hold(pr: &Value, default: &str, head: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether an open PR is based on the branch.
+pub(crate) fn stacked_on(gh: &dyn Gh, repo: &str, branch: &str) -> Result<bool, String> {
+    let children = read(
+        gh,
+        &[
+            "pr", "list", "-R", repo, "--base", branch, "--state", "open", "--json", "number",
+        ],
+    )?;
+
+    Ok(children.as_array().is_none_or(|list| !list.is_empty()))
+}
+
 const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
 
 fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
@@ -236,23 +248,7 @@ pub(crate) fn hold(
     if !text(&pr, "/author/login").eq_ignore_ascii_case(&me) {
         return Err("someone else wrote it".to_owned());
     }
-    let children = read(
-        gh,
-        &[
-            "pr",
-            "list",
-            "-R",
-            repo,
-            "--base",
-            text(&pr, "/headRefName"),
-            "--state",
-            "open",
-            "--json",
-            "number",
-        ],
-    )?;
-
-    if children.as_array().is_none_or(|list| !list.is_empty()) {
+    if stacked_on(gh, repo, text(&pr, "/headRefName"))? {
         return Err("another PR is stacked on it".to_owned());
     }
     if open_threads(gh, repo, number)? {

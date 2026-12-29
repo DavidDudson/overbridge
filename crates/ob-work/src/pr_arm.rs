@@ -4,9 +4,9 @@ use ob_cli::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_act::Gh;
-use crate::pr_automerge::{Candidate, Checkout, login, pr_query, printed, text};
+use crate::pr_automerge::{Candidate, Checkout, login, pr_query, printed, stacked_on, text};
 
-const STATE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){autoMergeAllowed squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed defaultBranchRef{name} pullRequest(number:$number){id state isDraft isCrossRepository baseRefName headRefOid reviewDecision author{login} autoMergeRequest{enabledAt} timelineItems(first:1,itemTypes:[AUTO_MERGE_DISABLED_EVENT]){nodes{__typename}}}}}";
+const STATE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){autoMergeAllowed squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed defaultBranchRef{name} pullRequest(number:$number){id state isDraft isCrossRepository baseRefName headRefName headRefOid reviewDecision author{login} autoMergeRequest{enabledAt} timelineItems(first:1,itemTypes:[AUTO_MERGE_DISABLED_EVENT]){nodes{__typename}}}}}";
 
 // GitHub refuses this on a PR that could merge now, where `gh pr merge --auto` would merge it.
 const ENABLE: &str = "mutation($id:ID!,$head:GitObjectID!,$method:PullRequestMergeMethod!){enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:$method}){clientMutationId}}";
@@ -88,6 +88,9 @@ pub(crate) fn arm(
     if let Some(why) = repo_hold(found, &me, head) {
         return Err(format!("held: {why}"));
     }
+    if stacked_on(gh, repo, text(found, "/pullRequest/headRefName"))? {
+        return Err("held: another PR is stacked on it".to_owned());
+    }
     if candidate
         .worktree
         .as_deref()
@@ -113,6 +116,8 @@ pub(crate) fn arm(
         ],
     )
     .map(drop)
+    // GitHub's own refusal (an unstable PR, a ruleset) repeats every pass
+    .map_err(|why| format!("held: {why}"))
 }
 
 #[cfg(test)]
@@ -129,6 +134,7 @@ mod tests {
 
     struct Script {
         state: String,
+        children: &'static str,
         calls: RefCell<Vec<Vec<String>>>,
     }
 
@@ -137,6 +143,7 @@ mod tests {
             let stdout = match args.iter().any(|arg| arg.starts_with("query=query")) {
                 true => self.state.clone(),
                 false if args.iter().any(|arg| arg == "user") => "me".to_owned(),
+                false if args.iter().any(|arg| arg == "list") => self.children.to_owned(),
                 false => "{}".to_owned(),
             };
             self.calls.borrow_mut().push(args.to_vec());
@@ -158,6 +165,15 @@ mod tests {
     }
 
     fn armed(pointer: &str, value: Value, clean: bool) -> (Result<(), String>, bool) {
+        armed_under("[]", pointer, value, clean)
+    }
+
+    fn armed_under(
+        children: &'static str,
+        pointer: &str,
+        value: Value,
+        clean: bool,
+    ) -> (Result<(), String>, bool) {
         let mut repo = json!({
             "autoMergeAllowed": true, "squashMergeAllowed": true, "defaultBranchRef": { "name": "main" },
             "pullRequest": {
@@ -169,6 +185,7 @@ mod tests {
         *repo.pointer_mut(pointer).expect("field") = value;
         let gh = Script {
             state: json!({ "data": { "repository": repo } }).to_string(),
+            children,
             calls: RefCell::default(),
         };
         let meta = tempfile::tempdir().expect("tempdir");
@@ -209,6 +226,16 @@ mod tests {
         assert_eq!(
             armed(pointer, value, true),
             (Err(format!("held: {why}")), false)
+        );
+    }
+
+    #[test]
+    fn holds_the_bottom_of_a_stack() {
+        let why = "held: another PR is stacked on it".to_owned();
+
+        assert_eq!(
+            armed_under(r#"[{"number":2}]"#, "/pullRequest/id", json!("PR_1"), true),
+            (Err(why), false)
         );
     }
 
