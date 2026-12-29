@@ -17,6 +17,7 @@ mod apps_menu_view;
 mod armada_screen;
 mod armada_view;
 mod armadas;
+mod artifact_comments;
 mod artifacts;
 mod audit_view;
 mod bench;

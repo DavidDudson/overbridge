@@ -438,5 +438,13 @@
       ["Ctrl-U", "Delete the line"],
       ["esc", "Clear"]
     ]
+  },
+  {
+    "title": "Artifacts",
+    "rows": [
+      ["c", "Click a paragraph to comment on it"],
+      ["Ctrl-Enter", "Send the comments to the agent"],
+      ["esc", "Drop the comment, or stop picking"]
+    ]
   }
 ]

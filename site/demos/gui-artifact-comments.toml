@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt-O shows the artifacts beside the agent, and c turns on picking a paragraph to comment on."
+width = 1280
+height = 720
+video = "gui-artifact-comments-7d1bce49.mp4"
+video_sha256 = "7d1bce49aef69e85425a651e218c693ac2f041a09b57cb3ae96875869c709e48"
+poster = "gui-artifact-comments-1d6210aa.png"
+poster_sha256 = "1d6210aac75ca11b7f180df12f737b5498b3ac8b6bde1aedf1b9910e024d1d82"

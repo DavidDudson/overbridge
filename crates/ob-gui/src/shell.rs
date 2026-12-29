@@ -2550,6 +2550,9 @@ impl Shell {
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
+            Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
+                Place::Artifacts
+            }
             Overlay::None => Place::List,
         }
     }
@@ -5769,6 +5772,10 @@ impl Shell {
         }
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
             reviews_host::ask_thread_write(self, window, cx);
+            cx.notify();
+            return;
+        }
+        if artifacts_host::comments_view::key(self, &key, keystroke.key_char.as_deref(), cx) {
             cx.notify();
             return;
         }
