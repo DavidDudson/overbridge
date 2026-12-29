@@ -56,6 +56,8 @@ pub fn refill(held: Option<&Armada>, items: &[Item], at_once: u32) -> Armada {
         focus: None,
         at_once: Some(at_once),
         priority: held.and_then(|armada| armada.priority),
+        created_at: None,
+        closed_at: None,
         items: started.into_iter().chain(queued).collect(),
     }
 }
