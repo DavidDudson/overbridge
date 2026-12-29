@@ -54,6 +54,12 @@ impl World {
             review_ship_pr: self.flag("reviewShipPr"),
             approvals: Approvals::from_config(&self.0),
             close_fully: self.0.get("closeFully").and_then(Value::as_bool),
+            pr_open: self
+                .0
+                .get("prOpen")
+                .and_then(Value::as_str)
+                .and_then(ob_config::PrOpen::from_name)
+                .unwrap_or_default(),
             watch: self.flag("watch"),
         }
     }
