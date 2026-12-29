@@ -143,7 +143,11 @@ fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
     assert_eq!(started(&world), "");
     let status = run(&world, &server, &["status", "epic"])?;
     assert!(status.out.contains("app#5  pending"), "{}", status.out);
-    assert!(status.out.contains("no tmux session"), "{}", status.out);
+    assert!(
+        status.out.contains("no server to start its agent on"),
+        "{}",
+        status.out
+    );
 
     Ok(())
 }
