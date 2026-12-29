@@ -82,24 +82,32 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces
-/// that reason. A missing file has none.
-fn declined(file: &Path) -> BTreeSet<String> {
-    let newest: BTreeMap<String, bool> = ob_fs::read::<Value>(file).map_or_default(|lines| {
+/// Each finding's newest decision in `file` taken at or after `since`: true when it was actioned.
+fn newest_decisions(file: &Path, since: f64) -> BTreeMap<String, bool> {
+    ob_fs::read::<Value>(file).map_or_default(|lines| {
         lines
             .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
+            .filter(|line| line.get("at").and_then(Value::as_f64).unwrap_or(0.0) >= since)
             .filter_map(|line| {
-                let not_actioned =
-                    line.get("outcome").and_then(Value::as_str) == Some("not-actioned");
+                let actioned = line.get("outcome").and_then(Value::as_str) == Some("actioned");
 
-                Some((line.get("id")?.as_str()?.to_owned(), not_actioned))
+                Some((line.get("id")?.as_str()?.to_owned(), actioned))
             })
             .collect()
-    });
+    })
+}
 
-    newest
+/// The decisions on `ws`'s findings since `since`, by finding id: true when fixed.
+pub(crate) fn decided(meta: &Path, ws: &str, since: f64) -> BTreeMap<String, bool> {
+    newest_decisions(&writers::file_of(&meta.join("findings"), ws), since)
+}
+
+/// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces
+/// a decision the user or an earlier step already made.
+fn declined(file: &Path) -> BTreeSet<String> {
+    newest_decisions(file, 0.0)
         .into_iter()
-        .filter_map(|(id, not_actioned)| not_actioned.then_some(id))
+        .filter_map(|(id, actioned)| (!actioned).then_some(id))
         .collect()
 }
 

@@ -12,6 +12,7 @@ use serde_json::Value;
 use sha1::{Digest as _, Sha1};
 
 use super::manifests;
+use super::review::Report;
 use super::text::{after_marks, prefix16, strip_control, trim};
 
 /// The orchestrator's own artifacts.
@@ -391,13 +392,6 @@ fn files_in(
         .collect()
 }
 
-/// The parts of `aggregate.json` the viewer shows.
-struct Report {
-    table: String,
-    notes: Vec<String>,
-    findings: Vec<Value>,
-}
-
 fn json_string(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
@@ -415,22 +409,21 @@ pub(super) fn js_number(value: f64) -> String {
     }
 }
 
-fn parse_aggregate(raw: &str) -> Option<Report> {
+fn parse_aggregate(raw: &str) -> Option<Value> {
     let value: Value = serde_json::from_str(raw).ok()?;
-    let findings = value.get("findings")?.as_array()?;
 
-    Some(Report {
-        table: json_string(value.get("table")),
-        notes: value
-            .get("notes")
-            .and_then(Value::as_array)
-            .map_or_default(|notes| notes.iter().map(|note| json_string(Some(note))).collect()),
-        findings: findings
-            .iter()
-            .filter(|found| found.is_object())
-            .cloned()
-            .collect(),
-    })
+    value.get("findings")?.as_array()?;
+    Some(value)
+}
+
+/// How many findings an aggregate holds.
+fn finding_count(aggregate: &Value) -> usize {
+    aggregate
+        .get("findings")
+        .and_then(Value::as_array)
+        .map_or(0, |found| {
+            found.iter().filter(|one| one.is_object()).count()
+        })
 }
 
 fn review_in(ws: &str, dir: &Path) -> Option<Artifact> {
@@ -440,7 +433,7 @@ fn review_in(ws: &str, dir: &Path) -> Option<Artifact> {
         .ok()
         .filter(|at| *at != 0.0)?;
     let found = parse_aggregate(&fs::read_to_string(&path).unwrap_or_default())
-        .map(|report| report.findings.len());
+        .map(|aggregate| finding_count(&aggregate));
     let count = found.map_or_else(String::new, |count| {
         format!(" · {count} finding{}", if count == 1 { "" } else { "s" })
     });
@@ -588,7 +581,7 @@ pub(super) fn scan_artifacts(dirs: &Dirs<'_>, ws: Option<&str>) -> Vec<Artifact>
 }
 
 /// The text of an artifact: its file, with a review's JSON turned into its report.
-pub(super) fn artifact_text(artifact: &Artifact) -> String {
+pub(super) fn artifact_text(dirs: &Dirs<'_>, artifact: &Artifact) -> String {
     if let Some(body) = &artifact.body {
         return body.clone();
     }
@@ -599,43 +592,30 @@ pub(super) fn artifact_text(artifact: &Artifact) -> String {
         .unwrap_or_default();
 
     if artifact.kind == Kind::Review
-        && let Some(report) = parse_aggregate(&text)
+        && let Some(aggregate) = parse_aggregate(&text)
     {
-        return render_review(&report);
+        return render_review(dirs, artifact, &aggregate);
     }
 
     text
 }
 
-fn render_review(report: &Report) -> String {
-    let mut out = vec![
-        "# mob-review report".to_owned(),
-        String::new(),
-        report.table.clone(),
-        String::new(),
-    ];
-    out.extend(report.notes.iter().map(|note| format!("- {note}")));
+fn render_review(dirs: &Dirs<'_>, artifact: &Artifact, aggregate: &Value) -> String {
+    let plan = artifact
+        .path
+        .as_ref()
+        .and_then(|path| fs::read_to_string(path.with_file_name("plan.json")).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or(Value::Null);
+    // decisions older than this report were about an earlier panel's finding
+    let decided = crate::review::decided(&dirs.meta(), &artifact.ws, artifact.at);
 
-    for found in &report.findings {
-        let field = |key: &str| json_string(found.get(key));
-        out.push(String::new());
-        out.push(format!("## [{}] {}", field("severity"), field("summary")));
-        out.push(format!(
-            "{}:{} · {} · {}",
-            field("file"),
-            field("line"),
-            field("persona"),
-            field("category")
-        ));
-        out.push(String::new());
-        out.push(field("detail"));
-        out.push(String::new());
-        if !field("suggestion").is_empty() {
-            out.push(format!("Suggestion: {}", field("suggestion")));
-        }
+    Report {
+        aggregate,
+        plan: &plan,
+        decided: &decided,
     }
-
-    out.join("\n")
+    .markdown()
 }
 
 /// Find one artifact: `<ws>:<id>`, a listed artifact's path, or an id or id prefix that matches exactly one artifact.
