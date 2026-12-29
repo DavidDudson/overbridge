@@ -46,6 +46,9 @@ runs:
         # The plugins and bundled mods the binaries load, found at share/overbridge beside them.
         mkdir -p "$name/share/overbridge"
         cp -r .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json "$name/share/overbridge/"
+        if [ "${{ inputs.target }}" = aarch64-darwin ]; then
+          packaging/macos/app.sh "$name" target/release/ob-gui "${VERSION#v}"
+        fi
         tar -czf "$name.tar.gz" "$name"
         shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
     - name: Attest provenance

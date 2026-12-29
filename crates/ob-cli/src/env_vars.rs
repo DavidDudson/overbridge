@@ -195,6 +195,7 @@ pub const SET_FOR_COMMANDS: &[EnvVar] = &[
 
 /// Names that overbridge passes to itself, its builds and its tests. Not documented.
 pub const INTERNAL: &[&str] = &[
+    "OB_GUI_APP_BIN",
     "OB_GUI_BENCH",
     "OB_GUI_BUILD_TIME",
     "OB_GUI_BUILD_VERSION",
