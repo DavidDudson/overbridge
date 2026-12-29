@@ -47,7 +47,7 @@ const AGENT: Script = Script {
         },
         Beat {
             cue: Cue::Enter,
-            prints: "* Opened a draft pull request.\r\n\r\n> ",
+            prints: "* Committed and pushed.\r\n\r\n> ",
             then: Some("pr-opened"),
         },
     ],
@@ -71,7 +71,8 @@ enum Escape {
 struct Session {
     beats: &'static [Beat],
     next: usize,
-    /// Everything printed, replayed to a client that attaches.
+    /// Everything printed, replayed to a client that attaches. Neither this nor a viewer's channel is capped: only a
+    /// person or a scripted flow types into the stub.
     shown: Vec<u8>,
     /// Characters on the line being typed, which is as far as Backspace goes.
     typed: usize,
@@ -112,6 +113,10 @@ impl Session {
             .iter()
             .filter_map(|&byte| self.key(byte, &mut echo))
             .collect();
+        // the window sends a key's whole sequence at once, so an Escape that ends the input was pressed alone
+        if matches!(self.escape, Escape::Started) {
+            self.escape = Escape::Outside;
+        }
         if !echo.is_empty() {
             self.print(&echo);
         }
@@ -292,14 +297,16 @@ mod tests {
             (&b"hi"[..], &b"hi"[..]),
             (b"a\x1b[Ab\x1bOPc\x1bxd\x07", b"abcd"),
             (b"\x7fa\x7f\x7f", b"a\x08 \x08"),
+            (b"\x1b", b""),
             (b"\xc3\xa9\x7f\x7f", b"\xc3\xa9\x08 \x08"),
         ] {
             let mut session = Session::new(&SHELL);
 
             assert_eq!(session.input(typed), Vec::<&str>::new());
+            assert_eq!(session.input(b"."), Vec::<&str>::new());
             assert_eq!(
                 session.shown.strip_prefix(SHELL.opens.as_bytes()),
-                Some(echoed)
+                Some([echoed, b"."].concat().as_slice())
             );
         }
     }

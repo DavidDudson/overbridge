@@ -4097,6 +4097,8 @@ impl Shell {
         if let Some(scenario) = stub::scenario_of(button) {
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
+                self.terminals.use_host(server.session_sock());
+                self.editors.clear();
                 format!("Scenario: {}", scenario.name())
             });
             return;

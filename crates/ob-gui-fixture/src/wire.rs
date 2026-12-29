@@ -61,8 +61,10 @@ fn answer(state: &mut State, request: &Value) -> Value {
             let Some(steps) = state.host.input(scenario, &table, id, &input_of(request)) else {
                 return missing(id);
             };
+            // the step acts on the typing agent's workspace
+            let args = json!({ "ws": id.strip_prefix("agent-") });
             for step in steps {
-                state.advance(step);
+                state.advance(step, &args);
             }
 
             json!({ "ok": true })

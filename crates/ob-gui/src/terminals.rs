@@ -145,9 +145,14 @@ impl Terminals {
         }
     }
 
-    /// A stub window's terminals attach to the fixture's host, so they never reach a real one.
+    /// A stub window's terminals attach to the fixture's host, so they never reach a real one. Open panes are dropped,
+    /// to attach again when next drawn: switching scenario ends their sessions.
     pub(crate) fn use_host(&mut self, sock: &Path) {
         self.client = PtydClient::new(sock, ClientConfig::default());
+        let open: Vec<String> = self.slots.keys().cloned().collect();
+        for id in open {
+            self.close(&id);
+        }
     }
 
     /// Open panes keep their colours.
@@ -618,6 +623,20 @@ mod tests {
             assert!(terminals.type_into("agent-ws1", ""), "{name}");
             std::fs::remove_dir_all(&root).expect("removes");
         }
+    }
+
+    #[gpui::test]
+    fn changing_host_drops_the_open_panes(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        let root = scratch("rehost");
+        fake_host(&root, [Attach::Hold]);
+        let mut terminals = terminals(&root, false);
+        cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+
+        terminals.use_host(&root.join("other.sock"));
+
+        assert!(!terminals.has("agent-ws1"));
+        std::fs::remove_dir_all(&root).expect("removes");
     }
 
     #[test]

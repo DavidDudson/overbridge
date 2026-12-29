@@ -98,9 +98,9 @@ impl State {
 
     /// Releases the terminals' output waiting on `name` and applies the scenario's step of that name. False when
     /// neither applies.
-    pub(crate) fn advance(&mut self, name: &str) -> bool {
+    pub(crate) fn advance(&mut self, name: &str, args: &Value) -> bool {
         let played = self.host.advance(name);
-        let stepped = self.step(On::Advance(name), &Value::Null);
+        let stepped = self.step(On::Advance(name), args);
 
         played || stepped
     }
@@ -200,7 +200,7 @@ impl Server {
     /// Runs the scenario's step `name`, as `POST /fixture/advance/<name>` does. False when none applies.
     #[must_use]
     pub fn advance(&self, name: &str) -> bool {
-        locked(&self.shared).advance(name)
+        locked(&self.shared).advance(name, &Value::Null)
     }
 
     /// Tells every open change stream that every view changed.
@@ -329,7 +329,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             respond(&mut stream, status, body);
         }
         ("POST", other) => match other.strip_prefix(ADVANCE_PATH) {
-            Some(name) if locked(shared).advance(name) => {
+            Some(name) if locked(shared).advance(name, &Value::Null) => {
                 respond(&mut stream, 200, "{}");
             }
             Some(_) => respond(&mut stream, 409, "{\"error\":\"no step applies\"}"),
@@ -464,6 +464,12 @@ mod tests {
 
         type_in(&server, "agent-gh-app-2", "go\r");
         assert!(server.advance("agent-edit"));
+        assert_eq!(prs(), before);
+        // another workspace's agent finishing its script opens nothing here
+        for text in ["go\r", "\r"] {
+            type_in(&server, "agent-ws1", text);
+            assert!(server.advance("agent-edit") || text == "\r");
+        }
         assert_eq!(prs(), before);
         type_in(&server, "agent-gh-app-2", "\r");
 
