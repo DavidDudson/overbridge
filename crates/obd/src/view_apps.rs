@@ -329,7 +329,14 @@ pub(crate) fn input(meta: &Path, root: &Path) -> Result<Input, String> {
     }
     checkouts.extend(gone_checkouts(root, &known));
 
-    Ok(Input { checkouts })
+    let browser_drive = layers.is_ok_and(|layers| {
+        layers.to_json().pointer("/guard/browserMcp") == Some(&Value::Bool(true))
+    });
+
+    Ok(Input {
+        checkouts,
+        browser_drive,
+    })
 }
 
 #[cfg(test)]
