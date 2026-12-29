@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use ob_action::{DiffHost, PatchArgs, PatchKind, SystemGit};
+use ob_worktree::{DiffHost, PatchArgs, PatchKind, SystemGit};
 
 use crate::Ctx;
 use crate::failure::Failure;

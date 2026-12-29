@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use ob_action::{DiffView, Failure, RepoDiff};
+use ob_action::{DiffView, RepoDiff};
 use ob_proto::gui::DiffPanel;
 use ob_work::PanelTarget;
+use ob_worktree::Failure;
 use serde_json::json;
 
 use crate::diff_run::DiffHandle;
