@@ -421,11 +421,11 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, fixing: Fixing<'_>) -> impl In
         .children(
             broke_words(row).map(|words| ink(Token::InkMuted, words, theme).w_full().truncate()),
         )
-        .children(row.release.as_ref().map(|release| {
-            let words = repos_release::row_words(release, now);
-
-            ink(Token::Ink, words, theme).w_full().truncate()
-        }))
+        .children(
+            row.release
+                .as_ref()
+                .map(|release| repos_release::line(release, now, theme)),
+        )
         // a line of their own: beside the cells they squeeze the row's words
         .when(fix_of(row, fixing.starting) != Fix::Nothing, |line| {
             line.child(

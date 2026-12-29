@@ -246,8 +246,10 @@ release:
   ask-before-production: true
   # When a change counts as released.
   released-when: "published"
-  # The deployment environment that `released-when: deployed` reads.
+  # The deployment environment that `released-when: deployed` and the Production step read.
   production-environment: "production"
+  # The deployment environment shown as a staging step; unset shows none.
+  staging-environment: null
   # How long a merged change may stay unreleased before it is flagged.
   stale-after: "7d"
 
