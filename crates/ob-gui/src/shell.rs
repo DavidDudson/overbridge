@@ -5168,7 +5168,7 @@ impl Shell {
         }
         let saved = Saved {
             split: self.diff_column.split,
-            sides: self.diff_column.sides,
+            sides: popout_host::saved_sides(self),
             docked: self.diff_column.docked,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,

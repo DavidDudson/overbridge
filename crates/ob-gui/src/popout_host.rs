@@ -11,7 +11,7 @@ use ob_gui_api::metrics::{size as sizes, space, text};
 
 use super::{Shell, artifacts_host, browser_host, key_of, split_view};
 use crate::fonts::Typeset as _;
-use crate::sides::{Content, Side};
+use crate::sides::{Content, Side, Sides};
 use crate::title_bar::TitleBar;
 use crate::{icon, kit};
 
@@ -59,6 +59,8 @@ struct Popout {
 pub(super) struct Popouts {
     browser: Option<Popout>,
     artifacts: Option<Popout>,
+    /// The window the panels left.
+    home: Option<AnyWindowHandle>,
 }
 
 impl Popouts {
@@ -81,6 +83,44 @@ pub(super) const fn out(shell: &Shell, panel: Panel) -> bool {
     shell.popouts.get(panel).is_some()
 }
 
+/// The sides to keep for the next start, which opens with every panel in its column.
+pub(super) fn saved_sides(shell: &Shell) -> Sides {
+    Panel::ALL
+        .into_iter()
+        .fold(shell.diff_column.sides, |sides, panel| {
+            match shell.popouts.get(panel) {
+                Some(popout) => sides.picked(popout.side, panel.content()),
+                None => sides,
+            }
+        })
+}
+
+/// What a closing side may take back: never a panel that has its own window.
+pub(super) fn in_column(shell: &Shell, before: Option<Content>) -> Option<Content> {
+    before.filter(|&content| Panel::of(content).is_none_or(|panel| !out(shell, panel)))
+}
+
+/// Runs `act` in the main window and brings it forward, for what only that window draws.
+pub(super) fn at_home(
+    shell: &mut Shell,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+    act: impl FnOnce(&mut Shell, &mut Window, &mut Context<'_, Shell>) + 'static,
+) {
+    let here = window.window_handle();
+    let Some(home) = shell.popouts.home.filter(|&home| home != here) else {
+        act(shell, window, cx);
+        return;
+    };
+    let weak = cx.weak_entity();
+    cx.defer(move |cx| {
+        let _closed = home.update(cx, |_, window, cx| {
+            window.activate_window();
+            let _gone = weak.update(cx, |shell, cx| act(shell, window, cx));
+        });
+    });
+}
+
 /// The width of the window that draws `content`, once it has left the column.
 pub(super) fn width(shell: &Shell, content: Content) -> Option<f32> {
     let popout = shell.popouts.get(Panel::of(content)?)?;
@@ -98,6 +138,7 @@ pub(super) fn move_out(
     let Some(side) = sides.side_of(panel.content()) else {
         return;
     };
+    shell.popouts.home = Some(window.window_handle());
     *shell.popouts.slot(panel) = Some(Popout {
         side,
         window: None,
@@ -182,9 +223,9 @@ fn open(shell: &WeakEntity<Shell>, panel: Panel, cx: &mut App) {
         window_decorations: Some(WindowDecorations::Client),
         ..gpui_component::TitleBar::window_options()
     };
-    let drawn = shell.clone();
+    let for_window = shell.clone();
     let opening = cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| PanelWindow::new(&drawn, panel, window, cx));
+        let view = cx.new(|cx| PanelWindow::new(&for_window, panel, window, cx));
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     });
 
@@ -305,7 +346,7 @@ fn draw(
         .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
             let typed = event.keystroke.key_char.as_deref();
             let key = key_of(&event.keystroke);
-            if artifacts_host::comments_view::key(shell, &key, typed, cx) {
+            if artifacts_host::comments_view::popped_key(shell, &key, typed, cx) {
                 cx.stop_propagation();
                 cx.notify();
             }

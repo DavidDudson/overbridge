@@ -589,7 +589,8 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         shell.diff_column.close_full(&ws);
     }
     if let Some(side) = drawn(shell, &ws) {
-        shell.diff_column.sides = sides.picked(side, sides.restored(shell.browser.replaced));
+        let back = popout_host::in_column(shell, shell.browser.replaced);
+        shell.diff_column.sides = sides.picked(side, sides.restored(back));
         shell.diff_column.reveal(side);
         shell.save_layout(cx);
         shell.focus_tab(window, cx);
@@ -745,7 +746,9 @@ pub(super) fn to_address(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    view_mode_host::leave(shell, window, cx);
+    if !popout_host::out(shell, Panel::Browser) {
+        view_mode_host::leave(shell, window, cx);
+    }
     let Some((field, _)) = &shell.browser.address else {
         return false;
     };
@@ -759,6 +762,7 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
     let pressed: Key = key_of(&event.keystroke);
     if pressed.name == "escape"
         && pressed.modifiers == ShellModifiers::NONE
+        && !popout_host::out(shell, Panel::Browser)
         && view_mode_host::leave(shell, window, cx)
     {
         cx.stop_propagation();
@@ -1147,8 +1151,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .flex()
         .flex_col()
         .children(
-            view_mode_host::full(shell)
-                .is_none()
+            (popout_host::out(shell, Panel::Browser) || view_mode_host::full(shell).is_none())
                 .then(|| toolbar(shell, ws, cx)),
         )
         .child(body)

@@ -3,7 +3,7 @@ use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
-use super::popout_host::Panel;
+use super::popout_host::{self, Panel};
 use super::*;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
@@ -987,6 +987,12 @@ fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut T
             (2, false),
             "{panel:?}"
         );
+        // the next start opens with it in the column
+        assert_eq!(
+            shell.read_with(cx, |shell, _| popout_host::saved_sides(shell)),
+            before,
+            "{panel:?}"
+        );
         // its button and key bring the window forward, not the side back
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| match panel {
@@ -1109,7 +1115,32 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
         )
     });
     assert_eq!(written, [("why".to_owned(), false)]);
-    assert_eq!((kept, logged), (written, true));
+    assert_eq!((kept, logged), (written.clone(), true));
+
+    // the artifacts' own window takes a comment too
+    let main = cx.update(|window, _| window.window_handle());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            popout_host::move_out(shell, Panel::Artifacts, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let popped = cx.windows().into_iter().find(|window| *window != main);
+    let mut popped = VisualTestContext::from_window(popped.expect("the panel's window"), cx);
+    let block = popped
+        .debug_bounds("artifact-block-0")
+        .expect("the heading");
+    popped.simulate_click(block.center(), gpui::Modifiers::none());
+    popped.run_until_parked();
+    popped.simulate_keystrokes("o k enter");
+    popped.run_until_parked();
+    assert_eq!(
+        shell.read_with(&popped, |shell, _| artifacts_host::comments_view::held(
+            shell
+        )
+        .len()),
+        written.len() + 1
+    );
 }
 
 #[gpui::test]

@@ -30,7 +30,7 @@ lucide! {
     Archive => "archive",
     Cinema => "cinema",
     AppWindow => "app-window",
-            ArrowLeft => "arrow-left",
+    ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",
     RotateCw => "rotate-cw",
     Globe => "globe",

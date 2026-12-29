@@ -128,7 +128,10 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     };
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (side, sides.restored(shell.artifacts.replaced)),
+        (Some(side), _) => (
+            side,
+            sides.restored(popout_host::in_column(shell, shell.artifacts.replaced)),
+        ),
         (None, Some(side)) => (side, Content::Artifacts),
         (None, None) => (sides.beside_agent(), Content::Artifacts),
     };
@@ -346,7 +349,10 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
                 let own = shell.controller.workspaces().focused().map(str::to_owned);
                 let place = if ws == "@root" { own } else { Some(ws.clone()) };
                 if let Some(place) = place {
-                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                    let path = path.clone();
+                    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+                        shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                    });
                 }
             },
         )
@@ -614,8 +620,11 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                let folder = shell.root.join(&ws);
-                shell.start_editor(&ws, (&folder, None), window, cx);
+                let ws = ws.clone();
+                popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+                    let folder = shell.root.join(&ws);
+                    shell.start_editor(&ws, (&folder, None), window, cx);
+                });
             });
         },
     );
@@ -666,8 +675,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             });
         })
         .children(
-            view_mode_host::full(shell)
-                .is_none()
+            (popout_host::out(shell, Panel::Artifacts) || view_mode_host::full(shell).is_none())
                 .then(|| header(shell, ws, cx)),
         )
         .child(body)
