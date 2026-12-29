@@ -747,8 +747,18 @@ gh() {
 "#;
 
 #[rstest]
-#[case::drops_every_stale_draft("", "0", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
-#[case::the_list_trails_the_create("", "2", true, "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n")]
+#[case::drops_every_stale_draft(
+    "",
+    "0",
+    true,
+    "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n"
+)]
+#[case::the_list_trails_the_create(
+    "",
+    "2",
+    true,
+    "DELETE 1\nDELETE 2\nPATCH 9 tag_name=v1 draft=false\n"
+)]
 #[case::never_listed("", "99", false, "DELETE 1\nDELETE 2\n")]
 #[case::missing_tarball("x86_64-linux.tar.gz$", "0", false, "DELETE 1\nDELETE 2\n")]
 #[case::missing_checksum("aarch64-linux.tar.gz.sha256", "0", false, "DELETE 1\nDELETE 2\n")]
