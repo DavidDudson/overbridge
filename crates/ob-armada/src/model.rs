@@ -109,6 +109,9 @@ pub struct Item {
     pub title: String,
     /// The keys of the items this one waits on.
     pub after: Vec<String>,
+    /// The keys in `after` it only got by being filed from them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub follows: Vec<String>,
     pub status: Status,
     /// Blocked by its agent: its workspace is frozen until thawed.
     pub held: bool,

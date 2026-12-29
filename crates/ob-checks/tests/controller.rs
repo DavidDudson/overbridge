@@ -24,6 +24,7 @@ fn ticket(pid: i64, command: &str) -> Ticket {
         lane: None,
         requeued_at_ms: None,
         armada: None,
+        behind: None,
     }
 }
 

@@ -194,6 +194,11 @@ impl AppsMenu {
         self.read().unwrap_or_default()
     }
 
+    /// `guard.browser-mcp`: an agent may drive the browser, so it is shared.
+    pub(crate) fn browser_drive(&self) -> bool {
+        self.apps.as_ref().is_some_and(|apps| apps.browser_drive)
+    }
+
     pub(crate) fn browsers(&self) -> &[CheckoutBrowser] {
         self.apps
             .as_ref()

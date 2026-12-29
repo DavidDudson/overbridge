@@ -18,7 +18,7 @@ Before the first step, call `mcp__overbridge__skill_begin {"skill": "ship-pr", "
 
 ## Run to completion
 
-Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the only stops are an unmet item in the pre-push report (step 3) and the local review before the push (below). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
+Invoking this skill approves committing, pushing, opening the PR (draft or ready, as `prOpen` says) and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the only stops are an unmet item in the pre-push report (step 3) and the local review before the push (below). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
 `localReview` and `own` come from `mcp__overbridge__ship_prepare` (step 1, read once). `own` is true when the viewer is `ADMIN` (an owner or org admin).
 
@@ -51,6 +51,7 @@ One JSON blob for steps 1 and 2:
 - `reviewShipPr`.
 - `approvals`: which of `agent-files`, `readmes`, `docs`, `comments` the user must approve, through `propose-changes`.
 - `closeFully` (`{on, reason}`): when `on`, the PR closes its item and each unmet item becomes a follow-up ticket; read "Close fully" below.
+- `prOpen`: how a new PR opens, `draft`, `ready` or `ready-on-green` (step 9 and `stacked.md`).
 - `watch` (steps 10-11).
 - `preCommit` (step 5a): absent when commits run the repo's pre-commit hook.
 - `errors`: reads that failed. When it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them.

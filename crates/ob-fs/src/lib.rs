@@ -7,6 +7,7 @@ mod atomic;
 pub mod capacity;
 mod cast;
 mod claude;
+pub mod closeness;
 mod error;
 pub mod gui_focus;
 mod hex;

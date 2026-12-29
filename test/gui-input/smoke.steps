@@ -1,4 +1,6 @@
-# Every step kind against the `full` scenario. A click, drag, scroll, text or key step that draws nothing fails the run.
+# The input step kinds and `expect` against the `full` scenario. A click, drag, scroll, text or key step that draws nothing fails the run.
+# `full` has no beat to release, so `advance` is left to test/gui-flows
+expect screen fleet
 move 421 304
 shot hover
 move 848 450

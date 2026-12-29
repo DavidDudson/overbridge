@@ -228,8 +228,23 @@ pub type ThreadWriter = Arc<dyn Fn(ThreadWrite<'_>) -> Result<(), String> + Send
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadWrite<'a> {
-    Reply { thread: &'a str, body: &'a str },
-    Resolve { thread: &'a str },
+    Reply {
+        thread: &'a str,
+        body: &'a str,
+    },
+    Resolve {
+        thread: &'a str,
+    },
+    /// The checked arguments of a `pending-comment` action, as JSON.
+    Pending {
+        args: &'a str,
+    },
+    Submit {
+        repo: &'a str,
+        number: &'a str,
+        event: &'a str,
+        body: &'a str,
+    },
 }
 
 #[must_use]
@@ -241,6 +256,19 @@ pub fn with_thread_writes(writer: ThreadWriter, inner: Runner) -> Runner {
             }
             [name, thread] if name == ob_action::Action::ThreadResolve.name() => {
                 ThreadWrite::Resolve { thread }
+            }
+            [name, args] if name == ob_action::Action::PendingComment.name() => {
+                ThreadWrite::Pending { args }
+            }
+            [name, repo, number, event, body]
+                if name == ob_action::Action::PendingSubmit.name() =>
+            {
+                ThreadWrite::Submit {
+                    repo,
+                    number,
+                    event,
+                    body,
+                }
             }
             _ => return inner(words, scene),
         };

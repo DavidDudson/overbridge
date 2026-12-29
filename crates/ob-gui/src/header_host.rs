@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{browser_host, docked_host, popover_host};
+use super::{artifacts_host, browser_host, docked_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -381,8 +381,8 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Open(url) => cx.open_url(&url),
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
-        // Needs the window, so `header_bar` takes it first.
-        Press::Browser => {}
+        // Both need the window, which `header_bar` has.
+        Press::Browser | Press::Turns => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -497,6 +497,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             .update(cx, |shell, cx| {
                 if press == Press::Browser {
                     browser_host::toggle(shell, window, cx);
+                } else if press == Press::Turns {
+                    shell.press_turns(window, cx);
                 } else {
                     header_press(shell, press, cx);
                 }
@@ -552,6 +554,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         indicators: indicators::indicators(&face),
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         browser: browser_host::offered(this),
+        turns: this.turns_shown(),
         open: top.details_open,
         failures_open: this.popover.open() == Some(&Target::Checks),
         fallback: Some(&fallback),
@@ -568,7 +571,13 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             note: this.header.apps.note(&menu),
         },
     };
-    Some(pr_header_view::header(&header, bar, &this.theme, &on_press))
+    Some(pr_header_view::header(
+        &header,
+        bar,
+        artifacts_host::button(this, cx),
+        &this.theme,
+        &on_press,
+    ))
 }
 
 /// Escape closes a popover, then a menu or panel of the header.

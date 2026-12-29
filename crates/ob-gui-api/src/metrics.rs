@@ -123,6 +123,7 @@ values! {
     MIN_TERMINAL = 120,
     VERB_COLUMN = 48,
     PICKER = 160,
+    SHORT_PICKER = 104,
     BUTTON_PAD = 16,
     TITLE_BAR = 44,
     PANE_HEADER = 40,
@@ -186,7 +187,7 @@ values! {
     TABLE_NUMBER = 96,
     TABLE_RESOURCE = 116,
     TABLE_TEXT = 144,
-    CHECK_GRAPH = 56,
+    CHECK_GRAPH = 96,
     CHECK_ROW = 36,
     CHECK_ACTIONS = 320,
 }
