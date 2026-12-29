@@ -20,9 +20,7 @@ impl Picture {
         let mut reader = decoder.read_info().map_err(|why| why.to_string())?;
         let (width, height) = reader.info().size();
 
-        if u64::from(width).saturating_mul(u64::from(height)) > MAX_PIXELS {
-            return Err(format!("{width}x{height} is too large a picture"));
-        }
+        within_limit(width, height)?;
         let size = reader
             .output_buffer_size()
             .ok_or_else(|| "too large a picture".to_owned())?;
@@ -66,6 +64,14 @@ impl Picture {
     }
 }
 
+fn within_limit(width: u32, height: u32) -> Result<(), String> {
+    if u64::from(width).saturating_mul(u64::from(height)) > MAX_PIXELS {
+        return Err(format!("{width}x{height} is too large a picture"));
+    }
+
+    Ok(())
+}
+
 /// The box around every changed pixel.
 #[derive(Debug, Clone, Copy)]
 struct Region {
@@ -89,9 +95,10 @@ impl Region {
 }
 
 /// `identical`, or the changed region; a pixel only one picture has counts as changed.
-pub(super) fn report(before: &Picture, after: &Picture) -> String {
+pub(super) fn report(before: &Picture, after: &Picture) -> Result<String, String> {
     let width = before.width.max(after.width);
     let height = before.height.max(after.height);
+    within_limit(width, height)?;
     let region = (0..height)
         .flat_map(|row| (0..width).map(move |col| (col, row)))
         .filter(|&(col, row)| before.at(col, row) != after.at(col, row))
@@ -114,7 +121,7 @@ pub(super) fn report(before: &Picture, after: &Picture) -> String {
         )
     });
 
-    match region {
+    Ok(match region {
         None if resized.is_none() => "identical".to_owned(),
         None => format!("differ: 0 pixels{}", resized.unwrap_or_default()),
         Some(found) => format!(
@@ -126,5 +133,5 @@ pub(super) fn report(before: &Picture, after: &Picture) -> String {
             found.top,
             resized.unwrap_or_default()
         ),
-    }
+    })
 }

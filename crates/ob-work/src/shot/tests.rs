@@ -84,6 +84,17 @@ fn diff_reports_the_changed_region(
 }
 
 #[test]
+fn diff_refuses_two_shapes_whose_union_is_too_large() {
+    let root = root();
+    png(&root.env.cwd.join("a.png"), 9000, 1, &[]);
+    png(&root.env.cwd.join("b.png"), 1, 9000, &[]);
+
+    let got = execute(&root.env, &Recorded::default(), &["diff", "a.png", "b.png"]);
+
+    assert_eq!(got, Err("9000x9000 is too large a picture".to_owned()));
+}
+
+#[test]
 fn diff_reads_nothing_outside_the_workspace() {
     let root = root();
     png(&root.env.cwd.join("a.png"), 1, 1, &[]);

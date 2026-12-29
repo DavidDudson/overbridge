@@ -202,12 +202,12 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge branches prune [--repo name] [--dry-run] [--auto]   delete local branches whose work landed
   overbridge branches prune --remote [--repo name] [--delete] [--keep <glob>]... [--grace-days n]
                                         remote branches of merged PRs; a dry run without --delete
+  overbridge shot gui <scenario> [--size WxH] [--bin p] [--out f.png]  screenshot the window on a stub scenario into the scratch folder (needs the dev shell)
+  overbridge shot diff <before.png> <after.png>   `identical`, or the region in which two screenshots differ
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
   overbridge plan page <plan.json> [--check]                           check a plan is ready to approve, render it as one page
-  overbridge shot gui <scenario> [--size WxH] [--bin p] [--out f.png]  screenshot the window on a stub scenario into the scratch folder (needs the dev shell)
-  overbridge shot diff <before.png> <after.png>   `identical`, or the region in which two screenshots differ
   overbridge pr resolve <thread-id>             resolve such a thread
   overbridge pr body --check [--type t] [--body b | --body-file f|-]   validate a PR body against the ship-pr template
   overbridge pr request-reviews [repo] [--pr n] ask Copilot (once per head), and CodeRabbit on an unanswered draft (once); says what was requested or why not

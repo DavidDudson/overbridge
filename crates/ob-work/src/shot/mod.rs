@@ -93,7 +93,7 @@ fn diff(env: &Env, before: &str, after: &str) -> Result<String, String> {
         Picture::decode(&bytes).map_err(|why| format!("{path} cannot be read as a PNG: {why}"))
     };
 
-    Ok(compare::report(&read(before)?, &read(after)?))
+    compare::report(&read(before)?, &read(after)?)
 }
 
 fn execute(env: &Env, host: &dyn Host, args: &[&str]) -> Result<String, String> {
