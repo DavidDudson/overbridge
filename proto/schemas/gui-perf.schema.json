@@ -2227,6 +2227,14 @@
         "null"
       ]
     },
+    "controlsAt": {
+      "description": "When `controls` was read (epoch ms), which may be later than the held views.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "dashboard": {
       "$ref": "#/$defs/PerfDashboard"
     },

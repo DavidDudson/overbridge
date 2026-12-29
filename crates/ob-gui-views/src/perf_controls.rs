@@ -64,7 +64,7 @@ fn uses<'a>(ids: &[ControlId], clicked: &'a [PerfControl]) -> Vec<Use<'a>> {
 
 /// No rows when the server could not count clicks, so a failure never reads as unused.
 pub(crate) fn rows(perf: &Perf) -> Vec<Row> {
-    let at = now(perf);
+    let at = perf.controls_at.unwrap_or_else(|| now(perf));
 
     perf.controls.as_deref().map_or_else(Vec::new, |clicked| {
         uses(control_ids::ALL, clicked)
@@ -152,5 +152,23 @@ mod tests {
             .map(|row| (row.id, row.screen, row.count, row.last_ms))
             .collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn last_used_is_aged_from_when_the_clicks_were_read() {
+        let mut perf: Perf = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-perf.full.json"
+        ))
+        .unwrap();
+        perf.controls = Some(vec![clicked(TAB_CLOSE.as_str(), "fleet", 1, 1_000)]);
+        perf.controls_at = Some(901_000);
+
+        let got = rows(&perf);
+
+        let row = got
+            .iter()
+            .find(|row| row.id.starts_with(TAB_CLOSE.as_str()))
+            .unwrap();
+        assert_eq!(row.cells.last().unwrap().text, "15m");
     }
 }

@@ -100,7 +100,7 @@ impl PerfHandle {
         &self.inner.meta
     }
 
-    /// The controls clicked in the last `secs`, or ever; none when the click store cannot be read.
+    /// Every control ever clicked, counting the last `secs` or all time; none when the click store cannot be read.
     pub(crate) fn controls(&self, secs: Option<i64>) -> Option<Vec<PerfControl>> {
         let analytics = self
             .inner
@@ -154,7 +154,7 @@ fn log_rebuild(err: &CacheError) {
     tracing::debug!(error = %err.0, "perf views not rebuilt");
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()

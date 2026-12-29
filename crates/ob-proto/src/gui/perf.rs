@@ -719,6 +719,9 @@ pub struct Perf {
     /// The controls with a click ever, per screen; absent when the click store could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls: Option<Vec<PerfControl>>,
+    /// When `controls` was read (epoch ms), which may be later than the held views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controls_at: Option<i64>,
 }
 
 /// One control's clicks on one screen: `count` within the window, `last_ms` (epoch ms) ever.

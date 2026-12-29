@@ -636,6 +636,7 @@ pub fn perf_of(
         errors: capped(&list_errors(&data.errors, None), |found| error(found, now)),
         calls: data.calls.iter().map(call).collect(),
         controls: None,
+        controls_at: None,
         window: window.to_owned(),
     }
 }
