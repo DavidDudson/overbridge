@@ -46,7 +46,7 @@ impl std::fmt::Display for SpecError {
 pub(crate) fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
     let file = env.root.join("config.yml");
 
-    if !file.is_file() {
+    if !file.is_file() && !ob_config::app_settings_file(&file).is_file() {
         return Ok(Vec::new());
     }
     let layers = load_root_layers(&file).map_err(SpecError::Load)?;

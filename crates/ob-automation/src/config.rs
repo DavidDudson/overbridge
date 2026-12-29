@@ -1,7 +1,5 @@
 //! The `automation:` section of the root `config.yml`.
 
-use std::path::Path;
-
 use ob_section::{Reload, Scope, Section};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
 use schemars::JsonSchema;
@@ -22,11 +20,14 @@ pub struct AutomationSection {
 }
 
 impl AutomationSection {
-    /// The limits the root `config.yml` sets, read with the caller's YAML parser. No file means the defaults. A file that
+    /// The limits the root config sets: `read` is its text, parsed with the caller's YAML parser. No file means the defaults. A file that
     /// cannot be read or parsed drops nothing, so a typo cannot prune history the user asked to keep.
     #[must_use]
-    pub fn of_root(root: &Path, parse: impl FnOnce(&str) -> Option<Value>) -> Self {
-        match std::fs::read_to_string(root.join("config.yml")) {
+    pub fn of_root(
+        read: std::io::Result<String>,
+        parse: impl FnOnce(&str) -> Option<Value>,
+    ) -> Self {
+        match read {
             Ok(text) => parse(&text)
                 .and_then(|top| Self::load(&top).ok())
                 .unwrap_or_else(Self::keep_all),
