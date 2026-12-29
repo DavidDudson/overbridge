@@ -52,9 +52,11 @@ pub fn run_key(wait: &Wait) -> Option<RunKey> {
     ))
 }
 
-/// The finished runs in a reply of GitHub's runs list; `None` when it is not one.
+/// The finished runs of `slug`'s own branches in a reply of GitHub's runs list; `None` when it is not one.
+///
+/// A fork's pull request can run on a branch of the same name, so those do not count.
 #[must_use]
-pub fn parse_runs(reply: &str) -> Option<Vec<FinishedRun>> {
+pub fn parse_runs(reply: &str, slug: &str) -> Option<Vec<FinishedRun>> {
     let reply: Value = serde_json::from_str(reply).ok()?;
     let text = |run: &Value, key: &str| run.get(key)?.as_str().map(str::to_owned);
 
@@ -64,6 +66,11 @@ pub fn parse_runs(reply: &str) -> Option<Vec<FinishedRun>> {
             .as_array()?
             .iter()
             .filter(|run| text(run, "status").as_deref() == Some("completed"))
+            .filter(|run| {
+                run.pointer("/head_repository/full_name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|head| head.eq_ignore_ascii_case(slug))
+            })
             .filter_map(|run| {
                 Some(FinishedRun {
                     at: parse_utc(&text(run, "updated_at")?)?,
@@ -771,11 +778,16 @@ mod tests {
     }
 
     fn listed(status: &str, at: &str) -> Runs {
+        listed_from("o/app", status, at)
+    }
+
+    fn listed_from(head: &str, status: &str, at: &str) -> Runs {
         let reply = json!({"workflow_runs": [{
-            "status": status, "conclusion": "failure", "updated_at": at, "html_url": "u"
+            "status": status, "conclusion": "failure", "updated_at": at, "html_url": "u",
+            "head_repository": {"full_name": head}
         }]});
 
-        Runs::Finished(parse_runs(&reply.to_string()).expect("a list"))
+        Runs::Finished(parse_runs(&reply.to_string(), "o/app").expect("a list"))
     }
 
     // registered at 00:00:10.500
@@ -784,6 +796,10 @@ mod tests {
     #[case::finished_that_second(Some(listed("completed", "1970-01-01T00:00:10Z")), "met")]
     #[case::finished_before(Some(listed("completed", "1970-01-01T00:00:09Z")), "pending")]
     #[case::still_running(Some(listed("in_progress", "1970-01-01T00:00:11Z")), "pending")]
+    #[case::from_a_fork(
+        Some(listed_from("fork/app", "completed", "1970-01-01T00:00:11Z")),
+        "pending"
+    )]
     #[case::no_workflow(Some(Runs::NoWorkflow), "gone")]
     #[case::unknown_repo(Some(Runs::UnknownRepo), "gone")]
     #[case::read_failed(None, "unread")]

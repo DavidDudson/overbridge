@@ -70,7 +70,7 @@ fn finished_already(waits: &[Wait], reads: &WaitReads) -> String {
             let Runs::Finished(runs) = reads.runs.get(&run_key(wait)?)? else {
                 return None;
             };
-            let run = runs.first()?;
+            let run = runs.iter().max_by_key(|run| run.at)?;
 
             Some(format!(
                 ". A run of {} already finished at {}: {} ({}). This waits for the next one",
@@ -166,6 +166,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .collect::<Vec<_>>()
         .join("; or ");
 
+    let finished = finished_already(&waits, &reads);
+
     // stored first: freezing closes the tab of the agent that may be running this
     store(ctx, &ws, Some(&waits))?;
 
@@ -173,14 +175,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if !(pauses || parsed.flag("icebox")) {
         drop(writeln!(
             ctx.out,
-            "{ws} waits for {named}. An inbox event says when{}",
-            finished_already(&waits, &reads)
+            "{ws} waits for {named}. An inbox event says when{finished}"
         ));
 
         return Ok(());
     }
     let next = format!(
-        "You waited for {named}. An inbox event says what happened. If you were thawed by hand, check it yourself. Then continue"
+        "You waited for {named}. An inbox event says what happened. If you were thawed by hand, check it yourself. Then continue{finished}"
     );
     let frozen = freeze(
         ctx,
@@ -209,7 +210,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "{} {ws} until {named}. The handoff is at {path}",
+        "{} {ws} until {named}. The handoff is at {path}{finished}",
         if pauses { "paused" } else { "iceboxed" }
     ));
 

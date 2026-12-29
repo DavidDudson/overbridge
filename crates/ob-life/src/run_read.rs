@@ -21,12 +21,14 @@ fn encoded(text: &str) -> String {
 }
 
 /// `None` when the read failed, so nothing is known.
-fn judged(out: &ApiOut) -> Option<Runs> {
+///
+/// GitHub answers 404 for a repo the token lost too, so a workflow is missing only while `repo_reads`.
+fn judged(out: &ApiOut, slug: &str, repo_reads: impl FnOnce() -> bool) -> Option<Runs> {
     if out.code == 0 {
-        return parse_runs(&out.stdout).map(Runs::Finished);
+        return parse_runs(&out.stdout, slug).map(Runs::Finished);
     }
 
-    out.stderr.contains("HTTP 404").then_some(Runs::NoWorkflow)
+    (out.stderr.contains("HTTP 404") && repo_reads()).then_some(Runs::NoWorkflow)
 }
 
 fn spawned(ctx: &Ctx<'_>, args: &[String]) -> Option<ApiOut> {
@@ -52,17 +54,29 @@ fn spawned(ctx: &Ctx<'_>, args: &[String]) -> Option<ApiOut> {
     }
 }
 
-/// The newest runs of `workflow` of `slug` on `branch`.
+/// The newest finished runs of `workflow` of `slug` on `branch`.
 pub(crate) fn read_runs(
     ctx: &Ctx<'_>,
     slug: &str,
     (workflow, branch): (&str, &str),
     fresh: bool,
 ) -> Option<Runs> {
-    let args = vec![format!(
-        "repos/{slug}/actions/workflows/{workflow}/runs?branch={}&per_page=20",
-        encoded(branch)
-    )];
+    let out = api(
+        ctx,
+        format!(
+            "repos/{slug}/actions/workflows/{workflow}/runs?branch={}&status=completed&per_page=20",
+            encoded(branch)
+        ),
+        fresh,
+    )?;
+
+    judged(&out, slug, || {
+        api(ctx, format!("repos/{slug}"), fresh).is_some_and(|repo| repo.code == 0)
+    })
+}
+
+fn api(ctx: &Ctx<'_>, path: String, fresh: bool) -> Option<ApiOut> {
+    let args = vec![path];
     let body = GhRequest::Api {
         args: args.clone(),
         fresh,
@@ -71,7 +85,7 @@ pub(crate) fn read_runs(
     let reply = ctx
         .obd
         .and_then(|api| api.call("POST", "/gh/read", Some(body.as_bytes())));
-    let out = match reply {
+    match reply {
         Some(reply) if reply.status == 200 => {
             let parsed = parse_reply(&reply.body).ok()?;
 
@@ -84,9 +98,7 @@ pub(crate) fn read_runs(
         // the server tried and could not: a second read would get past its rate gate
         Some(reply) if reply.status == 500 => None,
         _ => spawned(ctx, &args),
-    };
-
-    out.as_ref().and_then(judged)
+    }
 }
 
 #[cfg(test)]
@@ -101,16 +113,22 @@ mod tests {
     }
 
     #[test]
-    fn only_a_404_says_the_workflow_is_missing() {
-        let failed = |stderr: &str| {
-            judged(&ApiOut {
+    fn only_a_404_from_a_readable_repo_says_the_workflow_is_missing() {
+        let failed = |stderr: &str, repo_reads: bool| {
+            let out = ApiOut {
                 code: 1,
                 stdout: String::new(),
                 stderr: stderr.to_owned(),
-            })
+            };
+
+            judged(&out, "o/app", || repo_reads)
         };
 
-        assert_eq!(failed("gh: Not Found (HTTP 404)"), Some(Runs::NoWorkflow));
-        assert_eq!(failed("gh: Bad Gateway (HTTP 502)"), None);
+        assert_eq!(
+            failed("gh: Not Found (HTTP 404)", true),
+            Some(Runs::NoWorkflow)
+        );
+        assert_eq!(failed("gh: Not Found (HTTP 404)", false), None);
+        assert_eq!(failed("gh: Bad Gateway (HTTP 502)", true), None);
     }
 }
