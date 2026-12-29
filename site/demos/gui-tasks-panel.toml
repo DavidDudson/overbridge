@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Pressing Alt-K lists the agent's tasks where the diff was, and pressing it again brings the diff back."
+width = 1280
+height = 720
+video = "gui-tasks-panel-78b4bb71.mp4"
+video_sha256 = "78b4bb71250ba70a716c745451e8b7e8d13bc3e5b82b50ebd9465e9bdf3a43ac"
+poster = "gui-tasks-panel-274c9d63.png"
+poster_sha256 = "274c9d63304fabd41681fc26c05c592872a16eeb1ef1a071010912d534455115"
