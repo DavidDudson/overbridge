@@ -483,13 +483,16 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
 }
 
 /// Why removing the armada leaves the workspace of `item` alone, as `rm --backup` does.
-fn held_back(ctx: &Ctx<'_>, item: &Item, ws: &str) -> Result<Option<&'static str>, Failure> {
+fn held_back(ctx: &Ctx<'_>, ws: &str) -> Result<Option<&'static str>, Failure> {
     let Some(record) = shelve::record_of(ctx, ws)? else {
         return Ok(None);
     };
     let marked = |key: &str| record.get(key).is_some_and(|mark| !mark.is_null());
-    // the armada froze it itself, so nobody set it aside
-    let own_freeze = item.frozen || matches!(item.shelf, Some(Shelf::Frozen));
+    // a pause or a block is the armada's own freeze, so nobody set it aside
+    let own_freeze = shelve::paused_icebox(&record)
+        || record
+            .get("iceboxed")
+            .is_some_and(|mark| mark.get("blocked").is_some());
 
     Ok(if marked("admin") {
         Some("an admin workspace")
@@ -509,7 +512,7 @@ fn remove_members(ctx: &mut Ctx<'_>, items: &[Item]) -> Result<Vec<Item>, Failur
             kept.push(item.clone());
             continue;
         };
-        let why = if let Some(why) = held_back(ctx, item, ws)? {
+        let why = if let Some(why) = held_back(ctx, ws)? {
             why.to_owned()
         } else {
             let mut io = RemoveIo {

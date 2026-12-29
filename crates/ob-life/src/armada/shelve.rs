@@ -47,7 +47,7 @@ fn reason_of(record: &Map<String, Value>) -> Option<&str> {
     )
 }
 
-fn paused_icebox(record: &Map<String, Value>) -> bool {
+pub(super) fn paused_icebox(record: &Map<String, Value>) -> bool {
     reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str())
 }
 
