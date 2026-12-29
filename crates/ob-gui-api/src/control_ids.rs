@@ -198,6 +198,8 @@ controls! {
     ARMADA_RETRY => "armada.retry",
     ARMADA_PAUSE => "armada.pause",
     ARMADA_RESUME => "armada.resume",
+    ARMADA_DISBAND => "armada.disband",
+    ARMADA_REMOVE => "armada.remove",
     ARMADA_CLEAR_FOCUS => "armada.clear-focus",
     ARMADA_DONE => "armada.done",
     ARMADA_RAISE => "armada.raise",

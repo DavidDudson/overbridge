@@ -612,7 +612,6 @@ impl Shell {
         let requests =
             RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -643,7 +642,7 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews,
+            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
@@ -3032,7 +3031,7 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Armada, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
@@ -3061,9 +3060,12 @@ impl Shell {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             // asked from outside the pane, whose own note may not be drawn
-            Reply::Paused => {
-                if let Err(why) = &result {
-                    self.report(why);
+            Reply::Armada => {
+                match &result {
+                    Err(why) => self.report(why),
+                    Ok(said) => armadas::kept(said)
+                        .into_iter()
+                        .for_each(|kept| self.report(kept)),
                 }
                 self.tabs.posted(Tab::Armada, result);
             }
@@ -7007,7 +7009,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
-    Paused,
+    Armada,
     Review(String),
     Bound(Tab),
     Looped,
@@ -7226,13 +7228,7 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
-        pause_armada: {
-            let armada = cx.entity().downgrade();
-
-            Rc::new(move |name, pause, _, cx| {
-                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
-            })
-        },
+        armada: armada_hands(cx, server),
         listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
         silence: {
             let shell = cx.entity().downgrade();
@@ -7241,6 +7237,28 @@ fn list_pointer(
                 let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
             })
         },
+    }
+}
+
+fn armada_hands(cx: &Context<'_, Shell>, server: Server) -> workspace_list::ArmadaHands {
+    let paused = cx.entity().downgrade();
+    let ended = paused.clone();
+
+    workspace_list::ArmadaHands {
+        server,
+        pause: Rc::new(move |name, pause, _, cx| {
+            let _gone = paused.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+        }),
+        end: Rc::new(move |name, ending, window, cx| {
+            let ended = ended.clone();
+            let name = name.to_owned();
+            // The menu gives the keyboard back as it closes, so ask after that.
+            window.defer(cx, move |window, cx| {
+                let _gone = ended.update(cx, |shell, cx| {
+                    armada_host::end(shell, &name, ending, window, cx);
+                });
+            });
+        }),
     }
 }
 

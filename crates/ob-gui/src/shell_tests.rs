@@ -2480,6 +2480,51 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
+fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let read = listed(&[("one", "idle")]);
+        shell.take_sidebar(&read, cx).expect("reads");
+        let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+            "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                "title": "t", "status": "running", "workspace": "one"}]}]});
+        assert!(shell.controller.apply_armadas(&armadas.to_string()));
+        // a menu offers nothing while the server is down
+        shell.link = ServerLink::new(Server::Connecting);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let asked = ["armada-night", "rail-armada-night"].map(|part| {
+        if part.starts_with("rail") {
+            shell.update(cx, |shell, cx| {
+                shell.controller.toggle_sidebar();
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.run_until_parked();
+        // "Disband…": the third row of the menu opened at the pointer
+        cx.simulate_click(
+            at + gpui::point(px(44.0), px(79.0)),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        let asked = cx.update(Window::has_active_dialog);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        asked
+    });
+
+    assert_eq!(asked, [true, true]);
+}
+
+#[gpui::test]
 fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
