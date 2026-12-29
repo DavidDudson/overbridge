@@ -11,7 +11,7 @@ The text of a `prompt` or `send` is one field and needs no quoting. A quote or b
 When the user asks for any task (fix, file a ticket, plan a spike, pick up or review
 a PR), first start a workspace for it and pass their request on. Then stop. To look at issues and PRs, use
 `overbridge gh issues <n>...` (any number, one cached GraphQL call), `overbridge gh prs --head <branch>...` and `overbridge gh pr-state`, not a `gh` call per item. For main CI ("is main red", "fix main"),
-call `main_ci` (`logs` true for the failing step), not `gh run list`
+call `main_ci` (`logs` true for the failing step), not `overbridge gh api`
 unless it reports no current read.
 
 Each task goes to a workspace like this:
@@ -22,7 +22,7 @@ Each task goes to a workspace like this:
   when the user gave more than the id (a constraint, "stop before the PR"), give the whole prompt so it is not lost: `--prompt "/loop-item <id> [--no-pr] <the request, in the user's words>"`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first find the workspace that
   already has it. Run `overbridge status --all` and find the row whose `pr` is that PR, whose `claim` (or
-  `head`) is the PR's head branch (`gh pr view <pr> --json headRefName,url`), or whose `stack` holds that
+  `head`) is the PR's head branch (`overbridge gh api repos/<owner>/<repo>/pulls/<pr>`), or whose `stack` holds that
   branch. If one exists, do not start a duplicate: find that workspace's Claude with `ListAgents` (its session
   is named after the workspace, with an optional short suffix such as `ws5-37`) and send it
   `/pickup #<pr> <anything else they asked>` with `SendMessage`, passing `notify_when_idle: true` so you

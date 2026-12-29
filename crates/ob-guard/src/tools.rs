@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::gh_issue::GhIssue;
+use crate::gh_direct::GhDirect;
 
 use ob_proto::hook;
 use serde_json::{Map, Value};
@@ -32,7 +32,7 @@ pub struct Ctx {
     pub setting: Setting,
     pub deny: Vec<Deny>,
     /// `gh issue` forms overbridge covers.
-    pub gh_issue: GhIssue,
+    pub gh_direct: GhDirect,
     /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
     /// `guard.require-check-scripts`: package scripts that go through `overbridge check` too.

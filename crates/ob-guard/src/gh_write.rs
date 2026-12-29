@@ -200,7 +200,7 @@ pub(crate) fn without_repo(args: &[String]) -> impl Iterator<Item = &str> {
         .flatten()
 }
 
-fn gh_call(args: &[String]) -> Option<Write> {
+pub(crate) fn gh_call(args: &[String]) -> Option<Write> {
     let words: Vec<&str> = without_repo(args).collect();
 
     match words.as_slice() {

@@ -14,7 +14,7 @@ use ob_shellview::{
 use regress::Regex;
 
 use crate::deny;
-use crate::gh_issue::GhIssue;
+use crate::gh_direct::GhDirect;
 use crate::refusals::{
     CI_WAIT_REASON, check_wait_refusal, runner_refusal, runs_check, title_refusal, wrapper_refusal,
 };
@@ -185,12 +185,6 @@ fn shell_reason(
         return block(title);
     }
 
-    if ctx.gh_issue == GhIssue::Refused
-        && let Some(reason) = crate::gh_issue::refusal(&calls)
-    {
-        return block(reason);
-    }
-
     if let Some(ticks) = backticked_data(cmd) {
         return block(format!(
             "{ticks} is double-quoted with backticks. The shell runs them as commands and pastes their output into the text. Write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
@@ -248,6 +242,13 @@ fn shell_reason(
     }
 
     if let Some(reason) = raw_gh_reason(&view, cmd, scope, cwd, advice) {
+        return block(reason);
+    }
+
+    // after the refusals that name a narrower command
+    if ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = crate::gh_direct::refusal(&calls)
+    {
         return block(reason);
     }
 

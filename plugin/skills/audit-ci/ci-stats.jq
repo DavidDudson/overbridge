@@ -1,6 +1,6 @@
 # CI numbers from recorded runs. Times are in minutes.
 # jq -n --slurpfile runs runs.json --slurpfile jobs jobs.jsonl -f ci-stats.jq
-# runs.json: `gh run list --json` rows. jobs.jsonl: one Actions job object per line, every attempt.
+# runs.json: the run rows the skill writes. jobs.jsonl: one Actions job object per line, every attempt.
 
 def secs: fromdateiso8601;
 def mins: . / 60 * 10 | round / 10;

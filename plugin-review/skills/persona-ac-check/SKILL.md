@@ -18,7 +18,7 @@ Run only if you can resolve **both** a work item and a PR (or branch diff). Reso
 
 1. the caller's argument (`123`, `#123`, `ENG-123`);
 2. the current branch: `mcp__overbridge__item_from_branch` (prints the id, or `null` if the branch names none: treat `null` as unresolved and go on to step 3);
-3. the PR title (`gh pr view --json title`): read an id out of it by eye (`#123`, `ENG-123`).
+3. the PR title (`overbridge gh pr-state`, then `mcp__overbridge__gh_issues` with that number in `numbers`): read an id out of it by eye (`#123`, `ENG-123`).
 
 Then `mcp__overbridge__item_view {"id": "<id>"}` must succeed. If no id is resolvable, `project-management` is unset in the repo's `overbridge.yml`, or `item view` fails, return zero findings and stop. Covers frontend, backend, CLI and infrastructure source.
 
@@ -44,7 +44,7 @@ If the provider CLI is missing or fails, say so and stop.
 PR description + title:
 
 ```bash
-gh pr view --json title,body 2>/dev/null
+overbridge gh issues <pr> --body
 ```
 
 The diff:

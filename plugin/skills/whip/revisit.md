@@ -19,7 +19,7 @@ Then `ListAgents`. Match each row's `session` to a row by exact name. A session 
 
 ## 2. Skip what needs no assessment
 
-One `gh pr list -R OWNER/REPO --state merged --limit 100 --json number,headRefName,mergedAt` per repo
+One `overbridge gh prs --repo OWNER/REPO --state merged --limit 100 --json` per repo
 (`mcp__overbridge__repo_ls` gives the URL). Skip a row when:
 
 | condition | reason |
@@ -66,7 +66,7 @@ remove them with the `cleanup` skill. Never remove one yourself.
 
 ## Rules
 
-- Read-only: no `overbridge rm`, `release`, `checkout`, `gh pr close` or git write.
-- One `gh pr list` per repo. Don't message a session twice in one run, and never the orchestrator itself.
+- Read-only: no `overbridge rm`, `release`, `checkout`, a PR close or git write.
+- One `overbridge gh prs` per repo. Don't message a session twice in one run, and never the orchestrator itself.
 - Don't ask a workspace that is merged or has nothing ahead: a session told to assess nothing spends its
   context deciding that.
