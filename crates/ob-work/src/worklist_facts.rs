@@ -32,8 +32,20 @@ pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
     let loaded: Vec<Row> = rows.iter().map(row_of).collect();
     let held = serde_json::json!({ "at": 1, "rows": rows, "notes": [] });
 
+    let items = ob_fs::closeness::items(&env.meta());
+
     Facts {
         decor: None,
+        behind: rows
+            .iter()
+            .map(|row| {
+                ob_worklist::row_repos(row)
+                    .into_iter()
+                    .map(|repo| items.of(repo, &row.id))
+                    .min()
+                    .unwrap_or(ob_fs::closeness::NOT_STARTED)
+            })
+            .collect(),
         classes: classes(env, git, &loaded)
             .into_iter()
             .map(|class| {

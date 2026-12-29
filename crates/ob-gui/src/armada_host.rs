@@ -141,7 +141,7 @@ fn on_armada(
         ArmadaInput::Reprioritise(by) => pane.reprioritise(by),
         ArmadaInput::Item(index) => pane.open_item(index),
         ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
-        ArmadaInput::ToggleLanded => pane.toggle_landed(),
+        ArmadaInput::ToggleDone => pane.toggle_done(),
         ArmadaInput::Orchestrator => this.show(Screen::Orchestrator, window, cx),
         ArmadaInput::ToggleSummary => pane.toggle_summary(),
         ArmadaInput::Row(index) => pane.open_row(index),

@@ -11,7 +11,7 @@ mcp__overbridge__checkout {"repo": "<repo>", "ref": "#123"}  # 123 is stacked â†
 gh stack init feat/auth          # start a stack here (from a claimed or detached worktree)
 gh stack add feat/api            # new layer on top
 gh stack up | down | top | bottom
-gh stack submit --auto           # push + open/update every PR
+gh stack submit --auto           # push + open/update every PR (drafts; see ship-pr for `prOpen`)
 ```
 ```text
 mcp__overbridge__pr_record {"repo": "<repo>"}                                                                                         # claim follows HEAD to the current layer, records its PR

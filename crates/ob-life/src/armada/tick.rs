@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use ob_armada::{
     Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Shelf, Stacking, Status, keep_started,
-    observe, plan, start_failed, stuck,
+    observe, plan, standing, start_failed, stuck,
 };
 use ob_cli::git::Cli;
 use ob_fs::armada_priority::DEFAULT;
+use ob_fs::closeness;
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
@@ -51,6 +52,8 @@ pub(super) const ORCHESTRATOR: &str = "@root";
 const LOCK_STALE: Duration = Duration::from_mins(10);
 /// How long a removal waits for the pass holding the lock.
 const HOLD_WAIT: Duration = Duration::from_mins(1);
+/// Room for closeness to shipping under a ticket's class, above `closeness::NOT_STARTED`.
+const BEHIND_SPAN: usize = 8;
 
 /// How `repo` stacks and how deep, from its committed config.
 type Stackings = BTreeMap<String, (Stacking, u32)>;
@@ -767,9 +770,22 @@ fn unlisted(item: &Item) -> Option<WorkRow> {
     .ok()
 }
 
+/// How far `item`'s work is from shipping.
+fn behind(meta: &Path, item: &Item) -> u32 {
+    item.workspace
+        .as_deref()
+        .map_or(closeness::NOT_STARTED, |ws| {
+            closeness::of_workspace(meta, ws)
+        })
+}
+
 /// The names, the armada that goes first leading, so it takes the free places.
-fn by_priority(mut armadas: Vec<Armada>) -> Vec<String> {
-    armadas.sort_by_key(|armada| armada.priority.unwrap_or(DEFAULT));
+fn by_priority(mut armadas: Vec<Armada>, meta: &Path) -> Vec<String> {
+    armadas.sort_by_cached_key(|armada| {
+        let priority = armada.priority.unwrap_or(DEFAULT);
+
+        (priority, standing(armada, |item| behind(meta, item)))
+    });
 
     armadas.into_iter().map(|armada| armada.name).collect()
 }
@@ -871,7 +887,16 @@ fn pass(
     let stacking = stackings(ctx, &armada)?;
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let ranks = ranks(ctx, &armada);
-    let class = |item: &Item| ranks.get(&item.key()).copied().unwrap_or(usize::MAX);
+    let meta = ctx.env.meta();
+    let class = |item: &Item| {
+        let rank = ranks
+            .get(&item.key())
+            .copied()
+            .unwrap_or(usize::MAX / BEHIND_SPAN);
+        let behind = usize::try_from(behind(&meta, item)).unwrap_or(0);
+
+        rank.saturating_mul(BEHIND_SPAN).saturating_add(behind)
+    };
     let limits = Limits {
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
@@ -963,7 +988,7 @@ pub(crate) fn once(
 ) -> Result<Vec<String>, Failure> {
     let names = match name {
         Some(name) => vec![store::read(ctx, name)?.name],
-        None => by_priority(store::all(ctx)?),
+        None => by_priority(store::all(ctx)?, &ctx.env.meta()),
     };
 
     if names.is_empty() {

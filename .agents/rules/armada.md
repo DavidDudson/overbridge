@@ -11,7 +11,7 @@ paths:
 - Settle an item as merged only once its change is on the default branch (`ob-life/src/armada/landing.rs`), never on a `MERGED` state alone.
 - Make a repeated pass with unchanged facts do nothing.
 - While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move: stalled, blocked, or its workspace waiting on the user or iceboxed. An open PR awaiting review still counts as moving. Never stop a running workspace for it.
-- Order by `(armada priority, ticket class)`, lower first, as two integers. Outside `ob-life` read it only through `ob_fs::armada_priority`: a workspace in no armada counts as the default. Never write it to a tracker or to a ticket's own priority.
+- Order by `(armada priority, ticket class)`, lower first, as two integers. Only among equals, order by closeness to shipping (`ob_fs::closeness`), across armadas by `ob_armada::standing`. Outside `ob-life` read it only through `ob_fs::armada_priority`: a workspace in no armada counts as the default. Never write it to a tracker or to a ticket's own priority.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
 - Start an item only when the server can run its agent.

@@ -4,8 +4,8 @@ use std::cell::Cell as Shared;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, FontFeatures, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
+    AnyElement, App, Div, FontFeatures, FontWeight, InteractiveElement as _, IntoElement as _,
+    MouseButton, ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
@@ -18,7 +18,7 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
+    CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
     PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts,
     line_breaks, list_rows, repo_of, type_into,
 };
@@ -104,37 +104,36 @@ fn two_sided(view: &RowView, mode: Mode) -> bool {
     mode == Mode::Words || matches!(view, RowView::Split { .. })
 }
 
-/// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
-const fn grounds(tone: Tone) -> (Token, Token) {
-    match tone {
-        Tone::Context | Tone::Removed | Tone::Changed => (Token::Deck, Token::Deck),
-        Tone::Added => (Token::DiffAdded, Token::DiffChanged),
-    }
-}
-
-/// Syntax colours on unchanged lines only; `None` inherits the pane's.
+/// Green and red as in difftastic, over any syntax colour, which only unchanged lines take; `None` inherits the pane's.
 const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
         Tone::Changed => None,
-        Tone::Added => Some(Token::InkBright),
-        Tone::Removed => Some(Token::InkMuted),
+        Tone::Added => Some(Token::DiffAddedInk),
+        Tone::Removed => Some(Token::DiffRemovedInk),
     }
 }
 
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
-        Tone::Added | Tone::Changed => Token::InkBright,
-        Tone::Context | Tone::Removed => Token::InkMuted,
+        Tone::Added => Token::DiffAddedInk,
+        Tone::Removed => Token::DiffRemovedInk,
+        Tone::Changed => Token::InkBright,
+        Tone::Context => Token::InkMuted,
     }
 }
 
-/// A marked row (cursor or selection) keeps its own, so it stays visible.
-const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
-    match tone {
-        Tone::Added if !marked => Some(Token::DiffAdded),
-        Tone::Added | Tone::Context | Tone::Removed | Tone::Changed => None,
+const fn weight(changed: bool) -> FontWeight {
+    if changed {
+        FontWeight::BOLD
+    } else {
+        FontWeight::NORMAL
     }
+}
+
+/// Bold does not show on a space, so a changed run of them is underlined.
+fn underlined(changed: bool, text: &str) -> bool {
+    changed && text.trim().is_empty()
 }
 
 /// The cursor row in a selection gets a bright bar, so the moving end stays visible.
@@ -312,6 +311,7 @@ pub struct DiffPane {
     scope: Scope,
     asked: Option<Scope>,
     refused: Option<&'static str>,
+    missed: Option<String>,
     turn: Option<TurnSpan>,
     note: Option<String>,
     draft: Option<Comment>,
@@ -350,6 +350,7 @@ impl DiffPane {
             scope: Scope::Branch,
             asked: None,
             refused: None,
+            missed: None,
             turn: None,
             note: None,
             draft: None,
@@ -696,6 +697,9 @@ impl DiffPane {
         };
         let items = self.state.comments().items();
         let mut lines = Vec::new();
+        if let Some(missed) = &self.missed {
+            lines.push(line(Token::StatusAttention, missed.clone()));
+        }
         if let Some(reply) = &self.reply {
             lines.push(line(Token::InkMuted, format!("Reply on {}", reply.about)));
             lines.push(line(Token::InkBright, format!("> {}_", tail(&reply.body))));
@@ -974,6 +978,29 @@ impl DiffPane {
         self.state.open_file(file, self.rows);
     }
 
+    /// Selects the code a list row is about. False when the diff does not hold it, which the pane then says.
+    pub fn show_code(&mut self, code: &CodeRef) -> bool {
+        self.listing = None;
+        self.fit_rows();
+        let missed = self.state.show_code(code, self.rows).err();
+        self.missed = missed.map(|why| code.missed(why));
+        // the sentence takes a row from the diff
+        self.fit_rows();
+        missed.is_none()
+    }
+
+    fn forget_missed(&mut self) {
+        if self.missed.take().is_some() {
+            self.fit_rows();
+        }
+    }
+
+    /// What [`Self::show_code`] could not find, until the next key.
+    #[must_use]
+    pub fn missed(&self) -> Option<&str> {
+        self.missed.as_deref()
+    }
+
     pub fn set_trail(&mut self, trail: Trail) -> bool {
         if self.draft.is_some() {
             self.keep_trail(trail);
@@ -1020,6 +1047,7 @@ impl DiffPane {
     pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
         self.refused = None;
+        self.missed = None;
         self.refresh_in_place(files, focus);
     }
 
@@ -1110,7 +1138,7 @@ impl DiffPane {
         rgb(self.theme.color(token).hex())
     }
 
-    fn number(&self, cell: &Cell, marked: bool, side: Side, gutter: Gutter<'_>) -> Div {
+    fn number(&self, cell: &Cell, side: Side, gutter: Gutter<'_>) -> Div {
         let (number, tone, finding) = (cell.number, cell.tone, cell.finding);
         let noted = match side {
             Side::Old => gutter.old,
@@ -1136,10 +1164,6 @@ impl DiffPane {
                     .child(COMMENT_GLYPH)
             }))
             .child(number.to_string());
-        let column = match number_ground(tone, marked) {
-            Some(token) => column.bg(self.colour(token)),
-            None => column,
-        };
         let on_pick = gutter.on_pick.filter(|_| !self.read_only);
         self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
@@ -1149,7 +1173,6 @@ impl DiffPane {
         &self,
         number: Option<usize>,
         cell: &Cell,
-        marked: bool,
         (side, gutter): (Side, Gutter<'_>),
     ) -> Div {
         number.map_or_else(
@@ -1161,7 +1184,7 @@ impl DiffPane {
                     segments: Vec::new(),
                     finding: cell.finding.filter(|_| side == Side::New),
                 };
-                self.number(&cell, marked, side, gutter)
+                self.number(&cell, side, gutter)
             },
         )
     }
@@ -1177,8 +1200,9 @@ impl DiffPane {
             Some(token) => piece.text_color(self.colour(token)),
             None => piece,
         };
-        if segment.changed {
-            piece.bg(self.colour(grounds(tone).1))
+        let piece = piece.font_weight(weight(segment.changed));
+        if underlined(segment.changed, &segment.text) {
+            piece.underline()
         } else {
             piece
         }
@@ -1215,7 +1239,6 @@ impl DiffPane {
             .min_w(px(0.0))
             .overflow_hidden()
             .whitespace_nowrap()
-            .bg(self.colour(grounds(cell.tone).0))
             .children(lines)
     }
 
@@ -1260,7 +1283,7 @@ impl DiffPane {
         }
     }
 
-    fn half(&self, cell: Option<&Cell>, marked: bool, at: (Side, Gutter<'_>)) -> Div {
+    fn half(&self, cell: Option<&Cell>, at: (Side, Gutter<'_>)) -> Div {
         let side = div()
             .flex()
             .flex_row()
@@ -1269,7 +1292,7 @@ impl DiffPane {
             .overflow_hidden();
         match cell {
             Some(cell) => side
-                .child(self.number(cell, marked, at.0, at.1))
+                .child(self.number(cell, at.0, at.1))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.half))),
             None => side.bg(self.colour(Token::Deck)),
         }
@@ -1289,7 +1312,7 @@ impl DiffPane {
             )
     }
 
-    fn body(&self, view: &RowView, marked: bool, gutter: Gutter<'_>) -> Div {
+    fn body(&self, view: &RowView, gutter: Gutter<'_>) -> Div {
         let wide = div()
             .flex()
             .flex_row()
@@ -1366,15 +1389,15 @@ impl DiffPane {
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
             RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
             RowView::Line { old, new, cell } if self.state.mode() == Mode::Words => wide
-                .child(self.side_number(*old, cell, marked, (Side::Old, gutter)))
-                .child(self.side_number(*new, cell, marked, (Side::New, gutter)))
+                .child(self.side_number(*old, cell, (Side::Old, gutter)))
+                .child(self.side_number(*new, cell, (Side::New, gutter)))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.words))),
             RowView::Line { cell, .. } => wide
-                .child(self.number(cell, marked, Side::New, gutter))
+                .child(self.number(cell, Side::New, gutter))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.line))),
             RowView::Split { left, right } => wide
-                .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
-                .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
+                .child(self.half(left.as_ref(), (Side::Old, gutter)))
+                .child(self.half(right.as_ref(), (Side::New, gutter))),
         }
     }
 
@@ -1446,7 +1469,7 @@ impl DiffPane {
                             .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
                     ),
             )
-            .child(self.body(view, marked, gutter));
+            .child(self.body(view, gutter));
         if marked {
             row.bg(self.colour(Token::Selected))
         } else {
@@ -1859,6 +1882,7 @@ impl DiffPane {
             return KeyOutcome::Ignored;
         }
         self.drop_stale_column();
+        self.forget_missed();
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
@@ -1993,6 +2017,29 @@ mod tests {
         };
         pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
         pane
+    }
+
+    #[test]
+    fn code_outside_the_diff_is_said_until_the_next_key() {
+        let mut pane = DiffPane::new(
+            vec![file("a.rs", "x")],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        let held = pane.show_code(&CodeRef {
+            repo: String::new(),
+            pr: None,
+            path: "gone.rs".to_owned(),
+            old: false,
+            lines: None,
+        });
+        let said = pane.missed().map(str::to_owned);
+        press(&mut pane, "j", ob_gui_api::Modifiers::NONE);
+
+        assert_eq!(
+            (held, said.as_deref(), pane.missed()),
+            (false, Some("gone.rs is outside this diff"), None)
+        );
     }
 
     #[test]
@@ -3041,48 +3088,44 @@ Binary files a/i.png and b/i.png differ
     fn a_diff_line_is_coloured_by_its_tone() {
         let syntax = Some(Token::SyntaxKeyword);
         let cases = [
-            (
-                Tone::Context,
-                (Token::Deck, syntax, Token::InkMuted, "\u{a0}\u{a0}"),
-                [None, None],
-            ),
+            (Tone::Context, (syntax, Token::InkMuted, "\u{a0}\u{a0}")),
             (
                 Tone::Added,
-                (
-                    Token::DiffAdded,
-                    Some(Token::InkBright),
-                    Token::InkBright,
-                    "+\u{a0}",
-                ),
-                [Some(Token::DiffAdded), None],
+                (Some(Token::DiffAddedInk), Token::DiffAddedInk, "+\u{a0}"),
             ),
             (
                 Tone::Removed,
                 (
-                    Token::Deck,
-                    Some(Token::InkMuted),
-                    Token::InkMuted,
+                    Some(Token::DiffRemovedInk),
+                    Token::DiffRemovedInk,
                     "\u{2212}\u{a0}",
                 ),
-                [None, None],
             ),
         ];
-        for (tone, drawn, numbers) in cases {
+        for (tone, drawn) in cases {
             assert_eq!(
-                (
-                    grounds(tone).0,
-                    text_token(tone, syntax),
-                    gutter_token(tone),
-                    sign(tone)
-                ),
+                (text_token(tone, syntax), gutter_token(tone), sign(tone)),
                 drawn,
                 "{tone:?}"
             );
-            assert_eq!(
-                [false, true].map(|marked| number_ground(tone, marked)),
-                numbers,
-                "{tone:?}"
-            );
         }
+    }
+
+    #[test]
+    fn only_a_changed_run_of_spaces_is_underlined() {
+        let cases = [(true, "  "), (true, "\t"), (true, "two"), (false, " ")];
+
+        assert_eq!(
+            cases.map(|(changed, text)| underlined(changed, text)),
+            [true, true, false, false]
+        );
+    }
+
+    #[test]
+    fn only_changed_words_are_bold() {
+        assert_eq!(
+            [true, false].map(weight),
+            [FontWeight::BOLD, FontWeight::NORMAL]
+        );
     }
 }
