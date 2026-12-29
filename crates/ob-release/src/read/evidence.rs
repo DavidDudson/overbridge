@@ -1,4 +1,4 @@
-//! The [`Evidence`] for one commit, from the parts of the reply that [`super::query_part`] asks for.
+//! The [`crate::steps::Evidence`] for one commit, from the parts of the reply that [`super::query_part`] asks for.
 
 use serde_json::Value;
 
