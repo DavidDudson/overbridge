@@ -16,7 +16,7 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 use ob_browser::{
     BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Launch, Modifiers, MouseEvent,
-    MouseKind, ProfileScope, ScreencastConfig, args, normalize_url, profile_dir, window_class,
+    MouseKind, ScreencastConfig, args, normalize_url, window_class,
 };
 use ob_gui_api::control_ids::{
     BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_START, ControlId,
@@ -282,10 +282,8 @@ fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str) {
     }
 }
 
-/// Always the workspace's own profile, whatever `browser.profile` says.
 fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String> {
-    let meta = shell.root.join(".overbridge");
-    let profile = profile_dir(&meta, ProfileScope::Workspace, repo, ws).map_err(|why| why.to_string())?;
+    let profile = browser_panel::profile(&shell.root, repo, ws)?;
     let class = window_class(ws).map_err(|why| why.to_string())?;
     std::fs::create_dir_all(&profile).map_err(|why| why.to_string())?;
     let program = std::env::var("OVERBRIDGE_BROWSER_BIN").unwrap_or_else(|_| PROGRAM.to_owned());

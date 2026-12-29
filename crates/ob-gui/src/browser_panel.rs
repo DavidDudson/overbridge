@@ -1,9 +1,10 @@
 //! What the browser side does, decided without a window.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_browser::{DEFAULT_IDLE_CLOSE_MINUTES, MouseKind};
+use ob_browser::{DEFAULT_IDLE_CLOSE_MINUTES, MouseKind, ProfileScope, profile_dir};
 use ob_proto::gui::{AppBrowser, AppRow, RunStatus};
 
 /// The checkout whose profile a workspace's page uses, and the running app it opens.
@@ -165,6 +166,12 @@ pub(crate) fn wheel(delta_x: f32, delta_y: f32) -> MouseKind {
     }
 }
 
+/// Always the workspace's own profile, whatever `browser.profile` says.
+pub(crate) fn profile(root: &Path, repo: &str, ws: &str) -> Result<PathBuf, String> {
+    profile_dir(&root.join(".overbridge"), ProfileScope::Workspace, repo, ws)
+        .map_err(|why| why.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,6 +284,16 @@ mod tests {
                 delta_x: 0,
                 delta_y: 40
             }
+        );
+    }
+
+    #[test]
+    fn each_workspace_browses_with_its_own_profile() {
+        let dir = |ws| profile(Path::new("/root"), "web", ws).unwrap();
+
+        assert_eq!(
+            [dir("w1"), dir("w2")],
+            ["/root/.overbridge/browser/web/w1", "/root/.overbridge/browser/web/w2"].map(PathBuf::from)
         );
     }
 }
