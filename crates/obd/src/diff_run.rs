@@ -1,12 +1,11 @@
 //! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
 //!
 //! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
-//! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
-//! tells the frontends when it moved, whoever moved it.
+//! daemon runs; this module reads.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hyper::header::{ACCEPT, CONTENT_TYPE};
 use hyper::{HeaderMap, Response};
@@ -34,23 +33,11 @@ const PREFIX: &str = "/view/diff/";
 /// How long one `git` read may take.
 const GIT_LIMIT: Duration = Duration::from_secs(10);
 
-/// How often a watched workspace's diff is read again.
-const POLL: Duration = Duration::from_secs(2);
-
-/// How long after its last read a workspace's diff stays watched.
-const WATCH_TTL: Duration = Duration::from_secs(300);
-
 /// The workspace a `GET /view/diff/<ws>` path names.
 #[must_use]
 pub fn diff_of(path: &str) -> Option<&str> {
     path.strip_prefix(PREFIX)
         .filter(|name| !name.is_empty() && !name.contains('/'))
-}
-
-/// The event key of a workspace's diff.
-#[must_use]
-pub fn diff_key(ws: &str) -> String {
-    format!("diff:{ws}")
 }
 
 /// The diff host over the workspaces root.
@@ -108,8 +95,7 @@ impl DiffHandle {
                 Scope::Branch | Scope::Committed => self.pr_base(ws)?,
                 Scope::Uncommitted | Scope::Turn => None,
             };
-            self.host
-                .view_against(ws, scope, pr_base.as_deref(), Instant::now())?
+            self.host.view_against(ws, scope, pr_base.as_deref())?
         };
         self.annotate(ws, &mut view);
         view.edits = edits;
@@ -140,10 +126,6 @@ impl DiffHandle {
             };
             repo.notes = self.notes.notes(source, || analysed(source));
         }
-    }
-
-    fn changed(&self) -> Vec<String> {
-        self.host.changed(Instant::now(), WATCH_TTL)
     }
 }
 
@@ -386,25 +368,6 @@ fn respond(view: &DiffView, rkyv: bool) -> Response<Body> {
             .body(full(bytes))
             .unwrap_or_default(),
         Err(error) => failed(error.to_string()),
-    }
-}
-
-/// Looks at the watched diffs every `POLL` and hands the key of each workspace that moved to `publish`. Never returns.
-pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 'static) {
-    let mut tick = tokio::time::interval(POLL);
-    loop {
-        tick.tick().await;
-        let worker = handle.clone();
-        let Ok(moved) = tokio::task::spawn_blocking(move || {
-            crate::meter::tally("diff-watch", || worker.changed())
-        })
-        .await
-        else {
-            continue;
-        };
-        for ws in moved {
-            publish(&diff_key(&ws));
-        }
     }
 }
 
