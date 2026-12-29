@@ -24,7 +24,7 @@ Put every file in the scratchpad. Sample finished pull request runs:
 
 ```sh
 gh run list -R <owner>/<repo> --event pull_request --status completed --limit 100 --json databaseId,workflowName,headBranch,headSha,conclusion,createdAt > <scratch>/runs.json
-jq -r '.[].databaseId' <scratch>/runs.json | xargs -I RUN gh api "repos/<owner>/<repo>/actions/runs/RUN/jobs?filter=all&per_page=100" --jq '.jobs[]' > <scratch>/jobs.jsonl
+jq -r '.[].databaseId' <scratch>/runs.json | xargs -I RUN gh api --paginate "repos/<owner>/<repo>/actions/runs/RUN/jobs?filter=all&per_page=100" --jq '.jobs[]' > <scratch>/jobs.jsonl
 ```
 
 Add `--workflow <name>` for one workflow. This costs one API call per run; on a rate limit, stop and report the smaller sample.
@@ -37,18 +37,20 @@ Add `--workflow <name>` for one workflow. This costs one API call per run; on a 
 jq -n --slurpfile runs <scratch>/runs.json --slurpfile jobs <scratch>/jobs.jsonl -f <skill folder>/ci-stats.jq > <scratch>/stats.json
 ```
 
+When a workflow has gate jobs (they only report other jobs' results), add `--arg gates '<regex of their names>'`. Without it a gate fails beside every real failure and no job is ever `sole`.
+
 All times are minutes. Take every number in the report from this file.
 
 - `wall` and `critical_path` cover first attempts in which every job passed. `wall` includes queueing; `critical_path` is execution only.
 - The critical path is read from job timestamps. Check it against the workflow's `needs` graph before recommending a change to it.
 - `billed_minutes` rounds each job up to a minute, times 10 on macOS and 2 on Windows, 0 on self-hosted. A public repo pays nothing for standard runners: say which applies.
 - `red_rate` is failed runs over passed and failed runs, on each run's latest attempt. Cancelled runs are left out.
-- `per_pr` groups runs by head branch, within the sample only.
+- `per_pr` groups runs by head branch, within the sample only. Forks that share a branch name count as one.
 - A `queue` p50 that is large next to `run` means runner concurrency, so fewer jobs beat faster jobs.
 
 ## 3. Explain failures
 
-For the top ten `failures` rows, read one or two examples with `mcp__overbridge__ci_logs {"job": "<id>"}`. For another repo, use `gh run view -R <owner>/<repo> --job <id> --log-failed`. A gate job that only reports other jobs' results (such as `ci-ok`) is not a cause: count it only where the jobs it waits on were cancelled or failed for a reason you can name. Group rows by cause, not by job, and give each cause:
+For the top ten `failures` rows, read one or two examples with `mcp__overbridge__ci_logs {"repo": "<repo>", "job": "<id>"}`. For a repo this workspace does not hold, use `gh run view -R <owner>/<repo> --job <id> --log-failed`. Group rows by cause, not by job, and give each cause:
 
 | Cause | Catch it locally with |
 | --- | --- |

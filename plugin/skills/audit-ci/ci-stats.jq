@@ -9,28 +9,34 @@ def spread: {n: length, p50: pct(0.5), p90: pct(0.9)};
 def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null;
 def took: [(.completed_at | secs) - (.started_at | secs), 0] | max;
 def waited: [(.started_at | secs) - (.created_at | secs), 0] | max;
-def rate:
+# The runner's per-minute billing multiplier.
+def billing_multiplier:
   (.labels // [] | map(ascii_downcase)) as $labels
   | if any($labels[]; . == "self-hosted") then 0
     elif any($labels[]; startswith("macos")) then 10
     elif any($labels[]; startswith("windows")) then 2
     else 1 end;
-def billed: ((took / 60) | ceil) * rate;
+def billed: ((took / 60) | ceil) * billing_multiplier;
 def total(f): map(f) | add // 0;
 def failed: .conclusion == "failure" or .conclusion == "timed_out";
+
+# --arg gates <regex>: jobs that only report other jobs' results.
+def gate: ($ARGS.named.gates) as $gates | $gates != null and (.name | test($gates));
+# GitHub can queue a job a few seconds before the job it waits on is marked complete.
+def queue_slack: 5;
 
 # The chain that ends at the last job to finish: each step back is the job that finished
 # last before this one was queued, which is what it was waiting on.
 def chain:
   . as $all
   | def back($job):
-      [$all[] | select(.id != $job.id and (.completed_at | secs) <= ($job.created_at | secs) + 5
+      [$all[] | select(.id != $job.id and (.completed_at | secs) <= ($job.created_at | secs) + queue_slack
         and (.started_at | secs) < ($job.started_at | secs))]
       | if length == 0 then [$job] else back(max_by(.completed_at | secs)) + [$job] end;
   back(max_by(.completed_at | secs));
 
 ($runs[0] | map({key: (.databaseId | tostring), value: .}) | from_entries) as $run
-| [$jobs[] | select(ran) | ($run[.run_id | tostring]) as $r | select($r != null)
+| [$jobs | group_by([.run_id, .name, .started_at, .completed_at])[] | min_by(.run_attempt) | select(ran) | ($run[.run_id | tostring]) as $r | select($r != null)
     | . + {workflow: $r.workflowName, branch: $r.headBranch, sha: $r.headSha, queued_at: $r.createdAt}] as $rows
 | ($rows | group_by([.run_id, .run_attempt])) as $attempts
 | [$attempts[]
@@ -50,7 +56,7 @@ def chain:
       | ($green | map(select(.workflow == $name))) as $g
       | {
           workflow: $name,
-          red_rate: ([$runs[0][] | select(.workflowName == $name)
+          red_rate: ([$runs[0][] | select(.workflowName == $name and (.databaseId as $id | any($rows[]; .run_id == $id)))
               | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out")]
             | if length == 0 then null else (map(select(failed)) | length) / length * 100 | round / 100 end),
           wall: ($g | map(.wall | mins) | spread),
@@ -67,9 +73,10 @@ def chain:
               on_critical_path: ([$g[].chain[] | select(.name == $job)] | length)
             }] | sort_by(-.minutes))
         }] | sort_by(-.minutes),
-    per_pr: ([$rows | group_by(.branch)[] | {minutes: (total(took) | mins), runs: (map(.run_id) | unique | length)}]
-      | {minutes: (map(.minutes) | spread), runs: (map(.runs) | spread)}),
-    failures: ([$attempts[] | (map(select(failed)) | length) as $together | .[] | select(failed)
+    per_pr: ([$rows | group_by(.branch)[]
+        | {minutes: (total(took) | mins), billed_minutes: total(billed), runs: (map(.run_id) | unique | length)}]
+      | {minutes: (map(.minutes) | spread), billed_minutes: (map(.billed_minutes) | spread), runs: (map(.runs) | spread)}),
+    failures: ([$attempts[] | (map(select(failed and (gate | not))) | length) as $together | .[] | select(failed and (gate | not))
         | . as $job
         | {
             workflow, job: .name, id, sha,

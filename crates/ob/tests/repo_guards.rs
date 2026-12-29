@@ -1682,6 +1682,9 @@ const CI_JOBS: &str = r#"
 {"id":12,"run_id":1,"run_attempt":1,"name":"build","conclusion":"success","labels":["macos-14"],"created_at":"2026-01-01T00:02:00Z","started_at":"2026-01-01T00:03:00Z","completed_at":"2026-01-01T00:07:30Z"}
 {"id":13,"run_id":1,"run_attempt":1,"name":"docs","conclusion":"skipped","labels":[],"created_at":"2026-01-01T00:00:00Z","started_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:00:00Z"}
 {"id":21,"run_id":2,"run_attempt":1,"name":"test","conclusion":"failure","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:03:00Z","steps":[{"name":"cargo test","conclusion":"failure"}]}
+{"id":23,"run_id":2,"run_attempt":1,"name":"ok","conclusion":"failure","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:03:00Z","started_at":"2026-01-01T01:03:00Z","completed_at":"2026-01-01T01:03:10Z"}
+{"id":24,"run_id":2,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
+{"id":25,"run_id":2,"run_attempt":2,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
 {"id":22,"run_id":2,"run_attempt":2,"name":"test","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:10:00Z","completed_at":"2026-01-01T01:13:00Z"}
 "#;
 
@@ -1689,8 +1692,9 @@ const CI_JOBS: &str = r#"
 #[case::wall_includes_queueing("/workflows/0/wall/p50", "7.5")]
 #[case::critical_path_is_execution_of_the_chain("/workflows/0/critical_path/p50", "5.5")]
 #[case::half_the_finished_runs_are_red("/workflows/0/red_rate", "0.5")]
-#[case::skipped_jobs_are_left_out("/sample/jobs", "4")]
-#[case::macos_minutes_round_up_times_ten("/workflows/0/billed_minutes", "57")]
+#[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "6")]
+#[case::macos_minutes_round_up_times_ten("/workflows/0/billed_minutes", "59")]
+#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "51")]
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]
@@ -1706,6 +1710,7 @@ fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String>
         .arg(&jobs)
         .arg("-f")
         .arg(repo().join("plugin/skills/audit-ci/ci-stats.jq"))
+        .args(["--arg", "gates", "^ok$"])
         .output()
         .map_err(|error| error.to_string())?;
     let stats: serde_json::Value = serde_json::from_slice(&out.stdout)
