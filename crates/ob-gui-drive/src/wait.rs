@@ -4,8 +4,9 @@ use std::time::Duration;
 
 /// How long the window must draw nothing to count as done with a step.
 pub(crate) const QUIET: Duration = Duration::from_millis(150);
-/// The quiet after the pointer travels: longer than the delay before the window opens a hover popover.
-pub(crate) const HOVER_QUIET: Duration = Duration::from_millis(700);
+/// The least a step that moves the pointer takes: longer than the delay before the window opens a hover popover. A longer quiet
+/// would not do, since a focused text field redraws each time its cursor blinks.
+pub(crate) const HOVER_DWELL: Duration = Duration::from_millis(700);
 /// How long one step may take before the run fails.
 pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_millis(10);
@@ -16,12 +17,12 @@ pub(crate) trait Watch {
     fn pause(&mut self, time: Duration);
 }
 
-/// Returns once the window has drawn nothing for `wanted`. With `redraw`, it must first have drawn since `before`.
+/// Returns once at least `dwell` has passed and the window has stopped drawing. With `redraw`, it must first have drawn since `before`.
 pub(crate) fn settle(
     watch: &mut impl Watch,
     before: u64,
     redraw: bool,
-    wanted: Duration,
+    dwell: Duration,
 ) -> Result<(), String> {
     let mut seen = before;
     let mut quiet = Duration::ZERO;
@@ -36,7 +37,7 @@ pub(crate) fn settle(
             Duration::ZERO
         };
         seen = now;
-        if quiet >= wanted && (!redraw || seen > before) {
+        if spent >= dwell && quiet >= QUIET && (!redraw || seen > before) {
             return Ok(());
         }
     }
@@ -77,31 +78,31 @@ mod tests {
     #[test]
     fn a_step_ends_once_the_window_is_quiet_or_fails_at_the_limit() {
         let cases = [
-            (0, false, QUIET, Ok(()), 15),
-            (0, false, HOVER_QUIET, Ok(()), 70),
-            (3, true, QUIET, Ok(()), 18),
+            (0, false, Duration::ZERO, Ok(()), 15),
+            (0, false, HOVER_DWELL, Ok(()), 70),
+            (3, true, Duration::ZERO, Ok(()), 18),
             (
                 0,
                 true,
-                QUIET,
+                Duration::ZERO,
                 Err("the window did not redraw within 10s".into()),
                 1000,
             ),
             (
                 u64::MAX,
                 true,
-                QUIET,
+                Duration::ZERO,
                 Err("the window was still drawing after 10s".into()),
                 1000,
             ),
         ];
-        for (draws_until, redraw, quiet, want, ticks) in cases {
+        for (draws_until, redraw, dwell, want, ticks) in cases {
             let mut fake = Fake {
                 tick: 0,
                 draws_until,
                 frames: 0,
             };
-            assert_eq!(settle(&mut fake, 0, redraw, quiet), want);
+            assert_eq!(settle(&mut fake, 0, redraw, dwell), want);
             assert_eq!(fake.tick, ticks);
         }
     }

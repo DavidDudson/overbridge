@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::pointer::Pointer;
 use crate::script::{Button, Point, Step, path};
-use crate::wait::{HOVER_QUIET, QUIET, Watch, settle};
+use crate::wait::{HOVER_DWELL, Watch, settle};
 
 /// The pace of pointer travel, so a recording shows it. It synchronises nothing.
 const FRAME: Duration = Duration::from_millis(16);
@@ -106,7 +106,7 @@ impl Run<'_> {
             y: self.size.1 / 2,
         };
         pointer.motion(start)?;
-        settle(&mut log, 0, true, QUIET)?;
+        settle(&mut log, 0, true, Duration::ZERO)?;
         self.steps
             .iter()
             .try_fold(start, |at, (line, step)| {
@@ -114,15 +114,15 @@ impl Run<'_> {
                 let next = act(&mut pointer, at, step, self.shots)?;
                 // a move may cross nothing that reacts, and a shot only reads
                 let redraw = !matches!(step, Step::Move(_) | Step::Shot(_));
-                let quiet = match step {
-                    Step::Move(_) | Step::Drag(_) => HOVER_QUIET,
+                let dwell = match step {
+                    Step::Move(_) | Step::Drag(_) => HOVER_DWELL,
                     Step::Click(_)
                     | Step::Scroll(_)
                     | Step::Text(_)
                     | Step::Key { .. }
-                    | Step::Shot(_) => QUIET,
+                    | Step::Shot(_) => Duration::ZERO,
                 };
-                settle(&mut log, before, redraw, quiet)
+                settle(&mut log, before, redraw, dwell)
                     .map(|()| next)
                     .map_err(|why| format!("line {line}: {why}"))
             })

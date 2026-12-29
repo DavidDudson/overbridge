@@ -579,7 +579,7 @@ impl Shell {
         let changelog = changelog_host::State::load(&root, keep, &entries);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
-        let section = views_section(&launch.settings);
+        let section = views_section(&launch.settings, launch.options);
         terminals.configure(&section, launch.settings.sock.as_deref());
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
@@ -7187,11 +7187,16 @@ impl Render for Shell {
     }
 }
 
-fn views_section(settings: &Settings) -> GuiViewsSection {
-    settings
+fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
+    let section = settings
         .sock
         .as_ref()
-        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+    // a scripted run counts renders as answers to its steps, so the cursor holds still
+    GuiViewsSection {
+        cursor_blink: section.cursor_blink && !options.report_frames,
+        ..section
+    }
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
