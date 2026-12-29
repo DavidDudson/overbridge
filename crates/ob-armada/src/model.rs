@@ -144,6 +144,12 @@ pub struct Item {
     /// The status someone was told it is stuck in.
     #[serde(skip_serializing_if = "is_default")]
     pub told: Option<Status>,
+    /// When its workspace was started, in ms since the epoch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    /// When a pass saw it merged or dropped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landed_at: Option<u64>,
 }
 
 impl Item {
@@ -169,6 +175,8 @@ impl Item {
         self.frozen = false;
         self.waiting = false;
         self.shelf = None;
+        self.started_at = None;
+        self.landed_at = None;
     }
 }
 
@@ -191,6 +199,12 @@ pub struct Armada {
     /// Lower goes first; unset is the default every other workspace has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<u32>,
+    /// In ms since the epoch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
+    /// Set only on the record of a closed armada.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_at: Option<u64>,
     pub items: Vec<Item>,
 }
 
@@ -233,5 +247,90 @@ impl Armada {
     #[must_use]
     pub fn done(&self) -> bool {
         self.items.iter().all(|item| item.status.landed())
+    }
+
+    /// Finished for good, so a pass may close it: not the loop, not emptied by hand, and no workspace
+    /// still frozen by its pause.
+    #[must_use]
+    pub fn closable(&self) -> bool {
+        let frozen = |item: &Item| item.shelf == Some(Shelf::Frozen);
+
+        self.at_once.is_none()
+            && !self.items.is_empty()
+            && self.done()
+            && !self.items.iter().any(frozen)
+    }
+
+    /// Date each item of `open` that has since landed.
+    pub fn stamp_landed(&mut self, open: &[String], now_ms: u64) {
+        for item in &mut self.items {
+            if item.status.landed() && open.contains(&item.key()) {
+                item.landed_at = Some(now_ms);
+            }
+        }
+    }
+
+    /// The keys of the items still to land.
+    #[must_use]
+    pub fn open_keys(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .filter(|item| !item.status.landed())
+            .map(Item::key)
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::testing::{armada, put};
+
+    #[rstest]
+    #[case::every_item_landed(&[Status::Merged, Status::Dropped], None, None, true)]
+    #[case::a_stalled_item(&[Status::Merged, Status::Stalled], None, None, false)]
+    #[case::an_open_pr(&[Status::PrOpen], None, None, false)]
+    #[case::emptied_by_hand(&[], None, None, false)]
+    #[case::the_loop(&[Status::Merged], Some(1), None, false)]
+    #[case::a_frozen_workspace(&[Status::Merged], None, Some(Shelf::Frozen), false)]
+    fn only_a_finished_armada_closes(
+        #[case] states: &[Status],
+        #[case] at_once: Option<u32>,
+        #[case] shelf: Option<Shelf>,
+        #[case] closes: bool,
+    ) {
+        let ids = ["1", "2"];
+        let none: &[&str] = &[];
+        let items: Vec<(&str, &[&str])> = ids
+            .iter()
+            .take(states.len())
+            .map(|id| (*id, none))
+            .collect();
+        let mut found = armada(Mode::Merge, &items);
+        for (id, status) in ids.iter().zip(states) {
+            put(&mut found, id, *status);
+        }
+        found.at_once = at_once;
+        if let Some(item) = found.items.first_mut() {
+            item.shelf = shelf;
+        }
+
+        assert_eq!(found.closable(), closes);
+    }
+
+    #[test]
+    fn only_an_item_that_landed_just_now_is_dated() {
+        let mut found = armada(Mode::Merge, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        put(&mut found, "1", Status::Merged);
+        let open = found.open_keys();
+        put(&mut found, "2", Status::Merged);
+
+        found.stamp_landed(&open, 7);
+
+        let dated: Vec<Option<u64>> = found.items.iter().map(|item| item.landed_at).collect();
+        assert_eq!(dated, [None, Some(7), None]);
     }
 }

@@ -3,13 +3,12 @@
 //! A reply of the wrong shape (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the refresh fails that source with its own note.
 
 use std::collections::HashMap;
-use std::io::Read as _;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::process::Command;
 use std::time::Duration;
 
 use ob_ids::is_jira_key;
 use ob_proto::gui::LevelNames;
+use ob_spawn::Group;
 use serde_json::{Map, Value, json};
 
 use crate::gh_facts;
@@ -58,53 +57,19 @@ impl Runner for CommandRunner {
             return failed(String::new());
         };
         ob_meter::count_spawn(program);
-        let spawned = Command::new(program)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-        let Ok(mut child) = spawned else {
+        let mut command = Command::new(program);
+        command.args(args);
+        let Ok(done) = ob_spawn::run(&mut command, &[], RUN_LIMIT, Group::Shared) else {
             return failed(format!("{program}: cannot run"));
         };
-        let (tx, rx) = mpsc::channel();
-
-        if let Some(mut pipe) = child.stdout.take() {
-            let tx = tx.clone();
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((true, buf)).unwrap_or_default();
-            });
+        if done.timed_out {
+            return failed(format!(
+                "{program} timed out after {}s",
+                RUN_LIMIT.as_secs()
+            ));
         }
-
-        if let Some(mut pipe) = child.stderr.take() {
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((false, buf)).unwrap_or_default();
-            });
-        }
-        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-
-        for _ in 0..2 {
-            let Ok((is_stdout, buf)) = rx.recv_timeout(RUN_LIMIT) else {
-                child.kill().unwrap_or_default();
-                drop(child.wait());
-
-                return failed(format!(
-                    "{program} timed out after {}s",
-                    RUN_LIMIT.as_secs()
-                ));
-            };
-
-            if is_stdout {
-                stdout = buf;
-            } else {
-                stderr = buf;
-            }
-        }
-        let code = child.wait().ok().and_then(|string| string.code());
+        let (stdout, stderr) = (done.stdout, done.stderr);
+        let code = done.status.code();
 
         let out = Out {
             ok: code == Some(0),

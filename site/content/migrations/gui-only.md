@@ -21,6 +21,11 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
 - Delete any `sidebar-run` section from `config.yml`. It is ignored until the next major, which refuses it.
 - Stop any script that sends the `button-press` action.
 - The `@explore` tab's agent is not started.
+- Commands that only a person at a terminal called are refused; the window does their job or they are gone:
+  - `diff` (printing, with `--stats`). `diff open`, `focus`, `panel` and `patch` stay.
+  - `guard apply` and `reject`, `request ls`, `show`, `approve` and `deny`, `propose open`: decide in the window. `request grants` and `revoke` stay.
+  - `priority`, `reclaim` (`reclaim resume` stays), `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
+  - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
 Not yet available without tmux, even when it is installed:
 

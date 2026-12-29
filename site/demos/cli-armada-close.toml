@@ -1,0 +1,7 @@
+description = "In a terminal, a pass of overbridge armada tick closes an armada whose items have all landed, and overbridge armada ls --closed keeps its record."
+width = 1280
+height = 720
+video = "cli-armada-close-dfd4b868.mp4"
+video_sha256 = "dfd4b8685aff9ed292ca56e842df708436c601904c15fd63ab409e039b8538be"
+poster = "cli-armada-close-2be2647e.png"
+poster_sha256 = "2be2647e3156d072d4aab152eff8c8c8b27386067bb325109dba38c653feea3d"

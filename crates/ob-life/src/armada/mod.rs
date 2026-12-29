@@ -27,7 +27,7 @@ pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls [--closed] | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -166,6 +166,8 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         focus: None,
         at_once: None,
         priority,
+        created_at: Some(ctx.now_ms),
+        closed_at: None,
         items: items_of(listed)?,
     };
     let focus = parsed
@@ -302,13 +304,18 @@ fn stuck_focus(ctx: &Ctx<'_>, armada: &Armada) -> Result<Option<String>, Failure
 
 fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
     let paused = if armada.paused { ", paused" } else { "" };
+    let closed = if armada.closed_at.is_some() {
+        ", closed"
+    } else {
+        ""
+    };
     let at_once = armada
         .at_once
         .map_or_else(String::new, |most| format!(", {most} at once"));
 
     drop(writeln!(
         ctx.out,
-        "{} ({} mode{at_once}{}{paused})",
+        "{} ({} mode{at_once}{}{paused}{closed})",
         armada.name,
         mode_word(armada.mode),
         priority_word(armada)
@@ -323,7 +330,7 @@ fn report(ctx: &mut Ctx<'_>, armada: &Armada) {
 
 fn status(ctx: &mut Ctx<'_>, name: Option<&str>, json: bool) -> Result<(), Failure> {
     let armadas = match name {
-        Some(name) => vec![store::read(ctx, name)?],
+        Some(name) => vec![store::read_or_closed(ctx, name)?],
         None => store::all(ctx)?,
     };
 
@@ -360,8 +367,14 @@ fn status(ctx: &mut Ctx<'_>, name: Option<&str>, json: bool) -> Result<(), Failu
     Ok(())
 }
 
-fn list(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    for armada in store::all(ctx)? {
+fn list(ctx: &mut Ctx<'_>, closed: bool) -> Result<(), Failure> {
+    let armadas = if closed {
+        store::closed(ctx)?
+    } else {
+        store::all(ctx)?
+    };
+
+    for armada in armadas {
         let landed = armada
             .items
             .iter()
@@ -589,7 +602,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "at-once",
             "priority",
         ],
-        &["json"],
+        &["json", "closed"],
     )?;
     let words: Vec<&str> = parsed.positionals.iter().map(String::as_str).collect();
 
@@ -606,7 +619,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     match words.as_slice() {
         ["create", name] => create(ctx, name, &parsed),
         ["loop", items @ ..] if !items.is_empty() => queue(ctx, items, &parsed),
-        ["ls"] => list(ctx),
+        ["ls"] => list(ctx, parsed.flag("closed")),
         ["status"] => status(ctx, None, parsed.flag("json")),
         ["status", name] => status(ctx, Some(name), parsed.flag("json")),
         ["add", name, id] => add(ctx, (name, id), &parsed),

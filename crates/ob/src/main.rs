@@ -134,7 +134,7 @@ fn main() -> Result<()> {
     reason = "a refused pane ends the process before routing"
 )]
 fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
-    match front(&args) {
+    match front(&args, ob_proc::next_major()) {
         Front::Run => args,
         Front::Window => vec!["up".into()],
         Front::Pane => {
@@ -143,6 +143,16 @@ fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
                 std::io::stderr(),
                 "overbridge: `{}` is a terminal pane, which the window replaces. Run `overbridge gui`",
                 args.join(std::ffi::OsStr::new(" ")).to_string_lossy()
+            )
+            .unwrap_or_default();
+            std::process::exit(1);
+        }
+        Front::Removed => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(
+                std::io::stderr(),
+                "overbridge: `{}` was removed. Use the window: run `overbridge gui`",
+                ob::caller_name(&args)
             )
             .unwrap_or_default();
             std::process::exit(1);
@@ -190,16 +200,17 @@ fn external_or_unknown(args: &[std::ffi::OsString], started: std::time::Instant)
         .first()
         .map_or_default(|first| first.to_string_lossy().into_owned());
 
+    let next_major = ob_proc::next_major();
     let Some(program) = args
         .first()
         .and_then(|first| first.to_str())
-        .and_then(|first| ob_cli::help::external_command(first, &path))
+        .and_then(|first| ob_cli::help::external_command(first, &path, next_major))
     else {
         // a closed stderr cannot be reported anywhere
         writeln!(
             std::io::stderr(),
             "overbridge: {}",
-            ob_cli::help::unknown(&name, &path)
+            ob_cli::help::unknown(&name, &path, next_major)
         )
         .unwrap_or_default();
         note_call(args, started, Some(CallRoute::Rust), Some(1));

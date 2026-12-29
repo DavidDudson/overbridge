@@ -1,11 +1,10 @@
 //! Running `git`: one bounded call, with its stdin and the stderr of a failure.
 
-use std::io::{Read, Write as _};
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
+use std::process::Command;
 use std::time::Duration;
+
+use ob_spawn::Group;
 
 use crate::error::Failure;
 
@@ -59,63 +58,30 @@ impl SystemGit {
         args: &[&str],
         input: &str,
     ) -> Result<Vec<u8>, Failure> {
-        let mut child = Command::new("git")
+        let mut command = Command::new("git");
+        command
             .args(args)
             .current_dir(dir)
-            .envs(index.map(|path| ("GIT_INDEX_FILE", path)))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .envs(index.map(|path| ("GIT_INDEX_FILE", path)));
+        let done = ob_spawn::run(&mut command, input.as_bytes(), self.timeout, Group::Shared)
             .map_err(Failure::from)?;
-        let mut stdin = child.stdin.take().ok_or_else(|| Failure::new("no stdin"))?;
-        let stdout = drain(
-            child
-                .stdout
-                .take()
-                .ok_or_else(|| Failure::new("no stdout"))?,
-        );
-        let stderr = drain(
-            child
-                .stderr
-                .take()
-                .ok_or_else(|| Failure::new("no stderr"))?,
-        );
-        let input = input.to_owned();
-        // A git that exits before it reads its input closes the pipe: its status and stderr say why.
-        thread::spawn(move || stdin.write_all(input.as_bytes()).unwrap_or_default());
-        let Ok(out) = stdout.recv_timeout(self.timeout) else {
-            child.kill().unwrap_or_default();
-            child.wait().unwrap_or_default();
+        if done.timed_out {
             return Err(Failure::new(format!(
                 "git {} in {} timed out",
                 args.join(" "),
                 dir.display()
             )));
-        };
-        let errors = stderr.recv_timeout(self.timeout).unwrap_or_default();
-        let status = child.wait().map_err(Failure::from)?;
-        if status.success() {
-            Ok(out)
+        }
+        if done.status.success() {
+            Ok(done.stdout)
         } else {
             Err(Failure::new(format!(
                 "git {} failed: {}",
                 args.join(" "),
-                lossy(&errors).trim()
+                lossy(&done.stderr).trim()
             )))
         }
     }
-}
-
-/// Drains on its own thread, so no pipe of the child fills while another is waited on.
-fn drain<R: Read + Send + 'static>(mut source: R) -> mpsc::Receiver<Vec<u8>> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        source.read_to_end(&mut bytes).unwrap_or_default();
-        sender.send(bytes).unwrap_or_default();
-    });
-    receiver
 }
 
 fn lossy(bytes: &[u8]) -> String {

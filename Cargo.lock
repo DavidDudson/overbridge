@@ -5092,6 +5092,7 @@ name = "ob-action"
 version = "0.1.0-dev"
 dependencies = [
  "ob-proto",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -5763,6 +5764,7 @@ dependencies = [
  "ob-sandbox",
  "ob-section",
  "ob-shellview",
+ "ob-spawn",
  "ob-task",
  "ob-turn",
  "obd-client",
@@ -6448,6 +6450,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "ob-history",
+ "ob-spawn",
  "ob-units",
  "pretty_assertions",
  "rstest",
