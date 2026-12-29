@@ -34,5 +34,5 @@ paths:
 - A word-diff row (`Mode::Words`) is a `Row::Pair` with both lines, drawn as one. Anchor, comment, copy and patch it as a split pair; a line with no partner is a unified row.
 - Build no patch for a hunk whose text the parser altered, and say why a patch key did nothing.
 - With `since`, place no old-side thread by line: its numbers belong to the PR base.
-- Name a viewed chunk with `ob_diffview::seen_of`: repo, path, a hash of its added and removed lines and which copy it is. Never key a mark on a header, line number or context line, which a rebase moves. A binary change takes no mark. Only the two reviews keep marks (`gui-viewed.json`, `viewed_file.rs`).
+- Name a viewed chunk with `ob_diffview::seen_of`: repo, path, a hash of its added and removed lines and which copy it is. Never key a mark on a header, line number or context line, which a rebase moves. A binary change takes no mark. The since-view scope keeps a viewed hunk that has an unresolved thread or a flagged risk, and a re-read leaves a viewed hunk the user opened open. Only the two reviews keep marks (`gui-viewed.json`, `viewed_file.rs`).
 - Place comment and thread rows when the diff, comments or folds change, never by walking every row in a frame.

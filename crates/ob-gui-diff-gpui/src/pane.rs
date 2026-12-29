@@ -1585,7 +1585,7 @@ impl DiffPane {
             self.state.current_file(),
             self.state.files().len(),
         );
-        let place = if self.state.since_view() && self.state.current_file().is_none() {
+        let place = if self.state.caught_up() && self.state.current_file().is_none() {
             "Nothing changed since your last view".to_owned()
         } else {
             place

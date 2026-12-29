@@ -531,7 +531,7 @@ impl ReviewDiff {
                 && let Some(pane) = &mut self.pane
             {
                 pane.key(key);
-                return (true, None);
+                return (true, self.take_copy());
             }
             if toggles && self.pane.is_some() {
                 self.shown = Shown::Full;

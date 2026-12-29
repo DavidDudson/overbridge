@@ -601,6 +601,10 @@ impl ReviewPane {
     }
 
     fn start_note(&mut self) {
+        if self.open.as_ref().is_some_and(|open| !self.on_chunk(open)) {
+            self.say("A note needs a chunk on screen: every one here is viewed and hidden");
+            return;
+        }
         let Some(open) = self.open.as_mut() else {
             return;
         };
@@ -829,6 +833,8 @@ mod tests {
         let narrowed = shown(&mut pane);
         press(&mut pane, &["V"]);
         let empty = shown(&mut pane);
+        press(&mut pane, &["c"]);
+        assert!(!pane.noting(), "no note on a hidden chunk");
 
         assert!(matches!(
             effects.last(),

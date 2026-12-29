@@ -97,7 +97,7 @@ The Reviews screen lists your own pull requests beside the reviews asked of you.
 
 {{<demo name="gui-pr-list" />}}
 
-In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
+In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked, plus any marked hunk with an unresolved thread or a flagged risk. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
 
 {{<demo name="gui-viewed" />}}
 

@@ -12,6 +12,8 @@ pub(crate) struct Viewing {
     /// Per file, a mark per hunk, or one for a file without hunks; `None` cannot be marked.
     marks: Vec<Vec<Option<Seen>>>,
     viewed: Viewed,
+    /// Viewed chunks that were opened again, so a re-read leaves them open.
+    opened: BTreeSet<(String, Seen)>,
 }
 
 impl Viewing {
@@ -24,7 +26,24 @@ impl Viewing {
             reviews,
             marks,
             viewed,
+            opened: BTreeSet::new(),
         }
+    }
+
+    pub(crate) fn carrying(opened: BTreeSet<(String, Seen)>) -> Self {
+        Self {
+            opened,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) const fn opened(&self) -> &BTreeSet<(String, Seen)> {
+        &self.opened
+    }
+
+    pub(crate) fn key(&self, file: usize, chunk: usize) -> Option<(String, Seen)> {
+        let seen = self.marks.get(file)?.get(chunk)?.clone()?;
+        Some((self.reviews.get(file)?.clone(), seen))
     }
 
     pub(crate) const fn kept(&self) -> bool {
@@ -39,14 +58,18 @@ impl Viewing {
         found().unwrap_or(false)
     }
 
-    /// True when every chunk of the file is viewed.
-    /// `hunks` with no line kept in a viewed one.
-    pub(crate) fn masked(&self, file: usize, hunks: Vec<Vec<bool>>) -> Vec<Vec<bool>> {
+    /// `hunks` with no line kept in a viewed one, unless `held` names it.
+    pub(crate) fn masked(
+        &self,
+        file: usize,
+        held: &BTreeSet<usize>,
+        hunks: Vec<Vec<bool>>,
+    ) -> Vec<Vec<bool>> {
         hunks
             .into_iter()
             .enumerate()
             .map(|(hunk, lines)| {
-                if self.is_viewed(file, hunk) {
+                if self.is_viewed(file, hunk) && !held.contains(&hunk) {
                     vec![false; lines.len()]
                 } else {
                     lines
@@ -55,6 +78,7 @@ impl Viewing {
             .collect()
     }
 
+    /// True when every chunk of the file is viewed.
     pub(crate) fn all_viewed(&self, file: usize) -> bool {
         let chunks = self.marks.get(file).map_or(0, Vec::len);
         chunks > 0 && (0..chunks).all(|chunk| self.is_viewed(file, chunk))
