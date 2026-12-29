@@ -21,6 +21,7 @@ ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-shellview = { path = "../ob-shellview" }
+ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }

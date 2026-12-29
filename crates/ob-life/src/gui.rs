@@ -1,6 +1,5 @@
 //! `overbridge gui [args]`: opens the native window. A bare `up` shares the launch rules (`[gui] enabled`, `OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`).
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -78,15 +77,7 @@ pub(crate) fn leader_text(table: &Table) -> String {
 
 /// The first executable called `name` on `path`.
 pub(crate) fn which(path: &str, name: &str) -> Option<String> {
-    path.split(':')
-        .filter(|folder| !folder.is_empty())
-        .map(|folder| Path::new(folder).join(name))
-        .find(|candidate| {
-            candidate
-                .metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        })
-        .map(|found| found.to_string_lossy().into_owned())
+    ob_spawn::find_program(name, path).map(|found| found.to_string_lossy().into_owned())
 }
 
 /// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` on `PATH`, as `[gui] enabled` allows.

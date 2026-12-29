@@ -75,15 +75,11 @@ pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
         )
 }
 
-fn on_path(name: &str, path: &str) -> bool {
-    std::env::split_paths(path).any(|folder| folder.join(name).is_file())
-}
-
 fn editor_setup() -> EditorSetup {
     let path = std::env::var("PATH").unwrap_or_default();
 
     EditorSetup::helix(
-        on_path("hx", &path),
+        ob_spawn::find_program("hx", &path).is_some(),
         std::env::var("VISUAL").ok(),
         std::env::var("EDITOR").ok(),
     )
@@ -686,12 +682,6 @@ mod tests {
         for (text, (file, line)) in cases {
             assert_eq!(split_target(text), (PathBuf::from(file), line), "{text}");
         }
-    }
-
-    #[test]
-    fn a_program_is_found_in_a_folder_of_the_path() {
-        assert!(on_path("sh", "/nonexistent:/bin:/usr/bin"));
-        assert!(!on_path("no-such-program-ob", "/bin:/usr/bin"));
     }
 
     #[test]

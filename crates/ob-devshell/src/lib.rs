@@ -320,20 +320,7 @@ impl Deps for System {
     }
 
     fn has(&self, command: &str) -> bool {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let runnable = |pred: &Path| {
-            pred.metadata()
-                .is_ok_and(|map_m| map_m.is_file() && map_m.permissions().mode() & 0o111 != 0)
-        };
-
-        if command.contains('/') {
-            return runnable(Path::new(command));
-        }
-
-        std::env::var_os("PATH").is_some_and(|path| {
-            std::env::split_paths(&path).any(|data| runnable(&data.join(command)))
-        })
+        ob_spawn::find_program(command, std::env::var_os("PATH").unwrap_or_default()).is_some()
     }
 
     fn warn(&self, msg: &str) {
