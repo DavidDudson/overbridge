@@ -701,7 +701,12 @@ With one repo in a workspace the agent starts inside its shell; with several it 
 ```yaml
 check-inputs:
   "bun install": [package.json, bun.lock]
+  "just lint": ["src/**", justfile]
+check-verify-only:
+  - just lint
 ```
+
+  A `check-inputs` pass is reused only in the worktree it ran in. `check-verify-only` names the commands with no effect there (tests, lint, a format check): their pass, or replayed failure, also counts in every other worktree of the repo with identical inputs. A match that is a submodule or a directory symlink keeps the result in its worktree, so exclude one the command does not read.
 
 **Kinds.** Each check is recorded as `test`, `lint`, `typecheck`, `format`, `build`, `budget`, `deps`, `visual`, `docs`, `codegen`, `git` or `other`, from the program and subcommand it runs. `check-kinds` in `overbridge.yml` names what your own recipes check: a key is the command's leading words (`just check`) or a task name, and the longest match wins.
 
@@ -804,6 +809,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-verify-only` | none | see [Check queue](#check-queue) |
 | `check-split` | `false` | see [Check queue](#check-queue) |
 | `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
