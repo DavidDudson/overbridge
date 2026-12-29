@@ -64,15 +64,10 @@ pub(crate) enum ChecksPick {
     Row(String),
     Act(String, CheckAct),
     Answer(bool),
-    Sample(usize, usize, bool),
     Split(usize),
 }
 
 impl ChecksPick {
-    pub(crate) const fn clicked(&self) -> bool {
-        !matches!(self, Self::Sample(..))
-    }
-
     pub(crate) fn apply(&self, pane: &mut ChecksPane) {
         match self {
             Self::Tab(at) => pane.pick_view(*at),
@@ -83,7 +78,6 @@ impl ChecksPick {
             Self::Row(id) => pane.select(id),
             Self::Act(id, act) => pane.act(id, *act),
             Self::Answer(yes) => pane.answer(*yes),
-            Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
             Self::Split(at) => pane.pick_split(*at),
         }
     }
@@ -108,20 +102,18 @@ pub(crate) fn screen(
         lines_view::fault(fault);
     }
     let graphs = shown.graphs.as_ref().map(|graphs| {
-        let sample = Rc::clone(pick);
-        let on_hover: perf_machine::OnHover = Rc::new(move |graph, at, entered, window, cx| {
-            sample(ChecksPick::Sample(graph, at, entered), window, cx);
-        });
-
         div()
             .flex()
             .flex_none()
             .gap(px(f32::from(space::S12)))
             .px(px(f32::from(space::S12)))
             .pb(px(f32::from(space::S8)))
-            .children(graphs.iter().enumerate().map(|(at, graph)| {
-                perf_machine::graph(at, graph, size::CHECK_GRAPH, theme, &on_hover)
-            }))
+            .children(
+                graphs
+                    .iter()
+                    .enumerate()
+                    .map(|(at, graph)| perf_machine::graph(at, graph, size::CHECK_GRAPH, theme)),
+            )
     });
 
     div()
