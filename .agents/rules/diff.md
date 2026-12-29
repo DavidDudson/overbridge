@@ -9,7 +9,7 @@ paths:
   - "crates/ob-localreview/**"
 ---
 
-- Keep `ob-items` pure and out of anything the hook loads: it links the grammars. It yields a whole list or `None`, never a partial one, and a match by similarity sets `guess`, on which no view hides code. Each side is parsed once, in `changes`, which also returns both item lists; a caller never parses a side again. A new language is a `Language` variant, its grammar and its node kinds in `parse`.
+- Keep `ob-items` pure and out of anything the hook loads: it links the grammars. It yields a whole list or `None`, never a partial one, and a match by similarity sets `guess`, on which no view hides code. Each side is parsed once, in `changes`, which also returns both item lists; a caller never parses a side again. Analyse the files of a diff in parallel, never one after another. A new language is a `Language` variant, its grammar and its node kinds in `parse`.
 - Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the patterns there.
 - Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.

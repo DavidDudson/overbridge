@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/obd/src/**"
+  - ".cargo/config.toml"
   - "crates/obd-cmd/**"
   - "crates/ob-daemon-proto/**"
   - "crates/ob-daemon-http/**"

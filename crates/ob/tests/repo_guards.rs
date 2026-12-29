@@ -242,6 +242,53 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
     Ok(())
 }
 
+/// Performance fixes no behaviour test can see undone: each file keeps the shape of its fix.
+#[rstest]
+#[case::batched_blob_read(
+    "crates/ob-action/src/runner.rs",
+    &[r#"&["cat-file", "--batch"]"#],
+    &[]
+)]
+#[case::shared_highlight_queries(
+    "crates/ob-gui-diff-gpui/src/syntax.rs",
+    &["static CONFIGS: Configs"],
+    &["configs: Configs"]
+)]
+#[case::table_draws_visible_rows("crates/ob-gui/src/table_view.rs", &["uniform_list("], &[])]
+#[case::checks_draw_visible_rows("crates/ob-gui/src/checks_view.rs", &["uniform_list("], &[])]
+#[case::backup_is_streamed("crates/ob-analytics/src/upkeep.rs", &[], &["fs::read("])]
+#[case::obd_returns_freed_memory(
+    "crates/obd/src/main.rs",
+    &["#[global_allocator]", "tikv_jemallocator::Jemalloc"],
+    &[]
+)]
+#[case::allocator_and_sqlite_flags(
+    ".cargo/config.toml",
+    &["-DSQLITE_DEFAULT_MEMSTATUS=0", "dirty_decay_ms:1000,muzzy_decay_ms:0"],
+    &[]
+)]
+fn a_performance_fix_stays(
+    #[case] path: &str,
+    #[case] wanted: &[&str],
+    #[case] banned: &[&str],
+) -> Result<(), String> {
+    let text = read(path)?;
+
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|w| !text.contains(w))
+        .collect();
+    let found: Vec<&str> = banned
+        .iter()
+        .copied()
+        .filter(|b| text.contains(b))
+        .collect();
+
+    assert_eq!((missing, found), (Vec::new(), Vec::new()));
+    Ok(())
+}
+
 struct OnePath(&'static str);
 
 impl InputsDeps for OnePath {
