@@ -27,7 +27,12 @@ pub(super) fn ships(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Vec<Shi
         .filter(|row| !row.admin && !row.ws.starts_with('@'))
         .map(|row| {
             let progress = row.state.as_ref().and_then(|card| card.progress.as_ref());
-            let stage = progress.map_or(Stage::Implement, stage_of);
+            let current = progress.map_or(Stage::Implement, stage_of);
+            let stage = if current == Stage::SyncMain {
+                reached(row)
+            } else {
+                current
+            };
             let check = check_body(row, views.queue);
             let mut repos = BTreeSet::new();
             let mut races = row
@@ -48,7 +53,7 @@ pub(super) fn ships(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Vec<Shi
                     .max()
                     .unwrap_or(0),
                 stage,
-                place: place_of(row, stage, check),
+                place: place_of(row, current, check),
                 status: status_of(row, check, spent),
                 load: loads.get(row.ws.as_str()).copied(),
                 problems: row
@@ -63,6 +68,17 @@ pub(super) fn ships(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Vec<Shi
 
 fn stage_named(name: &str) -> Option<Stage> {
     Stage::deserialize(StrDeserializer::<Error>::new(name)).ok()
+}
+
+/// A group the sidebar lists under "needs you" for a mark the card does not carry. A mergeable PR celebrates instead.
+fn listed_as_needing_you(row: &SidebarRow) -> bool {
+    match row.group.as_deref() {
+        Some(
+            "comment-proposals" | "waiting-for-input" | "plan-to-approve" | "requests" | "stuck",
+        ) => true,
+        Some("review-ready") => keys(row).all(|key| key != "ready.mergeable"),
+        _ => false,
+    }
 }
 
 /// A stage this build does not know reads as implement.
@@ -88,8 +104,8 @@ const fn body_of(stage: Stage) -> Body {
     }
 }
 
-/// The body of the furthest stage the work reached, syncing main aside.
-fn reached_body(row: &SidebarRow) -> Body {
+/// The furthest stage the work reached, syncing main aside.
+fn reached(row: &SidebarRow) -> Stage {
     let cells = row
         .state
         .as_ref()
@@ -102,7 +118,7 @@ fn reached_body(row: &SidebarRow) -> Body {
             !matches!(stage, Stage::SyncMain | Stage::Merged)
                 && matches!(cell.as_str(), "done" | "clean" | "running" | "failed")
         })
-        .map_or(Body::Implement, |(stage, _)| body_of(stage))
+        .map_or(Stage::Implement, |(stage, _)| stage)
 }
 
 /// The body of the workspace's check. An older server names no kind, so the queue says only whether one runs.
@@ -158,11 +174,11 @@ fn place_of(row: &SidebarRow, stage: Stage, check: Option<Body>) -> Place {
     } else if row.iceboxed {
         Place::At(Body::Icebox)
     } else if has_conflict(row) {
-        Place::Hold(check.unwrap_or_else(|| reached_body(row)))
+        Place::Hold(check.unwrap_or_else(|| body_of(reached(row))))
     } else if let Some(body) = check {
         Place::At(body)
     } else if stage == Stage::SyncMain {
-        Place::Hold(reached_body(row))
+        Place::Hold(body_of(reached(row)))
     } else {
         Place::At(body_of(stage))
     }
@@ -177,7 +193,7 @@ fn status_of(row: &SidebarRow, check: Option<Body>, spent: bool) -> Status {
     let needs_you = card.map_or(
         matches!(agent, AgentState::Waiting | AgentState::Login),
         |card| !card.pending.is_empty(),
-    );
+    ) || listed_as_needing_you(row);
     let queued = check == Some(Body::CheckQueue);
     let waiting = queued
         || row.hold.is_some()
@@ -187,7 +203,8 @@ fn status_of(row: &SidebarRow, check: Option<Body>, spent: bool) -> Status {
     [
         (merged, Status::Merged),
         (is_closed(row), Status::Closed),
-        (row.iceboxed, Status::Iceboxed),
+        // a blocked workspace is also iceboxed, and shows why it is frozen
+        (row.iceboxed && !row.blocked, Status::Iceboxed),
         (needs_you, Status::NeedsYou),
         (row.blocked, Status::Blocked),
         (has_conflict(row), Status::Conflict),

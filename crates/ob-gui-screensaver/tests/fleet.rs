@@ -140,7 +140,7 @@ fn the_first_state_that_applies_wins(#[case] dropped: usize, #[case] status: Sta
     let mut extra = json!({
         "agent": { "state": agent },
         "iceboxed": on(2),
-        "blocked": on(4),
+        "blocked": on(4) && dropped != 2,
         "state": {
             "chips": chips,
             "pending": if on(3) { pending } else { json!([]) },
@@ -304,4 +304,49 @@ fn a_mother_ship_waits_for_the_slowest(
         (mother.body, escorts, mother.finished)
     });
     assert_eq!(got, expected);
+}
+
+#[rstest]
+#[case::blocked(json!({ "iceboxed": true, "blocked": true }), Status::Blocked)]
+#[case::review_to_read(json!({ "group": "review-ready" }), Status::NeedsYou)]
+#[case::stuck(json!({ "group": "stuck" }), Status::NeedsYou)]
+#[case::mergeable(json!({ "group": "review-ready", "state": { "headline": { "key": "ready.mergeable" } } }), Status::Idle)]
+fn the_server_row_says_what_holds_the_ship(#[case] extra: Value, #[case] status: Status) {
+    assert_eq!(only(row("ci", extra)).status, status);
+}
+
+#[test]
+fn a_mother_ship_ranks_a_syncing_item_by_the_stage_it_reached() {
+    let syncing = json!({ "ws": "a", "state": { "progress": { "cells": ["done", "done", "done", "clean", "done", "clean", "done"] } } });
+    let workspaces = [
+        row("sync-main", syncing),
+        row("human-review", json!({ "ws": "b" })),
+    ];
+    let items: Vec<Value> = ["a", "b"]
+        .into_iter()
+        .map(|ws| {
+            json!({ "key": ws, "repo": "web", "id": ws, "title": "t", "status": "pr-open", "workspace": ws })
+        })
+        .collect();
+    let sidebar: Sidebar = read(json!({ "workspaces": workspaces }));
+    let armadas: Armadas = read(json!({ "armadas": [
+        { "name": "night", "mode": "merge", "paused": false, "items": items }
+    ] }));
+    let views = Views {
+        sidebar: &sidebar,
+        queue: None,
+        procs: None,
+        armadas: Some(&armadas),
+        departures: None,
+    };
+
+    let mother = fleet(&views, &BTreeMap::new())
+        .mothers
+        .pop()
+        .expect("a mother ship");
+
+    assert_eq!(
+        (mother.body, mother.escorts),
+        (Body::PullRequest, vec!["a".to_owned()])
+    );
 }
