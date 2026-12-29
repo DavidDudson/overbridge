@@ -35,7 +35,8 @@ fn the_launcher_opens_a_bundled_copy_of_the_installed_window() {
         .env_clear()
         .env("HOME", dir.path())
         .env("SHELL", "/bin/sh")
-        .env("PATH", "/usr/bin:/bin:/run/current-system/sw/bin")
+        // the Nix sandbox has no tools in /usr/bin, only on the PATH it sets
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .status()
         .expect("run");
 
