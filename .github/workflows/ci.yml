@@ -7,7 +7,7 @@ name: ci
 #
 # Targets: every job under 10 min, the PR critical path under 7. Each timeout-minutes is about 2x the
 # job's p95 so a hung job fails fast. macOS is linted from Linux here, except the GUI crates, which need a macOS runner;
-# the macOS nix build runs nightly (nightly.yml).
+# the macOS nix builds run nightly (nightly.yml).
 on:
   pull_request:
   push:
@@ -247,22 +247,10 @@ jobs:
           overbridge=$(nix build .#overbridge --no-link --print-out-paths)/bin/overbridge
           nix develop -c just version-check "$ob" "$obd" "$overbridge"
 
-  # The default package holds the window, whose macOS Nix build no other PR job covers.
-  nix-gui-mac:
-    name: rust / nix gui (aarch64-darwin)
-    needs: changes
-    if: needs.changes.outputs.nix == 'true' && needs.changes.outputs.gui == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: DeterminateSystems/nix-installer-action@v23
-      - run: nix build .#packages.aarch64-darwin.default --print-build-logs
-
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, docs-site, lint-docs, rs-static, rs-lint, gui, gui-mac, rs-test, rust-budget, nix-linux, nix-gui-mac]
+    needs: [changes, docs-site, lint-docs, rs-static, rs-lint, gui, gui-mac, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

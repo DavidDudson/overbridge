@@ -1,7 +1,7 @@
 name: nightly
 
-# The macOS nix build is the slowest job (20-60 min cold) and runs the same Rust gates as the Linux
-# jobs in ci.yml, so it stays off the PR and main path, where ci.yml only lints the macOS target.
+# The macOS nix builds are the slowest jobs (20-60 min cold), so they stay off the PR and main path, where ci.yml lints
+# the macOS target and tests the window on macOS.
 # Run it by hand after a flake or toolchain change.
 on:
   schedule:
@@ -71,3 +71,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@v23
       - run: nix build .#checks.aarch64-darwin.rust-fmt .#checks.aarch64-darwin.rust-clippy .#checks.aarch64-darwin.rust-test .#packages.aarch64-darwin.rust --print-build-logs
+
+  # The default package holds the window. Its own job, so each macOS build keeps its own timeout.
+  gui-nix-darwin:
+    name: gui / nix (aarch64-darwin)
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - run: nix build .#packages.aarch64-darwin.default --print-build-logs
