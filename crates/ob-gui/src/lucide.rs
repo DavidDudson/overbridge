@@ -61,6 +61,7 @@ lucide! {
     GitBranch => "git-branch",
     GitMerge => "git-merge",
     GitPullRequest => "git-pull-request",
+    History => "history",
     Hourglass => "hourglass",
     Layers => "layers",
     Inbox => "inbox",

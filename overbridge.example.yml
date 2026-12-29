@@ -208,6 +208,11 @@ icebox:
 # agent:
 #   local-review: true
 
+# How a new PR opens: draft (default), ready, or ready-on-green (a draft marked ready once its checks pass).
+# Root config.yml only.
+# agent:
+#   pr-open: ready-on-green
+
 # Decorators add badges, a sort and groups to the workspace cards, and with `lists` badges and
 # columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
 # { "<row key>": { "badges": [{ "text", "color" }], "sort": n, "group": "name", "fields": { "<column>": "text" } } }.

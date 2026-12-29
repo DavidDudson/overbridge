@@ -341,6 +341,31 @@ fn filed_note(id: &str) -> String {
     )
 }
 
+/// The filed item `made` as printed, with what `on_filed` says of it under `armada`.
+fn told(
+    mut made: Value,
+    dir: &std::path::Path,
+    parsed: &Parsed,
+    on_filed: Option<&crate::OnFiled<'_>>,
+) -> String {
+    let said = on_filed
+        .zip(made.get("id").and_then(Value::as_str))
+        .and_then(|(on_filed, id)| {
+            on_filed(&crate::Filed {
+                dir,
+                id,
+                title: parsed.title.as_deref().unwrap_or_default(),
+                parent: parsed.parent.as_deref().filter(|text| !text.is_empty()),
+            })
+        });
+
+    if let (Some(said), Some(fields)) = (said, made.as_object_mut()) {
+        fields.insert("armada".to_owned(), Value::String(said));
+    }
+
+    made.to_string()
+}
+
 /// The repo holding the items: the tracker project when it is `owner/repo`, else the folder's.
 fn tracker_repo(project: Option<&str>, local: impl FnOnce() -> Option<String>) -> Option<String> {
     project
@@ -386,6 +411,7 @@ pub(crate) struct Seams<'run> {
     /// The text of a file, or of stdin for `-`, in place of the real ones.
     pub read: Option<&'run Reader<'run>>,
     pub server: &'run dyn Server,
+    pub on_filed: Option<&'run crate::OnFiled<'run>>,
 }
 
 impl<'run> Seams<'run> {
@@ -396,6 +422,7 @@ impl<'run> Seams<'run> {
             facts: None,
             read: None,
             server,
+            on_filed: None,
         }
     }
 }
@@ -525,13 +552,18 @@ pub(crate) fn run(
         return exit;
     }
 
-    let answered = act(action, &provider, block, &parsed, &reach);
+    let mut answered = act(action, &provider, block, &parsed, &reach);
     if ["create", "edit", "comment", "reopen"].contains(action) {
         let made = answered
             .as_ref()
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(text).ok());
         written(made.as_ref().and_then(|item| item.get("id")?.as_str()));
+        if *action == "create"
+            && let Some(made) = made
+        {
+            answered = Ok(told(made, &dir, &parsed, seams.on_filed));
+        }
     }
 
     match answered {
