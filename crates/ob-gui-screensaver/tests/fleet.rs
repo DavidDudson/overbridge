@@ -9,7 +9,7 @@
     reason = "tables hand each case its JSON"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_screensaver::body::Body;
 use ob_gui_screensaver::craft::Race;
@@ -351,4 +351,61 @@ fn a_mother_ship_ranks_a_syncing_item_by_the_stage_it_reached() {
         (mother.body, mother.escorts),
         (Body::PullRequest, vec!["a".to_owned()])
     );
+}
+
+/// A fleet of one workspace for each armada, every one of them on the `web` repo.
+fn armadas_on_one_repo(names: &[&str]) -> Fleet {
+    let rows: Vec<Value> = names
+        .iter()
+        .map(|name| {
+            row(
+                "implement",
+                json!({ "ws": name, "repos": [{ "repo": "web" }] }),
+            )
+        })
+        .collect();
+    let armadas: Vec<Value> = names
+        .iter()
+        .map(|name| {
+            json!({ "name": name, "mode": "merge", "paused": false, "items": [
+                { "key": name, "repo": "web", "id": name, "title": "t", "status": "running", "workspace": name }
+            ] })
+        })
+        .collect();
+    let sidebar: Sidebar = read(json!({ "workspaces": rows }));
+    let armadas: Armadas = read(json!({ "armadas": armadas }));
+    let views = Views {
+        sidebar: &sidebar,
+        queue: None,
+        procs: None,
+        armadas: Some(&armadas),
+        departures: None,
+    };
+    fleet(&views, &BTreeMap::new())
+}
+
+#[test]
+fn each_armada_flies_its_own_race_and_its_craft_with_it() {
+    let fleet = armadas_on_one_repo(&["g", "b", "c", "d", "e", "f", "a"]);
+
+    let flown: BTreeSet<&str> = fleet.mothers.iter().map(|mother| mother.race.name()).collect();
+    assert_eq!(flown.len(), 7);
+    // the first by name gets the repo's own race
+    let first = fleet.mothers.iter().find(|mother| mother.armada == "a");
+    assert_eq!(first.map(|mother| mother.race), Some(Race::Drifters));
+    for mother in &fleet.mothers {
+        let ship = fleet.ships.iter().find(|ship| ship.ws == mother.armada);
+        assert_eq!(ship.map(|ship| ship.race), Some(mother.race));
+    }
+}
+
+#[test]
+fn past_seven_armadas_no_race_is_flown_a_third_time_before_all_fly_twice() {
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+
+    let fleet = armadas_on_one_repo(&names);
+
+    let flyers = Race::ALL.map(|race| fleet.mothers.iter().filter(|mother| mother.race == race).count());
+    assert_eq!(flyers.iter().sum::<usize>(), 9);
+    assert_eq!(flyers.iter().filter(|&&count| count == 2).count(), 2);
 }

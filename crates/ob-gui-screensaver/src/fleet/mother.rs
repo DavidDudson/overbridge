@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use ob_proto::gui::{Armada, ArmadaItem, ArmadaStatus, Armadas};
 use ob_state::Stage;
 
-use super::{Mother, Ship, race_of};
+use super::{Mother, Ship};
 use crate::body::Body;
 use crate::craft::Race;
 
@@ -13,13 +13,13 @@ use crate::craft::Race;
 pub(super) fn mothers(
     armadas: Option<&Armadas>,
     ships: &[Ship],
-    pins: &BTreeMap<String, Race>,
+    races: &BTreeMap<&str, Race>,
 ) -> Vec<Mother> {
     let by_ws: BTreeMap<&str, &Ship> = ships.iter().map(|ship| (ship.ws.as_str(), ship)).collect();
     armadas
         .into_iter()
         .flat_map(|view| &view.armadas)
-        .filter_map(|armada| mother(armada, &by_ws, pins))
+        .filter_map(|armada| mother(armada, &by_ws, *races.get(armada.name.as_str())?))
         .collect()
 }
 
@@ -27,7 +27,7 @@ pub(super) fn mothers(
 fn mother(
     armada: &Armada,
     ships: &BTreeMap<&str, &Ship>,
-    pins: &BTreeMap<String, Race>,
+    race: Race,
 ) -> Option<Mother> {
     let open =
         |item: &&ArmadaItem| !matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped);
@@ -45,16 +45,15 @@ fn mother(
             Some((item, ship, ship.place.body()?))
         })
         .collect();
-    let (repo, body) = if finished {
-        (&armada.items.first()?.repo, Body::Merge)
+    let body = if finished {
+        Body::Merge
     } else {
-        let (item, _, body) = flying.iter().min_by_key(|(_, ship, _)| rank(ship.stage))?;
-        (&item.repo, *body)
+        flying.iter().min_by_key(|(_, ship, _)| rank(ship.stage))?.2
     };
 
     Some(Mother {
         armada: armada.name.clone(),
-        race: race_of(repo, pins),
+        race,
         body,
         escorts: flying
             .iter()

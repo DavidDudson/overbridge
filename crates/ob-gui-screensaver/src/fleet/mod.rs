@@ -3,6 +3,7 @@
 //! No clock and no I/O, so the same views always give the same fleet. A view or field the server does not send falls
 //! back to what the others say.
 
+mod crew;
 mod mother;
 mod ship;
 
@@ -108,8 +109,9 @@ pub struct Fleet {
 /// The fleet of `views`. `pins` fixes a repo's race.
 #[must_use]
 pub fn fleet(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Fleet {
-    let ships = ship::ships(views, pins);
-    let mothers = mother::mothers(views.armadas, &ships, pins);
+    let races = crew::races(views.armadas, pins);
+    let ships = ship::ships(views, &crew::aboard(views.armadas, &races), pins);
+    let mothers = mother::mothers(views.armadas, &ships, &races);
     let departures = views
         .departures
         .map_or_default(|view| view.departures.clone());

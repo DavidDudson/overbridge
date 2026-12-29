@@ -227,6 +227,56 @@ fn armada(views: &mut Views, fixture: &str) {
     ticket_views(views);
 }
 
+/// Five armadas of two items each, every workspace implementing, so they all wait at one planet. Three lead with the
+/// same repo, which only one of them gets to fly the race of.
+fn armada_fleet(views: &mut Views) {
+    let fleets = [
+        ("atlas", "app"),
+        ("borealis", "app"),
+        ("cascade", "web"),
+        ("dynamo", "api"),
+        ("ember", "app"),
+    ];
+    let items: Vec<(&str, &str, u32, String)> = fleets
+        .iter()
+        .zip(0_u32..)
+        .flat_map(|(&(name, repo), armada)| {
+            [1_u32, 2].map(|item| {
+                let id = armada.saturating_mul(10).saturating_add(item);
+                (name, repo, id, format!("{name}-{item}"))
+            })
+        })
+        .collect();
+    let armadas: Vec<Value> = fleets
+        .iter()
+        .map(|&(name, _)| {
+            let members: Vec<Value> = items
+                .iter()
+                .filter(|(of, ..)| *of == name)
+                .map(|(_, repo, id, ws)| {
+                    json!({"key": format!("{repo}#{id}"), "repo": repo, "id": id.to_string(), "title": "",
+                        "status": "running", "workspace": ws})
+                })
+                .collect();
+            json!({"name": name, "mode": "merge", "paused": false, "items": members})
+        })
+        .collect();
+    let cards: Vec<Value> = items
+        .iter()
+        .map(|(name, repo, id, ws)| {
+            let mut state = card_state(false);
+            if let Some(progress) = state.get_mut("progress") {
+                set(progress, "current", json!("implement"));
+            }
+            json!({"ws": ws, "item": id.to_string(), "state": state, "repos": [{"repo": repo}],
+                "agent": {"state": "busy"}, "iceboxed": false, "blocked": false,
+                "armada": {"name": name, "item": format!("{repo}#{id}")}})
+        })
+        .collect();
+    set(&mut views.armadas, "armadas", Value::Array(armadas));
+    set(&mut views.sidebar, "workspaces", Value::Array(cards));
+}
+
 /// What a member's armada card says of its agent and steps.
 fn card_state(held: bool) -> Value {
     let (class, text) = if held {
@@ -1040,6 +1090,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
         Scenario::LoopRunning => looping(&mut views),
+        Scenario::ArmadaFleet => armada_fleet(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
@@ -1377,6 +1428,25 @@ mod tests {
                 json!(["pending", null, true, 4_102_444_800_000_u64]),
                 json!(["pending", null, false, 1_760_000_060_000_u64]),
             ]
+        );
+    }
+
+    #[test]
+    fn the_armada_fleet_reads_as_five_armadas_of_two_workspaces() {
+        let table = table(Scenario::ArmadaFleet);
+        let sidebar: ob_proto::gui::Sidebar =
+            serde_json::from_value(body(&table, "/view/sidebar")).expect("a sidebar");
+        let armadas: ob_proto::gui::Armadas =
+            serde_json::from_value(body(&table, "/view/armadas")).expect("armadas");
+
+        assert_eq!(sidebar.workspaces.len(), 10);
+        assert_eq!(
+            armadas
+                .armadas
+                .iter()
+                .map(|armada| armada.items.len())
+                .collect::<Vec<_>>(),
+            [2; 5]
         );
     }
 

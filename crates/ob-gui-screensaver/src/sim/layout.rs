@@ -45,33 +45,18 @@ fn place(body: Body) -> Option<(usize, u8)> {
     }
 }
 
-/// Where a body is, or with `between` the spot halfway to the next, where a mother ship waits.
-fn spot(body: Body, clock: f64, size: (u32, u32), between: bool) -> Point {
+pub(super) fn body_at(body: Body, clock: f64, size: (u32, u32)) -> Point {
     let middle = centre(size);
     let Some((orbit, index)) = place(body) else {
-        return middle.moved(if between { 86.0 } else { 0.0 }, 0.0);
+        return middle;
     };
     let (across, down, places, speed, first) = ORBITS.get(orbit).copied().unwrap_or(ORBITS[0]);
-    let half = if between { 0.5 } else { 0.0 };
-    let angle = first + (f64::from(index) + half) / f64::from(places) * TAU + clock * speed;
+    let angle = first + f64::from(index) / f64::from(places) * TAU + clock * speed;
     let (sin, cos) = angle.sin_cos();
-    let bulge = match (between, orbit) {
-        (false, _) => 0.0,
-        (true, 0) => -52.0,
-        (true, _) => 46.0,
-    };
     middle.moved(
-        (cos * across + cos * cos.abs() * bulge) * f64::from(size.0) / 640.0,
+        cos * across * f64::from(size.0) / 640.0,
         sin * down * f64::from(size.1) / 360.0,
     )
-}
-
-pub(super) fn body_at(body: Body, clock: f64, size: (u32, u32)) -> Point {
-    spot(body, clock, size, false)
-}
-
-pub(super) fn flagship_at(body: Body, clock: f64, size: (u32, u32)) -> Point {
-    spot(body, clock, size, true)
 }
 
 /// How a body moves, which the craft at it follow.

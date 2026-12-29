@@ -63,11 +63,13 @@ pub enum Scenario {
     Stuck,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
+    /// Five armadas at one planet, for the screensaver.
+    ArmadaFleet,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -101,6 +103,7 @@ impl Scenario {
         Self::Bench,
         Self::Prs,
         Self::Stuck,
+        Self::ArmadaFleet,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -140,6 +143,7 @@ impl Scenario {
             Self::Bench => "bench",
             Self::Prs => "prs",
             Self::Stuck => "stuck",
+            Self::ArmadaFleet => "armada-fleet",
         }
     }
 
@@ -190,7 +194,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck"
+            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet"
         );
     }
 }

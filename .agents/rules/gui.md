@@ -10,6 +10,7 @@ paths:
 
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
 - Map server views to the screensaver's ships only in `ob-gui-screensaver/src/fleet`, as a pure function with no clock or I/O. Take stages from `ob_state::Stage`, never derive them again. A label holds an item id or a shortened workspace name, never a title or prompt text. Every view but the sidebar is optional.
+- Give each armada its own race (`fleet/crew.rs`), which its craft fly whatever their repo; a repo's race is only the armada's preference. Berth mother ships (`sim/berth.rs`) on the black hole's side of their planet, clear of every shown planet and other armada.
 - Move the screensaver only in `ob-gui-screensaver/src/sim`: the caller passes the seed and the elapsed time, so never read a clock or another source of randomness there. Under `Motion::Reduced`, `step` changes nothing.
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
