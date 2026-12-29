@@ -145,6 +145,11 @@ impl Terminals {
         }
     }
 
+    /// A stub window's terminals attach to the fixture's host, so they never reach a real one.
+    pub(crate) fn use_host(&mut self, sock: &Path) {
+        self.client = PtydClient::new(sock, ClientConfig::default());
+    }
+
     /// Open panes keep their colours.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;

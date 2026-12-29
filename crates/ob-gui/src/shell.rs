@@ -564,6 +564,21 @@ fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
 
+fn window_terminals(root: PathBuf, launch: &Launch, section: &GuiViewsSection) -> Terminals {
+    let mut terminals = Terminals::new(root, launch.theme.clone());
+    terminals.configure(section, launch.settings.sock.as_deref());
+    // `bench` measures panes against the host its script starts
+    if let Some(stub) = launch
+        .stub
+        .as_ref()
+        .filter(|stub| stub.scenario() != Scenario::Bench)
+    {
+        terminals.use_host(stub.session_sock());
+    }
+
+    terminals
+}
+
 impl Shell {
     pub(crate) fn new(
         launch: Launch,
@@ -578,9 +593,8 @@ impl Shell {
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
-        terminals.configure(&section, launch.settings.sock.as_deref());
+        let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
