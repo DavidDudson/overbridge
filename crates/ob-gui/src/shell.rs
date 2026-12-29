@@ -6595,7 +6595,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(width, &self.theme))
+            .child(self.search.row(&self.theme))
             .children(self.list_status())
             .child(
                 div()
