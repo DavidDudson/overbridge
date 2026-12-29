@@ -49,6 +49,13 @@ just gui-golden               # compare full, empty, many and waiting with test/
 just gui-golden-bless         # accept new pixels; say why in the PR
 ```
 
+An agent captures and compares with the same script through `overbridge`, after `cargo build -p ob-gui`:
+
+```sh
+overbridge shot gui many --size 800x600                  # prints the PNG's path in the scratch folder
+overbridge shot diff before.png after.png                # identical, or the changed region
+```
+
 A shot runs the window in a headless `cage` compositor on Mesa's lavapipe, so it needs no GPU and the same scene gives the same bytes. The dev shell sets `OB_GUI_ICD` to lavapipe; outside it the script falls back to `/run/opengl-driver`. Goldens are a local check: a Mesa upgrade can move pixels, so CI does not run them.
 
 ## Limits

@@ -682,6 +682,8 @@ fn every_route_has_a_golden_case() {
             "verify",
             // `stack policy` tests are in src/stack_policy.rs and the depth stop of `stack verify` below
             "policy",
+            // `shot` is pinned by the unit tests in src/shot/tests.rs
+            "shot",
             "silence",
             "init",
             "repo",

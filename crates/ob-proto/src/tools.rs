@@ -172,7 +172,7 @@ mod tests {
             .map(|stay| stay.cli.as_str())
             .collect();
 
-        assert_eq!(stays, ["check", "shell", "fmt"]);
+        assert_eq!(stays, ["shot gui", "check", "shell", "fmt"]);
         assert!(
             table
                 .tools

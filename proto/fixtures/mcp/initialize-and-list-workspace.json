@@ -1284,6 +1284,31 @@
             }
           },
           {
+            "name": "shot_diff",
+            "description": "Compare two PNG screenshots: `identical`, or the changed pixel count and the box around them. Capture one with `overbridge shot gui <scenario>` through `overbridge shell`.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "string",
+                  "description": "Path to the first PNG, in the workspace or its scratch folder [string, e.g. \"before.png\"]"
+                },
+                "after": {
+                  "type": "string",
+                  "description": "Path to the second PNG [string, e.g. \"after.png\"]"
+                }
+              },
+              "required": [
+                "before",
+                "after"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "item_view",
             "description": "{id,title,url} of a work item.",
             "inputSchema": {

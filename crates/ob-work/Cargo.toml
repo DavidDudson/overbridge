@@ -52,6 +52,7 @@ ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }
 ob-ws = { path = "../ob-ws" }
 jiff.workspace = true
+png.workspace = true
 regex.workspace = true
 rustix.workspace = true
 sha1.workspace = true

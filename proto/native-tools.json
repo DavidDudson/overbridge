@@ -1806,6 +1806,31 @@
     {
       "positionals": [
         {
+          "name": "before",
+          "description": "Path to the first PNG, in the workspace or its scratch folder",
+          "required": true,
+          "example": "before.png"
+        },
+        {
+          "name": "after",
+          "description": "Path to the second PNG",
+          "required": true,
+          "example": "after.png"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "shot_diff",
+      "cli": [
+        "shot",
+        "diff"
+      ],
+      "description": "Compare two PNG screenshots: `identical`, or the changed pixel count and the box around them. Capture one with `overbridge shot gui <scenario>` through `overbridge shell`."
+    },
+    {
+      "positionals": [
+        {
           "name": "id",
           "description": "Item id: a number or key",
           "required": true,
@@ -4063,6 +4088,10 @@
     }
   ],
   "staysShell": [
+    {
+      "cli": "shot gui",
+      "why": "it runs a freshly built window in the caller's dev shell: a tool call would run agent-built code outside the sandbox"
+    },
     {
       "cli": "check",
       "why": "it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool"

@@ -15,6 +15,8 @@ publish = false
 # Every dependency is declared here once, with default features off and the
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
+# Decodes and writes the PNGs `shot diff` compares; already in the window's graph.
+png = { version = "0.18", default-features = false }
 # Fuzzy matching for the GUI's search fields; we split text into chars ourselves, so no segmentation.
 nucleo-matcher = { version = "0.3", default-features = false, features = [
   "unicode-casefold",

@@ -41,6 +41,7 @@ skip = [
   { crate = "hashbrown@0.16.1", reason = "gix (clru, gix-index) pins hashbrown 0.16" },
   { crate = "jiff@0.2.46", reason = "gix-diff (via gix) pins jiff 0.2; ob crates use jiff 1" },
   { crate = "jiff-core@0.1.8", reason = "the shared core of jiff 0.2 above" },
+  { crate = "miniz_oxide@0.8.9", reason = "png 0.18 pins miniz_oxide 0.8; flate2 uses 0.9" },
   { crate = "lock_api@0.4.14", reason = "the lock_api half of parking_lot 0.12 below" },
   { crate = "parking_lot@0.12.5", reason = "prodash (via gix) pins parking_lot 0.12; gix crates use 0.13" },
   { crate = "parking_lot_core@0.9.12", reason = "the core of parking_lot 0.12 above" },
