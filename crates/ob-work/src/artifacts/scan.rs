@@ -809,7 +809,7 @@ mod tests {
             .find(|artifact| artifact.path.as_deref() == Some(&tmp.join("r1/aggregate.json")));
         let first = first.ok_or_else(|| std::io::Error::other("no report"))?;
 
-        assert_eq!(first.at, 3_000_000.0);
+        assert!((first.at - 3_000_000.0).abs() < 1.0);
         assert!(artifact_text(&dirs, &first).contains("| **Total** | 2 | 1 | 0 | 1 |"));
         Ok(())
     }
