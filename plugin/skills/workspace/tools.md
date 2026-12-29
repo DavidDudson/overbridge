@@ -137,6 +137,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?comments`, `?fresh` | any |
 | `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |
 | `mcp__overbridge__gh_api` | `overbridge gh api --read-only` | `endpoint`, `?jq`, `?raw-field`, `?paginate`, `?fresh` | any |
+| `mcp__overbridge__gh_diff` | `overbridge gh diff` | `number`, `?repo`, `?fresh` | any |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |
 | `mcp__overbridge__lsp_disable` | `overbridge lsp disable` | `?ws` | workspace |

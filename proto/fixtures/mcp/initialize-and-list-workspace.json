@@ -3085,6 +3085,34 @@
             }
           },
           {
+            "name": "gh_diff",
+            "description": "A PR's unified diff from the server's cache, kept by its head commit; fresh=true reads live.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "string",
+                  "description": "The PR: 12, #12 or owner/name#12 [string, e.g. \"12\"]"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default [string, e.g. \"acme/app\"]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Read live [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "lsp_status",
             "description": "The language servers the daemon holds (language, root, state, resident memory, idle seconds), the workspaces that opted in, and the bounds in force (maxServers, onFull, idleTimeoutSeconds).",
             "inputSchema": {

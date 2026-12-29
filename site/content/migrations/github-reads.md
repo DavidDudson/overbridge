@@ -1,6 +1,6 @@
 +++
 title = "Read GitHub through overbridge"
-description = "On the next major, the guard refuses raw gh issue commands and raw CI log reads in workspaces."
+description = "On the next major, the guard refuses raw gh issue commands, single PR reads and raw CI log reads in workspaces."
 weight = 3
 
 [extra]
@@ -9,7 +9,7 @@ release = "next major"
 
 ## Who is affected
 
-Your skills, extensions or agent instructions run `gh issue ...`, read run or job logs with `gh`, or request a Copilot review with `gh api`.
+Your skills, extensions or agent instructions run `gh issue ...`, `gh pr view` or `gh pr diff`, read run or job logs with `gh`, or request a Copilot review with `gh api`.
 
 ## Steps
 
@@ -18,6 +18,8 @@ Replace the calls:
 | Instead of | Use |
 | --- | --- |
 | `gh issue view` | `overbridge gh issues <n>...` |
+| `gh pr view <n>` | `overbridge gh issues <n> --body --comments`, or `gh pr-state <n>` |
+| `gh pr diff <n>` | `overbridge gh diff <n>` |
 | `gh issue list` | `overbridge gh list` |
 | `gh issue status` | `overbridge gh list --assignee @me` |
 | `gh issue create`, `edit`, `comment`, `close`, `reopen` | `overbridge item create`, `edit`, `comment`, `close`, `reopen` |

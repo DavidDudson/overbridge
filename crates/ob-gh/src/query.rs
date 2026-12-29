@@ -25,7 +25,7 @@ fn issue_fields() -> String {
 
 fn pr_fields() -> String {
     format!(
-        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{pageInfo{{hasNextPage}} nodes{{isResolved comments{{totalCount}}}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}"
+        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{pageInfo{{hasNextPage}} nodes{{isResolved comments{{totalCount}}}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
     )
 }
 
@@ -265,6 +265,9 @@ fn fill_issue(item: &mut GhItem, node: &Value) {
     item.milestone = obj_of(node, "milestone")
         .and_then(|milestone| str_of(milestone, "title"))
         .map(str::to_owned);
+}
+
+fn fill_comments(item: &mut GhItem, node: &Value) {
     if let Some(comments) = obj_of(node, "comments") {
         item.comment_count = Some(
             comments
@@ -338,6 +341,7 @@ pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
         milestone: None,
         complete: true,
     };
+    fill_comments(&mut item, node);
     if pr {
         fill_pr(&mut item, node);
     } else {

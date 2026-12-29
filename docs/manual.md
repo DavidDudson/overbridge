@@ -285,6 +285,7 @@ overbridge pr checks                       # the PR's checks, from the server's 
 overbridge pr status                       # one JSON line with the next action
 overbridge pr context                      # threads, reviews, failing checks with log tails, conflicts
 overbridge gh issues 12 13 14 --repo o/r   # many issues and PRs in one cached call
+overbridge gh diff 12 --repo o/r           # one PR's diff
 overbridge ci logs app --pr 42             # failing step output (last 40 lines; --tail n, --run id, --job id)
 overbridge shell app -- just test          # run in the repo's dev shell
 overbridge check app -- just test          # the same, through the check queue
@@ -1500,11 +1501,11 @@ Retention: [`automation`](config-sections-reference.md#automation).
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed, `--comments`), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
+Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--body`, `--comments` for the newest 30 conversation comments), `gh diff <n>` (one PR's diff, cached by its head commit), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
 
 `overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off
