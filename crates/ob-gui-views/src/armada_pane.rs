@@ -363,7 +363,7 @@ pub struct ArmadaPane {
     open: Option<Goto>,
     refused: Option<String>,
     summary: Slot<ArmadaSummary>,
-    /// An open armada shows its summary; a closed one always does.
+    /// The user asked for an open armada's summary; a closed one shows it regardless.
     summarised: bool,
 }
 
@@ -422,7 +422,8 @@ impl ArmadaPane {
         self.names().any(|name| Some(name) == selected)
     }
 
-    fn is_closed(&self) -> bool {
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
         self.is_listed() && self.picked().is_none()
     }
 
@@ -463,14 +464,16 @@ impl ArmadaPane {
         self.summary.model().map(armada_summary::view)
     }
 
-    /// Opens the ticket's workspace, or its finished record once removed.
+    /// Opens the ticket's workspace or, once removed, its finished record. With neither, its PR.
     pub fn open_row(&mut self, index: usize) {
         let row = self.summary.model().and_then(|view| view.rows.get(index));
-        let goto = row.and_then(|row| match (row.workspace.clone(), row.removed) {
-            (Some(ws), true) => Some(Goto::Finished(ws)),
-            (Some(ws), false) => Some(Goto::Workspace(ws)),
-            (None, _) => row.prs.iter().find_map(|pr| pr.url.clone()).map(Goto::Url),
-        });
+        let goto = row.and_then(
+            |row| match (row.workspace.clone(), row.removed, row.recorded) {
+                (Some(ws), false, _) => Some(Goto::Workspace(ws)),
+                (Some(ws), true, true) => Some(Goto::Finished(ws)),
+                _ => row.prs.iter().find_map(|pr| pr.url.clone()).map(Goto::Url),
+            },
+        );
         self.open = goto;
     }
 
@@ -716,7 +719,7 @@ impl ArmadaPane {
         self.view
             .error()
             .into_iter()
-            .chain(self.summary.error())
+            .chain(self.summary.error().filter(|_| self.shows_summary()))
             .chain(self.refused.as_deref())
             .chain(broken)
     }
@@ -929,9 +932,11 @@ mod tests {
             "prs": 1, "prsFailing": 1, "tokens": 1000, "tookMs": 9000, "needs": 0},
         "rows": [
             {"key": "app#1", "title": "a", "status": "merged", "workspace": "w1", "removed": true,
-                "prs": [{"number": 7, "state": "MERGED", "passed": 0, "pending": 0,
+                "recorded": true, "prs": [{"number": 7, "state": "MERGED", "passed": 0, "pending": 0,
                     "failing": ["ci"]}]},
             {"key": "app#2", "title": "b", "status": "running", "workspace": "w2"},
+            {"key": "app#3", "title": "c", "status": "merged", "workspace": "w3", "removed": true,
+                "prs": [{"number": 9, "url": "u9", "passed": 0, "pending": 0}]},
         ]});
         let mut pane = ArmadaPane::default();
         pane.refresh(&Body(open.to_string()));
@@ -954,7 +959,7 @@ mod tests {
         assert_eq!(
             totals,
             [
-                "2 tickets",
+                "3 tickets",
                 "3 of 4 steps",
                 "PRs: 1, 1 failing",
                 "5 checks, 1 failed",
@@ -971,6 +976,9 @@ mod tests {
         assert_eq!(pane.take_open(), Some(Goto::Finished("w1".to_owned())));
         pane.open_row(1);
         assert_eq!(pane.take_open(), Some(Goto::Workspace("w2".to_owned())));
+        // its record was pruned, so only the PR is left to open
+        pane.open_row(2);
+        assert_eq!(pane.take_open(), Some(Goto::Url("u9".to_owned())));
     }
 
     #[test]

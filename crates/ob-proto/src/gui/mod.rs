@@ -2383,6 +2383,9 @@ pub struct ArmadaSummaryRow {
     /// The workspace was removed, so it opens as a finished one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
+    /// Its finished record is still held.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recorded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<SummarySteps>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

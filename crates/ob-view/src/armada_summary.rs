@@ -70,6 +70,22 @@ fn checks(record: &Outcome) -> Option<SummaryChecks> {
     })
 }
 
+/// A record read before the merge must not leave the merged PR open and failing.
+fn settled(pr: SummaryPr, item: &StoredItem) -> SummaryPr {
+    let merged = matches!(item.status, ArmadaStatus::Merged)
+        && item.pr.is_none_or(|number| number == pr.number);
+    if !merged {
+        return pr;
+    }
+
+    SummaryPr {
+        state: Some("merged".to_owned()),
+        pending: SummaryPr::default().pending,
+        failing: SummaryPr::default().failing,
+        ..pr
+    }
+}
+
 fn prs(record: Option<&Outcome>, item: &StoredItem, slug: Option<&String>) -> Vec<SummaryPr> {
     let recorded: Vec<SummaryPr> = record
         .into_iter()
@@ -88,6 +104,7 @@ fn prs(record: Option<&Outcome>, item: &StoredItem, slug: Option<&String>) -> Ve
                 failing: ci.failing,
             }
         })
+        .map(|pr| settled(pr, item))
         .collect();
 
     if !recorded.is_empty() {
@@ -142,6 +159,7 @@ fn row(item: &StoredItem, input: &Input) -> ArmadaSummaryRow {
         status: item.status,
         workspace: item.workspace.clone(),
         removed: item.workspace.is_some() && live.is_none(),
+        recorded: record.is_some(),
         steps: list.and_then(steps),
         prs: prs(record, item, input.slugs.get(&item.repo)),
         checks: record.and_then(checks),

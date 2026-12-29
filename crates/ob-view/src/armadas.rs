@@ -147,7 +147,10 @@ pub fn armadas(input: Input) -> Armadas {
     let slugs = input.slugs;
 
     Armadas {
-        closed: closed(input.closed, &input.armadas),
+        closed: closed(input.closed, &input.armadas)
+            .into_iter()
+            .filter(|armada| !input.unreadable.contains_key(&armada.name))
+            .collect(),
         unreadable: input
             .unreadable
             .into_iter()
@@ -290,7 +293,6 @@ mod tests {
         );
     }
 
-    /// The slim types must follow the shape the scheduler writes.
     #[test]
     fn a_closed_name_is_listed_once_by_its_last_record_unless_open_again() {
         let record = |name: &str, closed_at: u64| {
@@ -318,6 +320,7 @@ mod tests {
         assert_eq!(listed, [("a", 4), ("b", 3)]);
     }
 
+    /// The slim types must follow the shape the scheduler writes.
     #[test]
     fn a_file_the_scheduler_writes_reads_back_whole() {
         let written = ob_armada::Armada {

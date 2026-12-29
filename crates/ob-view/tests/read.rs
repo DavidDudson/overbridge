@@ -1425,7 +1425,12 @@ fn an_armada_summary_reads_the_last_closed_record_and_counts_tokens_since_the_ti
     fs::create_dir_all(meta.join("history")).map_err(|err| err.to_string())?;
     fs::write(
         meta.join("history/w1.jsonl"),
-        format!("{}\n{}\n", usage(NOW - 5000, 500), usage(NOW - 500, 10)),
+        format!(
+            "{}\n{}\n{}\n",
+            usage(NOW - 5000, 500),
+            usage(NOW - 500, 10),
+            usage(NOW + 500, 900)
+        ),
     )
     .map_err(|err| err.to_string())?;
 
@@ -1435,6 +1440,13 @@ fn an_armada_summary_reads_the_last_closed_record_and_counts_tokens_since_the_ti
     assert_eq!(view["rows"][0]["title"], json!("last run"));
     assert_eq!(view["rows"][0]["removed"], json!(true));
     assert_eq!(view["totals"]["tokens"], json!(16));
-    assert!(get(meta, "armadas/other").is_err());
+    assert!(matches!(
+        get(meta, "armadas/other"),
+        Err(ViewError::State(_))
+    ));
+    fs::write(meta.join("armada/night.json"), "{").map_err(|err| err.to_string())?;
+    assert!(
+        matches!(get(meta, "armadas/night"), Err(ViewError::State(why)) if why.contains("night.json"))
+    );
     Ok(())
 }

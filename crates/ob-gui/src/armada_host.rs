@@ -71,6 +71,7 @@ fn on_armada(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
+    let toggled = matches!(input, ArmadaInput::ToggleSummary);
     let pane = this.tabs.armada();
     match input {
         ArmadaInput::Select(name) => pane.select(&name),
@@ -86,7 +87,12 @@ fn on_armada(
         ArmadaInput::ToggleSummary => pane.toggle_summary(),
         ArmadaInput::Row(index) => pane.open_row(index),
     }
-    read_unread(this, cx);
+    // a summary read before stays cached, so showing it again reads it anew
+    if toggled {
+        reread(this, cx);
+    } else {
+        read_unread(this, cx);
+    }
     if let Some((from, call)) = this.tabs.take_call() {
         this.post_tab_call(from, call, cx);
     }

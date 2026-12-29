@@ -52,12 +52,14 @@
             "pr": {
               "number": 11,
               "url": "https://github.com/acme/app/pull/11",
-              "state": "merged",
+              "state": "open",
               "review": "APPROVED",
               "checks": {
                 "passed": 4,
-                "pending": 0,
-                "failing": []
+                "pending": 1,
+                "failing": [
+                  "lint"
+                ]
               }
             }
           }

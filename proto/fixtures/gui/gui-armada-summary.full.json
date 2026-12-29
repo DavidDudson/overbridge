@@ -23,6 +23,7 @@
       "status": "merged",
       "workspace": "gh-app-1",
       "removed": true,
+      "recorded": true,
       "steps": {
         "done": 2,
         "total": 2,
@@ -50,6 +51,7 @@
       "title": "Wire the panel",
       "status": "pr-open",
       "workspace": "gh-app-2",
+      "recorded": true,
       "steps": {
         "done": 1,
         "total": 2,

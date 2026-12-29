@@ -41,6 +41,10 @@
           },
           "type": "array"
         },
+        "recorded": {
+          "description": "Its finished record is still held.",
+          "type": "boolean"
+        },
         "removed": {
           "description": "The workspace was removed, so it opens as a finished one.",
           "type": "boolean"

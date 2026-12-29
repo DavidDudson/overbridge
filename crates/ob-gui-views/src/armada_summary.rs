@@ -40,6 +40,8 @@ pub struct SummaryLine {
     pub workspace: Option<String>,
     /// Its workspace is gone, so it opens the finished record.
     pub removed: bool,
+    /// Its finished record can be opened.
+    pub recorded: bool,
 }
 
 const NONE: &str = "\u{2014}";
@@ -130,6 +132,7 @@ fn line(row: &ArmadaSummaryRow) -> SummaryLine {
         needs: row.needs.as_deref().map_or_else(String::new, plain),
         workspace: row.workspace.clone(),
         removed: row.removed,
+        recorded: row.recorded,
     }
 }
 

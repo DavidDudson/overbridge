@@ -610,7 +610,13 @@ fn summary(pane: &ArmadaPane, ctx: &Ctx<'_>, draw: &dyn Fn(ViewHeader) -> Div) -
     let main = div().flex().flex_col().flex_1().min_w_0().h_full();
     let Some(view) = pane.summary() else {
         let reading = pane.errors().next().is_none();
-        return main.children(reading.then(|| ink(Token::InkMuted, "Reading the summary", theme)));
+        // a failed read must still leave the way back to the work
+        let head = pane
+            .selected()
+            .map(|name| draw(summary_header(name.to_owned(), pane.is_closed(), ctx)));
+        return main
+            .children(head)
+            .children(reading.then(|| ink(Token::InkMuted, "Reading the summary", theme)));
     };
     let totals = div()
         .flex()

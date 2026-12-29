@@ -578,35 +578,50 @@ fn is_retained(file: &str) -> bool {
 }
 
 /// The open armada `name`, else the last one closed under that name.
-fn armada_summary_view(meta: &Path, name: &str, draw: &Draw<'_>) -> Result<Value, ViewError> {
+fn armada_summary_view(
+    meta: &Path,
+    name: &str,
+    draw: &Draw<'_>,
+    probe: Probe<'_>,
+) -> Result<Value, ViewError> {
     let missing = || ViewError::State(format!("no armada {name}"));
     let folder = meta.join("armada");
-    let armada = Some(name)
+    let name = Some(name)
         .filter(|name| is_name(name))
-        .and_then(|name| {
-            armada_records(&folder)
+        .ok_or_else(missing)?;
+    let open = armada_files(&folder);
+    // a broken open file must not pass the last closed run off as the current one
+    if let Some((_, Err(why))) = open.iter().find(|(file, _)| file == name) {
+        return Err(ViewError::State(why.clone()));
+    }
+    let armada = open
+        .into_iter()
+        .filter_map(|(_, read)| read.ok())
+        .find(|armada| armada.name == name)
+        .or_else(|| {
+            armada_records(&folder.join("closed"))
                 .into_iter()
-                .find(|armada| armada.name == name)
-                .or_else(|| {
-                    armada_records(&folder.join("closed"))
-                        .into_iter()
-                        .filter(|armada| armada.name == name)
-                        .max_by_key(|armada| armada.closed_at)
-                })
+                .filter(|armada| armada.name == name)
+                .max_by_key(|armada| armada.closed_at)
         })
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
     let work = armada
         .items
         .iter()
-        .filter_map(|item| Some((item.workspace.clone()?, item.started_at)))
-        .map(|(ws, started)| {
+        .filter_map(|item| {
+            let until = item.landed_at.or(armada.closed_at);
+
+            Some((item.workspace.clone()?, item.started_at, until))
+        })
+        .map(|(ws, started, until)| {
             let held = armada_summary::Work {
                 record: is_name(&ws)
                     .then(|| ob_fs::outcome::read(meta, &ws).ok().flatten())
                     .flatten(),
-                steps: live.contains(&ws).then(|| live_steps(draw, &ws)),
-                tokens: started.and_then(|since| tokens_since(meta, &ws, since)),
+                steps: live.contains(&ws).then(|| live_steps(draw, &ws, probe)),
+                tokens: started
+                    .and_then(|since| tokens_between(meta, &ws, since, until.unwrap_or(u64::MAX))),
             };
 
             (ws, held)
@@ -622,8 +637,10 @@ fn armada_summary_view(meta: &Path, name: &str, draw: &Draw<'_>) -> Result<Value
 }
 
 /// The steps as the workspace's card draws them.
-fn live_steps(draw: &Draw<'_>, ws: &str) -> Vec<EndStep> {
-    let drawn = progress::of(draw.meta, ws, draw.held(ws), false, &draw.step_facts(ws));
+fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
+    let busy = agent_detail(draw.meta, ws, probe)
+        .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
+    let drawn = progress::of(draw.meta, ws, draw.held(ws), busy, &draw.step_facts(ws));
 
     serde_json::to_value(drawn)
         .ok()
@@ -635,10 +652,12 @@ fn live_steps(draw: &Draw<'_>, ws: &str) -> Vec<EndStep> {
         .collect()
 }
 
-/// Input, output and cache tokens of every turn and subagent since `since`; none with no such record.
-fn tokens_since(meta: &Path, ws: &str, since: u64) -> Option<u64> {
+/// Input, output and cache tokens of every turn and subagent from `since` to `until`; none with no
+/// such record.
+fn tokens_between(meta: &Path, ws: &str, since: u64, until: u64) -> Option<u64> {
     history_since(meta, ws, Some(since))
         .iter()
+        .filter(|record| record["at"].as_u64().is_some_and(|at| at <= until))
         .filter_map(|record| match record["kind"].as_str()? {
             "usage" => Some(record),
             "subagent" => record.get("usage"),
@@ -1462,7 +1481,7 @@ pub fn view_with(
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
-        ("armadas", Some(name)) => armada_summary_view(meta, name, &draw),
+        ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),
         ("repos", None) => model(&repos::repos(repos_view(meta, probe.now_ms))),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
