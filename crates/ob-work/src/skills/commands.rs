@@ -39,6 +39,10 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("item reopen", &["status"]),
     ("gh issues", &["body", "comments", "json"]),
     (
+        "gh api",
+        &["jq", "raw-field", "paginate", "fresh", "read-only"],
+    ),
+    (
         "gh list",
         &[
             "state", "label", "assignee", "repo", "limit", "json", "fresh",

@@ -139,6 +139,42 @@ impl GhProcess {
         }
         command
     }
+
+    /// Runs with both streams captured byte for byte; a non-zero exit is an answer.
+    ///
+    /// # Errors
+    /// It could not start or ran past its limit.
+    pub fn run_bytes<Word: AsRef<str>>(
+        &self,
+        call: &GhCall<'_, Word>,
+    ) -> Result<GhBytes, CliError> {
+        let input = call.input.map_or(&[][..], str::as_bytes);
+        let done = ob_spawn::run(&mut self.command(call), input, call.limit, Group::Shared)
+            .map_err(CliError::Spawn)?;
+        if done.timed_out {
+            return Err(timed_out(call));
+        }
+        let failed = (!done.status.success()).then(|| text(&done.stderr));
+
+        ob_meter::gh::ran(call.args, failed.as_deref());
+
+        Ok(GhBytes {
+            code: done.status.code(),
+            stdout: done.stdout,
+            stderr: done.stderr,
+        })
+    }
+}
+
+/// A finished run with its streams as written.
+#[derive(Debug, Clone)]
+pub struct GhBytes {
+    /// The exit code; `None` when a signal ended it.
+    pub code: Option<i32>,
+    /// Standard output.
+    pub stdout: Vec<u8>,
+    /// Standard error.
+    pub stderr: Vec<u8>,
 }
 
 impl GhRunner for GhProcess {

@@ -1492,6 +1492,8 @@ Retention: [`automation`](config-sections-reference.md#automation).
 
 Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed, `--comments`), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`; with no server it reads once, uncached.
 
+`overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
+
 From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 
 ```yaml

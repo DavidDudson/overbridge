@@ -474,6 +474,7 @@ impl Facts for World {
             GhRequest::Heads { .. } => "heads",
             GhRequest::Light { .. } => "light",
             GhRequest::Search { .. } => "search",
+            GhRequest::Api { .. } => "api",
         };
 
         parse_reply(&self.0["replies"][key].to_string()).map_err(Refusal)

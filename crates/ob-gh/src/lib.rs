@@ -24,6 +24,7 @@ mod light;
 mod listen_hint;
 mod mention;
 mod notif;
+mod passthrough;
 mod pr_batch;
 mod pr_diff;
 mod pr_green;
@@ -58,7 +59,7 @@ pub use ci_logs::{
     Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
     gh_run_within, render_hinted,
 };
-pub use cli::{CliError, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
+pub use cli::{CliError, GhBytes, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GhDeps, gh_command};
 pub use context::{
@@ -83,6 +84,7 @@ pub use notif::{
     read_notif_state, write_notif_state,
 };
 pub(crate) use ob_meter::gh::is_rate_limited;
+pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for,
