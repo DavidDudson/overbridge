@@ -1,0 +1,7 @@
+description = "In a terminal, a spike starts on high effort while usage is low and on medium once the weekly limit fills up, and overbridge model says why."
+width = 1280
+height = 720
+video = "cli-planning-effort-982fccc9.mp4"
+video_sha256 = "982fccc9e9aa6403b97b0f73f3f1674b68305b5cdaebfc67548e930496afd482"
+poster = "cli-planning-effort-373ab032.png"
+poster_sha256 = "373ab0328afa6ab72a056182234d42395d5b75e90c5f78bf2f9cbeb7af48e75f"

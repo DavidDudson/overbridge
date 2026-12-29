@@ -42,7 +42,8 @@
         "checks": {
           "passed": 3,
           "pending": 1,
-          "failing": []
+          "failing": [],
+          "jobs": [{"name":"changes","workflow":"CI","state":"passed"},{"name":"lint","workflow":"CI","state":"passed","needs":["changes"]},{"name":"fmt","workflow":"CI","state":"passed","needs":["changes"]},{"name":"rs-test","workflow":"CI","state":"running","needs":["changes"],"expectedMs":250000,"tailMs":60000}]
         }
       }
     }

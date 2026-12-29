@@ -114,3 +114,30 @@ fn a_finished_list_counts_as_all_done() {
 
     assert_eq!(shown.head, "All 1 done");
 }
+
+#[test]
+fn a_row_says_what_raised_it() {
+    let cases = [
+        ("ci:o/app#41", "ci", "CI failure · o/app#41"),
+        ("ci-failure:1700", "ci", "CI failure"),
+        ("check:app:just test", "ci", "Check failure · app"),
+        ("conflict:o/app#41", "conflict", "Conflict · o/app#41"),
+        ("retarget:o/app#41", "conflict", "Retarget · o/app#41"),
+        ("review:o/app#41", "ack", "Review comments · o/app#41"),
+        ("m-17", "ack", "Message"),
+        ("wait-3", "impl", "Inbox"),
+    ];
+    for (source, kind, want) in cases {
+        let read = status(
+            &format!(r#"{{"id":1,"title":"T","kind":"{kind}","source":"{source}"}}"#),
+            "",
+        );
+
+        let Body::Listed { tasks, .. } = panel(Some(&read), false, at("2026-01-01T10:00:00Z")).body
+        else {
+            panic!("{source}: no list");
+        };
+
+        assert_eq!(tasks[0].from.as_deref(), Some(want), "{source}");
+    }
+}

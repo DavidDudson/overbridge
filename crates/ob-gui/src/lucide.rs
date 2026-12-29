@@ -82,6 +82,7 @@ lucide! {
     Paperclip => "paperclip",
     Pause => "pause",
     Pencil => "pencil",
+    Moon => "moon",
     Play => "play",
     Plus => "plus",
     Search => "search",

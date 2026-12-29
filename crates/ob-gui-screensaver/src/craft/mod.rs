@@ -1,4 +1,4 @@
-//! The ships: one alien race per repo, as a small scout or a large mother ship.
+//! The ships: one alien race per armada, else per repo, as a small scout or a large mother ship.
 
 mod hull;
 mod race;
@@ -172,15 +172,23 @@ fn grid(race: Race, hull: Hull) -> Grid {
     Grid::mirrored(&half)
 }
 
+/// How large a mother ship is drawn, against the size her shape, engines and lights are written in.
+const MOTHER_SCALE: f64 = 2.0 / 3.0;
+
 /// The top half of a mother ship, outermost row first.
 fn mother(race: Race, gait: f64) -> Vec<Vec<Tone>> {
     let (long, beam) = race.size();
+    // the shapes are written larger than a mother is drawn: sample them at each drawn cell's middle
+    let written = |cell: u8| (f64::from(cell) + 0.5) / MOTHER_SCALE - 0.5;
+    let drawn = |cells: u8| {
+        u8::try_from(pen::whole((f64::from(cells) * MOTHER_SCALE).round())).unwrap_or(cells)
+    };
     let row = |out: u8| {
-        (0..long)
-            .map(|along| hull::tone(race, f64::from(along), f64::from(out), gait))
+        (0..drawn(long))
+            .map(|along| hull::tone(race, written(along), written(out), gait))
             .collect()
     };
-    (0..beam).rev().map(row).collect()
+    (0..drawn(beam)).rev().map(row).collect()
 }
 
 /// The heading, of 32, nearest an angle.
@@ -290,7 +298,12 @@ pub fn draw<S: Surface + ?Sized>(
         };
         for (index, &engine) in (0_u8..).zip(engines) {
             let flame = Flame {
-                at: aboard(craft.at, angle, engine),
+                at: aboard(
+                    craft.at,
+                    angle,
+                    engine,
+                    if mother { MOTHER_SCALE } else { 1.0 },
+                ),
                 angle,
                 load,
                 big: mother,
@@ -307,9 +320,9 @@ pub fn draw<S: Surface + ?Sized>(
 }
 
 /// A spot on the hull, given along and out from the middle.
-fn aboard(at: Point, angle: f64, (along, out): (i8, i8)) -> Point {
+fn aboard(at: Point, angle: f64, (along, out): (i8, i8), scale: f64) -> Point {
     let (sin, cos) = angle.sin_cos();
-    let (along, out) = (f64::from(along), f64::from(out));
+    let (along, out) = (f64::from(along) * scale, f64::from(out) * scale);
     at.moved(along * cos - out * sin, along * sin + out * cos)
 }
 
@@ -328,7 +341,12 @@ fn running_lights<S: Surface + ?Sized>(onto: &mut S, craft: &Craft<'_>, angle: f
             continue;
         }
         for side in [-1, 1] {
-            let at = aboard(craft.at, angle, (along, out.saturating_mul(side)));
+            let at = aboard(
+                craft.at,
+                angle,
+                (along, out.saturating_mul(side)),
+                MOTHER_SCALE,
+            );
             pen::block(onto, at.moved(-1.0, 0.0), (3, 1), craft.light);
             pen::block(onto, at.moved(0.0, -1.0), (1, 3), craft.light);
             pen::dot(onto, at, palette::PURE_WHITE);

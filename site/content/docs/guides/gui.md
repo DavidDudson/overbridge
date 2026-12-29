@@ -29,9 +29,13 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Screensaver
 
-**Start screensaver** in the command palette covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+The moon button in the title bar, or **Start screensaver** in the command palette, covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
 
 {{<demo name="gui-screensaver" />}}
+
+An armada flies behind a mother ship, which waits beside the planet of its least advanced item, on the black hole's side. Every armada gets its own ship race: the one its first item's repo would fly when no other armada has it, else the next free one. With more than seven armadas, races are shared as evenly as possible.
+
+{{<demo name="gui-armada-fleet" />}}
 
 ## Repos
 
@@ -75,7 +79,7 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Tasks panel
 
-A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its task list where the diff was. The panel counts what is done, marks each task's state, lists acceptance criteria below, and stays up when you switch workspace. Hide it with its close button or `Alt-K`, and the diff is back as it was. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
+Either side of the split can show **Tasks**, picked from its menu like the diff or Claude. A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, shows it on the side beside Claude. The panel counts what is done, marks each task's state, says what raised it (a CI failure, a merge conflict, review comments or a message) and what it waits on, and lists acceptance criteria below. It follows the workspace you switch to, and the window remembers it across restarts. Hide it with its close button or `Alt-K`, and the side shows what it did before. A window too narrow to split shows the list in place of the pane. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
 ## Inbox panel
 
@@ -99,9 +103,9 @@ Added text is green and removed text red, with no background behind the line. Ch
 
 ## Diff header
 
-The diff header switches what is compared and the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. The header also holds context lines, turn and edit, follow, threads, folds and item names. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is in its ⋯ menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds and item names; the header names the compared scope when it is not the branch. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
 
-{{<demo name="gui-diff-header" />}}
+{{<demo name="gui-diff-menu" />}}
 
 ## Your pull requests
 
@@ -128,6 +132,12 @@ Pick a held review finding on the Reviews screen and the diff scrolls to its lin
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
 
 {{<demo name="gui-refused-checks" />}}
+
+## When CI will finish
+
+The job graph behind a pull request's CI mark, and the graph on a workspace's hover card, say about how long CI has left: **about 4m10s left**. The time comes from how long the same jobs took before, following what each job needs, including the jobs GitHub has not listed yet. It reads **finish time unknown** until every unfinished job has passed once, or while a job is held by a gate, and **due any moment** once the jobs are past their usual time. A job that may be skipped counts as if it runs, unless it has only ever been skipped. Jobs inside a reusable workflow that GitHub has not listed yet are not counted, and a pending commit status reads unknown.
+
+{{<demo name="gui-ci-estimate" />}}
 
 ## Running and queued checks
 

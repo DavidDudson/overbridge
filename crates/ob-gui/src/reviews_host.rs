@@ -499,11 +499,10 @@ fn review_header(
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
             diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
-        let before_names = controls.len().saturating_sub(1);
-        controls.splice(before_names..before_names, span);
+        controls.extend(span);
         ViewHeader {
             controls,
-            menu: diff_header::menu_entries(pane, on_pick),
+            menu: diff_header::menu_entries(pane, on_pick, Vec::new()),
             end,
             hint: None,
             keep_hint: false,

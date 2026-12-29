@@ -1,0 +1,7 @@
+description = "Five armadas implementing at once, on sample data. Each flies its own ship race, and their mother ships wait beside the planet on the black hole's side without overlapping."
+width = 1280
+height = 720
+video = "gui-armada-fleet-2de6c4d9.mp4"
+video_sha256 = "2de6c4d9b2ecd3892fcd569c28051b18be1663f88d8056befffb85c877b8b02a"
+poster = "gui-armada-fleet-927f3c5c.png"
+poster_sha256 = "927f3c5c12ef58e20b7c51760ca065493ed79b7688418a64e5b8084e6d5bd834"
