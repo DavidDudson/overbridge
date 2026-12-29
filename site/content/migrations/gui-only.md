@@ -18,13 +18,22 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
 - Start with `overbridge` or `overbridge up`. Both start your agents on the server and open the window. `up --fresh` is refused.
 - Use the window for what the terminal panes did. `sidebar`, `top`, `worklist`, `prs`, `reviews`, `perf`, `requests`, `explore`, `turns`, `layout`, `widths`, `keys`, `claude`, `top press`, `artifacts viewer` and the diff and review panes are removed. Their names are refused with a pointer to the window.
 - `[gui] enabled` and `[gui] default` in `repos.toml` are ignored.
-- Delete any `sidebar-run` section from `config.yml`. Stop any script that sends the `button-press` action.
+- Delete any `sidebar-run` section from `config.yml`. It is ignored until the next major, which refuses it.
+- Stop any script that sends the `button-press` action.
 - The `@explore` tab's agent is not started.
 
 Not yet available without tmux, even when it is installed:
 
 - `block` and `icebox --wait-inbox` are refused, since nothing would wake a paused agent. Armada items that are blocked keep their agent running.
 - The watch opens no review environments.
+
+Not yet in the window:
+
+- PR list actions on a row, open and silence for your own PRs, stack expand, refresh and decorator columns ([#3206 PR list parity with the TUI PRs pane](https://github.com/DavidDudson/overbridge/issues/3206)).
+- Reviewer links, ready and merge for PRs other than the lead one, button sides and forcing a button status ([#3207 top header parity with the TUI top panel](https://github.com/DavidDudson/overbridge/issues/3207)).
+- A list of frozen and iceboxed workspaces ([#3208 list frozen and iceboxed workspaces in Work](https://github.com/DavidDudson/overbridge/issues/3208)).
+- Starting an item by id alone, with a first prompt ([#3211 start an item by id alone, with a prompt](https://github.com/DavidDudson/overbridge/issues/3211)).
+- PRs as a top-level screen ([#3159 bring back PRs as a top-level screen](https://github.com/DavidDudson/overbridge/issues/3159)).
 
 ## Check
 
