@@ -88,6 +88,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-menu", schema_of::<gui::TopMenu>()),
         ("gui-bindings", schema_of::<gui::Bindings>()),
         ("gui-components", schema_of::<gui::Components>()),
+        ("click", schema_of::<crate::clicks::ClickRecord>()),
     ]
 }
 
@@ -151,7 +152,8 @@ mod tests {
                 "gui-local",
                 "gui-menu",
                 "gui-bindings",
-                "gui-components"
+                "gui-components",
+                "click"
             ]
         );
         assert!(
