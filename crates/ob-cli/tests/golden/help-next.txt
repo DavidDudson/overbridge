@@ -24,9 +24,9 @@ Setup
   overbridge browser [open [<url>]|close|status|mcp] [--repo name] [--ws name] [--headless]
                                         the repo's browser panel
   overbridge gui [args]                         open the native window
-  overbridge next                               go to the next tab that needs you: waiting for input, then finished,
+  overbridge next                               go to the next workspace that needs you: waiting for input, then finished,
                                         then finished with background tasks
-  overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
+  overbridge go <n>|<name>|next|prev            switch workspace by list number, name, or neighbour (wrapping);
                                         so a window-manager key can call it
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff panel toggle|close ...        open or close the targeted diff panel (one edit, or one turn)
@@ -38,7 +38,7 @@ Setup
   overbridge server status [--json]             server uptime, and per key: hits, misses, in flight, last error
   overbridge server stop [--force]              stop it after running work finishes (--force kills it)
   overbridge server restart                     stop it and start a fresh one
-  overbridge top refresh [--ws name]            refresh a workspace's top panel data (--force reruns button status)
+  overbridge top refresh [--ws name]            refresh a workspace's header data (--force reruns button status)
   overbridge top sweep                         remove every workspace whose PRs all merged (run every minute)
   overbridge watch [ls|tick|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
                                         triggers. toggle pauses or resumes one; wake sends its workspace the task now
@@ -61,18 +61,18 @@ Skill extensions
 
 Workspaces
   overbridge start <repo> <id> [--prompt text]  workspace named for a work item (ENG-123, gh-app-12), on its
-                                        branch, in a new tab running /loop-item. For an existing one, focuses
-                                        its tab, or opens it when it has none. Inside a workspace on a task/
+                                        branch, with an agent running /loop-item. An existing one is
+                                        focused. Inside a workspace on a task/
                                         branch with no PR, re-binds that workspace to the item instead
                                         (claims the item's branch in place, with the task's work)
   overbridge start <repo> <id> --here           re-bind the current workspace to the item from any clean claim
   overbridge start <repo> --task <slug> --prompt <text>
                                         work with no item yet (a ticket to file, a spike): workspace <slug>
-                                        on branch task/<slug>, in a new tab whose Claude starts with <text>
+                                        on branch task/<slug>, with an agent that starts with <text>
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) with a gh stack of one layer
-                                        (branch + claim) per item, on layer 1, in a new tab running /loop-item
+                                        (branch + claim) per item, on layer 1, with an agent running /loop-item
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows machine pressure: one at a time while the machine is
@@ -87,12 +87,12 @@ Workspaces
                                         else the agent key, else claude. A workspace keeps its agent; --agent
                                         never changes an existing one
   overbridge new <name> [-r repo]... [--agent claude]
-                                        create a workspace and open its tab
+                                        create a workspace and start its agent
   overbridge admin start [name] [-r repo]...
                                         open an admin workspace (admin-<name>) for home, nix-home and rule changes; user only
   overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
                                         propose a rule change, or draft its patch to config.yml
-  overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
+  overbridge tab <name> [--prompt text]         start a workspace's agent when it has none, else focus it
   overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] [--ws name]
   overbridge inbox push --category <c> --summary <text> [--body <text>] [--id <id>] [--ws name]
                                         a workspace's inbox of events for its agent
@@ -126,8 +126,8 @@ Workspaces
   overbridge check [repo] --pre-commit [--base ref] [--force]
                                         run the repo's pre-commit tools over every file the branch changed (pre-commit
                                         in overbridge.yml). Agent commits skip that hook, so ship-pr runs this once
-  overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
-                                        Cleanup button does this once the PR is open and nothing is unpushed).
+  overbridge rm <name> [--force]              remove a workspace and its worktrees (the window's
+                                        Clean up button does this once the PR is open and nothing is unpushed).
                                         Also removes an orphan: a workspace folder that status does not list
   overbridge cleanup [--json] [--no-fetch]      report what each workspace and orphan folder is fit for: remove,
                                         review (unsaved work), rebind, ask or keep. Removes nothing; --dry-run
@@ -137,8 +137,8 @@ Workspaces
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it; so does cleanup unmark
   overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]
-                                        pause a workspace: stop its apps and checks, write a handoff, close
-                                        its tab. Keeps claims; refuses with unsaved work. --prune deletes the
+                                        pause a workspace: stop its apps and checks, write a handoff, stop
+                                        its agent. Keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Without a flag, reclaims nothing
   overbridge wait <name> --until <condition>... [--icebox]
@@ -155,11 +155,11 @@ Workspaces
                                         conflicts; the watch reads it each tick and thaws <name> with what changed
   overbridge armada create <name> --file <json> [--mode merge|pr] | ls | status | tick ...
                                         run a list of work items with dependencies: a workspace per unblocked item
-  overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab. Its agent resumes, reads the
+  overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace. Its agent resumes, reads the
                                         handoff, then does --prompt (else the handoff's Next).
                                         Recreates dropped worktrees on their branches
   overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- args]
-                                        write a handoff and restart the workspace's agent in its tab on
+                                        write a handoff and restart the workspace's agent on
                                         /read-handoff, resuming its conversation (--fresh: a new one). Flags
                                         replace its launch settings and persist for up and thaw; no flags reset
                                         them to config.yml's agent-launch. Refuses a mid-turn agent unless
@@ -174,7 +174,7 @@ Workspaces
   overbridge ahead [--json]                     workspaces whose branch has commits main lacks (count, how far main
                                         moved, subjects, the Claude session name to message); whip --revisit reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear
-                                        record this workspace's progress for the sidebar's task status
+                                        record this workspace's progress for the workspace's task status
   overbridge task add <title> [--kind <kind>] [--after <ids>] | dep <id> <on> | start <id>
                                         this workspace's task list; kinds impl, commit, ack, ci, conflict and ac
   overbridge task resolve <id> <resolution> [--note <text>]

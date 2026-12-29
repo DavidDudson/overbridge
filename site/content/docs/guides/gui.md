@@ -97,7 +97,7 @@ A banner above a held workspace's pane says why it is held, what it waits on and
 
 ## More menu
 
-The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [top panel buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
+The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
 
 To change the window, see [GUI development](@/docs/guides/gui-development.md).
 

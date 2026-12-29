@@ -88,7 +88,7 @@
       "type": "boolean"
     },
     "decorators": {
-      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. Whatever shows the list starts a due command detached, in its own process group, bounded by timeout-seconds. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
+      "description": "Commands that add badges, a sort and groups to the workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. Whatever shows the list starts a due command detached, in its own process group, bounded by timeout-seconds. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -100,12 +100,12 @@
           "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Kill a run after this long; it keeps its last output. Default: 10." },
           "refresh-seconds": { "type": "integer", "minimum": 1, "description": "Rerun at most this often while the workspaces it was given are unchanged. Default: 60." },
           "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names, each cut to 24 columns; other names follow by name, then other." },
-          "lists": { "type": "array", "items": { "enum": ["workspaces", "tickets", "prs"] }, "minItems": 1, "uniqueItems": true, "description": "What it decorates: workspaces (the sidebar's cards), tickets (the Tickets list, by item key) and prs (both Pull Requests tables, by PR url); it runs once per list, on that list's rows. Default: [workspaces]." }
+          "lists": { "type": "array", "items": { "enum": ["workspaces", "tickets", "prs"] }, "minItems": 1, "uniqueItems": true, "description": "What it decorates: workspaces (the workspace cards), tickets (the Tickets list, by item key) and prs (both Pull Requests tables, by PR url); it runs once per list, on that list's rows. Default: [workspaces]." }
         }
       }
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. No prices are built in because they change. Turns of an unpriced model have no cost (shown as n/a), never 0. A turn that used a kind of cache token whose price is left out is unpriced. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Perf screen and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. No prices are built in because they change. Turns of an unpriced model have no cost (shown as n/a), never 0. A turn that used a kind of cache token whose price is left out is unpriced. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -121,7 +121,7 @@
       }
     },
     "perf": {
-      "description": "Settings for the Stats (@perf) tab and the stats export. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "Settings for the Perf screen and the stats export. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -140,7 +140,7 @@
       }
     },
     "working-hours": {
-      "description": "When this machine is expected to use Claude, in local time. When set, the weekly limit's projection, burn, time to limit and reset countdown (sidebar and Stats) count only working time; the five-hour session window uses wall time. Unset counts every hour. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "When this machine is expected to use Claude, in local time. When set, the weekly limit's projection, burn, time to limit and reset countdown (the window) count only working time; the five-hour session window uses wall time. Unset counts every hour. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "required": ["days", "start", "end"],
@@ -232,15 +232,15 @@
         "session": { "description": "What a reopened agent starts on, per wake type: fresh (a new conversation), resume (the workspace's last one) or auto (fresh only when the last one has been idle for auto-idle-minutes and holds auto-context-tokens, read from Claude transcripts). With several causes at once, any resume wins. A running agent is not affected.", "type": "object", "additionalProperties": false, "properties": { "conflict": { "description": "A merge conflict. Default: auto.", "enum": ["fresh", "resume", "auto"] }, "ci": { "description": "Failed CI. Default: auto.", "enum": ["fresh", "resume", "auto"] }, "review": { "description": "A bot review or comment. Default: auto.", "enum": ["fresh", "resume", "auto"] }, "wait": { "description": "A wait or a block that ended. Default: auto.", "enum": ["fresh", "resume", "auto"] } } },
         "auto-idle-minutes": { "description": "For watch.session auto: idle minutes from which the last conversation counts as cold, its prompt cache gone. Default: 60.", "type": "integer", "minimum": 1 },
         "auto-context-tokens": { "description": "For watch.session auto: context tokens from which the last conversation counts as large. Default: 100000.", "type": "integer", "minimum": 1 },
-        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. true or false sets it for every repo (agent.local-review under repos or owners wins); false turns off the review and the icebox, and agents ship without asking. Unset: off for repos where your role is ADMIN, on otherwise.", "type": "boolean" },
-        "local-review-idle-minutes": { "description": "A workspace awaiting local review whose agent has been at rest this long is iceboxed (worktree, claims and commits kept) and listed in the Local review tab, where Enter thaws it. Default: 30.", "type": "integer", "minimum": 1 },
+        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review screen. true or false sets it for every repo (agent.local-review under repos or owners wins); false turns off the review and the icebox, and agents ship without asking. Unset: off for repos where your role is ADMIN, on otherwise.", "type": "boolean" },
+        "local-review-idle-minutes": { "description": "A workspace awaiting local review whose agent has been at rest this long is iceboxed (worktree, claims and commits kept) and listed in the Local review screen, where Enter thaws it. Default: 30.", "type": "integer", "minimum": 1 },
         "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "nudge": { "description": "Message an idle workspace what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not resent within the cooldown. Default: true.", "type": "boolean" },
         "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
         "nudge-max": { "description": "Times one need-set is sent before the PR is flagged in @prs instead of nudged again. Default: 3.", "type": "integer", "minimum": 1 },
         "nudge-thaw": { "description": "Send the nudge to an iceboxed workspace whose PR has needs as an inbox task, which thaws it unless it was frozen by hand. Off, it is never nudged. Default: false.", "type": "boolean" },
         "draft-hold-hours": { "description": "A draft PR last pushed at least this many hours ago (its head commit time, or the first check run on it when later) gets no conflict or CI trigger and no conflict, CI or behind-base nudge, so the watch starts no CI on an inactive draft. Bot feedback still fires, a push or marking it ready lifts the hold, and a wake from @prs (W) ignores it. 0 never holds. Default: 24.", "type": "integer", "minimum": 0 },
-        "landed-refresh": { "description": "Refresh a workspace's PR state (the sidebar and GUI card, the @work tab) the moment its PR is seen merged or closed: on a fresh @prs list read that no longer holds the PR open, on a webhook (which expires the list), and after a gh write the hook reports for the workspace (at most once per 5 s). When false, the card waits for the sidebar's 60 s poll. Default: true.", "type": "boolean" },
+        "landed-refresh": { "description": "Refresh a workspace's PR state (the workspace card and the Work screen) the moment its PR is seen merged or closed: on a fresh @prs list read that no longer holds the PR open, on a webhook (which expires the list), and after a gh write the hook reports for the workspace (at most once per 5 s). When false, the card waits for the 60 s poll. Default: true.", "type": "boolean" },
         "automerge": { "description": "Merge a workspace's PR, without asking, as soon as a fresh @prs read shows it ready: a repo owned by the gh account, based on the default branch, not a draft, checks passed, GitHub reports it CLEAN, no open review thread, no requested changes, no bot review in progress, nothing stacked on it, and nothing in its worktree that the PR lacks. Needs watch.enabled. Default: true.", "type": "boolean" },
         "conditional-poll": { "description": "Ask GitHub's notification feed (a conditional GET, free when nothing changed and on the REST budget) before the @prs list's one-point GraphQL probe, and skip the probe while the feed is quiet. A notification for a listed PR makes the next refresh read in full; an unreadable feed or a paused gh falls back to the old probe. Default: true.", "type": "boolean" },
         "reconcile-minutes": { "description": "Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway, since a CI status does not always notify. Default: 5.", "type": "integer", "minimum": 1, "maximum": 1440 },
@@ -325,7 +325,7 @@
                     "clear-samples": { "description": "Calm passes in a row before one sleeper resumes. Default 4.", "type": "integer", "minimum": 1 },
                     "cooldown-seconds": { "description": "Seconds between two steps of the ladder. Default 60.", "type": "integer", "minimum": 1 },
                     "sleep-max-seconds": { "description": "The longest a tree stays stopped. Default 600.", "type": "integer", "minimum": 1 },
-                    "pause": { "description": "Before stopping a tree, pause the whole workspace (checks and apps stopped, handoff written, tab closed, iceboxed as paused) when it holds no unsaved work; it thaws when the machine is calm. Default true.", "type": "boolean" },
+                    "pause": { "description": "Before stopping a tree, pause the whole workspace (checks and apps stopped, handoff written, agent stopped, iceboxed as paused) when it holds no unsaved work; it thaws when the machine is calm. Default true.", "type": "boolean" },
                     "pause-die-seconds": { "description": "An idle workspace the loop paused is removed (it holds nothing unsaved) after staying paused this long, unless the machine calmed first; 0 never removes. Default 3600.", "type": "integer", "minimum": 0 },
                     "min-share": { "description": "A tree under this percent of the machine's CPU and memory is never a victim. Default 3.", "type": "integer", "minimum": 1, "maximum": 100 },
                     "protect": { "description": "Workspace names and program names that are never touched, besides the highest priority class.", "type": "array", "items": { "type": "string", "minLength": 1 } }
@@ -353,7 +353,7 @@
       ]
     },
     "check-wake": {
-      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false: the agent's check waits in the call and gives up. Root-only.",
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (starting its agent; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false: the agent's check waits in the call and gives up. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -377,7 +377,7 @@
       }
     },
     "native-tools": {
-      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's MCP tools (mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has a tool is refused (ban) or run with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never refused. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
+      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's MCP tools (mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has a tool is refused (ban) or run with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never refused. false is mode off. Hooks, the statusline, the window and the user's terminal never pass through this guard. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -428,7 +428,7 @@
         "required": ["name", "icon"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
-          "icon": { "description": "Shown on the sidebar card and in the Stats (@perf) check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
+          "icon": { "description": "Shown on the workspace card and in the check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
           "default": { "description": "The class a claim gets when no rule or repo priority names one. Default: the first class.", "type": "boolean" },
           "nice": { "description": "The nice value of the workspace's agent; every other process of the workspace gets 2 more, capped at 19. A value under 4 puts the agent level with or ahead of overbridge's own processes. Default: 4 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
           "background": { "description": "On macOS, also run the workspace's processes in Darwin background (efficiency cores, throttled disk I/O). Default: false, except for the built-in low class.", "type": "boolean" }
@@ -436,7 +436,7 @@
       }
     },
     "github-orgs": {
-      "description": "GitHub owners (users or orgs) the @prs tab's two lists search. Leave out to search every owner gh can see.",
+      "description": "GitHub owners (users or orgs) the two pull request lists search. Leave out to search every owner gh can see.",
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
@@ -638,7 +638,7 @@
       }
     },
     "buttons": {
-      "description": "Top panel buttons. Only allowed in the root config.yml.",
+      "description": "Buttons above the agent. Only allowed in the root config.yml.",
       "type": "array",
       "items": {
         "type": "object",

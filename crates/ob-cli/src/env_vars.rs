@@ -175,7 +175,7 @@ pub const SET_FOR_COMMANDS: &[EnvVar] = &[
     ),
     var(
         "OVERBRIDGE_PR_JSON",
-        "top panel `run` buttons and `status` commands",
+        "button `run` and `status` commands",
         "a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`",
     ),
     var("OVERBRIDGE_PR_URL", "bindings", "the PR's URL"),
