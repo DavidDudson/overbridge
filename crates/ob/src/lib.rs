@@ -78,6 +78,7 @@ pub const FIND: &[Ported] = &[&["find"]];
 pub const CLIENTS: &[Ported] = &[
     &["check"],
     &["shell"],
+    &["fmt"],
     &["worklist", "show"],
     &["worklist", "refresh"],
     &["top", "refresh"],

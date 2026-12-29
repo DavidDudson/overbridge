@@ -139,7 +139,7 @@ Then, however the plan was approved, add one task per step of its approach: `mcp
   mcp__overbridge__config_get {"key": "commands.format"}
   ```
   Scope every run to what the branch changed: one file, one project, or an affected-only mode (`nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`). `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. When the layer below is not on origin yet, use its local branch. When `overbridge check` refuses a run as unscoped, scope it as its message says; do not work around it.
-  Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
+  Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` with `overbridge fmt <repo>`, which runs `commands.format`. It takes no scope: discard what it changed in files the branch does not touch and that had no uncommitted edits before it ran.
   When the change touches tests, run `overbridge check <repo> --assertions` too. It fails a test with no assertion or a lowered coverage threshold, and warns on skipped or weakened tests. Fix the finding; never lower a threshold to pass.
   Exit 124 means a check hit the hard time limit: split it into smaller, tighter-scoped checks. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU: report it, do not retry in a loop. On exit 75, follow `../ship-pr/check.md`.
 - If the work shows the plan was wrong, re-plan in place and carry on. Stop only when the item has

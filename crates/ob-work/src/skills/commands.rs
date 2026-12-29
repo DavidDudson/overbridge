@@ -111,6 +111,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("review post", &[]),
     ("scratch-tree", &[]),
     ("shell", &["ws", "dir"]),
+    ("fmt", &["ws", "dir"]),
     ("skills lint", &[]),
     ("thaw", &["prompt"]),
     ("top sweep", &[]),

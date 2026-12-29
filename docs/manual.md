@@ -655,6 +655,8 @@ Other sections with their own generated tables: [`stack`](config-sections-refere
 
 `overbridge shell <repo> [--ws name] [--dir path] -- <cmd>` runs a command in the repo's `shell` and exits with its code. With no `shell`, or its program not on PATH, the command runs as is (with a warning in the second case).
 
+`overbridge fmt <repo> [--ws name] [--dir path]` runs the repo's `commands.format` there and exits with its code. Agents format with it, so a sandbox rule needs no entry for the formatter itself.
+
 | `shell` form | Behaviour |
 | --- | --- |
 | a prefix (`nix develop --command`) | each call runs `<prefix> <cmd>` |

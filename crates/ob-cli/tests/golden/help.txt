@@ -124,6 +124,7 @@ Workspaces
   overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
                                         run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); with no key, run it as is
+  overbridge fmt <repo> [--ws name] [--dir path] run the repo's commands.format in its dev shell
   overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
                                         --dir path: run in this folder (relative to the repo's worktree), no cd needed;
                                         --quiet: one line on a pass, the last 40 lines on a failure; --tail n: only the last n lines;

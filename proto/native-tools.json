@@ -3659,6 +3659,10 @@
     {
       "cli": "shell",
       "why": "it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express"
+    },
+    {
+      "cli": "fmt",
+      "why": "it runs the repo's formatter in its dev shell and streams its output, as a Bash call does"
     }
   ],
   "planned": [
