@@ -21,7 +21,7 @@ It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks plac
 # 9. Create the PR
 
 1. Title in the repo's convention, 72 characters or fewer (aim for 50; the guard refuses a longer one).
-2. Create it as `prOpen` says (step 1), unless the user says otherwise. `ready`: pass `draft` as `false`. `draft` or `ready-on-green`: keep it `true`; never mark a `ready-on-green` PR ready yourself, the server does once its checks pass. Do not ask first when you own the repo or `localReview` is false:
+2. Create it as `prOpen` says (step 1), unless the user says otherwise. `ready`: pass `draft` as `false`. `draft` or `ready-on-green`: keep it `true`; for `ready-on-green`, put `<!-- ready-on-green -->` on its own line in the body and never mark the PR ready yourself, the server does once its checks pass. When the user wants it held as a draft, leave that line out. Do not ask first when you own the repo or `localReview` is false:
    `mcp__overbridge__gh_pr_create {"draft": true, "title": "<title>", "body": "<filled template>"}` (add `in` when the workspace holds several repos).
    If the session's instructions specify a PR-body footer, end the body with exactly that line. A stacked branch uses `gh stack submit` instead (see `stacked.md`).
 3. **Record it.** `mcp__overbridge__pr_record {"repo": "<repo>"}` so `mcp__overbridge__status` and claim checks know the PR belongs to this workspace. On a stack, run it after submitting and after moving between layers.

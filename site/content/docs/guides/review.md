@@ -7,7 +7,7 @@ weight = 2
 
 - **Plan.** Approve or change the plan before the agent implements it.
 - **Local review.** Where it applies, finished work waits for you before the push. Open Local review (`Alt-L`) and press `enter` to review chunk by chunk. The root `config.yml`'s `agent.local-review` sets where it applies; unset, your GitHub role on the repo decides.
-- **Ready or draft.** The root `config.yml`'s `agent.pr-open` sets how a pull request opens: `draft` (the default), `ready`, or `ready-on-green`. The last opens a draft that the server marks ready once its checks pass. It leaves a pull request with no checks, or one you turned back to draft, alone.
+- **Ready or draft.** The root `config.yml`'s `agent.pr-open` sets how a pull request opens: `draft` (the default), `ready`, or `ready-on-green`. The last opens a draft with `<!-- ready-on-green -->` in its body, which the server marks ready once its checks pass, with the watch on. It leaves a pull request with no checks, without that line, or one you turned back to draft, alone. To hold one as a draft, delete the line.
 - **Proposals.** Changes of a kind `agent.approvals` marks, code comments by default, show in Proposals (`Alt-P`): `a` approve, `d` deny, `c` ask for a change, `e` edit; `y` confirms.
 - **Requests.** A command the guard blocks can be requested by the agent. Decide it in Requests (`Alt-R`).
 

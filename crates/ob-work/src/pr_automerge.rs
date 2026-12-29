@@ -96,6 +96,8 @@ fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
         }))
 }
 
+const OPT_IN: &str = "<!-- ready-on-green -->";
+
 const TOGGLES: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(first:1,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename}}}}}";
 
 fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
@@ -141,6 +143,8 @@ fn draft_hold(pr: &Value, me: &str, head: &str) -> Option<&'static str> {
         Some("the head moved")
     } else if !text(pr, "/author/login").eq_ignore_ascii_case(me) {
         Some("someone else wrote it")
+    } else if !text(pr, "/body").lines().any(|line| line.trim() == OPT_IN) {
+        Some("not opened for ready-on-green")
     } else {
         None
     }
@@ -167,7 +171,7 @@ pub(crate) fn hold_draft(
             "-R",
             repo,
             "--json",
-            "state,isDraft,headRefOid,author",
+            "state,isDraft,headRefOid,author,body",
         ],
     )?;
 
@@ -311,21 +315,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::untouched(true, json!([]), false, None)]
-    #[case::already_ready(false, json!([]), false, Some("not a draft"))]
-    #[case::turned_back(true, json!([{ "__typename": "ConvertToDraftEvent" }]), false, Some("its draft state was changed by hand"))]
-    #[case::unshipped(true, json!([]), true, Some("its worktree has work the PR does not"))]
+    #[case::untouched(true, "why\n<!-- ready-on-green -->", json!([]), false, None)]
+    #[case::held_draft(true, "why", json!([]), false, Some("not opened for ready-on-green"))]
+    #[case::only_quoted(true, "add `<!-- ready-on-green -->` to opt in", json!([]), false, Some("not opened for ready-on-green"))]
+    #[case::already_ready(false, "why\n<!-- ready-on-green -->", json!([]), false, Some("not a draft"))]
+    #[case::turned_back(true, "why\n<!-- ready-on-green -->", json!([{ "__typename": "ConvertToDraftEvent" }]), false, Some("its draft state was changed by hand"))]
+    #[case::unshipped(true, "why\n<!-- ready-on-green -->", json!([]), true, Some("its worktree has work the PR does not"))]
     fn a_green_draft_is_readied_only_when_nobody_touched_it(
         #[case] draft: bool,
+        #[case] body: &str,
         #[case] toggles: Value,
         #[case] unshipped: bool,
         #[case] want: Option<&str>,
     ) {
         let dir = tempfile::tempdir().expect("tempdir");
         let values = Values::new(dir.path());
+        let mut view = pr(("isDraft", json!(draft)));
+        view["body"] = json!(body);
         let gh = Script(RefCell::new(vec![
             json!("me"),
-            pr(("isDraft", json!(draft))),
+            view,
             json!({ "data": { "repository": { "pullRequest": { "timelineItems": { "nodes": toggles } } } } }),
         ]));
         let candidate = Candidate {

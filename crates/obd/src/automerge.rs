@@ -92,7 +92,7 @@ fn ready(row: &Value) -> bool {
         .all(|key| !on(row, key))
 }
 
-/// A draft whose checks passed. `prs act ready-green` re-checks it live.
+/// A draft whose checks passed. `prs act ready-green` does not re-read the checks.
 fn green_draft(row: &Value) -> bool {
     on(row, "draft")
         && text(row, "ci") == "success"
