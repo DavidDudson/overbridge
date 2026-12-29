@@ -3,6 +3,8 @@ paths:
   - "crates/ob-diff/**"
   - "crates/ob-diffview/**"
   - "crates/ob-worktree/**"
+  - "crates/ob-proto/src/gui/hunk.rs"
+  - "crates/ob-proto/src/gui/scope.rs"
   - "crates/ob-items/**"
   - "crates/ob-git/**"
   - "crates/obd/src/diff_items.rs"
@@ -12,7 +14,7 @@ paths:
 ---
 
 - Keep `ob-items` pure and out of anything the hook loads: it links the grammars. It yields a whole list or `None`, never a partial one, and a match by similarity sets `guess`, on which no view hides code. Each side is parsed once, in `changes`, which also returns both item lists; a caller never parses a side again. Analyse the files of a diff in parallel, never one after another. A new language is a `Language` variant, its grammar and its node kinds in `parse`.
-- Run git for a worktree diff or patch only in `ob-worktree`, which only obd and `ob-life` depend on. A client crate takes `Scope`, `HunkIndex` and the view types from `ob_proto::gui`.
+- Run git for a worktree diff or patch only in `ob-worktree`, which only obd and `ob-life` depend on. `Scope`, `HunkIndex` and the view types live in `ob_proto::gui`; `ob_action` re-exports them for clients.
 - Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the patterns there.
 - Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.

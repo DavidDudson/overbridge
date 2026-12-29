@@ -1,6 +1,6 @@
 //! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
 //!
-//! The pure parts (the diff host and the hunk patch) are in `ob-action`. A hunk is applied by the `diff-patch` action, a command the
+//! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
 //! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
 //! tells the frontends when it moved, whoever moved it.
 
