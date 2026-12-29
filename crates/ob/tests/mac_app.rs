@@ -11,6 +11,22 @@ fn script(path: &Path, text: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
+/// The system folders, plus the store folders the Nix sandbox keeps its tools in. No folder a user
+/// installs `overbridge` to is here.
+fn system_path() -> String {
+    let inherited = std::env::var("PATH").unwrap_or_default();
+
+    ["/usr/bin", "/bin", "/run/current-system/sw/bin"]
+        .into_iter()
+        .chain(
+            inherited
+                .split(':')
+                .filter(|dir| dir.starts_with("/nix/store/")),
+        )
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
 #[test]
 fn the_launcher_opens_a_bundled_copy_of_the_installed_window() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -35,8 +51,7 @@ fn the_launcher_opens_a_bundled_copy_of_the_installed_window() {
         .env_clear()
         .env("HOME", dir.path())
         .env("SHELL", "/bin/sh")
-        // the Nix sandbox has no tools in /usr/bin, only on the PATH it sets
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("PATH", system_path())
         .status()
         .expect("run");
 
