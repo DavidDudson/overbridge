@@ -12,7 +12,7 @@ use crate::local_checks_view;
 use crate::overlays::popover::{Input, Target};
 use crate::palette_model::{self, HeaderEntry};
 use crate::pr_header::{self, HeaderAction};
-use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
+use crate::pr_header_view::{self, AppsBar, Bar, Failures, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::status_bar;
@@ -556,7 +556,11 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         browser: browser_host::offered(this),
         turns: this.turns_shown(),
         open: top.details_open,
-        failures_open: this.popover.open() == Some(&Target::Checks),
+        failures: if this.popover.open() == Some(&Target::Checks) {
+            Failures::Shown
+        } else {
+            Failures::Hidden
+        },
         fallback: Some(&fallback),
         merge,
         rows: &rows,

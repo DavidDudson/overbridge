@@ -45,8 +45,8 @@ use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -600,9 +600,7 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
-        let entries = ChangelogPane::new(changelog_host::notes());
-        let keep = launch.stub.is_none() && !cfg!(test);
-        let changelog = changelog_host::State::load(&root, keep, &entries);
+        let (entries, changelog) = changelog_host::load(&root, launch.stub.is_some());
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);

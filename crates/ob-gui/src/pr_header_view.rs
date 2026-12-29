@@ -82,11 +82,17 @@ pub(crate) struct MergeButton {
     pub(crate) disabled: bool,
 }
 
+/// The popover of failed jobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Failures {
+    Shown,
+    Hidden,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
-    /// Set while the popover of failed jobs is shown.
-    pub(crate) failures_open: bool,
+    pub(crate) failures: Failures,
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
@@ -571,7 +577,7 @@ pub(crate) fn header(
 
     let graph = pr_header::lead(header)
         .and_then(|pr| pr.checks.as_ref())
-        .filter(|_| bar.failures_open)
+        .filter(|_| bar.failures == Failures::Shown)
         .map(|checks| {
             let close = Rc::clone(on_press);
             let over = Rc::clone(on_press);
