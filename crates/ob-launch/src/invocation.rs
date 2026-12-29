@@ -13,8 +13,8 @@ use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
     CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
-    code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config, repo_config,
-    resolve_settings, role_launch, scaffold_plugins, scratch_env,
+    code_mode_default, hooks_off_env, is_empty_launch, is_review, layer_launch, layer_role,
+    mcp_config, repo_config, resolve_settings, role_launch, scaffold_plugins, scratch_env,
 };
 use serde_json::{Value, json};
 
@@ -338,14 +338,30 @@ fn agent_flags(
     flags
 }
 
+/// User settings only, so the brief in the workspace's `CLAUDE.md` is passed by hand. These go last,
+/// to win over a launch setting's own.
+fn review_flags(folder: &Path) -> Result<[String; 4], Failure> {
+    let brief =
+        std::fs::read_to_string(folder.join("CLAUDE.md")).map_err(|fault| io_failure(&fault))?;
+
+    Ok([
+        "--append-system-prompt".to_owned(),
+        brief,
+        "--setting-sources".to_owned(),
+        "user".to_owned(),
+    ])
+}
+
 /// Claude reads `.claude/settings.json` only from its own folder, so a start outside the workspace folder loads the workspace's own copy.
 fn settings_file(
     site: &Site<'_>,
     ws: &str,
     start: &Path,
+    review: bool,
     warned: &RefCell<Vec<String>>,
 ) -> Result<PathBuf, Failure> {
-    if start != site.env.root.join(ws) {
+    // a review start reads no project settings, so the workspace's hooks come from the copy too
+    if review || start != site.env.root.join(ws) {
         return Ok(site
             .env
             .meta()
@@ -365,6 +381,27 @@ pub(crate) fn hyperlink_default(inherited: &Vars) -> (String, String) {
     const NAME: &str = "FORCE_HYPERLINK";
     let value = inherited.get(NAME).map_or("1", String::as_str);
     (NAME.to_owned(), value.to_owned())
+}
+
+/// A review agent runs no git hook; any other runs the repo's own through the forwarding scripts.
+fn git_env(at: &GitSite<'_>, review: bool, repos: &[String], seen: &Vars) -> Result<Vars, Failure> {
+    if review {
+        return Ok(hooks_off_env(seen));
+    }
+    let configs = loaded_repo_configs(at.root, at.ws, repos);
+    let hooks: Vec<PreCommit<'_>> = configs
+        .iter()
+        .map(|(dir, config)| PreCommit {
+            dir,
+            skip: config
+                .pointer("/preCommit/skip")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            run: config.pointer("/preCommit/run").and_then(Value::as_str),
+        })
+        .collect();
+
+    agent_git_env(at, seen, &hooks, &git_in).map_err(|fault| io_failure(&fault))
 }
 
 /// Writes the scaffold, trust and dev-shell record files before assembling the env.
@@ -388,6 +425,8 @@ pub fn invoke(
         )));
     }
     let launch = launch_of_workspace(site, &record, &agent, role)?;
+    // its worktrees hold someone else's PR, so nothing in them runs by itself
+    let review = is_review(&record);
 
     scaffold(site, ws)?;
     let root = site.env.root.clone();
@@ -395,8 +434,9 @@ pub fn invoke(
     let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos));
 
     trust(site, &folder, &start)?;
+    // a dev shell and the repo's own `overbridge.yml` both run what the worktree says
     let only = match repos.as_slice() {
-        [only] => Some(only.as_str()),
+        [only] if !review => Some(only.as_str()),
         _ => None,
     };
     let spec = match only {
@@ -406,8 +446,11 @@ pub fn invoke(
         None => None,
     };
     let warned = RefCell::new(Vec::new());
-    let flags = agent_flags(&record, &launch, extra);
-    let settings = settings_file(site, ws, &start, &warned)?;
+    let mut flags = agent_flags(&record, &launch, extra);
+    if review {
+        flags.extend(review_flags(&folder)?);
+    }
+    let settings = settings_file(site, ws, &start, review, &warned)?;
     let argv = workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags);
     let plain = ShellRun {
         cmd: argv,
@@ -445,26 +488,13 @@ pub fn invoke(
         .chain(env.iter())
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
-    let configs = loaded_repo_configs(&root, ws, &repos);
-    let hooks: Vec<PreCommit<'_>> = configs
-        .iter()
-        .map(|(dir, config)| PreCommit {
-            dir,
-            skip: config
-                .pointer("/preCommit/skip")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
-            run: config.pointer("/preCommit/run").and_then(Value::as_str),
-        })
-        .collect();
     let own = own_command(site.var);
-    let site = GitSite {
+    let at = GitSite {
         root: &root,
         ws,
         own: &own,
     };
-
-    env.extend(agent_git_env(&site, &seen, &hooks, &git_in).map_err(|fault| io_failure(&fault))?);
+    env.extend(git_env(&at, review, &repos, &seen)?);
     env.insert("OVERBRIDGE_NAME".to_owned(), ws.to_owned());
     env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
     env.extend(scratch_env(&root, ws).map_err(|fault| io_failure(&fault))?);

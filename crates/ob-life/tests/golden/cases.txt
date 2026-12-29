@@ -97,6 +97,7 @@ checkout-pr-stack | w2 | checkout app '#7'
 checkout-pr-stack-adds-repo | w5 | checkout app '#7'
 checkoutnostack-pr-single-layer | w2 | checkout app '#7'
 checkoutheld-stack-claimed | w2 | checkout app '#7'
+checkoutheldreview-stack | w2 | checkout app '#7'
 checkoutremoving-note | w2 | checkout app feat/x
 checkoutcatalog-shows-stack | w2 | checkout app feat/layer-a
 checkouthook-post-checkout | w2 | checkout app '#5'
