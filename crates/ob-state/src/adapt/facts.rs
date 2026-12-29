@@ -141,6 +141,7 @@ fn agent_events(agent: &AgentFacts) -> Vec<Event> {
                 on: blocker_of(agent.tool.as_deref()),
             }),
         ],
+        "login" => vec![session, Event::Hook(Hook::Blocked { on: Blocker::Login })],
         "end" => vec![
             session,
             Event::Hook(Hook::SessionEnd {

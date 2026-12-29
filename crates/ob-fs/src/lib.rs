@@ -11,6 +11,7 @@ pub mod inbox;
 mod jsonl;
 pub mod liveness;
 mod lock;
+pub mod login;
 mod meta;
 pub mod outcome;
 mod progress;

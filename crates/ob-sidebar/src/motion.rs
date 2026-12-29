@@ -86,7 +86,7 @@ fn has_fault(entry: &Entry) -> bool {
 fn pulse_to(entry: &Entry) -> Option<&'static str> {
     let state = entry.state.as_ref()?;
     let to = match state {
-        AgentState::Waiting => BELL,
+        AgentState::Waiting | AgentState::Login => BELL,
         AgentState::Bg => HOURGLASS_DONE,
         AgentState::End if entry.marks.unsaved => FLASH,
         AgentState::End

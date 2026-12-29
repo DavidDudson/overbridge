@@ -113,6 +113,7 @@ fn time_tint(state: &AgentState, millis: f64) -> Option<Color> {
             (30.0 * MINUTE_MS, Color::Red),
         ],
         AgentState::Waiting => vec![(0.0, Color::Yellow), (10.0 * MINUTE_MS, Color::Red)],
+        AgentState::Login => vec![(0.0, Color::Red)],
         AgentState::Bg => vec![(30.0 * MINUTE_MS, Color::Yellow)],
         AgentState::Done => vec![(60.0 * MINUTE_MS, Color::Grey)],
         AgentState::Empty | AgentState::Idle | AgentState::End | AgentState::Unrecognized(_) => {
@@ -130,6 +131,7 @@ fn time_tint(state: &AgentState, millis: f64) -> Option<Color> {
 const fn base_text(state: &AgentState) -> (&'static str, Color) {
     match state {
         AgentState::Waiting => ("needs input", Color::Yellow),
+        AgentState::Login => ("login expired · run /login", Color::Red),
         AgentState::Empty => ("empty", Color::Grey),
         AgentState::Done => ("finished", Color::Green),
         AgentState::Bg => ("background tasks", Color::Cyan),
@@ -369,7 +371,7 @@ fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
 const fn is_attention(state: Option<&AgentState>) -> bool {
     matches!(
         state,
-        Some(AgentState::Waiting | AgentState::Done | AgentState::Bg)
+        Some(AgentState::Waiting | AgentState::Login | AgentState::Done | AgentState::Bg)
     )
 }
 

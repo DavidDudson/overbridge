@@ -18,6 +18,7 @@ open_enum! {
         SessionEnd => "SessionEnd",
         PreCompact => "PreCompact",
         PostCompact => "PostCompact",
+        StopFailure => "StopFailure",
         SubagentStart => "SubagentStart",
         SubagentStop => "SubagentStop",
     }

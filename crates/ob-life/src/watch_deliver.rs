@@ -407,6 +407,17 @@ pub(crate) fn refuse_paused(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
     })
 }
 
+/// Fail while the Claude login is expired: an agent started now could not answer.
+pub(crate) fn refuse_logged_out(ctx: &Ctx<'_>) -> Result<(), Failure> {
+    if ob_fs::login::expired(&ctx.env.meta()) {
+        return Err(Failure::say(
+            "the Claude login expired: run /login in any agent",
+        ));
+    }
+
+    Ok(())
+}
+
 /// Hand `prompt` to `entry`'s workspace; what was done.
 pub(crate) fn deliver(
     ctx: &mut Ctx<'_>,
@@ -423,6 +434,7 @@ pub(crate) fn deliver(
     }
 
     // unfired, so the task goes once it resumes
+    refuse_logged_out(ctx)?;
     refuse_paused(ctx, &entry.ws)?;
 
     let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;

@@ -845,6 +845,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     let reply = advice(&call, (timer, ports));
 
     state(&call, (timer, ports));
+    login(&call);
 
     if let Some(name) = env.name.as_deref()
         && claim(&meta, name, (ports.now)())
@@ -860,6 +861,33 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     reply
+}
+
+/// Start a login outage on an authentication failure, and end it on the first sign a login works.
+fn login(call: &Hook<'_>) {
+    let Hook {
+        meta,
+        ws,
+        event,
+        input,
+        ..
+    } = *call;
+    let works = match event {
+        "StopFailure" => {
+            if str_field(input, "error") == Some("authentication_failed") {
+                drop(ob_fs::login::report(meta, ws));
+            }
+            false
+        }
+        "Notification" => str_field(input, "notification_type") == Some("auth_success"),
+        // only an agent that had failed proves it: another's turn may have run on the old token
+        "Stop" => ob_fs::login::waiting(meta).iter().any(|name| name == ws),
+        _ => false,
+    };
+
+    if works {
+        ob_fs::login::recover(meta, &SystemPace);
+    }
 }
 
 /// `reply` with the unread inbox events after it.

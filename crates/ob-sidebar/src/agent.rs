@@ -107,9 +107,11 @@ pub fn parse_agent_detail<Alive: Fn(f64) -> bool>(
     world: &AgentWorld<Alive>,
 ) -> Option<AgentDetail> {
     let map = raw.as_object()?;
-    let known = ["empty", "idle", "busy", "done", "bg", "waiting", "end"]
-        .into_iter()
-        .find(|name| map.get("state").and_then(Value::as_str) == Some(name))?;
+    let known = [
+        "empty", "idle", "busy", "done", "bg", "waiting", "login", "end",
+    ]
+    .into_iter()
+    .find(|name| map.get("state").and_then(Value::as_str) == Some(name))?;
     let running = world.subagents > 0;
 
     if number_of(map, "at")
@@ -148,6 +150,7 @@ pub const fn glyph_for(state: Option<&AgentState>) -> &'static str {
         Some(AgentState::Done) => "\u{f012c}",
         Some(AgentState::Bg) => "\u{f051f}",
         Some(AgentState::Waiting) => "\u{f02d7}",
+        Some(AgentState::Login) => "\u{f033e}",
         Some(AgentState::End) => "\u{f0159}",
         Some(AgentState::Unrecognized(_)) | None => UNKNOWN_GLYPH,
     }

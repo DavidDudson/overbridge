@@ -1,0 +1,19 @@
+{
+  "name": "stop-failure-login",
+  "input": {
+    "hook_event_name": "StopFailure",
+    "error": "authentication_failed",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"login\",\"at\":<ms>,\"since\":<ms>}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"StopFailure\"}\n",
+      "login-expired/ws1": "",
+      "server.start": "",
+      "top-refresh/ws1": ""
+    }
+  }
+}

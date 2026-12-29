@@ -45,7 +45,9 @@ const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 /// An older `action` is a call whose end the hook never saw.
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
-const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
+const AGENT_STATES: [&str; 8] = [
+    "empty", "idle", "busy", "done", "bg", "waiting", "login", "end",
+];
 
 #[derive(serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]

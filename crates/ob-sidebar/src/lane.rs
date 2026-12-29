@@ -74,6 +74,10 @@ pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
     let headline = match (&entry.card, &entry.state) {
         (Some(card), _) => card.headline.key.as_str(),
         (None, Some(AgentState::Busy)) => busy_headline(entry.action.as_deref()),
+        (None, Some(AgentState::Login)) => {
+            pending.push(("login", at));
+            ""
+        }
         (None, Some(AgentState::Waiting)) => {
             pending.push(("question", at));
             ""
