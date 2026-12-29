@@ -107,6 +107,10 @@ The columns and badges your root config's decorators add to pull requests show b
 
 {{<demo name="gui-pr-decorators" />}}
 
+Pick a held review finding on the Reviews screen and the diff scrolls to its lines and selects them. When the diff does not hold them, it says so.
+
+{{<demo name="gui-diff-focus" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.

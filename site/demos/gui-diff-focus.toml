@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: on the Reviews screen, moving through the held findings selects each one's line in the diff."
+width = 1280
+height = 720
+video = "gui-diff-focus-6e82aef3.mp4"
+video_sha256 = "6e82aef317b70b70d2368c235125780f9ae7ff216bde8eb992290df19cb4449a"
+poster = "gui-diff-focus-f0605fa2.png"
+poster_sha256 = "f0605fa2647aec0cd8e0e769c5e9f7799c14cc680aa64d36e59fcf95c5c357b8"
