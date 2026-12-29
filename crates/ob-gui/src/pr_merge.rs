@@ -19,6 +19,15 @@ pub(crate) struct Target {
 }
 
 impl Target {
+    /// The target of a list row's merge call; none when the row named no head commit.
+    pub(crate) fn of(call: &ActionCall) -> Option<Self> {
+        let text = |key| call.args.get(key)?.as_str().map(str::to_owned);
+
+        text("ref")
+            .zip(text("head"))
+            .map(|(reference, head)| Self { reference, head })
+    }
+
     pub(crate) fn call(&self) -> ActionCall {
         ActionCall {
             action: Action::PrMerge,
@@ -140,6 +149,11 @@ impl Merges {
         self.0.insert(target.reference.clone(), stage);
 
         confirmed.then_some(target)
+    }
+
+    /// Whether one more press within [`ARM`] merges.
+    pub(crate) fn armed(&self, reference: &str, now: Instant) -> bool {
+        matches!(self.0.get(reference), Some(Stage::Armed(_, at)) if now.duration_since(*at) <= ARM)
     }
 
     pub(crate) fn finished(&mut self, target: &Target, merged: bool) {

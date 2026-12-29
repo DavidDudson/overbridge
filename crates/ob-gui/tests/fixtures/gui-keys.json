@@ -162,6 +162,13 @@
       ["enter", "Open the review workspace, or your PR on GitHub"],
       ["space", "Show or fold your stack"],
       ["r", "Read the list from GitHub again"],
+      ["m", "Merge the PR, pressed twice"],
+      ["y", "Mark a draft ready"],
+      ["u", "Update a branch that is behind"],
+      ["R", "Rerun failed checks"],
+      ["A", "Turn auto-merge on or off"],
+      ["w", "Watch or pause the PR"],
+      ["W", "Wake the PR's workspace"],
       ["tab", "Yours or asked of you"],
       ["q", "Close"]
     ]

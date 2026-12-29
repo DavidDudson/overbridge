@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use ob_gui_api::metrics::graph::ZOOM_STEP;
 use ob_gui_api::{Card, Key, KeyOutcome, Pane, Token, key_name};
+use ob_prlist::PrAction;
 use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
@@ -20,7 +21,7 @@ use crate::key::{PrKind, ViewKey};
 use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
-use crate::prs::{Entry, Stage, listing, stage_of};
+use crate::prs::{Entry, RowAct, Stage, listing, offers, stacks, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -1144,6 +1145,10 @@ pub struct PrsPane {
     /// Calls behind `call`, when one key is about several PRs.
     queued: Vec<ActionCall>,
     refresh: Option<PrKind>,
+    /// A merge asked of a row: it takes the shell's second press.
+    merge: Option<ActionCall>,
+    /// What the server answered to the last action.
+    said: Option<String>,
 }
 
 impl Default for PrsPane {
@@ -1161,6 +1166,8 @@ impl Default for PrsPane {
             expanded: BTreeSet::new(),
             queued: Vec::new(),
             refresh: None,
+            merge: None,
+            said: None,
         }
     }
 }
@@ -1281,10 +1288,88 @@ impl PrsPane {
     }
 
     /// One key can queue several calls, so a later success never hides an earlier failure.
-    pub fn posted(&mut self, result: Result<(), String>) {
-        if let Err(why) = result {
-            self.refused = Some(why);
+    pub fn posted(&mut self, result: Result<String, String>) {
+        match result {
+            Ok(said) => self.said = Some(said).filter(|said| !said.is_empty()),
+            Err(why) => {
+                self.said = None;
+                self.refused = Some(why);
+            }
         }
+    }
+
+    pub fn say(&mut self, note: &str) {
+        self.said = Some(note.to_owned());
+    }
+
+    pub const fn take_merge(&mut self) -> Option<ActionCall> {
+        self.merge.take()
+    }
+
+    /// The PR a row action would be about, with what it offers.
+    #[must_use]
+    pub fn row_offers(&self) -> Option<(String, Vec<RowAct>)> {
+        let row = self.selected()?;
+        let offers = offers(row);
+        (!offers.is_empty()).then(|| (format!("{}#{}", row.repo, row.number), offers))
+    }
+
+    /// Does `act` to the selected row, or says why its PR does not allow it.
+    pub fn press(&mut self, act: RowAct) {
+        let Some(row) = self.selected() else {
+            return;
+        };
+        if !offers(row).contains(&act) {
+            self.refused = Some(format!(
+                "{}: not for a PR that is {}",
+                act.label(),
+                stage_of(row).title().to_lowercase()
+            ));
+            return;
+        }
+        if matches!(act, RowAct::Pr(PrAction::Merge | PrAction::Auto)) && self.is_stacked_above(row)
+        {
+            self.refused = Some(format!(
+                "{}: start from the bottom of the stack",
+                act.label()
+            ));
+            return;
+        }
+        // auto-merge merges a ready PR at once, so it takes the merge's confirmation
+        let act = if act == RowAct::Pr(PrAction::Auto) && stage_of(row) == Stage::Ready {
+            RowAct::Pr(PrAction::Merge)
+        } else {
+            act
+        };
+        let call = act.call(row);
+        self.refused = None;
+        self.said = None;
+        if act == RowAct::Pr(PrAction::Merge) {
+            self.merge = Some(call);
+        } else {
+            self.call = Some(call);
+        }
+    }
+
+    /// The server merges a stack from its bottom, whichever layer asks.
+    fn is_stacked_above(&self, row: &PrRow) -> bool {
+        let list = if self.yours { &self.mine } else { &self.asked };
+        list.model().is_some_and(|list| {
+            stacks(list)
+                .iter()
+                .flatten()
+                .any(|layer| layer.depth > 0 && layer.row.url == row.url)
+        })
+    }
+
+    /// `A` turns auto-merge off where it is on.
+    fn press_key(&mut self, act: RowAct) {
+        let stops = RowAct::Pr(PrAction::NoAuto);
+        let on = act == RowAct::Pr(PrAction::Auto)
+            && self
+                .selected()
+                .is_some_and(|row| offers(row).contains(&stops));
+        self.press(if on { stops } else { act });
     }
 
     fn entries(&self) -> Vec<(Stage, Vec<Entry<'_>>)> {
@@ -1379,6 +1464,12 @@ impl PrsPane {
                 .map(error_line),
         );
         out.extend(self.bound.lines(self.shown().error().is_some()));
+        out.extend(
+            self.said
+                .iter()
+                .flat_map(|said| said.lines())
+                .map(|line| ViewLine::plain(line, Token::InkMuted)),
+        );
         let Some(list) = self.shown().model() else {
             return out;
         };
@@ -1435,7 +1526,8 @@ impl PrsPane {
 
     fn act(&mut self, name: &str) -> bool {
         match name {
-            "r" => {
+            "r" if !self.bound.takes(name) => {
+                self.refused = None;
                 self.refresh = Some(if self.yours {
                     PrKind::Prs
                 } else {
@@ -1443,7 +1535,7 @@ impl PrsPane {
                 });
                 true
             }
-            " " if self.yours => {
+            " " if self.yours && !self.bound.takes(name) => {
                 self.toggle_stack();
                 true
             }
@@ -1455,7 +1547,14 @@ impl PrsPane {
                 }
                 true
             }
-            _other => false,
+            // a binding the user set wins over the built-in key
+            _other => {
+                let held_has_it = matches!(name, "m" | "w")
+                    && !self.yours
+                    && self.selected().is_some_and(|row| row.review.is_some());
+                let act = RowAct::named(name).filter(|_| !held_has_it && !self.bound.takes(name));
+                act.map(|act| self.press_key(act)).is_some()
+            }
         }
     }
 
@@ -1580,10 +1679,11 @@ impl Pane<Vec<ViewLine>> for PrsPane {
 
 #[cfg(test)]
 mod tests {
+    use ob_action::Action;
     use ob_gui_api::{Activity, Face, HoldFace, HoldKind, Modifiers};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use crate::fetch::FetchError;
     use crate::lines::Mark;
@@ -1669,7 +1769,7 @@ mod tests {
         press(&mut pane, &["C"]);
 
         let args = pane.take_call().expect("a call").args;
-        let word = |name: &str| args.get(name).and_then(serde_json::Value::as_str);
+        let word = |name: &str| args.get(name).and_then(Value::as_str);
         assert_eq!(word("key"), Some("C"));
         assert_eq!(word("id").and_then(|id| id.get(..1)), Some("#"));
     }
@@ -2669,7 +2769,7 @@ mod tests {
         assert_eq!(calls, [silence_toggle_call("u1")]);
 
         pane.posted(Err("disk full".to_owned()));
-        pane.posted(Ok(()));
+        pane.posted(Ok(String::new()));
         assert!(
             texts(&pane.lines())
                 .iter()
@@ -2698,6 +2798,89 @@ mod tests {
 
         assert_eq!(pane.take_open(), Some(Goto::Url("u1".to_owned())));
         assert_eq!(pane.take_refresh(), Some(PrKind::Prs));
+    }
+
+    fn one_pr(state: &Value) -> PrsPane {
+        let mut row = json!({
+            "repo": "app", "number": 1, "title": "t", "url": "u1",
+            "author": "dev", "draft": false, "updatedAt": "", "head": "abc",
+        });
+        row.as_object_mut()
+            .expect("a row")
+            .extend(state.as_object().expect("a state").clone());
+        let body = json!({"kind": "prs", "at": 0, "rows": [row]}).to_string();
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&body), PrKind::Prs);
+        press(&mut pane, &["tab"]);
+        pane
+    }
+
+    #[rstest]
+    #[case::update(json!({"mergeState": "BEHIND"}), "u", Action::PrUpdate, true)]
+    #[case::rerun(json!({"ci": "failure"}), "R", Action::PrRerun, true)]
+    #[case::ready(json!({"draft": true}), "y", Action::PrReady, true)]
+    #[case::auto_on(json!({"ci": "pending"}), "A", Action::PrAuto, true)]
+    #[case::auto_off(json!({"autoMerge": true}), "A", Action::PrNoAuto, true)]
+    #[case::watch(json!({}), "w", Action::WatchToggle, false)]
+    #[case::wake(json!({}), "W", Action::WatchWake, false)]
+    fn a_row_key_acts_on_that_pr(
+        #[case] state: Value,
+        #[case] key: &str,
+        #[case] action: Action,
+        #[case] with_head: bool,
+    ) {
+        let mut pane = one_pr(&state);
+
+        press(&mut pane, &[key]);
+
+        let call = pane.take_call().expect("a call");
+        assert_eq!(call.action, action);
+        assert_eq!(call.args.get("ref"), Some(&json!("app#1")));
+        assert_eq!(call.args.get("head").is_some(), with_head);
+    }
+
+    #[test]
+    fn auto_merge_on_a_ready_pr_waits_for_the_merge_confirmation() {
+        let mut pane = one_pr(&json!({}));
+
+        press(&mut pane, &["A"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(
+            pane.take_merge().map(|call| call.action),
+            Some(Action::PrMerge)
+        );
+    }
+
+    #[test]
+    fn an_upper_stack_layer_does_not_merge() {
+        let mut pane = stacked_pane();
+        press(&mut pane, &[" ", "j", "m"]);
+
+        assert_eq!(pane.take_merge(), None);
+        assert!(
+            texts(&pane.lines())
+                .iter()
+                .any(|line| line.contains("bottom of the stack"))
+        );
+    }
+
+    #[test]
+    fn a_merge_waits_for_the_shell_and_a_refused_key_says_why() {
+        let mut pane = one_pr(&json!({}));
+
+        press(&mut pane, &["m"]);
+        let merge = pane.take_merge().map(|call| call.action);
+
+        press(&mut pane, &["R"]);
+
+        assert_eq!(merge, Some(Action::PrMerge));
+        assert_eq!(pane.take_call(), None);
+        assert!(
+            texts(&pane.lines())
+                .iter()
+                .any(|line| line.contains("not for a PR that is ready to merge"))
+        );
     }
 
     #[test]

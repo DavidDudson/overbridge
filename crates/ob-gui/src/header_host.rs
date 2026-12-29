@@ -285,6 +285,7 @@ fn row_draft(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
     }
 }
 
+/// The first press arms, the second sends.
 fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) {
     let Some(target) = this.header.merges.press(target, Instant::now()) else {
         return;
@@ -302,6 +303,28 @@ fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) 
             .unwrap_or_default();
     })
     .detach();
+}
+
+/// A list row's merge takes the header's presses and refusals.
+pub(super) fn merge_row(this: &mut Shell, call: &ActionCall, cx: &Context<'_, Shell>) {
+    let checked = merge_refusal(this).map_or_else(
+        || MergeTarget::of(call).ok_or("the list names no head commit"),
+        Err,
+    );
+    match checked {
+        Ok(target) => {
+            let reference = target.reference.clone();
+            arm_or_merge(this, target, cx);
+            if this.header.merges.armed(&reference, Instant::now()) {
+                this.tabs.prs_mut().say("Press again to merge");
+            }
+        }
+        Err(why) => this.tabs.prs_mut().say(why),
+    }
+}
+
+pub(super) fn row_armed(this: &Shell, reference: &str) -> bool {
+    this.header.merges.armed(reference, Instant::now())
 }
 
 fn merge_done(

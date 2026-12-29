@@ -455,7 +455,7 @@ impl Tabs {
 
     /// A list read answers only the list, never a held review's write.
     pub(crate) fn refreshed(&mut self, result: Result<(), String>) {
-        self.prs.posted(result);
+        self.prs.posted(result.map(|()| String::new()));
     }
 
     pub(crate) const fn take_prs_refresh(&mut self) -> Option<PrKind> {
@@ -489,6 +489,10 @@ impl Tabs {
         &self.prs
     }
 
+    pub(crate) const fn prs_mut(&mut self) -> &mut PrsPane {
+        &mut self.prs
+    }
+
     pub(crate) fn work_total(&self) -> usize {
         self.work.total()
     }
@@ -501,7 +505,7 @@ impl Tabs {
         match tab {
             Tab::Prs => {
                 self.held.posted(&result);
-                self.prs.posted(result.map(drop));
+                self.prs.posted(result);
             }
             Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
             Tab::Checks => self.checks.posted(result.map(drop)),

@@ -5794,10 +5794,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if is_help(keystroke) && !self.typing() {
-            self.show_shortcuts();
-            self.shortcuts_by_key = true;
-            cx.notify();
+        if self.takes_early(event, &key, cx) {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
@@ -5861,6 +5858,20 @@ impl Shell {
             return;
         }
         self.press_list(&key, window, cx);
+    }
+
+    /// The keys taken before any surface: help, and a repeat that would give a merge its own confirming press.
+    fn takes_early(&mut self, event: &KeyDownEvent, key: &Key, cx: &mut Context<'_, Self>) -> bool {
+        if self.typing() {
+            return false;
+        }
+        if is_help(&event.keystroke) {
+            self.show_shortcuts();
+            self.shortcuts_by_key = true;
+            cx.notify();
+            return true;
+        }
+        event.is_held && matches!(key.name.as_str(), "m" | "a")
     }
 
     fn column_diff_key(
