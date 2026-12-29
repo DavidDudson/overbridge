@@ -11,6 +11,7 @@ use ob_diffview::{
 use ob_proto::gui::{ItemNote, ItemStatus};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
+use crate::code_ref::{CodeRef, Missed};
 use crate::comments::{Comment, Comments, Side};
 use crate::copy::rows_text;
 use crate::edited::{Spot, edited_line, remembered};
@@ -687,6 +688,85 @@ impl DiffState {
     #[must_use]
     pub fn item(&self, file: usize, item: usize) -> Option<&ItemNote> {
         self.focus.get(file)?.as_ref()?.note.items.get(item)
+    }
+
+    /// Scrolls to the lines a list row is about and selects them, unfolding what hides them.
+    ///
+    /// # Errors
+    /// The diff holds no such file, or none of those lines.
+    pub fn show_code(&mut self, code: &CodeRef, height: usize) -> Result<(), Missed> {
+        let file = self.file_of(code).ok_or(Missed::File)?;
+        self.mark = None;
+        if !self.open_file(file, height) {
+            return Err(Missed::File);
+        }
+        let Some(lines) = &code.lines else {
+            let row = self.layout.file_row(file);
+            self.jump(row, height);
+            return Ok(());
+        };
+        self.folds.retain(|fold| fold.file != file);
+        self.relayout(height);
+        if !self.draws_all(file, lines, code.old)
+            && !code.old
+            && let Some(key) = self.open_key(file)
+        {
+            self.opened_lines
+                .insert((key, *lines.start(), *lines.end()));
+            self.relayout(height);
+        }
+        let mut rows = self.rows_of(file, lines, code.old);
+        let first = rows.next().ok_or(Missed::Lines)?;
+        let last = rows.last().unwrap_or(first);
+        self.mark = Some(last);
+        self.cursor = first;
+        let above = first.saturating_sub(height / 3);
+        self.top = above.min(self.max_top(height.max(1)));
+        self.reveal(height);
+        Ok(())
+    }
+
+    fn file_of(&self, code: &CodeRef) -> Option<usize> {
+        (0..self.files.len()).find(|&file| {
+            let (name, number) = repo_key(&self.repos, file);
+            let repo = code.repo.is_empty() || name.eq_ignore_ascii_case(&code.repo);
+            let pr = code.pr.is_none() || number == code.pr;
+            repo && pr
+                && self
+                    .files
+                    .get(file)
+                    .is_some_and(|found| found.path == code.path)
+        })
+    }
+
+    fn draws_all(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> bool {
+        let drawn: BTreeSet<usize> = self
+            .layout
+            .window(0, self.layout.len())
+            .iter()
+            .filter_map(|row| self.row_line(row, old))
+            .filter(|(id, _, _)| id.file == file)
+            .map(|(_, no, _)| no)
+            .collect();
+        lines.clone().all(|no| drawn.contains(&no))
+    }
+
+    /// The drawn rows of `file` that show one of `lines` on a side, top down.
+    fn rows_of<'a>(
+        &'a self,
+        file: usize,
+        lines: &'a RangeInclusive<usize>,
+        old: bool,
+    ) -> impl Iterator<Item = usize> + 'a {
+        self.layout
+            .window(0, self.layout.len())
+            .iter()
+            .enumerate()
+            .filter(move |(_, row)| {
+                self.row_line(row, old)
+                    .is_some_and(|(id, no, _)| id.file == file && lines.contains(&no))
+            })
+            .map(|(at, _)| at)
     }
 
     /// From an item row to the item's first changed line, showing the whole file when the focused view or a fold left
@@ -1815,6 +1895,44 @@ diff --git a/b.rs b/b.rs
             start,
             end: start,
         }
+    }
+
+    fn code(path: &str, old: bool, lines: Option<(usize, usize)>) -> CodeRef {
+        CodeRef {
+            repo: String::new(),
+            pr: None,
+            path: path.to_owned(),
+            old,
+            lines: lines.map(|(start, end)| start..=end),
+        }
+    }
+
+    #[rstest::rstest]
+    #[case::added(code("a.rs", false, Some((2, 3))), Ok(Some((3, 4))))]
+    #[case::removed(code("a.rs", true, Some((2, 2))), Ok(Some((3, 3))))]
+    #[case::partly(code("a.rs", false, Some((22, 40))), Ok(Some((9, 9))))]
+    #[case::file_alone(code("b.rs", false, None), Ok(None))]
+    #[case::between_hunks(code("a.rs", false, Some((10, 12))), Err(Missed::Lines))]
+    #[case::no_file(code("c.rs", false, Some((1, 1))), Err(Missed::File))]
+    fn a_row_selects_its_lines_or_says_why_not(
+        #[case] wanted: CodeRef,
+        #[case] want: Result<Option<(usize, usize)>, Missed>,
+    ) {
+        let mut diff = state();
+
+        let got = diff.show_code(&wanted, 20).map(|()| diff.selection());
+
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn showing_code_opens_the_folded_hunk_that_holds_it() {
+        let mut diff = state();
+        diff.toggle_fold(20);
+
+        let got = diff.show_code(&code("a.rs", false, Some((2, 3))), 20);
+
+        assert_eq!((got, diff.selection()), (Ok(()), Some((3, 4))));
     }
 
     #[test]

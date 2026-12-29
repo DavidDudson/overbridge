@@ -18,7 +18,7 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
+    CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
     PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts,
     line_breaks, list_rows, repo_of, type_into,
 };
@@ -312,6 +312,7 @@ pub struct DiffPane {
     scope: Scope,
     asked: Option<Scope>,
     refused: Option<&'static str>,
+    missed: Option<String>,
     turn: Option<TurnSpan>,
     note: Option<String>,
     draft: Option<Comment>,
@@ -350,6 +351,7 @@ impl DiffPane {
             scope: Scope::Branch,
             asked: None,
             refused: None,
+            missed: None,
             turn: None,
             note: None,
             draft: None,
@@ -696,6 +698,9 @@ impl DiffPane {
         };
         let items = self.state.comments().items();
         let mut lines = Vec::new();
+        if let Some(missed) = &self.missed {
+            lines.push(line(Token::StatusAttention, missed.clone()));
+        }
         if let Some(reply) = &self.reply {
             lines.push(line(Token::InkMuted, format!("Reply on {}", reply.about)));
             lines.push(line(Token::InkBright, format!("> {}_", tail(&reply.body))));
@@ -974,6 +979,29 @@ impl DiffPane {
         self.state.open_file(file, self.rows);
     }
 
+    /// Selects the code a list row is about. False when the diff does not hold it, which the pane then says.
+    pub fn show_code(&mut self, code: &CodeRef) -> bool {
+        self.listing = None;
+        self.fit_rows();
+        let missed = self.state.show_code(code, self.rows).err();
+        self.missed = missed.map(|why| code.missed(why));
+        // the sentence takes a row from the diff
+        self.fit_rows();
+        missed.is_none()
+    }
+
+    fn forget_missed(&mut self) {
+        if self.missed.take().is_some() {
+            self.fit_rows();
+        }
+    }
+
+    /// What [`Self::show_code`] could not find, until the next key.
+    #[must_use]
+    pub fn missed(&self) -> Option<&str> {
+        self.missed.as_deref()
+    }
+
     pub fn set_trail(&mut self, trail: Trail) -> bool {
         if self.draft.is_some() {
             self.keep_trail(trail);
@@ -1020,6 +1048,7 @@ impl DiffPane {
     pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
         self.refused = None;
+        self.missed = None;
         self.refresh_in_place(files, focus);
     }
 
@@ -1859,6 +1888,7 @@ impl DiffPane {
             return KeyOutcome::Ignored;
         }
         self.drop_stale_column();
+        self.forget_missed();
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
@@ -1993,6 +2023,29 @@ mod tests {
         };
         pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
         pane
+    }
+
+    #[test]
+    fn code_outside_the_diff_is_said_until_the_next_key() {
+        let mut pane = DiffPane::new(
+            vec![file("a.rs", "x")],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        let held = pane.show_code(&CodeRef {
+            repo: String::new(),
+            pr: None,
+            path: "gone.rs".to_owned(),
+            old: false,
+            lines: None,
+        });
+        let said = pane.missed().map(str::to_owned);
+        press(&mut pane, "j", ob_gui_api::Modifiers::NONE);
+
+        assert_eq!(
+            (held, said.as_deref(), pane.missed()),
+            (false, Some("gone.rs is outside this diff"), None)
+        );
     }
 
     #[test]

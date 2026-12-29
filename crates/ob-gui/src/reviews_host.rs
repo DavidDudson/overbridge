@@ -213,7 +213,7 @@ pub(super) fn reviews_area(
     if let Some(view) = this.tabs.want_held() {
         this.read_view(view, cx);
     }
-    this.reviews.diff.mark(this.tabs.held().model());
+    this.reviews.diff.sync(this.tabs.held());
     let width = f32::from(window.viewport_size().width);
     let sidebar = layout(
         width,

@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
+use ob_gui_diff::{CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, Pick};
 use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
-use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
+use ob_proto::gui::{DiffNotes, FindingSeverity, HeldFinding, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
 use ob_gui_views::ActionCall;
@@ -113,6 +113,8 @@ pub(crate) struct ReviewDiff {
     installed: Vec<ReviewTarget>,
     ticket: u64,
     pane: Option<DiffPane>,
+    /// The finding the diff was last moved to, so a redraw moves it no more.
+    followed: Option<(u64, u64, u64)>,
     read: Vec<(String, Option<String>)>,
     /// The last good read of each PR, by the path it was read from.
     good: HashMap<String, Vec<Part>>,
@@ -212,6 +214,39 @@ fn head_of(target: &ReviewTarget) -> PrHead {
 }
 
 impl ReviewDiff {
+    /// Draws the held findings and moves to the one picked in their list.
+    pub(crate) fn sync(&mut self, held: &HeldPane) {
+        self.mark(held.model());
+        self.follow(held.picked());
+    }
+
+    /// Moves the diff to the code of the finding the held list's cursor came onto.
+    pub(crate) fn follow(&mut self, picked: Option<(&HeldReview, &HeldFinding)>) {
+        let key = picked.map(|(review, found)| (review.pr, found.id, found.line));
+        let Some(pane) = &mut self.pane else {
+            self.followed = None;
+            return;
+        };
+        if key == self.followed {
+            return;
+        }
+        self.followed = key;
+        let Some((review, found)) = picked else {
+            return;
+        };
+        // lines counted on an older head would select other code
+        let line = usize::try_from(found.line)
+            .ok()
+            .filter(|line| *line > 0 && review.new_commits != Some(true));
+        pane.show_code(&CodeRef {
+            repo: review.slug.clone(),
+            pr: Some(review.pr),
+            path: found.file.clone(),
+            old: false,
+            lines: line.map(|line| line..=line),
+        });
+    }
+
     pub(crate) fn want(&mut self, targets: Vec<ReviewTarget>) -> Option<DiffJob> {
         let same = same_prs(&self.targets, &targets);
         let updated = |list: &[ReviewTarget]| list.first().map(|target| target.updated.clone());
@@ -1138,6 +1173,65 @@ mod tests {
         diff.want(vec![target("acme/cli", 9, 1)]);
 
         assert_eq!((since, grown, diff.writing()), (true, true, false));
+    }
+
+    #[test]
+    fn picking_a_held_finding_shows_its_code() {
+        let cases = [
+            ("src/a.ts", 3, false, true, None),
+            // counted on an older head
+            ("src/a.ts", 3, true, false, None),
+            (
+                "src/gone.ts",
+                3,
+                false,
+                false,
+                Some("src/gone.ts is outside this diff"),
+            ),
+            (
+                "src/a.ts",
+                40,
+                false,
+                false,
+                Some("src/a.ts:40 is outside this diff"),
+            ),
+        ];
+        for (file, line, new_commits, selected, missed) in cases {
+            picks((file, line, new_commits, selected, missed));
+        }
+    }
+
+    fn picks(case: (&str, u64, bool, bool, Option<&str>)) {
+        let (file, line, new_commits, selected, missed) = case;
+        let mut review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        review.new_commits = Some(new_commits);
+        let mut found = review.held.as_ref().expect("held").findings[0].clone();
+        (found.file, found.line) = (file.to_owned(), line);
+        let mut diff = ReviewDiff::default();
+        let pr = target("acme/app", 7, 1);
+        let job = diff.want(vec![pr.clone()]).expect("a read is due");
+        let patch = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n\
+                     @@ -2,2 +2,3 @@\n two\n+three\n four\n";
+        let part = serde_json::json!({ "repos": [{ "repo": "acme/app", "diff": patch }] });
+        let reads = vec![(pr, view(&part.to_string()), Ok(PrThreads::default()))];
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads
+            },
+            Theme::darcula()
+        ));
+
+        diff.follow(Some((&review, &found)));
+
+        let pane = diff.pane().expect("pane");
+        assert_eq!(
+            (pane.state().selection().is_some(), pane.missed()),
+            (selected, missed)
+        );
     }
 
     #[test]
