@@ -5678,7 +5678,9 @@ dependencies = [
 name = "ob-gui-fixture"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-proto",
  "pretty_assertions",
+ "serde",
  "serde_json",
 ]
 

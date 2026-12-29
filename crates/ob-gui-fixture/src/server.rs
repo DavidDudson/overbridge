@@ -6,13 +6,17 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use serde_json::Value;
+
 use crate::data;
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
+use crate::steps::{self, On};
 
 /// The GUI sends a few hundred bytes.
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_BODY: u64 = 8 * 1024;
+const ADVANCE_PATH: &str = "/fixture/advance/";
 /// A silent stream gets a keep-alive comment, as obd's heartbeat does.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":2}\n\n";
@@ -63,11 +67,11 @@ fn changed_key(path: &str) -> Option<String> {
 /// The current seq and each served view's last changed seq. The window reads every view on it, so one that connects after a
 /// `switch` still shows the scenario.
 fn snapshot_frame(state: &State) -> String {
-    let keys: serde_json::Map<String, serde_json::Value> = state
+    let keys: serde_json::Map<String, Value> = state
         .table
         .keys()
         .filter_map(|path| changed_key(path))
-        .map(|key| (key, serde_json::Value::from(state.seq)))
+        .map(|key| (key, Value::from(state.seq)))
         .collect();
     let data = serde_json::json!({ "seq": state.seq, "keys": keys });
 
@@ -82,25 +86,30 @@ impl State {
             .retain(|stream| stream.send(frame.clone()).is_ok());
     }
 
-    /// Serves armada `name` as paused or running from now on, so a press shows its result.
-    fn pause(&mut self, name: &str, pause: bool) {
-        let Some(reply) = Arc::make_mut(&mut self.table).get_mut(data::ARMADAS_PATH) else {
-            return;
-        };
-        let Ok(mut view) = serde_json::from_str::<serde_json::Value>(&reply.body) else {
-            return;
-        };
-        view.get_mut("armadas")
-            .and_then(serde_json::Value::as_array_mut)
+    /// Applies the scenario's step for `on`, announcing each view it replaces. False when none applies.
+    fn step(&mut self, on: On<'_>, args: &Value) -> bool {
+        let changes = steps::changes(self.scenario, &self.table, on, args);
+        let applied = !changes.is_empty();
+        let table = Arc::make_mut(&mut self.table);
+        let keys: Vec<String> = changes
             .into_iter()
-            .flatten()
-            .filter(|armada| armada.get("name").and_then(serde_json::Value::as_str) == Some(name))
-            .filter_map(serde_json::Value::as_object_mut)
-            .for_each(|armada| {
-                armada.insert("paused".to_owned(), pause.into());
-            });
-        reply.body = view.to_string();
-        self.announce("armadas");
+            .filter_map(|(path, view)| {
+                let key = changed_key(&path);
+                table.insert(
+                    path,
+                    Reply {
+                        status: 200,
+                        body: view.to_string(),
+                    },
+                );
+                key
+            })
+            .collect();
+        for key in keys {
+            self.announce(&key);
+        }
+
+        applied
     }
 
     /// Returns the snapshot frame under the same lock, so no change falls between the two.
@@ -152,6 +161,12 @@ impl Server {
     #[must_use]
     pub fn scenario(&self) -> Scenario {
         locked(&self.shared).scenario
+    }
+
+    /// Runs the scenario's step `name`, as `POST /fixture/advance/<name>` does. False when none applies.
+    #[must_use]
+    pub fn advance(&self, name: &str) -> bool {
+        locked(&self.shared).step(On::Advance(name), &Value::Null)
     }
 
     /// Tells every open change stream that every view changed.
@@ -212,16 +227,12 @@ fn read_body(stream: &mut UnixStream, head: &str) -> Vec<u8> {
     body
 }
 
-/// The armada a posted action pauses (`true`) or resumes.
-fn paused_by(body: &[u8]) -> Option<(String, bool)> {
-    let call: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let pause = match call.get("action")?.as_str()? {
-        "armada-pause" => true,
-        "armada-resume" => false,
-        _ => return None,
-    };
+/// The action a posted call names, and its arguments.
+fn action_of(body: &[u8]) -> Option<(String, Value)> {
+    let call: Value = serde_json::from_slice(body).ok()?;
+    let action = call.get("action")?.as_str()?.to_owned();
 
-    Some((call.pointer("/args/name")?.as_str()?.to_owned(), pause))
+    Some((action, call.get("args").cloned().unwrap_or_default()))
 }
 
 fn respond(stream: &mut UnixStream, status: u16, body: &str) {
@@ -276,11 +287,18 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             let (status, body) = table
                 .get(path)
                 .map_or((202, "{}"), |reply| (reply.status, reply.body.as_str()));
-            if let Some((name, pause)) = paused_by(&posted).filter(|_| status < 300) {
-                locked(shared).pause(&name, pause);
+            if let Some((action, args)) = action_of(&posted).filter(|_| status < 300) {
+                locked(shared).step(On::Action(&action), &args);
             }
             respond(&mut stream, status, body);
         }
+        ("POST", other) => match other.strip_prefix(ADVANCE_PATH) {
+            Some(name) if locked(shared).step(On::Advance(name), &Value::Null) => {
+                respond(&mut stream, 200, "{}");
+            }
+            Some(_) => respond(&mut stream, 409, "{\"error\":\"no step applies\"}"),
+            None => respond(&mut stream, 202, "{}"),
+        },
         _ => respond(&mut stream, 202, "{}"),
     }
 }
@@ -430,7 +448,7 @@ mod tests {
         while keys.len() < 51 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
-                let value: serde_json::Value = serde_json::from_str(data).expect("json");
+                let value: Value = serde_json::from_str(data).expect("json");
                 keys.push(value["key"].as_str().unwrap_or_default().to_owned());
             }
         }
@@ -451,5 +469,80 @@ mod tests {
             keys.contains(&"top:ws2".to_owned()),
             "a workspace view changed: {keys:?}"
         );
+    }
+
+    fn post(sock: &Path, path: &str, body: &str) -> String {
+        let mut stream = UnixStream::connect(sock).expect("connects");
+        let request = format!(
+            "POST {path} HTTP/1.0\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).expect("sends");
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).expect("replies");
+
+        reply
+    }
+
+    /// Every reply and change frame of one demo run.
+    fn demo_run(name: &str) -> (Vec<String>, Vec<String>) {
+        let sock = temp_sock(name);
+        let server = Server::start(&sock, Scenario::Demo).expect("binds");
+        let mut stream = UnixStream::connect(&sock).expect("connects");
+        stream
+            .write_all(b"GET /events HTTP/1.1\r\nhost: t\r\n\r\n")
+            .expect("sends");
+        let mut lines = std::io::BufReader::new(stream).lines();
+        while !lines
+            .next()
+            .and_then(Result::ok)
+            .expect("a frame line")
+            .contains("\"keys\"")
+        {}
+        let start = r#"{"action":"start","args":{"repo":"app","id":"1"}}"#;
+        let replies = vec![
+            post(&sock, "/v1/action", start),
+            post(&sock, "/fixture/advance/pr-opened", ""),
+            post(&sock, "/fixture/advance/pr-opened", ""),
+            call(&sock, "GET", "/view/sidebar").expect("replies").1,
+            call(&sock, "GET", "/view/prs/prs").expect("replies").1,
+        ];
+        server.switch(Scenario::Empty);
+        let mut keys = Vec::new();
+        while keys.len() < 12 {
+            let line = lines.next().and_then(Result::ok).expect("a frame line");
+            if let Some(data) = line.strip_prefix("data: ") {
+                let value: Value = serde_json::from_str(data).expect("json");
+                keys.push(value["key"].as_str().unwrap_or_default().to_owned());
+            }
+        }
+
+        (replies, keys)
+    }
+
+    #[test]
+    fn a_step_announces_only_its_views_and_a_rerun_replies_the_same() {
+        let (replies, keys) = demo_run("demo-a");
+
+        assert_eq!(
+            keys,
+            [
+                "sidebar",
+                "worklist",
+                "top:gh-app-1",
+                "turns:gh-app-1",
+                "agent:gh-app-1",
+                "local:gh-app-1",
+                "menu:gh-app-1",
+                "diff:gh-app-1",
+                "sidebar",
+                "top:gh-app-1",
+                "prs:prs",
+                "worklist",
+            ]
+        );
+        assert!(replies[1].starts_with("HTTP/1.0 200 "), "{}", replies[1]);
+        assert!(replies[2].starts_with("HTTP/1.0 409 "), "{}", replies[2]);
+        assert_eq!(demo_run("demo-b").0, replies);
     }
 }
