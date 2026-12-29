@@ -124,18 +124,17 @@ impl Sides {
             Side::Left => (content, kept),
             Side::Right => (kept, content),
         };
-        let under = [left, right].contains(&Content::Tasks).then(|| {
+        let under = if [left, right].contains(&Content::Tasks) {
             if self.shows(Content::Tasks) {
                 self.under
             } else {
-                Some(mine)
+                self.under.or(Some(mine))
             }
-        });
-        Self {
-            left,
-            right,
-            under: under.flatten(),
-        }
+        } else {
+            self.under
+                .filter(|_| matches!(content, Content::Artifacts | Content::Browser))
+        };
+        Self { left, right, under }
     }
 
     /// The tasks' side goes back to what it showed before them.
@@ -287,6 +286,16 @@ mod tests {
             assert_eq!(picked.without_tasks(), from, "{from:?}");
             assert_eq!(from.with_tasks().without_tasks(), from, "{from:?}");
         }
+    }
+
+    #[test]
+    fn a_pane_over_the_tasks_keeps_what_they_covered() {
+        let opened = Sides::default().with_tasks();
+        let back = opened
+            .picked(Side::Right, Content::Artifacts)
+            .picked(Side::Right, Content::Tasks);
+
+        assert_eq!(back.without_tasks(), Sides::default());
     }
 
     #[test]
