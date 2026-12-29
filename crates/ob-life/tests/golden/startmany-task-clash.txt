@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]
+overbridge: usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] | overbridge start <repo> --fix-main [--agent claude]
 --- state
 {
   "version": 1,

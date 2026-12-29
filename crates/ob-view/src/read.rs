@@ -432,9 +432,38 @@ fn mains_in(meta: &Path) -> Option<sidebar::MainsIn> {
         .and_then(|text| serde_json::from_str(&text).ok())
 }
 
+/// The workspaces `start --fix-main` made, by the topic it records.
+fn fixes_in(meta: &Path, repos: &BTreeMap<String, Option<String>>) -> BTreeMap<String, String> {
+    let Some(state) = fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    else {
+        return BTreeMap::new();
+    };
+    let by_topic: BTreeMap<&str, &str> = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(ws, record)| Some((record.get("topic")?.as_str()?, ws.as_str())))
+        .collect();
+
+    repos
+        .keys()
+        .filter_map(|repo| {
+            let topic = format!("task:{repo}:fix-main-{repo}");
+
+            Some((repo.clone(), (*by_topic.get(topic.as_str())?).to_owned()))
+        })
+        .collect()
+}
+
 fn repos_view(meta: &Path, now: u64) -> repos::Input {
+    let registry = meta.parent().map_or_else(BTreeMap::new, registry);
+
     repos::Input {
-        registry: meta.parent().map_or_else(BTreeMap::new, registry),
+        fixes: fixes_in(meta, &registry),
+        registry,
         mains: mains_in(meta),
         releases: fs::read_to_string(meta.join("unreleased.json"))
             .ok()

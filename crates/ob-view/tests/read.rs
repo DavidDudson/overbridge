@@ -571,6 +571,38 @@ fn every_registered_repo_is_listed_and_only_a_fresh_read_passes() -> Res {
 }
 
 #[test]
+fn a_repo_names_the_workspace_that_fixes_its_main() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join("meta");
+    fs::create_dir_all(&meta).map_err(|err| err.to_string())?;
+    fs::write(
+        dir.path().join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:acme/app.git\"\n\
+         [repos.web]\nurl = \"git@github.com:acme/web.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
+    put(
+        &meta,
+        "state.json",
+        &json!({ "version": 1, "workspaces": {
+            "fix-main-app-2": { "topic": "task:app:fix-main-app" },
+            "other": { "topic": "task:web:tidy" },
+        } }),
+    )?;
+
+    let view = get(&meta, "repos").map_err(|err| err.to_string())?;
+    let fixes: Vec<Value> = field(&view, "repos")?
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| row["fix"].clone())
+        .collect();
+
+    assert_eq!(fixes, [json!("fix-main-app-2"), Value::Null]);
+    Ok(())
+}
+
+#[test]
 fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

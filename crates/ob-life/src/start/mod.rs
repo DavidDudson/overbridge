@@ -2,6 +2,7 @@
 //! is shown.
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
+//! `overbridge start <repo> --fix-main` is a task whose prompt is built from the red default branch.
 //!
 //! `overbridge start <repo> --stack <id1> <id2>...` opens one workspace holding a `gh stack` of one layer per item (see [`stack`]).
 //!
@@ -13,6 +14,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_config::{CONFIG_FILE, ROOT_CONFIG_FILE, parse_yaml, resolve_config};
+use ob_fs::read_json;
 use ob_git::{Git, GitRead as _, RepoSpec, bare_path};
 use ob_spawn::capture;
 use ob_stacks::worktree_path;
@@ -35,12 +37,13 @@ use crate::state::{agent_of, read_state_value};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
+mod fix_main;
 mod many;
 mod stack;
 
 pub(crate) use many::read_pressure;
 
-const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]";
+const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] | overbridge start <repo> --fix-main [--agent claude]";
 
 /// How long a git call may run.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
@@ -595,6 +598,8 @@ fn refuse(parsed: &Parsed) -> Result<(), Failure> {
     Ok(())
 }
 
+const FIX_MAIN_USAGE: &str = "usage: overbridge start <repo> --fix-main [--agent claude]";
+
 const TASK_USAGE: &str = "usage: overbridge start <repo> --task <slug> --prompt <text>";
 
 /// `start --task`: workspace `slug` holds `repo` on a new claimed `task/<slug>` branch; its agent starts with `prompt`.
@@ -646,6 +651,40 @@ fn start_task(
 /// The topic of a workspace started for item `id` of `repo`.
 fn item_topic(repo: &str, id: &str) -> String {
     format!("item:{repo}:{id}")
+}
+
+/// `start <repo> --fix-main`: no id, prompt or other mode.
+fn start_fix_main(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
+    let [repo] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(FIX_MAIN_USAGE));
+    };
+
+    if ["many", "stack", "here", "unique"]
+        .into_iter()
+        .any(|flag| parsed.flag(flag))
+        || ["task", "prompt", "base", "name"]
+            .into_iter()
+            .any(|name| parsed.value(name).is_some())
+    {
+        return Err(Failure::say(FIX_MAIN_USAGE));
+    }
+    let stored = read_json::<Value>(&ctx.env.meta().join("main-ci.json"))
+        .ok()
+        .flatten();
+    let prompt = fix_main::prompt(stored.as_ref(), repo).map_err(Failure::say)?;
+
+    start_task(
+        ctx,
+        (repo, &fix_main::slug(repo)),
+        &prompt,
+        &Flags {
+            prompt: Some(&prompt),
+            here: false,
+            unique: false,
+            agent: parsed.value("agent"),
+            base: None,
+        },
+    )
 }
 
 /// `start <repo> <id>... --many`: no other mode, and at least one id.
@@ -721,10 +760,14 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "stagger-seconds",
             "base",
         ],
-        &["stack", "here", "many", "unique"],
+        &["stack", "here", "many", "unique", "fix-main"],
     )?;
 
     refuse(&parsed)?;
+    if parsed.flag("fix-main") {
+        return start_fix_main(ctx, &parsed);
+    }
+
     if parsed.flag("many") {
         return start_many(ctx, &parsed);
     }

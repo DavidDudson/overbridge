@@ -31,7 +31,8 @@
         "last": [
           { "pr": 35, "title": "fix: retry a dropped upload", "url": "https://github.com/acme/api/pull/35", "ticket": "9", "by": "sam", "at": 1698000000000 }
         ]
-      }
+      },
+      "fix": "fix-main-api"
     },
     {
       "repo": "docs",

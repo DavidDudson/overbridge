@@ -292,6 +292,8 @@ fn action_host(
     let runner = obd::action_run::command_runner(base.clone());
     let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
     let runner = obd::action_run::with_binding_runs(root.to_path_buf(), base, runner);
+    let stopper = obd::session_run::agent_stopper(std::sync::Arc::clone(core));
+    let runner = obd::action_run::with_agent_stops(stopper, runner);
     let writer = obd::pr_threads_run::writer(std::sync::Arc::clone(core));
     let runner = obd::action_run::with_thread_writes(writer, runner);
     let host = obd::action_run::ActionHandle::new(runner)
