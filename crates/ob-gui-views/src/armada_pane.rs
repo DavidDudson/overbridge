@@ -271,6 +271,40 @@ fn priority_of(armada: &Armada) -> u32 {
     armada.priority.unwrap_or(2)
 }
 
+/// A card between two others in their row covers the whole line that joins them.
+fn covered(places: &[(f32, f32)], from: usize, to: usize) -> bool {
+    let (Some(&(start, row)), Some(&(end, level))) = (places.get(from), places.get(to)) else {
+        return false;
+    };
+
+    row.total_cmp(&level).is_eq()
+        && places
+            .iter()
+            .any(|&(left, top)| top.total_cmp(&row).is_eq() && start < left && left < end)
+}
+
+/// The unlanded blockers no line shows: one a card covers, or one the armada does not list.
+fn undrawn(
+    item: &ArmadaItem,
+    to: usize,
+    at: &BTreeMap<&str, usize>,
+    by_key: &BTreeMap<&str, &ArmadaItem>,
+    places: &[(f32, f32)],
+) -> Vec<String> {
+    item.after
+        .iter()
+        .filter(|_| !landed(item))
+        .filter_map(
+            |key| match (at.get(key.as_str()), by_key.get(key.as_str())) {
+                (Some(&from), Some(blocker)) => {
+                    (!landed(blocker) && covered(places, from, to)).then(|| number_of(&blocker.id))
+                }
+                _ => Some(plain(key)),
+            },
+        )
+        .collect()
+}
+
 /// Left to right in the order items can land; an edge is marked once its blocker has.
 fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
     let at: BTreeMap<&str, usize> = armada
@@ -303,13 +337,17 @@ fn graph(armada: &Armada, sources: &Sources<'_>) -> WorkGraph {
         })
         .filter(|edge| seen.insert((edge.from, edge.to)))
         .collect();
+    // which column and row a node takes does not depend on how tall the cards are
+    let grid = places(&edges, armada.items.len(), (NODE_W, node_height(0)));
     let cards: Vec<_> = armada
         .items
         .iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(index, item)| {
             let workspace = item.workspace.as_deref().filter(|_| !landed(item));
+            let undrawn = undrawn(item, index, &at, &by_key, &grid);
 
-            sources.facts(item, workspace, &waits(item, &by_key))
+            sources.facts(item, workspace, &undrawn)
         })
         .collect();
     // the tallest card sets every node's height
@@ -839,13 +877,27 @@ mod tests {
         assert_eq!(graph.nodes[3].state.text, "Waiting");
         assert_eq!(
             facts(&graph.nodes[3]),
-            [
-                ("Repo", "app"),
-                ("Workspace", "ws4"),
-                ("PR", "#104"),
-                ("Waits on", "#2, #3")
-            ]
+            [("Repo", "app"), ("Workspace", "ws4"), ("PR", "#104")]
         );
+    }
+
+    #[test]
+    fn a_card_names_only_the_blockers_no_line_shows() {
+        let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false, "items": [
+            item(1, "pending", &[]),
+            item(2, "pending", &[1]),
+            item(3, "pending", &[1, 2, 99]),
+        ]}], "bad": []});
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&Body(view.to_string()));
+        let graph = pane.graph().expect("picked");
+        let named: Vec<_> = graph
+            .nodes
+            .iter()
+            .map(|node| facts(node).into_iter().find(|fact| fact.0 == "Also after"))
+            .collect();
+
+        assert_eq!(named, [None, None, Some(("Also after", "#1, app#99"))]);
     }
 
     fn facts(node: &GraphNode) -> Vec<(&str, &str)> {
