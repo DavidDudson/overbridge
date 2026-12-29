@@ -7,7 +7,7 @@ use gpui::{
 use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
     ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE, ARTIFACTS_PLAY, ARTIFACTS_SCOPE,
-    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, TITLE_ARTIFACTS,
+    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -149,7 +149,7 @@ pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
     }
 }
 
-/// The title bar icon, while the shown workspace has artifacts. Hovering it lists them.
+/// The workspace header's icon, while the workspace has artifacts. Hovering it lists them.
 pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = shell.controller.workspaces().focused()?;
     if shell.controller.screen() != Screen::Fleet {
@@ -158,14 +158,14 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
     shell.artifacts.model.own().next()?;
     let weak = cx.weak_entity();
     let button = IconButton::new(
-        "title-artifacts",
+        "header-artifacts",
         Lucide::Artifacts,
         "Artifacts",
         &shell.theme,
     )
     .on(drawn(shell, ws).is_some())
     .untipped()
-    .on_press(TITLE_ARTIFACTS, move |_, window, cx| {
+    .on_press(HEADER_ARTIFACTS, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
     });
     let Hover { icon, list: over } = shell.artifacts.hover;
@@ -174,15 +174,16 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
             .absolute()
             .top_full()
             .right_0()
-            .child(deferred(list(shell, cx)))
+            .child(deferred(list(shell, cx)).with_priority(1))
     });
     let weak = cx.weak_entity();
 
     Some(
         div()
-            .id("title-artifacts-hover")
-            .debug_selector(|| "title-artifacts".to_owned())
+            .id("header-artifacts-hover")
+            .debug_selector(|| "header-artifacts".to_owned())
             .relative()
+            .flex_none()
             .self_stretch()
             .flex()
             .items_center()

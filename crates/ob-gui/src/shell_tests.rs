@@ -1129,7 +1129,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    let none = cx.debug_bounds("title-artifacts").is_none();
+    let none = cx.debug_bounds("header-artifacts").is_none();
 
     shell.update(cx, |shell, cx| {
         let rows = r#"{"artifacts":[
@@ -1142,7 +1142,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     cx.run_until_parked();
 
     let picked = ["artifact-row-b", "artifact-row-a"].map(|row| {
-        let icon = cx.debug_bounds("title-artifacts").expect("an icon");
+        let icon = cx.debug_bounds("header-artifacts").expect("an icon");
         cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
         cx.run_until_parked();
         // a review starts folded behind its head
