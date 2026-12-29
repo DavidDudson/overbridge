@@ -14,6 +14,8 @@ pub enum Blocker {
     Question,
     /// An `ExitPlanMode` plan to approve.
     Plan,
+    /// A Claude login that expired.
+    Login,
 }
 
 /// The agent region.
@@ -172,6 +174,8 @@ pub enum Watch {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PendingKind {
+    /// The Claude login expired: nothing runs until the user logs in.
+    Login,
     Permission,
     Question,
     PlanApproval,
@@ -190,6 +194,7 @@ impl PendingKind {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Login => "login",
             Self::Permission => "permission",
             Self::Question => "question",
             Self::PlanApproval => "plan-approval",

@@ -91,7 +91,7 @@ fn refusal(ctx: &Ctx<'_>, state: &State, entry: &WatchEntry) -> Option<String> {
     let agent = ob_ws::agent_state(&ctx.env.meta(), ws, now, &|pid| pid_alive(u64::from(pid)));
 
     match agent.as_deref() {
-        Some("empty" | "idle" | "done" | "end") => None,
+        Some("empty" | "idle" | "done" | "end" | "login") => None,
         other => Some(format!(
             "{ws}'s agent is {}. Wake it once it stops",
             other.unwrap_or("in an unknown state")

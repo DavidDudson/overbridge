@@ -101,7 +101,9 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         if ob_fs::inbox::has_unread(meta, ws) && !alive() {
             return None;
         }
-        if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
+        // a wake during a login outage only fails again
+        if ob_fs::login::expired(meta) {
+        } else if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
             // a woken turn fires no prompt hook, so say here that it is working
             drop(record_state(
                 meta,
@@ -192,6 +194,26 @@ mod tests {
         let got = run_wait(meta.path(), true, &pace);
 
         assert_eq!(got.as_deref(), Some(&*format!("{HEADER}\n[info] done")));
+    }
+
+    #[test]
+    fn holds_events_until_the_login_works_again() {
+        let meta = tempfile::tempdir().unwrap();
+        ob_fs::login::report(meta.path(), "w1").unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        push(meta.path());
+        let pauses = std::cell::Cell::new(0);
+        let pace = Fake {
+            on_pause: || {
+                pauses.set(pauses.get() + 1);
+                fs::remove_dir_all(meta.path().join("login-expired")).unwrap();
+            },
+        };
+
+        let got = run_wait(meta.path(), true, &pace);
+
+        assert_eq!(got.as_deref(), Some(&*format!("{HEADER}\n[info] done")));
+        assert_eq!(pauses.get(), 1);
     }
 
     #[test]

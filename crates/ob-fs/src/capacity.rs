@@ -188,7 +188,8 @@ pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
             // a background shell alone is not work, so no pid is probed
             let busy = || {
                 agent_detail(meta, ws, now, &|_| false).is_some_and(|agent| {
-                    agent.state == "busy" || (agent.agents > 0 && agent.state != "end")
+                    agent.state == "busy"
+                        || (agent.agents > 0 && !matches!(agent.state.as_str(), "end" | "login"))
                 })
             };
             let checking = || queued.contains(*ws) && recorded(meta, ws).as_deref() != Some("end");

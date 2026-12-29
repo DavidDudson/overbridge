@@ -102,7 +102,7 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
         }
         "PermissionDenied" => forget(meta, ws, input),
         "PostToolBatch" => forget_batch(&dir, input),
-        "Interrupt" => interrupt(meta, ws, &dir),
+        "Interrupt" | "StopFailure" => interrupt(meta, ws, &dir),
         "SubagentStop" if agent != MAIN => forget_agent(&dir, &agent),
         "SessionStart" if str_field(input, "source") != Some("compact") => {
             drop(fs::remove_dir_all(dir));

@@ -45,7 +45,9 @@ const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 /// An older `action` is a call whose end the hook never saw.
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
-const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
+const AGENT_STATES: [&str; 8] = [
+    "empty", "idle", "busy", "done", "bg", "waiting", "login", "end",
+];
 
 #[derive(serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -176,7 +178,7 @@ fn is_goal(text: &str) -> bool {
 fn stale_ms(state: &str) -> u64 {
     match state {
         "busy" => 600_000,
-        "end" => u64::MAX,
+        "end" | "login" => u64::MAX,
         _ => 86_400_000,
     }
 }

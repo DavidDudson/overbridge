@@ -142,6 +142,8 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 
 ### Iceboxed reasons and waking
 
+When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. A Claude pane you focus still reopens, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). overbridge reads no credential and never logs in for you.
+
 An unread inbox event revives its workspace: a dead session reopens for an event less than a day old, and an iceboxed one thaws when its reason allows. `info`, `message` and `agent-done` events never do.
 
 | Reason | Set by | Check results | Tasks (review, CI, conflict, proposal, blocker) |

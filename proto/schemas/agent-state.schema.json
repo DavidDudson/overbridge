@@ -8,6 +8,7 @@
         "done",
         "bg",
         "waiting",
+        "login",
         "end"
       ],
       "type": "string"
