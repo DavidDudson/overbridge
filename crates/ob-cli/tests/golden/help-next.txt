@@ -23,6 +23,10 @@ Setup
   overbridge app [id [action]]                  list or start|stop|restart|status|log repo apps
   overbridge browser [open [<url>]|close|status|mcp] [--repo name] [--ws name] [--headless]
                                         the repo's browser panel
+  overbridge render <page.html> [--size WxH] [--out name]
+                                        a local page to PNG in the scratch folder, with no network (Linux, bwrap)
+  overbridge frames <video> (--at s,... | --every s) [--crop WxH+X+Y] [--out name]
+                                        frames of a video as PNGs in the scratch folder, with no network
   overbridge gui [args]                         open the native window
   overbridge next                               go to the next tab that needs you: waiting for input, then finished,
                                         then finished with background tasks

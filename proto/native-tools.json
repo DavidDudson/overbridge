@@ -1706,6 +1706,80 @@
     {
       "positionals": [
         {
+          "name": "page",
+          "description": "Path to the HTML file, in the workspace or its scratch folder",
+          "required": true,
+          "example": "site/public/index.html"
+        }
+      ],
+      "flags": [
+        {
+          "name": "size",
+          "description": "Window size, width x height (default 1280x800)",
+          "type": "string",
+          "example": "1280x800"
+        },
+        {
+          "name": "out",
+          "description": "Output file name (default: the page's name)",
+          "type": "string",
+          "example": "home"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "render",
+      "cli": [
+        "render"
+      ],
+      "description": "Render a local HTML file of this workspace to a PNG in the scratch folder, in a sandbox with no network (Linux). Prints the path."
+    },
+    {
+      "positionals": [
+        {
+          "name": "video",
+          "description": "Path to the video, in the workspace or its scratch folder",
+          "required": true,
+          "example": "demo.mp4"
+        }
+      ],
+      "flags": [
+        {
+          "name": "at",
+          "description": "Times in seconds, comma separated; this or --every",
+          "type": "string",
+          "example": "1,2.5"
+        },
+        {
+          "name": "every",
+          "description": "One frame each this many seconds; this or --at",
+          "type": "string",
+          "example": "2"
+        },
+        {
+          "name": "crop",
+          "description": "Region to keep, WxH+X+Y",
+          "type": "string",
+          "example": "400x300+0+0"
+        },
+        {
+          "name": "out",
+          "description": "Output name prefix (default: the video's name)",
+          "type": "string",
+          "example": "demo"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "frames",
+      "cli": [
+        "frames"
+      ],
+      "description": "Write frames of a local video of this workspace as PNGs in the scratch folder, optionally cropped, in a sandbox with no network (Linux). Prints the paths."
+    },
+    {
+      "positionals": [
+        {
           "name": "manifest",
           "description": "Path to the plan JSON manifest",
           "required": true,
