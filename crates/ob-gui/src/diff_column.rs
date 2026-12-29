@@ -4,6 +4,7 @@ use crate::docked::Docked;
 use crate::layout::{Shows, Split};
 use crate::layout_file::{DiffLayout, Saved};
 use crate::sides::{Content, Side, Sides};
+use crate::view_mode::Enlarged;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
@@ -34,6 +35,8 @@ pub(crate) struct DiffColumn {
     saved: Split,
     pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
+    /// The browser or artifacts in Cinema or Full.
+    pub(crate) enlarged: Option<(String, Enlarged)>,
     /// The panel in the diff's place; what was there returns once it is gone.
     pub(crate) docked: Option<Docked>,
     saved_docked: Option<Docked>,
@@ -218,6 +221,11 @@ impl DiffColumn {
 
     /// Makes `side` visible: shows a hidden split and drops a panel docked over that side.
     pub(crate) fn reveal(&mut self, side: Side) {
+        let sides = self.sides;
+        self.enlarged = self
+            .enlarged
+            .take()
+            .filter(|(_, held)| sides.side_of(held.content) == Some(side));
         if side != self.sides.beside_panel() {
             self.docked = None;
         }

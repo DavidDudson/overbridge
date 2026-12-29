@@ -1057,6 +1057,11 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Perf
         | Scenario::Work
         | Scenario::Running => {}
+        Scenario::SharedBrowser => {
+            if let Some(apps) = views.apps.as_object_mut() {
+                apps.insert("browserDrive".to_owned(), json!(true));
+            }
+        }
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);

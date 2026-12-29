@@ -73,7 +73,15 @@ pub(crate) struct Select {
     theme: Theme,
     disabled: bool,
     show_focus: bool,
-    inline: bool,
+    layout: Layout,
+}
+
+/// Where the select sits: under its label, or in a toolbar row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Stacked,
+    Inline,
+    Short,
 }
 
 impl Select {
@@ -113,7 +121,7 @@ impl Select {
             theme: theme.clone(),
             disabled: false,
             show_focus: false,
-            inline: false,
+            layout: Layout::Stacked,
         }
     }
 
@@ -124,7 +132,13 @@ impl Select {
 
     /// For a toolbar row; the label stays the accessible name.
     pub(crate) const fn inline(mut self) -> Self {
-        self.inline = true;
+        self.layout = Layout::Inline;
+        self
+    }
+
+    /// Inline at the width of one short word, for a row that has little room.
+    pub(crate) const fn short(mut self) -> Self {
+        self.layout = Layout::Short;
         self
     }
 
@@ -174,19 +188,24 @@ impl RenderOnce for Select {
             .clone();
         // A filtered list takes typing into its filter row.
         let jumps = !filtered(options.len()) && !self.disabled;
-        let caption = (!self.inline).then(|| {
+        let caption = (self.layout == Layout::Stacked).then(|| {
             div()
                 .text_size(px(f32::from(text::LABEL.size)))
                 .line_height(px(f32::from(text::LABEL.line_height)))
                 .text_color(colour(Token::Ink))
                 .child(self.label)
         });
+        let width = match self.layout {
+            Layout::Stacked => None,
+            Layout::Inline => Some(size::PICKER),
+            Layout::Short => Some(size::SHORT_PICKER),
+        };
         div()
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S4)))
-            .when(self.inline, |select| {
-                select.flex_none().w(px(f32::from(size::PICKER)))
+            .when_some(width, |select, width| {
+                select.flex_none().w(px(f32::from(width)))
             })
             .children(caption)
             .child(ringed_field(trigger, focused.then(|| colour(Token::Focus))))

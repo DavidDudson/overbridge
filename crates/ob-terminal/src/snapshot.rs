@@ -91,3 +91,23 @@ pub struct Snapshot {
     pub links: Vec<Link>,
     pub scrollback: Scrollback,
 }
+
+impl Snapshot {
+    /// Each row that paints something as plain text, a gap between runs as spaces.
+    pub fn text(&self) -> impl Iterator<Item = String> + '_ {
+        self.lines.iter().filter_map(|runs| {
+            let row = runs
+                .iter()
+                .fold((String::new(), 0_usize), |(row, at), run| {
+                    let gap = " ".repeat(run.column.saturating_sub(at));
+                    (
+                        format!("{row}{gap}{}", run.text),
+                        run.column.saturating_add(run.width),
+                    )
+                });
+            let row = row.0.trim_end();
+
+            (!row.is_empty()).then(|| row.to_owned())
+        })
+    }
+}

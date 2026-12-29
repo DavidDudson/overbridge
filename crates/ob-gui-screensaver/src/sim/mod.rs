@@ -772,9 +772,13 @@ impl Sim {
         // an escort is not there before its mother is
         let waiting =
             kind == Kind::Escort && self.mother_of(flyer).is_some_and(|mother| !mother.arrived);
-        let arrived = flyer.arrived
-            || !waiting
-                && flight::distance(goal, flyer.at) < if kind == Kind::Ship { 5.0 } else { 9.0 };
+        let near = match kind {
+            Kind::Ship => 5.0,
+            Kind::Mother => 9.0,
+            // its mark circles the mother, and it trails that by this much
+            Kind::Escort => 20.0,
+        };
+        let arrived = flyer.arrived || !waiting && flight::distance(goal, flyer.at) < near;
         let load = self.load_of(flyer);
         let drive = flyer.drive + (load - flyer.drive) * (dt * 1.2).min(1.0);
         let drift = self.mother_of(flyer).map_or_else(
