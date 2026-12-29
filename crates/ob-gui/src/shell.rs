@@ -601,7 +601,8 @@ impl Shell {
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let refused = requests_refused(under_agent(), launch.stub.as_ref());
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), refused);
+        let requests =
+            RequestsHost::new(root.clone(), daemon.clone(), refused).on_stub(launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {

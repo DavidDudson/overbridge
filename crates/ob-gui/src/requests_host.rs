@@ -86,9 +86,9 @@ pub(crate) struct RequestsHost {
 }
 
 impl RequestsHost {
-    /// `under_agent`: an agent runs this process and the requests are real (`chords::requests_refused`).
-    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
-        let mut pane = RequestsPane::new(under_agent);
+    /// `refused`: the pane takes no decision (`chords::requests_refused`).
+    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, refused: bool) -> Self {
+        let mut pane = RequestsPane::new(refused);
         pane.set_clock(local_time);
 
         Self {
@@ -97,6 +97,15 @@ impl RequestsHost {
             daemon,
             note: None,
         }
+    }
+
+    pub(crate) fn on_stub<T>(self, stub: Option<&T>) -> Self {
+        if stub.is_some()
+            && let Ok(mut actions) = self.actions.lock()
+        {
+            actions.use_stub();
+        }
+        self
     }
 
     /// For when the pane opens.

@@ -169,7 +169,7 @@ impl Run<'_> {
                     format!("line {line} `{}`: {why}", text.unwrap_or_default().trim())
                 };
                 let next = act(&mut pointer, &mut log, at, step, self.shots).map_err(failed)?;
-                // a move may cross nothing that reacts, a shot and a wait only read, and an `expect` says what to wait for
+                // a move may cross nothing that reacts, a shot and a wait only read, and `expect` waits for what `advance` draws
                 let redraw = !matches!(
                     step,
                     Step::Move(_)

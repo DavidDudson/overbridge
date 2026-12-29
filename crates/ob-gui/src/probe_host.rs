@@ -55,6 +55,19 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
             .map(|row| format!("term {row}")),
     );
     let wide = shell.diff_column.split.shows == Shows::Right;
+    if screen == Screen::Reviews
+        && let Some(pane) = shell.reviews.diff.pane()
+    {
+        let files = pane.state().files();
+        facts.extend(
+            files
+                .iter()
+                .map(|file| format!("review-diff {}", file.path)),
+        );
+    }
+    if shell.reviews.diff.full() {
+        facts.push("review-diff-pane full".to_owned());
+    }
     if let Some(ws) = focused
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden

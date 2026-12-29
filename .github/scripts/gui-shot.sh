@@ -106,11 +106,6 @@ export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
 # A root of its own, so a saved layout or a real session never reaches the picture.
 export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
-# A decision needs obd's token file. In this throwaway root it holds a made-up one, which only the stub is ever sent.
-if [ -z "${GUI_SHOT_ROOT:-}" ]; then
-  mkdir -p "$work/.overbridge"
-  echo stub >"$work/.overbridge/action-human-token"
-fi
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_STEPS="$steps" GUI_SHOT_DRIVE="$drive"
 [ -z "$steps" ] || export OB_GUI_FRAMES=1

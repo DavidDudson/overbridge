@@ -6,7 +6,7 @@ expect screen fleet
 wait 800
 move 938 21
 click
-expect requests
+expect requests [1] "git push --force-with-lease"
 wait 1500
 move 922 588
 click

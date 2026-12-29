@@ -511,8 +511,8 @@ impl Terminals {
         self.shown
             .iter()
             .filter_map(|id| match self.slots.get(id) {
-                Some(Slot::Live(pane)) => Some(pane.text(cx)),
-                Some(Slot::Failed(_)) | None => None,
+                Some(Slot::Live(pane)) if pane.is_visible() => Some(pane.text(cx)),
+                Some(Slot::Live(_) | Slot::Failed(_)) | None => None,
             })
             .flatten()
             .collect()

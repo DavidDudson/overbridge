@@ -489,6 +489,11 @@ impl TerminalPane {
         self.visible.store(visible, Ordering::Relaxed);
     }
 
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.visible.load(Ordering::Relaxed)
+    }
+
     /// Bracketed when the program asked for it.
     pub fn paste(&self, text: &str) {
         let bytes = encode_paste(text, self.shared.modes.get());
