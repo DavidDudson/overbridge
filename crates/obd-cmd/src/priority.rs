@@ -3,10 +3,10 @@
 use std::sync::Mutex;
 
 use ob_cli::Env;
+use ob_machine::pass;
+use ob_machine::priority::{self, WORKSPACE_ENV};
+use ob_machine::priority_run;
 use ob_proc::ProcCache;
-use obd::pass;
-use obd::priority::{self, WORKSPACE_ENV};
-use obd::priority_run;
 
 use crate::{Exit, Io, Machine};
 

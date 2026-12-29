@@ -220,7 +220,7 @@ async fn the_thread_view_answers_over_the_socket() {
 async fn an_owning_daemon_samples_usage() {
     let dir = short_tmp();
     let mut item = cfg(dir.path(), std::process::id(), "v1", None);
-    item.passes = vec![crate::pass::Name::Usage];
+    item.passes = vec![ob_machine::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
     entry

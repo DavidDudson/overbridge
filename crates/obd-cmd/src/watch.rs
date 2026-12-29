@@ -9,7 +9,7 @@ use std::path::Path;
 use ob_cli::Env;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_ids::RepoSlug;
-use obd::reclaim_run::iso;
+use ob_machine::reclaim_run::iso;
 use serde_json::{Map, Value, json};
 
 use crate::{Exit, Io, Machine};

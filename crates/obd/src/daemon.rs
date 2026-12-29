@@ -56,7 +56,7 @@ pub struct Config {
     /// The file whose removal (an upgrade) tells the daemon to go; none never does.
     pub worker_file: Option<PathBuf>,
     /// The passes this daemon runs itself (see `ticker`); empty leaves them to the TS server.
-    pub passes: Vec<crate::pass::Name>,
+    pub passes: Vec<ob_machine::pass::Name>,
     /// Starts `overbridge` for the watch tick; none leaves the tick to the sidebars.
     pub watch: Option<Vec<String>>,
 }
@@ -203,14 +203,14 @@ impl Daemon {
                 ))
             }),
             export: passes
-                .contains(&crate::pass::Name::Export)
+                .contains(&ob_machine::pass::Name::Export)
                 .then(|| crate::export_run::Live::new(meta_dir(&cfg.root))),
             ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
                     owned: passes.clone(),
-                    interval_ms: crate::usage_record::interval_ms(&cfg.root),
+                    interval_ms: ob_machine::usage_record::interval_ms(&cfg.root),
                     caches: Arc::default(),
                 })
             }),
@@ -335,7 +335,7 @@ impl Daemon {
             pass: self
                 .ticker
                 .as_ref()
-                .map(|_| delayed(crate::pass::PASS_TICK)),
+                .map(|_| delayed(ob_machine::pass::PASS_TICK)),
             watch: self.watch.as_ref().map(|_| delayed(WATCH_POLL)),
             export: self.export.as_ref().map(|_| delayed(crate::export::TICK)),
         };

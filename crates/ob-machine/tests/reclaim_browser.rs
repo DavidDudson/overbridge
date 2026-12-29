@@ -1,9 +1,9 @@
 //! The browser panel in the machine-pressure ladder: a restartable victim, killed first and never stopped.
+use ob_machine::pressure::{self, Action, Candidates, Input, MachineConfig, VictimKind};
+use ob_machine::pressure_state::PressureState;
+use ob_machine::reclaim::Machine;
+use ob_machine::usage_record::MachineSample;
 use ob_proc::usage::{Group, GroupKind, ProcNode};
-use obd::pressure::{self, Action, Candidates, Input, MachineConfig, VictimKind};
-use obd::pressure_state::PressureState;
-use obd::reclaim::Machine;
-use obd::usage_record::MachineSample;
 use pretty_assertions::assert_eq;
 
 const PANEL: &str = "chromium --app=http://localhost:3000/ --class=overbridge-browser-ws1 --user-data-dir=/meta/browser/r/ws1";

@@ -4,13 +4,13 @@ paths:
   - "crates/ob-check/**"
   - "crates/ob-checks/**"
   - "crates/ob-config/src/root/machine.rs"
-  - "crates/obd/src/reclaim*.rs"
+  - "crates/ob-machine/src/reclaim*.rs"
   - "crates/ob-meter/**"
   - "crates/ob-job/**"
   - "crates/ob-cli/src/refresh.rs"
   - "crates/ob/tests/job_rows.rs"
-  - "crates/obd/src/priority_run.rs"
-  - "crates/obd/src/reap_run.rs"
+  - "crates/ob-machine/src/priority_run.rs"
+  - "crates/ob-machine/src/reap_run.rs"
   - "crates/ob-proc/**"
   - "crates/ob-config/src/root/limits.rs"
 ---
@@ -37,7 +37,7 @@ paths:
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Use `ob_checkq::predict` only for what is shown (ETAs); the gate and the time limit read exact run times (`recorded_for`). Mark an estimate taken from similar commands.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
-- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
+- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/ob-machine/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Salt a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.

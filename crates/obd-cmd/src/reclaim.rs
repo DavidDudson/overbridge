@@ -1,10 +1,10 @@
 //! `overbridge reclaim [apply [--dry-run] | resume] [--json]`: the streaks the server counted, a pass now, or waking what is asleep.
 
 use ob_cli::Env;
-use obd::pass;
-use obd::pressure::{describe_action, machine_line};
-use obd::pressure_state::{PressureState, read_pressure, read_reclaim};
-use obd::reclaim_run::{self, RunReport, iso};
+use ob_machine::pass;
+use ob_machine::pressure::{describe_action, machine_line};
+use ob_machine::pressure_state::{PressureState, read_pressure, read_reclaim};
+use ob_machine::reclaim_run::{self, RunReport, iso};
 use serde_json::{Value, json};
 
 use crate::{Exit, Io, Machine, Stored, jsnum, scan};
@@ -208,7 +208,7 @@ fn describe(report: &RunReport, mode: Mode) -> String {
     lines.join("\n")
 }
 
-fn reason_of(report: &obd::reclaim_pass::ReclaimReport, ws: &str) -> &'static str {
+fn reason_of(report: &ob_machine::reclaim_pass::ReclaimReport, ws: &str) -> &'static str {
     report
         .plan
         .hogs
