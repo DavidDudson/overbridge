@@ -36,7 +36,7 @@ use crate::perf_run::PerfHandle;
 use crate::pr_diff_run::PrDiffHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::prlist_store::PrListStore;
-use crate::silence_run::SilenceHandle;
+use crate::silence_run::{MentionScan, SilenceHandle};
 use crate::sweep_run::SweepHandle;
 use crate::top_run::TopHandle;
 use crate::view_run::ViewHandle;
@@ -347,6 +347,7 @@ type Reading = Pin<Box<dyn Future<Output = Option<(u16, Value)>> + Send>>;
 pub struct PrListHandle(
     Arc<dyn Fn(String, bool) -> Reading + Send + Sync>,
     Arc<dyn Fn(PrListKind) + Send + Sync>,
+    Option<MentionScan>,
 );
 
 impl std::fmt::Debug for PrListHandle {
@@ -366,7 +367,16 @@ impl PrListHandle {
                 Box::pin(async move { handle_refresh_prlist(&service, &path, force).await })
             }),
             Arc::new(move |kind| expiring.expire(kind)),
+            None,
         )
+    }
+
+    /// Scan for new mentions after a refresh of the @prs list.
+    #[must_use]
+    pub(crate) fn scanning(mut self, scan: MentionScan) -> Self {
+        self.2 = Some(scan);
+
+        self
     }
 
     /// Count the PR list `kind` as old (a webhook said it changed).
@@ -388,12 +398,12 @@ pub async fn answer(
 ) -> Option<Reply> {
     let (status, body) = (handle.0)(path.to_owned(), force).await?;
     let fresh = status == 200 && body.get("served").and_then(Value::as_str) == Some("fresh");
-    if let Some(kind) = path
-        .strip_prefix(ROUTE_PREFIX)
-        .and_then(PrListKind::parse)
-        .filter(|_| fresh)
-    {
+    let kind = path.strip_prefix(ROUTE_PREFIX).and_then(PrListKind::parse);
+    if let Some(kind) = kind.filter(|_| fresh) {
         crate::prlist_store::publish(events, kind);
+    }
+    if let (Some(PrListKind::Prs), Some(scan)) = (kind, &handle.2) {
+        scan.kick();
     }
     Some(Reply::json(status, &body))
 }
@@ -485,6 +495,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     let lists = core.prlists().clone();
     let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
+    let root = cfg.root.clone();
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),
         gate,
@@ -495,7 +506,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     .with_lists(lists);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone(), log));
-    core.set_prlist(PrListHandle::new(service));
+    let scan = MentionScan::new(&root, crate::export_run::ob_program());
+    core.set_prlist(PrListHandle::new(service).scanning(scan));
     tracing::info!("prlist: refreshes and the mention scan answered by obd");
 }
 

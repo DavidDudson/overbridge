@@ -1,7 +1,8 @@
 //! `overbridge silence [ls|refresh|toggle <url>]`: silenced list items.
 //!
 //! `silenced.json` holds the user's choices; only `toggle` writes it. `mentions.json` holds the newest comment mentioning the user on each watched
-//! item; only `refresh` writes it. A mention newer than a silence lifts it. The panes read both and start `silence refresh` in the background.
+//! item; only `refresh` writes it. A mention newer than a silence lifts it. The sidebar and PR lists read both; obd
+//! starts `silence refresh` in the background when it refreshes the @prs list.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
