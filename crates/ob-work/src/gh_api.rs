@@ -5,7 +5,10 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_gh::{GhBytes, GhCall, GhProcess, GhReply, GhRequest, api_endpoint, api_read, parse_reply};
+use ob_gh::{
+    GhBytes, GhCall, GhProcess, GhReply, GhRequest, RateGate, api_endpoint, api_read, parse_reply,
+    system_clock,
+};
 
 use crate::gh::{claims, slug_of_dir};
 use crate::skill::refuse;
@@ -14,10 +17,12 @@ use crate::{Exit, Io, Server};
 /// A direct run may page through a large list or upload a file.
 const LIMIT: Duration = Duration::from_secs(600);
 /// Variables that point `gh` somewhere the server's own `gh` does not.
-const OVERRIDES: [&str; 4] = [
+const OVERRIDES: [&str; 6] = [
     "GH_HOST",
     "GH_TOKEN",
     "GH_ENTERPRISE_TOKEN",
+    "GITHUB_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
     "GH_CONFIG_DIR",
 ];
 /// Flags of `gh api` whose next word is a value, so `--fresh` there is data.
@@ -48,6 +53,8 @@ struct Machine<'a> {
     run: &'a RunGh<'a>,
     stdin: &'a dyn Fn() -> Result<String, String>,
     overridden: bool,
+    /// Why GitHub must not be called now.
+    held: Option<String>,
 }
 
 /// `gh api ...`.
@@ -73,6 +80,10 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         overridden: OVERRIDES
             .iter()
             .any(|name| std::env::var_os(name).is_some()),
+        held: RateGate::for_process(system_clock())
+            .hold(0)
+            .filter(|hold| hold.hard)
+            .map(|hold| hold.reason),
     };
 
     run_on(env, server, args, io, &machine)
@@ -80,6 +91,14 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 
 /// The repo `gh` would take `{owner}` and `{repo}` from.
 fn repo_here(env: &Env) -> Option<String> {
+    if let Ok(named) = std::env::var("GH_REPO") {
+        let mut parts = named.rsplit('/');
+
+        return parts
+            .next()
+            .zip(parts.next())
+            .map(|(name, owner)| format!("{owner}/{name}"));
+    }
     if let Some(here) = slug_of_dir(&env.cwd) {
         return Some(here);
     }
@@ -219,6 +238,9 @@ fn run_on(
     {
         return exit;
     }
+    if let Some(why) = &machine.held {
+        return refuse(io, why);
+    }
     let input = match reads_stdin(&words).then(|| (machine.stdin)()).transpose() {
         Ok(input) => input,
         Err(why) => return refuse(io, &why),
@@ -262,6 +284,7 @@ mod tests {
     struct Canned {
         reply: Option<&'static str>,
         posted: Mutex<Vec<String>>,
+        held: Option<&'static str>,
     }
 
     impl Server for Canned {
@@ -290,6 +313,7 @@ mod tests {
             },
             stdin: &|| Ok(String::new()),
             overridden: false,
+            held: server.held.map(str::to_owned),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
@@ -340,6 +364,17 @@ mod tests {
         );
 
         assert_eq!(ran, vec![vec!["rate_limit".to_owned()]]);
+    }
+
+    #[test]
+    fn a_paused_gate_stops_a_direct_call() {
+        let server = Canned {
+            held: Some("paused"),
+            ..Canned::default()
+        };
+        let (exit, _, ran) = go(&server, &["-XDELETE", "repos/o/r"]);
+
+        assert_eq!((exit, ran.len()), (Exit::Code(1), 0));
     }
 
     #[test]

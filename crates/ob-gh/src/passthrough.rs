@@ -50,6 +50,12 @@ struct Parsed<'a> {
     endpoint: Option<&'a str>,
     method: Option<&'a str>,
     fields: Vec<(&'a str, bool)>,
+    reads_env: bool,
+}
+
+fn names_env(jq: &str) -> bool {
+    jq.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+        .any(|word| word == "env" || word == "ENV")
 }
 
 /// The flag and the value attached to it: `--jq=.a`, `-q.a`, `-XGET`.
@@ -87,7 +93,8 @@ fn parse(args: &[String]) -> Option<Parsed<'_>> {
         let value = attached.or_else(|| words.next())?;
 
         match flag {
-            "--jq" | "-q" | "--template" | "-t" | "--header" | "-H" | "--preview" | "-p" => {}
+            "--jq" | "-q" => parsed.reads_env |= names_env(value),
+            "--template" | "-t" | "--header" | "-H" | "--preview" | "-p" => {}
             "--method" | "-X" => parsed.method = Some(value),
             "--raw-field" | "-f" => parsed.fields.push((value, false)),
             "--field" | "-F" => parsed.fields.push((value, true)),
@@ -103,6 +110,14 @@ fn says_mutation(text: &str) -> bool {
         .any(|word| word == "mutation")
 }
 
+/// `gh` fills these in a typed field from the directory it runs in.
+fn filled_by_gh((field, typed): &(&str, bool)) -> bool {
+    *typed
+        && ["{owner}", "{repo}", "{branch}"]
+            .iter()
+            .any(|name| field.contains(name))
+}
+
 /// `Some` only when the call is proven to read and reads nothing from this machine.
 #[must_use]
 pub fn api_read(args: &[String]) -> Option<ApiRead> {
@@ -115,6 +130,10 @@ pub fn api_read(args: &[String]) -> Option<ApiRead> {
                 .is_some_and(|(_, value)| value.starts_with('@'))
     };
 
+    // a full URL names another host, and jq's `env` answers with the runner's environment
+    if endpoint.contains("://") || endpoint.starts_with("//") || parsed.reads_env {
+        return None;
+    }
     if parsed.fields.iter().any(from_file) {
         return None;
     }
@@ -130,6 +149,7 @@ pub fn api_read(args: &[String]) -> Option<ApiRead> {
 
     reads.then(|| ApiRead {
         cacheable: !endpoint.contains('{')
+            && !parsed.fields.iter().any(filled_by_gh)
             && !path.contains("/assets/")
             && !DOWNLOADS.iter().any(|end| path.ends_with(end)),
     })
@@ -231,7 +251,12 @@ where
             direct: true,
             ..GhReply::default()
         }),
-        Err(error) => failed(&error).map_or(Err(error), reply),
+        // answered as a failed call: a refused request would make the client run `gh` itself
+        Err(error) => reply(failed(&error).unwrap_or_else(|| ApiOut {
+            code: 1,
+            stdout: String::new(),
+            stderr: format!("overbridge: {error}\n"),
+        })),
     }
 }
 
@@ -315,6 +340,10 @@ mod tests {
     #[case::input("repos/o/r/issues --input body.json", None)]
     #[case::unknown_cluster("-iXPOST repos/o/r/issues", None)]
     #[case::two_endpoints("repos/o/r extra", None)]
+    #[case::full_url("https://example.com/x", None)]
+    #[case::jq_env("repos/o/r --jq env.GH_TOKEN", None)]
+    #[case::jq_env_variable("repos/o/r -q $ENV", None)]
+    #[case::typed_placeholder("graphql -F owner={owner} -f query={x}", Some(false))]
     fn only_a_proven_read_is_one(#[case] line: &str, #[case] cacheable: Option<bool>) {
         assert_eq!(api_read(&words(line)).map(|read| read.cacheable), cacheable);
     }
