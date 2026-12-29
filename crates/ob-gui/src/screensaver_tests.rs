@@ -98,7 +98,7 @@ fn the_palette_starts_it(cx: &mut TestAppContext) {
     assert!(showing(&shell, cx));
 }
 
-/// The button's own release and the pointer resting on it must not wake what it started.
+/// The button's own release must not wake what it started.
 #[gpui::test]
 fn the_title_bar_button_starts_it(cx: &mut TestAppContext) {
     let (shell, cx) = shell(cx);
