@@ -270,8 +270,30 @@ impl Worktree for FakeGit {
 
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {
         assert_eq!(dir, "/ws/app");
-        (path != "gone.ts").then(|| path.as_bytes().to_vec())
+        (!["gone.ts", "vendor"].contains(&path)).then(|| path.as_bytes().to_vec())
     }
+
+    fn is_dir(&self, _dir: &str, path: &str) -> bool {
+        path == "vendor"
+    }
+}
+
+#[rstest]
+#[case::files_only("src/a.ts\0", "")]
+#[case::submodule_or_directory_link("src/a.ts\0vendor\0", "/ws/app")]
+fn a_shared_stamp_stays_in_its_worktree_when_a_match_is_a_directory(
+    #[case] listing: &'static str,
+    #[case] salt: &str,
+) {
+    let git = FakeGit {
+        listing: Some(listing),
+    };
+    let globs = strings(&["**"]);
+
+    assert_eq!(
+        worktree_inputs_stamp("/ws/app", &globs, InputsScope::Repo, &git),
+        inputs_stamp(&globs, &Files::of(&[("src/a.ts", "src/a.ts")]), salt)
+    );
 }
 
 #[test]
