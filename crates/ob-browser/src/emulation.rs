@@ -1,4 +1,4 @@
-//! Viewport presets (mobile, tablet, laptop, half the screen, custom `WxH`) and the CDP requests that lay the page out at one. Pure.
+//! Viewport presets (mobile, tablet, laptop, half the screen, custom `WxH`), how one fits a pane, and the CDP requests that lay the page out at one. Pure.
 //!
 //! Idea after brijr/gui's viewport presets (Apache-2.0, <https://github.com/brijr/gui>); the numbers and the code here are overbridge's own.
 
@@ -17,11 +17,15 @@ pub enum Side {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
-    /// No override.
+    /// The pane's own size.
     Fill,
     Laptop,
     Tablet,
     Mobile,
+    /// Half the screen.
+    Half,
+    /// A size the user typed.
+    Custom,
 }
 
 /// CSS pixels.
@@ -38,7 +42,27 @@ pub const MAX_SIDE: u32 = 10_000;
 
 impl Preset {
     /// In menu order.
-    pub const ALL: [Self; 4] = [Self::Fill, Self::Laptop, Self::Tablet, Self::Mobile];
+    pub const ALL: [Self; 6] = [
+        Self::Fill,
+        Self::Laptop,
+        Self::Tablet,
+        Self::Mobile,
+        Self::Half,
+        Self::Custom,
+    ];
+
+    /// As the size menu shows it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Fill => "Fill",
+            Self::Laptop => "Laptop",
+            Self::Tablet => "Tablet",
+            Self::Mobile => "Mobile",
+            Self::Half => "Half",
+            Self::Custom => "Custom",
+        }
+    }
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -47,6 +71,8 @@ impl Preset {
             Self::Laptop => "laptop",
             Self::Tablet => "tablet",
             Self::Mobile => "mobile",
+            Self::Half => "half",
+            Self::Custom => "custom",
         }
     }
 
@@ -55,11 +81,13 @@ impl Preset {
         Self::ALL.into_iter().find(|preset| preset.name() == name)
     }
 
-    /// `None` for [`Preset::Fill`].
+    /// `None` for [`Preset::Fill`], and for [`Preset::Half`] of an empty screen.
     #[must_use]
-    pub const fn emulation(self) -> Option<Emulation> {
+    pub fn emulation(self, screen: (u32, u32), custom: Emulation) -> Option<Emulation> {
         match self {
             Self::Fill => None,
+            Self::Half => Emulation::half_of(screen),
+            Self::Custom => Some(custom),
             Self::Laptop => Some(Emulation::new(1440, 900, false)),
             Self::Tablet => Some(Emulation::new(820, 1180, true)),
             Self::Mobile => Some(Emulation::new(390, 844, true)),
@@ -104,6 +132,43 @@ impl Emulation {
         };
 
         Some(Self::new(side(width)?, side(height)?, false))
+    }
+
+    /// The painted size in `area`: shrunk to fit with its shape kept, never enlarged.
+    #[must_use]
+    pub fn fit(self, area: (u32, u32)) -> (u32, u32) {
+        let (width, height) = (u64::from(self.width), u64::from(self.height));
+        let (across, down) = (u64::from(area.0), u64::from(area.1));
+
+        if width <= across && height <= down {
+            return (self.width, self.height);
+        }
+        // the narrower ratio binds: across / width <= down / height
+        let scaled = |side: u64, by: u64, of: u64| {
+            side.saturating_mul(by)
+                .checked_div(of)
+                .and_then(|value| u32::try_from(value.max(1)).ok())
+                .unwrap_or(1)
+        };
+        if across.saturating_mul(height) <= down.saturating_mul(width) {
+            (area.0, scaled(height, across, width))
+        } else {
+            (scaled(width, down, height), area.1)
+        }
+    }
+
+    /// The percentage a page painted `painted` wide is shown at; `None` at full size.
+    #[must_use]
+    pub fn shrunk_to(self, painted: u32) -> Option<u32> {
+        (painted < self.width).then(|| {
+            let percent = u64::from(painted)
+                .saturating_mul(100)
+                .saturating_add(u64::from(self.width / 2))
+                .checked_div(u64::from(self.width))
+                .unwrap_or(0);
+
+            u32::try_from(percent.clamp(1, 99)).unwrap_or(99)
+        })
     }
 
     /// Half the width, full height; `None` for an empty screen.
@@ -181,13 +246,15 @@ mod tests {
     #[case::laptop(Preset::Laptop, Some((1440, 900, false)))]
     #[case::tablet(Preset::Tablet, Some((820, 1180, true)))]
     #[case::mobile(Preset::Mobile, Some((390, 844, true)))]
+    #[case::half(Preset::Half, Some((1280, 1440, false)))]
+    #[case::custom(Preset::Custom, Some((1024, 768, false)))]
     fn presets_lay_out_at_their_size(
         #[case] preset: Preset,
         #[case] want: Option<(u32, u32, bool)>,
     ) {
         assert_eq!(
             preset
-                .emulation()
+                .emulation((2560, 1440), Emulation::new(1024, 768, false))
                 .map(|size| (size.width, size.height, size.mobile)),
             want
         );
@@ -197,6 +264,25 @@ mod tests {
     fn a_preset_is_found_by_its_name() {
         assert_eq!(Preset::named("tablet"), Some(Preset::Tablet));
         assert_eq!(Preset::named("watch"), None);
+    }
+
+    #[rstest]
+    #[case::fits((390, 844), (800, 900), (390, 844), None)]
+    #[case::width_binds((1440, 900), (720, 900), (720, 450), Some(50))]
+    #[case::height_binds((390, 844), (800, 422), (195, 422), Some(50))]
+    #[case::barely((1440, 900), (1439, 900), (1439, 899), Some(99))]
+    fn a_page_shrinks_to_the_pane_and_never_grows(
+        #[case] page: (u32, u32),
+        #[case] area: (u32, u32),
+        #[case] painted: (u32, u32),
+        #[case] percent: Option<u32>,
+    ) {
+        let size = Emulation::new(page.0, page.1, false);
+
+        assert_eq!(
+            (size.fit(area), size.shrunk_to(size.fit(area).0)),
+            (painted, percent)
+        );
     }
 
     #[test]

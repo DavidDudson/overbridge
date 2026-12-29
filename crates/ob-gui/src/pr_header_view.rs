@@ -114,7 +114,13 @@ pub(crate) struct AppsBar<'a> {
     pub(crate) note: Option<&'a str>,
 }
 
-fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+fn title_row(
+    header: &Header,
+    bar: Bar<'_>,
+    artifacts: Option<AnyElement>,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl IntoElement {
     let Bar {
         open,
         merge,
@@ -196,6 +202,7 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         )
         .child(marks(bar.indicators, theme, on_press))
         .child(turns_button(bar.turns, theme, on_press))
+        .children(artifacts)
         .children(bar.browser.map(|on| browser_button(on, theme, on_press)))
         .children(
             bar.apps
@@ -544,6 +551,7 @@ fn dropped(panel: impl IntoElement) -> Deferred {
 pub(crate) fn header(
     header: &Header,
     bar: Bar<'_>,
+    artifacts: Option<AnyElement>,
     theme: &Theme,
     on_press: &OnPress,
 ) -> AnyElement {
@@ -620,7 +628,7 @@ pub(crate) fn header(
         .flex_col()
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
-        .child(title_row(header, bar, theme, on_press))
+        .child(title_row(header, bar, artifacts, theme, on_press))
         .children(card)
         .children(popover)
         .children(local)

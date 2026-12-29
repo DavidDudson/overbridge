@@ -4,8 +4,97 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_browser::{DEFAULT_IDLE_CLOSE_MINUTES, MouseKind, ProfileScope, profile_dir};
+use ob_browser::{
+    DEFAULT_IDLE_CLOSE_MINUTES, Emulation, MouseKind, Preset, ProfileScope, profile_dir,
+};
+use ob_gui_api::Size;
 use ob_proto::gui::{AppBrowser, AppRow, CheckoutBrowser, RunStatus};
+use serde::{Deserialize, Serialize};
+
+/// The custom size before one is typed.
+const CUSTOM: Emulation = Emulation::new(1024, 768, false);
+
+/// The page size picked in the menu, with the custom one kept while another is picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "StoredPage", into = "StoredPage")]
+pub(crate) struct PageSize {
+    pub(crate) preset: Preset,
+    pub(crate) custom: Emulation,
+}
+
+/// As the layout file holds it.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct StoredPage {
+    preset: String,
+    custom: String,
+}
+
+impl Default for PageSize {
+    fn default() -> Self {
+        Self {
+            preset: Preset::Fill,
+            custom: CUSTOM,
+        }
+    }
+}
+
+impl From<StoredPage> for PageSize {
+    fn from(stored: StoredPage) -> Self {
+        Self {
+            preset: Preset::named(&stored.preset).unwrap_or(Preset::Fill),
+            custom: Emulation::parse(&stored.custom).unwrap_or(CUSTOM),
+        }
+    }
+}
+
+impl From<PageSize> for StoredPage {
+    fn from(size: PageSize) -> Self {
+        Self {
+            preset: size.preset.name().to_owned(),
+            custom: custom_text(size.custom),
+        }
+    }
+}
+
+pub(crate) fn custom_text(size: Emulation) -> String {
+    format!("{}x{}", size.width, size.height)
+}
+
+/// The viewport the page is given and the size it is painted at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Layout {
+    pub(crate) page: Emulation,
+    pub(crate) painted: Size,
+}
+
+impl Layout {
+    /// `Fill`, and `Half` with no screen, take the whole `area`.
+    pub(crate) fn of(size: PageSize, screen: (u32, u32), area: Size) -> Self {
+        let page = size
+            .preset
+            .emulation(screen, size.custom)
+            .unwrap_or_else(|| Emulation::new(area.width, area.height, false));
+        let (width, height) = page.fit((area.width, area.height));
+
+        Self {
+            page,
+            painted: Size { width, height },
+        }
+    }
+
+    /// Such as `390 × 844 at 62%`.
+    pub(crate) fn label(self) -> String {
+        let Emulation { width, height, .. } = self.page;
+
+        let shrunk = self
+            .page
+            .shrunk_to(self.painted.width)
+            .map(|percent| format!(" at {percent}%"));
+
+        format!("{width} × {height}{}", shrunk.unwrap_or_default())
+    }
+}
 
 /// The checkout whose profile a workspace's page uses, and the running app it opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,6 +383,53 @@ mod tests {
 
         assert_eq!((in_group(stat, 40), in_group(stat, 41)), (true, false));
         assert_eq!(proportional_kb(rollup), Some(2048));
+    }
+
+    #[test]
+    fn the_picked_page_is_laid_out_in_the_room_and_labelled_with_its_scale() {
+        let area = Size {
+            width: 720,
+            height: 800,
+        };
+        let laid = |preset, screen| {
+            let layout = Layout::of(
+                PageSize {
+                    preset,
+                    ..PageSize::default()
+                },
+                screen,
+                area,
+            );
+
+            (layout.label(), layout.painted.width, layout.painted.height)
+        };
+
+        assert_eq!(
+            [
+                laid(Preset::Fill, (2560, 1440)),
+                laid(Preset::Mobile, (2560, 1440)),
+                laid(Preset::Laptop, (2560, 1440)),
+                laid(Preset::Half, (2560, 1440)),
+                laid(Preset::Half, (0, 0)),
+            ],
+            [
+                ("720 × 800".to_owned(), 720, 800),
+                ("390 × 844 at 95%".to_owned(), 369, 800),
+                ("1440 × 900 at 50%".to_owned(), 720, 450),
+                ("1280 × 1440 at 56%".to_owned(), 711, 800),
+                ("720 × 800".to_owned(), 720, 800),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stored_size_that_is_not_one_is_the_default() {
+        let read = |json: &str| serde_json::from_str::<PageSize>(json).expect("reads");
+
+        assert_eq!(
+            read(r#"{"preset":"watch","custom":"10001x5"}"#),
+            PageSize::default()
+        );
     }
 
     #[test]

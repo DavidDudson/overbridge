@@ -28,6 +28,7 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    Cinema => "cinema",
     ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",
     RotateCw => "rotate-cw",
@@ -66,6 +67,7 @@ lucide! {
     LayoutGrid => "layout-grid",
     ListChecks => "list-checks",
     Loader => "loader",
+    Maximize => "maximize",
     Maximize2 => "maximize-2",
     MemoryStick => "memory-stick",
     MessageSquare => "message-square",
