@@ -267,7 +267,8 @@ fn ticket_views(views: &mut Views) {
         .collect();
     let tickets = items.iter().map(|item| {
         json!({"repo": item.get("repo"), "id": item.get("id"), "title": item.get("title"), "url": "",
-            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "2026-01-04T00:00:00Z", "priority": 1})
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "2026-01-04T00:00:00Z", "priority": 1,
+            "place": 2})
     });
     let pulls = items.iter().filter(|item| item.get("pr").is_some()).map(|item| {
         json!({"repo": "acme/overbridge", "number": item.get("pr"), "title": item.get("title"), "url": item.get("prUrl"),

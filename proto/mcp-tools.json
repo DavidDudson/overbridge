@@ -489,6 +489,11 @@
           "name": "focus",
           "description": "Item to finish first: repo#id, or the id when only one repo has it",
           "type": "string"
+        },
+        {
+          "name": "priority",
+          "description": "1 to 99, lower goes first; 2 when unset",
+          "type": "string"
         }
       ],
       "readOnly": false,
@@ -626,6 +631,29 @@
         "focus"
       ],
       "description": "Set or clear an armada's focus: until it lands, only it and what it waits on start or thaw, unless none of them can move."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "priority",
+          "description": "1 to 99, lower goes first; 2 is what no armada and an unset one count as",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_priority",
+      "cli": [
+        "armada",
+        "priority"
+      ],
+      "description": "Set an armada's priority. It orders its tickets before their own priority in armada starts and thaws, the check queue, CPU priority (only approximately) and the work list, with nothing restarted."
     },
     {
       "positionals": [

@@ -180,7 +180,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             vec!["worklist".to_owned()]
         }
         "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
-            vec!["armadas".to_owned(), "sidebar".to_owned()]
+            ["armadas", "sidebar", "worklist"]
+                .map(str::to_owned)
+                .to_vec()
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
@@ -699,7 +701,7 @@ mod tests {
     #[case("", "reclaim.json", &["sidebar"])]
     #[case("", "gui-focus.json", &["focus"])]
     #[case("", "gui-current.json", &[])]
-    #[case("armada", "night.json", &["armadas", "sidebar"])]
+    #[case("armada", "night.json", &["armadas", "sidebar", "worklist"])]
     #[case("armada", "night.lock", &[])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
