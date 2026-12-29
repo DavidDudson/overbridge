@@ -464,7 +464,7 @@
           "type": "boolean"
         },
         "browser-mcp": {
-          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. Default: false.",
+          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. When on, the window also shares its browser with the agent. Default: false.",
           "type": "boolean"
         },
         "require-check": {

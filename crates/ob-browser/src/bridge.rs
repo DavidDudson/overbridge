@@ -44,6 +44,7 @@ pub struct Bridge {
     frame: Option<String>,
     /// The holder's browser, when the session is a held one.
     held_pid: Option<u32>,
+    wanted: Option<String>,
     driving: bool,
     /// The id of the copy the browser has yet to answer.
     copy: Option<u64>,
@@ -89,6 +90,7 @@ impl Bridge {
             page: None,
             frame: None,
             held_pid: None,
+            wanted: None,
             driving: false,
             copy: None,
         })
@@ -159,7 +161,7 @@ impl Bridge {
             url: text("/targetInfo/url").unwrap_or_default().to_owned(),
         });
 
-        if self.page.is_none() {
+        if self.page.is_none() || self.wanted.as_deref() == Some(target) {
             self.show(self.pages.len().saturating_sub(1));
         }
     }
@@ -204,17 +206,16 @@ impl Bridge {
         self.tell(&page.session, "Page.enable", &json!({}));
 
         // a page behind another draws no frames
-        if self.frame.is_some() {
-            self.tell(&page.session, "Page.bringToFront", &json!({}));
-        }
+        self.tell(&page.session, "Page.bringToFront", &json!({}));
 
-        // a page we started is where the pane already says; a held one may have moved
+        // The pane already has the address of a browser we started; a held one may have moved on.
         if self.session.pid().is_none() && !page.url.is_empty() {
             self.pane.navigated(&page.url);
         }
 
         self.page = Some(page.session);
         self.frame = Some(page.target);
+        self.pane.emulate_again();
 
         if streaming {
             self.pane.shown(true);
@@ -267,6 +268,10 @@ impl Bridge {
                 .and_then(Value::as_u64)
                 .and_then(|pid| u32::try_from(pid).ok());
             self.driving = params.get("driving").and_then(Value::as_bool) == Some(true);
+            self.wanted = params
+                .get("targetId")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
         } else if method == "Page.screencastFrame"
             && let Some(frame) = frame_of(&params)
         {
@@ -415,6 +420,7 @@ mod tests {
 
     #[test]
     fn a_held_browser_shows_the_page_the_agent_acts_on() {
+        use crate::Emulation;
         use ob_gui_api::Pane as _;
         use std::io::{Read as _, Write as _};
 
@@ -446,6 +452,7 @@ mod tests {
             bridge.pump(0, 5_000).unwrap();
         }
         bridge.pane().reload();
+        bridge.pane().emulate(Some(Emulation::new(600, 700, false)));
         bridge.pump(0, 0).unwrap();
         let mut sent = Vec::new();
         let mut buffer = [0_u8; 4096];

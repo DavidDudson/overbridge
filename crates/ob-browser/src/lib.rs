@@ -39,10 +39,10 @@ pub use driver::{Driver, Process, ProcessError, Surface};
 pub use emulation::{Emulation, MAX_SIDE, Preset, Side, clear_requests};
 pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use hold::{
-    DRIVING_QUIET, Hub, Shared, bind, guard_requests, serve, socket_dir, socket_path,
-    user_socket_dir,
+    DRIVING_QUIET, Hub, Shared, bind, connect, guard_requests, private_folder, serve, socket_dir,
+    socket_path, user_socket_dir,
 };
-pub use holder::Holder;
+pub use holder::{Holder, StartError};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use input::{
     Button, KeyEvent, KeyKind, Modifiers, MouseEvent, MouseKind, Request, Viewport, cast_request,

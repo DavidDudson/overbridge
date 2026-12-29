@@ -267,14 +267,17 @@ fn close_later(minutes: u32, cx: &Context<'_, Shell>) {
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(wait).await;
         let _gone = this.update(cx, |shell, cx| {
-            close_idle(shell);
+            if close_idle(shell) {
+                close_later(minutes, cx);
+            }
             drain_retired(shell, cx);
         });
     })
     .detach();
 }
 
-fn close_idle(shell: &mut Shell) {
+/// True while a held browser with no side still waits for its agent to leave.
+fn close_idle(shell: &mut Shell) -> bool {
     let browsers = shell.header.apps.browsers();
     let idle: Vec<String> = shell
         .browser
@@ -294,9 +297,27 @@ fn close_idle(shell: &mut Shell) {
     for ws in idle {
         retire(shell, &ws);
     }
+    let left: Vec<String> = shell
+        .browser
+        .holders
+        .iter()
+        .filter(|(ws, holder)| {
+            !shell.browser.sessions.contains_key(*ws) && !holder.agent_attached()
+        })
+        .map(|(ws, _)| ws.clone())
+        .collect();
+    for ws in left {
+        release_holder(shell, &ws);
+    }
+
+    shell
+        .browser
+        .holders
+        .keys()
+        .any(|ws| !shell.browser.sessions.contains_key(ws))
 }
 
-/// Ends the workspace's browser, unless an agent is still connected to it.
+/// Drops the window's session, and ends a browser the window holds unless an agent is connected to it.
 fn retire(shell: &mut Shell, ws: &str) {
     shell
         .browser
@@ -313,10 +334,11 @@ fn retire(shell: &mut Shell, ws: &str) {
 }
 
 fn release_holder(shell: &mut Shell, ws: &str) {
-    shell
-        .browser
-        .retired_holders
-        .extend(shell.browser.holders.remove(ws));
+    let holder = shell.browser.holders.remove(ws);
+    if let Some(holder) = &holder {
+        holder.unlist();
+    }
+    shell.browser.retired_holders.extend(holder);
 }
 
 /// Ending a browser waits for its processes, so it never runs on the window's thread.
@@ -358,7 +380,7 @@ fn start_ready(shell: &mut Shell, ws: &str) {
     }
 }
 
-/// `typed` is an address the user entered, which a browser that is already open must go to.
+/// `typed`: the user entered `url`, so a browser that is already open must go to it.
 fn start(shell: &mut Shell, ws: &str, repo: &str, url: &str, typed: bool) {
     if shell.header.apps.read().is_none()
         || browser_panel::settings(shell.header.apps.browsers(), ws, repo).off
@@ -390,6 +412,9 @@ fn connect(
     let config = ScreencastConfig::default;
 
     if !shell.header.apps.browser_drive() {
+        // one still held for an agent has the profile: it ends before another starts
+        drop(shell.browser.holders.remove(ws));
+
         return Bridge::start(program, list, env, config())
             .map(|bridge| (bridge, false))
             .map_err(|why| why.to_string());

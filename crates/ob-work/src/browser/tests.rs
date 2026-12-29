@@ -207,6 +207,29 @@ fn a_browser_the_window_holds_is_left_on_its_socket() {
 }
 
 #[test]
+fn close_leaves_the_windows_browser_its_socket() {
+    let world = world();
+    let socks = tempfile::tempdir().unwrap();
+    let socket = socks.path().join("app@ws1.sock");
+    let _window = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let machine = Fake {
+        socks: Some(socks.path().to_path_buf()),
+        ..Fake::default()
+    };
+
+    let (_exit, _out, err) = go(
+        &world,
+        &machine,
+        BrowserConfig::default(),
+        &Action::Close,
+        true,
+    );
+
+    assert_eq!(socket.exists(), true);
+    assert_eq!(err, "the browser is open in the window, which closes it\n");
+}
+
+#[test]
 fn a_record_of_a_dead_browser_is_replaced_by_a_new_one() {
     let world = world();
     let machine = Fake::default();

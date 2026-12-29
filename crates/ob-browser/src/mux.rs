@@ -127,10 +127,7 @@ impl Mux {
 
         self.driving = driving;
 
-        let target = match &self.driving {
-            Driving::On(target) => target.clone(),
-            Driving::Idle => None,
-        };
+        let target = self.target();
         let event = wire(&json!({
             "method": "Overbridge.driving",
             "params": {"driving": self.driving != Driving::Idle, "targetId": target},
@@ -141,6 +138,13 @@ impl Mux {
             .filter(|(_, client)| client.user)
             .map(|(id, _)| Out::Client(*id, event.clone()))
             .collect()
+    }
+
+    fn target(&self) -> Option<String> {
+        match &self.driving {
+            Driving::On(target) => target.clone(),
+            Driving::Idle => None,
+        }
     }
 
     pub(crate) fn client_sent(&mut self, id: ClientId, frame: &[u8]) -> Vec<Out> {
@@ -166,11 +170,13 @@ impl Mux {
 
         client.user = text(request, "/params/role") == Some("user");
 
+        let target = self.target();
+
         vec![Out::Client(
             id,
             wire(&json!({
                 "method": "Overbridge.hello",
-                "params": {"pid": self.pid, "driving": self.driving != Driving::Idle},
+                "params": {"pid": self.pid, "driving": self.driving != Driving::Idle, "targetId": target},
             })),
         )]
     }
@@ -188,11 +194,12 @@ impl Mux {
 
             return Vec::new();
         };
-        let named = text(&request, "/sessionId").map(str::to_owned);
+        let envelope_session = text(&request, "/sessionId").map(str::to_owned);
         let method = text(&request, "/method").unwrap_or_default().to_owned();
-        let aimed = text(&request, "/params/sessionId").filter(|_| method.starts_with("Target."));
+        let param_session =
+            text(&request, "/params/sessionId").filter(|_| method.starts_with("Target."));
 
-        if [named.as_deref(), aimed]
+        if [envelope_session.as_deref(), param_session]
             .into_iter()
             .flatten()
             .any(|session| !self.owns(id, session))
@@ -206,14 +213,14 @@ impl Mux {
         let acted = (acts(&method) && !self.clients.get(&id).is_some_and(|client| client.user))
             .then(|| {
                 Out::Acted(
-                    named
+                    envelope_session
                         .as_ref()
                         .and_then(|session| self.targets.get(session))
                         .cloned(),
                 )
             });
 
-        if named.is_none()
+        if envelope_session.is_none()
             && let Some(map) = request.as_object_mut()
         {
             map.insert("sessionId".to_owned(), Value::String(own));

@@ -81,7 +81,7 @@ impl CdpSession {
     ///
     /// Nothing listens there.
     pub fn connect(socket: &Path) -> Result<Self, SessionError> {
-        let stream = UnixStream::connect(socket)?;
+        let stream = crate::hold::connect(socket)?;
         let output = stream.try_clone()?;
         let (sender, events) = mpsc::channel();
         let reader = thread::spawn(move || read_messages(output, &sender));

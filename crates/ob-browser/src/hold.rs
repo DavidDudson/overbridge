@@ -6,16 +6,19 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::cdp::MAX_MESSAGE_BYTES;
+use rustix::event::{PollFd, PollFlags, poll};
+use rustix::io::Errno;
+use rustix::process::Pid;
+
 use crate::launch::{BROWSER_TMPDIR, NameError, plain};
 use crate::mux::{ClientId, Driving, Mux, Out};
 
@@ -45,6 +48,49 @@ pub fn socket_path(dir: &Path, repo: &str, workspace: &str) -> Result<PathBuf, N
     Ok(dir.join(format!("{repo}@{workspace}.sock")))
 }
 
+/// Refuses a socket folder another user could have made or can write in: they would get to be the browser.
+///
+/// # Errors
+///
+/// The folder is missing, a link, someone else's, or writable by others.
+pub fn private_folder(socket: &Path) -> std::io::Result<()> {
+    let dir = socket.parent().unwrap_or(socket);
+
+    if owned(dir)?.mode() & 0o022 == 0 {
+        return Ok(());
+    }
+
+    Err(refused(dir))
+}
+
+/// Connects to a holder's socket, only through a [`private_folder`].
+///
+/// # Errors
+///
+/// The folder is not private, or nothing listens.
+pub fn connect(socket: &Path) -> std::io::Result<UnixStream> {
+    private_folder(socket)?;
+
+    UnixStream::connect(socket)
+}
+
+fn owned(dir: &Path) -> std::io::Result<std::fs::Metadata> {
+    let found = std::fs::symlink_metadata(dir)?;
+
+    if found.is_dir() && found.uid() == rustix::process::getuid().as_raw() {
+        return Ok(found);
+    }
+
+    Err(refused(dir))
+}
+
+fn refused(dir: &Path) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        format!("{} is not this user's private folder", dir.display()),
+    )
+}
+
 /// Replaces a stale socket; the folder is made 0700 and the socket 0600.
 ///
 /// # Errors
@@ -56,6 +102,7 @@ pub fn bind(path: &Path) -> std::io::Result<UnixListener> {
             .recursive(true)
             .mode(0o700)
             .create(dir)?;
+        owned(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
 
@@ -88,6 +135,15 @@ struct State {
     peers: BTreeMap<ClientId, Peer>,
 }
 
+/// What clients measure as the browser's memory: it shares its holder's group when that runs detached.
+fn process_group(pid: u32) -> u32 {
+    i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .and_then(|found| rustix::process::getpgid(Some(found)).ok())
+        .map_or(pid, |group| group.as_raw_nonzero().get().unsigned_abs())
+}
+
 /// The clients of one holder. Clone it to ask about them while [`serve`] runs.
 #[derive(Clone, Default)]
 pub struct Hub(Arc<Mutex<State>>);
@@ -110,7 +166,7 @@ impl Hub {
     #[must_use]
     pub fn new(pid: u32) -> Self {
         Self(Arc::new(Mutex::new(State {
-            mux: Mux::of(pid),
+            mux: Mux::of(process_group(pid)),
             peers: BTreeMap::new(),
         })))
     }
@@ -179,14 +235,14 @@ where
     R: Read + Send + 'static,
     W: Write + Send + 'static,
 {
+    // unbounded: a bounded send under the hub's lock would stall the browser's own output
     let (browser, to_browser) = mpsc::channel();
     let (acted, actions) = mpsc::channel();
     let lanes = Lanes { browser, acted };
-    let done = Arc::new(AtomicBool::new(false));
-    let wake = listener
-        .local_addr()
-        .ok()
-        .and_then(|found| found.as_pathname().map(Path::to_path_buf));
+    // closing `wake` ends the accept loop: the socket's path may by then be another holder's
+    let Ok((woken, wake)) = UnixStream::pair() else {
+        return;
+    };
 
     thread::spawn(move || write_all_of(input, &to_browser));
     thread::spawn({
@@ -196,29 +252,25 @@ where
     });
 
     let pump = thread::spawn({
-        let (hub, lanes, done) = (hub.clone(), lanes.clone(), Arc::clone(&done));
+        let (hub, lanes) = (hub.clone(), lanes.clone());
 
         move || {
             frames(output, BROWSER_MESSAGE_BYTES, |frame| {
                 hub.route(&lanes, |mux| mux.browser_sent(&frame));
             });
-            done.store(true, Ordering::SeqCst);
-
-            if let Some(path) = wake {
-                // accept() is blocked: a connection of our own lets the loop see that the browser is gone
-                drop(UnixStream::connect(path));
-            }
+            drop(wake);
         }
     });
-    let mut writers = Vec::new();
+    let mut writers: Vec<JoinHandle<()>> = Vec::new();
+    let mut id: ClientId = 0;
 
-    for (id, stream) in (1..).zip(listener.incoming()) {
-        if done.load(Ordering::SeqCst) {
-            break;
-        }
+    while awaits_client(listener, &woken) {
+        let Ok((stream, _)) = listener.accept() else {
+            continue;
+        };
 
-        let Ok(stream) = stream else { continue };
-
+        id = id.saturating_add(1);
+        writers.retain(|writer| !writer.is_finished());
         writers.extend(admit(hub, &lanes, id, stream));
     }
 
@@ -228,6 +280,22 @@ where
 
     for writer in writers {
         writer.join().unwrap_or_default();
+    }
+}
+
+/// Blocks until a client is waiting; false once the browser is gone.
+fn awaits_client(listener: &UnixListener, woken: &UnixStream) -> bool {
+    loop {
+        let mut watched = [
+            PollFd::new(listener, PollFlags::IN),
+            PollFd::new(woken, PollFlags::IN),
+        ];
+
+        match poll(&mut watched, None) {
+            Ok(_) => return watched[1].revents().is_empty(),
+            Err(Errno::INTR) => {}
+            Err(_) => return false,
+        }
     }
 }
 
@@ -448,7 +516,7 @@ pub(crate) fn judge(frame: &[u8]) -> Verdict {
     Verdict::Pass
 }
 
-/// Cuts a byte stream into NUL-framed messages, dropping one that grows past [`MAX_MESSAGE_BYTES`].
+/// Cuts a byte stream into NUL-framed messages, dropping one that grows past `limit` bytes.
 struct Framer {
     frame: Vec<u8>,
     skipping: bool,
@@ -621,6 +689,44 @@ mod tests {
         assert_eq!(answered.len(), 0);
     }
 
+    #[rstest]
+    #[case::a_request_wrapped_past_the_rules("Target.sendMessageToTarget")]
+    #[case::the_pipe_handed_to_a_page("Target.exposeDevToolsProtocol")]
+    fn a_method_that_gets_past_the_rules_is_refused(#[case] method: &str) {
+        let request = format!("{{\"id\":1,\"method\":\"{method}\",\"params\":{{}}}}\0");
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(request.as_bytes(), &mut sent, &mut answered);
+
+        assert_eq!(sent, Vec::<u8>::new());
+        assert!(String::from_utf8(answered).unwrap().contains("\"error\""));
+    }
+
+    #[test]
+    fn an_agent_cannot_claim_to_be_the_user() {
+        let request = b"{\"method\":\"Overbridge.hello\",\"params\":{\"role\":\"user\"}}\0";
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(request.as_slice(), &mut sent, &mut answered);
+
+        assert_eq!(sent, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_folder_others_can_write_in_is_not_connected_to() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("app@ws1.sock");
+        let _listener = bind(&path).unwrap();
+        let open = std::fs::Permissions::from_mode(0o777);
+
+        std::fs::set_permissions(root.path(), open).unwrap();
+
+        assert_eq!(
+            connect(&path).map(drop).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::PermissionDenied)
+        );
+    }
+
     #[test]
     fn the_socket_and_its_folder_are_private() {
         let root = tempfile::tempdir().unwrap();
@@ -676,7 +782,7 @@ mod tests {
         let (browser_reads, to_browser) = UnixStream::pair().unwrap();
         let (from_browser, browser_writes) = UnixStream::pair().unwrap();
         let stop = browser_writes.try_clone().unwrap();
-        let hub = Hub::new(7);
+        let hub = Hub::new(u32::MAX - 1);
         let shared = hub.clone();
         let relay = thread::spawn(move || {
             serve_for(
@@ -711,7 +817,7 @@ mod tests {
 
         assert_eq!(
             hello,
-            r#"{"method":"Overbridge.hello","params":{"pid":7,"driving":false}}"#
+            r#"{"method":"Overbridge.hello","params":{"pid":4294967294,"driving":false,"targetId":null}}"#
         );
         assert_eq!(answered, r#"{"id":1,"result":"Runtime.evaluate"}"#);
         assert_eq!(
