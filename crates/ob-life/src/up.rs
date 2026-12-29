@@ -92,7 +92,7 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
         Choice::Gui(program) => {
             if next_major && let Some(api) = headless(ctx) {
                 // an older server is replaced first, so the agents start on the one that stays
-                (ctx.before_window)();
+                (ctx.before_window)().map_err(Failure::say)?;
                 // an agent that did not start is logged, and the window still opens to show it
                 start_sessions(ctx, api)?;
             }

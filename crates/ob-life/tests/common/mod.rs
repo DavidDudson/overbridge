@@ -128,6 +128,8 @@ pub(crate) fn drive_with(
                 if let Some(hook) = before_window {
                     hook();
                 }
+
+                Ok(())
             },
         },
     )

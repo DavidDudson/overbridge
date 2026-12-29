@@ -12,7 +12,7 @@ use ob_fs::{Pace as _, SystemPace};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
-use super::{Clock, Control, Marks, Probe, Refusal, obd_command, replace, run};
+use super::{Clock, Control, Marks, Probe, Refusal, ensure, obd_command, run};
 use crate::{CallOptions, Client, clear_start_error, note_start_error, start_error};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -249,8 +249,12 @@ pub fn server(args: &[&str], out: &mut dyn Write) -> Result<i32, Refusal> {
     run(&host, args, out)
 }
 
-/// Read the server's hello with this build's identity and replace a server older than it, saying on `out` what failed.
-pub fn replace_older(out: &mut dyn Write) {
+/// Before a window opens: have a server of this build answering, starting or replacing one as needed. Nothing is done
+/// while the server is disabled.
+///
+/// # Errors
+/// Why no server this build can talk to is answering.
+pub fn ensure_server(out: &mut dyn Write) -> Result<(), String> {
     let var = |name: &str| std::env::var(name).ok();
     let client = Client::from_env(
         var,
@@ -260,7 +264,11 @@ pub fn replace_older(out: &mut dyn Write) {
         SystemTime::now(),
     );
 
-    replace(&process(&var), &client.handshake(), out);
+    if client.disabled {
+        return Ok(());
+    }
+
+    ensure(&process(&var), &client.id, &client.handshake(), out)
 }
 
 /// The sidebar's background duties for a pane with the server off, in one `obd sidebar-duties` child.

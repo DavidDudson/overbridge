@@ -479,7 +479,7 @@ fn life_local(
             var: &|key| std::env::var(key).ok(),
             host,
             obd: obd.as_ref(),
-            before_window: &|| obd_client::replace_older(&mut std::io::stderr()),
+            before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
                 std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_default();
