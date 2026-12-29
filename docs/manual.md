@@ -61,7 +61,7 @@ The workspace skills follow the table in the `workspace` skill's `items.md` to d
 
 ## Watch
 
-The watch looks after the open PRs of finished workspaces: each claimed branch's PR and every stack layer. Only PRs on your open PR list are watched; to wait on anyone else's PR use [`block --on-pr`](#pausing-and-relaunching).
+The watch looks after the open PRs of finished workspaces: each claimed branch's PR and every stack layer. Only PRs on your open PR list are watched; to wait on anyone else's PR use [`wait --until`](#pausing-and-relaunching).
 
 - A watched card moves under **Watching**. After `watch.idle-minutes` (10) at rest, the workspace is removed unless you have it open or a trigger is waiting. The PR stays watched.
 - Only agents that stop after the watch first runs are watched.
@@ -136,7 +136,7 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
 | `icebox <name> --wait-inbox` | refused: nothing would wake the paused agent |
 
-`start` and `tab` on an iceboxed workspace thaw it with their `--prompt`. With `icebox.idle-days` set, overbridge suggests iceboxing a workspace whose PRs are all drafts and idle that long. The merged-PR check removes iceboxed workspaces too.
+`start` and `tab` on an iceboxed workspace thaw it with their `--prompt`. The merged-PR check removes iceboxed workspaces too.
 
 ### Iceboxed reasons and waking
 
@@ -152,17 +152,13 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 `blocked`, `paused` and `local review` take only events that arrived after the icebox.
 
-### Block
+### Wait
 
-`block` is refused, since nothing would wake the paused agent. `wait` without `--icebox` works.
+`block` is refused, since nothing would wake the paused agent.
 
 | Command | Unblocks when |
 | --- | --- |
 | `overbridge wait <name> --until <condition>... [--icebox]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--icebox` it freezes until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself |
-| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it. Refused: itself, a missing or departing blocker, a cycle |
-| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it. The only way to follow a PR you did not open |
-
-Blocking refuses and writes a handoff as `icebox` does. An agent may block only its own workspace; the orchestrator any. `thaw` clears the block.
 
 ### Inbox and tasks
 
@@ -840,7 +836,7 @@ defaults:
 | `pre-commit.skip` | `true` | replace the pre-commit hook in agent commits |
 | `pre-commit.run` | detected | the replacement; `{base}` is the comparison ref |
 | `pr-artifacts` | `false` | allow `pr receipts` to publish |
-| `icebox.idle-days` | none | suggest icebox for idle draft PRs |
+| `icebox.idle-days` | none | accepted, no effect |
 | `icebox.prune` | `[]` | paths `icebox --prune` deletes |
 | `review.personas` | auto | reviewers to run |
 | `review.exclude` | `[]` | skip after selection |
@@ -897,7 +893,7 @@ repos:
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
-| `tmux-conf` | your tmux file, sourced last by a tmux server overbridge starts |
+| `tmux-conf` | accepted, no effect |
 | `skill-extensions`, `persona-dirs` | skills and personas |
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
@@ -968,7 +964,7 @@ Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRI
 
 ### Decorators
 
-Root `decorators` add your facts to workspace cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without the window open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` an open sidebar runs them and records stage history until the next major release; then neither happens. A nightly build, or `OVERBRIDGE_NEXT=1`, stops both now. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
+Root `decorators` add your facts to workspace cards and, with `lists`, the Work and PRs lists. Each is a command reading rows as JSON on stdin and printing what it adds. The server runs the card decorators, with or without the window open; they run with the server's environment. With `OVERBRIDGE_NO_SERVER` they do not run. See [extending overbridge](https://daviddudson.github.io/overbridge/docs/guides/extending/).
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -986,7 +982,7 @@ Root `decorators` add your facts to workspace cards and, with `lists`, the Work 
 | `prs` | `{ viewer, "prs": [ { table (mine\|reviews), repo, number, url, title, author, draft, head, decision, reviews: [ { author, state, submittedAt, commit } ] } ] }` | `url`: `{ badges, fields }` |
 
 - `badges`: `[{ text, color }]`, at most four per card, text cut to 32 columns. `sort`: a number, lowest first (`s` steps to it). `group`: cut to 24 columns (`b` switches to groups). `fields`: up to three `{ column: text }`, shown as columns before the title.
-- A failed or invalid run keeps the last output and shows `decorator <id>: <why>` in the status bar. `OVERBRIDGE_DECORATOR_LIST` names the list.
+- A failed or invalid run keeps the last output; a list decorator also shows `decorator <id>: <why>` as a note under the list. `OVERBRIDGE_DECORATOR_LIST` names the list.
 
 | Command | Does |
 | --- | --- |
@@ -1324,7 +1320,7 @@ The header above the agent has one row per PR, then launchers. **Ready**/**Draft
 
 **Diff.** `Alt-D` shows it. **Turns** (`Alt-N`) lists one row per turn (prompt, time, tools, checks, diff size). [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) lists the keys of both.
 
-**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points open viewers at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
+**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
 
 ### Native tools (`ob mcp`)
 

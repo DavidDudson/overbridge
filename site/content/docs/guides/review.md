@@ -18,7 +18,7 @@ Reviews (`F3`) lists the pull requests that ask for your review.
 
 The [watch](@/docs/concepts/watch.md) brings a workspace back when a review bot comments, a conflict appears or CI fails. To act on feedback yourself, run `/pickup` in the workspace, or give it a pull request URL or number. It resolves bot threads only.
 
-In the More menu, **Wake the workspace** sends a watched pull request's workspace its task now and **Pause watch** pauses it.
+In the More menu, **Wake the workspace** sends a watched pull request's workspace its task now and **Pause watch** / **Resume watch** pauses or resumes it.
 
 To review someone else's pull request, run `/mob-review` with its URL or number.
 
