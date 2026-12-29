@@ -2659,6 +2659,7 @@ impl Shell {
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
                 Place::Artifacts
             }
+            Overlay::None if browser_host::comments_view::live(self).is_some() => Place::Browser,
             Overlay::None => Place::List,
         }
     }
@@ -5899,7 +5900,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if artifacts_host::comments_view::key(self, &key, keystroke.key_char.as_deref(), cx) {
+        if self.side_comment_key(&key, keystroke.key_char.as_deref(), window, cx) {
             cx.notify();
             return;
         }
@@ -5967,6 +5968,20 @@ impl Shell {
             return;
         }
         self.press_list(&key, window, cx);
+    }
+
+    /// A key for the comments on what a side shows: the artifacts first, unless the browser is engaged.
+    fn side_comment_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        (browser_host::comments_view::engaged(self)
+            && browser_host::comments_view::key(self, key, typed, window, cx))
+            || artifacts_host::comments_view::key(self, key, typed, cx)
+            || browser_host::comments_view::key(self, key, typed, window, cx)
     }
 
     /// The keys taken before any surface: help, and a repeat that would give a merge its own confirming press.

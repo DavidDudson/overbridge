@@ -63,6 +63,10 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
 
+**Comment** beside the address bar, or `c` while the page does not have the keyboard, turns on picking: the element under the pointer is outlined, and a click on it takes what should change. Each comment gets a numbered pin on the page and a line under it, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the page's address and size and each element's selector and text, marked as data from the page, and shows them **With the agent**. A comment turns **Done** when its element changes or goes. Comments last until the window closes.
+
+{{<demo name="gui-page-comments" />}}
+
 ## Panels in their own window
 
 The browser and artifacts sides each have a **Move to its own window** button, so you can put the panel on a second screen. The panel keeps its page or document and follows the workspace you have open in the main window. Its side takes other content while the window is open. The panel's button or key brings the window forward, and closing the window, or picking the panel on a side, returns it to the column. A restart opens with the panel in the column.

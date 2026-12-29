@@ -75,7 +75,7 @@ pub struct Viewport {
 
 impl Viewport {
     /// Clamped to the page's last pixel.
-    fn page_point(self, left: u32, top: u32) -> (u32, u32) {
+    pub(crate) fn page_point(self, left: u32, top: u32) -> (u32, u32) {
         let scale = |value: u32, pane: u32, page: u32| {
             u64::from(value.min(pane))
                 .saturating_mul(u64::from(page))
