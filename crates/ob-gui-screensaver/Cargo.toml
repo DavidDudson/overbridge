@@ -1,6 +1,6 @@
 [package]
 name = "ob-gui-screensaver"
-description = "Art of the GUI screensaver: aliens, bodies, pixel font and palette, emitted as a draw list with no toolkit in it"
+description = "Art of the GUI screensaver: aliens, bodies, pixel font and palette, emitted as a draw list with no toolkit in it, and the fleet mapped from the server's views"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,14 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+ob-proto = { path = "../ob-proto" }
+ob-state = { path = "../ob-state" }
+serde.workspace = true
+
 [dev-dependencies]
 rstest.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
