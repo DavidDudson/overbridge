@@ -15,7 +15,7 @@ use ob_apps::{Found, Status, System, close_browsers, status_of, stop_app, stoppa
 use ob_checkq::run::stop_checks_for;
 use ob_git::{CliGit, Git, GitRead as _, Tracked};
 use ob_proto::state::IceboxReason;
-use ob_ws::{ConfigError, Handoff, Reason, Row, repo_config, write as write_handoff};
+use ob_ws::{ConfigError, Handoff, Reason, Row, is_review, repo_config, write as write_handoff};
 
 use crate::add::{GIT_LIMIT, get_repo};
 use crate::args::{Parsed, parse};
@@ -23,6 +23,7 @@ use crate::failure::Failure;
 use crate::layout::ORCHESTRATION;
 use crate::opening::log;
 use crate::order::is_removing;
+use crate::rm_unsaved::{review_head, unpushed};
 use crate::session_agent;
 use crate::state::{held_phrase, read_workspace, repo_names, require_ws, with_state, workspace};
 use crate::up::headless;
@@ -65,13 +66,16 @@ fn unusable(error: &ConfigError) -> Failure {
 /// The repos of `record` whose worktree holds uncommitted changes or unpushed commits.
 fn unsaved(root: &Path, ws: &str, repos: &[String], keeps_commits: bool) -> Vec<String> {
     let git = Git::default();
+    let review = review_head(&root.join(".overbridge"), ws);
 
     repos
         .iter()
         .filter(|repo| {
             let tree = root.join(ws).join(repo);
 
-            tree.exists() && (git.is_dirty(&tree) || (!keeps_commits && git.has_unpushed(&tree)))
+            tree.exists()
+                && (git.is_dirty(&tree)
+                    || (!keeps_commits && unpushed(&git, &tree, review.as_deref())))
         })
         .cloned()
         .collect()
@@ -508,7 +512,12 @@ pub(crate) fn freeze(
     if how.reclaim.drop_worktree {
         refuse_ignored_loss(ctx, ws, &repos, &paths)?;
     }
-    let apps = discover(ctx, ws, &repos)?;
+    // a review environment's repo config is the PR author's: run none of it
+    let apps = if is_review(record) {
+        Vec::new()
+    } else {
+        discover(ctx, ws, &repos)?
+    };
     let rows = rows(ctx, ws, record, &repos);
     let host = System;
 

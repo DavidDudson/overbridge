@@ -88,6 +88,7 @@ controls! {
     CARD_RESTART => "card.restart",
     CARD_ICEBOX => "card.icebox",
     CARD_THAW => "card.thaw",
+    CARD_SILENCE => "card.silence",
     CARD_REMOVE => "card.remove",
     WORKSPACE_CREATE => "workspace.create",
     WORKSPACE_REMOVE => "workspace.remove",

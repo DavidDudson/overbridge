@@ -74,6 +74,12 @@ pub struct ReviewPlan {
     pub refresh: Vec<ReviewRefresh>,
     /// Posted or approved, and the request is gone.
     pub finish: Vec<String>,
+    /// Their PR is silenced, so they are removed whatever their status.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub silenced: Vec<String>,
+    /// Dismissals whose request is gone, so that a later request opens again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forget: Vec<String>,
 }
 
 const fn is_done(status: &EnvStatus) -> bool {
@@ -88,7 +94,11 @@ pub fn review_plan(
     alive: &impl Fn(u64) -> bool,
 ) -> ReviewPlan {
     let ReviewTick {
-        state, config, now, ..
+        state,
+        config,
+        now,
+        silenced,
+        ..
     } = *tick;
     let mut plan = ReviewPlan::default();
     if !config.enabled {
@@ -122,6 +132,10 @@ pub fn review_plan(
     for row in &read.rows {
         let key = review_key(&row.repo, row.number);
         if let Some((ws, review)) = by_key.get(&key) {
+            if silenced.contains(&row.url) {
+                plan.silenced.push((*ws).clone());
+                continue;
+            }
             let moved = row
                 .head
                 .as_deref()
@@ -144,6 +158,7 @@ pub fn review_plan(
         let ws = review_ws_name(&repo, row.number);
         let team_only = row.group.as_deref() == Some("team") && !config.include_teams;
         if row.draft
+            || silenced.contains(&row.url)
             || dismissed.contains(&key)
             // One with no review identity may be this PR's, from before it was recorded.
             || state.workspaces.get(&ws).is_some_and(|held| held.review.is_none())
@@ -172,20 +187,34 @@ pub fn review_plan(
     }
 
     if read.complete {
-        let listed: BTreeSet<String> = read
-            .rows
-            .iter()
-            .map(|review| review_key(&review.repo, review.number))
-            .collect();
-        plan.finish = key_order
-            .iter()
-            .filter(|key| !listed.contains(*key))
-            .filter_map(|key| by_key.get(key))
-            .filter(|(_, review)| is_done(&review.status))
-            .map(|(ws, _)| (*ws).clone())
-            .collect();
+        let live_keys = key_order.iter().filter_map(|key| by_key.get_key_value(key));
+
+        (plan.finish, plan.forget) = gone(&read.rows, live_keys, dismissed);
     }
     plan
+}
+
+/// With every open request listed: the finished environments and the dismissals whose request is gone.
+fn gone<'a>(
+    rows: &[ReviewRow],
+    live: impl Iterator<Item = (&'a String, &'a (&'a String, &'a ReviewEnv))>,
+    dismissed: BTreeSet<&String>,
+) -> (Vec<String>, Vec<String>) {
+    let listed: BTreeSet<String> = rows
+        .iter()
+        .map(|review| review_key(&review.repo, review.number))
+        .collect();
+    let finish = live
+        .filter(|(key, (_, review))| !listed.contains(*key) && is_done(&review.status))
+        .map(|(_, (ws, _))| (*ws).clone())
+        .collect();
+    let forget = dismissed
+        .into_iter()
+        .filter(|key| !listed.contains(*key))
+        .cloned()
+        .collect();
+
+    (finish, forget)
 }
 
 #[must_use]
@@ -234,6 +263,12 @@ pub trait ReviewPort {
     ///
     /// The removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
+    /// Drops these keys from the dismissed requests.
+    ///
+    /// # Errors
+    ///
+    /// The record cannot be written.
+    fn forget(&self, keys: &[String]) -> Result<(), PortError>;
     fn focused(&self) -> Option<String>;
 }
 
@@ -248,6 +283,9 @@ pub struct ReviewReport {
     pub opened: Vec<String>,
     pub refreshed: Vec<String>,
     pub removed: Vec<String>,
+    /// Removed because their PR is silenced.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub silenced: Vec<String>,
     pub failed: Vec<ReviewFailure>,
     pub log: Vec<String>,
 }
@@ -258,6 +296,8 @@ pub struct ReviewTick<'a> {
     pub state: &'a State,
     /// None when the list is too old or failed: nothing is opened or finished then.
     pub rows: Option<&'a ReviewRows>,
+    /// The PR links the user silenced, with no mention since.
+    pub silenced: &'a BTreeSet<String>,
     pub now: u64,
 }
 
@@ -319,19 +359,35 @@ pub fn review_tick(
             }
         }
     }
-    let focused = (!plan.finish.is_empty()).then(|| port.focused()).flatten();
-    for ws in &plan.finish {
+    let removals = plan
+        .finish
+        .iter()
+        .map(|ws| (ws, "its review is done"))
+        .chain(plan.silenced.iter().map(|ws| (ws, "its PR is silenced")));
+    let focused = (!plan.finish.is_empty() || !plan.silenced.is_empty())
+        .then(|| port.focused())
+        .flatten();
+    for (ws, why) in removals {
         if focused.as_deref() == Some(ws.as_str()) {
             continue;
         }
-        if let Some(why) = port.remove(ws).unwrap_or_else(|err| Some(err.to_string())) {
-            report.log.push(why);
+        if let Some(refusal) = port.remove(ws).unwrap_or_else(|err| Some(err.to_string())) {
+            report.log.push(refusal);
         } else {
-            report
-                .log
-                .push(format!("removing {ws}: its review is done"));
-            report.removed.push(ws.clone());
+            report.log.push(format!("removing {ws}: {why}"));
+            if plan.silenced.contains(ws) {
+                report.silenced.push(ws.clone());
+            } else {
+                report.removed.push(ws.clone());
+            }
         }
+    }
+    if !plan.forget.is_empty()
+        && let Err(err) = port.forget(&plan.forget)
+    {
+        report
+            .log
+            .push(format!("review: could not forget dismissals: {err}"));
     }
     report
 }
@@ -411,6 +467,7 @@ mod tests {
                 config: cfg,
                 state: snapshot,
                 rows: None,
+                silenced: &BTreeSet::new(),
                 now: NOW,
             },
             repo_of,
@@ -633,6 +690,51 @@ mod tests {
         assert_eq!(plan(rows, &snapshot, &config(), complete).finish, want);
     }
 
+    #[rstest]
+    #[case::asked_again_later(vec![], true, vec!["acme/app#4"])]
+    #[case::still_requested(vec![4], true, vec![])]
+    #[case::list_may_be_cut_off(vec![], false, vec![])]
+    fn a_dismissal_lasts_as_long_as_its_request(
+        #[case] listed: Vec<u64>,
+        #[case] complete: bool,
+        #[case] want: Vec<&str>,
+    ) {
+        let snapshot = state(
+            json!({}),
+            json!({ "reviewDismissed": [review_key("acme/app", 4)] }),
+        );
+        let rows = listed.into_iter().map(row).collect();
+
+        assert_eq!(plan(rows, &snapshot, &config(), complete).forget, want);
+    }
+
+    #[test]
+    fn a_silenced_pr_opens_nothing_and_loses_its_environment() {
+        let snapshot = state(
+            json!({ "review-app-1": env("preparing", 1, "h1") }),
+            json!({}),
+        );
+        let silenced = BTreeSet::from([row(1).url, row(2).url]);
+        let got = review_plan(
+            &ReviewRows {
+                rows: vec![row(1), row(2), row(3)],
+                complete: true,
+            },
+            &ReviewTick {
+                config: &config(),
+                state: &snapshot,
+                rows: None,
+                silenced: &silenced,
+                now: NOW,
+            },
+            repo_of,
+            &|_| true,
+        );
+
+        assert_eq!(opened(&got), [3]);
+        assert_eq!(got.silenced, ["review-app-1"]);
+    }
+
     #[test]
     fn prompts_name_the_pr_and_use_its_ref() {
         assert!(review_prompt("https://x/pull/1").starts_with("Review environment for https://x/pull/1. This is someone else's PR. Run /overbridge-review:mob-review in hold mode. Edit, push and post nothing."));
@@ -706,6 +808,12 @@ mod tests {
                 .filter(|review| ws.ends_with(review))
                 .map(|_| "has unpushed work".to_owned()))
         }
+        fn forget(&self, keys: &[String]) -> Result<(), PortError> {
+            self.calls
+                .borrow_mut()
+                .push(format!("forget {}", keys.join(" ")));
+            Ok(())
+        }
         fn focused(&self) -> Option<String> {
             self.focus.map(str::to_owned)
         }
@@ -718,6 +826,7 @@ mod tests {
                 config: &cfg,
                 state: snapshot,
                 rows,
+                silenced: &BTreeSet::new(),
                 now: NOW,
             },
             repo_of,

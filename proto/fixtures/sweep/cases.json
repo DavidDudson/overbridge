@@ -773,6 +773,21 @@
   ],
   "plan": [
     {
+      "name": "a silenced PR opens nothing and loses its environment; a dismissal whose request is gone is forgotten",
+      "input": {
+        "rows": [{ "repo": "acme/app", "number": 1, "title": "pr 1", "url": "https://github.com/acme/app/pull/1", "author": "bob", "draft": false, "updatedAt": "2026-01-01T00:00:00Z", "head": "h1", "group": "direct" }, { "repo": "acme/app", "number": 2, "title": "pr 2", "url": "https://github.com/acme/app/pull/2", "author": "bob", "draft": false, "updatedAt": "2026-01-01T00:00:00Z", "head": "h2", "group": "direct" }],
+        "complete": true,
+        "state": {
+          "version": 1,
+          "reviewDismissed": ["acme/app#9"],
+          "workspaces": { "review-app-1": { "created": "x", "repos": {}, "review": { "slug": "acme/app", "pr": 1, "status": "ready", "head": "h1", "since": "x" } } }
+        },
+        "silenced": ["https://github.com/acme/app/pull/1", "https://github.com/acme/app/pull/2"],
+        "config": { "enabled": true, "maxActive": 3, "includeTeams": false }
+      },
+      "plan": { "open": [], "refresh": [], "finish": [], "silenced": ["review-app-1"], "forget": ["acme/app#9"] }
+    },
+    {
       "name": "one environment per new direct request",
       "input": {
         "rows": [

@@ -3,6 +3,7 @@
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
+use crate::review_dismiss::{held_key, keep_closed};
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::rm_backup::{listed, remove_backed_up};
 use crate::rm_finish::finish_removal;
@@ -64,6 +65,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
     let meta = ctx.env.meta();
     let ending = ending_now(ctx, name, cause);
+    let review = held_key(&meta, name);
     let mut io = RemoveIo {
         err: &mut *ctx.err,
         var: ctx.var,
@@ -81,7 +83,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         drop(ob_fs::outcome::finish(&meta, name, ending));
     }
 
-    Ok(())
+    review.map_or(Ok(()), |key| keep_closed(&meta, &key))
 }
 
 #[cfg(test)]

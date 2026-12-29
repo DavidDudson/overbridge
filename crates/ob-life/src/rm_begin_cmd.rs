@@ -6,6 +6,7 @@ use crate::args::parse;
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::layout::own_command;
+use crate::review_dismiss::{held_key, keep_closed};
 use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
 use crate::rm_unsaved::read_again;
@@ -27,6 +28,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     }
     let spawn = worker_spawner(ctx.env, own_command(ctx));
+    let review = held_key(&ctx.env.meta(), name);
 
     begin_removal(
         ctx.env,
@@ -43,5 +45,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             },
         },
     )
-    .map_err(|fault| Failure::say(fault.to_string()))
+    .map_err(|fault| Failure::say(fault.to_string()))?;
+
+    review.map_or(Ok(()), |key| keep_closed(&ctx.env.meta(), &key))
 }

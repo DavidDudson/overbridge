@@ -5,14 +5,17 @@ use crate::journal;
 use ob_automation::{Log, Note};
 use ob_ws::LaunchRole;
 use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::path::Path;
 
 use ob_fs::inbox::Notice;
 use ob_gh::{PrListCache, PrListKind};
 use ob_proto::state::State;
 use ob_sweep::{
     PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewTick,
-    fresh_review_rows, review_tick,
+    ReviewRows, fresh_review_rows, review_tick,
 };
+use ob_view::Silence;
 use serde_json::{Value, json};
 
 use crate::add::scaffold;
@@ -23,6 +26,7 @@ use crate::names::{self, free_name};
 use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::order::pid_alive;
+use crate::review_dismiss::forget_in;
 use crate::rm::remove_workspace;
 use crate::send::tell;
 use crate::state::{read_state_value, with_state, workspace};
@@ -34,7 +38,7 @@ use crate::{Ctx, RemoveError, RemoveIo};
 const CAUSE: &str = "cleanup";
 
 /// The registered repo whose remote is GitHub `slug` (lower-cased), if any.
-fn repo_of(root: &std::path::Path) -> impl Fn(&str) -> Option<String> {
+fn repo_of(root: &Path) -> impl Fn(&str) -> Option<String> {
     let registry = ob_config::registry(root);
 
     move |slug| {
@@ -127,6 +131,23 @@ fn asked_of_me(row: &Value) -> bool {
     row.get("reviewRequested").and_then(Value::as_bool) != Some(false)
 }
 
+/// The rows the user silenced. A team request's silence by default does not count: `includeTeams` asked for those.
+fn silenced_among(meta: &Path, read: Option<&ReviewRows>) -> BTreeSet<String> {
+    let file = |name: &str| {
+        ob_fs::read_json(&meta.join(name))
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    };
+    let silence = Silence::new(file("silenced.json"), file("mentions.json"));
+
+    read.into_iter()
+        .flat_map(|read| &read.rows)
+        .filter(|row| silence.silences(&row.url, false, None))
+        .map(|row| row.url.clone())
+        .collect()
+}
+
 fn review_record(row: &ReviewRow, since: &str) -> Value {
     let mut review =
         json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
@@ -208,6 +229,15 @@ impl ReviewPort for World<'_, '_> {
         Ok(remove_because(&self.ctx.borrow(), ws, CAUSE))
     }
 
+    fn forget(&self, keys: &[String]) -> Result<(), PortError> {
+        with_state(&mut self.ctx.borrow_mut(), |_ctx, state| {
+            forget_in(state, keys);
+
+            Ok(())
+        })
+        .map_err(fault)
+    }
+
     fn focused(&self) -> Option<String> {
         ob_fs::gui_focus::shown(&self.ctx.borrow().env.meta()).flatten()
     }
@@ -218,6 +248,7 @@ fn record(log: &Log, report: &ReviewReport) {
         ("open", &report.opened, "a review was asked of you"),
         ("prepare", &report.refreshed, "the PR under review moved"),
         ("finish", &report.removed, "its review is done"),
+        ("silence", &report.silenced, "its PR is silenced"),
     ];
 
     for (action, names, why) in done {
@@ -259,6 +290,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Value, Failure> {
         .filter_map(|row| serde_json::from_value(row.clone()).ok())
         .collect();
     let read = fresh_review_rows(Some(cache.at), cache.error.is_some(), rows, ctx.now_ms);
+    let silenced = silenced_among(&ctx.env.meta(), read.as_ref());
     let repos = repo_of(&ctx.env.root);
     let now = ctx.now_ms;
     let world = World {
@@ -269,6 +301,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Value, Failure> {
             config: &config,
             state: &state,
             rows: read.as_ref(),
+            silenced: &silenced,
             now,
         },
         repos,
@@ -285,7 +318,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Value, Failure> {
         "review: opened {}, refreshed {}, removed {}, failed {}",
         report.opened.len(),
         report.refreshed.len(),
-        report.removed.len(),
+        report.removed.len().saturating_add(report.silenced.len()),
         report.failed.len()
     ));
 

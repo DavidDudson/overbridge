@@ -30,6 +30,9 @@ paths:
 - Read state in panes with `tryReadState`. Writers keep `readState`, so a file `withState` cannot parse is never overwritten.
 
 - Open no review workspace for a reviews row with `reviewRequested: false` (a dropped approval nobody re-requested), and leave such rows out of the `@prs` table and badge.
+- Keep a review workspace you removed (`rm`, `rm --begin`, `review dismiss`) in `reviewDismissed` until a complete list no longer asks for it. The sweep's own removals never add to it.
+- Open no review workspace for a PR you silenced, and remove the one it has. A team request's silence by default does not count.
+- Count a review workspace's commits as unsaved only when the reviewed head does not hold them, and run nothing from its repo config.
 - Post a review only from `review/post.rs`, with `gh` injected.
 - Keep `post|approve|toggle|dismiss|ask|draft` and `summary --write` user-only in `BASH_RULES`; an agent stores an overall comment only when asked. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.

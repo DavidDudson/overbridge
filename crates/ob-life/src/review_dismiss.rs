@@ -1,4 +1,7 @@
-//! `overbridge review dismiss [--ws name]`: stop reviewing a PR. The review environment is removed and its request is never opened again.
+//! `overbridge review dismiss [--ws name]`: stop reviewing a PR. The review environment is removed and its request is not opened again.
+//! Removing a review environment with `rm` keeps it closed the same way. The sweep forgets it once the request is gone.
+
+use std::path::Path;
 
 use ob_cli::Env;
 use serde_json::{Value, json};
@@ -27,6 +30,32 @@ fn key_of(state: &Value, ws: &str) -> Option<String> {
         review.get("slug")?.as_str()?,
         review.get("pr")?.as_i64()?,
     ))
+}
+
+/// The key of the review environment `ws` holds now; read it before a removal drops the record.
+pub(crate) fn held_key(meta: &Path, ws: &str) -> Option<String> {
+    let state: Value = ob_fs::read_json(&meta.join("state.json")).ok().flatten()?;
+
+    key_of(&state, ws)
+}
+
+/// Keeps the request `key` closed once you removed its environment.
+pub(crate) fn keep_closed(meta: &Path, key: &str) -> Result<(), Failure> {
+    update_state(meta, |current| {
+        dismiss_in(current, key);
+
+        Ok(())
+    })
+}
+
+/// `state` without `keys` among its dismissed requests.
+pub(crate) fn forget_in(state: &mut Value, keys: &[String]) {
+    if let Some(kept) = state
+        .get_mut("reviewDismissed")
+        .and_then(Value::as_array_mut)
+    {
+        kept.retain(|seen| !keys.iter().any(|key| seen.as_str() == Some(key)));
+    }
 }
 
 /// `state` with `key` among its dismissed requests, once.
@@ -91,11 +120,7 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
 
         return Ok(());
     }
-    update_state(&env.meta(), |current| {
-        dismiss_in(current, &key);
-
-        Ok(())
-    })?;
+    keep_closed(&env.meta(), &key)?;
     drop(writeln!(io.out, "dismissed {name}"));
 
     Ok(())
@@ -118,7 +143,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{dismiss_in, key_of, review_key};
+    use super::{dismiss_in, forget_in, key_of, review_key};
 
     #[test]
     fn the_key_is_the_lower_cased_slug_and_the_number() {
@@ -132,6 +157,15 @@ mod tests {
         assert_eq!(key_of(&state, "r").as_deref(), Some("a/b#7"));
         assert_eq!(key_of(&state, "p"), None);
         assert_eq!(key_of(&state, "gone"), None);
+    }
+
+    #[test]
+    fn only_the_named_dismissals_are_forgotten() {
+        let mut state = json!({"reviewDismissed": ["x/y#1", "a/b#7"]});
+
+        forget_in(&mut state, &["x/y#1".to_owned()]);
+
+        assert_eq!(state, json!({"reviewDismissed": ["a/b#7"]}));
     }
 
     #[test]
