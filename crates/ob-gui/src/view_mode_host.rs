@@ -258,6 +258,7 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Shell
         | Content::Editor
         | Content::Turns
+        | Content::Tasks
         | Content::Artifacts => artifacts_host::location(shell),
     };
     let comment = (content == Content::Artifacts)
@@ -295,6 +296,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Shell
         | Content::Editor
         | Content::Turns
+        | Content::Tasks
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
     };
 

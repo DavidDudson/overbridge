@@ -334,7 +334,7 @@ fn staying<S: Surface + ?Sized>(
         around.draw(onto, sprites, idle);
     }
     if let Some(mark) = doing.mark() {
-        around.mark(onto, mark, if mother { 22.0 } else { 13.0 });
+        around.mark(onto, mark, if mother { 16.0 } else { 13.0 });
     }
 }
 
@@ -448,7 +448,7 @@ fn tag<S: Surface + ?Sized>(
 ) {
     let width = f64::from(font::width(&flyer.label));
     let drop = if flyer.kind() == Kind::Mother {
-        20.0
+        15.0
     } else {
         8.0
     };

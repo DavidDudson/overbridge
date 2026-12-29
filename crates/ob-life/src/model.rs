@@ -247,6 +247,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{}",
             starts_on.as_deref().unwrap_or(DEFAULT_MODEL)
         ));
+        // on stderr, so stdout stays the model alone
+        if let Ok(Some(settings)) = ob_launch::agent_settings(ctx.env, &ws)
+            && let Some((effort, reason)) = settings.effort.value.zip(settings.reason)
+        {
+            drop(writeln!(ctx.err, "planning effort {effort}: {reason}"));
+        }
 
         return Ok(());
     }

@@ -154,7 +154,8 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Browser
         | Content::Editor
         | Content::Turns
-        | Content::Artifacts => None,
+        | Content::Artifacts
+        | Content::Tasks => None,
     }
 }
 
@@ -207,7 +208,8 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Browser
             | Content::Editor
             | Content::Turns
-            | Content::Artifacts => None,
+            | Content::Artifacts
+            | Content::Tasks => None,
         })
         .collect()
 }
@@ -352,7 +354,8 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Shell
         | Content::Editor
         | Content::Turns
-        | Content::Artifacts) => Button::new(id, content.label(), &shell.theme)
+        | Content::Artifacts
+        | Content::Tasks) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_press(SPLIT_CONTENT, press)
@@ -454,6 +457,7 @@ pub(super) fn side_pane(
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
+        (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };
     if content == Content::Turns && !diff {

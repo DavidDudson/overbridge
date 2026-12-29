@@ -53,6 +53,7 @@ pub(crate) enum ArmadaInput {
 }
 
 pub(crate) type OnArmada = Rc<dyn Fn(ArmadaInput, &mut Window, &mut App)>;
+pub(crate) type Menu<'a> = &'a dyn Fn(&str, AnyElement) -> AnyElement;
 
 fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
@@ -130,7 +131,13 @@ fn empty(theme: &Theme, on: &OnArmada) -> Div {
     ])
 }
 
-fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyElement {
+fn entry(
+    index: usize,
+    entry: ArmadaEntry,
+    theme: &Theme,
+    on: &OnArmada,
+    menu: Menu<'_>,
+) -> AnyElement {
     let on = Rc::clone(on);
     let line = div()
         .flex()
@@ -153,8 +160,9 @@ fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyE
         return line.into_any_element();
     }
     let name = entry.name;
-
-    line.id(("armada-entry", index))
+    let of = name.clone();
+    let line = line
+        .id(("armada-entry", index))
         .clickable_unless(entry.selected, theme)
         .on_press(ARMADA_SELECT, move |_, window, cx| {
             on(ArmadaInput::Select(name.clone()), window, cx);
@@ -167,7 +175,9 @@ fn entry(index: usize, entry: ArmadaEntry, theme: &Theme, on: &OnArmada) -> AnyE
                 Token::Deck
             }),
         ))
-        .into_any_element()
+        .into_any_element();
+
+    menu(&of, line)
 }
 
 fn cell(token: Token, value: impl Into<SharedString>, width: u16, theme: &Theme) -> Div {
@@ -526,7 +536,7 @@ fn work(detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
     let remove = detail.finished.then(|| {
         ink(
             Token::InkMuted,
-            format!("Remove it with `overbridge armada rm {}`.", detail.name),
+            "Right-click it in the list to remove it.",
             theme,
         )
         .p(px(f32::from(space::S8)))
@@ -710,6 +720,8 @@ pub(crate) struct Hands<'a> {
     pub(crate) input: &'a OnInput,
     pub(crate) on: &'a OnArmada,
     pub(crate) draw: &'a dyn Fn(ViewHeader) -> Div,
+    /// Puts the armada's right-click menu on its line of the list.
+    pub(crate) menu: Menu<'a>,
 }
 
 pub(crate) fn screen(
@@ -718,7 +730,12 @@ pub(crate) fn screen(
     theme: &Theme,
     hands: &Hands<'_>,
 ) -> AnyElement {
-    let &Hands { input, on, draw } = hands;
+    let &Hands {
+        input,
+        on,
+        draw,
+        menu,
+    } = hands;
     for error in pane.errors() {
         lines_view::fault(error);
     }
@@ -751,7 +768,7 @@ pub(crate) fn screen(
             entries
                 .into_iter()
                 .enumerate()
-                .map(|(index, found)| entry(index, found, theme, on)),
+                .map(|(index, found)| entry(index, found, theme, on, menu)),
         );
     let ctx = Ctx { theme, on, down };
     let work_of = pane.detail().zip(pane.graph());

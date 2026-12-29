@@ -70,6 +70,9 @@ case "${2:-}" in
   nextbad) agent w1 'not json'; agent w2 '{"state":"nonsense","at":1}' ;;
   nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
   rlbusy | mdlbusy) agent w1 "{\"state\":\"busy\",\"at\":$future}" ;;
+  mdlplan) printf 'agent-roles:\n  planning:\n    effort: high\n' > "$root/config.yml"
+    mkdir -p "$root/.overbridge/planning"
+    printf '{"effort":"high","reason":"weekly limit 30%% used, below 75%%"}' > "$root/.overbridge/planning/w1.json" ;;
   mdlcfg) printf 'agent-launch:\n  claude:\n    args: ["--model", "opus"]\n' > "$root/config.yml" ;;
   mdlchk) mkdir -p "$root/bin"
     printf '#!/bin/sh\ncase "$2" in bogus) echo "[claude-code:unrecognized_model] {}" >&2; exit 1 ;; esac\necho ok\n' > "$root/bin/claude"

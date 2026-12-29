@@ -648,6 +648,7 @@ mod tests {
             model: setting("opus"),
             effort: setting("high"),
             pending: false,
+            reason: None,
         };
         let entries = rows(&Facts {
             card: &card(false),
