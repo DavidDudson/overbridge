@@ -443,7 +443,13 @@ fn fails_on_base(
     else {
         return refused(log, "cannot find the overbridge binary");
     };
-    let head = [own.as_str(), fails_on_base::COMMAND, "--base", sha.trim(), "--"];
+    let head = [
+        own.as_str(),
+        fails_on_base::COMMAND,
+        "--base",
+        sha.trim(),
+        "--",
+    ];
     let parsed = Parsed {
         command: head
             .iter()

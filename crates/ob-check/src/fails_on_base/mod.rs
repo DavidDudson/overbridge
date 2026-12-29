@@ -49,9 +49,9 @@ fn judged<'a>(command: &[String], specs: &'a [String]) -> Result<Vec<&'a str>, S
         .iter()
         .map(String::as_str)
         .filter(|spec| {
-            command
-                .iter()
-                .any(|word| Path::new(spec).ends_with(word.trim_start_matches("./")) && word.contains('.'))
+            command.iter().any(|word| {
+                Path::new(spec).ends_with(word.trim_start_matches("./")) && word.contains('.')
+            })
         })
         .collect();
 
@@ -66,7 +66,11 @@ fn judged<'a>(command: &[String], specs: &'a [String]) -> Result<Vec<&'a str>, S
 }
 
 /// Run `command` in `dir`, echoing its output: whether it passed, and the output.
-fn run(command: &[String], dir: &Path, target_dir: Option<&Path>) -> Result<(bool, String), String> {
+fn run(
+    command: &[String],
+    dir: &Path,
+    target_dir: Option<&Path>,
+) -> Result<(bool, String), String> {
     let (program, rest) = command.split_first().ok_or("no command to run")?;
     let fault = |error: std::io::Error| format!("could not run {program}: {error}");
     let (mut reader, writer) = std::io::pipe().map_err(fault)?;
@@ -100,7 +104,14 @@ fn run(command: &[String], dir: &Path, target_dir: Option<&Path>) -> Result<(boo
 fn link_modules(from: &Path, to: &Path) -> Result<(), String> {
     let ignored = git(
         from,
-        &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+        &[
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+        ],
     )?;
     for path in paths(&ignored).map(Path::new) {
         let link = to.join(path);
@@ -141,7 +152,17 @@ fn prove(trees: &Trees, sha: &str, command: &[String]) -> Result<(Verdict, Strin
         base,
         target_dir,
     } = trees;
-    let changed = git(root, &["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", sha])?;
+    let changed = git(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=d",
+            "-z",
+            sha,
+        ],
+    )?;
     let untracked = git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let is = test_paths().map_err(|error| error.to_string())?;
     let overlay: Vec<&str> = paths(&changed)
@@ -178,11 +199,15 @@ fn prove(trees: &Trees, sha: &str, command: &[String]) -> Result<(Verdict, Strin
 fn trees(env: &Env) -> Result<Trees, String> {
     let cwd = env.cwd.canonicalize().map_err(|error| error.to_string())?;
     let root = PathBuf::from(git(&cwd, &["rev-parse", "--show-toplevel"])?.trim_end());
-    let ws = env.name.clone().filter(|name| !name.is_empty()).or_else(|| {
-        let parent = root.parent()?.file_name()?;
+    let ws = env
+        .name
+        .clone()
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            let parent = root.parent()?.file_name()?;
 
-        Some(parent.to_string_lossy().into_owned())
-    });
+            Some(parent.to_string_lossy().into_owned())
+        });
     let ws = ws.ok_or("not inside a workspace")?;
     let tmp = env.meta().join("tmp").join(ws);
     let scratch = tmp.join("scratch");

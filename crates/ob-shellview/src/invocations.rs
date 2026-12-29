@@ -252,7 +252,9 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
 
     let sub = rest.get(first_positional(rest, 1, &[])).map(String::as_str);
 
-    if matches!(program, "overbridge" | "ob") && !matches!(sub, Some("shell" | "agent-exec" | "fails-on-base")) {
+    if matches!(program, "overbridge" | "ob")
+        && !matches!(sub, Some("shell" | "agent-exec" | "fails-on-base"))
+    {
         return None;
     }
 

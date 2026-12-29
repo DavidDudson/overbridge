@@ -78,16 +78,37 @@ mod tests {
     use super::{Verdict, base_verdict};
 
     #[rstest]
-    #[case::cargo("test a ... FAILED\ntest result: FAILED. 0 passed; 1 failed", Verdict::Proven)]
-    #[case::vitest(" Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n", Verdict::Proven)]
-    #[case::vitest_colour("\u{1b}[2m      Tests \u{1b}[22m \u{1b}[31m1 failed\u{1b}[39m\n", Verdict::Proven)]
+    #[case::cargo(
+        "test a ... FAILED\ntest result: FAILED. 0 passed; 1 failed",
+        Verdict::Proven
+    )]
+    #[case::vitest(
+        " Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n",
+        Verdict::Proven
+    )]
+    #[case::vitest_colour(
+        "\u{1b}[2m      Tests \u{1b}[22m \u{1b}[31m1 failed\u{1b}[39m\n",
+        Verdict::Proven
+    )]
     #[case::jest("Tests:       1 failed, 1 total\n", Verdict::Proven)]
     #[case::pytest("===== 1 failed, 2 passed in 0.1s =====", Verdict::Proven)]
     #[case::bun(" 0 pass\n 1 fail\n", Verdict::Proven)]
-    #[case::cargo_compile("error[E0425]: cannot find function\nerror: could not compile `a`", Verdict::BrokenOnBase)]
-    #[case::vitest_import("Error: Failed to resolve import \"./fix\"\n      Tests  no tests\n", Verdict::BrokenOnBase)]
-    #[case::jest_suite("Test suite failed to run\nTests:       0 total", Verdict::BrokenOnBase)]
-    #[case::one_suite_broke("Cannot find module './x'\nTests:       1 failed, 1 total", Verdict::BrokenOnBase)]
+    #[case::cargo_compile(
+        "error[E0425]: cannot find function\nerror: could not compile `a`",
+        Verdict::BrokenOnBase
+    )]
+    #[case::vitest_import(
+        "Error: Failed to resolve import \"./fix\"\n      Tests  no tests\n",
+        Verdict::BrokenOnBase
+    )]
+    #[case::jest_suite(
+        "Test suite failed to run\nTests:       0 total",
+        Verdict::BrokenOnBase
+    )]
+    #[case::one_suite_broke(
+        "Cannot find module './x'\nTests:       1 failed, 1 total",
+        Verdict::BrokenOnBase
+    )]
     #[case::pytest_collect("ERROR collecting tests/test_a.py", Verdict::BrokenOnBase)]
     #[case::missing_program("sh: vitest: not found", Verdict::NoTestFailed)]
     #[case::no_file("No test files found, exiting with code 1", Verdict::NoTestFailed)]
