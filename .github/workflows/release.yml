@@ -120,20 +120,8 @@ jobs:
           sha=$(git rev-parse HEAD)
           git push -qf origin "HEAD:refs/heads/release-tmp/$tag"
           trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
-          # A draft has no tag: it goes public, and the tag appears, only once the Linux assets are attached.
-          # A run stopped mid-upload leaves its draft. A published release has no draft to delete, so creating then fails.
-          if [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
-          fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
-            --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}" --draft
-          # An asset upload can time out (HTTP 408), so retry it. A draft left behind would shadow a rerun's.
-          for try in 1 2 3; do
-            if gh release upload "$tag" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
-            if [ "$try" = 3 ]; then gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes; exit 1; fi
-            sleep 15
-          done
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          .github/scripts/publish-release.sh "$tag" "$ASSETS" \
+            --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}"
 
   # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A separate job, so a failed
   # dispatch does not skip the tap and can be rerun alone.
