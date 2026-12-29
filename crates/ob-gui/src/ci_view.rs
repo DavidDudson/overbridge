@@ -98,7 +98,7 @@ fn elapsed(ms: u64) -> String {
     }
 }
 
-fn group_title(group: &JobGroup<'_>) -> String {
+fn group_title(group: &JobGroup<'_>, cut: bool) -> String {
     let name = if group.workflow.is_empty() {
         "Other checks"
     } else {
@@ -108,7 +108,9 @@ fn group_title(group: &JobGroup<'_>) -> String {
         .elapsed_ms
         .map_or_default(|ms| format!(" · {}", elapsed(ms)));
 
-    format!("{name} · {}/{}{time}", group.done, group.total)
+    let more = if cut { "+" } else { "" };
+
+    format!("{name} · {}/{}{more}{time}", group.done, group.total)
 }
 
 fn node(job: &HeaderJob, width: f32, theme: &Theme) -> Div {
@@ -207,6 +209,8 @@ pub(crate) struct Tree<'a> {
     /// What the jobs belong to, which keeps its folds and element ids apart from another's.
     pub(crate) scope: &'a str,
     pub(crate) jobs: &'a [HeaderJob],
+    /// The check list was cut short, so no workflow reads as complete.
+    pub(crate) cut: bool,
     pub(crate) folds: &'a Folds,
     pub(crate) on_fold: &'a OnFold,
     pub(crate) on_open: &'a OnOpen,
@@ -227,7 +231,7 @@ pub(crate) fn tree(tree: &Tree<'_>, now: u64, theme: &Theme) -> Div {
         .into_iter()
         .enumerate()
         .map(|(at, group)| {
-            let open = tree.folds.is_open(scope, &group);
+            let open = tree.folds.is_open(scope, &group, tree.cut);
             let fold = Rc::clone(tree.on_fold);
             let (owner, workflow) = (scope.to_owned(), group.workflow.to_owned());
             let chevron = if open {
@@ -250,7 +254,7 @@ pub(crate) fn tree(tree: &Tree<'_>, now: u64, theme: &Theme) -> Div {
                     fold(owner.clone(), workflow.clone(), !open, window, cx);
                 })
                 .child(icon((chevron, Token::InkMuted), theme))
-                .child(group_title(&group));
+                .child(group_title(&group, tree.cut));
             let jobs = open.then(|| {
                 columns(&group, theme, &|column, jobs| {
                     nodes(
@@ -405,6 +409,7 @@ pub(crate) fn panel(
                 let drawn = Tree {
                     scope,
                     jobs,
+                    cut: false,
                     folds,
                     on_fold,
                     on_open,
@@ -481,7 +486,11 @@ pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S6)))
-            .child(div().typeset(text::LABEL_STRONG).child(group_title(&group)))
+            .child(
+                div()
+                    .typeset(text::LABEL_STRONG)
+                    .child(group_title(&group, false)),
+            )
             .child(drawn)
     });
 

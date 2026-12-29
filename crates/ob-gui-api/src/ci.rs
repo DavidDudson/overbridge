@@ -73,18 +73,18 @@ pub fn passed_words(jobs: &[HeaderJob], cut: bool) -> String {
     format!("{passed}/{ran}{more} passed")
 }
 
-/// The workflows the user opened or closed by hand; the rest are closed once every job passed or was skipped.
+/// The workflows the user opened or closed by hand; the rest are closed once every job of a whole list passed or was skipped.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Folds(BTreeMap<(String, String), bool>);
 
 impl Folds {
     /// `scope` names what the jobs belong to, such as a PR or a repo.
     #[must_use]
-    pub fn is_open(&self, scope: &str, group: &JobGroup<'_>) -> bool {
+    pub fn is_open(&self, scope: &str, group: &JobGroup<'_>, cut: bool) -> bool {
         self.0
             .get(&(scope.to_owned(), group.workflow.to_owned()))
             .copied()
-            .unwrap_or(!group.settled)
+            .unwrap_or(cut || !group.settled)
     }
 
     pub fn set(&mut self, scope: String, workflow: String, open: bool) {
@@ -403,7 +403,7 @@ mod tests {
         let open = |folds: &Folds| {
             groups
                 .iter()
-                .map(|group| folds.is_open("app", group))
+                .map(|group| folds.is_open("app", group, false))
                 .collect::<Vec<_>>()
         };
         let before = open(&folds);
@@ -414,6 +414,13 @@ mod tests {
             (before, open(&folds)),
             (vec![false, true], vec![true, true])
         );
+    }
+
+    #[test]
+    fn a_passed_workflow_of_a_cut_list_starts_open() {
+        let jobs = [job("fmt", "lint", JobState::Passed, &[])];
+
+        assert!(Folds::default().is_open("app", &job_groups(&jobs, 0)[0], true));
     }
 
     #[test]

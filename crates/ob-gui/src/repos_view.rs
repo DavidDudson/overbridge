@@ -14,7 +14,7 @@ use ob_gui_api::control_ids::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, Folds, HeaderJob, MainCi, MainState, Theme, Token, passed_words};
-use ob_gui_views::FetchError;
+use ob_gui_views::{FetchError, main_job};
 use ob_proto::gui::{MainCheckResult, Repo, RepoCheckout, RepoState, Repos};
 
 use crate::ci_view::{self, OnFold, OnOpen, Tree};
@@ -464,7 +464,7 @@ fn ci_graph(
     if main.checks.is_empty() {
         return None;
     }
-    let jobs: Vec<HeaderJob> = main.checks.iter().map(HeaderJob::from).collect();
+    let jobs: Vec<HeaderJob> = main.checks.iter().map(main_job).collect();
     let on_intent = Rc::clone(on_intent);
     let on_fold: OnFold = Rc::new(move |scope, workflow, open, window, cx| {
         let fold = Intent::Fold {
@@ -478,6 +478,7 @@ fn ci_graph(
     let drawn = Tree {
         scope: &row.repo,
         jobs: &jobs,
+        cut: main.unread > 0,
         folds,
         on_fold: &on_fold,
         on_open: &on_open,

@@ -227,8 +227,7 @@ impl Builder {
     fn ci_panel(&mut self, focused: bool) {
         let id = "ci-panel".to_owned();
         let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
-        self.actions
-            .push(entry(&id, "Show CI panel", None, reason));
+        self.actions.push(entry(&id, "Show CI panel", None, reason));
         self.choices.insert(id, Choice::CiPanel);
     }
 

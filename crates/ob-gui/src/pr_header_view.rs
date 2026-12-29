@@ -82,7 +82,7 @@ pub(crate) struct MergeButton {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
-    /// Set while the job graph is shown: epoch ms, for the time running jobs have taken.
+    /// Set while the popover of failed jobs is shown.
     pub(crate) failures_open: bool,
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
