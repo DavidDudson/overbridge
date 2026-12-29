@@ -615,6 +615,14 @@ async fn handlers_answer_400_for_bad_requests_and_count_invalidations() {
     assert_eq!(
         read(
             &rig,
+            r#"{"op":"items","repo":"o/..","numbers":[1],"need":"meta"}"#
+        )
+        .await,
+        (400, json!({ "error": "repo must be owner/name" }))
+    );
+    assert_eq!(
+        read(
+            &rig,
             r#"{"op":"items","repo":"o/r","numbers":[],"need":"meta"}"#
         )
         .await,

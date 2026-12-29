@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use ob_gh::GhItem;
-use ob_ids::{GithubTarget, GithubUrl};
+use ob_ids::{GithubTarget, GithubUrl, RepoSlug};
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
 use ob_time::parse_utc;
 use serde::Serialize;
@@ -106,17 +106,6 @@ pub fn pr_block_verdict(
     }
 }
 
-fn is_slug(text: &str) -> bool {
-    let part = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
-    };
-    text.split_once('/')
-        .is_some_and(|(owner, name)| part(owner) && part(name))
-}
-
 /// `owner/name#n` or a GitHub PR URL.
 #[must_use]
 pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
@@ -140,7 +129,7 @@ pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
         .then(|| number.parse().ok())
         .flatten()
         .filter(|num| *num > 0)?;
-    is_slug(slug).then(|| PrBlocker {
+    slug.parse::<RepoSlug>().is_ok().then(|| PrBlocker {
         slug: slug.to_owned(),
         pr,
         extra: ob_proto::Extra::new(),

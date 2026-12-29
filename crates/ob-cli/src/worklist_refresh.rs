@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_ids::GithubRepo;
+use ob_ids::{GithubRepo, RepoSlug};
 use ob_proto::gui::LevelMapping;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use crate::git::Git;
 use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
-    github_rows, is_word_char, key_of, parse_project, project_rows, pull_rows,
+    github_rows, key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::{follow_blocked, jira_rows, jql_of};
 use crate::worklist_join::{UNJOINED, carry_joined, join_rows};
@@ -81,13 +81,16 @@ impl Source {
     }
 }
 
-/// `/^[\w.-]+\/[\w.-]+$/`.
-fn is_slug(text: &str) -> bool {
-    text.split_once('/').is_some_and(|(arg, second)| {
-        let word = |state: &str| !state.is_empty() && state.chars().all(is_word_char);
-
-        word(arg) && word(second)
-    })
+fn github_slug(url: &str, project: &str) -> Option<String> {
+    url.parse::<GithubRepo>()
+        .ok()
+        .map(|repo| repo.to_string())
+        .or_else(|| {
+            project
+                .parse::<RepoSlug>()
+                .ok()
+                .map(|slug| slug.to_string())
+        })
 }
 
 /// Repos on one Jira project, filter and site: they share a read.
@@ -106,12 +109,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         .iter()
         .filter(|(_, pm)| pm.name == "github")
         .map(|(result, pm)| {
-            let slug = result
-                .url
-                .parse::<GithubRepo>()
-                .ok()
-                .map(|repo| repo.to_string())
-                .or_else(|| is_slug(&pm.project).then(|| pm.project.clone()));
+            let slug = github_slug(&result.url, &pm.project);
 
             (*result, *pm, slug)
         })

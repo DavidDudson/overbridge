@@ -9,6 +9,7 @@ mod id;
 mod item;
 mod path;
 mod rules;
+mod slug;
 
 pub use error::IdError;
 pub use github::{
@@ -17,3 +18,4 @@ pub use github::{
 pub use id::{BranchName, IssueNumber, PrNumber, RepoName, SessionId, WorkspaceName};
 pub use item::{is_jira_key, is_jira_project};
 pub use path::{AbsPath, PathError, RelPath};
+pub use slug::RepoSlug;

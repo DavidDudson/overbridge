@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ob_ids::RepoSlug;
 use ob_prlist::is_rabbit_check;
 use ob_time::parse_utc;
 use serde::Serialize;
@@ -32,24 +33,13 @@ pub enum MainRedError {
     NoData,
 }
 
-fn is_slug(text: &str) -> bool {
-    let part = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
-    };
-    text.split_once('/')
-        .is_some_and(|(owner, name)| part(owner) && part(name))
-}
-
 /// The slugs worth asking about, in order, with no repeats.
 fn wanted(slugs: &[String]) -> Vec<&str> {
     let mut seen = BTreeSet::new();
     slugs
         .iter()
         .map(String::as_str)
-        .filter(|slug| is_slug(slug) && seen.insert(*slug))
+        .filter(|slug| slug.parse::<RepoSlug>().is_ok() && seen.insert(*slug))
         .collect()
 }
 
@@ -66,7 +56,7 @@ pub fn main_red_query(slugs: &[String]) -> String {
 fn query(slugs: &[String], history: &str) -> String {
     let repos = slugs
         .iter()
-        .filter(|slug| is_slug(slug))
+        .filter(|slug| slug.parse::<RepoSlug>().is_ok())
         .enumerate()
         .map(|(index, slug)| {
             let (owner, name) = slug.split_once('/').unwrap_or_default();
@@ -361,7 +351,7 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
         .ok_or(MainRedError::NoData)?;
     Ok(slugs
         .iter()
-        .filter(|slug| is_slug(slug))
+        .filter(|slug| slug.parse::<RepoSlug>().is_ok())
         .enumerate()
         .filter_map(|(index, slug)| {
             let reference = data.get(alias(index))?.get("defaultBranchRef")?;
