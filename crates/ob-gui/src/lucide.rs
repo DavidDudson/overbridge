@@ -29,7 +29,8 @@ macro_rules! lucide {
 lucide! {
     Archive => "archive",
     Cinema => "cinema",
-    ArrowLeft => "arrow-left",
+    AppWindow => "app-window",
+            ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",
     RotateCw => "rotate-cw",
     Globe => "globe",

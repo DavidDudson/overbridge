@@ -27,6 +27,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
 use ob_proto::gui::CheckoutBrowser;
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen, Layout, PageSize};
@@ -145,7 +146,13 @@ const fn listed(shell: &Shell) -> bool {
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
-    if shell.browser.window_hidden || !listed(shell) {
+    if shell.browser.window_hidden {
+        return None;
+    }
+    if popout_host::out(shell, Panel::Browser) {
+        return focused_workspace(shell);
+    }
+    if !listed(shell) {
         return None;
     }
 
@@ -154,6 +161,17 @@ fn on_screen(shell: &Shell) -> Option<String> {
 
 fn target(shell: &Shell, ws: &str) -> Option<browser_panel::Target> {
     browser_panel::target(shell.header.apps.rows(), ws, &shell.focused_repos())
+}
+
+/// Drops what one window made, so the next one to draw the browser makes its own.
+pub(super) fn rehome(shell: &mut Shell) {
+    let browser = &mut shell.browser;
+    browser.visibility = None;
+    browser.window_hidden = false;
+    browser.keyboard = false;
+    browser.address = None;
+    browser.menu = None;
+    browser.custom = None;
 }
 
 /// Called on every draw: streams what is on screen, stops what is not, and opens what became ready.
@@ -213,6 +231,7 @@ fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         || shell.placement(&ws) == Placement::Full
         || !shell.browser.auto.take(&ws)
         || drawn(shell, &ws).is_some()
+        || popout_host::out(shell, Panel::Browser)
     {
         return;
     }
@@ -229,7 +248,10 @@ fn note_hide(shell: &mut Shell, shown: Option<&str>) {
     let Some(ws) = shell.browser.last_shown.clone() else {
         return;
     };
-    if focused_workspace(shell).as_ref() == Some(&ws) && put_away(shell, &ws) {
+    if !popout_host::out(shell, Panel::Browser)
+        && focused_workspace(shell).as_ref() == Some(&ws)
+        && put_away(shell, &ws)
+    {
         shell.browser.auto.hidden(&ws);
         shell.browser.last_shown = None;
     }
@@ -546,6 +568,9 @@ fn show(shell: &mut Shell, side: Side, cx: &mut Context<'_, Shell>) {
 
 /// The button, the leader key and the palette: shows the side beside the agent, or gives it back.
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Browser, cx) {
+        return;
+    }
     let Some(ws) = focused_workspace(shell) else {
         return;
     };

@@ -194,6 +194,8 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popout_host.rs"]
+mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
 #[path = "repos_host.rs"]
@@ -492,6 +494,7 @@ pub(crate) struct Shell {
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     browser: browser_host::BrowserHost,
+    popouts: popout_host::Popouts,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -641,6 +644,7 @@ impl Shell {
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
+            popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -4481,6 +4485,9 @@ impl Shell {
 
     /// The width of the side that draws `content`.
     fn side_width(&self, workspace: &str, content: Content) -> f32 {
+        if let Some(width) = popout_host::width(self, content) {
+            return width;
+        }
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
@@ -7257,8 +7264,12 @@ impl Render for Shell {
             cx.defer_in(window, Self::focus_tab);
         }
         self.watch_needed(cx);
+        popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        browser_host::sync(self, window, cx);
+        // a browser in its own window is synced by that window
+        if !popout_host::out(self, popout_host::Panel::Browser) {
+            browser_host::sync(self, window, cx);
+        }
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {

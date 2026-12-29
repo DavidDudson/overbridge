@@ -3,6 +3,7 @@ use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
+use super::popout_host::Panel;
 use super::*;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
@@ -952,6 +953,65 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
         shell.read_with(cx, |shell, _| split_view::drawn_sides(shell, "other").len()),
         2
     );
+}
+
+#[gpui::test]
+fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+    for panel in [Panel::Browser, Panel::Artifacts] {
+        let before = Sides::default().picked(Side::Right, panel.content());
+        let move_out = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diff_column.sides = before;
+                    popout_host::move_out(shell, panel, window, cx);
+                });
+            });
+            cx.run_until_parked();
+            cx.windows()
+        };
+
+        let windows = move_out(cx);
+        assert_eq!(
+            (windows.len(), sides(cx).shows(panel.content())),
+            (2, false),
+            "{panel:?}"
+        );
+        // its button and key bring the window forward, not the side back
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| match panel {
+                Panel::Browser => browser_host::toggle(shell, window, cx),
+                Panel::Artifacts => artifacts_host::toggle(shell, window, cx),
+            });
+        });
+        cx.run_until_parked();
+        assert!(!sides(cx).shows(panel.content()), "{panel:?}");
+
+        let main = cx.update(|window, _| window.window_handle());
+        for popped in windows.into_iter().filter(|window| *window != main) {
+            cx.update(|_, cx| popped.update(cx, |_, window, _| window.remove_window()))
+                .expect("the panel's window");
+        }
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+
+        // picking it in a side takes it back too
+        move_out(cx);
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = before;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+    }
 }
 
 #[gpui::test]

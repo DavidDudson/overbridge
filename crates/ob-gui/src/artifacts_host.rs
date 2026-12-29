@@ -14,6 +14,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
@@ -76,7 +77,8 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
-    if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
+    let out = popout_host::out(shell, Panel::Artifacts);
+    if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
     {
         shell.read_view(key, cx);
@@ -113,6 +115,9 @@ pub(super) fn read(
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Artifacts, cx) {
+        return;
+    }
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };

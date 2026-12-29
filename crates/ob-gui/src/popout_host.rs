@@ -1,0 +1,327 @@
+//! The browser or the artifacts in a window of their own, drawn from this window's `Shell`.
+
+use gpui::{
+    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, FontFeatures,
+    InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, Render,
+    Styled as _, WeakEntity, Window, WindowBounds, WindowDecorations, WindowHandle, WindowId,
+    WindowOptions, div, px, rgb, size,
+};
+use ob_gui_api::Token;
+use ob_gui_api::metrics::{size as sizes, space, text};
+
+use super::{Shell, artifacts_host, browser_host, key_of, split_view};
+use crate::fonts::Typeset as _;
+use crate::sides::{Content, Side};
+use crate::title_bar::TitleBar;
+use crate::{icon, kit};
+
+const WIDTH: f32 = 900.0;
+const HEIGHT: f32 = 700.0;
+
+/// A panel that can leave the column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Panel {
+    Browser,
+    Artifacts,
+}
+
+impl Panel {
+    const ALL: [Self; 2] = [Self::Browser, Self::Artifacts];
+
+    pub(super) const fn of(content: Content) -> Option<Self> {
+        match content {
+            Content::Browser => Some(Self::Browser),
+            Content::Artifacts => Some(Self::Artifacts),
+            Content::Claude | Content::Diff | Content::Shell | Content::Editor | Content::Turns => {
+                None
+            }
+        }
+    }
+
+    pub(super) const fn content(self) -> Content {
+        match self {
+            Self::Browser => Content::Browser,
+            Self::Artifacts => Content::Artifacts,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Popout {
+    /// Where closing the window puts the panel back.
+    side: Side,
+    /// None until the window opens.
+    window: Option<AnyWindowHandle>,
+    width: f32,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Popouts {
+    browser: Option<Popout>,
+    artifacts: Option<Popout>,
+}
+
+impl Popouts {
+    const fn get(&self, panel: Panel) -> Option<Popout> {
+        match panel {
+            Panel::Browser => self.browser,
+            Panel::Artifacts => self.artifacts,
+        }
+    }
+
+    const fn slot(&mut self, panel: Panel) -> &mut Option<Popout> {
+        match panel {
+            Panel::Browser => &mut self.browser,
+            Panel::Artifacts => &mut self.artifacts,
+        }
+    }
+}
+
+pub(super) const fn out(shell: &Shell, panel: Panel) -> bool {
+    shell.popouts.get(panel).is_some()
+}
+
+/// The width of the window that draws `content`, once it has left the column.
+pub(super) fn width(shell: &Shell, content: Content) -> Option<f32> {
+    let popout = shell.popouts.get(Panel::of(content)?)?;
+    Some(popout.width)
+}
+
+/// Takes the panel off its side and opens its window.
+pub(super) fn move_out(
+    shell: &mut Shell,
+    panel: Panel,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    let sides = shell.diff_column.sides;
+    let Some(side) = sides.side_of(panel.content()) else {
+        return;
+    };
+    *shell.popouts.slot(panel) = Some(Popout {
+        side,
+        window: None,
+        width: WIDTH,
+    });
+    shell.diff_column.enlarged = None;
+    shell.diff_column.blur();
+    split_view::set_sides(shell, sides.picked(side, sides.restored(None)), cx);
+    rehome(shell, panel);
+    window.focus(&shell.focus, cx);
+    cx.notify();
+
+    // opening draws the window at once, which reads this shell
+    let weak = cx.weak_entity();
+    cx.defer(move |cx| open(&weak, panel, cx));
+}
+
+/// Brings the panel's window forward. False while the panel is in the column.
+pub(super) fn raise(shell: &Shell, panel: Panel, cx: &mut Context<'_, Shell>) -> bool {
+    let Some(popout) = shell.popouts.get(panel) else {
+        return false;
+    };
+    if let Some(window) = popout.window {
+        let _closed = window.update(cx, |_, window, _| window.activate_window());
+    }
+    true
+}
+
+/// A side that shows the panel again takes it back from its window.
+pub(super) fn sync(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    for panel in Panel::ALL {
+        if !shell.diff_column.sides.shows(panel.content()) {
+            continue;
+        }
+        let Some(popout) = shell.popouts.slot(panel).take() else {
+            continue;
+        };
+        rehome(shell, panel);
+        if let Some(window) = popout.window {
+            cx.defer(move |cx| {
+                let _closed = window.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+    }
+}
+
+/// The browser's controls belong to the window that made them.
+fn rehome(shell: &mut Shell, panel: Panel) {
+    if panel == Panel::Browser {
+        browser_host::rehome(shell);
+    }
+}
+
+/// The user closed the window: the panel returns to its side.
+fn returned(shell: &mut Shell, panel: Panel, closed: WindowId, cx: &mut Context<'_, Shell>) {
+    let Some(popout) = shell.popouts.get(panel).filter(|popout| {
+        popout
+            .window
+            .is_none_or(|window| window.window_id() == closed)
+    }) else {
+        return;
+    };
+    *shell.popouts.slot(panel) = None;
+    rehome(shell, panel);
+    let sides = shell.diff_column.sides.picked(popout.side, panel.content());
+    split_view::set_sides(shell, sides, cx);
+    shell.diff_column.reveal(popout.side);
+    cx.notify();
+}
+
+fn open(shell: &WeakEntity<Shell>, panel: Panel, cx: &mut App) {
+    let Some(shell) = shell.upgrade() else {
+        return;
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(WIDTH), px(HEIGHT)),
+            cx,
+        ))),
+        app_id: Some(icon::APP_ID.to_owned()),
+        window_decorations: Some(WindowDecorations::Client),
+        ..gpui_component::TitleBar::window_options()
+    };
+    let drawn = shell.clone();
+    let opening = cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| PanelWindow::new(&drawn, panel, window, cx));
+        cx.new(|cx| gpui_component::Root::new(view, window, cx))
+    });
+
+    let shell = shell.downgrade();
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        let _gone = shell.update(cx, |shell, cx| opened_as(shell, panel, opened, cx));
+    })
+    .detach();
+}
+
+fn opened_as<V: 'static>(
+    shell: &mut Shell,
+    panel: Panel,
+    opened: gpui::Result<WindowHandle<V>>,
+    cx: &mut Context<'_, Shell>,
+) {
+    match opened {
+        Ok(window) => {
+            if let Some(popout) = shell.popouts.slot(panel) {
+                popout.window = Some(window.into());
+            }
+        }
+        Err(why) => {
+            shell.report(format!("Could not open a window: {why}"));
+            if let Some(popout) = shell.popouts.slot(panel).take() {
+                let sides = shell.diff_column.sides.picked(popout.side, panel.content());
+                split_view::set_sides(shell, sides, cx);
+            }
+            cx.notify();
+        }
+    }
+}
+
+struct PanelWindow {
+    shell: WeakEntity<Shell>,
+    panel: Panel,
+}
+
+impl PanelWindow {
+    fn new(
+        shell: &Entity<Shell>,
+        panel: Panel,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        cx.observe(shell, |_, _, cx| cx.notify()).detach();
+        cx.observe_release_in(shell, window, |_, _, window, _| window.remove_window())
+            .detach();
+        let closed = window.window_handle().window_id();
+        cx.on_release(move |view, cx| {
+            let shell = view.shell.clone();
+            let panel = view.panel;
+            cx.defer(move |cx| {
+                let _gone = shell.update(cx, |shell, cx| returned(shell, panel, closed, cx));
+            });
+        })
+        .detach();
+
+        Self {
+            shell: shell.downgrade(),
+            panel,
+        }
+    }
+}
+
+impl Render for PanelWindow {
+    fn render(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> impl gpui::IntoElement {
+        let panel = self.panel;
+        self.shell
+            .update(cx, |shell, cx| draw(shell, panel, window, cx))
+            .unwrap_or_else(|_| div().into_any_element())
+    }
+}
+
+fn draw(
+    shell: &mut Shell,
+    panel: Panel,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> AnyElement {
+    if let Some(popout) = shell.popouts.slot(panel) {
+        popout.width = f32::from(window.viewport_size().width);
+    }
+    if panel == Panel::Browser {
+        browser_host::sync(shell, window, cx);
+    }
+    let ws = shell.controller.workspaces().focused().map(str::to_owned);
+    let label = panel.content().label();
+    let title = ws
+        .as_ref()
+        .map_or_else(|| label.to_owned(), |ws| format!("{label} · {ws}"));
+    window.set_window_title(&title);
+    let body = ws.map(|ws| match panel {
+        Panel::Browser => browser_host::area(shell, &ws, cx),
+        Panel::Artifacts => artifacts_host::area(shell, &ws, cx),
+    });
+    let heading = div()
+        .flex_1()
+        .w_0()
+        .min_w_0()
+        .truncate()
+        .px(px(f32::from(space::S8)))
+        .child(title);
+
+    div()
+        .size_full()
+        .typeset(text::LABEL)
+        .font_features(FontFeatures::disable_ligatures())
+        .flex()
+        .flex_col()
+        .track_focus(&shell.focus)
+        .key_context(kit::CONTEXT)
+        .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
+            let typed = event.keystroke.key_char.as_deref();
+            let key = key_of(&event.keystroke);
+            if artifacts_host::comments_view::key(shell, &key, typed, cx) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+        .bg(rgb(shell.theme.color(Token::Deck).hex()))
+        .text_color(rgb(shell.theme.color(Token::Ink).hex()))
+        .child(
+            TitleBar::new(Vec::new(), 0, &shell.theme).focused(
+                div()
+                    .flex()
+                    .flex_1()
+                    .h(px(f32::from(sizes::TITLE_BAR)))
+                    .items_center()
+                    .child(heading),
+            ),
+        )
+        .child(div().flex_1().min_h_0().children(body))
+        .into_any_element()
+}
