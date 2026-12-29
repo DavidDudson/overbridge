@@ -12,6 +12,7 @@ paths:
 - Record only what a call runs or reaches. Drop data heredocs, ignore a Bash word that holds whitespace (message text), judge the words after `overbridge check ... --`, and record nothing for REPL code (its calls are hooked one by one).
 - Keep `ob-sandbox` pure over its inputs: the hook and `ob` do the file I/O.
 - Name a workspace's Claude project folders exactly (`ob_fs::claude_project_folder`), never by prefix, and leave out a name another workspace shares.
+- Judge a command another program runs from its words (`find -exec`, `fd -x`) as its own invocation. Never put a program that runs code overbridge cannot read (`awk`) in the default `allow-exec`.
 - Add a target kind with a case in `access.rs`, `judge.rs` and `event.rs`. A verdict name is a wire name: `allow`, `would-prompt`, `would-block`.
 - Do not add `enforce` to `mode` until the prompt flow through the request store exists.
 - Record events under `<meta>/sandbox/<ws>.jsonl`; `overbridge sandbox` reads every file there. It is a user command, refused from the next major release: agents do not call it, so it has no native or MCP tool row.

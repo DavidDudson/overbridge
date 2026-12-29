@@ -65,6 +65,12 @@ fn covers(kind: Kind, pattern: &str, target: &str, home: &str) -> bool {
     }
 }
 
+/// Whether a rule limited to `programs` applies to what `program` reaches.
+fn called_by(programs: &[String], program: Option<&str>) -> bool {
+    programs.is_empty()
+        || program.is_some_and(|name| programs.iter().any(|pattern| wildcard(pattern, name)))
+}
+
 fn port_of(target: &str) -> Option<u16> {
     target.rsplit_once(':')?.1.parse().ok()
 }
@@ -149,6 +155,7 @@ pub(crate) fn judge(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Opt
     for rule in &cfg.rules {
         if rule.kind != access.kind
             || rule.mode.unwrap_or(cfg.mode) == Mode::Off
+            || !called_by(&rule.programs, access.program.as_deref())
             || !rule
                 .matches
                 .iter()
@@ -208,6 +215,7 @@ mod tests {
             id: id.to_owned(),
             kind,
             matches: vec![pattern.to_owned()],
+            programs: Vec::new(),
             action,
             mode: None,
             reason: None,
@@ -219,6 +227,7 @@ mod tests {
     #[case(Kind::Localhost, "127.0.0.1:5432", "localhost", Verdict::WouldPrompt)]
     #[case(Kind::Exec, "git", "exec-allowed", Verdict::Allow)]
     #[case(Kind::Exec, "python3", "exec", Verdict::WouldPrompt)]
+    #[case(Kind::Exec, "awk", "exec", Verdict::WouldPrompt)]
     #[case(Kind::Fs, "/w/ws1/repo/a.ts", "fs-allowed", Verdict::Allow)]
     #[case(Kind::Fs, "/w/ws10/a.ts", "fs", Verdict::WouldPrompt)]
     #[case(Kind::Fs, "/nix/store/abc/bin/x", "fs-allowed", Verdict::Allow)]
@@ -339,6 +348,29 @@ mod tests {
                 ("home-cache".to_owned(), Verdict::WouldPrompt),
             ]
         );
+    }
+
+    #[rstest]
+    #[case(Some("gh"), "gh-api")]
+    #[case(Some("curl"), "net")]
+    #[case(None, "net")]
+    fn a_rule_limited_to_programs_matches_only_their_calls(
+        #[case] program: Option<&str>,
+        #[case] rule_id: &str,
+    ) {
+        let cfg = SandboxSection {
+            rules: vec![Rule {
+                programs: vec!["g?".to_owned(), "gh*".to_owned()],
+                ..rule("gh-api", Kind::Net, "api.github.com", Action::Allow)
+            }],
+            ..on()
+        };
+        let call = Access {
+            program: program.map(str::to_owned),
+            ..access(Kind::Net, "api.github.com")
+        };
+
+        assert_eq!(judge(&cfg, &call, &CTX).unwrap().rule, rule_id);
     }
 
     #[test]

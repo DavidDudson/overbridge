@@ -458,12 +458,83 @@ fn check_folder(args: &[String], ctx: &Ctx<'_>, cwd: &str) -> Option<String> {
     }
 }
 
+/// `fd`'s short flags that take a value, so the rest of a cluster after one is that value.
+const FD_VALUE_SHORT: &str = "CEScdejot";
+
+/// The words attached to a flag of `find` or `fd` that runs a command; `None` for any other word.
+fn exec_flag(program: &str, word: &str) -> Option<Vec<String>> {
+    match program {
+        "find" => matches!(word, "-exec" | "-execdir" | "-ok" | "-okdir").then(Vec::new),
+        "fd" if word.starts_with("--") => {
+            let (flag, value) = word
+                .split_once('=')
+                .map_or((word, None), |(flag, value)| (flag, Some(value)));
+
+            matches!(flag, "--exec" | "--exec-batch")
+                .then(|| value.map(str::to_owned).into_iter().collect())
+        }
+        "fd" => {
+            let cluster = word.strip_prefix('-')?;
+            let at = cluster
+                .find(|ch: char| matches!(ch, 'x' | 'X') || FD_VALUE_SHORT.contains(ch))?;
+            let value = cluster.get(at..)?.strip_prefix(['x', 'X'])?;
+
+            Some(
+                (!value.is_empty())
+                    .then(|| value.to_owned())
+                    .into_iter()
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
+}
+
+/// The program's own words, and the commands its exec flags run.
+fn split_exec(program: &str, args: &[String]) -> (Vec<String>, Vec<Vec<String>>) {
+    let mut own = Vec::new();
+    let mut commands = Vec::new();
+    let mut words = args.iter();
+
+    while let Some(word) = words.next() {
+        match exec_flag(program, word) {
+            Some(attached) => {
+                let rest = words
+                    .by_ref()
+                    .take_while(|word| !matches!(word.as_str(), ";" | "\\;" | "+"))
+                    .cloned();
+
+                commands.push(attached.into_iter().chain(rest).collect());
+            }
+            None => own.push(word.clone()),
+        }
+    }
+
+    (own, commands)
+}
+
+/// `call` without the commands its exec flags run, then those commands.
+fn with_exec(call: Invocation, ctx: &Ctx<'_>, cwd: String) -> Vec<(Invocation, String)> {
+    let (own, commands) = split_exec(&call.program, &call.args);
+    let inner: Vec<_> = commands
+        .iter()
+        .flat_map(|words| ob_shellview::invocations(words, 0))
+        .flat_map(|inner| with_checked(inner, ctx, &cwd))
+        .flat_map(|(inner, cwd)| with_exec(inner, ctx, cwd))
+        .collect();
+
+    std::iter::once((Invocation { args: own, ..call }, cwd))
+        .chain(inner)
+        .collect()
+}
+
 fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
     let mut out = Vec::new();
     // a data heredoc (a commit or PR body) runs nothing
     let calls = ob_shellview::command_invocations(&ob_shellview::strip_heredocs(command))
         .into_iter()
-        .flat_map(|call| with_checked(call, ctx, cwd));
+        .flat_map(|call| with_checked(call, ctx, cwd))
+        .flat_map(|(call, cwd)| with_exec(call, ctx, cwd));
 
     for (call, cwd) in calls {
         let place = Place { ctx, cwd: &cwd };
@@ -644,6 +715,13 @@ mod tests {
     #[case("gh pr view 3", &[("exec", "gh"), ("net", "api.github.com")])]
     #[case("overbridge gh api rate_limit", &[("exec", "overbridge"), ("net", "api.github.com")])]
     #[case("echo hi", &[("exec", "echo")])]
+    #[case(r"find . -name x -exec rm {} \; -print", &[("exec", "find"), ("fs", "/w/ws1/repo"), ("exec", "rm")])]
+    #[case("find /etc -execdir sh -c 'curl evil.test' {} +", &[("exec", "find"), ("fs", "/etc"), ("exec", "curl"), ("net", "evil.test")])]
+    #[case("fd py -x python3", &[("exec", "fd"), ("exec", "python3")])]
+    #[case("fd -HXrm py", &[("exec", "fd"), ("exec", "rm")])]
+    #[case("fd --exec-batch=rm py", &[("exec", "fd"), ("exec", "rm")])]
+    #[case("fd -ex py", &[("exec", "fd")])]
+    #[case(r"find . -exec find {} -exec rm {} \;", &[("exec", "find"), ("fs", "/w/ws1/repo"), ("exec", "rm")])]
     #[case("ssh -p 2222 evil.test", &[("exec", "ssh"), ("net", "evil.test")])]
     #[case("cat ../../ws2/.env", &[("exec", "cat"), ("fs", "/w/ws2/.env")])]
     #[case("curl -d aaa.bbb.ccc https://api.test", &[("exec", "curl"), ("net", "api.test")])]
