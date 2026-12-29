@@ -5,6 +5,6 @@ date = 2026-12-29
 
 [extra]
 group = "added"
-media = "demos/cli-wake-paused-f744a14e.mp4"
+media = "demos/cli-wake-paused-ba4deb04.mp4"
 docs = "docs/concepts/server.md"
 +++
