@@ -773,7 +773,7 @@ pub fn agent_stopper(core: Arc<crate::handler::Core>) -> crate::action_run::Agen
 
         match reply.status {
             200 | 404 => Ok(()),
-            status => Err(format!("the agent did not stop ({status})")),
+            status => Err(format!("the agent did not stop ({status}): {}", reply.body)),
         }
     })
 }

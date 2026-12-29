@@ -608,6 +608,7 @@ fn start_task(
     (repo, slug): (&str, &str),
     prompt: &str,
     flags: &Flags<'_>,
+    same: &dyn Fn(&str) -> bool,
 ) -> Result<(), Failure> {
     if !valid_name(slug) {
         return Err(Failure::say(format!(
@@ -641,7 +642,7 @@ fn start_task(
             agent: flags.agent,
             layers: None,
             topic: &format!("task:{repo}:{slug}"),
-            same: &|held| held.starts_with(TASK_PREFIX),
+            same,
             task: true,
             base: None,
         },
@@ -662,16 +663,24 @@ fn start_fix_main(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     if ["many", "stack", "here", "unique"]
         .into_iter()
         .any(|flag| parsed.flag(flag))
-        || ["task", "prompt", "base", "name"]
-            .into_iter()
-            .any(|name| parsed.value(name).is_some())
+        || [
+            "task",
+            "prompt",
+            "base",
+            "name",
+            "jobs",
+            "wait-seconds",
+            "stagger-seconds",
+        ]
+        .into_iter()
+        .any(|name| parsed.value(name).is_some())
     {
         return Err(Failure::say(FIX_MAIN_USAGE));
     }
     let stored = read_json::<Value>(&ctx.env.meta().join("main-ci.json"))
         .ok()
         .flatten();
-    let prompt = fix_main::prompt(stored.as_ref(), repo).map_err(Failure::say)?;
+    let prompt = fix_main::prompt(stored.as_ref(), repo, ctx.now_ms).map_err(Failure::say)?;
 
     start_task(
         ctx,
@@ -684,6 +693,8 @@ fn start_fix_main(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             agent: parsed.value("agent"),
             base: None,
         },
+        // whatever it has checked out by now, this is still the repo's one fix workspace
+        &|_| true,
     )
 }
 
@@ -796,6 +807,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 agent: parsed.value("agent"),
                 base: None,
             },
+            &|held| held.starts_with(TASK_PREFIX),
         );
     }
     let [repo, id] = parsed.positionals.as_slice() else {

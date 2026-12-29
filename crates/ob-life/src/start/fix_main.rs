@@ -2,6 +2,9 @@
 
 use serde_json::Value;
 
+/// How old a read may be and still start an agent, as old as the views still show one.
+const FRESH_MS: u64 = 1_800_000;
+
 /// The task slug, so a second start joins the first workspace.
 pub(crate) fn slug(repo: &str) -> String {
     format!("fix-main-{repo}")
@@ -48,8 +51,13 @@ fn broke_on(row: &Value) -> Option<String> {
 }
 
 /// What the agent is told. No log, check name or commit text goes in: the agent reads those itself, as data.
-pub(crate) fn prompt(stored: Option<&Value>, repo: &str) -> Result<String, String> {
+pub(crate) fn prompt(stored: Option<&Value>, repo: &str, now_ms: u64) -> Result<String, String> {
     let row = stored
+        .filter(|stored| {
+            let at = stored.get("at").and_then(Value::as_u64);
+
+            at.is_some_and(|at| now_ms.saturating_sub(at) <= FRESH_MS)
+        })
         .and_then(|stored| row(stored, repo))
         .filter(|row| row.get("state").and_then(Value::as_str) == Some("failing"))
         .ok_or_else(|| format!("{repo}: main is not known to be failing"))?;
@@ -76,7 +84,7 @@ mod tests {
     use super::prompt;
 
     fn stored(state: &str) -> Value {
-        json!({"repos": [], "others": [{
+        json!({"at": 1_000, "repos": [], "others": [{
             "repo": "web",
             "state": state,
             "url": "https://github.com/acme/web/commit/abc",
@@ -91,7 +99,7 @@ mod tests {
     #[test]
     fn a_red_main_names_the_run_and_the_merge_but_no_check_name() {
         assert_eq!(
-            prompt(Some(&stored("failing")), "web"),
+            prompt(Some(&stored("failing")), "web", 2_000),
             Ok("The default branch of web is failing CI. Fix it and open a pull request.\n\
                 Failed run: https://github.com/acme/web/actions/runs/7\n\
                 It broke on the merge of PR #41; 2 merges have landed since.\n\
@@ -101,12 +109,17 @@ mod tests {
     }
 
     #[rstest]
-    #[case::passing(Some(stored("passing")), "web")]
-    #[case::unknown_repo(Some(stored("failing")), "api")]
-    #[case::never_read(None, "web")]
-    fn only_a_failing_main_gets_an_agent(#[case] stored: Option<Value>, #[case] repo: &str) {
+    #[case::passing(Some(stored("passing")), "web", 2_000)]
+    #[case::unknown_repo(Some(stored("failing")), "api", 2_000)]
+    #[case::never_read(None, "web", 2_000)]
+    #[case::stale_read(Some(stored("failing")), "web", 1_801_001)]
+    fn only_a_failing_main_gets_an_agent(
+        #[case] stored: Option<Value>,
+        #[case] repo: &str,
+        #[case] now_ms: u64,
+    ) {
         assert_eq!(
-            prompt(stored.as_ref(), repo),
+            prompt(stored.as_ref(), repo, now_ms),
             Err(format!("{repo}: main is not known to be failing"))
         );
     }

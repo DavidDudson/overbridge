@@ -1444,7 +1444,8 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Send, [text]) => {
             args.insert("text".to_owned(), Value::String((*text).to_owned()));
         }
-        (Action::Start, [id, flags @ ..]) => {
+        // a flag in the id's place is another kind of start, which the command reads itself
+        (Action::Start, [id, flags @ ..]) if !id.starts_with('-') => {
             args.insert("id".to_owned(), Value::String((*id).to_owned()));
             prompt_flag(&mut args, flags)?;
         }
@@ -1859,6 +1860,7 @@ mod tests {
     #[case(&["send", "w1", "hello there"], true)]
     #[case(&["start", "app", "ENG-1", "--prompt", "x"], true)]
     #[case(&["start", "app", "--task", "slug"], false)]
+    #[case(&["start", "app", "--fix-main"], false)]
     #[case(&["icebox", "w1", "--bogus"], false)]
     #[case(&["icebox"], false)]
     #[case(&["rm", "--force"], false)]
