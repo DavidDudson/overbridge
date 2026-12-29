@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge shot diff reports the region in which two screenshots of the window differ, then prints identical for a screenshot compared with itself."
+width = 1280
+height = 720
+video = "cli-shot-diff-911695f0.mp4"
+video_sha256 = "911695f0a9f93cc9ee9a31838b17c72013509a50a467fe6ab6a8b927a26df661"
+poster = "cli-shot-diff-8b01bfcb.png"
+poster_sha256 = "8b01bfcbe69bfaaa0afee8acec34f284eec398f6fcb583e78d05bf2d5e8794a0"
