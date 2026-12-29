@@ -59,6 +59,7 @@ pub(super) struct BrowserHost {
     /// The browsers this window holds for itself and an agent to share.
     holders: BTreeMap<String, Holder>,
     retired_holders: Vec<Holder>,
+    recheck: Option<Task<()>>,
     /// A button went down on the page and has not come up.
     pressing: bool,
     /// What the browser side replaced, to put back when it closes.
@@ -268,12 +269,30 @@ fn close_later(minutes: u32, cx: &Context<'_, Shell>) {
         cx.background_executor().timer(wait).await;
         let _gone = this.update(cx, |shell, cx| {
             if close_idle(shell) {
-                close_later(minutes, cx);
+                recheck_later(shell, minutes, cx);
             }
             drain_retired(shell, cx);
         });
     })
     .detach();
+}
+
+/// One pending re-check at most, for a held browser whose agent has yet to leave.
+fn recheck_later(shell: &mut Shell, minutes: u32, cx: &Context<'_, Shell>) {
+    if minutes == 0 {
+        return;
+    }
+    let wait = Duration::from_secs(u64::from(minutes).saturating_mul(60));
+
+    shell.browser.recheck = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(wait).await;
+        let _gone = this.update(cx, |shell, cx| {
+            if close_idle(shell) {
+                recheck_later(shell, minutes, cx);
+            }
+            drain_retired(shell, cx);
+        });
+    }));
 }
 
 /// True while a held browser with no side still waits for its agent to leave.
@@ -412,8 +431,12 @@ fn connect(
     let config = ScreencastConfig::default;
 
     if !shell.header.apps.browser_drive() {
-        // one still held for an agent has the profile: it ends before another starts
-        drop(shell.browser.holders.remove(ws));
+        // one still held for an agent has the profile, and ending it waits for its processes
+        if shell.browser.holders.contains_key(ws) {
+            release_holder(shell, ws);
+
+            return Err("closing the shared one. Reopen the side".to_owned());
+        }
 
         return Bridge::start(program, list, env, config())
             .map(|bridge| (bridge, false))
