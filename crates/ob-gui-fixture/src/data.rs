@@ -1034,7 +1034,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
-        Scenario::Groups => groups(&mut views),
+        Scenario::Groups | Scenario::Screensaver => groups(&mut views),
         Scenario::Prs => your_prs(&mut views),
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),

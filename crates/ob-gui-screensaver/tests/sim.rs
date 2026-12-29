@@ -421,6 +421,20 @@ fn words(sim: &Sim) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn without_labels_a_craft_is_drawn_bare() {
+    let shot = |labels: bool, name: &str| {
+        let mut sim = Sim::new(9, SIZE, Motion::Reduced).with_labels(labels);
+        sim.sync(&fleet(vec![Ship {
+            label: name.to_owned(),
+            ..ship("a", Body::Plan)
+        }]));
+        pixels(&sim)
+    };
+    assert_ne!(shot(true, "2845"), shot(true, "7777"));
+    assert_eq!(shot(false, "2845"), shot(false, "7777"));
+}
+
 fn loading() -> Sim {
     Sim::new(9, SIZE, Motion::Full)
 }

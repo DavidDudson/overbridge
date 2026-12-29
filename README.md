@@ -13,7 +13,7 @@
 - **Settings the app saves.** `app-settings.json`, beside the root `config.yml`, takes the same keys except `owners`. `config.yml` wins key by key, except that `repos.<name>` in the app file also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines. Agents cannot write it, and `config check` validates it.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake resumes the last conversation unless it is both cold and large, then starts fresh (`watch.session`, default `auto` per wake type; `watch.auto-idle-minutes`, `watch.auto-context-tokens`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
 - **PR writes through overbridge.** Agents create, edit, ready and merge PRs with `overbridge gh pr` or the `gh_pr_*` tools: each call is metered, guarded and recorded.
-- **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents.
+- **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents. Left idle, it shows your workspaces as a screensaver; the `screensaver` section of `config.yml` (`enabled`, `idle`, `labels`, `races`) sets it.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused, including Claude in Chrome tool calls unless `sandbox.allow-mcp` lists `claude-in-chrome`.
 
 ## Quick start

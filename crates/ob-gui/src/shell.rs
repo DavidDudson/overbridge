@@ -643,7 +643,7 @@ impl Shell {
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
-            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
+            screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -6173,11 +6173,11 @@ impl Shell {
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let screen = self
-            .stub
-            .as_ref()
-            .and_then(|stub| stub.scenario().opens())
-            .and_then(Tab::from_name);
+        let scenario = self.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+        if scenario == Some(Scenario::Screensaver) {
+            screensaver_host::open(self, window, cx);
+        }
+        let screen = scenario.and_then(Scenario::opens).and_then(Tab::from_name);
         if let Some(tab) = screen {
             self.toggle_tab(tab, window, cx);
         }

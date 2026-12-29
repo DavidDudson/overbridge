@@ -262,6 +262,8 @@ fn sparks(
 pub struct Sim {
     size: (u32, u32),
     motion: Motion,
+    /// Whether craft and mother ships carry their names.
+    labels: bool,
     seed: Seed,
     clock: f64,
     link: Link,
@@ -294,6 +296,7 @@ impl Sim {
         Self {
             size,
             motion,
+            labels: true,
             seed: Seed::new(seed),
             clock: 0.0,
             link: Link::Loading,
@@ -325,6 +328,13 @@ impl Sim {
     /// When the usage limit resets, shown while a craft is out of usage.
     pub fn set_reset(&mut self, reset: Option<String>) {
         self.reset = reset;
+    }
+
+    /// Name craft and mother ships, or leave them bare, from the next fleet on.
+    #[must_use]
+    pub const fn with_labels(mut self, labels: bool) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// Take in a new fleet. Craft in the first one start in their seats; later ones fly in, and those that are gone
@@ -420,10 +430,14 @@ impl Sim {
 
     fn mother(&mut self, key: Key, mother: &Mother, was: Option<Flyer>) -> Flyer {
         Flyer {
-            label: mother.armada.chars().take(12).collect(),
+            label: self.label(&mother.armada).chars().take(12).collect(),
             status: Status::Working,
             ..self.flyer(key, mother.race, mother.body, was)
         }
+    }
+
+    const fn label<'name>(&self, name: &'name str) -> &'name str {
+        if self.labels { name } else { "" }
     }
 
     /// `None` for a ship that has no place to be.
@@ -453,7 +467,7 @@ impl Sim {
             (None, None) => flyer.slot,
         };
         Some(Flyer {
-            label: ship.label.clone(),
+            label: self.label(&ship.label).to_owned(),
             pods: ship.pods.clone(),
             chevrons: ship.chevrons,
             status: ship.status,

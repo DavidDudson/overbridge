@@ -114,7 +114,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench"
+    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench screensaver"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
@@ -151,7 +151,7 @@ demo-gif name:
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench screensaver; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
 gui-bench scenario="bench" idle_seconds="10" rounds="3":
@@ -159,11 +159,11 @@ gui-bench scenario="bench" idle_seconds="10" rounds="3":
     cargo build --release -p ob-pty --example session_host
     .github/scripts/gui-bench.sh target/release/ob-gui {{scenario}} {{idle_seconds}} {{rounds}}
 
-# The goldens: five scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
+# The goldens: six scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
 gui-golden:
     cargo build -p ob-gui
-    for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
+    for scenario in full empty many waiting armada-running screensaver; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
 
 # Scripted pointer and keyboard input against the real window: a click, drag, scroll, text or key step must redraw it.
 gui-input:
@@ -173,7 +173,7 @@ gui-input:
 gui-golden-bless:
     cargo build -p ob-gui
     mkdir -p test/gui-golden
-    for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
+    for scenario in full empty many waiting armada-running screensaver; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
 
 gui-test:
     cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui -p ob-gui-drive --locked --profile ci

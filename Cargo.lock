@@ -5052,6 +5052,7 @@ dependencies = [
  "ob-guard",
  "ob-guardprop",
  "ob-gui-chat",
+ "ob-gui-screensaver",
  "ob-gui-views",
  "ob-history-native",
  "ob-inbox",
@@ -5704,8 +5705,12 @@ name = "ob-gui-screensaver"
 version = "0.1.0-dev"
 dependencies = [
  "ob-proto",
+ "ob-section",
  "ob-state",
+ "ob-units",
+ "pretty_assertions",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
 ]

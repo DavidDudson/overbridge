@@ -13,6 +13,7 @@ use std::time::Duration;
 use ob_feed::link::{Backoff, Cut, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
 use ob_gui_chat::ChatSection;
+use ob_gui_screensaver::ScreensaverSection;
 use ob_gui_views::{
     Fetch as _, FetchError, GuiViewsSection, PrKind, Request, ViewKey, std_duration,
 };
@@ -453,6 +454,19 @@ pub(crate) fn load_chat(sock: &Path) -> ChatSection {
     .ok()
     .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
     .and_then(|value| ChatSection::load(&serde_json::json!({ "gui-chat": value })).ok())
+    .unwrap_or_default()
+}
+
+/// Defaults (on after five idle minutes) when it cannot be read.
+pub(crate) fn load_screensaver(sock: &Path) -> ScreensaverSection {
+    Daemon::new(
+        sock.to_path_buf(),
+        std_duration(GuiViewsSection::default().request_timeout),
+    )
+    .get("/view/config/screensaver")
+    .ok()
+    .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+    .and_then(|value| ScreensaverSection::load(&serde_json::json!({ "screensaver": value })).ok())
     .unwrap_or_default()
 }
 

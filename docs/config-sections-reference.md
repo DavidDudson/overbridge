@@ -133,6 +133,19 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
 | `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
 
+## screensaver
+
+When the window's screensaver starts and what it shows.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `screensaver.enabled` | boolean | `true` | Whether it starts by itself; off, only the command palette starts it. |
+| `screensaver.idle` | string | `"5m"` | How long without input starts it, such as `5m`; more than zero. |
+| `screensaver.labels` | boolean | `true` | Whether each craft and mother ship shows its item id or workspace name. |
+| `screensaver.races` | object | `{}` | The race a repo flies, by repo name; a repo not listed gets one from its name. |
+
 ## stack
 
 The `stack:` section.

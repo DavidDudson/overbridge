@@ -29,7 +29,18 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Screensaver
 
-**Start screensaver** in the command palette covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+After 5 idle minutes the window is covered with a picture of your workspaces, each a craft at the planet for its stage. **Start screensaver** in the command palette shows it at once. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+
+Set it in the `screensaver` section of the root `config.yml`, and restart the window to apply it:
+
+```yaml
+screensaver:
+  enabled: true   # false: it starts only from the palette
+  idle: 5m        # how long without input starts it
+  labels: true    # false: craft carry no item id or workspace name
+  races:          # pin a repo's alien race; others get one from the repo name
+    app: stonekin # tallybacks, wardclaws, weavers, haulwhales, drifters, quillwings or stonekin
+```
 
 {{<demo name="gui-screensaver" />}}
 
