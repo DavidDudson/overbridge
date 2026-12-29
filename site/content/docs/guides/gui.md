@@ -59,6 +59,10 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
 
+## Panels in their own window
+
+The browser and artifacts sides each have a **Move to its own window** button, so you can put the panel on a second screen. The panel keeps its page or document and follows the workspace you have open in the main window. Its side takes other content while the window is open. The panel's button or key brings the window forward, and closing the window, or picking the panel on a side, returns it to the column. A restart opens with the panel in the column.
+
 ## Cinema and Full
 
 The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.

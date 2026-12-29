@@ -67,6 +67,7 @@ controls! {
     VIEW_NORMAL => "view.normal",
     VIEW_CINEMA => "view.cinema",
     VIEW_FULL => "view.full",
+    VIEW_WINDOW => "view.window",
     MORE_EDITOR => "more.editor",
     MORE_TERMINAL => "more.terminal",
     MORE_ITEM => "more.item",
