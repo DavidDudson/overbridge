@@ -14,6 +14,7 @@ use crate::action_run::ActionHandle;
 use crate::analytics_run::{AnalyticsHandle, ROUTE as ANALYTICS};
 use crate::apps_usage::UsageLease;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
+use crate::checkout_view::CheckoutLease;
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::diff_run::{DiffHandle, diff_of};
@@ -76,6 +77,7 @@ pub struct Core {
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
     apps_usage: UsageLease,
+    checkouts: CheckoutLease,
     worklist_stores: WorklistStores,
     prlists: PrListStore,
     tops: TopStore,
@@ -141,6 +143,7 @@ impl Core {
             perf: OnceLock::new(),
             usage: UsageStore::default(),
             apps_usage: UsageLease::default(),
+            checkouts: CheckoutLease::default(),
             worklist_stores: WorklistStores::default(),
             prlists: PrListStore::default(),
             tops: TopStore::default(),
@@ -312,6 +315,11 @@ impl Core {
     #[must_use]
     pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
+    }
+
+    #[must_use]
+    pub(crate) const fn checkouts(&self) -> &CheckoutLease {
+        &self.checkouts
     }
 
     #[must_use]

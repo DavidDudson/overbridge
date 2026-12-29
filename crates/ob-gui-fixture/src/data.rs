@@ -79,6 +79,7 @@ const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-reque
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
 const REPOS: &str = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+const CHECKOUT: &str = include_str!("../../../proto/fixtures/gui/gui-checkout.full.json");
 const ARTIFACTS: &str = include_str!("../../../proto/fixtures/gui/gui-artifacts.full.json");
 const ARMADAS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.empty.json");
 const ARMADA_RUNNING: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.full.json");
@@ -664,6 +665,7 @@ fn serve(views: &Views) -> Table {
     put("/view/releases".to_owned(), &views.releases);
     put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
+    put("/view/checkout/web".to_owned(), &load(CHECKOUT));
     for row in rows(&views.finished, "rows") {
         let Some(ws) = row.get("ws").and_then(Value::as_str) else {
             continue;
@@ -998,6 +1000,7 @@ mod tests {
                 "/view/automation",
                 "/view/automation/24h~~~~",
                 "/view/bindings",
+                "/view/checkout/web",
                 "/view/checks/bash",
                 "/view/checks/commands",
                 "/view/checks/commands/1h",

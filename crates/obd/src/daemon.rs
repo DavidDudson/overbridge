@@ -1049,7 +1049,10 @@ async fn live_view_reply(core: &Core, rest: &str) -> Option<Option<Reply>> {
         crate::apps_usage::KEY => Some(crate::apps_usage::reply(core).await),
         crate::view_run::COMPONENTS => Some(components_reply(core).await),
         "machine" => Some(Some(Reply::json(200, &core.machine().view()))),
-        _ => None,
+        _ => match rest.strip_prefix(crate::checkout_view::PREFIX) {
+            Some(repo) => Some(crate::checkout_view::reply(core, repo).await),
+            None => None,
+        },
     }
 }
 

@@ -90,6 +90,7 @@ mod rail;
 mod recent;
 mod removal;
 mod removal_view;
+mod repos_page;
 mod repos_release;
 mod repos_view;
 mod requests_host;

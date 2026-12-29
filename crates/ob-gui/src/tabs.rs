@@ -304,7 +304,7 @@ impl Tabs {
             ViewKey::Releases => open == Some(Tab::Changelog),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
-            ViewKey::Repos => open == Some(Tab::Repos),
+            ViewKey::Repos | ViewKey::Checkout(_) => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
                 Some(Tab::Checks) => *key == self.checks.view_key(),
@@ -412,6 +412,7 @@ impl Tabs {
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Repos
+            | ViewKey::Checkout(_)
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components

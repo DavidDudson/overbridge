@@ -60,6 +60,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-armadas" => round_trip::<ob_proto::gui::Armadas>(&json, &file),
             "gui-armada-summary" => round_trip::<ob_proto::gui::ArmadaSummary>(&json, &file),
             "gui-repos" => round_trip::<ob_proto::gui::Repos>(&json, &file),
+            "gui-checkout" => round_trip::<ob_proto::gui::RepoCheckout>(&json, &file),
             "gui-artifacts" => round_trip::<ob_proto::gui::Artifacts>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
             "gui-automation" => round_trip::<ob_proto::gui::Automation>(&json, &file),

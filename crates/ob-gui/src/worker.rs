@@ -288,6 +288,7 @@ impl Worker {
                         ViewKey::AppsUsage
                             | ViewKey::Stats
                             | ViewKey::Held(_)
+                            | ViewKey::Checkout(_)
                             | ViewKey::Finished
                             | ViewKey::Repos
                             | ViewKey::Automation(_)

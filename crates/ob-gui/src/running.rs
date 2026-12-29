@@ -13,6 +13,8 @@ use crate::requests_host::wall_time;
 use crate::running_list::{self, Chip};
 use crate::status_bar;
 
+/// The workspace of the read-only main checkouts.
+const CHECKOUTS: &str = "@explore";
 pub(crate) const NO_APPS: &str = "No repo has apps to run";
 pub(crate) const NONE_RUNNING: &str = "No app is running";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
@@ -256,6 +258,27 @@ impl Running {
                 *count = count.saturating_add(1);
                 counts
             })
+    }
+
+    /// The apps of a repo's read-only checkout, running first.
+    pub(crate) fn of_checkout(&self, repo: &str) -> Vec<Entry> {
+        let mut entries = self.all();
+        entries.retain(|entry| {
+            let (workspace, in_repo, _) = entry.app.key();
+            workspace == CHECKOUTS && in_repo == repo
+        });
+
+        entries
+    }
+
+    /// Why a checkout's config could not be read, by repo.
+    pub(crate) fn problems_of_checkout(&self) -> Vec<(String, String)> {
+        self.apps
+            .iter()
+            .flat_map(|apps| &apps.problems)
+            .filter(|problem| problem.workspace == CHECKOUTS)
+            .map(|problem| (problem.repo.clone(), printable(&problem.reason)))
+            .collect()
     }
 
     pub(crate) fn apply(&mut self, body: &Result<String, FetchError>) -> bool {
