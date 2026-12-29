@@ -10,7 +10,9 @@ use gpui::{
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind};
+use ob_gui_views::{
+    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind, HIGHEST_PRIORITY, LOWEST_PRIORITY,
+};
 
 use crate::actions;
 use crate::controls::button::{Button, Variant};
@@ -30,6 +32,8 @@ pub(crate) enum ArmadaInput {
     Retry(String),
     Focus(String),
     ClearFocus,
+    /// Steps down the order the armadas go in; negative raises it.
+    Reprioritise(i32),
     /// By its place among the armada's items.
     Item(usize),
     Url(String),
@@ -307,18 +311,60 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
 
 /// A header button, off while the server is down.
 fn action(id: &'static str, label: &'static str, send: ArmadaInput, ctx: &Ctx<'_>) -> Control {
+    action_unless(ctx.down.then_some(actions::DOWN), id, label, send, ctx)
+}
+
+fn action_unless(
+    off: Option<&'static str>,
+    id: &'static str,
+    label: &'static str,
+    send: ArmadaInput,
+    ctx: &Ctx<'_>,
+) -> Control {
     let on = Rc::clone(ctx.on);
     let press: OnPress = Rc::new(move |window, cx| on(send.clone(), window, cx));
     let mut control = Control::button(id, label.to_owned(), None, ctx.theme, &press);
-    if ctx.down {
+    if let Some(reason) = off {
         control.inline = Button::new(id, label, ctx.theme)
             .variant(Variant::Ghost)
             .in_bar()
             .disabled(true)
             .into_any_element();
-        control.entries = vec![Entry::Item(Item::new(label).disabled(actions::DOWN))];
+        control.entries = vec![Entry::Item(Item::new(label).disabled(reason))];
     }
     control
+}
+
+/// The armada's priority between the steps that move it; 1 is first.
+fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
+    let label = format!("Priority {}", detail.priority);
+    let shown = Control {
+        width: button_width(&label),
+        inline: ink(Token::Ink, label.clone(), ctx.theme)
+            .typeset(text::LABEL_STRONG)
+            .into_any_element(),
+        entries: vec![Entry::Header(label.into())],
+    };
+    let step = |id, label, by, end, at_end| {
+        let off = ctx
+            .down
+            .then_some(actions::DOWN)
+            .or_else(|| (detail.priority == end).then_some(at_end));
+
+        action_unless(off, id, label, ArmadaInput::Reprioritise(by), ctx)
+    };
+
+    [
+        step(
+            "armada-raise",
+            "Raise",
+            -1,
+            HIGHEST_PRIORITY,
+            "already first",
+        ),
+        shown,
+        step("armada-lower", "Lower", 1, LOWEST_PRIORITY, "already last"),
+    ]
 }
 
 /// The name, then what is done to the armada and its graph.
@@ -345,10 +391,14 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
         ""
     };
 
+    let priority = (!detail.finished).then(|| priority_controls(detail, ctx));
+
     ViewHeader {
-        controls: [Some(name), pause, clear, Some(zoom)]
+        controls: [Some(name), pause, clear]
             .into_iter()
             .flatten()
+            .chain(priority.into_iter().flatten())
+            .chain([zoom])
             .collect(),
         hint: Some(format!("{} \u{b7} left lands first{lime}", detail.state)),
         ..ViewHeader::default()

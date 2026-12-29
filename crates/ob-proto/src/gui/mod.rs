@@ -1341,6 +1341,9 @@ pub struct WorkRow {
     pub guesses: Vec<WorkGuess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<u8>,
+    /// Where the row's priority class stands among the configured ones, 1 first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub kind: Option<String>,
     pub updated_at: String,
@@ -2253,6 +2256,9 @@ pub struct Armada {
     /// Set for the loop queue: the most of its items at once.
     #[serde(rename = "atOnce", default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<u32>,
+    /// How far ahead its work goes, 1 first; unset counts as 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u32>,
     pub items: Vec<ArmadaItem>,
 }
 

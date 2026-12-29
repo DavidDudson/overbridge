@@ -65,7 +65,9 @@ mod work_start;
 mod work_table;
 mod worklist;
 
-pub use armada_pane::{ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow};
+pub use armada_pane::{
+    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, HIGHEST_PRIORITY, LOWEST_PRIORITY,
+};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
 pub use call::{
