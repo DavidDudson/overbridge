@@ -23,6 +23,9 @@ mod tests {
     fn only_the_dead_keys_set_are_named() {
         let raw = json!({ "mux": {}, "bindings": { "sidebar": {}, "prs": {} }, "agent": "claude" });
 
-        assert_eq!(dead_keys(&raw).collect::<Vec<_>>(), ["mux", "bindings.sidebar"]);
+        assert_eq!(
+            dead_keys(&raw).collect::<Vec<_>>(),
+            ["mux", "bindings.sidebar"]
+        );
     }
 }

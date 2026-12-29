@@ -761,9 +761,7 @@ mod tests {
         );
         assert_eq!(
             stderr_of(run_words(&root, &["check", &dir])),
-            format!(
-                "warning: {file}: {clash}. It is ignored\n{dir}/overbridge.yml + {file}: ok\n"
-            )
+            format!("warning: {file}: {clash}. It is ignored\n{dir}/overbridge.yml + {file}: ok\n")
         );
 
         Ok(())
