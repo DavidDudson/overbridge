@@ -81,6 +81,13 @@
         },
         "summary": {
           "type": "string"
+        },
+        "why": {
+          "description": "Why its sender sent it, where it said.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

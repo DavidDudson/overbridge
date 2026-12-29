@@ -74,7 +74,8 @@ repos:
       tag-pattern: "v*"
       ask-before-production: true
       released-when: published   # tagged, published or deployed
-      production-environment: production   # the deployments "deployed" reads
+      production-environment: production   # the deployments "deployed" and the Production step read
+      staging-environment: staging         # adds a Staging step; unset shows none
       stale-after: 7d
 ```
 

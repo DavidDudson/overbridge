@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Start screensaver in the command palette covers it with the fleet as craft among planets, and Escape brings the window back."
+width = 1280
+height = 720
+video = "gui-screensaver-ec4cc6aa.mp4"
+video_sha256 = "ec4cc6aaa37639e1231002eac6719493eed3245d65e72674eefa995203031ab3"
+poster = "gui-screensaver-6cd9e3dd.png"
+poster_sha256 = "6cd9e3dd60045e9cc200210df1fa78a0643a881ea036c5b33c892c4be68c3f9c"

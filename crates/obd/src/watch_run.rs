@@ -22,8 +22,8 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_time::parse_utc;
 use ob_watch::{
-    Cause, MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch,
-    read_main_red, release_watch, take_single_flight,
+    Cause, MainBreak, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
+    claim_watch, read_main_red, release_watch, take_single_flight,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -551,8 +551,13 @@ impl WatchActs for Port<'_> {
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure> {
-        let input = json!({ "ws": ws, "prompt": prompt, "causes": causes });
+    fn nudge(
+        &mut self,
+        ws: &str,
+        (prompt, label): (&str, &NudgeLabel),
+        causes: &[Cause],
+    ) -> Result<(), pass::Failure> {
+        let input = json!({ "ws": ws, "prompt": prompt, "label": label, "causes": causes });
 
         self.effect("nudge", &input, DELIVER_MS).map(|_| ())
     }

@@ -200,8 +200,12 @@ mod popover_host;
 mod repos_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
+#[path = "screensaver_host.rs"]
+mod screensaver_host;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "view_mode_host.rs"]
+mod view_mode_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -492,6 +496,7 @@ pub(crate) struct Shell {
     header_row: HeaderRow,
     heading: AgentHeading,
     popover: PopoverHost,
+    screensaver: screensaver_host::ScreensaverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -635,11 +640,12 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
-            browser: browser_host::BrowserHost::default(),
+            browser: browser_host::BrowserHost::new(saved.page),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
+            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -1006,6 +1012,7 @@ impl Shell {
         self.focus_turns(false);
         self.overlay = Overlay::None;
         docked_host::hide(self);
+        self.diff_column.enlarged = None;
         self.diff_column.split.shows = shows;
         match self.diff_column.sides.side_of(Content::Diff) {
             Some(diff) if !shows.includes(diff) => self.diff_column.blur(),
@@ -1020,6 +1027,10 @@ impl Shell {
     }
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let side = self.agent_side();
         let other = match side {
             Side::Left => Side::Right,
@@ -1035,6 +1046,10 @@ impl Shell {
 
     /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let shows = if self.diff_column.split.shows == Shows::Both {
             Shows::only(self.typing_side(window, cx))
         } else {
@@ -1082,7 +1097,9 @@ impl Shell {
             }
             return;
         }
-        let both = self.diff_column.split.shows == Shows::Both && !docked;
+        let both = self.diff_column.split.shows == Shows::Both
+            && !docked
+            && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
         }
@@ -1116,6 +1133,7 @@ impl Shell {
     /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
         self.uncover();
+        self.diff_column.enlarged = None;
         let side = self.agent_side();
         if !self.diff_column.split.shows.includes(side) {
             self.diff_column.reveal(side);
@@ -1687,6 +1705,10 @@ impl Shell {
         if self.top_line_height() == 0.0 && !self.top_focused {
             return;
         }
+        // Full draws no top row to take the keyboard
+        if view_mode_host::full(self).is_some() {
+            view_mode_host::leave(self, window, cx);
+        }
         if self.top_focused {
             self.focus_top(false);
             self.focus_tab(window, cx);
@@ -2123,6 +2145,7 @@ impl Shell {
                 .spawn(async move { reader.run() })
                 .await;
             this.update(cx, |shell, cx| {
+                screensaver_host::on_read(shell, &key, body.as_deref().ok(), cx);
                 shell.tab_read(&key, body, cx);
                 shell.finish_read(&key, cx);
             })
@@ -2134,7 +2157,8 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
-        if self.tabs.gates.finish(key) && (peeked || wanted) {
+        let showing = screensaver_host::wants(self, key);
+        if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -2657,7 +2681,6 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
-            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -3369,6 +3392,8 @@ impl Shell {
                 artifacts_host::stale(self, ws.as_deref(), cx);
                 false
             }
+            // the screensaver reads it while it shows
+            Event::Stale(ViewKey::Departures) => false,
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -3455,6 +3480,7 @@ impl Shell {
 
     /// Redraws only on a change.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        screensaver_host::on_event(self, &event, cx);
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
@@ -3979,6 +4005,7 @@ impl Shell {
             Choice::Header(action) => header_host::header_action(self, action, cx),
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
+            Choice::Screensaver => screensaver_host::open(self, window, cx),
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -4837,6 +4864,9 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        if let Some((side, _)) = view_mode_host::on(self, &workspace) {
+            return Some(split_view::side_pane(self, &workspace, side, cx));
+        }
         if let Some(panel) = docked_host::element(self, &workspace, cx) {
             return Some(self.docked_split(&workspace, panel, cx));
         }
@@ -5136,6 +5166,7 @@ impl Shell {
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
+            page: self.browser.size,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5602,11 +5633,15 @@ impl Shell {
             && self.placement(ws) != Placement::Full
             && (side == Side::Right || self.diff_column.header == HeaderRoom::Roomy);
 
-        if offered {
+        let layout = if offered {
             self.side_buttons(side, cx)
         } else {
             Vec::new()
-        }
+        };
+        view_mode_host::buttons(self, side, cx)
+            .into_iter()
+            .chain(layout)
+            .collect()
     }
 
     /// `slot` is the side and whether the keyboard is in it; None while the window shows one pane.
@@ -5799,7 +5834,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.takes_early(event, &key, cx) {
+        if self.takes_early(event, &key, cx) || view_mode_host::key(self, &key, window, cx) {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
@@ -6585,7 +6620,7 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(width, &self.theme))
+            .child(self.search.row(&self.theme))
             .children(self.list_status())
             .child(
                 div()
@@ -6854,13 +6889,21 @@ impl Shell {
     }
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(screensaver) = screensaver_host::layer(self, cx) {
+            return screensaver;
+        }
         self.prepare_frame(window, cx);
         let listed = self.controller.workspaces().cards();
         self.removals
             .leaving
             .retain(|ws, before| still_leaving(listed, ws, before));
+        let full = view_mode_host::full(self);
         let main = panel_host::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
+            .or_else(|| {
+                full.as_ref()
+                    .map(|(ws, side)| view_mode_host::area(self, ws, *side, cx))
+            })
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         self.log_standing_failures();
         div()
@@ -6891,13 +6934,17 @@ impl Shell {
             }))
             .bg(rgb(self.theme.color(Token::Deck).hex()))
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
-            .child(self.title_bar(cx))
+            .child(full.as_ref().map_or_else(
+                || self.title_bar(cx),
+                |(ws, side)| view_mode_host::bar(self, ws, *side, cx),
+            ))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar(cx))
+            .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
+            .child(screensaver_host::watcher(self))
             .into_any_element()
     }
 }
@@ -7215,6 +7262,7 @@ impl Render for Shell {
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
+                screensaver_host::close(shell, window, cx);
                 shell.go_to(&ws, window, cx);
                 window.activate_window();
             });

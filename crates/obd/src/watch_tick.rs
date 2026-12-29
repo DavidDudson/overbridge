@@ -21,11 +21,12 @@ use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_time::parse_utc;
 use ob_watch::{
-    Cause, CauseKind, DigestSource, DraftHold, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer,
-    Trigger, TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of,
-    enroll_entry, find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting,
-    main_break_of, mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held,
-    should_watch, stopped_since_watch, triggers_for, wants_of, watch_key, watched_claims,
+    Cause, CauseKind, DigestSource, DraftHold, EnrollFacts, Fresh, MainBreak, NudgeLabel, PrFacts,
+    TaskLayer, Trigger, TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of,
+    draft_hold_of, enroll_entry, find_watch_key, holds_watched_branch, idle_expired, is_paused,
+    is_resting, main_break_of, mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired,
+    retry_held, should_watch, stopped_since_watch, triggers_for, wants_of, watch_key,
+    watched_claims,
 };
 
 use crate::watch_nudge::{NudgeInput, NudgeReport, StackLayer, nudge_tick};
@@ -181,7 +182,12 @@ pub trait WatchActs {
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered to the agent.
-    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure>;
+    fn nudge(
+        &mut self,
+        ws: &str,
+        said: (&str, &NudgeLabel),
+        causes: &[Cause],
+    ) -> Result<(), pass::Failure>;
 }
 
 /// Where a tick says what it did and what it did not.

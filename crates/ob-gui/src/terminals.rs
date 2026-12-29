@@ -482,6 +482,14 @@ impl Terminals {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_visible(&self, id: &str) -> Option<bool> {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) => Some(pane.is_visible()),
+            Some(Slot::Failed(_)) | None => None,
+        }
+    }
+
     pub(crate) fn hide_all(&self) {
         for slot in self.slots.values() {
             if let Slot::Live(pane) = slot {

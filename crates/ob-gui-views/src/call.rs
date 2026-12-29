@@ -193,6 +193,15 @@ pub fn ship_request_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::ShipRequest, [("workspace", workspace.into())])
 }
 
+/// Sends again the inbox message `id` that delivery gave up on: a person's decision.
+#[must_use]
+pub fn inbox_retry_call(workspace: &str, id: &str) -> ActionCall {
+    ActionCall::new(
+        Action::InboxRetry,
+        [("workspace", workspace.into()), ("id", id.into())],
+    )
+}
+
 /// Wakes an iceboxed `workspace` and types `prompt` to it when it starts.
 #[must_use]
 pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {

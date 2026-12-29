@@ -24,6 +24,8 @@ pub enum Action {
     Send,
     /// Puts a signed ship request in a workspace's inbox; its agent runs it without asking (a human decision). obd does it itself: no command does.
     ShipRequest,
+    /// Sends again an inbox message delivery gave up on (a human decision). obd does it itself: no command does.
+    InboxRetry,
     /// A human decision, on a pending request the user was shown.
     RequestApprove,
     /// A human decision, on a pending request the user was shown.
@@ -112,7 +114,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 65] = [
+const ALL: [Action; 66] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -122,6 +124,7 @@ const ALL: [Action; 65] = [
     Action::Relaunch,
     Action::Send,
     Action::ShipRequest,
+    Action::InboxRetry,
     Action::RequestApprove,
     Action::RequestDeny,
     Action::ProposalApply,
@@ -199,6 +202,7 @@ impl Action {
             Self::Relaunch => "relaunch",
             Self::Send => "send",
             Self::ShipRequest => "ship-request",
+            Self::InboxRetry => "inbox-retry",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
             Self::ProposalApply => "proposal-apply",
@@ -264,6 +268,7 @@ impl Action {
         matches!(
             self,
             Self::ShipRequest
+                | Self::InboxRetry
                 | Self::RequestApprove
                 | Self::RequestDeny
                 | Self::ProposalApply
@@ -378,9 +383,13 @@ fn refused(status: u16, error: impl Into<String>) -> Refusal {
 
 /// A word that is safe as one command-line argument: not empty, no leading dash, no whitespace or control characters.
 fn is_word(text: &str) -> bool {
+    is_token(text, 256)
+}
+
+fn is_token(text: &str, max: usize) -> bool {
     !text.is_empty()
         && !text.starts_with('-')
-        && text.len() <= 256
+        && text.len() <= max
         && !text
             .chars()
             .any(|item| item.is_whitespace() || item.is_control())
@@ -576,6 +585,7 @@ fn top_args(
         | Action::Relaunch
         | Action::Send
         | Action::ShipRequest
+        | Action::InboxRetry
         | Action::BindingRun
         | Action::ThreadReply
         | Action::ThreadResolve
@@ -1039,6 +1049,7 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Relaunch
         | Action::Send
         | Action::ShipRequest
+        | Action::InboxRetry
         | Action::Model
         | Action::Next
         | Action::BindingRun
@@ -1130,6 +1141,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LevelMapping => level_args(args, &mut line)?,
         Action::ShipRequest
+        | Action::InboxRetry
         | Action::AgentStop
         | Action::ArmadaPause
         | Action::ArmadaResume
@@ -1290,16 +1302,33 @@ fn words_args(
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
     let by_workspace = matches!(action, Action::ShipRequest | Action::AgentStop);
-    let wanted: &[&str] = match (by_workspace, action == Action::ArmadaRetry) {
-        (true, _) => &["workspace"],
-        (_, true) => &["name", "item"],
+    let wanted: &[&str] = match (
+        by_workspace,
+        action == Action::InboxRetry,
+        action == Action::ArmadaRetry,
+    ) {
+        (true, ..) => &["workspace"],
+        (_, true, _) => &["workspace", "id"],
+        (.., true) => &["name", "item"],
         _ => &["name"],
     };
     only(args, wanted)?;
     for key in wanted {
-        line.push(word(args, key)?.to_owned());
+        let value = match (action, *key) {
+            (Action::InboxRetry, "id") => event_id(args)?,
+            _ => word(args, key)?,
+        };
+        line.push(value.to_owned());
     }
     Ok(())
+}
+
+/// An inbox event id, which names every check batch it covers and so outgrows a word.
+fn event_id(args: &Map<String, Value>) -> Result<&str, Refusal> {
+    match args.get("id").and_then(Value::as_str) {
+        Some(text) if is_token(text, 4096) => Ok(text),
+        _ => Err(refused(400, "args.id must be a plain word".to_owned())),
+    }
 }
 
 /// `armada focus <name> [<item>]`, where no item clears the focus, or `armada priority <name> <n>`.
@@ -1701,6 +1730,8 @@ mod tests {
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
+    #[case("inbox-retry", json!({"workspace": "w1", "id": "check-results-1"}), &["inbox-retry", "w1", "check-results-1"])]
+    #[case("inbox-retry", json!({"workspace": "w1", "id": "x".repeat(300)}), &["inbox-retry", "w1", &"x".repeat(300)])]
     #[case("fix-main", json!({"repo": "web"}), &["start", "web", "--fix-main"])]
     #[case("agent-stop", json!({"workspace": "w1"}), &["agent-stop", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
