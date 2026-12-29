@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use ob_gh::{
     ClientConfig, Clock, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource,
     NotifVerdict, PrContextStore, PrListCache, PrListDeps, PrListKind, PrListService, Probe,
@@ -73,15 +74,15 @@ pub fn force_of(query: Option<&str>) -> bool {
         .is_some_and(|value| value == "1")
 }
 
+/// All but the RFC 3986 unreserved characters.
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
 fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|second| match second {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(second).to_string()
-            }
-            _ => format!("%{second:02X}"),
-        })
-        .collect()
+    utf8_percent_encode(text, QUERY_VALUE).to_string()
 }
 
 /// Minutes of config in, whole milliseconds out; a negative or huge value is clamped first.
@@ -504,6 +505,11 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+
+    #[test]
+    fn a_query_value_keeps_only_unreserved_characters() {
+        assert_eq!(encode("o/r-_.~!*'() é"), "o%2Fr-_.~%21%2A%27%28%29%20%C3%A9");
+    }
     use crate::version::BuildId;
 
     #[tokio::test]

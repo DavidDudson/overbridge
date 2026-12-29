@@ -4,6 +4,10 @@
 
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+
 use ob_gui_api::Size;
 use serde_json::{Value, json};
 
@@ -150,38 +154,16 @@ fn pixels(value: &Value) -> Option<u32> {
     )
 }
 
-/// Standard base64, padding optional; `None` on any other byte or an impossible length.
+/// Standard base64, padding optional, read up to the first `=`; `None` on any other byte or an impossible length.
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let sextets = text
-        .bytes()
-        .take_while(|byte| *byte != b'=')
-        .map(|byte| {
-            ALPHABET
-                .iter()
-                .position(|letter| *letter == byte)
-                .and_then(|value| u32::try_from(value).ok())
-        })
-        .collect::<Option<Vec<u32>>>()?;
-    let mut out = Vec::new();
+    const LENIENT: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+            .with_decode_allow_trailing_bits(true),
+    );
 
-    for group in sextets.chunks(4) {
-        let packed = (0..4).fold(0_u32, |acc, at| {
-            acc.saturating_mul(64)
-                .saturating_add(group.get(at).copied().unwrap_or(0))
-        });
-        let bytes = packed.to_be_bytes();
-        let count = match group.len() {
-            4 => 3,
-            3 => 2,
-            2 => 1,
-            _ => return None,
-        };
-
-        out.extend_from_slice(bytes.get(1..)?.get(..count)?);
-    }
-
-    Some(out)
+    LENIENT.decode(text.split('=').next()?).ok()
 }
 
 #[cfg(test)]
@@ -196,6 +178,9 @@ mod tests {
         assert_eq!(base64_decode("aGVsbG8"), Some(b"hello".to_vec()));
         assert_eq!(base64_decode("/9j/"), Some(vec![0xff, 0xd8, 0xff]));
         assert_eq!(base64_decode("a b"), None);
+        assert_eq!(base64_decode("aGk=??"), Some(b"hi".to_vec()));
+        assert_eq!(base64_decode("aGl"), Some(b"hi".to_vec()));
+        assert_eq!(base64_decode("aGVsb"), None);
     }
 
     #[test]
