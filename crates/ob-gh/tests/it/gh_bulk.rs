@@ -541,6 +541,22 @@ async fn a_light_reply_with_a_failed_alias_is_not_kept() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_light_read_of_a_missing_repo_is_answered_as_not_found() {
+    let rig = rig_with(
+        |_, _| {
+            Ok(json!({ "data": { "repository": null },
+                "errors": [{ "type": "NOT_FOUND", "path": ["repository"], "message": "gone" }] }))
+        },
+        GhBulkPolicy::default(),
+    );
+    let body = r#"{"op":"light","repo":"o/r","numbers":[7],"branches":[],"fresh":false}"#;
+
+    let answer = read(&rig, body).await;
+
+    assert_eq!(answer, (500, json!({ "error": "repo not found: gone" })));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_failed_list_refresh_serves_the_old_list_with_the_error() {
     let down = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&down);

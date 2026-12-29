@@ -12,6 +12,32 @@ use crate::query::{ITEMS_PER_QUERY, map_item, repo_node};
 const PER_BRANCH: usize = 5;
 const PR: &str = "number state headRefOid baseRefName mergeCommit{oid} isCrossRepository mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
 
+const REPO_NOT_FOUND: &str = "repo not found: ";
+
+/// Why a light read failed. Its text crosses the server's JSON reply, and `From<String>` reads it back.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LightError {
+    /// GitHub does not have the repo, or this login cannot see it.
+    #[error("{REPO_NOT_FOUND}{0}")]
+    RepoNotFound(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl From<String> for LightError {
+    fn from(text: String) -> Self {
+        text.strip_prefix(REPO_NOT_FOUND)
+            .map(str::to_owned)
+            .map_or(Self::Failed(text), Self::RepoNotFound)
+    }
+}
+
+impl From<LightError> for String {
+    fn from(error: LightError) -> Self {
+        error.to_string()
+    }
+}
+
 /// The queries for `numbers` (`i<number>`) and `branches` (`h<index>`) over `$owner` and `$name`.
 #[must_use]
 pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> {
@@ -48,10 +74,34 @@ pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> 
 ///
 /// # Errors
 /// The reply has no repository, or an alias failed for another reason than `NOT_FOUND`.
-pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, String> {
+pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, LightError> {
     let is_alias = |alias: &str| alias.starts_with(['i', 'h']);
 
-    repo_node(reply, &is_alias).map(|(node, _)| node.as_object().cloned().unwrap_or_default())
+    repo_node(reply, &is_alias)
+        .map(|(node, _)| node.as_object().cloned().unwrap_or_default())
+        .map_err(|why| {
+            if repo_missing(reply) {
+                LightError::RepoNotFound(why)
+            } else {
+                LightError::Failed(why)
+            }
+        })
+}
+
+/// A `NOT_FOUND` on the repository itself, not on one of its aliases.
+fn repo_missing(reply: &Value) -> bool {
+    reply
+        .get("errors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|error| {
+            error.get("type").and_then(Value::as_str) == Some("NOT_FOUND")
+                && error
+                    .get("path")
+                    .and_then(Value::as_array)
+                    .is_some_and(|path| matches!(path.as_slice(), [only] if only == "repository"))
+        })
 }
 
 /// Each of `numbers` as `repository` holds it: state, head, mergeability and checks only.
@@ -76,6 +126,7 @@ pub fn light_items(repository: &Value, repo: &str, numbers: &[u64]) -> Vec<(u64,
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     use super::*;
@@ -102,6 +153,24 @@ mod tests {
         let numbers: Vec<u64> = (1..=41).collect();
 
         assert_eq!(build_light_queries(&numbers, &[]).len(), 2);
+    }
+
+    #[rstest]
+    #[case::no_such_repo("NOT_FOUND", json!(["repository"]), "repo not found: gone")]
+    #[case::no_access("FORBIDDEN", json!(["repository"]), "gone")]
+    #[case::rate_limit("RATE_LIMITED", Value::Null, "gone")]
+    fn only_a_missing_repo_is_named_so(
+        #[case] kind: &str,
+        #[case] path: Value,
+        #[case] expected: &str,
+    ) {
+        let reply = json!({"data": {"repository": null},
+            "errors": [{"type": kind, "path": path, "message": "gone"}]});
+
+        let got = light_repository(&reply).map_err(String::from);
+
+        assert_eq!(got, Err(expected.to_owned()));
+        assert_eq!(LightError::from(expected.to_owned()).to_string(), expected);
     }
 
     #[test]

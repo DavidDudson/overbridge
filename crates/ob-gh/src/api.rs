@@ -503,7 +503,7 @@ async fn read_light<Transport: GraphQl>(
         let key = format!("light:{repo}:{query}");
         let got = bulk
             .raw(&key, (&query, &vars), fresh, |reply| {
-                light_repository(reply).map(drop)
+                light_repository(reply).map(drop).map_err(String::from)
             })
             .await?;
         let ListValue::Raw(reply) = got.value else {

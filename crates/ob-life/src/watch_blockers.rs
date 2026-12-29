@@ -5,25 +5,27 @@
 
 use crate::journal;
 use ob_automation::Note;
+use ob_gh::LightError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_ids::GithubRepo;
 use ob_proto::state::{State, Workspace};
 use ob_time::iso_text;
 use ob_watch::{
-    BlockEffect, BlockReads, BlockVerdict, MarkWait, block_actions, marks_waiting, pr_blocked,
-    stale_marks, waiting,
+    BlockEffect, BlockReads, BlockVerdict, MarkWait, RepoReads, block_actions, marks_waiting,
+    pr_blocked, stale_marks, waiting,
 };
 use serde_json::{Value, json};
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::block::{read_prs, watch_enabled};
+use crate::block::{try_read_prs, watch_enabled};
 use crate::failure::Failure;
 use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
 use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::said;
+use crate::watch_unreadable::tell_unreadable;
 use crate::watch_waits::{tell_ends, tell_gone};
 
 /// Whether `record` is being removed, as the tick counts it.
@@ -104,13 +106,13 @@ fn waiting_marks<'state>(
     marks_waiting(state, slug_of, gone)
 }
 
-/// Read what the blocked workspaces, waits and marks wait on, one call per repo.
+/// Read what the blocked workspaces, waits and marks wait on, one call per repo, and which repos could be read.
 fn reads_of(
     ctx: &Ctx<'_>,
     state: &State,
     marks: &[MarkWait<'_>],
     gone: impl Fn(&Workspace) -> bool + Copy,
-) -> BlockReads {
+) -> (BlockReads, RepoReads) {
     let mut wanted: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
 
     for (_ws, _blocked, on) in pr_blocked(state, gone) {
@@ -137,15 +139,25 @@ fn reads_of(
             .extend(&wait.numbers);
     }
 
-    wanted
-        .into_iter()
-        .filter_map(|(slug, numbers)| {
-            let numbers: Vec<u64> = numbers.into_iter().collect();
-            let read = read_prs(ctx, &slug, &numbers, false)?;
+    let mut repos = RepoReads::default();
+    let mut items = BlockReads::new();
 
-            Some((slug, read.into_iter().collect()))
-        })
-        .collect()
+    for (slug, numbers) in wanted {
+        let numbers: Vec<u64> = numbers.into_iter().collect();
+
+        match try_read_prs(ctx, &slug, &numbers, false) {
+            Ok(read) => {
+                repos.read.insert(slug.clone());
+                items.insert(slug, read.into_iter().collect());
+            }
+            Err(LightError::RepoNotFound(_)) => {
+                repos.missing.insert(slug);
+            }
+            Err(_) => {}
+        }
+    }
+
+    (items, repos)
 }
 
 /// Tell `ws` what became of its blocker; what to record, when it was not told before.
@@ -177,11 +189,18 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
         .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
     let gone = removing(ctx.now_ms);
     let marks = waiting_marks(ctx, &state, gone);
-    let reads = reads_of(ctx, &state, &marks, gone);
+    let (reads, repos) = reads_of(ctx, &state, &marks, gone);
 
     let log = journal(ctx);
     let mut acted = tell_ends(ctx, &state, gone, &reads);
     acted |= tell_gone(ctx, &state, gone);
+    // a wait that ended just now holds nothing up
+    let ended = if acted { read_state_value(ctx)? } else { None };
+    let left: Option<State> = ended
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
+    acted |= tell_unreadable(ctx, left.as_ref().unwrap_or(&state), gone, &repos);
 
     for (ws, why) in stale_marks(&marks, &reads) {
         match drop_mark(ctx, &ws, &state) {
