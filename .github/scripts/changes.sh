@@ -50,6 +50,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
     packaging/homebrew/*) ;;
+    # Built into Overbridge.app by the macOS window job; a Rust test runs its launcher.
+    packaging/macos/*) rust=true gui=true ;;
     # Anything unrecognised runs every gate.
     *) rust=true gui=true site=true budget=true ;;
   esac
