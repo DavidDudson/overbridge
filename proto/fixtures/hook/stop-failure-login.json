@@ -9,6 +9,7 @@
   "expect": {
     "reply": null,
     "files": {
+      "agent/ws1.calls/.stopped": "",
       "agent/ws1.json": "{\"state\":\"login\",\"at\":<ms>,\"since\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"StopFailure\"}\n",
       "login-expired/ws1": "",

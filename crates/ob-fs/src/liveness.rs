@@ -15,11 +15,11 @@ const AGENT_STATES: [&str; 8] = [
 
 const AT_REST: [&str; 5] = ["empty", "idle", "done", "login", "end"];
 
-/// A recorded state older than this is dropped: `busy` after 10 minutes, `end` never, the rest after a day.
+/// A recorded state older than this is dropped: `busy` after 10 minutes, `end` and `login` never, the rest after a day.
 fn stale_ms(state: &str) -> f64 {
     match state {
         "busy" => 600_000.0,
-        "end" => f64::INFINITY,
+        "end" | "login" => f64::INFINITY,
         _ => 86_400_000.0,
     }
 }

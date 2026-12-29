@@ -51,6 +51,15 @@ pub fn report(meta: &Path, ws: &str) -> std::io::Result<()> {
     fs::write(dir(meta).join(ws), "")
 }
 
+/// Drop `ws`'s record: its session ended or it was removed. With none left the outage is over.
+pub fn forget(meta: &Path, ws: &str) {
+    drop(fs::remove_file(dir(meta).join(ws)));
+
+    if waiting(meta).is_empty() {
+        drop(fs::remove_dir_all(dir(meta)));
+    }
+}
+
 /// True once per outage, for the one notice the user gets.
 #[must_use]
 pub fn claim_notice(meta: &Path) -> bool {
@@ -126,5 +135,21 @@ mod tests {
         assert!(!expired(meta));
         assert!(inbox::has_unread(meta, "a") && inbox::has_unread(meta, "b"));
         assert_eq!(recover(meta, &SystemPace), Vec::<String>::new());
+    }
+
+    #[test]
+    fn forgetting_the_last_workspace_ends_the_outage() {
+        let meta = tempfile::tempdir().unwrap();
+        let meta = meta.path();
+        report(meta, "a").unwrap();
+        report(meta, "b").unwrap();
+        assert!(claim_notice(meta));
+
+        forget(meta, "a");
+        assert!(expired(meta));
+        forget(meta, "b");
+        assert!(!expired(meta));
+        report(meta, "c").unwrap();
+        assert!(claim_notice(meta));
     }
 }

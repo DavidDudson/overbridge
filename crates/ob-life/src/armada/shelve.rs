@@ -122,7 +122,7 @@ fn at_rest(ctx: &Ctx<'_>, ws: &str) -> bool {
 
     matches!(
         ob_ws::agent_state(&ctx.env.meta(), ws, now, &alive).as_deref(),
-        None | Some("empty" | "idle" | "done" | "end" | "waiting")
+        None | Some("empty" | "idle" | "done" | "end" | "waiting" | "login")
     )
 }
 

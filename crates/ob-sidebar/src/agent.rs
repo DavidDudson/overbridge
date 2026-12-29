@@ -42,11 +42,11 @@ pub struct AgentWorld<Alive> {
     pub alive: Alive,
 }
 
-/// `busy` is refreshed by every tool call; `end` never goes stale.
+/// `busy` is refreshed by every tool call; `end` and `login` never go stale.
 fn stale_ms(state: &str) -> f64 {
     match state {
         "busy" => 600_000.0,
-        "end" => f64::INFINITY,
+        "end" | "login" => f64::INFINITY,
         _ => 86_400_000.0,
     }
 }

@@ -31,7 +31,7 @@ const WATCHING_ICON: &str = "\u{f06d0}";
 const IDLE_ICON: &str = "\u{f04b2}";
 const ALERT_ICON: &str = "\u{f0028}";
 const MUTED_ICON: &str = "\u{f009b}";
-const WORKING: [&str; 3] = ["busy", "bg", "waiting"];
+const WORKING: [&str; 4] = ["busy", "bg", "waiting", "login"];
 
 /// One screen line: a section header, or the PR at index `Row` of the ordered rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

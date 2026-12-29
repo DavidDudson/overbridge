@@ -178,7 +178,7 @@ fn is_goal(text: &str) -> bool {
 fn stale_ms(state: &str) -> u64 {
     match state {
         "busy" => 600_000,
-        "end" => u64::MAX,
+        "end" | "login" => u64::MAX,
         _ => 86_400_000,
     }
 }

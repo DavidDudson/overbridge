@@ -434,7 +434,6 @@ pub(crate) fn deliver(
     }
 
     // unfired, so the task goes once it resumes
-    refuse_logged_out(ctx)?;
     refuse_paused(ctx, &entry.ws)?;
 
     let sync = conflict_only(causes) && watch_config(ctx)?.auto_sync;
@@ -448,6 +447,7 @@ pub(crate) fn deliver(
     {
         return Ok(format!("merged {} with no agent", entry.ws));
     }
+    refuse_logged_out(ctx)?;
 
     if record.is_none() {
         respawn(ctx, entry)?;
