@@ -196,11 +196,6 @@ pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
         .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
 }
 
-/// The turns' one-line summary while no side shows them.
-pub(crate) fn summary_height() -> f32 {
-    f32::from(size::DRAWER_PAD).mul_add(2.0, f32::from(size::TOOL_ROW)) + 1.0
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PanelPlace {
     Beside,
