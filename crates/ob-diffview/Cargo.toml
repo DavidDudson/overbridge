@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-diff = { path = "../ob-diff" }
 ob-proto = { path = "../ob-proto" }
+serde.workspace = true
 similar.workspace = true
 
 [dev-dependencies]

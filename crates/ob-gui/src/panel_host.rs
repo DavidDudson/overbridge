@@ -250,7 +250,8 @@ fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
                 | Effect::FullDiff
                 | Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
-                | Effect::Edit { .. } => {}
+                | Effect::Edit { .. }
+                | Effect::Viewed { .. } => {}
             }
             picked
         })

@@ -6,7 +6,7 @@ use std::ops::{Range, RangeInclusive};
 use ob_action::HunkIndex;
 use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
 use ob_diffview::{
-    Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of, merge_spans, word_spans,
+    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, Viewed, line_of, merge_spans, word_spans,
 };
 use ob_proto::gui::{ItemNote, ItemStatus};
 
@@ -28,6 +28,7 @@ use crate::prefs::DiffPrefs;
 use crate::risks::Risks;
 use crate::threads::Thread;
 use crate::threads::{Placed, Threads, toggle_key};
+use crate::viewing::Viewing;
 use crate::wrap::{Columns, finding_text, line_count, risk_text, why_text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +122,9 @@ pub struct DiffState {
     columns: Option<Columns>,
     /// Per file, the line its last change landed on.
     edited: BTreeMap<(RepoKey, String), Spot>,
+    viewing: Viewing,
+    /// Viewed hunks are left out, not folded.
+    since_view: bool,
 }
 
 impl DiffState {
@@ -157,6 +161,8 @@ impl DiffState {
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
+            viewing: Viewing::default(),
+            since_view: false,
         }
     }
 
@@ -188,6 +194,7 @@ impl DiffState {
         next.threads_hidden = self.threads_hidden;
         next.item_names = self.item_names;
         next.columns = self.columns;
+        next.since_view = self.since_view;
         next.toggled_threads.clone_from(&self.toggled_threads);
         next.set_findings(self.findings.clone(), 1);
         next.set_risks(self.risks.clone(), 1);
@@ -943,6 +950,109 @@ impl DiffState {
         true
     }
 
+    /// Keeps marks from now on: `reviews` names each file's review. Viewed hunks are folded.
+    pub fn set_viewed(&mut self, reviews: Vec<String>, viewed: Viewed, height: usize) {
+        self.viewing = Viewing::new(&self.source, reviews, viewed);
+        let folds: Vec<HunkId> = self
+            .hunk_ids()
+            .filter(|id| self.viewing.is_viewed(id.file, id.hunk))
+            .collect();
+        self.folds.extend(folds);
+        self.relayout(height);
+    }
+
+    /// Marks the hunk at the cursor, or every chunk of the file on its header, folding what becomes viewed. The review
+    /// whose marks changed, with them; `None` with no marks kept or nothing there to mark.
+    pub fn toggle_viewed(&mut self, height: usize) -> Option<(String, BTreeSet<Seen>)> {
+        let row = self.layout.row(self.cursor)?;
+        let (file, only) = if let Some(id) = hunk_of(row) {
+            (id.file, Some(id.hunk))
+        } else {
+            let Row::File { file } = *row else {
+                return None;
+            };
+            (file, None)
+        };
+        let (review, seen, viewed) = self.viewing.toggle(file, only)?;
+        let hunks = self.source.get(file).map_or(0, |diff| diff.hunks.len());
+        for hunk in (0..hunks).filter(|&hunk| only.is_none_or(|one| one == hunk)) {
+            let id = HunkId { file, hunk };
+            if viewed {
+                self.folds.insert(id);
+            } else {
+                self.folds.remove(&id);
+            }
+        }
+        if let Some(hunk) = only {
+            self.cursor_to_header(HunkId { file, hunk });
+        }
+        self.relayout(height);
+        Some((review, seen))
+    }
+
+    /// True when the host keeps viewed marks for this diff.
+    #[must_use]
+    pub const fn keeps_viewed(&self) -> bool {
+        self.viewing.kept()
+    }
+
+    #[must_use]
+    pub fn is_viewed(&self, id: HunkId) -> bool {
+        self.viewing.is_viewed(id.file, id.hunk)
+    }
+
+    #[must_use]
+    pub const fn since_view(&self) -> bool {
+        self.since_view
+    }
+
+    /// How many chunks the since-view scope leaves out.
+    #[must_use]
+    pub fn viewed_count(&self) -> usize {
+        self.viewing.count()
+    }
+
+    pub fn toggle_since_view(&mut self, height: usize) {
+        self.since_view = !self.since_view;
+        self.relayout(height);
+    }
+
+    fn hunk_ids(&self) -> impl Iterator<Item = HunkId> {
+        self.files
+            .iter()
+            .enumerate()
+            .flat_map(|(file, diff)| (0..diff.hunks.len()).map(move |hunk| HunkId { file, hunk }))
+    }
+
+    /// `applied` with the viewed hunks masked out, and a file of only viewed chunks hidden.
+    fn without_viewed(&self, applied: &[Shown]) -> Vec<Shown> {
+        self.files
+            .iter()
+            .enumerate()
+            .map(|(file, diff)| {
+                let shown = applied.get(file).cloned().unwrap_or(Shown::All);
+                if self.viewing.all_viewed(file) {
+                    return Shown::Hidden;
+                }
+                if !(0..diff.hunks.len()).any(|hunk| self.viewing.is_viewed(file, hunk)) {
+                    return shown;
+                }
+                let unviewed = |hunks: Vec<Vec<bool>>| self.viewing.masked(file, hunks);
+                match shown {
+                    Shown::Hidden => Shown::Hidden,
+                    Shown::All => Shown::Lines(unviewed(
+                        diff.hunks
+                            .iter()
+                            .map(|hunk| vec![true; hunk.lines.len()])
+                            .collect(),
+                    )),
+                    Shown::Lines(hunks) => Shown::Lines(unviewed(hunks)),
+                    Shown::Folded(hunks) => Shown::Folded(unviewed(hunks)),
+                }
+            })
+            .collect()
+    }
+
     /// The cursor stays on its line. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings, height: usize) -> bool {
         if findings == self.findings {
@@ -1549,6 +1659,8 @@ impl DiffState {
         } else {
             (&self.mask, &listed)
         };
+        let unviewed = self.since_view.then(|| self.without_viewed(applied));
+        let applied = unviewed.as_deref().unwrap_or(applied);
         let items: Vec<usize> = self
             .focus
             .iter()
@@ -1815,6 +1927,39 @@ diff --git a/b.rs b/b.rs
             start,
             end: start,
         }
+    }
+
+    #[test]
+    fn a_viewed_hunk_stays_folded_over_a_rebased_diff_and_since_view_leaves_it_out() {
+        let reviews = || vec!["pr:a/b#1".to_owned(); 2];
+        let hunks = |diff: &DiffState| {
+            (0..diff.layout().len())
+                .filter_map(|row| match diff.layout().row(row) {
+                    Some(&Row::Hunk { id, folded }) => Some((id.file, id.hunk, folded)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut diff = state();
+        diff.set_viewed(reviews(), Viewed::new(), 20);
+        diff.next_hunk(20);
+        let (review, seen) = diff.toggle_viewed(20).expect("a mark");
+        let rebased = DIFF
+            .replace("@@ -1,5 +1,6 @@", "@@ -11,5 +11,6 @@")
+            .replace(" four", " vier");
+        let mut next = DiffState::new(parse_diff(&rebased).unwrap_or_default(), Mode::Split);
+        next.set_viewed(reviews(), Viewed::from([(review, seen)]), 20);
+        let folded = hunks(&next);
+        next.toggle_since_view(20);
+        let narrowed = hunks(&next);
+
+        assert_eq!(
+            (folded, narrowed),
+            (
+                vec![(0, 0, true), (0, 1, false), (1, 0, false)],
+                vec![(0, 1, false), (1, 0, false)],
+            )
+        );
     }
 
     #[test]

@@ -179,6 +179,8 @@ controls! {
     DIFF_NEWER_EDIT => "diff.newer-edit",
     DIFF_FOLLOW => "diff.follow",
     DIFF_THREADS => "diff.threads",
+    DIFF_VIEWED => "diff.viewed",
+    DIFF_SINCE_VIEW => "diff.since-view",
     DIFF_FOLD_ALL => "diff.fold-all",
     DIFF_EXPAND_ALL => "diff.expand-all",
     DIFF_CLOSE => "diff.close",

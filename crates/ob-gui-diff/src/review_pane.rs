@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_diffview::{Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, risk_of};
+use ob_diffview::{Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, Seen, Viewed, risk_of, seen_of};
 use ob_gui_api::{Action, Key, KeyOutcome, Pane, Size, key_name, resolve};
 use ob_proto::gui::ReviewRow;
 
@@ -25,6 +25,7 @@ const LIST_KEYS: [Action; 9] = [
 /// Chunk view rows spent on title, place, risk, note and footer.
 const CHROME_ROWS: usize = 5;
 const EMPTY_REVIEW: &str = "No committed changes against the branch base";
+const NOTHING_NEW: &str = "Nothing changed since your last view";
 const LOADING: &str = "Loading branch diff…";
 const LOADING_WAIT: &str = "Branch diff still loading…";
 
@@ -42,6 +43,11 @@ pub enum Effect {
     },
     /// Report the result with [`ReviewPane::delivered`].
     Run(Outbound),
+    /// Keep these viewed marks of `review`.
+    Viewed {
+        review: String,
+        seen: BTreeSet<Seen>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +109,8 @@ struct Open {
     ws: String,
     since: String,
     chunks: Vec<Chunk>,
+    /// Each chunk's mark, in step with `chunks`.
+    marks: Vec<Option<Seen>>,
     loading: bool,
     failed: Option<String>,
     at: usize,
@@ -135,6 +143,10 @@ impl Open {
         self.at = at.min(self.chunks.len().saturating_sub(1));
         self.top = 0;
     }
+
+    fn review(&self) -> String {
+        format!("ws:{}", self.ws)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -146,6 +158,9 @@ pub struct ReviewPane {
     effects: Vec<Effect>,
     body_rows: usize,
     shown: Option<usize>,
+    viewed: Viewed,
+    /// Viewed chunks are passed over.
+    since_view: bool,
 }
 
 /// Control characters in agent-written text become spaces, so they cannot move the cursor or recolour the pane.
@@ -168,6 +183,82 @@ impl ReviewPane {
 
     pub fn set_rows(&mut self, rows: Vec<ReviewRow>) {
         self.list.replace(rows);
+    }
+
+    pub fn set_viewed(&mut self, viewed: Viewed) {
+        self.viewed = viewed;
+    }
+
+    fn is_viewed(&self, open: &Open, at: usize) -> bool {
+        let seen = open.marks.get(at).and_then(Option::as_ref);
+        let kept = self.viewed.get(&open.review());
+        seen.zip(kept)
+            .is_some_and(|(seen, kept)| kept.contains(seen))
+    }
+
+    /// The chunks the scope walks, by index.
+    fn walked<'a>(&'a self, open: &'a Open) -> impl DoubleEndedIterator<Item = usize> + 'a {
+        (0..open.chunks.len()).filter(|&at| !self.since_view || !self.is_viewed(open, at))
+    }
+
+    /// Goes to the first walked chunk from `at` on, else the last before it.
+    fn settle(&mut self, at: usize) {
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let found = self
+            .walked(open)
+            .find(|&walked| walked >= at)
+            .or_else(|| self.walked(open).next_back());
+        if let (Some(found), Some(open)) = (found, self.open.as_mut()) {
+            open.go_to(found);
+        }
+    }
+
+    fn step(&mut self, forward: bool) {
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let found = if forward {
+            self.walked(open).find(|&walked| walked > open.at)
+        } else {
+            self.walked(open).rfind(|&walked| walked < open.at)
+        };
+        if let (Some(found), Some(open)) = (found, self.open.as_mut()) {
+            open.go_to(found);
+        }
+    }
+
+    /// False once the since-view scope has nothing left to show.
+    fn on_chunk(&self, open: &Open) -> bool {
+        !self.since_view || !self.is_viewed(open, open.at)
+    }
+
+    fn toggle_viewed(&mut self) {
+        let Some(open) = self.open.as_ref().filter(|open| self.on_chunk(open)) else {
+            return;
+        };
+        let Some(seen) = open.marks.get(open.at).cloned().flatten() else {
+            self.say("This chunk cannot be marked viewed: a binary change is not in the diff");
+            return;
+        };
+        let (review, at) = (open.review(), open.at);
+        let kept = self.viewed.entry(review.clone()).or_default();
+        if !kept.remove(&seen) {
+            kept.insert(seen);
+        }
+        let seen = kept.clone();
+        self.effects.push(Effect::Viewed { review, seen });
+        if let Some(open) = self.open.as_mut() {
+            open.top = 0;
+        }
+        self.settle(at);
+    }
+
+    fn toggle_since_view(&mut self) {
+        self.since_view = !self.since_view;
+        let at = self.open.as_ref().map_or(0, |open| open.at);
+        self.settle(at);
     }
 
     /// Empties the queue.
@@ -198,14 +289,17 @@ impl ReviewPane {
                 }
                 found.extend(kept);
                 open.gone = gone;
+                open.marks = seen_of(&found);
                 open.chunks = found;
                 open.failed = None;
             }
             Err(why) => {
+                open.marks = Vec::new();
                 open.chunks = Vec::new();
                 open.failed = Some(format!("Could not load the branch diff of {ws}: {why}"));
             }
         }
+        self.settle(0);
     }
 
     #[must_use]
@@ -289,6 +383,7 @@ impl ReviewPane {
             ws,
             since,
             chunks: Vec::new(),
+            marks: Vec::new(),
             loading: true,
             failed: None,
             at: 0,
@@ -381,29 +476,22 @@ impl ReviewPane {
         let Some(ws) = self.open.as_ref().map(|open| open.ws.clone()) else {
             return;
         };
-        let risks = self.risks_of(&ws).to_vec();
-        let Some(open) = self.open.as_mut() else {
+        let risks = self.risks_of(&ws);
+        let Some(open) = self.open.as_ref() else {
             return;
         };
-        let at = open.at;
-        let marked = |chunk: &Chunk| risk_of(chunk, &risks).is_some();
-        let found = if forward {
-            open.chunks
-                .iter()
-                .enumerate()
-                .skip(at.saturating_add(1))
-                .find(|(_, chunk)| marked(chunk))
-        } else {
-            open.chunks
-                .iter()
-                .enumerate()
-                .take(at)
-                .rev()
-                .find(|(_, chunk)| marked(chunk))
+        let marked = |at: &usize| {
+            let chunk = open.chunks.get(*at);
+            chunk.is_some_and(|chunk| risk_of(chunk, risks).is_some())
         };
-        match found.map(|(index, _)| index) {
-            Some(index) => open.go_to(index),
-            None => self.say("No more risky chunks that way"),
+        let found = if forward {
+            self.walked(open).filter(|&at| at > open.at).find(marked)
+        } else {
+            self.walked(open).filter(|&at| at < open.at).rfind(marked)
+        };
+        match (found, self.open.as_mut()) {
+            (Some(found), Some(open)) => open.go_to(found),
+            _ => self.say("No more risky chunks that way"),
         }
     }
 
@@ -490,12 +578,13 @@ impl ReviewPane {
             .unwrap_or(self.body_rows)
             .saturating_sub(1)
             .max(1);
-        let at = self.open.as_ref().map_or(0, |open| open.at);
         match name {
-            "]" => self.go_to(at.saturating_add(1)),
-            "[" => self.go_to(at.saturating_sub(1)),
-            "g" | "home" => self.go_to(0),
-            "G" | "end" => self.go_to(usize::MAX),
+            "]" => self.step(true),
+            "[" => self.step(false),
+            "g" | "home" => self.settle(0),
+            "G" | "end" => self.settle(usize::MAX),
+            "V" => self.toggle_viewed(),
+            "L" => self.toggle_since_view(),
             "}" => self.jump_risky(true),
             "{" => self.jump_risky(false),
             "j" | "down" => self.scroll(Move::Down(1)),
@@ -508,12 +597,6 @@ impl ReviewPane {
             "r" => self.reload(),
             "q" | "escape" | "ctrl-c" => self.leave(),
             _ => {}
-        }
-    }
-
-    fn go_to(&mut self, at: usize) {
-        if let Some(open) = self.open.as_mut() {
-            open.go_to(at);
         }
     }
 
@@ -558,18 +641,36 @@ impl ReviewPane {
             .iter()
             .filter(|chunk| risk_of(chunk, self.risks_of(&open.ws)).is_some())
             .count();
+        let viewed = (0..open.chunks.len())
+            .filter(|&at| self.is_viewed(open, at))
+            .count();
+        let chunk = open.chunk().filter(|_| self.on_chunk(open));
+        let scope = match (self.since_view, viewed) {
+            (true, _) => format!(" · since last view, {viewed} viewed hidden"),
+            (false, 0) => String::new(),
+            (false, _) => format!(" · {viewed} viewed"),
+        };
         let counts = format!(
-            "chunk {} of {} · {risky} risky · {}",
-            if open.chunks.is_empty() {
-                0
-            } else {
-                open.at.saturating_add(1)
-            },
-            open.chunks.len(),
+            "chunk {} of {} · {risky} risky · {}{scope}",
+            self.walked(open)
+                .position(|at| at == open.at)
+                .map_or(0, |at| at.saturating_add(1)),
+            self.walked(open).count(),
             plural(notes_in(&open.chunks, &open.notes).len(), "note"),
         );
-        let chunk = open.chunk();
+        let marked = chunk.is_some() && self.is_viewed(open, open.at);
         let body = match chunk {
+            Some(found) if marked => {
+                let changed = found
+                    .lines
+                    .iter()
+                    .filter(|line| line.starts_with(['+', '-']))
+                    .count();
+                vec![BodyLine {
+                    kind: LineKind::Context,
+                    text: format!("Viewed · {} hidden", plural(changed, "changed line")),
+                }]
+            }
             Some(found) if found.kind == ChunkKind::Hunk => found
                 .lines
                 .iter()
@@ -590,9 +691,9 @@ impl ReviewPane {
                 text: if open.loading {
                     LOADING.to_owned()
                 } else {
-                    open.failed
-                        .clone()
-                        .unwrap_or_else(|| EMPTY_REVIEW.to_owned())
+                    let none_left = self.since_view && !open.chunks.is_empty();
+                    let empty = if none_left { NOTHING_NEW } else { EMPTY_REVIEW };
+                    open.failed.clone().unwrap_or_else(|| empty.to_owned())
                 },
             }],
         };
@@ -706,6 +807,51 @@ mod tests {
             iceboxed,
             risks,
         }
+    }
+
+    fn shown(pane: &mut ReviewPane) -> (String, String) {
+        match pane.view() {
+            ReviewView::Chunk(chunk) => {
+                let body = chunk.body.first().map(|line| line.text.clone());
+                (chunk.counts, body.unwrap_or_default())
+            }
+            ReviewView::List { .. } => (String::new(), String::new()),
+        }
+    }
+
+    #[test]
+    fn a_viewed_chunk_collapses_and_since_view_walks_only_the_rest() {
+        let mut pane = opened(vec![row("w", "t", false, Vec::new())]);
+        press(&mut pane, &["V"]);
+        let collapsed = shown(&mut pane);
+        let effects = pane.take_effects();
+        press(&mut pane, &["L"]);
+        let narrowed = shown(&mut pane);
+        press(&mut pane, &["V"]);
+        let empty = shown(&mut pane);
+
+        assert!(matches!(
+            effects.last(),
+            Some(Effect::Viewed { review, seen }) if review == "ws:w" && seen.len() == 1
+        ));
+        assert_eq!(
+            [collapsed, narrowed, empty],
+            [
+                (
+                    "chunk 1 of 2 · 0 risky · 0 notes · 1 viewed",
+                    "Viewed · 3 changed lines hidden"
+                ),
+                (
+                    "chunk 1 of 1 · 0 risky · 0 notes · since last view, 1 viewed hidden",
+                    "-x"
+                ),
+                (
+                    "chunk 0 of 0 · 0 risky · 0 notes · since last view, 2 viewed hidden",
+                    "Nothing changed since your last view"
+                ),
+            ]
+            .map(|(counts, body)| (counts.to_owned(), body.to_owned()))
+        );
     }
 
     fn press(pane: &mut ReviewPane, names: &[&str]) {

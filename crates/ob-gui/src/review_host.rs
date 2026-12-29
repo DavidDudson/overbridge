@@ -17,6 +17,7 @@ use ob_proto::gui::{DiffView, Review};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
+use crate::viewed_file;
 
 /// The overlay has no height of its own to measure.
 const SIZE: Size = Size {
@@ -103,7 +104,8 @@ impl Job {
     pub(crate) fn run(self) -> Done {
         let daemon = self.daemon.clone();
         match self.effect.clone() {
-            Effect::Refresh => Done::List(read_list(daemon.as_ref())),
+            // `ReviewHost::jobs` saves viewed marks itself
+            Effect::Refresh | Effect::Viewed { .. } => Done::List(read_list(daemon.as_ref())),
             Effect::LoadDiff { ws } => {
                 let chunks = load_chunks(daemon.as_ref(), &ws);
                 Done::Diff { ws, chunks }
@@ -139,6 +141,8 @@ pub(crate) struct ReviewHost {
     wheel: f32,
     /// The chunk's clip and its lines, as last painted.
     pub(crate) drawn: (gpui::ScrollHandle, gpui::ScrollHandle),
+    /// Where the viewed marks are saved.
+    kept: Option<PathBuf>,
 }
 
 /// A chunk in the parts the window lays out: the head and foot stay put, the body scrolls.
@@ -160,7 +164,15 @@ impl ReviewHost {
             note: None,
             wheel: 0.0,
             drawn: Default::default(),
+            kept: None,
         }
+    }
+
+    /// Keeps the viewed marks under `root`, starting from those already there.
+    pub(crate) fn keeping(mut self, root: PathBuf) -> Self {
+        self.pane.set_viewed(viewed_file::load(&root));
+        self.kept = Some(root);
+        self
     }
 
     /// Takes the window's height in text rows.
@@ -208,10 +220,10 @@ impl ReviewHost {
     }
 
     fn jobs(&mut self) -> Vec<Job> {
-        self.pane
-            .take_effects()
+        let effects = self.pane.take_effects();
+        effects
             .into_iter()
-            .map(|effect| self.job(effect))
+            .filter_map(|effect| self.unsaved(effect))
             .collect()
     }
 
@@ -221,6 +233,17 @@ impl ReviewHost {
 
     pub(crate) fn noting(&self) -> bool {
         self.pane.noting()
+    }
+
+    /// Saves viewed marks here, in the order pressed; anything else is a job.
+    fn unsaved(&self, effect: Effect) -> Option<Job> {
+        let Effect::Viewed { review, seen } = effect else {
+            return Some(self.job(effect));
+        };
+        if let Some(root) = &self.kept {
+            viewed_file::keep(root, &review, seen);
+        }
+        None
     }
 
     /// For when the pane opens.

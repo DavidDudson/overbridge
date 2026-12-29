@@ -603,7 +603,8 @@ impl Shell {
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
+        let kept = keep.then(|| root.clone());
+        let reviews = ReviewsHost::new(root.clone(), daemon.clone(), kept);
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -1376,7 +1377,11 @@ impl Shell {
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
+                // only the review diff keeps viewed marks
+                Effect::ThreadReply { .. }
+                | Effect::ThreadResolve { .. }
+                | Effect::Viewed { .. }
+                | Effect::None => {}
             }
         }
         full
