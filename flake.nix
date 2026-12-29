@@ -43,7 +43,20 @@
           binsCommon = common // { pname = "overbridge-bins"; cargoExtraArgs = "--locked -p ob -p obd -p ob-hook"; doCheck = false; };
           # The dependency build takes the same packages, so Cargo resolves the same features and reuses it. No `cargo check` pass:
           # a release build reads none of its output.
-          bins = craneLib.buildPackage (binsCommon // { cargoArtifacts = buildDeps (binsCommon // { cargoCheckCommand = "true"; }); });
+          sourceBins = craneLib.buildPackage (binsCommon // { cargoArtifacts = buildDeps (binsCommon // { cargoCheckCommand = "true"; }); });
+          # A release tag carries the URL and hash of each Linux archive the release built. `main` has no such file.
+          prebuilt = if builtins.pathExists ./nix/prebuilt.json then builtins.fromJSON (builtins.readFile ./nix/prebuilt.json) else null;
+          asset = if prebuilt != null && prebuilt.version == version then prebuilt.assets.${s} or null else null;
+          releaseBins = pkgs.stdenv.mkDerivation {
+            pname = "overbridge-prebuilt";
+            inherit version;
+            src = pkgs.fetchurl asset;
+            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+            buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+            dontStrip = true;
+            installPhase = "install -Dm755 -t $out/bin ob obd ob-hook";
+          };
+          bins = if asset == null then sourceBins else releaseBins;
           bin = name: script: pkgs.runCommand "${name}-${version}" { pname = name; inherit version; meta.mainProgram = name; } ''
             install -Dm755 ${bins}/bin/${name} $out/bin/${name}
             ${script}
