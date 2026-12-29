@@ -77,6 +77,20 @@ impl DiffColumn {
         }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+        if !self.narrow {
+            self.undock_tasks();
+        }
+    }
+
+    /// Only a window with one pane docks the tasks, and a saved layout may still have them docked.
+    fn undock_tasks(&mut self) {
+        if self.docked == Some(Docked::Tasks) {
+            self.docked = None;
+            self.sides = self.sides.with_tasks();
+            if let Some(side) = self.sides.side_of(Content::Tasks) {
+                self.reveal(side);
+            }
+        }
     }
 
     fn widen(&mut self) {
@@ -365,6 +379,23 @@ mod tests {
         });
 
         assert_eq!(kept, [Some(Docked::Tasks), None]);
+    }
+
+    #[test]
+    fn a_wide_window_moves_docked_tasks_to_the_side_beside_the_agent() {
+        let kept = [None, Some(800.0)].map(|width| {
+            let mut column = DiffColumn {
+                docked: Some(Docked::Tasks),
+                ..DiffColumn::default()
+            };
+            column.fit(width);
+            (column.docked, column.sides.side_of(Content::Tasks))
+        });
+
+        assert_eq!(
+            kept,
+            [(Some(Docked::Tasks), None), (None, Some(Side::Right))]
+        );
     }
 
     #[test]

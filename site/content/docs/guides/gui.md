@@ -29,7 +29,7 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Screensaver
 
-**Start screensaver** in the command palette covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+The moon button in the title bar, or **Start screensaver** in the command palette, covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
 
 {{<demo name="gui-screensaver" />}}
 
@@ -75,7 +75,7 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Tasks panel
 
-A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its task list where the diff was. The panel counts what is done, marks each task's state, lists acceptance criteria below, and stays up when you switch workspace. Hide it with its close button or `Alt-K`, and the diff is back as it was. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
+Either side of the split can show **Tasks**, picked from its menu like the diff or Claude. A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, shows it on the side beside Claude. The panel counts what is done, marks each task's state, says what raised it (a CI failure, a merge conflict, review comments or a message) and what it waits on, and lists acceptance criteria below. It follows the workspace you switch to, and the window remembers it across restarts. Hide it with its close button or `Alt-K`, and the side shows what it did before. A window too narrow to split shows the list in place of the pane. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
 ## Inbox panel
 
