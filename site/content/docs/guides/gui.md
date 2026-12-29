@@ -83,6 +83,10 @@ The buttons under the list act on the selected pull request, with or without a w
 
 {{<demo name="gui-pr-actions" />}}
 
+The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
+
+{{<demo name="gui-pr-decorators" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.

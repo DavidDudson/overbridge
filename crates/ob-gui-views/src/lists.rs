@@ -24,6 +24,7 @@ use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Entry, RowAct, Stage, listing, offers, stacks, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
+use crate::work_decor::pr_spans;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
@@ -1225,13 +1226,16 @@ impl PrsPane {
         changed
     }
 
-    /// The reviews list is on screen, was read without fault and holds nothing.
+    /// The reviews list is on screen, was read without fault or note and holds nothing.
     #[must_use]
     pub fn no_reviews(&self) -> bool {
         !self.yours
             && self.asked.error().is_none()
             && self.refused.is_none()
-            && self.asked.model().is_some_and(|list| list.rows.is_empty())
+            && self
+                .asked
+                .model()
+                .is_some_and(|list| list.rows.is_empty() && list.note.is_none())
     }
 
     #[must_use]
@@ -1479,6 +1483,7 @@ impl PrsPane {
                 Token::StatusAttention,
             ));
         }
+        out.extend(list.note.as_deref().map(error_line));
         if list.rows.is_empty() {
             out.push(ViewLine::plain("No PRs", Token::InkMuted));
         }
@@ -1503,7 +1508,9 @@ impl PrsPane {
                     Token::InkBright,
                 ));
             }
-            out.extend(row_lines(pr, index == self.cursor));
+            let [mut head, facts] = row_lines(pr, index == self.cursor);
+            head.spans.extend(pr_spans(pr, &list.columns));
+            out.extend([head, facts]);
             if index == self.cursor {
                 out.extend(change_lines(pr));
             }
@@ -1518,7 +1525,9 @@ impl PrsPane {
                 Token::InkBright,
             ));
             for entry in entries {
-                out.push(selected_at(yours_line(&entry), index == self.cursor));
+                let mut line = yours_line(&entry);
+                line.spans.extend(pr_spans(entry.row, &list.columns));
+                out.push(selected_at(line, index == self.cursor));
                 index = index.saturating_add(1);
             }
         }
@@ -2884,6 +2893,29 @@ mod tests {
     }
 
     #[test]
+    fn a_decorated_row_shows_its_fields_and_badges_and_the_list_its_note() {
+        let body = json!({"kind": "prs", "at": 0, "columns": ["size"], "note": "decorator x: boom", "rows": [{
+            "repo": "app", "number": 1, "title": "t", "url": "u1", "author": "dev", "draft": false,
+            "updatedAt": "", "decor": {"fields": {"size": "XL"}, "badges": [{"text": "hot"}]},
+        }]});
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&body.to_string()), PrKind::Prs);
+        press(&mut pane, &["tab"]);
+
+        let lines = pane.lines();
+        assert_eq!(
+            texts(&lines),
+            [
+                "reviews [prs]",
+                "! decorator x: boom",
+                "Ready to merge (1)",
+                "  app#1 t  dev  XL  hot",
+            ]
+        );
+        assert_eq!(lines[1].failure(), Some("decorator x: boom"));
+    }
+
+    #[test]
     fn prs_group_by_stage_and_tab_switches_to_the_reviews_list() {
         let mut pane = PrsPane::new();
         pane.refresh(&served(PRS), PrKind::Prs);
@@ -2926,10 +2958,13 @@ mod tests {
         let on_yours = pane.no_reviews();
         press(&mut pane, &["tab"]);
         pane.refresh(&served(REVIEWS), PrKind::Reviews);
+        let listed = pane.no_reviews();
+        let noted = r#"{"kind":"reviews","at":2,"note":"decorator x: boom","rows":[]}"#;
+        pane.refresh(&served(noted), PrKind::Reviews);
 
         assert_eq!(
-            [unread, read, on_yours, pane.no_reviews()],
-            [false, true, false, false]
+            [unread, read, on_yours, listed, pane.no_reviews()],
+            [false, true, false, false, false]
         );
     }
 

@@ -49,6 +49,8 @@ mod pr_automerge;
 mod pr_body;
 mod pr_checks;
 mod pr_context;
+mod pr_decor;
+pub use pr_decor::pr_decor;
 mod pr_receipts;
 mod pr_request_reviews;
 mod pr_stage;

@@ -129,7 +129,7 @@ fn badge_of(badge: Badge) -> WorkBadge {
     }
 }
 
-fn served((decor, error): (ListDecor, Option<String>)) -> Decor {
+pub(crate) fn served((decor, error): (ListDecor, Option<String>)) -> Decor {
     let rows: HashMap<String, WorkDecor> = decor
         .rows
         .into_iter()
