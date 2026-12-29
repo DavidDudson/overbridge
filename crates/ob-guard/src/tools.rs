@@ -210,7 +210,16 @@ impl<'a> Scope<'a> {
 /// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
 fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
-    let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+    // quoted only when a shell would need it, so deny rules match as they do on `gh`
+    let quoted = |text: &str| {
+        let plain = |ch: char| ch.is_ascii_alphanumeric() || "_./:=@,-".contains(ch);
+
+        if !text.is_empty() && text.chars().all(plain) {
+            text.to_owned()
+        } else {
+            format!("'{}'", text.replace('\'', r"'\''"))
+        }
+    };
     let word = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
     let number = input.get("number").map(word);
     let flags = input
@@ -454,6 +463,19 @@ mod tests {
             ),
             None => assert_eq!(verdict, Verdict::Allow),
         }
+    }
+
+    #[test]
+    fn a_pr_tool_reads_as_the_command_a_deny_rule_names() {
+        let input = json!({ "number": "12", "base": "main", "title": "two words" });
+        let got = input
+            .as_object()
+            .and_then(|map| pr_tool_command("mcp__overbridge__gh_pr_edit", map));
+
+        assert_eq!(
+            got.as_deref(),
+            Some("gh pr edit 12 --base main --title 'two words'")
+        );
     }
 
     #[test]

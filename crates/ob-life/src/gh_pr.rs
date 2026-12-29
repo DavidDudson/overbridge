@@ -1,11 +1,11 @@
 //! `gh pr <create|edit|ready|merge> [--in <repo>] ...`: the real `gh pr` in the repo's worktree, metered. A write
 //! drops what the server's cache holds, and a new PR is recorded against the workspace.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_gh::{GhCall, GhProcess, RateGate, system_clock};
-use ob_guard::gh_write::{Write, pr_write};
+use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
 use ob_stacks::worktree_path;
 
@@ -18,55 +18,11 @@ use crate::state::{read_state_value, repo_names, require_ws, workspace};
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
 const GIT_LIMIT: Duration = Duration::from_secs(10);
-/// Flags of the four verbs whose next word is a value, so `--in` there is data.
-const VALUE_FLAGS: &[&str] = &[
-    "-t",
-    "--title",
-    "-b",
-    "--body",
-    "-F",
-    "--body-file",
-    "-B",
-    "--base",
-    "-H",
-    "--head",
-    "-a",
-    "--assignee",
-    "-l",
-    "--label",
-    "-m",
-    "--milestone",
-    "-p",
-    "--project",
-    "-r",
-    "--reviewer",
-    "-R",
-    "--repo",
-    "-T",
-    "--template",
-    "--recover",
-    "--subject",
-    "--author-email",
-    "--match-head-commit",
-    "--add-assignee",
-    "--add-label",
-    "--add-project",
-    "--add-reviewer",
-    "--remove-assignee",
-    "--remove-label",
-    "--remove-project",
-    "--remove-reviewer",
-];
-
 /// The words for `gh`, and the repo `--in` names.
 fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
     let mut named = None;
     let mut rest = words.iter();
-    // `-m` is --merge there, not --milestone
-    let takes_value =
-        |word: &str| VALUE_FLAGS.contains(&word) && !(verb == "merge" && word == "-m");
-
     while let Some(&word) = rest.next() {
         if word == "--in" {
             let repo = rest
@@ -77,7 +33,7 @@ fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>),
             named = Some(repo.to_owned());
         } else {
             kept.push(word.to_owned());
-            if takes_value(word) {
+            if takes_value(verb, word) {
                 kept.extend(rest.next().map(|value| (*value).to_owned()));
             }
         }
@@ -95,6 +51,33 @@ fn reads_stdin(words: &[String]) -> bool {
         })
 }
 
+/// `gh` may run in another folder than the caller's, so the files it is told to read are made absolute.
+fn absolute_files(words: Vec<String>, from: &Path) -> Vec<String> {
+    let at = |file: &str| match file {
+        "-" => file.to_owned(),
+        _ => from.join(file).to_string_lossy().into_owned(),
+    };
+
+    words
+        .into_iter()
+        .scan(false, |value, word| {
+            if std::mem::replace(value, false) {
+                return Some(at(&word));
+            }
+            *value = matches!(word.as_str(), "-F" | "--body-file" | "--recover");
+            let joined = ["--body-file=", "--recover=", "-F"]
+                .iter()
+                .find_map(|flag| {
+                    word.strip_prefix(flag)
+                        .filter(|file| !file.is_empty())
+                        .map(|file| format!("{flag}{}", at(file)))
+                });
+
+            Some(joined.unwrap_or(word))
+        })
+        .collect()
+}
+
 /// The repo `-R` points `gh` at.
 fn repo_flag(words: &[String]) -> Option<&str> {
     words
@@ -108,7 +91,7 @@ fn repo_flag(words: &[String]) -> Option<&str> {
         })
 }
 
-fn invalidate_path(slug: &str, write: &Write) -> String {
+fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> String {
     let numbers: Vec<String> = write.numbers.iter().map(u64::to_string).collect();
     let numbers = if write.wide || numbers.is_empty() {
         String::new()
@@ -116,7 +99,10 @@ fn invalidate_path(slug: &str, write: &Write) -> String {
         format!("&numbers={}", numbers.join(","))
     };
 
-    format!("/gh/invalidate?repo={slug}{numbers}")
+    // `ws` also refreshes the workspace's card
+    let ws = ws.map_or_else(String::new, |ws| format!("&ws={ws}"));
+
+    format!("/gh/invalidate?repo={slug}{ws}{numbers}")
 }
 
 /// Where `gh` runs, and the workspace and repo that is: `--in`, else the worktree the caller is in, else the
@@ -159,7 +145,7 @@ fn target(
     Ok((dir, Some((ws.clone(), repo.clone()))))
 }
 
-fn slug_of(dir: &std::path::Path) -> Option<String> {
+fn slug_of(dir: &Path) -> Option<String> {
     ob_git::git_text(dir, &["remote", "get-url", "origin"], GIT_LIMIT)?
         .trim()
         .parse::<GithubRepo>()
@@ -182,6 +168,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     {
         return Err(Failure::say(hold.reason));
     }
+    let words = absolute_files(words, &ctx.env.cwd);
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
     let path = (ctx.var)("PATH");
     let call = GhCall::new(&words, LIMIT)
@@ -195,7 +182,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         .map(str::to_owned)
         .or_else(|| slug_of(&dir));
     if let (Some(obd), Some(slug), Some(write)) = (ctx.obd, slug, pr_write(&words)) {
-        drop(obd.call("POST", &invalidate_path(&slug, &write), None));
+        drop(obd.call(
+            "POST",
+            &invalidate_path(&slug, held.as_ref().map(|(ws, _)| ws.as_str()), &write),
+            None,
+        ));
     }
     let done = done.map_err(|err| Failure::say(err.to_string()))?;
     let wrote = ctx
@@ -246,13 +237,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::numbered("pr merge 12 --squash", "/gh/invalidate?repo=o/r&numbers=12")]
-    #[case::current_branch("pr ready", "/gh/invalidate?repo=o/r")]
-    #[case::created("pr create --fill", "/gh/invalidate?repo=o/r")]
+    #[case::numbered("pr merge 12 --squash", "/gh/invalidate?repo=o/r&ws=w&numbers=12")]
+    #[case::current_branch("pr ready", "/gh/invalidate?repo=o/r&ws=w")]
+    #[case::number_in_a_title("pr edit --title 2026 12", "/gh/invalidate?repo=o/r&ws=w&numbers=12")]
+    #[case::url_in_a_body(
+        "pr edit --body https://github.com/o/r/issues/5",
+        "/gh/invalidate?repo=o/r&ws=w"
+    )]
+    #[case::created("pr create --fill", "/gh/invalidate?repo=o/r&ws=w")]
     fn drops_what_the_write_changed(#[case] line: &str, #[case] want: &str) {
         let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
-        let got = pr_write(&words).map(|write| invalidate_path("o/r", &write));
+        let got = pr_write(&words).map(|write| invalidate_path("o/r", Some("w"), &write));
 
         assert_eq!(got.as_deref(), Some(want));
+    }
+
+    #[rstest]
+    #[case::pair(&["--body-file", "pr.md"], &["--body-file", "/c/pr.md"])]
+    #[case::joined(&["--body-file=pr.md", "-Fn.md"], &["--body-file=/c/pr.md", "-F/c/n.md"])]
+    #[case::stdin_and_rooted(&["-F", "-", "--recover", "/r"], &["-F", "-", "--recover", "/r"])]
+    fn reads_files_from_the_callers_folder(#[case] words: &[&str], #[case] want: &[&str]) {
+        assert_eq!(absolute_files(owned(words), Path::new("/c")), owned(want));
     }
 }

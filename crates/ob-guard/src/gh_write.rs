@@ -119,6 +119,67 @@ pub(crate) fn own_gh(args: &[String]) -> Option<&[String]> {
     }
 }
 
+/// Flags of the `gh pr` write verbs whose next word is a value.
+const VALUE_FLAGS: &[&str] = &[
+    "-t",
+    "--title",
+    "-b",
+    "--body",
+    "-F",
+    "--body-file",
+    "-B",
+    "--base",
+    "-H",
+    "--head",
+    "-a",
+    "--assignee",
+    "-l",
+    "--label",
+    "-m",
+    "--milestone",
+    "-p",
+    "--project",
+    "-r",
+    "--reviewer",
+    "-R",
+    "--repo",
+    "-T",
+    "--template",
+    "--recover",
+    "--subject",
+    "--author-email",
+    "--match-head-commit",
+    "--add-assignee",
+    "--add-label",
+    "--add-project",
+    "--add-reviewer",
+    "--remove-assignee",
+    "--remove-label",
+    "--remove-project",
+    "--remove-reviewer",
+];
+
+/// Whether `word` after `gh pr <verb>` takes the next word as its value.
+#[must_use]
+pub fn takes_value(verb: &str, word: &str) -> bool {
+    // `-m` is --merge there, not --milestone
+    VALUE_FLAGS.contains(&word) && !(verb == "merge" && word == "-m")
+}
+
+/// The words that are neither a flag's value.
+fn positionals<'word>(verb: &str, words: &[&'word str]) -> Vec<&'word str> {
+    words
+        .iter()
+        .scan(false, |value, &word| {
+            let is_value = std::mem::replace(value, false);
+            *value = !is_value && takes_value(verb, word);
+
+            Some((!is_value && !word.starts_with('-')).then_some(word))
+        })
+        .flatten()
+        .collect()
+}
+
 /// What the words of one `gh pr` call write.
 #[must_use]
 pub fn pr_write(args: &[String]) -> Option<Write> {
@@ -143,6 +204,13 @@ fn gh_call(args: &[String]) -> Option<Write> {
 
     match words.as_slice() {
         ["api", rest @ ..] => api_write(rest),
+        [
+            "pr",
+            verb @ ("create" | "edit" | "ready" | "merge"),
+            rest @ ..,
+        ] => Some(Write::one(
+            item_number(&positionals(verb, rest)).filter(|_| *verb != "create"),
+        )),
         ["issue" | "pr", verb, rest @ ..] if ITEM_VERBS.contains(verb) => {
             Some(Write::one(item_number(rest).filter(|_| *verb != "create")))
         }
