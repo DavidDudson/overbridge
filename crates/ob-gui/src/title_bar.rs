@@ -6,10 +6,13 @@ use gpui::{
     div, px, svg,
 };
 use gpui_component::TitleBar as Bar;
-use ob_gui_api::control_ids::{ControlId, SCREEN_FLEET, TITLE_SETTINGS, TITLE_SHORTCUTS};
+use ob_gui_api::control_ids::{
+    ControlId, SCREEN_FLEET, TITLE_CLOSE_WINDOW, TITLE_SETTINGS, TITLE_SHORTCUTS,
+};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
+use crate::click_log;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::icon::FULL_PATH;
@@ -124,11 +127,18 @@ impl RenderOnce for TitleBar {
                 })
             });
         let close = self.on_close_window;
+        let close = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+            click_log::record(TITLE_CLOSE_WINDOW, window, cx);
+            match &close {
+                Some(close) => close(event, window, cx),
+                None => window.remove_window(),
+            }
+        };
         Bar::new()
             .h(px(f32::from(size::TITLE_BAR)))
             .bg(paint(&theme, Some(Token::Deck)))
             .pr(px(f32::from(space::S8)))
-            .when_some(close, |bar, close| bar.on_close_window(close))
+            .on_close_window(close)
             .child(
                 div()
                     .flex()

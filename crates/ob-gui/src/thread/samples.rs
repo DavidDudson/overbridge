@@ -4,7 +4,7 @@ use gpui::{
 };
 use gpui_component::input::TextareaState;
 use ob_gui_api::Theme;
-use ob_gui_api::control_ids::GALLERY;
+use ob_gui_api::control_ids::{COMPOSER_AGENT, COMPOSER_PERMISSION, ControlId, GALLERY};
 use ob_gui_api::metrics::size;
 
 use super::approval_prompt::{ApprovalPrompt, Ask};
@@ -255,10 +255,17 @@ fn sample_input(id: &str, window: &mut Window, cx: &mut App) -> Entity<TextareaS
     input
 }
 
-fn picker(id: SharedString, options: &[&'static str], window: &mut Window, cx: &mut App) -> Picker {
+fn picker(
+    (id, control): (SharedString, ControlId),
+    options: &[&'static str],
+    window: &mut Window,
+    cx: &mut App,
+) -> Picker {
     let options: Vec<SharedString> = options.iter().map(|&option| option.into()).collect();
     let state = window
-        .use_keyed_state(id, cx, |window, cx| Select::state(&options, 0, window, cx))
+        .use_keyed_state(id, cx, |window, cx| {
+            Select::state(control, &options, 0, window, cx)
+        })
         .read(cx)
         .clone();
     Picker { state, options }
@@ -272,13 +279,13 @@ impl RenderOnce for ComposerSample {
             .read(cx)
             .clone();
         let agent = picker(
-            format!("{id}-agent").into(),
+            (format!("{id}-agent").into(), COMPOSER_AGENT),
             &["Claude Code", "Codex"],
             window,
             cx,
         );
         let permission = picker(
-            format!("{id}-permission").into(),
+            (format!("{id}-permission").into(), COMPOSER_PERMISSION),
             &["Ask before edits", "Edit freely", "Plan first"],
             window,
             cx,

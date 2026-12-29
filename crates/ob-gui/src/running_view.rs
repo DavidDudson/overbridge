@@ -12,6 +12,7 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::apps_menu::Row;
 use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
@@ -193,6 +194,19 @@ struct Look<'a> {
     on_intent: &'a OnIntent,
 }
 
+/// A button's click would reach its row too and be recorded twice, so this stops it there and
+/// selects the row itself.
+fn row_button_intent(row: &Row, on_intent: &OnIntent) -> OnIntent {
+    let on_intent = Rc::clone(on_intent);
+    let row = row.clone();
+
+    Rc::new(move |intent, window, cx| {
+        cx.stop_propagation();
+        on_intent(Intent::Select(Box::new(row.clone())), window, cx);
+        on_intent(intent, window, cx);
+    })
+}
+
 fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement + use<> {
     let &Look {
         now_ms,
@@ -204,13 +218,14 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         ..
     } = look;
     let app = &entry.app;
+    let pressed = row_button_intent(app, on_intent);
     let open = app.url.clone().map(|url| {
         button(
             (("running-open", index), RUNNING_OPEN),
             "Open",
             Intent::Open(url),
             theme,
-            on_intent,
+            &pressed,
         )
     });
     let toggle = button(
@@ -218,7 +233,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         app.toggle.label(),
         Intent::Toggle(Box::new(app.clone())),
         theme,
-        on_intent,
+        &pressed,
     )
     .disabled(down || app.blocked);
     let go = entry.goes_to.clone().map(|ws| {
@@ -230,7 +245,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
             },
             Intent::GoTo(ws),
             theme,
-            on_intent,
+            &pressed,
         )
     });
     let state = if app.on { Token::Ink } else { Token::InkMuted };

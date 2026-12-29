@@ -370,6 +370,17 @@ fn a_press_in_the_window_is_recorded() -> Result<(), String> {
         found, allowed,
         "a raw press handler: take it through `on_press` with a `ControlId` from `control_ids.rs`"
     );
+    let mut selects = Vec::new();
+    files_holding(
+        &crates.join("ob-gui/src"),
+        "SelectState::new(",
+        &mut selects,
+    )?;
+    assert_eq!(
+        selects,
+        [crates.join("ob-gui/src/controls/select.rs")],
+        "a select made outside `Select::state` records no pick"
+    );
     Ok(())
 }
 

@@ -9,8 +9,11 @@ use gpui::{
     UniformListScrollHandle, Window, div, px, rgb, uniform_list,
 };
 use ob_gui_api::control_ids::{
-    CHECKS_FILTER, CHECKS_KEEP, CHECKS_KILL_CONFIRM, CHECKS_SELECT, CHECKS_SORT, CHECKS_SPLIT,
-    CHECKS_TAB, CHECKS_THRESHOLD, CHECKS_WINDOW,
+    CHECKS_FILTER, CHECKS_GROUP_CLOSE, CHECKS_GROUP_EXACT, CHECKS_GROUP_TARGET, CHECKS_KEEP,
+    CHECKS_KILL_CONFIRM, CHECKS_SELECT, CHECKS_SORT, CHECKS_SPLIT_KIND, CHECKS_SPLIT_WORKSPACE,
+    CHECKS_TAB_BASH, CHECKS_TAB_COMMANDS, CHECKS_TAB_QUEUE, CHECKS_TAB_REPL, CHECKS_TAB_RUNS,
+    CHECKS_TAB_TARGETS, CHECKS_TAB_TOOLS, CHECKS_THRESHOLD, CHECKS_WINDOW_ALL, CHECKS_WINDOW_DAY,
+    CHECKS_WINDOW_HOUR, CHECKS_WINDOW_WEEK, ControlId,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -32,6 +35,24 @@ use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
 
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const WINDOW_CONTROLS: [ControlId; 4] = [
+    CHECKS_WINDOW_HOUR,
+    CHECKS_WINDOW_DAY,
+    CHECKS_WINDOW_WEEK,
+    CHECKS_WINDOW_ALL,
+];
+const TAB_CONTROLS: [ControlId; 7] = [
+    CHECKS_TAB_QUEUE,
+    CHECKS_TAB_RUNS,
+    CHECKS_TAB_TARGETS,
+    CHECKS_TAB_COMMANDS,
+    CHECKS_TAB_BASH,
+    CHECKS_TAB_REPL,
+    CHECKS_TAB_TOOLS,
+];
+const SPLIT_CONTROLS: [ControlId; 2] = [CHECKS_SPLIT_KIND, CHECKS_SPLIT_WORKSPACE];
+const GROUPING_CONTROLS: [ControlId; 3] =
+    [CHECKS_GROUP_EXACT, CHECKS_GROUP_CLOSE, CHECKS_GROUP_TARGET];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ChecksPick {
@@ -161,24 +182,55 @@ fn tabs(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> Control {
     let entries = shown
         .tabs
         .iter()
+        .zip(TAB_CONTROLS)
         .enumerate()
-        .map(|(at, title)| {
+        .map(|(at, (title, control))| {
             let on_press = pressing(pick, ChecksPick::Tab, at);
-            press_entry(title, Some(at == shown.tab), CHECKS_TAB, &on_press)
+            press_entry(title, Some(at == shown.tab), control, &on_press)
         })
         .collect();
     let items = shown
         .tabs
         .iter()
-        .map(|title| TabItem::new(*title))
+        .zip(TAB_CONTROLS)
+        .map(|(title, control)| TabItem::new(*title).control(control))
         .collect();
+    let [first, ..] = TAB_CONTROLS;
     let select = choosing(pick, ChecksPick::Tab);
     let strip = TabStrip::new("checks-tabs", items, shown.tab, theme)
-        .on_press(CHECKS_TAB, move |at, window, cx| select(at, window, cx));
+        .on_press(first, move |at, window, cx| select(at, window, cx));
     Control {
         width: shown.tabs.iter().map(|title| button_width(title)).sum(),
         inline: strip.into_any_element(),
         entries,
+    }
+}
+
+/// Two splits by trend, or three groupings of commands.
+fn split_choice(
+    splits: &[&'static str],
+    selected: usize,
+    theme: &Theme,
+    pick: &OnPick,
+) -> Option<Control> {
+    let on_select = choosing(pick, ChecksPick::Split);
+    let id = "checks-split";
+    match *splits {
+        [first, second] => Some(Control::choice(
+            (id, &SPLIT_CONTROLS),
+            &[first, second],
+            selected,
+            theme,
+            &on_select,
+        )),
+        [first, second, third] => Some(Control::choice(
+            (id, &GROUPING_CONTROLS),
+            &[first, second, third],
+            selected,
+            theme,
+            &on_select,
+        )),
+        _ => None,
     }
 }
 
@@ -187,7 +239,7 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
     let window = shown.window.map(|selected| {
         let on_select = choosing(pick, ChecksPick::Window);
         Control::choice(
-            ("checks-window", CHECKS_WINDOW),
+            ("checks-window", &WINDOW_CONTROLS),
             &WINDOWS,
             selected,
             theme,
@@ -214,16 +266,9 @@ pub(crate) fn header(shown: &ChecksScreen, theme: &Theme, pick: &OnPick) -> View
             &on_press,
         )
     });
-    let split = shown.split.map(|selected| {
-        let on_select = choosing(pick, ChecksPick::Split);
-        Control::choice(
-            ("checks-split", CHECKS_SPLIT),
-            shown.splits,
-            selected,
-            theme,
-            &on_select,
-        )
-    });
+    let split = shown
+        .split
+        .and_then(|selected| split_choice(shown.splits, selected, theme, pick));
 
     let (lead, trail) = if shown.split_leads {
         (split, None)

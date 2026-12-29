@@ -103,17 +103,18 @@ impl Control {
     }
 
     /// A segmented control in the row, and its choices as entries in the menu.
-    pub(crate) fn choice(
-        (id, control): (&'static str, ControlId),
-        labels: &[&'static str],
+    pub(crate) fn choice<const N: usize>(
+        (id, controls): (&'static str, &[ControlId; N]),
+        labels: &[&'static str; N],
         selected: usize,
         theme: &Theme,
         on_select: &OnChoice,
     ) -> Self {
         let entries = labels
             .iter()
+            .zip(controls)
             .enumerate()
-            .map(|(at, label)| {
+            .map(|(at, (label, &control))| {
                 let pick = Rc::clone(on_select);
                 let item = Item::new(*label).checked(at == selected);
                 Entry::Item(item.on_press(control, move |window, cx| pick(at, window, cx)))
@@ -122,7 +123,7 @@ impl Control {
         let select = Rc::clone(on_select);
         let switch = SegmentedControl::new(id, labels.iter().copied(), selected, theme)
             .in_bar()
-            .on_press(control, move |at, window, cx| select(at, window, cx));
+            .on_press(controls, move |at, window, cx| select(at, window, cx));
         Self {
             width: segments_width(labels),
             inline: switch.into_any_element(),

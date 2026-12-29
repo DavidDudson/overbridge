@@ -4,11 +4,11 @@ use gpui::{
     AnyElement, App, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent,
     ParentElement as _, Styled as _, Window, div, px,
 };
-use ob_gui_api::control_ids::{AGENT_PICK_EFFORT, AGENT_PICK_MODEL, AGENT_PICKER_BACK};
+use ob_gui_api::control_ids::{AGENT_PICK_MODEL, AGENT_PICKER_BACK};
 use ob_gui_api::metrics::{radius, space};
 use ob_gui_api::{Theme, Token};
 
-use crate::agent_picker::{Field, KEPT, PENDING, Picker};
+use crate::agent_picker::{EFFORT_CONTROLS, Field, KEPT, PENDING, Picker};
 use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
@@ -76,7 +76,7 @@ pub(crate) fn panel(
         chosen,
         theme,
     )
-    .on_press(AGENT_PICK_EFFORT, move |index, window, cx| {
+    .on_press(&EFFORT_CONTROLS, move |index, window, cx| {
         if let Some(value) = values.get(index) {
             pick(PickerPress::Choose(Field::Effort, value), window, cx);
         }

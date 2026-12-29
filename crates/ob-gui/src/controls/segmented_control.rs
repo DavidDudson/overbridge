@@ -108,13 +108,17 @@ impl SegmentedControl {
         self
     }
 
+    /// `controls` name the segments, in their order.
     pub(crate) fn on_press(
         mut self,
-        control: ControlId,
+        controls: &[ControlId],
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
+        let controls = controls.to_vec();
         self.on_select = Some(Rc::new(move |index, window, cx| {
-            click_log::record(control, window, cx);
+            if let Some(&control) = controls.get(index) {
+                click_log::record(control, window, cx);
+            }
             handler(index, window, cx);
         }));
         self
