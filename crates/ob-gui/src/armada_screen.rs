@@ -41,7 +41,7 @@ pub(crate) enum ArmadaInput {
     ClearFocus,
     /// Steps down the order the armadas go in; negative raises it.
     Reprioritise(i32),
-    /// By its place among the armada's items.
+    /// By its node's place in the graph.
     Item(usize),
     Url(String),
     ToggleDone,

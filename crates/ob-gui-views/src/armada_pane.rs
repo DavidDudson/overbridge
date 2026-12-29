@@ -36,7 +36,7 @@ pub struct ArmadaEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArmadaRow {
-    /// Its place among the armada's items, as the graph counts them.
+    /// Its node's place in the graph, which leaves out hidden items.
     pub index: usize,
     pub key: String,
     pub number: String,
@@ -406,6 +406,7 @@ pub struct ArmadaPane {
 impl ArmadaPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        let before = self.shown_keys();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
         // before the first read there is nothing to choose from, so a pick made early stands
         if changed && self.view.model().is_some() && !self.is_listed() {
@@ -415,8 +416,18 @@ impl ArmadaPane {
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
         }
+        // the old pan and zoom would frame a graph whose nodes came or went
+        if changed && before != self.shown_keys() {
+            self.graph_view.ask_fit();
+        }
 
         changed
+    }
+
+    fn shown_keys(&self) -> Option<Vec<String>> {
+        let armada = self.picked()?;
+
+        Some(self.shown(armada).map(|item| item.key.clone()).collect())
     }
 
     /// Takes a read of a view the cards are joined from. Returns whether a card changed.
@@ -572,13 +583,13 @@ impl ArmadaPane {
     pub fn detail(&self) -> Option<ArmadaDetail> {
         let armada = self.picked()?;
         let by_key = by_key(armada);
-        let done = finished(armada);
+        let all_landed = finished(armada);
         let mut rows: Vec<ArmadaRow> = self
             .shown(armada)
             .enumerate()
             .map(|(index, item)| row(armada, index, item, &by_key))
             .collect();
-        if !done {
+        if !all_landed {
             rows.sort_by_key(|row| row.landed);
         }
 
@@ -587,10 +598,10 @@ impl ArmadaPane {
             name: armada.name.clone(),
             state: heading(armada),
             paused: armada.paused,
-            finished: done,
+            finished: all_landed,
             stats: stats(armada),
             rows,
-            done: if done { 0 } else { count(armada, landed) },
+            done: if all_landed { 0 } else { count(armada, landed) },
             focused: armada.items.iter().any(|item| is_focus(armada, item)),
         })
     }
@@ -928,6 +939,33 @@ mod tests {
         assert_eq!(hidden.3, rows(&[(0, "#2"), (1, "#3"), (2, "#4")]));
         assert_eq!(shown.0, ["#1", "#2", "#3", "#4"]);
         assert_eq!(shown.3, rows(&[(1, "#2"), (2, "#3"), (3, "#4"), (0, "#1")]));
+    }
+
+    #[test]
+    fn a_read_that_changes_the_drawn_items_frames_the_graph_afresh() {
+        let view = |status| {
+            let view = json!({"armadas": [{"name": "night", "mode": "pr", "paused": false,
+                "items": [item(1, status, &[]), item(2, "pending", &[1])]}]});
+            Body(view.to_string())
+        };
+        let framed = |pane: &mut ArmadaPane| {
+            pane.graph_view_mut()
+                .settle((100.0, 100.0), (50.0, 50.0), None);
+            pane.graph_view().pan()
+        };
+        let mut pane = ArmadaPane::default();
+        pane.refresh(&view("running"));
+        let fitted = framed(&mut pane);
+        pane.graph_view_mut().move_by(7.0, 3.0);
+        let panned = framed(&mut pane);
+
+        pane.refresh(&view("pr-open"));
+        let same_items = framed(&mut pane);
+        pane.refresh(&view("merged"));
+        let one_gone = framed(&mut pane);
+
+        assert_eq!((same_items, one_gone), (panned, fitted));
+        assert!(panned != fitted);
     }
 
     #[test]
