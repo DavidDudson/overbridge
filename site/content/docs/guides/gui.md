@@ -79,6 +79,14 @@ The Reviews screen lists your own pull requests beside the reviews asked of you.
 
 {{<demo name="gui-pr-list" />}}
 
+The buttons under the list act on the selected pull request, with or without a workspace: merge, mark ready, update the branch, rerun failed checks and auto-merge, as far as its state allows. Merging takes two presses, and so does auto-merge on a ready pull request. A pull request higher in a stack can't merge before the ones below it. Watch or pause and wake act only on pull requests overbridge already watches.
+
+{{<demo name="gui-pr-actions" />}}
+
+The columns and badges your root config's decorators add to pull requests show beside each row. When a decorator fails, the status bar's error icon says so.
+
+{{<demo name="gui-pr-decorators" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.

@@ -3,10 +3,12 @@
 pub use ob_prlist::Stage;
 use std::collections::BTreeSet;
 
-use ob_prlist::StageFacts;
+use ob_action::Action;
+use ob_prlist::{PrAction, StageFacts};
 use ob_proto::gui::{PrRow, Prs};
 use serde_json::Value;
 
+use crate::call::ActionCall;
 use crate::requests::Command;
 
 /// PRs in server order.
@@ -19,7 +21,17 @@ pub struct Section<'model> {
 /// The row's [`Stage`]. A row of the reviews list is someone else's PR, so its open threads are not the user's to answer.
 #[must_use]
 pub fn stage_of(pr: &PrRow) -> Stage {
-    ob_prlist::stage_of(StageFacts {
+    ob_prlist::stage_of(facts(pr))
+}
+
+/// What the PR's state lets the user do to it.
+#[must_use]
+pub fn actions_of(pr: &PrRow) -> Vec<PrAction> {
+    ob_prlist::actions_of(facts(pr), pr.auto_merge == Some(true))
+}
+
+fn facts(pr: &PrRow) -> StageFacts<'_> {
+    StageFacts {
         merged: pr.merged == Some(true),
         queued: pr.queued == Some(true),
         draft: pr.draft,
@@ -33,7 +45,7 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         ci: pr.ci.as_deref(),
         decision: pr.decision.as_deref(),
         busy: pr.busy == Some(true),
-    })
+    }
 }
 
 /// A PR of a stack.
@@ -212,6 +224,86 @@ pub fn start_workspace(pr: &PrRow) -> Command {
     ])
 }
 
+/// What a list row can be asked to do to its PR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowAct {
+    Pr(PrAction),
+    Watch,
+    Wake,
+}
+
+impl RowAct {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Pr(PrAction::Merge) => "Merge",
+            Self::Pr(PrAction::Ready) => "Mark ready",
+            Self::Pr(PrAction::Update) => "Update branch",
+            Self::Pr(PrAction::Rerun) => "Rerun failed checks",
+            Self::Pr(PrAction::Auto) => "Turn on auto-merge",
+            Self::Pr(PrAction::NoAuto) => "Stop auto-merge",
+            Self::Watch => "Watch or pause",
+            Self::Wake => "Wake the workspace",
+        }
+    }
+
+    /// The action `key` names, offered or not.
+    #[must_use]
+    pub fn named(key: &str) -> Option<Self> {
+        match key {
+            "m" => Some(Self::Pr(PrAction::Merge)),
+            "y" => Some(Self::Pr(PrAction::Ready)),
+            "u" => Some(Self::Pr(PrAction::Update)),
+            "R" => Some(Self::Pr(PrAction::Rerun)),
+            "A" => Some(Self::Pr(PrAction::Auto)),
+            "w" => Some(Self::Watch),
+            "W" => Some(Self::Wake),
+            _ => None,
+        }
+    }
+
+    /// The server is told the head the user was shown, so a push since then refuses the action.
+    #[must_use]
+    pub fn call(self, pr: &PrRow) -> ActionCall {
+        let (action, with_head) = match self {
+            Self::Pr(PrAction::Merge) => (Action::PrMerge, true),
+            Self::Pr(PrAction::Ready) => (Action::PrReady, true),
+            Self::Pr(PrAction::Update) => (Action::PrUpdate, true),
+            Self::Pr(PrAction::Rerun) => (Action::PrRerun, true),
+            Self::Pr(PrAction::Auto) => (Action::PrAuto, true),
+            Self::Pr(PrAction::NoAuto) => (Action::PrNoAuto, true),
+            Self::Watch => (Action::WatchToggle, false),
+            Self::Wake => (Action::WatchWake, false),
+        };
+        let reference = format!("{}#{}", pr.repo, pr.number);
+        let args = std::iter::once(("ref", reference))
+            .chain(
+                pr.head
+                    .clone()
+                    .filter(|_| with_head)
+                    .map(|head| ("head", head)),
+            )
+            .map(|(key, value)| (key.to_owned(), value.into()))
+            .collect();
+
+        ActionCall { action, args }
+    }
+}
+
+/// A merged PR offers nothing. Whether it is watched is the server's to say.
+#[must_use]
+pub fn offers(pr: &PrRow) -> Vec<RowAct> {
+    if pr.merged == Some(true) {
+        return Vec::new();
+    }
+
+    actions_of(pr)
+        .into_iter()
+        .map(RowAct::Pr)
+        .chain([RowAct::Watch, RowAct::Wake])
+        .collect()
+}
+
 /// Stages with no PR are left out.
 #[must_use]
 pub fn sections(list: &Prs) -> Vec<Section<'_>> {
@@ -252,6 +344,7 @@ mod tests {
 
     fn pr(number: u64) -> PrRow {
         PrRow {
+            decor: None,
             repo: "app".to_owned(),
             number,
             title: format!("pr {number}"),
@@ -314,6 +407,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 pr(1),
                 PrRow {
@@ -373,6 +468,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 on(3, "c", "b"),
                 on(1, "a", "main"),
@@ -405,6 +502,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![
                 on(5, "solo", "main"),
                 PrRow {
@@ -436,6 +535,8 @@ mod tests {
             kind: "prs".to_owned(),
             at: 0,
             review_env: None,
+            columns: Vec::new(),
+            note: None,
             rows: vec![on(1, "a", "main"), on(2, "a", "main"), on(3, "b", "a")],
         };
 

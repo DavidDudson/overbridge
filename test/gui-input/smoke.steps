@@ -1,0 +1,13 @@
+# Every step kind against the `full` scenario. A click, drag, scroll, text or key step that draws nothing fails the run.
+move 421 304
+shot hover
+move 848 450
+drag 700 450
+move 420 18
+click
+shot tab
+move 900 300
+scroll 3
+key Escape
+type n
+click right

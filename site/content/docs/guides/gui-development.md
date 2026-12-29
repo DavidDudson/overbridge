@@ -58,6 +58,29 @@ overbridge shot diff before.png after.png                # identical, or the cha
 
 A shot runs the window in a headless `cage` compositor on Mesa's lavapipe, so it needs no GPU and the same scene gives the same bytes. The dev shell sets `OB_GUI_ICD` to lavapipe; outside it the script falls back to `/run/opengl-driver`. Goldens are a local check: a Mesa upgrade can move pixels, so CI does not run them.
 
+## Pointer and keyboard input
+
+`GUI_SHOT_STEPS` names a step file. Its steps play against the window inside the headless compositor before the picture is
+taken, which then shows the cursor. Your own display and input devices are not used.
+
+```sh
+cargo build -p ob-gui -p ob-gui-drive
+GUI_SHOT_STEPS=hover.steps .github/scripts/gui-shot.sh full target/gui-shots/hover.png
+```
+
+| step | does |
+|---|---|
+| `move X Y` | travels the pointer to a window pixel |
+| `click`, `click right`, `click middle` | presses and releases where the pointer is |
+| `drag X Y` | holds the left button and travels |
+| `scroll N` | turns the wheel `N` notches, negative up |
+| `type text` | types the rest of the line |
+| `key ctrl+shift+p` | presses a chord: `ctrl`, `shift`, `alt`, `logo`, then an XKB key name such as `Return` |
+| `shot name` | writes `name.png` beside the output picture |
+
+A line that starts with `#` is a comment. Each step ends once the window has stopped drawing. A `move` or `drag` also waits long enough for a hover popover to open. A focused text field redraws as its cursor blinks, so a step that does nothing there can still pass. A click, drag, scroll, text or key
+step that draws nothing fails the run after 10 seconds, and names its line.
+
 ## Limits
 
 - Diff panes are rebuilt on a theme reload, and terminal panes keep their colours until reopened.

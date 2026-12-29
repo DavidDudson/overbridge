@@ -23,16 +23,21 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
-use ob_gui_api::control_ids::{REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN};
+use ob_gui_api::control_ids::{
+    ControlId, PRS_AUTO, PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE,
+    PRS_WATCH, REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
 use ob_gui_diff_gpui::{OnPick, Pick};
-use ob_gui_views::{ActionCall, PrKind, ViewLine, refresh_outcome};
+use ob_gui_views::{ActionCall, PrAction, PrKind, RowAct, ViewLine, refresh_outcome};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_row};
+use super::{
+    ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_host, header_row,
+};
 
 const REVIEW_HEADER: &str = "review";
 /// A full list read from GitHub takes several queries.
@@ -229,7 +234,7 @@ pub(super) fn reviews_area(
     if this.controller.review_count() == 0 && this.tabs.prs().no_reviews() {
         return empty_state::no_reviews(&this.theme).into_any_element();
     }
-    let ask = ask_box(this, cx);
+    let (ask, actions) = (ask_box(this, cx), row_buttons(this, cx));
     let held = this.tabs.held().view();
     let findings = (!held.is_empty()).then(|| {
         lines_view::listed_wrapping(&held, &this.theme)
@@ -271,6 +276,7 @@ pub(super) fn reviews_area(
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(lines()))
+            .children(actions)
             .children(findings)
             .children(ask)
             .into_any_element();
@@ -284,6 +290,7 @@ pub(super) fn reviews_area(
         .flex_col()
         .overflow_hidden()
         .child(div().flex_1().min_h_0().child(lines()))
+        .children(actions)
         .children(ask)
         .into_any_element();
     let diff = div()
@@ -301,6 +308,59 @@ pub(super) fn reviews_area(
         .child(lines)
         .child(diff)
         .into_any_element()
+}
+
+const fn row_control(act: RowAct) -> ControlId {
+    match act {
+        RowAct::Pr(PrAction::Merge) => PRS_MERGE,
+        RowAct::Pr(PrAction::Ready) => PRS_READY,
+        RowAct::Pr(PrAction::Update) => PRS_UPDATE,
+        RowAct::Pr(PrAction::Rerun) => PRS_RERUN,
+        RowAct::Pr(PrAction::Auto) => PRS_AUTO,
+        RowAct::Pr(PrAction::NoAuto) => PRS_NO_AUTO,
+        RowAct::Watch => PRS_WATCH,
+        RowAct::Wake => PRS_WAKE,
+    }
+}
+
+/// What the selected row's PR takes, as buttons under the list.
+fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let (reference, offers) = this.tabs.prs().row_offers()?;
+    let armed = header_host::row_armed(this, &reference);
+    let buttons = offers.into_iter().map(|act| {
+        let label = if armed && act == RowAct::Pr(PrAction::Merge) {
+            "Press again to merge"
+        } else {
+            act.label()
+        };
+
+        Button::new(row_control(act).as_str(), label, &this.theme)
+            .in_bar()
+            .variant(Variant::Ghost)
+            .on_single_press(
+                row_control(act),
+                cx.listener(move |shell, _: &ClickEvent, _, cx| {
+                    shell.tabs.prs_mut().press(act);
+                    follow_list(shell, cx);
+                    cx.notify();
+                }),
+            )
+    });
+
+    Some(
+        div()
+            .id("pr-row-actions")
+            .flex_none()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap(px(f32::from(space::S4)))
+            .p(px(f32::from(space::S8)))
+            .border_t_1()
+            .border_color(paint(&this.theme, Some(Token::Line)))
+            .children(buttons)
+            .into_any_element(),
+    )
 }
 
 /// The box under the review list that asks the agent about the change in view.
@@ -507,6 +567,9 @@ pub(super) fn follow_list(this: &mut Shell, cx: &Context<'_, Shell>) {
     reveal_review(this);
     while let Some((from, call)) = this.tabs.take_call() {
         this.post_tab_call(from, call, cx);
+    }
+    if let Some(call) = this.tabs.prs_mut().take_merge() {
+        header_host::merge_row(this, &call, cx);
     }
     if let Some(kind) = this.tabs.take_prs_refresh() {
         refresh_prs(this, kind, cx);

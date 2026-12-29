@@ -169,6 +169,8 @@ impl Actions {
                 | Action::Add
                 | Action::AdminStart
                 | Action::LocalReviewClear
+                | Action::FixMain
+                | Action::AgentStop
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -254,7 +256,12 @@ pub(crate) fn run_off_thread(
     )?;
     if matches!(
         call.action,
-        Action::Start | Action::New | Action::Block | Action::Add | Action::AdminStart
+        Action::Start
+            | Action::New
+            | Action::Block
+            | Action::Add
+            | Action::AdminStart
+            | Action::FixMain
     ) {
         pending.within(START_WAIT).run()
     } else {

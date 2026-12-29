@@ -36,6 +36,7 @@ ob-diff = 1
 ob-diffview = 2
 ob-gui-diff = 3
 ob-gui-diff-gpui = 4
+ob-gui-drive = 1       # a dev tool: the input of a headless capture, no workspace dependency
 ob-fs = 0
 ob-gui-screensaver = 3 # art, a draw list and the fleet mapped from ob-proto views and ob-state (2) stages
 ob-gui-fixture = 2     # a test double: canned obd replies, only the attach-stream codec

@@ -1,0 +1,7 @@
+description = "The Repos screen on sample data: a red default branch with an agent fixing it, and the buttons that stop the agent or open its workspace."
+width = 1280
+height = 720
+video = "gui-repo-fix-main-86bbf64d.mp4"
+video_sha256 = "86bbf64d4c73a3d40f1cf9df2c7281a778221714808d9b16e18c5f40479fbcd4"
+poster = "gui-repo-fix-main-28deae89.png"
+poster_sha256 = "28deae899a01a6c9b34eabe0257219473534a5431373c3e67ea0c8ade1e6c2e1"

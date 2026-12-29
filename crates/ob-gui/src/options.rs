@@ -1,3 +1,4 @@
+#[expect(clippy::struct_excessive_bools, reason = "independent env switches")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Options {
     pub(crate) exit_after_first_frame: bool,
@@ -8,6 +9,8 @@ pub(crate) struct Options {
     pub(crate) visit_rounds: u32,
     /// Off by default: it keeps a thread looking at the file, which a window used for work does not need.
     pub(crate) watch_theme: bool,
+    /// Prints a `frame` line on stderr for every render, which a scripted run waits on.
+    pub(crate) report_frames: bool,
 }
 
 /// Set to anything but empty or `0`.
@@ -25,6 +28,7 @@ impl Options {
                 .and_then(|text| text.trim().parse().ok())
                 .unwrap_or(0),
             watch_theme: is_on(value("OB_GUI_THEME_WATCH")),
+            report_frames: is_on(value("OB_GUI_FRAMES")),
         }
     }
 }

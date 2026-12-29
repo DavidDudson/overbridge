@@ -592,7 +592,7 @@ impl Shell {
         let keep = launch.stub.is_none() && !cfg!(test);
         let changelog = changelog_host::State::load(&root, keep, &entries);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let section = views_section(&launch.settings);
+        let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
@@ -2976,6 +2976,15 @@ impl Shell {
                 self.tabs.posted(Tab::Armada, result);
             }
             Reply::Looped => self.tabs.work().looped(result),
+            // the Repos screen draws what worked from its own read
+            Reply::FixPressed(started) => {
+                if let Some(repo) = started {
+                    self.repos.starting.remove(&repo);
+                }
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+            }
             Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound(tab) => self.tabs.binding_ran(tab, result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
@@ -5794,10 +5803,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if is_help(keystroke) && !self.typing() {
-            self.show_shortcuts();
-            self.shortcuts_by_key = true;
-            cx.notify();
+        if self.takes_early(event, &key, cx) {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
@@ -5861,6 +5867,20 @@ impl Shell {
             return;
         }
         self.press_list(&key, window, cx);
+    }
+
+    /// The keys taken before any surface: help, and a repeat that would give a merge its own confirming press.
+    fn takes_early(&mut self, event: &KeyDownEvent, key: &Key, cx: &mut Context<'_, Self>) -> bool {
+        if self.typing() {
+            return false;
+        }
+        if is_help(&event.keystroke) {
+            self.show_shortcuts();
+            self.shortcuts_by_key = true;
+            cx.notify();
+            return true;
+        }
+        event.is_held && matches!(key.name.as_str(), "m" | "a")
     }
 
     fn column_diff_key(
@@ -6903,7 +6923,12 @@ enum Reply {
     Review(String),
     Bound(Tab),
     Looped,
-    Started { repo: String, id: String },
+    /// Names the repo of an answered Fix main; a Stop names none.
+    FixPressed(Option<String>),
+    Started {
+        repo: String,
+        id: String,
+    },
 }
 
 impl Reply {
@@ -7201,16 +7226,24 @@ impl Render for Shell {
             .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
+        if self.options.report_frames {
+            writeln!(std::io::stderr(), "frame").unwrap_or_default();
+        }
 
         element
     }
 }
 
-fn views_section(settings: &Settings) -> GuiViewsSection {
-    settings
+fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
+    let section = settings
         .sock
         .as_ref()
-        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+    // a scripted run counts renders as answers to its steps, so the cursor holds still
+    GuiViewsSection {
+        cursor_blink: section.cursor_blink && !options.report_frames,
+        ..section
+    }
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
