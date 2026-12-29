@@ -69,6 +69,16 @@ fn item_on(
     replies: Vec<(&'static str, Ran)>,
     file: Option<&str>,
 ) -> (Exit, String, String, Vec<String>) {
+    item_telling((server, None), config, args, replies, file)
+}
+
+fn item_telling(
+    (server, on_filed): (&dyn Server, Option<&crate::OnFiled<'_>>),
+    config: &str,
+    args: &[&str],
+    replies: Vec<(&'static str, Ran)>,
+    file: Option<&str>,
+) -> (Exit, String, String, Vec<String>) {
     let scratch = tempfile::tempdir().unwrap();
     let dir = scratch.path().canonicalize().unwrap();
     let recorder = Recorder {
@@ -98,6 +108,7 @@ fn item_on(
             facts: None,
             read: Some(&read),
             server,
+            on_filed,
         },
         args,
         &mut Io {
@@ -646,4 +657,32 @@ fn a_status_write_adds_the_issue_to_the_board_first() {
         sent.last().map(String::as_str),
         Some("project=P_1 -f item=IT_1 -f field=F_1 -f option=O_1")
     );
+}
+
+#[test]
+fn a_filed_item_prints_what_it_joined() {
+    let joined = |filed: &crate::Filed<'_>| {
+        Some(format!(
+            "{} {} under {}",
+            filed.id,
+            filed.title,
+            filed.parent.unwrap_or_default()
+        ))
+    };
+    let (_, out, _, _) = item_telling(
+        (&NoServer, Some(&joined)),
+        GITHUB,
+        &["create", "--title", "T", "--body", "B", "--parent", "3"],
+        vec![
+            (
+                "gh issue create",
+                said("https://github.com/acme/app/issues/15"),
+            ),
+            ("gh api repos/acme/app/issues/15", said("9001")),
+        ],
+        None,
+    );
+    let printed: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+
+    assert_eq!(printed["armada"], "15 T under 3");
 }

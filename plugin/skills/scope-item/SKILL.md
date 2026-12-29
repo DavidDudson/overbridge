@@ -65,4 +65,6 @@ EOF
 
 Then edit the parent (`overbridge item edit <id> --body-file -`) so no box is left unticked: `- [x] <criterion> (moved to #<n>)`. Add the `keep-open` label to a parent that must stay open with no open child, creating the label if the repo lacks it.
 
+An `armada` field in the answer means the armada starts that slice: do not run or stack any such slice here, and tell the user the order they must land in.
+
 Add `--label` as the repo's convention asks. Write every body by the `writing` skill (`../writing/SKILL.md`).
