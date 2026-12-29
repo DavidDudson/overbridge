@@ -91,6 +91,10 @@ The Reviews screen lists your own pull requests beside the reviews asked of you.
 
 {{<demo name="gui-pr-list" />}}
 
+In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
+
+{{<demo name="gui-viewed" />}}
+
 The buttons under the list act on the selected pull request, with or without a workspace: merge, mark ready, update the branch, rerun failed checks and auto-merge, as far as its state allows. Merging takes two presses, and so does auto-merge on a ready pull request. A pull request higher in a stack can't merge before the ones below it. Watch or pause and wake act only on pull requests overbridge already watches.
 
 {{<demo name="gui-pr-actions" />}}
