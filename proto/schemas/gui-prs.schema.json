@@ -1,5 +1,18 @@
 {
   "$defs": {
+    "BadgeColor": {
+      "examples": [
+        "red",
+        "green",
+        "yellow",
+        "blue",
+        "purple",
+        "cyan",
+        "grey",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "PrBot": {
       "description": "One AI reviewer on a listed PR.",
       "properties": {
@@ -192,6 +205,17 @@
             "null"
           ]
         },
+        "decor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkDecor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the `prs` decorators say of the PR."
+        },
         "draft": {
           "type": "boolean"
         },
@@ -360,6 +384,44 @@
         "total"
       ],
       "type": "object"
+    },
+    "WorkBadge": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BadgeColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "WorkDecor": {
+      "properties": {
+        "badges": {
+          "items": {
+            "$ref": "#/$defs/WorkBadge"
+          },
+          "type": "array"
+        },
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -370,8 +432,22 @@
       "minimum": 0,
       "type": "integer"
     },
+    "columns": {
+      "description": "Decorator fields shown beside every row, in order.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "kind": {
       "type": "string"
+    },
+    "note": {
+      "description": "The first decorator that failed.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "reviewEnv": {
       "type": [
