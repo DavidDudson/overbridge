@@ -3,6 +3,9 @@ use std::rc::Rc;
 use gpui::{App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
+use ob_gui_api::control_ids::{
+    WORK_FILTER, WORK_GROUP, WORK_LEVEL, WORK_SCOPE, WORK_SHOW_BLOCKED, WORK_VIEW,
+};
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorklistScope};
 
@@ -34,6 +37,7 @@ pub(crate) fn scope_switch(
 
     Control::choice(
         "work-scope",
+        WORK_SCOPE,
         &["Mine", "Unassigned", "All"],
         on,
         theme,
@@ -64,6 +68,7 @@ pub(crate) fn group_switch(
 
     Control::choice(
         "work-group",
+        WORK_GROUP,
         &GROUPINGS.map(|(_, label)| label),
         on,
         theme,
@@ -80,6 +85,7 @@ pub(crate) fn blocked_toggle(
 
     Control::button(
         "work-show-blocked",
+        WORK_SHOW_BLOCKED,
         "Show blocked".to_owned(),
         Some(show),
         theme,
@@ -96,6 +102,7 @@ pub(crate) fn view_switch(
 
     Control::choice(
         "work-view",
+        WORK_VIEW,
         &["List", "Graph"],
         usize::from(graph),
         theme,
@@ -112,6 +119,7 @@ pub(crate) fn level_switch(
 
     Control::choice(
         "work-level",
+        WORK_LEVEL,
         &["Tasks", "Epics"],
         usize::from(epic_level),
         theme,
@@ -133,6 +141,7 @@ pub(crate) fn work_bar(
         let press: OnPress = Rc::new(move |window, cx| toggle(state.chip, window, cx));
         Control::button(
             state.chip.label(),
+            WORK_FILTER,
             format!("{} {}", state.chip.label(), state.count),
             Some(state.on),
             theme,

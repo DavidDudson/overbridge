@@ -1,5 +1,6 @@
 //! For a setting that applies on confirm, as in a dialog; one that applies at once takes a [`super::switch::Switch`].
 
+use crate::click_log;
 use crate::controls::clickable::Clickable as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -7,6 +8,7 @@ use gpui::{
     Window, px,
 };
 use gpui_component::{Disableable as _, FocusableExt as _};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -55,11 +57,15 @@ impl Checkbox {
         self
     }
 
-    pub(crate) fn on_change(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_change = Some(Box::new(handler));
+        self.on_change = Some(Box::new(move |next, window, cx| {
+            click_log::record(control, window, cx);
+            handler(next, window, cx);
+        }));
         self
     }
 }

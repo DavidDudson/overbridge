@@ -21,6 +21,7 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use ob_gui_api::control_ids::{REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
 use ob_gui_diff_gpui::{OnPick, Pick};
@@ -415,23 +416,29 @@ fn review_header(
     let full = Button::new("review-diff-full", hint, &this.theme)
         .in_bar()
         .variant(Variant::Ghost)
-        .on_click(cx.listener(|shell, _, window, cx| {
-            shell.reviews.diff.toggle_full();
-            window.focus(&shell.focus, cx);
-            cx.notify();
-        }));
+        .on_press(
+            REVIEW_FULL_DIFF,
+            cx.listener(|shell, _, window, cx| {
+                shell.reviews.diff.toggle_full();
+                window.focus(&shell.focus, cx);
+                cx.notify();
+            }),
+        );
     end.push((button_width(hint), full.into_any_element()));
     let span = scope.map(|scope| {
         let width = button_width(&scope);
         let button = Button::new("review-diff-scope", scope.clone(), &this.theme)
             .in_bar()
             .variant(Variant::Ghost)
-            .on_click(cx.listener(|shell, _, _, cx| {
-                shell.reviews.diff.toggle_span();
-                cx.notify();
-            }));
+            .on_press(
+                REVIEW_SPAN,
+                cx.listener(|shell, _, _, cx| {
+                    shell.reviews.diff.toggle_span();
+                    cx.notify();
+                }),
+            );
         let shell = cx.weak_entity();
-        let item = Item::new(scope).on_click(move |_, cx| {
+        let item = Item::new(scope).on_press(REVIEW_SPAN, move |_, cx| {
             shell
                 .update(cx, |shell, cx| {
                     shell.reviews.diff.toggle_span();
@@ -520,7 +527,7 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
     let said = SharedString::from(ask.said);
     ConfirmDialog::new(ask.title, "Posted as you", ask.confirm)
         .body(move || div().child(said.clone()).into_any_element())
-        .on_confirm(move |_, cx| {
+        .on_press(REVIEW_CONFIRM_WRITE, move |_, cx| {
             let replying = replying.clone();
             let _gone = shell.update(cx, |shell, cx| {
                 send_thread_write(shell, &call, replying, cx);

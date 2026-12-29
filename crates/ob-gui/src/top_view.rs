@@ -7,6 +7,7 @@ use gpui::{
     App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
+use ob_gui_api::control_ids::TOP_BUTTON;
 use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{ButtonView, LineView, Tone, TopView};
@@ -83,7 +84,9 @@ fn entry(label: String, refusal: Option<&'static str>, click: Click, on_click: &
 
     Entry::Item(match refusal {
         Some(reason) => item.disabled(reason),
-        None => item.on_click(move |window, cx| on_click(click, window, cx)),
+        None => item.on_press(click.control(), move |window, cx| {
+            on_click(click, window, cx);
+        }),
     })
 }
 
@@ -162,7 +165,9 @@ fn button(
             Button::new(("top-button", index), text.to_owned(), theme)
                 .in_bar()
                 .disabled(down)
-                .on_click(move |_, window, cx| press(Click::Button(index), window, cx)),
+                .on_press(TOP_BUTTON, move |_, window, cx| {
+                    press(Click::Button(index), window, cx);
+                }),
         )
         .into_any_element();
 

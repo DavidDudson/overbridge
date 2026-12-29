@@ -1,5 +1,6 @@
 use gpui::{App, ClickEvent, IntoElement, ParentElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{SERVER_LOG, SERVER_RECONNECT};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
@@ -37,10 +38,13 @@ pub(crate) fn banner(facts: Banner, theme: &Theme) -> impl IntoElement + use<> {
                 .child(format!("Server disconnected. {}", facts.explanation)),
         )
         .child(facts.tries)
-        .child(Button::new("server-log", "Open server log", theme).on_click(facts.open_log))
+        .child(
+            Button::new("server-log", "Open server log", theme)
+                .on_press(SERVER_LOG, facts.open_log),
+        )
         .child(
             Button::new("server-reconnect", "Reconnect now", theme)
                 .variant(Variant::Primary)
-                .on_click(facts.reconnect),
+                .on_press(SERVER_RECONNECT, facts.reconnect),
         )
 }

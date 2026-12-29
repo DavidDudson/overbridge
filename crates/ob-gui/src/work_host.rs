@@ -22,6 +22,9 @@ use gpui::{
 };
 use gpui::{Focusable as _, InteractiveElement as _, ParentElement as _, Styled as _};
 use gpui_component::input::{InputEvent, InputState};
+use ob_gui_api::control_ids::{
+    WORK_INITIATIVE, WORK_INITIATIVE_MENU, WORK_MATCHES, WORK_PROJECT, WORK_PROJECT_MENU,
+};
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Grouping, GuessLine, LEVEL_FIELDS, LevelField, WorklistScope};
 use ob_proto::gui::LevelMapping;
@@ -280,7 +283,14 @@ fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
         });
     });
 
-    Control::button("work-matches-toggle", label, None, &this.theme, &toggle)
+    Control::button(
+        "work-matches-toggle",
+        WORK_MATCHES,
+        label,
+        None,
+        &this.theme,
+        &toggle,
+    )
 }
 
 fn work_level(this: &Shell, epic_level: bool, cx: &Context<'_, Shell>) -> Control {
@@ -320,7 +330,7 @@ fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Contro
     let button = Button::new("work-initiative", label, &this.theme)
         .variant(Variant::Secondary)
         .icon(Lucide::ChevronDown)
-        .on_click(move |_, window, cx| {
+        .on_press(WORK_INITIATIVE_MENU, move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| click_initiatives(shell, window, cx));
         });
     let pressed = cx.weak_entity();
@@ -374,7 +384,7 @@ fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Control> 
     let button = Button::new("work-project", label, &this.theme)
         .variant(Variant::Secondary)
         .icon(Lucide::ChevronDown)
-        .on_click(move |_, window, cx| {
+        .on_press(WORK_PROJECT_MENU, move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| click_projects(shell, window, cx));
         });
     let pressed = cx.weak_entity();
@@ -408,7 +418,7 @@ fn project_entries(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let shell = cx.entity().downgrade();
     let entry = |label: String, project: Option<String>| {
         let shell = shell.clone();
-        Entry::Item(Item::new(label).on_click(move |_, cx| {
+        Entry::Item(Item::new(label).on_press(WORK_PROJECT, move |_, cx| {
             let _gone = shell.update(cx, |shell, cx| show_project(shell, project.clone(), cx));
         }))
     };
@@ -441,7 +451,7 @@ fn initiative_entries(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let shell = cx.entity().downgrade();
     let entry = |label: String, key: Option<String>| {
         let shell = shell.clone();
-        Entry::Item(Item::new(label).on_click(move |_, cx| {
+        Entry::Item(Item::new(label).on_press(WORK_INITIATIVE, move |_, cx| {
             let _gone = shell.update(cx, |shell, cx| show_initiative(shell, key.clone(), cx));
         }))
     };

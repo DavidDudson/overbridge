@@ -1,6 +1,11 @@
 use std::time::{Duration, Instant};
 
 use ob_action::Action;
+use ob_gui_api::control_ids::{
+    ControlId, MORE_ADD_REPO, MORE_BUTTON, MORE_CLEAN_UP, MORE_EDITOR, MORE_FREEZE, MORE_HOLD,
+    MORE_ITEM, MORE_MODEL, MORE_PR_AUTO, MORE_PR_NO_AUTO, MORE_PR_RERUN, MORE_PR_UPDATE,
+    MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RESTART, MORE_TERMINAL,
+};
 use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
@@ -61,6 +66,28 @@ impl More {
             Self::Pr(TopMenuPrAct::Wake) => "more:pr-wake",
             Self::Freeze => "more:freeze",
             Self::CleanUp => "more:clean-up",
+        }
+    }
+
+    pub(crate) const fn control(&self) -> ControlId {
+        match self {
+            Self::Editor => MORE_EDITOR,
+            Self::Terminal => MORE_TERMINAL,
+            Self::Item => MORE_ITEM,
+            Self::Button(_) => MORE_BUTTON,
+            Self::Model => MORE_MODEL,
+            Self::Restart => MORE_RESTART,
+            Self::Hold => MORE_HOLD,
+            Self::AddRepo => MORE_ADD_REPO,
+            Self::Ready => MORE_READY,
+            Self::Pr(TopMenuPrAct::Update) => MORE_PR_UPDATE,
+            Self::Pr(TopMenuPrAct::Rerun) => MORE_PR_RERUN,
+            Self::Pr(TopMenuPrAct::Auto) => MORE_PR_AUTO,
+            Self::Pr(TopMenuPrAct::NoAuto) => MORE_PR_NO_AUTO,
+            Self::Pr(TopMenuPrAct::Watch) => MORE_PR_WATCH,
+            Self::Pr(TopMenuPrAct::Wake) => MORE_PR_WAKE,
+            Self::Freeze => MORE_FREEZE,
+            Self::CleanUp => MORE_CLEAN_UP,
         }
     }
 

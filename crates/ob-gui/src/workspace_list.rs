@@ -7,6 +7,7 @@ use gpui::{
 };
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{ARMADA_PAUSE, ARMADA_RESUME};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
@@ -57,8 +58,9 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     for choice in choices(card, listed, pointer.server) {
         let choose = Rc::clone(&pointer.choose);
         let ws = card.ws.clone();
-        let mut item = Item::new(choice.label)
-            .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
+        let mut item = Item::new(choice.label).on_press(choice.control, move |window, cx| {
+            choose(&ws, choice.action, window, cx);
+        });
         if let Some(reason) = choice.reason {
             item = item.disabled(reason);
         }
@@ -78,7 +80,10 @@ fn armada_menu(head: &ArmadaHead, pointer: &Pointer) -> Vec<Entry> {
     if let Some((label, pause)) = armadas::pause_entry(head) {
         let choose = Rc::clone(&pointer.pause_armada);
         let name = head.name.clone();
-        let item = Item::new(label).on_click(move |window, cx| choose(&name, pause, window, cx));
+        let item = Item::new(label).on_press(
+            if pause { ARMADA_PAUSE } else { ARMADA_RESUME },
+            move |window, cx| choose(&name, pause, window, cx),
+        );
         entries.push(Entry::Item(if pointer.server == Server::Disconnected {
             item.disabled(actions::DOWN)
         } else {

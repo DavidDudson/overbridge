@@ -8,6 +8,10 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{
+    ARMADA_CLEAR_FOCUS, ARMADA_FOCUS, ARMADA_LOWER, ARMADA_ORCHESTRATOR, ARMADA_PAUSE,
+    ARMADA_RAISE, ARMADA_RESUME, ARMADA_RETRY, ARMADA_SUMMARY, ControlId,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
@@ -63,6 +67,7 @@ struct Ctx<'a> {
 }
 
 fn button(
+    control: ControlId,
     id: impl Into<SharedString>,
     label: &'static str,
     send: ArmadaInput,
@@ -73,7 +78,7 @@ fn button(
     Button::new(id.into(), label, ctx.theme)
         .variant(Variant::Secondary)
         .disabled(ctx.down)
-        .on_click(move |_, window, cx| {
+        .on_press(control, move |_, window, cx| {
             cx.stop_propagation();
             on(send.clone(), window, cx);
         })
@@ -108,6 +113,7 @@ fn empty(theme: &Theme, on: &OnArmada) -> Div {
         )
         .into_any_element(),
         button(
+            ARMADA_ORCHESTRATOR,
             "armada-orchestrator",
             "Open orchestrator",
             ArmadaInput::Orchestrator,
@@ -190,6 +196,7 @@ fn buttons(
 ) -> (Option<Button>, Option<Button>) {
     let focus = focus.map(|key| {
         button(
+            ARMADA_FOCUS,
             format!("armada-focus-{index}"),
             "Focus",
             ArmadaInput::Focus(key),
@@ -199,6 +206,7 @@ fn buttons(
     });
     let retry = retry.map(|key| {
         button(
+            ARMADA_RETRY,
             format!("armada-retry-{index}"),
             "Retry",
             ArmadaInput::Retry(key),
@@ -315,12 +323,20 @@ fn table_row(row: ArmadaRow, ctx: &Ctx<'_>) -> AnyElement {
 }
 
 /// A header button, off while the server is down.
-fn action(id: &'static str, label: &'static str, send: ArmadaInput, ctx: &Ctx<'_>) -> Control {
-    action_unless(ctx.down.then_some(actions::DOWN), id, label, send, ctx)
+fn action(
+    control: ControlId,
+    id: &'static str,
+    label: &'static str,
+    send: ArmadaInput,
+    ctx: &Ctx<'_>,
+) -> Control {
+    let off = ctx.down.then_some(actions::DOWN);
+    action_unless(off, control, id, label, send, ctx)
 }
 
 fn action_unless(
     off: Option<&'static str>,
+    pressed: ControlId,
     id: &'static str,
     label: &'static str,
     send: ArmadaInput,
@@ -328,7 +344,7 @@ fn action_unless(
 ) -> Control {
     let on = Rc::clone(ctx.on);
     let press: OnPress = Rc::new(move |window, cx| on(send.clone(), window, cx));
-    let mut control = Control::button(id, label.to_owned(), None, ctx.theme, &press);
+    let mut control = Control::button(id, pressed, label.to_owned(), None, ctx.theme, &press);
     if let Some(reason) = off {
         control.inline = Button::new(id, label, ctx.theme)
             .variant(Variant::Ghost)
@@ -350,17 +366,18 @@ fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
             .into_any_element(),
         entries: vec![Entry::Header(label.into())],
     };
-    let step = |id, label, by, end, at_end| {
+    let step = |control, id, label, by, end, at_end| {
         let off = ctx
             .down
             .then_some(actions::DOWN)
             .or_else(|| (detail.priority == end).then_some(at_end));
 
-        action_unless(off, id, label, ArmadaInput::Reprioritise(by), ctx)
+        action_unless(off, control, id, label, ArmadaInput::Reprioritise(by), ctx)
     };
 
     [
         step(
+            ARMADA_RAISE,
             "armada-raise",
             "Raise",
             -1,
@@ -368,7 +385,14 @@ fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
             "already first",
         ),
         shown,
-        step("armada-lower", "Lower", 1, LOWEST_PRIORITY, "already last"),
+        step(
+            ARMADA_LOWER,
+            "armada-lower",
+            "Lower",
+            1,
+            LOWEST_PRIORITY,
+            "already last",
+        ),
     ]
 }
 
@@ -378,6 +402,7 @@ fn summary_toggle(shown: bool, ctx: &Ctx<'_>) -> Control {
 
     action_unless(
         None,
+        ARMADA_SUMMARY,
         "armada-summary",
         label,
         ArmadaInput::ToggleSummary,
@@ -397,11 +422,28 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     };
     let pause = (!detail.finished).then(|| {
         let label = if detail.paused { "Resume" } else { "Pause" };
-        action("armada-pause", label, ArmadaInput::TogglePause, ctx)
+        let control = if detail.paused {
+            ARMADA_RESUME
+        } else {
+            ARMADA_PAUSE
+        };
+        action(
+            control,
+            "armada-pause",
+            label,
+            ArmadaInput::TogglePause,
+            ctx,
+        )
     });
     let clear = detail.focused.then(|| {
         let send = ArmadaInput::ClearFocus;
-        action("armada-clear-focus", "Clear focus", send, ctx)
+        action(
+            ARMADA_CLEAR_FOCUS,
+            "armada-clear-focus",
+            "Clear focus",
+            send,
+            ctx,
+        )
     });
     let lime = if detail.focused {
         " \u{b7} lime: the focus item"

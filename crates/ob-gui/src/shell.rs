@@ -28,6 +28,11 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
+use ob_gui_api::control_ids::{
+    DIFF_CLOSE, DIFF_SCOPE, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED,
+    ORCHESTRATOR_SWITCH, SIDEBAR_TOGGLE, STATUS_CHANGELOG, TITLE_NEEDED, TITLE_PROPOSALS,
+    TITLE_REQUESTS, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
+};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
     Activity, Card, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme,
@@ -59,6 +64,7 @@ use crate::chords::{
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
     tab_move, under_agent,
 };
+use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
@@ -2595,7 +2601,7 @@ impl Shell {
         let items = SCREENS
             .iter()
             .map(|row| {
-                let item = TabItem::new(row.label);
+                let item = TabItem::new(row.label).control(row.screen.control());
                 match u32::try_from(self.screen_total(row.screen)).unwrap_or(u32::MAX) {
                     0 => item,
                     total => item.badge(total),
@@ -2634,21 +2640,23 @@ impl Shell {
             (
                 "title-requests",
                 "Requests",
+                TITLE_REQUESTS,
                 Overlay::Requests,
                 self.requests.waiting_in(ws),
             ),
             (
                 "title-proposals",
                 "Proposals",
+                TITLE_PROPOSALS,
                 Overlay::Proposals,
                 self.proposals.waiting_in(ws),
             ),
         ];
 
         row.children(buttons.into_iter().filter(|(.., count)| *count > 0).map(
-            |(id, label, overlay, count)| {
+            |(id, label, control, overlay, count)| {
                 Button::new(id, format!("{label} {count}"), &self.theme)
-                    .on_click(Self::opens(overlay, cx))
+                    .on_press(control, Self::opens(overlay, cx))
             },
         ))
     }
@@ -3538,7 +3546,7 @@ impl Shell {
             },
             &self.theme,
         )
-        .on_changelog({
+        .on_press(STATUS_CHANGELOG, {
             let shell = cx.entity().downgrade();
             move |window, cx| {
                 let _gone = shell.update(cx, |shell, cx| changelog_host::toggle(shell, window, cx));
@@ -3649,7 +3657,7 @@ impl Shell {
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
                     .variant(Variant::Bell(self.needed.bell.look()))
-                    .on_click(move |_, _, cx| {
+                    .on_press(TITLE_NEEDED, move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.needed.open = !shell.needed.open;
                             cx.notify();
@@ -4228,9 +4236,12 @@ impl Shell {
         Button::new("orchestrator-switch", label, &self.theme)
             .variant(Variant::Ghost)
             .in_bar()
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.switch_thread(shown, window, cx);
-            }))
+            .on_press(
+                ORCHESTRATOR_SWITCH,
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.switch_thread(shown, window, cx);
+                }),
+            )
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -4241,16 +4252,20 @@ impl Shell {
                 Some(empty_state::restoring(&self.theme, restore).into_any_element())
             }
             Shown::NoWorkspaces => {
-                let open = Button::new("open-work-list", "Open Work", &self.theme).on_click(
+                let open = Button::new("open-work-list", "Open Work", &self.theme).on_press(
+                    EMPTY_OPEN_WORK,
                     cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
                     }),
                 );
                 let ask = Button::new("ask-orchestrator", "Ask the orchestrator", &self.theme)
                     .disabled(self.link.down())
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.toggle_tab(Tab::Orchestrator, window, cx);
-                    }));
+                    .on_press(
+                        EMPTY_ASK_ORCHESTRATOR,
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.toggle_tab(Tab::Orchestrator, window, cx);
+                        }),
+                    );
                 let items = self.controller.suggested();
                 let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
                 let start = self.start_button(cx);
@@ -4293,10 +4308,13 @@ impl Shell {
         let button = Button::new("start-suggested", label, &self.theme)
             .variant(Variant::Primary)
             .disabled(self.link.down())
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.carry_out(Outcome::Act(call.clone()), window, cx);
-                cx.notify();
-            }));
+            .on_press(
+                EMPTY_START_SUGGESTED,
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.carry_out(Outcome::Act(call.clone()), window, cx);
+                    cx.notify();
+                }),
+            );
 
         Some(button.into_any_element())
     }
@@ -4404,7 +4422,7 @@ impl Shell {
         let close = Button::new("diff-close", "Close", &self.theme)
             .in_bar()
             .variant(Variant::Ghost)
-            .on_click(move |_, window, cx| {
+            .on_press(DIFF_CLOSE, move |_, window, cx| {
                 shell
                     .update(cx, |shell, cx| {
                         shell.close_full_diff(window, cx);
@@ -4536,7 +4554,7 @@ impl Shell {
                 let name = workspace.to_owned();
                 let item = Item::new(label.clone())
                     .checked(index == selected)
-                    .on_click(move |window, cx| {
+                    .on_press(DIFF_SCOPE, move |window, cx| {
                         shell
                             .update(cx, |shell, cx| shell.pick_scope(&name, scope, window, cx))
                             .unwrap_or_default();
@@ -4549,7 +4567,7 @@ impl Shell {
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
             .in_bar()
-            .on_select(move |index, window, cx| {
+            .on_press(DIFF_SCOPE, move |index, window, cx| {
                 let Some(scope) = SCOPES.get(index) else {
                     return;
                 };
@@ -4854,12 +4872,15 @@ impl Shell {
         let shell = cx.entity().downgrade();
 
         div().debug_selector(move || id.to_owned()).child(
-            IconButton::new(id, icon, name, &self.theme).on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| {
-                    shell.show_sides(shows, window, cx);
-                    cx.notify();
-                });
-            }),
+            IconButton::new(id, icon, name, &self.theme).on_press(
+                shows.control(),
+                move |_, window, cx| {
+                    let _gone = shell.update(cx, |shell, cx| {
+                        shell.show_sides(shows, window, cx);
+                        cx.notify();
+                    });
+                },
+            ),
         )
     }
 
@@ -5287,9 +5308,9 @@ impl Shell {
             }
         };
         let mut dialog = removal_view::dialog(&removal, &self.theme)
-            .on_confirm(answer(removal.confirm.call.clone()));
+            .on_press(WORKSPACE_REMOVE, answer(removal.confirm.call.clone()));
         if let Some(lose) = removal.lose {
-            dialog = dialog.other(lose.label, answer(lose.call));
+            dialog = dialog.other(lose.label, WORKSPACE_REMOVE_OTHER, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
     }
@@ -6393,11 +6414,14 @@ impl Shell {
         };
         let shell = cx.entity().downgrade();
 
-        IconButton::new("sidebar-toggle", icon, action, &self.theme).on_click(move |_, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.click_sidebar_toggle(cx);
-            });
-        })
+        IconButton::new("sidebar-toggle", icon, action, &self.theme).on_press(
+            SIDEBAR_TOGGLE,
+            move |_, _, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.click_sidebar_toggle(cx);
+                });
+            },
+        )
     }
 
     /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
@@ -7092,6 +7116,7 @@ fn bell_timer(cx: &Context<'_, Shell>) -> Task<()> {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
+        click_log::on_screen(self.controller.screen(), cx);
         if std::mem::take(&mut self.more.menu.stale) {
             self.more.menu.open = None;
             cx.defer_in(window, more_host::open_more);

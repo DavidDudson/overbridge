@@ -4,6 +4,7 @@ use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
+use ob_gui_api::control_ids::{WORK_DETAIL_OPEN, WORK_DETAIL_START};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{Mark, WorkDetail};
@@ -38,7 +39,9 @@ pub(crate) fn work_detail(
             theme,
         )
         .disabled(offer.starting)
-        .on_click(move |_, window, cx| start(&offer.repo, window, cx));
+        .on_press(WORK_DETAIL_START, move |_, window, cx| {
+            start(&offer.repo, window, cx);
+        });
         let button = if single {
             button.variant(Variant::Primary)
         } else {
@@ -49,8 +52,12 @@ pub(crate) fn work_detail(
     let jump = Rc::new(jump);
     let button = detail.link.map(|link| {
         div().flex().child(
-            Button::new("work-detail-open", "Open in browser", theme)
-                .on_click(move |_, window, cx| open(&link, window, cx)),
+            Button::new("work-detail-open", "Open in browser", theme).on_press(
+                WORK_DETAIL_OPEN,
+                move |_, window, cx| {
+                    open(&link, window, cx);
+                },
+            ),
         )
     });
 

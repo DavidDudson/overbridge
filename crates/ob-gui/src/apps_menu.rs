@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use ob_action::Action;
+use ob_gui_api::control_ids::{APPS_START, APPS_STOP, ControlId};
 use ob_gui_views::{ActionCall, FetchError, ViewKey};
 use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{AppRow, Apps, RunStatus};
@@ -17,6 +18,13 @@ pub(crate) enum Toggle {
 }
 
 impl Toggle {
+    pub(crate) const fn control(self) -> ControlId {
+        match self {
+            Self::Start => APPS_START,
+            Self::Stop => APPS_STOP,
+        }
+    }
+
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Start => "Start",

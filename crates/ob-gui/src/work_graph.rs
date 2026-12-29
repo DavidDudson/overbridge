@@ -7,6 +7,7 @@ use gpui::{
     Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{WORK_ZOOM_FIT, WORK_ZOOM_IN, WORK_ZOOM_OUT};
 use ob_gui_api::metrics::graph::{
     BAR_H, BAR_W, DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP,
 };
@@ -354,30 +355,34 @@ pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Cont
     let paint = |token: Token| rgb(theme.color(token).hex());
     let centre = (view.viewport().0 / 2.0, view.viewport().1 / 2.0);
     let sends = [
-        ("Zoom out", GraphInput::Zoom(ZOOM_STEP.recip(), centre)),
-        ("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)),
-        ("Fit", GraphInput::Fit),
+        (
+            "Zoom out",
+            GraphInput::Zoom(ZOOM_STEP.recip(), centre),
+            WORK_ZOOM_OUT,
+        ),
+        ("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre), WORK_ZOOM_IN),
+        ("Fit", GraphInput::Fit, WORK_ZOOM_FIT),
     ];
     let entries = sends
         .iter()
-        .map(|&(label, send)| {
+        .map(|&(label, send, control)| {
             let input = Rc::clone(input);
             let press: OnPress = Rc::new(move |window, cx| input(send, window, cx));
-            press_entry(label, None, &press)
+            press_entry(label, None, control, &press)
         })
         .collect();
-    let [out, closer, fit] = sends.map(|(label, send)| {
+    let [out, closer, fit] = sends.map(|(label, send, control)| {
         let input = Rc::clone(input);
         Button::new(label, label, theme)
             .variant(Variant::Secondary)
             .in_bar()
-            .on_click(move |_, window, cx| input(send, window, cx))
+            .on_press(control, move |_, window, cx| input(send, window, cx))
     });
     let level = format!("{:.0}%", view.zoom() * 100.0);
     let gap = f32::from(space::S6);
     let width = sends
         .iter()
-        .map(|(label, _)| button_width(label) + gap)
+        .map(|(label, ..)| button_width(label) + gap)
         .sum::<f32>()
         + button_width(&level);
     let inline = div()

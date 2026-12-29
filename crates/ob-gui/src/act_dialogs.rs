@@ -7,6 +7,7 @@ use gpui::{
     div, px,
 };
 use gpui_component::input::InputState;
+use ob_gui_api::control_ids::{ControlId, WORKSPACE_ADD_REPO, WORKSPACE_ADMIN, WORKSPACE_HOLD};
 use ob_gui_api::metrics::space;
 use ob_gui_views::{ActionCall, add_repo_call, admin_start_call, block_call};
 
@@ -25,6 +26,7 @@ struct Ask<const N: usize> {
     title: String,
     detail: &'static str,
     confirm: &'static str,
+    control: ControlId,
     fields: [Field; N],
     call: MakeCall,
 }
@@ -35,6 +37,7 @@ pub(super) fn hold(shell: &Shell, ws: &str, window: &mut Window, cx: &mut Contex
         title: format!("Hold {ws}"),
         detail: "It stops until that workspace merges, or that PR merges or fails.",
         confirm: "Hold",
+        control: WORKSPACE_HOLD,
         fields: [("Workspace or PR", "workspace or owner/name#number")],
         call: Box::new(move |values| match values {
             [on] if !on.is_empty() => Ok(block_call(&held, on)),
@@ -50,6 +53,7 @@ pub(super) fn add_repo(shell: &Shell, ws: &str, window: &mut Window, cx: &mut Co
         title: format!("Add a repo to {ws}"),
         detail: "A worktree of it is made in the workspace.",
         confirm: "Add",
+        control: WORKSPACE_ADD_REPO,
         fields: [("Repository", "repository")],
         call: Box::new(move |values| match values {
             [repo] if !repo.is_empty() => Ok(add_repo_call(&into, repo)),
@@ -64,6 +68,7 @@ pub(super) fn admin(shell: &Shell, window: &mut Window, cx: &mut Context<'_, She
         title: "New admin workspace".to_owned(),
         detail: "Its agent starts on the server.",
         confirm: "Start",
+        control: WORKSPACE_ADMIN,
         fields: [
             ("Name (optional)", "home"),
             ("Repositories (optional)", "space separated"),
@@ -109,7 +114,7 @@ fn open<const N: usize>(
 
     Dialog::new(ask.title, ask.detail, ask.confirm)
         .body(body)
-        .on_confirm(move |_, cx| {
+        .on_press(ask.control, move |_, cx| {
             let values: Vec<String> = inputs
                 .iter()
                 .map(|(_, input)| input.read(cx).value().trim().to_owned())

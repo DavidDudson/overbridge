@@ -3,12 +3,14 @@
 use gpui::prelude::FluentBuilder as _;
 use std::rc::Rc;
 
+use crate::click_log::{self, Press as _};
 use crate::controls::clickable::Clickable as _;
 use gpui::{
     App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 use gpui_component::{Disableable as _, FocusableExt as _};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -24,7 +26,7 @@ pub(crate) struct Switch {
     checked: bool,
     disabled: bool,
     show_focus: bool,
-    on_change: Option<OnChange>,
+    on_change: Option<(ControlId, OnChange)>,
 }
 
 impl Switch {
@@ -57,11 +59,12 @@ impl Switch {
         self
     }
 
-    pub(crate) fn on_change(
+    pub(crate) fn on_press(
         mut self,
+        control: ControlId,
         handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_change = Some(Box::new(handler));
+        self.on_change = Some((control, Box::new(handler)));
         self
     }
 }
@@ -70,7 +73,9 @@ impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (focus, focused) = focus_within(self.id.clone(), window, cx);
         let colour = |token| paint(&self.theme, Some(token));
-        let on_change = self.on_change.map(Rc::new);
+        let on_change = self
+            .on_change
+            .map(|(control, handler)| (control, Rc::new(handler)));
         // The library sets its own label at 14px against the top of the row, so the label is drawn here.
         let track = gpui_component::switch::Switch::new(self.id.clone())
             .checked(self.checked)
@@ -79,7 +84,10 @@ impl RenderOnce for Switch {
             .accessibility_label(self.label.clone())
             .when(!self.disabled, gpui::Styled::cursor_pointer);
         let track = match on_change.clone() {
-            Some(handler) => track.on_change(move |next, window, cx| handler(next, window, cx)),
+            Some((control, handler)) => track.on_change(move |next, window, cx| {
+                click_log::record(control, window, cx);
+                handler(next, window, cx);
+            }),
             None => track,
         };
         let ink = if self.disabled {
@@ -94,11 +102,11 @@ impl RenderOnce for Switch {
             .text_color(colour(ink))
             .child(self.label);
         let label = match on_change.filter(|_| !self.disabled) {
-            Some(handler) => {
+            Some((control, handler)) => {
                 let next = !self.checked;
                 label
                     .clickable(&self.theme)
-                    .on_click(move |_, window, cx| handler(&next, window, cx))
+                    .on_press(control, move |_, window, cx| handler(&next, window, cx))
             }
             None => label,
         };

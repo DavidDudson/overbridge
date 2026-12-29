@@ -5,6 +5,10 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use gpui_component::input::InputState;
+use ob_gui_api::control_ids::{
+    PERF_CHIP, PERF_CLEAR, PERF_FINDINGS, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS, PERF_SPLIT,
+    PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER, PERF_WINDOW,
+};
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
     metrics::{size, space},
@@ -158,6 +162,7 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
         let on_press = pressing(pick, Pick::Problems);
         Control::button(
             ("perf-problems", 0_usize),
+            PERF_PROBLEMS,
             label,
             Some(on),
             theme,
@@ -167,12 +172,26 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
     let chips = bar.chips.iter().enumerate().map(|(at, (chip, count, on))| {
         let label = format!("{} {count}", chip_label(*chip));
         let on_press = pressing(pick, Pick::Chip(*chip));
-        Control::button(("perf-chip", at), label, Some(*on), theme, &on_press)
+        Control::button(
+            ("perf-chip", at),
+            PERF_CHIP,
+            label,
+            Some(*on),
+            theme,
+            &on_press,
+        )
     });
     let clear = bar.shown.map(|_| {
         let label = "Clear filters".to_owned();
         let on_press = pressing(pick, Pick::ClearFilters);
-        Control::button(("perf-clear", 0_usize), label, None, theme, &on_press)
+        Control::button(
+            ("perf-clear", 0_usize),
+            PERF_CLEAR,
+            label,
+            None,
+            theme,
+            &on_press,
+        )
     });
 
     problems.into_iter().chain(chips).chain(clear).collect()
@@ -180,21 +199,23 @@ fn narrowing(bar: &Toolbar, theme: &Theme, pick: &OnPick) -> Vec<Control> {
 
 /// What the turns graph counts, and whether the graphs split by repo.
 fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2] {
-    let choice = |id, labels, on: bool, picked: fn(bool) -> Pick| {
+    let choice = |id, control, labels, on: bool, picked: fn(bool) -> Pick| {
         let pick = Rc::clone(pick);
         let on_select: OnChoice = Rc::new(move |at, window, cx| pick(picked(at == 1), window, cx));
-        Control::choice(id, labels, usize::from(on), theme, &on_select)
+        Control::choice(id, control, labels, usize::from(on), theme, &on_select)
     };
 
     [
         choice(
             "perf-trends-turns",
+            PERF_TURNS_PER,
             &["Per PR", "Per workspace"],
             pane.turns_per_workspace(),
             Pick::TurnsPer,
         ),
         choice(
             "perf-trends-split",
+            PERF_SPLIT,
             &["All", "By repo"],
             pane.trends_by_repo(),
             Pick::SplitTrends,
@@ -219,6 +240,7 @@ pub(crate) fn header(
             Rc::new(move |at, window, cx| picked(Pick::Findings(at), window, cx));
         Control::choice(
             "perf-findings",
+            PERF_FINDINGS,
             &FINDINGS.map(|(_, name)| name),
             pane.findings_tab(),
             theme,
@@ -238,6 +260,7 @@ pub(crate) fn header(
         });
         Control::choice(
             "perf-sessions",
+            PERF_SESSIONS,
             &SessionsBy::ALL.map(SessionsBy::label),
             selected,
             theme,
@@ -262,6 +285,7 @@ pub(crate) fn header(
         });
         Control::choice(
             "perf-window",
+            PERF_WINDOW,
             &PerfWindow::ALL.map(PerfWindow::name),
             selected,
             theme,
@@ -270,9 +294,14 @@ pub(crate) fn header(
     });
     let toggle_all = pane.all_open().map(|open| {
         let label = if open { "Close all" } else { "Open all" };
-        press_entry(label, None, &pressing(pick, Pick::ToggleAll))
+        press_entry(
+            label,
+            None,
+            PERF_TOGGLE_ALL,
+            &pressing(pick, Pick::ToggleAll),
+        )
     });
-    let reload = press_entry("Refresh", None, &pressing(pick, Pick::Reload));
+    let reload = press_entry("Refresh", None, PERF_RELOAD, &pressing(pick, Pick::Reload));
     let narrowed = bar.as_ref().map(|bar| narrowing(bar, theme, pick));
 
     ViewHeader {
@@ -373,6 +402,7 @@ pub(crate) fn screen(
                 let on_press = pressing(pick, Pick::ToggleStage(stage.clone()));
                 Control::button(
                     ("perf-stage", at),
+                    PERF_STAGE,
                     stage.clone(),
                     Some(*on),
                     theme,

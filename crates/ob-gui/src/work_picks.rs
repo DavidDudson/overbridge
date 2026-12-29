@@ -4,6 +4,7 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
+use ob_gui_api::control_ids::{WORK_LOOP_ALL, WORK_LOOP_AT_ONCE, WORK_LOOP_STOP, WORK_PICK_START};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{LoopControl, MOST_AT_ONCE, Mark, Pick, Picks, Span};
@@ -58,12 +59,12 @@ fn loop_controls(
                 usize::try_from(at_once.saturating_sub(1)).unwrap_or_default(),
                 theme,
             )
-            .on_select(move |index, window, cx| {
+            .on_press(WORK_LOOP_AT_ONCE, move |index, window, cx| {
                 let most = u32::try_from(index).unwrap_or_default().saturating_add(1);
                 choose(most, window, cx);
             });
             let button = Button::new("work-loop-all", format!("Loop through all {all}"), theme)
-                .on_click(move |_, window, cx| loop_all(window, cx));
+                .on_press(WORK_LOOP_ALL, move |_, window, cx| loop_all(window, cx));
 
             heading
                 .child(
@@ -81,7 +82,7 @@ fn loop_controls(
         }
         LoopControl::Stop => {
             let button = Button::new("work-loop-stop", "Stop after these", theme)
-                .on_click(move |_, window, cx| stop(window, cx));
+                .on_press(WORK_LOOP_STOP, move |_, window, cx| stop(window, cx));
 
             heading.child(div().flex_none().child(button))
         }
@@ -127,7 +128,9 @@ fn pick_row(
             theme,
         )
         .disabled(offer.starting)
-        .on_click(move |_, window, cx| start(&key, &offer.repo, window, cx));
+        .on_press(WORK_PICK_START, move |_, window, cx| {
+            start(&key, &offer.repo, window, cx);
+        });
 
         div()
             .flex_none()

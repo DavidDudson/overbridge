@@ -5,6 +5,10 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
+use ob_gui_api::control_ids::{
+    ARTIFACTS_EDITOR, ARTIFACTS_OPEN_FILE, ARTIFACTS_SCOPE, ARTIFACTS_SOURCE, ARTIFACTS_TAB,
+    ControlId, TITLE_ARTIFACTS,
+};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{FetchError, ViewKey};
@@ -155,7 +159,7 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
     )
     .on(drawn(shell, ws).is_some())
     .untipped()
-    .on_click(move |_, window, cx| {
+    .on_press(TITLE_ARTIFACTS, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
     });
     let Hover { icon, list: over } = shell.artifacts.hover;
@@ -291,11 +295,12 @@ fn open(shell: &mut Shell, id: &str, window: &mut Window, cx: &mut Context<'_, S
 
 fn act(
     cx: &Context<'_, Shell>,
+    control: ControlId,
     label: &'static str,
     run: impl Fn(&mut Shell, &mut Window, &mut Context<'_, Shell>) + 'static,
 ) -> Entry {
     let weak = cx.weak_entity();
-    Entry::Item(Item::new(label).on_click(move |window, cx| {
+    Entry::Item(Item::new(label).on_press(control, move |window, cx| {
         let _gone = weak.update(cx, |shell, cx| {
             run(shell, window, cx);
             cx.notify();
@@ -321,20 +326,25 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
         .row()
         .and_then(|row| row.path.clone().map(|path| (row.ws.clone(), path)));
     let edit = path.map(|(ws, path)| {
-        act(cx, "Open in editor", move |shell, window, cx| {
-            let own = shell.controller.workspaces().focused().map(str::to_owned);
-            let place = if ws == "@root" { own } else { Some(ws.clone()) };
-            if let Some(place) = place {
-                shell.edit_path(&place, (path.as_ref(), None), window, cx);
-            }
-        })
+        act(
+            cx,
+            ARTIFACTS_EDITOR,
+            "Open in editor",
+            move |shell, window, cx| {
+                let own = shell.controller.workspaces().focused().map(str::to_owned);
+                let place = if ws == "@root" { own } else { Some(ws.clone()) };
+                if let Some(place) = place {
+                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                }
+            },
+        )
     });
 
     [
-        Some(act(cx, scope, move |shell, _, _| {
+        Some(act(cx, ARTIFACTS_SCOPE, scope, move |shell, _, _| {
             shell.artifacts.model.set_all(!all);
         })),
-        Some(act(cx, form, move |shell, _, _| {
+        Some(act(cx, ARTIFACTS_SOURCE, form, move |shell, _, _| {
             shell.artifacts.model.set_as_source(!source);
         })),
         edit,
@@ -422,7 +432,7 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
             let weak = cx.weak_entity();
             let act = act.clone();
             let item = Item::new(title.clone()).checked(*shown);
-            Entry::Item(item.on_click(move |_, cx| {
+            Entry::Item(item.on_press(ARTIFACTS_TAB, move |_, cx| {
                 let _gone = weak.update(cx, |shell, cx| run_tab(shell, &act, cx));
             }))
         })
@@ -438,7 +448,7 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let weak = cx.weak_entity();
     let items = titles.into_iter().map(TabItem::new).collect();
     let inline = TabStrip::new("artifact-tabs", items, selected, &shell.theme)
-        .on_select(move |index, _, cx| {
+        .on_press(ARTIFACTS_TAB, move |index, _, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 if let Some(act) = acts.get(index) {
                     run_tab(shell, act, cx);
@@ -567,7 +577,8 @@ fn media(path: &str, theme: &Theme) -> Option<AnyElement> {
 fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let open = Button::new("artifacts-open-file", "Open a file", &shell.theme).on_click(
+    let open = Button::new("artifacts-open-file", "Open a file", &shell.theme).on_press(
+        ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 let folder = shell.root.join(&ws);

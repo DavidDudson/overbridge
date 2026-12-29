@@ -11,10 +11,12 @@ use gpui::{
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::surface;
+use crate::click_log;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
@@ -60,8 +62,15 @@ impl Item {
         self
     }
 
-    pub(crate) fn on_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(handler));
+    pub(crate) fn on_press(
+        mut self,
+        control: ControlId,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(move |window, cx| {
+            click_log::record(control, window, cx);
+            handler(window, cx);
+        }));
         self
     }
 }

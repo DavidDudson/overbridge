@@ -5,6 +5,10 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use jiff::tz::TimeZone;
+use ob_gui_api::control_ids::{
+    ControlId, RUNNING_CANCEL_STOP, RUNNING_CONFIRM_STOP, RUNNING_FILTER, RUNNING_GO_TO,
+    RUNNING_OPEN, RUNNING_STOP_LEFTOVER,
+};
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -120,6 +124,7 @@ fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Vec<Control>
 
             Control::button(
                 chip.label(),
+                RUNNING_FILTER,
                 format!("{} {count}", chip.label()),
                 Some(on),
                 theme,
@@ -161,6 +166,7 @@ fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
 }
 
 fn button(
+    control: ControlId,
     id: (&'static str, usize),
     label: &'static str,
     intent: Intent,
@@ -171,7 +177,9 @@ fn button(
 
     Button::new(id, label, theme)
         .in_bar()
-        .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
+        .on_press(control, move |_, window, cx| {
+            on_intent(intent.clone(), window, cx);
+        })
 }
 
 struct Look<'a> {
@@ -197,6 +205,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     let app = &entry.app;
     let open = app.url.clone().map(|url| {
         button(
+            RUNNING_OPEN,
             ("running-open", index),
             "Open",
             Intent::Open(url),
@@ -205,6 +214,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         )
     });
     let toggle = button(
+        app.toggle.control(),
         ("running-toggle", index),
         app.toggle.label(),
         Intent::Toggle(Box::new(app.clone())),
@@ -214,6 +224,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     .disabled(down || app.blocked);
     let go = entry.goes_to.clone().map(|ws| {
         button(
+            RUNNING_GO_TO,
             ("running-go", index),
             match ws {
                 Destination::Workspace(_) => "Go to workspace",
@@ -323,6 +334,7 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
             line()
                 .child(
                     button(
+                        RUNNING_CONFIRM_STOP,
                         ("running-confirm", 0),
                         "Stop",
                         Intent::Confirm,
@@ -332,6 +344,7 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
                     .disabled(down),
                 )
                 .child(button(
+                    RUNNING_CANCEL_STOP,
                     ("running-cancel", 0),
                     "Cancel",
                     Intent::Cancel,
@@ -385,7 +398,7 @@ fn stop_left(
         let width = button_width(&label);
         let button = Button::new(("running-stop-left", 0_usize), label, theme)
             .in_bar()
-            .on_click({
+            .on_press(RUNNING_STOP_LEFTOVER, {
                 let on_intent = Rc::clone(on_intent);
                 move |_, window, cx| on_intent(Intent::AskStop, window, cx)
             })
