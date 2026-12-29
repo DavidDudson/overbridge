@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_spawn::Group;
+
 /// One `gh` call.
 #[derive(Debug, Clone, Copy)]
 pub struct GhCall<'call, Word> {

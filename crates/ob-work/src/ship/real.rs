@@ -53,6 +53,7 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
+/// The lower-cased GitHub owner of `repo`'s remote in `repos.toml`.
 fn owner_of(root: &Path, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
