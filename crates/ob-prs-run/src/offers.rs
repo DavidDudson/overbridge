@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ob_cli::Env;
-use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
+use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry, TopWatch};
 use ob_proto::state::State;
 use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
@@ -76,6 +76,19 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Vec
     ]
 }
 
+/// None where there is nothing to watch: the PR is unlisted or merged.
+fn watch_of(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Option<TopWatch> {
+    row.filter(|row| row.merged != Some(true))?;
+
+    Some(match mark {
+        Some(WatchMark::Watching) => TopWatch::Watching,
+        Some(WatchMark::Paused) => TopWatch::Paused,
+        Some(WatchMark::Stuck) => TopWatch::Stuck,
+        None if opted_out => TopWatch::Off,
+        None => TopWatch::Pending,
+    })
+}
+
 fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> TopMenuPr {
     TopMenuPr {
         url: url.to_owned(),
@@ -83,6 +96,7 @@ fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: boo
         head: row
             .and_then(|row| row.head.clone())
             .filter(|head| !head.is_empty()),
+        watch: watch_of(row, mark, opted_out),
         entries: entries(row, mark, opted_out),
     }
 }
@@ -166,12 +180,13 @@ pub fn menu_prs(
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::TopMenuPrAct::{Auto, NoAuto, Rerun, Update, Wake, Watch};
+    use ob_proto::gui::TopWatch;
     use ob_prs_cmd::{PrRow, WatchMark};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
 
-    use super::entries;
+    use super::{entries, watch_of};
 
     fn row(fields: &serde_json::Value) -> PrRow {
         let mut base = json!({
@@ -203,6 +218,21 @@ mod tests {
             .collect();
 
         assert_eq!(got, want);
+    }
+
+    #[rstest]
+    #[case::watching(json!({}), Some(WatchMark::Watching), false, Some(TopWatch::Watching))]
+    #[case::paused(json!({}), Some(WatchMark::Paused), false, Some(TopWatch::Paused))]
+    #[case::opted_out(json!({}), None, true, Some(TopWatch::Off))]
+    #[case::not_taken(json!({}), None, false, Some(TopWatch::Pending))]
+    #[case::merged(json!({"merged": true}), Some(WatchMark::Watching), false, None)]
+    fn the_watch_state_follows_the_mark_and_the_opt_out(
+        #[case] fields: serde_json::Value,
+        #[case] mark: Option<WatchMark>,
+        #[case] opted_out: bool,
+        #[case] want: Option<TopWatch>,
+    ) {
+        assert_eq!(watch_of(Some(&row(&fields)), mark, opted_out), want);
     }
 
     #[test]

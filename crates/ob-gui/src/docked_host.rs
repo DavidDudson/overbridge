@@ -7,14 +7,15 @@ use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
 use jiff::Timestamp;
 use ob_gui_api::Activity;
 use ob_gui_views::{FetchError, ViewKey};
-use ob_proto::gui::{Inbox, TaskStatus};
+use ob_proto::gui::{Inbox, TaskStatus, TopMenuPrAct};
 
-use super::{Overlay, Shell, panel_host};
+use super::{Overlay, Shell, header_host, more_host, panel_host};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
 use crate::inbox_panel;
-use crate::inbox_panel_view::{self, OnRow};
+use crate::inbox_panel_view::{self, Foot, OnRow};
+use crate::more_menu::More;
 use crate::tasks_panel;
 use crate::tasks_panel_view;
 
@@ -111,6 +112,10 @@ fn read(shell: &mut Shell, cx: &Context<'_, Shell>) {
             Docked::Inbox => ViewKey::Inbox(ws),
         };
         shell.read_view(key, cx);
+        // the menu says whether the PR is watched
+        if docked == Docked::Inbox {
+            more_host::read_menu(shell, &shell.docked.asked, cx);
+        }
     }
 }
 
@@ -192,7 +197,29 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
                 });
             });
 
-            inbox_panel_view::view(&model, &shell.theme, &on_row, hide).into_any_element()
+            let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
+            let line =
+                inbox_panel::watch_line(&header_host::header(shell), menu.map(|(_, menu)| menu));
+            let watch = More::Pr(TopMenuPrAct::Watch);
+            let entry = more_host::more_rows(shell, ws)
+                .into_iter()
+                .find(|row| row.what == watch);
+            let weak = cx.weak_entity();
+            let asked = ws.to_owned();
+            let on_watch = move |window: &mut Window, cx: &mut gpui::App| {
+                let _gone = weak.update(cx, |shell, cx| {
+                    more_host::more_action(shell, &asked, &watch, window, cx);
+                    cx.notify();
+                });
+            };
+
+            let foot = Foot {
+                line,
+                entry,
+                on_press: Box::new(on_watch),
+            };
+
+            inbox_panel_view::view(&model, foot, &shell.theme, &on_row, hide).into_any_element()
         }
     })
 }

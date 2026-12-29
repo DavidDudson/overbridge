@@ -38,6 +38,7 @@
       "url": "https://example.test/app/pull/7",
       "reference": "o/app#7",
       "head": "abc123",
+      "watch": "watching",
       "entries": [
         {
           "act": "update",
@@ -67,6 +68,7 @@
       "url": "https://example.test/o/app/pull/7",
       "reference": "o/app#7",
       "head": "abc123",
+      "watch": "off",
       "entries": [
         {
           "act": "update",

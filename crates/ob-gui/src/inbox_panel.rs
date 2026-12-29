@@ -4,11 +4,12 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use ob_gui_api::Token;
-use ob_proto::gui::{Inbox, InboxRoute, InboxRow, InboxSender};
+use ob_gui_api::{Header, PrState, Token};
+use ob_proto::gui::{Inbox, InboxRoute, InboxRow, InboxSender, TopMenu, TopWatch};
 
 use crate::indicators::{NOTHING, age, clean};
 use crate::lucide::Lucide;
+use crate::more_menu::lead_pr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Message {
@@ -85,6 +86,72 @@ pub(crate) fn panel(
     Panel {
         head: format!("{unread} unread · {} handled", inbox.handled),
         body,
+    }
+}
+
+/// The line at the foot of the panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WatchLine {
+    pub(crate) words: String,
+    pub(crate) ink: Token,
+    /// Whether the menu's watch entry belongs beside the words.
+    pub(crate) acts: bool,
+}
+
+fn still(words: &str) -> WatchLine {
+    WatchLine {
+        words: words.to_owned(),
+        ink: Token::InkMuted,
+        acts: false,
+    }
+}
+
+/// States the pull request the More menu acts on: in a stack, the current layer.
+pub(crate) fn watch_line(header: &Header, menu: Option<&Result<TopMenu, String>>) -> WatchLine {
+    let Some(lead) = crate::pr_header::lead(header) else {
+        return still("Watching starts once it has a pull request.");
+    };
+    if lead.state == PrState::Merged {
+        return still("Merged, so it is no longer watched.");
+    }
+    if lead.state == PrState::Closed {
+        return still("Closed, so it is not watched.");
+    }
+    let Some(read) = menu else {
+        return still("Reading\u{2026}");
+    };
+    let watch = read
+        .as_ref()
+        .ok()
+        .and_then(|menu| lead_pr(header, menu))
+        .and_then(|(_, offered)| offered.watch);
+    let layer = lead.layer.map_or_else(String::new, |layer| {
+        format!(" (layer {} of {})", layer.number, layer.of)
+    });
+    let name = format!("#{}{layer}", lead.number);
+    let (words, ink) = match watch {
+        Some(TopWatch::Watching | TopWatch::Stuck) => (format!("Watching {name}"), Token::InkMuted),
+        Some(TopWatch::Paused) => (
+            format!("Watching {name} is paused."),
+            Token::StatusAttention,
+        ),
+        Some(TopWatch::Off) => (
+            format!("Not watching {name}. It won't hear about CI, conflicts or reviews."),
+            Token::InkMuted,
+        ),
+        Some(TopWatch::Pending) => (
+            format!("Not watching {name} yet. The watch takes it once the workspace finishes."),
+            Token::InkMuted,
+        ),
+        Some(TopWatch::Unknown) | None => {
+            (format!("Watch state of {name} unknown."), Token::InkMuted)
+        }
+    };
+
+    WatchLine {
+        words,
+        ink,
+        acts: true,
     }
 }
 
