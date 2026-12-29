@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::palette::Colour;
 
 /// Cached bitmaps kept before the cache starts over.
-const CACHE_LIMIT: usize = 900;
+const CACHE_LIMIT: usize = 2048;
 
 /// A colour and how much of it covers what is underneath; 255 covers it all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -139,17 +139,43 @@ pub enum SpriteKey {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sprite {
-    pub key: SpriteKey,
-    pub image: Arc<Image>,
+    pub(crate) key: SpriteKey,
+    pub(crate) image: Arc<Image>,
+}
+
+impl Sprite {
+    #[must_use]
+    pub const fn key(&self) -> &SpriteKey {
+        &self.key
+    }
+
+    #[must_use]
+    pub const fn image(&self) -> &Arc<Image> {
+        &self.image
+    }
 }
 
 /// Bitmaps already drawn, so a frame only draws what it has not seen.
 #[derive(Debug, Default)]
 pub struct Sprites {
     cached: HashMap<SpriteKey, Sprite>,
+    /// Apart from the rest and one at a time: it is screen sized, so a resize must not pile them up.
+    backdrop: Option<Sprite>,
 }
 
 impl Sprites {
+    pub(crate) fn backdrop_or(&mut self, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
+        if let Some(sprite) = self.backdrop.as_ref().filter(|sprite| sprite.key == key) {
+            return sprite.clone();
+        }
+        let sprite = Sprite {
+            key,
+            image: Arc::new(build()),
+        };
+        self.backdrop = Some(sprite.clone());
+        sprite
+    }
+
     pub(crate) fn get_or(&mut self, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
         if let Some(sprite) = self.cached.get(&key) {
             return sprite.clone();

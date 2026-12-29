@@ -55,7 +55,7 @@ fn clouds(width: u32, height: u32) -> Image {
 /// The still backdrop, as large as asked.
 pub fn backdrop(sprites: &mut Sprites, width: u32, height: u32) -> Sprite {
     let key = SpriteKey::Sky { width, height };
-    sprites.get_or(key, || clouds(width, height))
+    sprites.backdrop_or(key, || clouds(width, height))
 }
 
 /// Thirty stars over a scene of this size; every fifth is large and flares.

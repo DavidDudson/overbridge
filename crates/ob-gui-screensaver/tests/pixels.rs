@@ -48,7 +48,11 @@ fn a_scout_is_mirrored_outlined_and_carries_its_state_light() {
         0,
         palette::SKY_BLUE,
     );
-    let rows: Vec<_> = picture(&scout.image).into_iter().skip(5).take(13).collect();
+    let rows: Vec<_> = picture(scout.image())
+        .into_iter()
+        .skip(5)
+        .take(13)
+        .collect();
     assert_eq!(
         rows,
         [
@@ -85,7 +89,7 @@ fn each_race_has_its_own_scout_mother_ship_and_face(
 ) {
     let mut sprites = Sprites::default();
     let mut hull =
-        |hull| painted(&craft::sprite(&mut sprites, race, hull, 0, palette::SKY_BLUE).image);
+        |hull| painted(craft::sprite(&mut sprites, race, hull, 0, palette::SKY_BLUE).image());
     assert_eq!(
         (hull(Hull::Scout), hull(Hull::Mother(Stride::Rest))),
         (scout, mother)
@@ -190,10 +194,10 @@ fn the_same_sprite_is_drawn_once() {
     let mut sprites = Sprites::default();
     let first = sky::backdrop(&mut sprites, 64, 36);
     assert!(Arc::ptr_eq(
-        &first.image,
-        &sky::backdrop(&mut sprites, 64, 36).image
+        first.image(),
+        sky::backdrop(&mut sprites, 64, 36).image()
     ));
-    assert_eq!(painted(&first.image), 64 * 36);
+    assert_eq!(painted(first.image()), 64 * 36);
 }
 
 #[rstest]
@@ -227,4 +231,13 @@ fn each_mark_has_its_colour(#[case] mark: Mark, #[case] colour: palette::Colour)
     let mut image = Image::new(11, 11);
     effect::bubble(&mut image, Point::new(5.0, 5.0), mark);
     assert_eq!(image.get(2, 2), Some(colour));
+}
+
+#[test]
+fn only_the_current_backdrop_is_kept() {
+    let mut sprites = Sprites::default();
+    let old = sky::backdrop(&mut sprites, 64, 36);
+    let current = sky::backdrop(&mut sprites, 32, 18);
+    assert_eq!(Arc::strong_count(old.image()), 1);
+    assert_eq!(Arc::strong_count(current.image()), 2);
 }
