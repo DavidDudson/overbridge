@@ -1,7 +1,8 @@
-//! `overbridge up [--fresh]` starts or attaches to the tmux session; `overbridge up <name>` adds one workspace's tab
-//! from inside it.
+//! `overbridge up` opens the window, or starts or attaches to the tmux session; `overbridge up <name>` adds one
+//! workspace's tab from inside it.
 //!
-//! A bare `up` opens the GUI when `[gui] default` says so and it can run. Else it scaffolds every workspace that
+//! From the next major release a bare `up` starts the agents on the server and opens the GUI, and never tmux. Before it,
+//! a bare `up` opens the GUI when `[gui] default` says so and it can run. Else it scaffolds every workspace that
 //! gets a tab, writes the layout script and server config, stops processes of gone workspaces and attaches
 //! (creating the session from the script, or rebuilding it with `--fresh`).
 
@@ -39,33 +40,65 @@ enum Choice {
     Gui(String),
     /// Start tmux and say why the window did not open.
     Fallback(&'static str),
+    /// There is no tmux to fall back to: say why the window did not open.
+    Refuse(&'static str),
 }
 
-/// The GUI only when it is the default and can run; else tmux, with a reason when the GUI was wanted.
-fn choose(default_on: bool, launch: Launch) -> Choice {
-    if !default_on {
-        return Choice::Tmux;
-    }
+/// What a bare `up` can be shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Interface {
+    /// From the next major release.
+    GuiOnly,
+    /// Before it: tmux, or the GUI when `[gui] default` asks for it.
+    Tmux { gui_default: bool },
+}
+
+/// The GUI when it is the only interface or the default, and it can run; else tmux while there is one, with a reason
+/// when the GUI was wanted.
+fn choose(interface: Interface, launch: Launch) -> Choice {
+    let cannot: fn(&'static str) -> Choice = match interface {
+        Interface::Tmux { gui_default: false } => return Choice::Tmux,
+        Interface::Tmux { gui_default: true } => Choice::Fallback,
+        Interface::GuiOnly => Choice::Refuse,
+    };
 
     match launch {
-        Launch::Disabled => Choice::Fallback(GUI_DISABLED),
-        Launch::Missing => Choice::Fallback(GUI_MISSING),
+        Launch::Disabled => cannot(GUI_DISABLED),
+        Launch::Missing => cannot(GUI_MISSING),
         Launch::Run(program) => Choice::Gui(program),
     }
 }
 
-/// Open the GUI window when `[gui] default` asks for it: its exit code, or none to start tmux.
+/// Open the GUI window when it is the only interface or the default: its exit code, or none to start tmux.
 fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
     let table = repos_table(ctx)?;
     let launched = resolve(ctx, &table)?;
 
-    match choose(gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?, launched) {
+    let next_major = ob_proc::next_major();
+    let gui_default = gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?;
+    let interface = if next_major {
+        Interface::GuiOnly
+    } else {
+        Interface::Tmux { gui_default }
+    };
+
+    match choose(interface, launched) {
         Choice::Tmux => Ok(None),
+        Choice::Refuse(why) => Err(Failure::say(why)),
         Choice::Fallback(why) => {
             drop(writeln!(ctx.err, "{why}. Starting tmux instead"));
             Ok(None)
         }
-        Choice::Gui(program) => open_window(ctx, &table, &program, &[]).map(Some),
+        Choice::Gui(program) => {
+            if next_major && let Some(api) = headless(ctx) {
+                // an older server is replaced first, so the agents start on the one that stays
+                (ctx.before_window)();
+                // an agent that did not start is logged, and the window still opens to show it
+                start_sessions(ctx, api)?;
+            }
+
+            open_window(ctx, &table, &program, &[]).map(Some)
+        }
     }
 }
 
@@ -170,16 +203,25 @@ fn write_file(path: &Path, text: &str) -> Result<(), Failure> {
         .map_err(|fault| Failure::say(format!("could not write {}: {fault}", path.display())))
 }
 
-/// The server, when it holds the agents because no tmux is installed.
+/// The server, when it holds the agents: from the next major release, or with no tmux installed.
 pub(crate) fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
     let path = (ctx.var)("PATH").unwrap_or_default();
 
-    ctx.obd.filter(|_| which(&path, "tmux").is_none())
+    ctx.obd
+        .filter(|_| ob_proc::next_major() || which(&path, "tmux").is_none())
 }
 
-const ORCHESTRATION_AGENTS: [&str; 2] = ["@root", "@explore"];
+/// The agents of the orchestration tabs that run on the server. `@explore` runs a terminal pane, so not from the next
+/// major release.
+const fn orchestration_agents(next_major: bool) -> &'static [&'static str] {
+    if next_major {
+        &["@root"]
+    } else {
+        &["@root", "@explore"]
+    }
+}
 
-/// `up` with no tmux: each workspace that would get a tab gets its agent on the server, resuming its conversation.
+/// `up` without tmux: each workspace that would get a tab gets its agent on the server, resuming its conversation.
 fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
     let tabs = tabbed(ctx)?;
     let pause = |delay| SystemPace.pause(delay);
@@ -189,8 +231,10 @@ fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
         scaffold(ctx, name)?;
     }
     // the orchestration tabs that run an agent; obd keeps them up once started
-    let agents = ORCHESTRATION_AGENTS
-        .into_iter()
+    let next_major = ob_proc::next_major();
+    let agents = orchestration_agents(next_major)
+        .iter()
+        .copied()
         .chain(tabs.iter().map(|(name, _start)| name.as_str()));
 
     for name in agents {
@@ -200,10 +244,12 @@ fn start_sessions(ctx: &mut Ctx<'_>, api: &SocketApi) -> Result<i32, Failure> {
             code = 1;
         }
     }
-    drop(writeln!(
-        ctx.out,
-        "tmux is not installed, so the agents run on the server. Watch them with `overbridge gui`"
-    ));
+    if !next_major {
+        drop(writeln!(
+            ctx.out,
+            "tmux is not installed, so the agents run on the server. Watch them with `overbridge gui`"
+        ));
+    }
 
     Ok(code)
 }
@@ -288,6 +334,12 @@ fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     let parsed = parse(words, &[], &["fresh"])?;
     let fresh = parsed.flag("fresh");
 
+    if fresh && ob_proc::next_major() {
+        return Err(Failure::say(
+            "`up --fresh` rebuilds a tmux session, which the window replaces. Run `overbridge up`",
+        ));
+    }
+
     match parsed.positionals.as_slice() {
         [] => {
             // a window is not tmux, so it needs no session; inside one `up` cannot attach and says so
@@ -325,25 +377,45 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Choice, GUI_DISABLED, GUI_MISSING, choose, expand_root_dir};
+    use super::{
+        Choice, GUI_DISABLED, GUI_MISSING, Interface, choose, expand_root_dir, orchestration_agents,
+    };
     use crate::gui::launch;
     use crate::gui::which;
 
+    const TMUX: Interface = Interface::Tmux { gui_default: false };
+    const GUI_DEFAULT: Interface = Interface::Tmux { gui_default: true };
+
     #[rstest]
-    #[case::tmux_by_default(false, true, Some("/bin/ob-gui"), Choice::Tmux)]
-    #[case::tmux_when_off_and_unwanted(false, false, None, Choice::Tmux)]
-    #[case::window(true, true, Some("/bin/ob-gui"), Choice::Gui("/bin/ob-gui".to_owned()))]
-    #[case::disabled(true, false, Some("/bin/ob-gui"), Choice::Fallback(GUI_DISABLED))]
-    #[case::missing(true, true, None, Choice::Fallback(GUI_MISSING))]
+    #[case::tmux_by_default(TMUX, true, Some("/bin/ob-gui"), Choice::Tmux)]
+    #[case::tmux_when_off_and_unwanted(TMUX, false, None, Choice::Tmux)]
+    #[case::window(GUI_DEFAULT, true, Some("/bin/ob-gui"), Choice::Gui("/bin/ob-gui".to_owned()))]
+    #[case::disabled(
+        GUI_DEFAULT,
+        false,
+        Some("/bin/ob-gui"),
+        Choice::Fallback(GUI_DISABLED)
+    )]
+    #[case::missing(GUI_DEFAULT, true, None, Choice::Fallback(GUI_MISSING))]
+    #[case::next_major_opens_the_window(Interface::GuiOnly, true, Some("/bin/ob-gui"), Choice::Gui("/bin/ob-gui".to_owned()))]
+    #[case::next_major_has_no_fallback(Interface::GuiOnly, true, None, Choice::Refuse(GUI_MISSING))]
     fn the_window_opens_only_when_it_is_wanted_and_can_run(
-        #[case] default_on: bool,
+        #[case] interface: Interface,
         #[case] enabled: bool,
         #[case] bin: Option<&str>,
         #[case] want: Choice,
     ) {
         assert_eq!(
-            choose(default_on, launch(enabled, bin.map(str::to_owned))),
+            choose(interface, launch(enabled, bin.map(str::to_owned))),
             want
+        );
+    }
+
+    #[test]
+    fn the_explore_pane_runs_no_agent_from_the_next_major() {
+        assert_eq!(
+            [orchestration_agents(false), orchestration_agents(true)],
+            [&["@root", "@explore"][..], &["@root"][..]]
         );
     }
 

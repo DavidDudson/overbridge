@@ -1,0 +1,7 @@
+description = "With OVERBRIDGE_NEXT=1, overbridge sidebar, top and up --fresh are refused and point at the window."
+width = 1280
+height = 720
+video = "cli-gui-only-0b1f872c.mp4"
+video_sha256 = "0b1f872c0cdfdb3e91dbfd45bfad745ff6f25a9388f52764d4a025c46f46f232"
+poster = "cli-gui-only-1888c418.png"
+poster_sha256 = "1888c4188c3f80b5e518768e2129ee7cf6dac68bb1e231999ff9da34dc415ff0"
