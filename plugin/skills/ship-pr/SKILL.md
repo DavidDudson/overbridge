@@ -42,7 +42,7 @@ mcp__overbridge__ship_prepare {}
 One JSON blob for steps 1 and 2:
 - `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`.
 - `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`.
-- `baseBranch`: present when the branch was cut from another branch. Use `origin/<baseBranch>` wherever a step names the default branch as the base (commits ahead, checks, review, the changed-checks gate), and open and keep the PR against it (`gh pr create --base <baseBranch>`).
+- `baseBranch`: present when the branch was cut from another branch. Use `origin/<baseBranch>` wherever a step names the default branch as the base (commits ahead, checks, review, the changed-checks gate), and open and keep the PR against it (`mcp__overbridge__gh_pr_create {"base": "<baseBranch>"}`).
 - `permission`, `own` and `localReview`.
 - `item` (`{id,title,url}` or null).
 - `ahead`: the commits since the base (the stack base for a layer, else `origin/<default>`).

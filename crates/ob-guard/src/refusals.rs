@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use ob_shellview::js::{group, is_match, is_ws, re};
-use ob_shellview::{Invocation, runner_in};
+use ob_shellview::{Invocation, LONG_WAIT_SECONDS, ScriptWait, runner_in, script_wait};
 use regress::Regex;
 
 /// Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
@@ -154,8 +154,17 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
 
 const CHECK_WAIT_REASON: &str = "do not wait on a check. `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background). If it says it is queued, end your turn. Do not sleep, poll or read its output";
 const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop. Each check waits for its turn in a shared queue, so a loop holds a Bash call for the sum of the waits. A retry loop requeues a check that already gave up (exit 75). Queue each check as its own call. If it says it is queued, end your turn";
-const LONG_SLEEP_SECONDS: f64 = 30.0;
-const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments";
+const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments. For anything else use `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>)";
+pub(crate) const SLEEP_LOOP_REASON: &str = "do not wait in a sleep loop. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as pr-passes:<pr>, main-passes:<repo> or after:30m), or the notification of a subagent or background command. For a server or GUI to be ready, use the `Monitor` tool or a background command that exits when it is ready";
+const LONG_SCRIPT_SLEEP_REASON: &str = "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command";
+
+/// The `code` of a REPL call. Its `$` commands reach the Bash rules on their own.
+pub(crate) fn script_wait_refusal(code: &str) -> Option<&'static str> {
+    script_wait(code).map(|wait| match wait {
+        ScriptWait::Loop => SLEEP_LOOP_REASON,
+        ScriptWait::Long => LONG_SCRIPT_SLEEP_REASON,
+    })
+}
 
 static SLEEP: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -246,7 +255,7 @@ pub(crate) fn check_wait_refusal(view: &str, background: bool) -> Option<&'stati
         return Some(CHECK_LOOP_REASON);
     }
 
-    (longest_sleep(view) >= LONG_SLEEP_SECONDS).then_some(LONG_SLEEP_REASON)
+    (longest_sleep(view) >= LONG_WAIT_SECONDS).then_some(LONG_SLEEP_REASON)
 }
 
 #[cfg(test)]

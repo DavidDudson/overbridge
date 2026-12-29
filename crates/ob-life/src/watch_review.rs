@@ -89,18 +89,12 @@ impl World<'_, '_> {
     fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
         let ReviewOpen { row, repo, ws } = open;
 
-        // creating the workspace just fetched the repo
-        let options = Options {
-            fetch: false,
-            ..Options::plain()
-        };
-
-        checkout(ctx, (ws, repo), &format!("#{}", row.number), &options)?;
         let since = i64::try_from(ctx.now_ms)
             .ok()
             .and_then(ob_cli::prlist_rows::iso)
             .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
+        // before the checkout, so no hook runs over the PR's files
         with_state(ctx, |_ctx, state| {
             let review = review_record(row, &since);
 
@@ -108,6 +102,13 @@ impl World<'_, '_> {
 
             Ok(())
         })?;
+        // creating the workspace just fetched the repo
+        let options = Options {
+            fetch: false,
+            ..Options::plain()
+        };
+
+        checkout(ctx, (ws, repo), &format!("#{}", row.number), &options)?;
         scaffold(ctx, ws)?;
 
         let opening = Opening {

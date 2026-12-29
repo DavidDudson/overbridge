@@ -811,6 +811,10 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             &serde_json::json!({ "error": "bad body" }),
         ));
     };
+    // a stop signalled before an earlier server's sessions are taken over would find none
+    if let Some(sessions) = core.sessions() {
+        sessions.restored().await;
+    }
     let held = Arc::clone(core);
     let answered = tokio::task::spawn_blocking(move || {
         let handle = held.actions()?;

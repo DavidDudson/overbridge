@@ -161,7 +161,7 @@
             --set-default OVERBRIDGE_SELF overbridge \
             --set OVERBRIDGE_VERSION v${version} \
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
-            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh ]}
+            --suffix PATH : ${pkgs.lib.makeBinPath ([ pkgs.git pkgs.gh ] ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.bubblewrap)}
         '';
         inherit gui;
         # What `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` install together, so each finds the others on `PATH`.

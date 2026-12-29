@@ -29,7 +29,7 @@ paths:
 - Append jsonl in one `write` on an `O_APPEND` 0600 handle so lines never interleave. Readers skip blank, torn, non-UTF-8 and wrong-typed lines.
 - Keep `tests/interop.rs` passing: two concurrent writers lose and tear nothing.
 
-- Wait on a child only through `ob_spawn::wait_within`, `wait_or_terminate` (a child that must clean up), `run`, `capture`, `capture_group`, `output_within`, `output_capped` or `output_unless` (no time limit, killed when a flag is set). Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
+- Wait on a child only through `ob_spawn::wait_within`, `wait_or_terminate` (a child that must clean up), `run`, `capture`, `capture_group`, `output_within`, `output_reading` (the child inherits a handle as fd 0), `output_capped` or `output_unless` (no time limit, killed when a flag is set). Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
 - Read a child's pipes through `run`, `capture`, `capture_group`, `output_within` or `output_capped`. Never join a pipe reader without a time limit: a grandchild can hold the pipe open.
 - Find a program on `PATH` only through `ob_spawn::find_program`, and test a file for an execute bit with `ob_spawn::is_executable`. A search over an injected probe or relative to a run folder keeps its own walk and uses that test.
 - `ob-spawn` has no dependencies. Keep it that way.

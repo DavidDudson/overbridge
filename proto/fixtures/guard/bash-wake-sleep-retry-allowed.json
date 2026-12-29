@@ -1,0 +1,20 @@
+{
+  "name": "bash-wake-sleep-retry-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "for i in 1 2 3; do git push && break; sleep 2; done"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

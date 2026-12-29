@@ -97,6 +97,7 @@ checkout-pr-stack | w2 | checkout app '#7'
 checkout-pr-stack-adds-repo | w5 | checkout app '#7'
 checkoutnostack-pr-single-layer | w2 | checkout app '#7'
 checkoutheld-stack-claimed | w2 | checkout app '#7'
+checkoutheldreview-stack | w2 | checkout app '#7'
 checkoutremoving-note | w2 | checkout app feat/x
 checkoutcatalog-shows-stack | w2 | checkout app feat/layer-a
 checkouthook-post-checkout | w2 | checkout app '#5'
@@ -158,6 +159,7 @@ newtab-no-repo | - | new fresh
 # start: the item, its workspace name and branch come from the fake gh of the start variants
 start-usage-none | - | start
 start-usage-one-word | - | start app
+start-fix-main-not-failing | - | start app --fix-main
 start-usage-three-words | - | start app 5 6
 start-bad-option | - | start app 5 --nope
 start-name-misuse | - | start app 5 --name x

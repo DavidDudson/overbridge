@@ -2439,7 +2439,7 @@ impl Shell {
             && self.cover == Cover::None
             && !self.top_focused
             && !self.turns_focused();
-        let open = self.controller.prompt().is_none() && (self.full_diff().is_some() || uncovered);
+        let open = self.full_diff().is_some() || uncovered;
         self.diff_workspace()
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
@@ -2447,15 +2447,11 @@ impl Shell {
     fn writing_reply(&self) -> bool {
         self.open_tab() == Some(Tab::Prs)
             && self.cover == Cover::None
-            && self.controller.prompt().is_none()
             && self.reviews.diff.writing()
     }
 
     fn writing_question(&self) -> bool {
-        self.open_tab() == Some(Tab::Prs)
-            && self.cover == Cover::None
-            && self.controller.prompt().is_none()
-            && self.tabs.asking()
+        self.open_tab() == Some(Tab::Prs) && self.cover == Cover::None && self.tabs.asking()
     }
 
     fn write_question(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
@@ -2490,8 +2486,7 @@ impl Shell {
 
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
-        let popup = self.controller.prompt().is_some()
-            || matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
+        let popup = matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
@@ -3733,9 +3728,7 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.sync_top(cx);
-        if self.controller.prompt().is_none() {
-            self.focus_tab(window, cx);
-        }
+        self.focus_tab(window, cx);
         cx.notify();
     }
 
@@ -3993,17 +3986,8 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
-        self.press_list(
-            &key_of(&keystroke),
-            keystroke.key_char.as_deref(),
-            window,
-            cx,
-        );
-        if !from_list
-            && !self.search.typing(window, cx)
-            && self.controller.prompt().is_none()
-            && !self.controller.awaiting_confirm()
-        {
+        self.press_list(&key_of(&keystroke), window, cx);
+        if !from_list && !self.search.typing(window, cx) && !self.controller.awaiting_confirm() {
             self.focus_pane(window, cx);
         }
     }
@@ -5369,6 +5353,20 @@ impl Shell {
         }
         cx.notify();
     }
+    /// The repos the focused workspace holds.
+    fn focused_repos(&self) -> Vec<String> {
+        let workspaces = self.controller.workspaces();
+        let focused = workspaces.focused();
+
+        workspaces
+            .cards()
+            .iter()
+            .filter(|card| Some(card.ws.as_str()) == focused)
+            .flat_map(|card| &card.claims)
+            .map(|claim| claim.repo.clone())
+            .collect()
+    }
+
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
@@ -5388,6 +5386,9 @@ impl Shell {
                 }
             }
             Outcome::Remove(ws) => self.ask_removal(ws, window, cx),
+            Outcome::StartItem => {
+                act_dialogs::start_item(self, self.focused_repos(), window, cx);
+            }
             Outcome::Notice(message) => self.notice = Some(message),
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
@@ -5729,10 +5730,6 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.controller.prompt().is_some() {
-            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
-            return;
-        }
         if self.thread_key(&key, keystroke, window, cx) {
             return;
         }
@@ -5788,7 +5785,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+        self.press_list(&key, window, cx);
     }
 
     fn column_diff_key(
@@ -5815,13 +5812,7 @@ impl Shell {
     }
 
     /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
-    fn press_list(
-        &mut self,
-        key: &Key,
-        text: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn press_list(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.notice = None;
         if (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
@@ -5833,7 +5824,7 @@ impl Shell {
         }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
-        let outcome = self.controller.press(key, text);
+        let outcome = self.controller.press(key);
         let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
@@ -5847,12 +5838,7 @@ impl Shell {
         if opened {
             self.leave_orchestrator();
         }
-        if opened
-            && !self.top_focused
-            && !self.turns_focused()
-            && self.diff_workspace().is_none()
-            && self.controller.prompt().is_none()
-        {
+        if opened && !self.top_focused && !self.turns_focused() && self.diff_workspace().is_none() {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -6516,7 +6502,6 @@ impl Shell {
                     .overflow_hidden()
                     .child(self.workspace_list(window, cx)),
             )
-            .children(self.prompt_line())
             .children(self.list_note())
             .child(
                 div()
@@ -6525,15 +6510,6 @@ impl Shell {
                     .justify_end()
                     .child(self.sidebar_toggle(cx)),
             )
-    }
-
-    fn prompt_line(&self) -> Option<Div> {
-        self.controller.prompt().map(|line| {
-            div()
-                .px(px(PAD))
-                .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("Start work item <repo> <id>: {line}_"))
-        })
     }
 
     /// The one row under the header. What the server could not read goes to the error icon.
@@ -6654,7 +6630,6 @@ impl Shell {
             .children(strip)
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(orchestrating.then(|| self.prompt_line()).flatten())
             .children(
                 (orchestrating || self.controller.column_shown() == Column::Gone)
                     .then(|| self.list_note())
@@ -6805,10 +6780,6 @@ impl Shell {
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                // An open prompt takes every key, so no chord can carry the keyboard away from it.
-                if this.controller.prompt().is_some() {
-                    return;
-                }
                 this.leave_full_diff(event);
                 if this.close_needed_on_escape(event)
                     || header_host::on_log_escape(this, event, window, cx)
@@ -6940,7 +6911,7 @@ struct DiffReturn {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
-    /// The new-workspace prompt.
+    /// A tab's prompt.
     Popup,
     /// On a review chunk.
     Note,

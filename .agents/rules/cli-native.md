@@ -26,4 +26,5 @@ paths:
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
 - A new app, decorator or diff command in `ob-work` that touches the machine goes through its `Host` trait.
+- Keep the programs of `render` and `frames` inside `media/sandbox.rs`: no network, and only `<scratch>/media` writable. Never run one outside it, also not as a fallback.
 - Run the `ob` binary tests after changing a routed command: `cargo test -p ob`.

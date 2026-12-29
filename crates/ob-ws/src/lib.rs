@@ -17,6 +17,7 @@ mod precommit;
 mod problems;
 mod proposals;
 mod repo_role;
+mod review;
 mod scaffold;
 
 pub use admin::{admin_name, admin_prompt};
@@ -30,7 +31,7 @@ pub use brief::{
 };
 pub use claude_trust::{ClaudeTrustError, claude_trust, claude_untrust};
 pub use file_links::{Ide, file_link_section};
-pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, scratch_env};
+pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, hooks_off_env, scratch_env};
 pub use git_hook_main::git_hook_main;
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
@@ -60,6 +61,7 @@ pub use problems::{
 };
 pub use proposals::open_proposals;
 pub use repo_role::record_repo_role;
+pub use review::{is_review, review_workspace};
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
     scaffold_orchestration, scaffold_plugins,

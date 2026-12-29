@@ -8,15 +8,17 @@ use std::sync::LazyLock;
 
 use ob_proto::hook;
 use ob_shellview::js::{group, is_match, re, replace_with};
+use ob_shellview::shell_waits_in_loop;
 use ob_shellview::{
     backticked_data, cd_target, cd_unresolved, command_invocations, path_view, shell_view,
 };
 use regress::Regex;
 
 use crate::deny;
-use crate::gh_issue::GhIssue;
+use crate::gh_direct::GhDirect;
 use crate::refusals::{
-    CI_WAIT_REASON, check_wait_refusal, runner_refusal, runs_check, title_refusal, wrapper_refusal,
+    CI_WAIT_REASON, SLEEP_LOOP_REASON, check_wait_refusal, runner_refusal, runs_check,
+    title_refusal, wrapper_refusal,
 };
 use crate::rules::{BARE_UP, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::shared_git;
@@ -95,10 +97,13 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
         .and_then(serde_json::Value::as_bool)
         == Some(true);
 
-    check_wait_refusal(&shell_view(command), background).map_or_else(
-        || advised(&advice),
-        |pattern| Verdict::Block(pattern.to_owned()),
-    )
+    check_wait_refusal(&shell_view(command), background)
+        // a background loop that exits when ready is the replacement the reasons name
+        .or_else(|| (!background && shell_waits_in_loop(command)).then_some(SLEEP_LOOP_REASON))
+        .map_or_else(
+            || advised(&advice),
+            |pattern| Verdict::Block(pattern.to_owned()),
+        )
 }
 
 /// The review, title and deny rules of a `gh pr` write asked for through a native tool, read as its command.
@@ -185,12 +190,6 @@ fn shell_reason(
         return block(title);
     }
 
-    if ctx.gh_issue == GhIssue::Refused
-        && let Some(reason) = crate::gh_issue::refusal(&calls)
-    {
-        return block(reason);
-    }
-
     if let Some(ticks) = backticked_data(cmd) {
         return block(format!(
             "{ticks} is double-quoted with backticks. The shell runs them as commands and pastes their output into the text. Write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
@@ -248,6 +247,13 @@ fn shell_reason(
     }
 
     if let Some(reason) = raw_gh_reason(&view, cmd, scope, cwd, advice) {
+        return block(reason);
+    }
+
+    // after the refusals that name a narrower command
+    if ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = crate::gh_direct::refusal(&calls)
+    {
         return block(reason);
     }
 

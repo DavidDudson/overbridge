@@ -2,6 +2,13 @@
   "workspaces": [
     {
       "ws": "ws1",
+      "state": {
+        "headline": { "key": "run.working", "class": "running", "glyph": "*", "color": "green", "text": "working" },
+        "chips": [],
+        "pending": [],
+        "check": { "kind": "test", "running": true },
+        "problems": 2
+      },
       "agent": {
         "state": "busy",
         "since": 1759999995000,
@@ -80,6 +87,7 @@
     },
     {
       "ws": "ws2",
+      "admin": true,
       "agent": {
         "state": "waiting",
         "since": 1759999991000,

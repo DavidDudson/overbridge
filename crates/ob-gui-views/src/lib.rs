@@ -28,6 +28,7 @@ mod lists;
 mod matches;
 mod perf_cards;
 mod perf_checks;
+mod perf_controls;
 mod perf_dashboard;
 mod perf_fmt;
 mod perf_history;
@@ -59,6 +60,7 @@ mod work_decor;
 mod work_detail;
 mod work_graph;
 mod work_groups;
+mod work_held;
 mod work_people;
 mod work_picks;
 mod work_relations;
@@ -73,11 +75,11 @@ pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
 pub use call::{
-    ActionCall, Verdict, add_repo_call, admin_start_call, app_call, armada_pause_call,
+    ActionCall, ItemStart, Verdict, add_repo_call, admin_start_call, app_call, armada_pause_call,
     armada_retry_call, block_call, check_kill_call, check_move_call, cleanup_call,
-    guess_decide_call, icebox_call, kill_call, level_mapping_call, local_review_clear_call,
-    new_call, proposal_decide_call, relaunch_call, review_approve_call, review_ask_call,
-    review_dismiss_call, review_draft_call, review_send_call, review_summary_call,
+    guess_decide_call, icebox_call, item_start, kill_call, level_mapping_call,
+    local_review_clear_call, new_call, proposal_decide_call, relaunch_call, review_approve_call,
+    review_ask_call, review_dismiss_call, review_draft_call, review_send_call, review_summary_call,
     review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call,
     start_call, thaw_call, thaw_prompt_call,
 };
@@ -97,7 +99,7 @@ pub use held::{HeldPane, Spot};
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
-pub use lists::{Goto, PrsPane, WorklistPane};
+pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
@@ -132,6 +134,7 @@ pub use usage_chips::{
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};
+pub use work_held::{HeldWorkspaceList, HeldWorkspaceRow};
 pub use work_picks::{LoopControl, MOST_AT_ONCE, Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};

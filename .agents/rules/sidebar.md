@@ -17,6 +17,7 @@ paths:
 - Put a workspace in Working only while Claude or a subagent of it is working. A queued or running local check and a busy agent blocked on a `checking:` call are Waiting on checks; pending CI with no local check is Waiting on CI. A background shell alone is not Working.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
 
+- Classify a check command only with `ob_state::check_kind` and count a workspace's problems only with `ob_state::problem_count`. A new tool or task name is an entry of `named` in `kind.rs`.
 - Add a new progress stage to `ob_state::Stage` (its `ALL` table and `progress_of`).
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
 - Write progress facts only under the mkdir lock, and let stage tracking (`obd`'s `StageNotes`) try the lock once per turn and never wait.
@@ -36,7 +37,7 @@ paths:
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 
-- Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`.
+- Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`: check it with `holds`, which also knows the ids trimming removed. Only `ob_fs::inbox`'s save removes read events; never drop one elsewhere, since the handled count and the dedupe would lose it.
 - State an event's `Sender` where it is added and its `Route` where it is marked read. Keep both keys optional on read.
 - Record a finished check batch as a `check-result` event before delivering it. Keep refusal backoff (`attempts`, `retryAtMs`) on the event, since every watch tick is its own process.
 - Stop delivering after `GIVE_UP_ATTEMPTS` or `GIVE_UP_AFTER_MS`; leave the event unread.

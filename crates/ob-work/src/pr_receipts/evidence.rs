@@ -58,15 +58,21 @@ impl Folder {
         Ok(text)
     }
 
-    pub(crate) fn open(env: &Env, ws: &str, path: &str) -> Result<(Self, String), Refusal> {
+    /// Paths read from the current folder, confined to the workspace and its scratch folder.
+    pub(crate) fn within(env: &Env, ws: &str) -> Self {
         let roots = [env.root.join(ws), env.meta().join("tmp").join(ws)]
             .iter()
             .filter_map(|root| real_path(root))
             .collect();
-        let mut folder = Self {
+
+        Self {
             base: env.cwd.clone(),
             roots,
-        };
+        }
+    }
+
+    pub(crate) fn open(env: &Env, ws: &str, path: &str) -> Result<(Self, String), Refusal> {
+        let mut folder = Self::within(env, ws);
         let text = folder.text(path, MAX_MANIFEST)?;
 
         if let Some(parent) = resolve(&env.cwd, Path::new(path)).parent() {

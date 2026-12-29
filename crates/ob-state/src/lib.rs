@@ -11,6 +11,7 @@ mod event;
 mod finish;
 mod gauge;
 mod group;
+mod kind;
 mod label;
 mod limits;
 mod model;
@@ -35,6 +36,7 @@ pub use group::{
     Block, Flags, Group, GroupFacts, Held, REVIEWS, Rank, busy_headline, check_name, group_of,
     order, rank_of,
 };
+pub use kind::{CheckKind, ProblemPr, check_kind, problem_count};
 pub use label::{Headline, card_id, sidebar_label};
 pub use limits::{Limit, Limits};
 pub use model::{

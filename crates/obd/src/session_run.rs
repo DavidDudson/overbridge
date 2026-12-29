@@ -763,6 +763,22 @@ fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Re
     serde_json::from_slice(bytes).map_err(|err| error(400, &format!("bad body: {err}")))
 }
 
+/// Stop the agent session of `ws` for a person. One that does not run is already stopped.
+#[must_use]
+pub fn agent_stopper(core: Arc<crate::handler::Core>) -> crate::action_run::AgentStopper {
+    Arc::new(move |ws| {
+        let handle = core.sessions().ok_or("the server hosts no sessions")?;
+        let call = Call::Signal(ob_pty::agent_id(ws));
+        let reply = answer(handle, &call, br#"{"signal":"term"}"#);
+
+        match reply.status {
+            // 409 is a child that has exited, and the stop is already marked
+            200 | 404 | 409 => Ok(()),
+            status => Err(format!("the agent did not stop ({status}): {}", reply.body)),
+        }
+    })
+}
+
 /// Answer every call but `attach`, which streams.
 #[must_use]
 pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {

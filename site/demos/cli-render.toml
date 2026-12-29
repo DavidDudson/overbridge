@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge render writes a local page to a PNG and overbridge frames takes two frames from a video, both with no network."
+width = 1280
+height = 720
+video = "cli-render-108fdb47.mp4"
+video_sha256 = "108fdb47175b2c1f2f2494dd2d0cdf4e28d124ef14dc4287c6d7f8c234476df2"
+poster = "cli-render-59df0cbd.png"
+poster_sha256 = "59df0cbd5b85c6febbd41ee8bde037585188fbcacf297bf1d38345a8217e7eda"

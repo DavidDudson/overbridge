@@ -332,10 +332,11 @@ fn deliver_ready(
         .find(|event| event.id == *id);
     let now = u64::try_from(tick.now_ms).unwrap_or_default();
 
-    if known
-        .as_ref()
-        .is_some_and(|event| event.gave_up_at_ms.is_some() || event.read_at_ms.is_some())
-    {
+    // held but not listed: it was read and then trimmed
+    if known.as_ref().map_or_else(
+        || inbox::holds(tick.meta, ws, id),
+        |event| event.gave_up_at_ms.is_some() || event.read_at_ms.is_some(),
+    ) {
         without(tick.meta, ws, ready);
 
         return Ok(());

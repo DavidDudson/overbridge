@@ -180,6 +180,28 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
     })
 }
 
+pub type AgentStopper = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+/// `inner`, with a person's agent stop done here: the session is signalled, so it stays down and the workspace stays.
+#[must_use]
+pub fn with_agent_stops(stopper: AgentStopper, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let [name, ws] = words else {
+            return inner(words, scene);
+        };
+        if name != ob_action::Action::AgentStop.name() {
+            return inner(words, scene);
+        }
+        let error = stopper(ws).err().unwrap_or_default();
+
+        Ran {
+            ok: error.is_empty(),
+            output: String::new(),
+            error,
+        }
+    })
+}
+
 pub type ThreadWriter = Arc<dyn Fn(ThreadWrite<'_>) -> Result<(), String> + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -890,6 +912,23 @@ mod tests {
     fn garbage_is_a_400() {
         let (handle, _runs, _seen) = counting();
         assert_eq!(answer(&handle, b"nope").0.status, 400);
+    }
+
+    #[test]
+    fn a_stop_is_done_here_and_any_other_action_runs_its_command() {
+        let inner: Runner = Arc::new(|_, _| Ran {
+            ok: false,
+            output: String::new(),
+            error: "ran a command".to_owned(),
+        });
+        let stopper: AgentStopper = Arc::new(|ws| Err(format!("stopped {ws}")));
+        let runner = with_agent_stops(stopper, inner);
+        let ran = |words: [&str; 2]| runner(&words.map(str::to_owned), &Scene::default()).error;
+
+        assert_eq!(
+            [ran(["agent-stop", "w1"]), ran(["thaw", "w1"])],
+            ["stopped w1".to_owned(), "ran a command".to_owned()]
+        );
     }
 
     #[rstest::rstest]

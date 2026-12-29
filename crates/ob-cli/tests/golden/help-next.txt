@@ -23,6 +23,10 @@ Setup
   overbridge app [id [action]]                  list or start|stop|restart|status|log repo apps
   overbridge browser [open [<url>]|close|status|mcp] [--repo name] [--ws name] [--headless]
                                         the repo's browser panel
+  overbridge render <page.html> [--size WxH] [--out name]
+                                        a local page to PNG in the scratch folder, with no network (Linux, bwrap)
+  overbridge frames <video> (--at s,... | --every s) [--crop WxH+X+Y] [--out name]
+                                        frames of a video as PNGs in the scratch folder, with no network
   overbridge gui [args]                         open the native window
   overbridge next                               go to the next workspace that needs you: waiting for input, then finished,
                                         then finished with background tasks
@@ -69,6 +73,7 @@ Workspaces
   overbridge start <repo> --task <slug> --prompt <text>
                                         work with no item yet (a ticket to file, a spike): workspace <slug>
                                         on branch task/<slug>, with an agent that starts with <text>
+  overbridge start <repo> --fix-main           one agent per repo to fix its red default branch
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) with a gh stack of one layer
@@ -148,7 +153,8 @@ Workspaces
                                         wake <name> by an inbox event when the first condition is met or can no
                                         longer be: pr-merged:<pr>, pr-broken:<pr> (CI fails or conflicts),
                                         pr-passes:<pr>, issue-pr:<issue> (has an open PR), issue-merged:<issue>,
-                                        issue-closed:<issue>, main-passes:<repo>, cpu-below:<percent>/<window>,
+                                        issue-closed:<issue>, main-passes:<repo>, run-done:<repo>/<workflow file such as release.yml>@<branch or tag> (a run of it finishes), cpu-below:<percent>/<window>,
+                                        run-done:<repo>/<workflow.yml>@<branch or tag> (a run finishes),
                                         after:<30m|2h|1d|ISO UTC time>
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
                                         note that the blocker merged (the merged-PR sweep does this). A blocker
@@ -202,6 +208,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge branches prune [--repo name] [--dry-run] [--auto]   delete local branches whose work landed
   overbridge branches prune --remote [--repo name] [--delete] [--keep <glob>]... [--grace-days n]
                                         remote branches of merged PRs; a dry run without --delete
+  overbridge shot gui <scenario> [--size WxH] [--bin p] [--out f.png]  screenshot the window on a stub scenario into the scratch folder (needs the dev shell)
+  overbridge shot diff <before.png> <after.png>   `identical`, or the region in which two screenshots differ
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited

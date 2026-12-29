@@ -29,6 +29,8 @@ pub(crate) enum Outcome {
     Opened,
     Quit,
     Remove(String),
+    /// Ask for a work item to start.
+    StartItem,
     /// Its `<repo>/<id>` key.
     Press(String),
     Tab(String),
@@ -159,8 +161,6 @@ pub(crate) struct Controller {
     armed_kill: Option<(String, Instant)>,
     /// Times the kill's second press.
     clock: fn() -> Instant,
-    /// `<repo> <id>`; none when closed.
-    prompt: Option<String>,
     leader: Option<Leader>,
     awaiting_button: bool,
     /// The choice on Fleet, kept while another screen is shown.
@@ -225,7 +225,6 @@ impl Controller {
             slot: DiffSlot::new(window_available),
             armed_kill: None,
             clock: Instant::now,
-            prompt: None,
             leader: None,
             awaiting_button: false,
             column: Column::List,
@@ -333,13 +332,10 @@ impl Controller {
     ) {
         self.workspaces.open_own(wanted, passed_over);
     }
-
-    /// The rail has no place for the prompt, which would go on taking every key.
     fn leave_list(&mut self) {
         self.release();
         // A click can leave the list between the leader chord and its button key.
         self.awaiting_button = false;
-        self.prompt = None;
         self.peek = Peek::Off;
     }
 
@@ -443,10 +439,6 @@ impl Controller {
         let (cards, armadas) = self.arranged();
 
         self.workspaces.replace_listed(cards, armadas);
-        // With the column gone the prompt is not drawn, and would go on taking every key.
-        if self.column_shown() == Column::Gone {
-            self.prompt = None;
-        }
     }
 
     fn arranged(&self) -> (Vec<Card>, Vec<ArmadaHead>) {
@@ -643,9 +635,7 @@ impl Controller {
     /// Only while the suggestions are on screen.
     pub(crate) fn start_suggested(&self, key: &Key, list: &ListState) -> Option<Outcome> {
         let empty = self.workspaces.cards().is_empty();
-        if workspace_list::shown(list, empty, self.restore()) != Some(Shown::NoWorkspaces)
-            || self.prompt.is_some()
-        {
+        if workspace_list::shown(list, empty, self.restore()) != Some(Shown::NoWorkspaces) {
             return None;
         }
         let number: usize = key_name(key).parse().ok()?;
@@ -701,17 +691,8 @@ impl Controller {
         (&self.commands, buttons)
     }
 
-    pub(crate) fn prompt(&self) -> Option<&str> {
-        self.prompt.as_deref()
-    }
-
-    /// `text` is what the press types, if anything.
-    pub(crate) fn press(&mut self, key: &Key, text: Option<&str>) -> Outcome {
+    pub(crate) fn press(&mut self, key: &Key) -> Outcome {
         let name = key_name(key);
-        if self.prompt.is_some() {
-            self.armed_kill = None;
-            return self.press_in_prompt(&name, text);
-        }
         let action = resolve(&WORKSPACE_LIST, &name);
         if action != Some(Action::Delete) {
             self.armed_kill = None;
@@ -736,35 +717,6 @@ impl Controller {
         Outcome::Opened
     }
 
-    fn press_in_prompt(&mut self, name: &str, text: Option<&str>) -> Outcome {
-        let Some(line) = self.prompt.as_mut() else {
-            return Outcome::Idle;
-        };
-        match name {
-            "escape" => self.prompt = None,
-            "enter" => {
-                let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
-                if let [repo, id] = words.as_slice() {
-                    let call = start_call(repo, id);
-                    self.prompt = None;
-                    return Outcome::Act(call);
-                }
-                return Outcome::Notice("new workspace takes <repo> <id>".to_owned());
-            }
-            "backspace" => {
-                line.pop();
-            }
-            _ => {
-                if let Some(typed) =
-                    text.filter(|typed| typed.chars().all(|letter| !letter.is_control()))
-                {
-                    line.push_str(typed);
-                }
-            }
-        }
-        Outcome::Idle
-    }
-
     pub(crate) fn choose(&mut self, target: Target) -> Outcome {
         match target {
             Target::Action(action) => self.run(action),
@@ -784,9 +736,7 @@ impl Controller {
     fn expand_for(&mut self, action: Action) -> bool {
         let hidden = match self.column_shown() {
             Column::List => false,
-            Column::Rail => !matches!(action, Action::New | Action::Quit),
-            // nowhere to draw the new workspace prompt either
-            Column::Gone => action != Action::Quit,
+            Column::Rail | Column::Gone => !matches!(action, Action::New | Action::Quit),
         };
         if hidden {
             self.leave_list();
@@ -840,7 +790,7 @@ impl Controller {
         } else if action == Action::Item {
             return self.open_item();
         } else if action == Action::New {
-            self.prompt = Some(String::new());
+            return Outcome::StartItem;
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -1096,13 +1046,8 @@ mod tests {
         Controller::new(Workspaces::new(cards), commands, true)
     }
 
-    fn press(
-        controller: &mut Controller,
-        name: &str,
-        modifiers: Modifiers,
-        text: Option<&str>,
-    ) -> Outcome {
-        controller.press(&key(name, modifiers), text)
+    fn press(controller: &mut Controller, name: &str, modifiers: Modifiers) -> Outcome {
+        controller.press(&key(name, modifiers))
     }
 
     fn selected(controller: &Controller) -> Option<&str> {
@@ -1131,7 +1076,7 @@ mod tests {
         ];
         for (name, expect) in presses {
             assert_eq!(
-                press(&mut controller, name, Modifiers::NONE, None),
+                press(&mut controller, name, Modifiers::NONE),
                 expect,
                 "{name}"
             );
@@ -1150,19 +1095,13 @@ mod tests {
             ("v", Modifiers::NONE, "c"),
         ];
         for (name, modifiers, expect) in moves {
-            assert_eq!(press(&mut controller, name, modifiers, None), Outcome::Idle);
+            assert_eq!(press(&mut controller, name, modifiers), Outcome::Idle);
             assert_eq!(selected(&controller), Some(expect), "{name}");
         }
-        press(&mut controller, "enter", Modifiers::NONE, None);
+        press(&mut controller, "enter", Modifiers::NONE);
         assert_eq!(controller.workspaces().focused(), Some("c"));
-        assert_eq!(
-            press(&mut controller, "q", Modifiers::NONE, None),
-            Outcome::Quit
-        );
-        assert_eq!(
-            press(&mut controller, "c", Modifiers::CTRL, None),
-            Outcome::Quit
-        );
+        assert_eq!(press(&mut controller, "q", Modifiers::NONE), Outcome::Quit);
+        assert_eq!(press(&mut controller, "c", Modifiers::CTRL), Outcome::Quit);
     }
 
     #[test]
@@ -1176,7 +1115,7 @@ mod tests {
         controller.workspaces = Workspaces::new(cards);
 
         assert_eq!(
-            press(&mut controller, "i", Modifiers::NONE, None),
+            press(&mut controller, "i", Modifiers::NONE),
             Outcome::Link("https://example.test/b".to_owned())
         );
     }
@@ -1185,15 +1124,15 @@ mod tests {
     fn i_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         controller.apply_sidebar(&read(&[("a", "waiting-for-input")]))?;
-        press(&mut controller, "g", Modifiers::NONE, None);
-        let web = press(&mut controller, "i", Modifiers::NONE, None);
+        press(&mut controller, "g", Modifiers::NONE);
+        let web = press(&mut controller, "i", Modifiers::NONE);
         let cases = [None, Some("file:///etc/passwd")];
         let refused = cases.map(|url| {
             let mut card = self::controller().workspaces().cards().first().cloned()?;
             card.face.item_url = url.map(str::to_owned);
             let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new(), true);
 
-            Some(press(&mut other, "i", Modifiers::NONE, None))
+            Some(press(&mut other, "i", Modifiers::NONE))
         });
         let none = Some(Outcome::Notice("no item link for a".to_owned()));
 
@@ -1239,7 +1178,7 @@ mod tests {
         let mut controller = controller();
 
         assert_eq!(
-            press(&mut controller, "x", Modifiers::SHIFT, None),
+            press(&mut controller, "x", Modifiers::SHIFT),
             Outcome::Remove("a".to_owned())
         );
     }
@@ -1247,11 +1186,11 @@ mod tests {
     #[test]
     fn z_freezes_or_thaws_and_d_kills_on_a_second_press() {
         let mut controller = controller();
-        let first = press(&mut controller, "d", Modifiers::NONE, None);
-        let moved = press(&mut controller, "j", Modifiers::NONE, None);
-        let rearmed = press(&mut controller, "d", Modifiers::NONE, None);
-        let killed = press(&mut controller, "d", Modifiers::NONE, None);
-        let frozen = press(&mut controller, "z", Modifiers::NONE, None);
+        let first = press(&mut controller, "d", Modifiers::NONE);
+        let moved = press(&mut controller, "j", Modifiers::NONE);
+        let rearmed = press(&mut controller, "d", Modifiers::NONE);
+        let killed = press(&mut controller, "d", Modifiers::NONE);
+        let frozen = press(&mut controller, "z", Modifiers::NONE);
 
         assert_eq!(
             (first, moved, rearmed, killed, frozen),
@@ -1266,67 +1205,29 @@ mod tests {
     }
 
     #[test]
-    fn n_prompts_for_a_repo_and_an_id_and_enter_starts_it() {
+    fn n_asks_for_a_work_item_to_start() {
         let mut controller = controller();
-        let typed = |controller: &mut Controller, line: &str| {
-            for letter in line.chars().map(String::from) {
-                press(controller, &letter, Modifiers::NONE, Some(&letter));
-            }
-        };
 
-        press(&mut controller, "n", Modifiers::NONE, None);
-        typed(&mut controller, "app ENG-12x");
-        press(&mut controller, "backspace", Modifiers::NONE, None);
-        let shown = controller.prompt().map(str::to_owned);
-        let started = press(&mut controller, "enter", Modifiers::NONE, None);
+        let asked = press(&mut controller, "n", Modifiers::NONE);
 
-        assert_eq!(
-            (shown, started, controller.prompt()),
-            (
-                Some("app ENG-12".to_owned()),
-                Outcome::Act(start_call("app", "ENG-12")),
-                None
-            )
-        );
-    }
-
-    #[test]
-    fn the_prompt_keeps_a_bad_line_and_escape_closes_it_without_a_call() {
-        let mut controller = controller();
-        press(&mut controller, "n", Modifiers::NONE, None);
-        press(&mut controller, "x", Modifiers::NONE, Some("x"));
-        let bad = press(&mut controller, "enter", Modifiers::NONE, None);
-        let open = controller.prompt().map(str::to_owned);
-        let quit = press(&mut controller, "q", Modifiers::NONE, Some("q"));
-        let cancelled = press(&mut controller, "escape", Modifiers::NONE, None);
-
-        assert_eq!(
-            (bad, open, quit, cancelled, controller.prompt()),
-            (
-                Outcome::Notice("new workspace takes <repo> <id>".to_owned()),
-                Some("x".to_owned()),
-                Outcome::Idle,
-                Outcome::Idle,
-                None
-            )
-        );
+        assert_eq!(asked, Outcome::StartItem);
     }
 
     #[test]
     fn h_and_l_walk_back_and_forward_through_the_tabs_visited() {
         let mut controller = controller();
         for name in ["enter", "j", "enter"] {
-            press(&mut controller, name, Modifiers::NONE, None);
+            press(&mut controller, name, Modifiers::NONE);
         }
 
         controller.set_list_keyboard(false);
-        press(&mut controller, "h", Modifiers::NONE, None);
+        press(&mut controller, "h", Modifiers::NONE);
         assert_eq!(controller.workspaces().focused(), Some("b"));
         controller.set_list_keyboard(true);
 
         for (name, expect) in [("h", "a"), ("l", "b")] {
             assert_eq!(
-                press(&mut controller, name, Modifiers::NONE, None),
+                press(&mut controller, name, Modifiers::NONE),
                 Outcome::Opened
             );
             assert_eq!(controller.workspaces().focused(), Some(expect), "{name}");
@@ -1347,8 +1248,8 @@ mod tests {
     #[test]
     fn the_leader_chord_then_a_key_presses_that_button_of_the_open_tab() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
-        controller.press(&key("j", Modifiers::NONE), None);
-        controller.press(&key("enter", Modifiers::NONE), None);
+        controller.press(&key("j", Modifiers::NONE));
+        controller.press(&key("enter", Modifiers::NONE));
         let chord = |controller: &mut Controller, name: &str, modifiers| {
             controller.leader_press(&key(name, modifiers))
         };
@@ -1404,25 +1305,13 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_switch_onto_a_rail_closes_the_new_workspace_prompt() {
-        let mut controller = controller();
-        controller.toggle_sidebar();
-        controller.enter_screen(Screen::Work);
-        press(&mut controller, "n", Modifiers::NONE, None);
-
-        controller.enter_screen(Screen::Fleet);
-
-        assert_eq!((controller.collapsed(), controller.prompt()), (true, None));
-    }
-
-    #[test]
     fn reviews_with_nothing_to_review_has_no_column_and_takes_no_list_key() {
         let mut none = controller();
         none.enter_screen(Screen::Reviews);
         none.toggle_sidebar();
-        press(&mut none, "n", Modifiers::NONE, None);
-        let gone = (none.column_shown(), none.review_count(), none.prompt());
-        assert_eq!(gone, (Column::Gone, 0, None));
+        press(&mut none, "n", Modifiers::NONE);
+        let gone = (none.column_shown(), none.review_count());
+        assert_eq!(gone, (Column::Gone, 0));
         let arrived = controller_of(true).workspaces().cards().to_vec();
         none.workspaces.replace(arrived);
         assert_eq!(none.column_shown(), Column::Rail);
@@ -1495,12 +1384,12 @@ mod tests {
         let mut controller = controller_of(true);
         controller.enter_screen(Screen::Reviews);
 
-        press(&mut controller, "j", Modifiers::NONE, None);
+        press(&mut controller, "j", Modifiers::NONE);
         let first = (
             controller.collapsed(),
             selected(&controller).map(str::to_owned),
         );
-        press(&mut controller, "j", Modifiers::NONE, None);
+        press(&mut controller, "j", Modifiers::NONE);
 
         assert_eq!(
             (first, selected(&controller)),
@@ -1522,7 +1411,7 @@ mod tests {
         assert_eq!(controller.collapsed(), false);
 
         toggle(&mut controller);
-        press(&mut controller, "h", Modifiers::NONE, None);
+        press(&mut controller, "h", Modifiers::NONE);
         assert_eq!(controller.collapsed(), false);
 
         controller.leader_press(&key("space", Modifiers::CTRL));
@@ -1531,14 +1420,11 @@ mod tests {
         controller.toggle_sidebar();
 
         toggle(&mut controller);
-        let first = press(&mut controller, "z", Modifiers::NONE, None);
+        let first = press(&mut controller, "z", Modifiers::NONE);
         assert_eq!(first, Outcome::Idle);
         assert_eq!(controller.collapsed(), false);
 
-        press(&mut controller, "n", Modifiers::NONE, None);
         toggle(&mut controller);
-        assert_eq!(controller.prompt(), None);
-
         controller.choose(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
         assert_eq!(controller.collapsed(), false);
     }
@@ -1646,7 +1532,7 @@ mod tests {
     fn the_hover_card_follows_the_cursor_only_after_a_move_and_with_the_keyboard() {
         let mut controller = controller();
         let at_start = controller.peek(true).map(str::to_owned);
-        press(&mut controller, "j", Modifiers::NONE, None);
+        press(&mut controller, "j", Modifiers::NONE);
         let moved = (
             controller.peek(true).map(str::to_owned),
             controller.peek(false).map(str::to_owned),
@@ -1694,13 +1580,10 @@ mod tests {
                 .collect()
         };
         let press = |controller: &mut Controller, name: &str| {
-            controller.press(
-                &Key {
-                    name: name.to_owned(),
-                    modifiers: Modifiers::NONE,
-                },
-                None,
-            )
+            controller.press(&Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            })
         };
 
         assert_eq!(order(&controller), ["b", "a", "w"]);
@@ -1744,12 +1627,12 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
 
-        controller.press(&group, None);
+        controller.press(&group);
         assert_eq!(block(&controller).as_deref(), Some("web"));
-        controller.press(&group, None);
+        controller.press(&group);
         assert_eq!(block(&controller).as_deref(), Some("Idle"));
 
-        controller.press(&group, None);
+        controller.press(&group);
         controller.hover("a", true);
         controller.apply_sidebar(&body(serde_json::json!({"area": "docs"})))?;
         assert_eq!(block(&controller).as_deref(), Some("web"));
@@ -1769,7 +1652,7 @@ mod tests {
         controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
-        press(&mut controller, "enter", Modifiers::NONE, None);
+        press(&mut controller, "enter", Modifiers::NONE);
 
         assert_eq!(
             controller
@@ -1805,7 +1688,7 @@ mod tests {
         );
 
         assert_eq!(
-            press(&mut controller, "z", Modifiers::NONE, None),
+            press(&mut controller, "z", Modifiers::NONE),
             Outcome::Act(thaw_call("a"))
         );
     }
@@ -1875,7 +1758,7 @@ mod tests {
     #[test]
     fn a_sidebar_read_replaces_the_list_and_closes_tabs_of_gone_workspaces() {
         let mut controller = controller();
-        press(&mut controller, "enter", Modifiers::NONE, None);
+        press(&mut controller, "enter", Modifiers::NONE);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
         assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
@@ -1957,7 +1840,7 @@ mod tests {
                 // the window's capture handler asks for a leader chord first
                 last = controller
                     .leader_press(&key(name, Modifiers::NONE))
-                    .unwrap_or_else(|| press(&mut controller, name, Modifiers::NONE, None));
+                    .unwrap_or_else(|| press(&mut controller, name, Modifiers::NONE));
             }
 
             assert_eq!(last, expected, "{keys:?}");
@@ -1984,19 +1867,19 @@ mod tests {
         for (later, expected) in cases {
             let mut controller = controller();
             controller.clock = start_of_time;
-            press(&mut controller, "d", Modifiers::NONE, None);
+            press(&mut controller, "d", Modifiers::NONE);
             controller.clock = later;
 
-            assert_eq!(press(&mut controller, "d", Modifiers::NONE, None), expected);
+            assert_eq!(press(&mut controller, "d", Modifiers::NONE), expected);
         }
     }
 
     #[test]
     fn a_palette_key_disarms_the_kill_and_extra_modifiers_miss_the_leader() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
-        press(&mut controller, "d", Modifiers::NONE, None);
+        press(&mut controller, "d", Modifiers::NONE);
         controller.disarm();
-        let again = press(&mut controller, "d", Modifiers::NONE, None);
+        let again = press(&mut controller, "d", Modifiers::NONE);
         let wider = controller.leader_press(&key("space", Modifiers::CTRL.with(Modifiers::SHIFT)));
 
         assert_eq!(

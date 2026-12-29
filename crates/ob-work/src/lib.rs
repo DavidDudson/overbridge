@@ -40,6 +40,7 @@ mod inbox;
 mod item;
 mod local_review;
 mod lsp;
+mod media;
 mod node_args;
 mod phase;
 mod plan_page;
@@ -60,6 +61,7 @@ mod repo_unlock;
 mod review;
 mod scratch_tree;
 mod ship;
+mod shot;
 mod silence;
 pub mod skill;
 mod skills;
@@ -104,6 +106,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "body"],
     &["pr", "request-reviews"],
     &["plan", "page"],
+    &["shot"],
     &["whoami"],
     &["phase"],
     &["task"],
@@ -147,6 +150,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["init"],
     &["repo"],
     &["scratch-tree"],
+    &["render"],
+    &["frames"],
     &["prs", "act"],
     &["prs", "triage"],
     &["explore", "sync"],
@@ -273,6 +278,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             rest @ ..,
         ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, (sub, rest), io),
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
+        ["shot", rest @ ..] => shot::run(env, rest, io),
         ["item", rest @ ..] => match rest {
             [
                 "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit"
@@ -326,6 +332,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Code(1)
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["render", rest @ ..] => media::run(env, &media::System, media::Kind::Render, rest, io),
+        ["frames", rest @ ..] => media::run(env, &media::System, media::Kind::Frames, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
         ["prs", "act", rest @ ..] => prs_act(env, server, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
@@ -390,7 +398,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, render, frames, stack, pr, skill and ship are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "gh",
@@ -405,9 +413,12 @@ mod tests {
                 "app",
                 "local-review",
                 "whoami",
+                "shot",
                 "init",
                 "repo",
                 "scratch-tree",
+                "render",
+                "frames",
                 "plan",
                 "stack",
                 "pr",

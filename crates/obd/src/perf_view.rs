@@ -8,7 +8,7 @@ use ob_perf::gui::{perf_of, procs_of};
 use ob_perf::{UsageSnapshot, Views, WINDOWS};
 use ob_proc::usage::{GroupKind, Snapshot};
 use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{PerfProcPoint, ProcKind, Procs};
+use ob_proto::gui::perf::{Perf, PerfProcPoint, ProcKind, Procs};
 use serde::Serialize;
 use serde_json::json;
 
@@ -177,6 +177,16 @@ async fn current(handle: &PerfHandle, events: &Events) -> Folded {
     }
 }
 
+/// How far back a window of [`WINDOWS`] counts clicks; none for all of history.
+fn window_secs(window: &str) -> Option<i64> {
+    match window {
+        "1h" => Some(3600),
+        "24h" => Some(86_400),
+        "7d" => Some(604_800),
+        _ => None,
+    }
+}
+
 async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
     let views = current(handle, events).await.views;
     let problem = handle.last_error();
@@ -184,7 +194,11 @@ async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str
     blocking(handle, move |found| {
         let thresholds = perf_thresholds::of(found.root());
 
-        model(&perf_of(window, &views, problem, &thresholds))
+        model(&Perf {
+            controls: found.controls(window_secs(window)),
+            controls_at: Some(crate::perf_run::now_ms()),
+            ..perf_of(window, &views, problem, &thresholds)
+        })
     })
     .await
 }

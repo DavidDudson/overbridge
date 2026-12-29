@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use crate::support::{Fixture, git};
 use ob_git::{Backends, CHANGED_MAX, CliGit, Git, GitRead as _, GixGit};
@@ -457,6 +458,40 @@ fn whitespace_counts_and_a_bare_clone_names_the_default_branch() -> io::Result<(
         Some(Vec::new()),
         "without origin/HEAD the bare clone's HEAD names the default branch"
     );
+
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::run(ob_git::Hooks::Run, true)]
+#[case::off(ob_git::Hooks::Off, false)]
+fn a_switch_runs_a_hook_from_the_worktree_only_when_hooks_run(
+    #[case] hooks: ob_git::Hooks,
+    #[case] ran: bool,
+) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = Fixture::new()?;
+    let folder = fixture.wt().join(".husky");
+    std::fs::create_dir_all(&folder)?;
+    fixture.write(".husky/post-checkout", "#!/bin/sh\ntouch ran\n")?;
+    std::fs::set_permissions(
+        folder.join("post-checkout"),
+        std::fs::Permissions::from_mode(0o755),
+    )?;
+    fixture.commit("hook")?;
+    fixture.git(&["config", "core.hooksPath", ".husky"])?;
+
+    ob_git::switch_to(
+        fixture.wt(),
+        "topic",
+        "main",
+        hooks,
+        Duration::from_secs(30),
+    )
+    .map_err(io::Error::other)?;
+
+    assert_eq!(fixture.wt().join("ran").exists(), ran);
 
     Ok(())
 }

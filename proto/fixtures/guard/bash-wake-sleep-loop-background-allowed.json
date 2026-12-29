@@ -1,0 +1,21 @@
+{
+  "name": "bash-wake-sleep-loop-background-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "until curl -sf localhost:3000; do sleep 1; done",
+      "run_in_background": true
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkWake": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

@@ -10,7 +10,7 @@ use ob_shellview::js::re;
 use ob_shellview::{blank_comment_quotes, command_invocations, split_command};
 use regress::Regex;
 
-use crate::gh_issue::GhIssue;
+use crate::gh_direct::GhDirect;
 use crate::native::{self, Policy, Who};
 use crate::paths::{expand_in, is_inside, real_path, resolve};
 use crate::tools::{NativeMode, Verdict, root_config};
@@ -39,7 +39,7 @@ pub struct OrchCtx {
     /// The one place the orchestrator may write.
     pub plans_dir: PathBuf,
     pub home: PathBuf,
-    pub gh_issue: GhIssue,
+    pub gh_direct: GhDirect,
     pub native: NativeMode,
     pub native_allow: Vec<String>,
     pub native_loaded: bool,
@@ -499,8 +499,8 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         };
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 
-        if ctx.gh_issue == GhIssue::Refused
-            && let Some(reason) = crate::gh_issue::read_refusal(&command_invocations(&command))
+        if ctx.gh_direct == GhDirect::Refused
+            && let Some(reason) = crate::gh_direct::read_refusal(&command_invocations(&command))
         {
             return Verdict::Block(reason);
         }
@@ -537,6 +537,16 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
             (None, Some(arg)) => Verdict::Advice(arg),
             (None, None) => Verdict::Allow,
         };
+    }
+
+    if tool == crate::tools::FETCH_TOOL
+        && ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = input
+            .tool_input
+            .as_ref()
+            .and_then(crate::tools::fetch_refusal)
+    {
+        return Verdict::Block(reason);
     }
 
     let writes = matches!(tool, "Write" | "Edit" | "MultiEdit");

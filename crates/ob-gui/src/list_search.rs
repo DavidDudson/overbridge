@@ -93,7 +93,7 @@ pub(super) fn search_key(
         }
         "up" | "down" => {
             // The list's own keys never ask for anything outside the controller.
-            let _moved = shell.controller.press(&key_of(keystroke), None);
+            let _moved = shell.controller.press(&key_of(keystroke));
             shell.follow_cursor();
         }
         _ => return false,

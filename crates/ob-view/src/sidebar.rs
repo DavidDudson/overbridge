@@ -42,6 +42,8 @@ pub struct CheckIn {
     pub jobs: Option<JobsIn>,
     #[serde(default, rename = "checksCut")]
     pub checks_cut: bool,
+    #[serde(default, rename = "botThreads")]
+    pub bot_threads: Option<u64>,
 }
 
 /// A row's job counts.
@@ -79,6 +81,9 @@ pub struct WorkspaceIn {
     pub tasks: Value,
     #[serde(default)]
     pub review: Value,
+    /// Untyped, like the record.
+    #[serde(default)]
+    pub admin: Value,
     #[serde(default, rename = "removalBlocked")]
     pub removal_blocked: Option<String>,
     #[serde(default, rename = "removeError")]
@@ -626,6 +631,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     state: card.cloned(),
                     group,
                     review,
+                    admin: !work.admin.is_null(),
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),

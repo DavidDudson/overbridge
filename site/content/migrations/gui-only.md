@@ -31,7 +31,6 @@ Not yet in the window:
 
 - PR list actions on a row, open and silence for your own PRs, stack expand, refresh and decorator columns ([#3206 PR list parity with the TUI PRs pane](https://github.com/DavidDudson/overbridge/issues/3206)).
 - A list of frozen and iceboxed workspaces ([#3208 list frozen and iceboxed workspaces in Work](https://github.com/DavidDudson/overbridge/issues/3208)).
-- Starting an item by id alone, with a first prompt ([#3211 start an item by id alone, with a prompt](https://github.com/DavidDudson/overbridge/issues/3211)).
 - PRs as a top-level screen ([#3159 bring back PRs as a top-level screen](https://github.com/DavidDudson/overbridge/issues/3159)).
 
 ## Check
