@@ -160,6 +160,7 @@ mod tests {
             id: repo.to_owned(),
             path: "a.rs".to_owned(),
             line: Some(3),
+            start_line: None,
             old: false,
             resolved: false,
             outdated: false,

@@ -2006,6 +2006,7 @@ mod tests {
             id: "T1".to_owned(),
             path: "a.rs".to_owned(),
             line: Some(1),
+            start_line: None,
             old: false,
             resolved: false,
             outdated: false,
