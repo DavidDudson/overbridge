@@ -11,12 +11,12 @@ use ob_table::{
 };
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
+use crate::chart::Graph;
 use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
 use crate::checks_trends::{SplitBy, graphs, legend, spread_graphs, target_graphs};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
-use crate::chart::Graph;
 use crate::slot::Slot;
 
 const VIEWS: [(ChecksViewName, &str); 7] = [
@@ -562,11 +562,7 @@ impl ChecksPane {
                 row.series
                     .as_ref()
                     .map(target_graphs)
-                    .or_else(|| {
-                        row.spread
-                            .as_ref()
-                            .map(spread_graphs)
-                    })
+                    .or_else(|| row.spread.as_ref().map(spread_graphs))
             })
     }
 

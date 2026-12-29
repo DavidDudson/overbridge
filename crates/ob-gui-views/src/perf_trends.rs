@@ -103,7 +103,6 @@ impl<'a> Source<'a> {
             Self::Prs(series) => series.repo.as_deref(),
         }
     }
-
 }
 
 fn legend(plots: &[Source<'_>]) -> Vec<LegendEntry> {
@@ -141,7 +140,10 @@ pub(crate) fn panel(perf: &Perf, by_repo: bool, per: TurnsPer) -> Option<Vec<Tre
     let rows: Vec<TrendRow> = shown
         .chunk_by(|one, other| one.repo() == other.repo())
         .map(|row| TrendRow {
-            repo: row.first().and_then(|source| source.repo()).map(str::to_owned),
+            repo: row
+                .first()
+                .and_then(|source| source.repo())
+                .map(str::to_owned),
             graphs: row
                 .iter()
                 .map(|source| match source {
@@ -217,7 +219,8 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str) -> Graph {
                 title: format!(
                     "{}  \u{b7}  mean {}  \u{b7}  {}",
                     one.label,
-                    one.mean.map_or_else(|| "-".to_owned(), |mean| loops(mean.get())),
+                    one.mean
+                        .map_or_else(|| "-".to_owned(), |mean| loops(mean.get())),
                     count(one.count)
                 ),
             })

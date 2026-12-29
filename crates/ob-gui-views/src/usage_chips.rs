@@ -325,7 +325,10 @@ mod tests {
         };
         assert_eq!(ups(cpu), [0.25, 1.0, 0.5]);
         assert_eq!(cpu.text, "100%");
-        assert_eq!(cpu.graph.ticks.last().map(|tick| tick.label.as_str()), Some("200%"));
+        assert_eq!(
+            cpu.graph.ticks.last().map(|tick| tick.label.as_str()),
+            Some("200%")
+        );
         assert_eq!(ups(memory), [0.5, 0.5, 0.5]);
     }
 

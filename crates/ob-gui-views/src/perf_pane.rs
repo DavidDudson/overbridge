@@ -371,9 +371,7 @@ impl PerfPane {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Trends)
-            .and_then(|perf| {
-                perf_trends::panel(perf, self.trends_by_repo, self.turns_per)
-            })
+            .and_then(|perf| perf_trends::panel(perf, self.trends_by_repo, self.turns_per))
     }
 
     pub fn set_filter(&mut self, query: &str) {

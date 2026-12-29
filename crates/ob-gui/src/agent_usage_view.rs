@@ -85,11 +85,11 @@ fn graph(at: usize, found: &UsageGraph, theme: &Theme) -> AnyElement {
                 )
                 .child(div().text_color(ink).child(found.text.clone())),
         )
-        .child(
-            div()
-                .h(px(f32::from(size::USAGE_GRAPH)))
-                .child(Chart::new(at, found.graph.clone(), theme)),
-        )
+        .child(div().h(px(f32::from(size::USAGE_GRAPH))).child(Chart::new(
+            at,
+            found.graph.clone(),
+            theme,
+        )))
         .into_any_element()
 }
 

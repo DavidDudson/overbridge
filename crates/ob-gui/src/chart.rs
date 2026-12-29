@@ -91,13 +91,7 @@ impl Chart {
             .align(align)
     }
 
-    fn rule(
-        &self,
-        ends: [Point<Pixels>; 2],
-        token: Token,
-        dashed: bool,
-        window: &mut Window,
-    ) {
+    fn rule(&self, ends: [Point<Pixels>; 2], token: Token, dashed: bool, window: &mut Window) {
         let mut path = PathBuilder::stroke(px(1.0));
         if dashed {
             path = path.dash_array(&[px(perf_graph::DASH), px(perf_graph::DASH)]);
@@ -360,11 +354,7 @@ impl Plot for Chart {
             .rows
             .iter()
             .fold(tooltip, |tooltip, (token, name, value)| {
-                tooltip.row(
-                    self.colour(*token),
-                    (*name).to_owned(),
-                    (*value).to_owned(),
-                )
+                tooltip.row(self.colour(*token), (*name).to_owned(), (*value).to_owned())
             });
 
         Some(tooltip.into_any_element())

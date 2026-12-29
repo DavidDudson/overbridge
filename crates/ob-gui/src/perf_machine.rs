@@ -67,10 +67,7 @@ pub(crate) fn legend_entry(entry: &LegendEntry, theme: &Theme) -> AnyElement {
 }
 
 /// The stage toggles, then the graphs they leave shown, two to a row.
-fn reach(
-    (chips, panel): (Vec<AnyElement>, ReachPanel),
-    theme: &Theme
-) -> AnyElement {
+fn reach((chips, panel): (Vec<AnyElement>, ReachPanel), theme: &Theme) -> AnyElement {
     let ink = rgb(theme.color(Token::InkBright).hex());
 
     div()
@@ -101,12 +98,7 @@ fn reach(
 
                     div().flex().gap(px(f32::from(space::S12))).children(
                         row.iter().enumerate().map(|(column, found)| {
-                            graph(
-                                start.saturating_add(column),
-                                found,
-                                size::PERF_GRAPH,
-                                theme,
-                            )
+                            graph(start.saturating_add(column), found, size::PERF_GRAPH, theme)
                         }),
                     )
                 }),
@@ -117,7 +109,7 @@ fn reach(
 pub(crate) fn trends(
     rows: &[TrendRow],
     reached: Option<(Vec<AnyElement>, ReachPanel)>,
-    theme: &Theme
+    theme: &Theme,
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let starts = rows.iter().scan(0_usize, |next, row| {
@@ -152,12 +144,7 @@ pub(crate) fn trends(
 
                     div().flex().gap(px(f32::from(space::S12))).children(
                         pair.iter().enumerate().map(move |(column, found)| {
-                            graph(
-                                first.saturating_add(column),
-                                found,
-                                size::PERF_GRAPH,
-                                theme,
-                            )
+                            graph(first.saturating_add(column), found, size::PERF_GRAPH, theme)
                         }),
                     )
                 }))

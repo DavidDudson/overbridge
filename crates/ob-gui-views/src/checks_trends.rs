@@ -334,8 +334,7 @@ mod tests {
 
     #[test]
     fn each_graph_says_its_last_value_and_its_window_figures() {
-        let shown =
-            graphs(&trends(), SplitBy::Kind).map(|graph| (graph.latest, graph.summary));
+        let shown = graphs(&trends(), SplitBy::Kind).map(|graph| (graph.latest, graph.summary));
         let text = |latest: &str, summary: &str| (latest.to_owned(), summary.to_owned());
 
         assert_eq!(

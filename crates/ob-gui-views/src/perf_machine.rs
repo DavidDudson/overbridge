@@ -147,7 +147,9 @@ fn drawn(found: &PerfMachine, now: i64, plot: Plot<'_>) -> Graph {
                 let ago = sample_age(found, now, sample, series.len());
 
                 Bucket {
-                    title: ago.as_ref().map_or_else(String::new, |ago| format!("{ago} ago")),
+                    title: ago
+                        .as_ref()
+                        .map_or_else(String::new, |ago| format!("{ago} ago")),
                     tick: ago.unwrap_or_default(),
                 }
             })
@@ -421,7 +423,11 @@ mod tests {
         let graphs = panel(&perf).unwrap().graphs;
 
         assert_eq!(
-            (graphs[2].ticks.last().map(|tick| tick.label.as_str()), &graphs[2].levels, &graphs[0].levels),
+            (
+                graphs[2].ticks.last().map(|tick| tick.label.as_str()),
+                &graphs[2].levels,
+                &graphs[0].levels
+            ),
             (
                 Some("8.0"),
                 &vec![Level {

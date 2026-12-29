@@ -280,10 +280,7 @@ mod tests {
 
     #[test]
     fn a_gap_ends_a_line() {
-        let graph = graph(
-            Marks::Lines,
-            &[Some(1.0), Some(2.0), None, None, Some(4.0)],
-        );
+        let graph = graph(Marks::Lines, &[Some(1.0), Some(2.0), None, None, Some(4.0)]);
 
         assert_eq!(
             graph.runs(&graph.series[0]),
