@@ -274,6 +274,7 @@ impl Worker {
                     && self.stale(ViewKey::Artifacts(None))
                     && self.stale(ViewKey::Automation(String::new()))
                     && self.stale(ViewKey::Releases)
+                    && self.stale(ViewKey::Departures)
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -288,6 +289,7 @@ impl Worker {
                     ViewKey::from_changed(&name),
                     Some(
                         ViewKey::AppsUsage
+                            | ViewKey::Departures
                             | ViewKey::Stats
                             | ViewKey::Held(_)
                             | ViewKey::Checkout(_)

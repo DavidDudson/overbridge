@@ -1,0 +1,128 @@
+use gpui::{Modifiers, MouseButton, ScrollDelta, TestAppContext, VisualTestContext, point, px};
+use pretty_assertions::assert_eq;
+
+use super::*;
+
+fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+    let (shell, cx) = super::super::tests::bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1280.0), px(720.0)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.run_until_parked();
+    (shell, cx)
+}
+
+fn start(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| shell.update(cx, |shell, cx| open(shell, window, cx)));
+    cx.run_until_parked();
+}
+
+fn showing(shell: &Entity<Shell>, cx: &VisualTestContext) -> bool {
+    shell.read_with(cx, |shell, _| shell.screensaver.is_open())
+}
+
+#[derive(Clone, Copy)]
+enum Input {
+    Escape,
+    Click,
+    Move,
+    Scroll,
+}
+
+/// The input would close the palette or act under the screensaver if it got through.
+fn wakes_and_goes_no_further(input: Input, cx: &mut TestAppContext) {
+    let (shell, cx) = shell(cx);
+    cx.simulate_keystrokes("ctrl-k");
+    cx.run_until_parked();
+    start(&shell, cx);
+    let corner = point(px(5.0), px(700.0));
+
+    match input {
+        Input::Escape => cx.simulate_keystrokes("escape"),
+        Input::Click => {
+            cx.simulate_mouse_down(corner, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+            cx.simulate_mouse_up(corner, MouseButton::Left, Modifiers::none());
+        }
+        Input::Move => cx.simulate_mouse_move(corner, None, Modifiers::none()),
+        Input::Scroll => cx.simulate_event(ScrollEvent {
+            position: corner,
+            delta: ScrollDelta::Pixels(point(px(0.0), px(40.0))),
+            ..Default::default()
+        }),
+    }
+    cx.run_until_parked();
+
+    assert!(!showing(&shell, cx));
+    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
+}
+
+#[gpui::test]
+fn a_key_wakes_it_and_goes_no_further(cx: &mut TestAppContext) {
+    wakes_and_goes_no_further(Input::Escape, cx);
+}
+
+#[gpui::test]
+fn a_click_wakes_it_and_goes_no_further(cx: &mut TestAppContext) {
+    wakes_and_goes_no_further(Input::Click, cx);
+}
+
+#[gpui::test]
+fn a_pointer_move_wakes_it_and_goes_no_further(cx: &mut TestAppContext) {
+    wakes_and_goes_no_further(Input::Move, cx);
+}
+
+#[gpui::test]
+fn a_scroll_wakes_it_and_goes_no_further(cx: &mut TestAppContext) {
+    wakes_and_goes_no_further(Input::Scroll, cx);
+}
+
+#[gpui::test]
+fn the_palette_starts_it(cx: &mut TestAppContext) {
+    let (shell, cx) = shell(cx);
+    cx.simulate_keystrokes("ctrl-k");
+    cx.run_until_parked();
+    cx.simulate_input("start screensaver");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert!(showing(&shell, cx));
+}
+
+#[gpui::test]
+fn it_starts_only_once_input_has_stopped_for_the_idle_time(cx: &mut TestAppContext) {
+    let (shell, cx) = shell(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.screensaver.idle_after = Some(Duration::from_secs(300));
+            arm(shell, window, cx);
+        });
+    });
+    let wait = |cx: &mut VisualTestContext, secs| {
+        cx.executor().advance_clock(Duration::from_secs(secs));
+        cx.run_until_parked();
+    };
+
+    wait(cx, 240);
+    cx.simulate_mouse_move(point(px(50.0), px(50.0)), None, Modifiers::none());
+    wait(cx, 240);
+    let after_input = showing(&shell, cx);
+    wait(cx, 60);
+
+    assert_eq!([after_input, showing(&shell, cx)], [false, true]);
+}
+
+#[test]
+fn a_spent_window_says_when_it_resets() {
+    let said = [(99, 10_000), (100, 7_300_000), (100, 500)].map(|(pct, resets_at)| {
+        let window = LimitWindow {
+            pct,
+            resets_at,
+            projected: None,
+            risk: None,
+        };
+        reset([Some(window), None], 1000)
+    });
+
+    assert_eq!(said, [None, Some("IN 2H1M".to_owned()), None]);
+}

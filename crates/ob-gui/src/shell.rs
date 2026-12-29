@@ -199,6 +199,8 @@ mod popover_host;
 mod repos_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
+#[path = "screensaver_host.rs"]
+mod screensaver_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "work_host.rs"]
@@ -490,6 +492,7 @@ pub(crate) struct Shell {
     header_row: HeaderRow,
     heading: AgentHeading,
     popover: PopoverHost,
+    screensaver: screensaver_host::ScreensaverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -637,6 +640,7 @@ impl Shell {
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
+            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -3443,6 +3447,7 @@ impl Shell {
 
     /// Redraws only on a change.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        screensaver_host::on_event(self, &event, cx);
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
@@ -3967,6 +3972,7 @@ impl Shell {
             Choice::Header(action) => header_host::header_action(self, action, cx),
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
+            Choice::Screensaver => screensaver_host::open(self, window, cx),
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -6838,6 +6844,9 @@ impl Shell {
     }
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(screensaver) = screensaver_host::layer(self, cx) {
+            return screensaver;
+        }
         self.prepare_frame(window, cx);
         let listed = self.controller.workspaces().cards();
         self.removals
@@ -6882,6 +6891,7 @@ impl Shell {
             .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
+            .child(screensaver_host::watcher(self))
             .into_any_element()
     }
 }

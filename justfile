@@ -55,11 +55,11 @@ test-mods:
 # CI runs the rs-* gates as jobs or job steps behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
 # Libs and bins without dev-dependencies, so a feature only a dev-dependency turns on cannot hide a compile error.
 rs-check-nodev:
-    cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --profile ci
+    cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --locked --profile ci
 
 # cargo-nextest runs one process per test and kills a hung one (.config/nextest.toml). It skips doctests; add `cargo test --doc` if a crate gains one.
 rs-test:
-    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --cargo-profile ci
+    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --locked --cargo-profile ci
 
 rs-fmt:
     cargo fmt --all --check
@@ -75,19 +75,19 @@ rs-fmt-fix:
     taplo fmt
 
 rs-clippy:
-    cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci -- -D warnings
+    cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --all-targets --all-features --locked --profile ci -- -D warnings
 
 # rs-clippy for macOS, from any host: zig compiles the C dependencies. Needs the aarch64-apple-darwin target, zig and cargo-zigbuild.
 rs-clippy-mac:
-    cargo-zigbuild clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci --target aarch64-apple-darwin -- -D warnings
+    cargo-zigbuild clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --all-targets --all-features --locked --profile ci --target aarch64-apple-darwin -- -D warnings
 
 rs-doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --no-deps --document-private-items --locked --profile ci
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --no-deps --document-private-items --locked --profile ci
 
 # The GUI crate links the system's display, font and GPU libraries, so the gates above leave it out and these two cover it
 # (CI installs the libraries; the dev shell carries them). Its crate and proc-macro budget is the [gui] section of arch/budget.toml.
 gui-clippy:
-    cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
+    cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui --all-targets --locked --profile ci -- -D warnings
 
 # The window against a real obd on a throwaway root: it must draw and list the seeded workspaces. Needs a display.
 gui-smoke:
@@ -166,10 +166,10 @@ gui-golden-bless:
     for scenario in full empty many waiting armada-running; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
 
 gui-test:
-    cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci
+    cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui --locked --profile ci
 
 rs-deny:
-    cargo deny --locked --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui check
+    cargo deny --locked --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui check
 
 gui-deny:
     cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
@@ -178,7 +178,7 @@ gui-deny:
 # Speed knobs live in Cargo.toml: [profile.dev], [profile.dev.package."*"], [profile.ci] and [profile.release].
 # flake.nix builds the packages in `release` and the `rust-clippy` and `rust-test` checks in `ci`.
 build-timings:
-    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --timings
+    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --locked --timings
 
 # Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Crate count and proc-macros block; the time cap follows `time-mode`.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)

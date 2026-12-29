@@ -209,6 +209,7 @@ impl AppsMenu {
             ViewKey::Sidebar
             | ViewKey::Armadas
             | ViewKey::Repos
+            | ViewKey::Departures
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
