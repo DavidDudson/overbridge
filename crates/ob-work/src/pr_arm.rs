@@ -116,8 +116,6 @@ pub(crate) fn arm(
         ],
     )
     .map(drop)
-    // GitHub's own refusal (an unstable PR, a ruleset) repeats every pass
-    .map_err(|why| format!("held: {why}"))
 }
 
 #[cfg(test)]
