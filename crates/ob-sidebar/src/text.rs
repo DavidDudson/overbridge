@@ -501,10 +501,10 @@ fn split_long(word: &str, width: usize, lines: &mut Vec<String>) -> String {
     let mut rest = word.to_owned();
 
     while text_width(&rest) > width {
-        let head = head_of(&rest, width);
+        let mut head = head_of(&rest, width);
 
         if head.is_empty() {
-            break;
+            head = rest.chars().take(1).collect();
         }
         rest = rest.chars().skip(head.chars().count()).collect();
         lines.push(head);
