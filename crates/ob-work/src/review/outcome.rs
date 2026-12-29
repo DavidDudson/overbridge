@@ -168,7 +168,7 @@ fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) ->
 fn record_decisions(
     meta: &Path,
     ws: &str,
-    head: Option<&str>,
+    heads: Option<(&str, &str)>,
     io: &mut Io<'_>,
     (fixed, skipped): (&[&str], &[&str]),
 ) {
@@ -186,7 +186,11 @@ fn record_decisions(
     let dispositions: Vec<Value> = actioned.chain(left).collect();
 
     let stored = append(&store, ws, &dispositions)
-        && head.is_none_or(|found| writers::stamp_fixes(meta, ws, found, io.now_ms));
+        && heads.is_none_or(|(reviewed, head)| {
+            let ids = fixed.iter().copied().collect();
+
+            writers::stamp_fixes(meta, ws, &ids, (reviewed, head), io.now_ms)
+        });
 
     if !stored {
         drop(writeln!(
@@ -291,7 +295,17 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         );
     }
     let head = crate::git::run(&env.cwd, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
-    record_decisions(&meta, ws, head.as_deref(), io, (fixed, skipped));
+    let reviewed = plan
+        .get("scope")
+        .and_then(|scope| scope.get("head"))
+        .and_then(Value::as_str);
+    record_decisions(
+        &meta,
+        ws,
+        reviewed.zip(head.as_deref()),
+        io,
+        (fixed, skipped),
+    );
 
     print(io, &format!("recorded {} outcome(s)", outcomes.len()))
 }

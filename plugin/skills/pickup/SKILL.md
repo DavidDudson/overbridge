@@ -149,7 +149,7 @@ No unresolved threads and no review body asking for something: say so and stop. 
 ## 1b. Record the findings
 
 Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (`"pr": "<n>"` when you gave one). It stores each unresolved thread, bot or human (source `human`), as a finding with the reviewer's full text and the commit it was found in, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It is safe to
-run again (same comment, same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
+run again (same comment, same id). Add a finding the threads do not hold (a review-body comment from a bot or a person, an outside-diff nitpick) with `findings add`, with source `human` for a person, and its commit as `sha`.
 
 ## 2. Categorise each comment
 

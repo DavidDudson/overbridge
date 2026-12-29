@@ -238,36 +238,46 @@ fn review_fact_keeps_the_marked_time() {
 }
 
 #[test]
-fn a_fix_is_stamped_once_head_has_moved_past_the_origin() {
+fn a_fix_is_stamped_only_for_the_runs_ids_once_head_has_moved() {
     let dir = tempfile::tempdir().expect("dir");
-    let finding = |id: &str, sha: &str| json!({ "kind": "finding", "id": id, "at": 1, "sha": sha });
     let fixed = |id: &str, by: &str| json!({ "kind": "disposition", "at": 2, "id": id, "outcome": "actioned", "by": by });
+    let ids = ["a", "c"].into();
 
     assert!(append_findings(
         dir.path(),
         "w",
         vec![
-            finding("a", "aaaaaaa"),
-            finding("b", "bbbbbbb"),
-            finding("c", "aaaaaaa"),
             fixed("a", "review-outcome"),
             fixed("b", "review-outcome"),
             fixed("c", "agent"),
         ],
     ));
-    assert!(stamp_fixes(dir.path(), "w", "bbbbbbb", 3));
+    assert!(stamp_fixes(
+        dir.path(),
+        "w",
+        &ids,
+        ("aaaaaaa", "aaaaaaa"),
+        3
+    ));
+    assert!(stamp_fixes(
+        dir.path(),
+        "w",
+        &ids,
+        ("aaaaaaa", "bbbbbbb"),
+        4
+    ));
 
     let text = std::fs::read_to_string(dir.path().join("findings/w.jsonl")).expect("store");
     let stamped: Vec<Value> = text
         .lines()
-        .skip(6)
+        .skip(3)
         .map(|line| serde_json::from_str(line).expect("line"))
         .collect();
 
     assert_eq!(
         stamped,
         vec![
-            json!({ "kind": "disposition", "at": 3, "id": "a", "outcome": "actioned", "by": "review-outcome", "fixSha": "bbbbbbb" })
+            json!({ "kind": "disposition", "at": 4, "id": "a", "outcome": "actioned", "by": "review-outcome", "fixSha": "bbbbbbb" })
         ]
     );
 }

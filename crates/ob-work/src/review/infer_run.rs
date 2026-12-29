@@ -75,7 +75,16 @@ fn inferred(
 
         crate::git::run(
             Path::new(scene.top),
-            &["log", "-1", "--format=%H", &range, "--", file],
+            &[
+                "log",
+                "-1",
+                "--no-merges",
+                "--first-parent",
+                "--format=%H",
+                &range,
+                "--",
+                file,
+            ],
         )
         .filter(|sha| !sha.is_empty())
     };

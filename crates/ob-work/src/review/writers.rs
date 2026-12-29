@@ -1,7 +1,7 @@
 //! What `review aggregate` leaves behind: the panel's history record, findings store and progress review
 //! fact, with `review outcome`'s folders, file modes and cut-off.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -124,9 +124,19 @@ pub(super) fn append_findings(meta: &Path, ws: &str, records: Vec<Value>) -> boo
     append(&dir, ws, &fresh)
 }
 
-/// Give each fix `review outcome` recorded the commit `head`, once `head` has moved past the commit its finding was found in.
-pub(super) fn stamp_fixes(meta: &Path, ws: &str, head: &str, now: u64) -> bool {
+/// Give each fix `review outcome` recorded among `ids` the commit `head`, once `head` has moved past `reviewed`, the commit their panel run read.
+pub(super) fn stamp_fixes(
+    meta: &Path,
+    ws: &str,
+    ids: &BTreeSet<&str>,
+    (reviewed, head): (&str, &str),
+    now: u64,
+) -> bool {
     let dir = meta.join("findings");
+
+    if reviewed == head {
+        return true;
+    }
     let Ok(bytes) = std::fs::read(file_of(&dir, ws)) else {
         return true;
     };
@@ -134,31 +144,21 @@ pub(super) fn stamp_fixes(meta: &Path, ws: &str, head: &str, now: u64) -> bool {
         .split('\n')
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
-    let of_kind = |kind: &'static str| {
-        records.iter().filter_map(move |record| {
-            (record.get("kind")?.as_str()? == kind).then_some((record.get("id")?.as_str()?, record))
-        })
-    };
-    // the first sighting is the origin, the last decision stands
-    let origins: BTreeMap<&str, &Value> = of_kind("finding")
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
+    // the last decision stands
+    let decided: BTreeMap<&str, &Value> = records
+        .iter()
+        .filter(|record| record.get("kind").and_then(Value::as_str) == Some("disposition"))
+        .filter_map(|record| Some((record.get("id")?.as_str()?, record)))
         .collect();
-    let decided: BTreeMap<&str, &Value> = of_kind("disposition").collect();
     let stamped: Vec<Value> = decided
         .into_iter()
         .filter(|(id, decision)| {
             let said = |key: &str| decision.get(key).and_then(Value::as_str);
-            let origin = origins
-                .get(id)
-                .and_then(|found| found.get("sha"))
-                .and_then(Value::as_str);
 
-            said("outcome") == Some("actioned")
+            ids.contains(id)
+                && said("outcome") == Some("actioned")
                 && said("by") == Some("review-outcome")
                 && said("fixSha").is_none()
-                && origin.is_some_and(|sha| sha != head)
         })
         .filter_map(|(_, decision)| {
             let mut next = decision.as_object()?.clone();
@@ -171,6 +171,47 @@ pub(super) fn stamp_fixes(meta: &Path, ws: &str, head: &str, now: u64) -> bool {
         .collect();
 
     append(&dir, ws, &stamped)
+}
+
+/// [`stamp_fixes`] over the findings of the newest panel run on `repo`'s `branch`.
+pub(super) fn stamp_last_panel(
+    meta: &Path,
+    ws: &str,
+    (repo, branch): (&str, &str),
+    head: &str,
+    now: u64,
+) -> bool {
+    let Ok(bytes) = std::fs::read(file_of(&meta.join("history"), ws)) else {
+        return true;
+    };
+    let panel = String::from_utf8_lossy(&bytes)
+        .split('\n')
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|record| {
+            let said = |key: &str| record.get(key).and_then(Value::as_str);
+
+            said("kind") == Some("review")
+                && said("repo") == Some(repo)
+                && said("branch") == Some(branch)
+        });
+    let Some(panel) = panel else {
+        return true;
+    };
+    let Some(reviewed) = panel.get("head").and_then(Value::as_str) else {
+        return true;
+    };
+    let ids: BTreeSet<&str> = panel
+        .get("reviewers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|tally| tally.get("findings")?.as_array())
+        .flatten()
+        .filter_map(|one| one.get("id")?.as_str())
+        .collect();
+
+    stamp_fixes(meta, ws, &ids, (reviewed, head), now)
 }
 
 /// FNV-1a, 32 bits, as 8 hex digits, over the UTF-16 code units of the text.

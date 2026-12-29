@@ -108,14 +108,16 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) ->
     }
     let head = (repo.git)(&dir, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
 
-    if let (Some(name), Some(sha)) = (ws, head)
-        && !writers::stamp_fixes(&env.meta(), name, &sha, io.now_ms)
-    {
-        return fail(io, "could not record the fixing commit");
-    }
+    let branch = (repo.git)(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]);
     let base = dir
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+
+    if let (Some(name), Some(sha), Some(branch)) = (ws, head, branch)
+        && !writers::stamp_last_panel(&env.meta(), name, (&base, &branch), &sha, io.now_ms)
+    {
+        return fail(io, "could not record the fixing commit");
+    }
 
     print(
         io,
