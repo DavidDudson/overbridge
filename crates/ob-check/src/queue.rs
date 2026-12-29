@@ -5,7 +5,9 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
+use std::time::Instant;
 
 use ob_checkq::estimate::{Estimate, eta_slots, eta_summary, queue_etas};
 use ob_checkq::gate::{
@@ -18,6 +20,7 @@ use ob_checkq::ticket::{
     QueueOverrides, Ticket, blockers_of, comparator_for, file_name, lane_busy, lane_running,
     read_overrides, read_tickets, split_queue,
 };
+use ob_proc::darwin;
 
 /// How long the wait sleeps between two looks at the queue.
 pub const TURN_POLL_MS: u64 = 1_000;
@@ -74,7 +77,43 @@ pub trait Host {
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64>;
 }
 
-/// The machine this process runs on, read from `/proc`.
+/// The last macOS CPU reading: when it was taken, and the times it summed to.
+static DARWIN_CPU: Mutex<Option<(Instant, CpuTimes)>> = Mutex::new(None);
+
+/// macOS gives a CPU share, not running times: the times grow by that share of the time since `before`.
+fn add_share(before: CpuTimes, elapsed_ms: f64, cores: f64, busy_percent: f64) -> CpuTimes {
+    let total = elapsed_ms * cores;
+
+    CpuTimes {
+        idle_ms: total.mul_add(1.0 - busy_percent / 100.0, before.idle_ms),
+        total_ms: before.total_ms + total,
+    }
+}
+
+fn darwin_cpu_times(cores: f64) -> CpuTimes {
+    let busy = darwin::cpu_percent(cores, &darwin::run);
+    let mut last = DARWIN_CPU.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = Instant::now();
+    let zero = CpuTimes {
+        idle_ms: 0.0,
+        total_ms: 0.0,
+    };
+    let (then, before) = last.unwrap_or((now, zero));
+    let Some(busy) = busy else {
+        return before;
+    };
+    let times = add_share(
+        before,
+        now.duration_since(then).as_secs_f64() * 1_000.0,
+        cores,
+        busy,
+    );
+    *last = Some((now, times));
+
+    times
+}
+
+/// The machine this process runs on, read from `/proc`, or by [`darwin`] on macOS.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemHost;
 
@@ -87,6 +126,9 @@ impl Host for SystemHost {
     }
 
     fn load1(&self) -> f64 {
+        if cfg!(target_os = "macos") {
+            return darwin::load1(&darwin::run).unwrap_or(0.0);
+        }
         fs::read_to_string("/proc/loadavg")
             .ok()
             .and_then(|text| parse_loadavg(&text))
@@ -94,6 +136,9 @@ impl Host for SystemHost {
     }
 
     fn cpu_times(&self) -> CpuTimes {
+        if cfg!(target_os = "macos") {
+            return darwin_cpu_times(self.cores());
+        }
         fs::read_to_string("/proc/stat").map_or(
             CpuTimes {
                 idle_ms: 0.0,
@@ -104,6 +149,10 @@ impl Host for SystemHost {
     }
 
     fn memory_available_bytes(&self) -> Option<u64> {
+        if cfg!(target_os = "macos") {
+            let kib = darwin::memory(&darwin::run)?.avail_kb;
+            return format!("{:.0}", kib * 1024.0).parse().ok();
+        }
         fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|text| parse_mem_available(&text))
@@ -1261,5 +1310,16 @@ mod tests {
         leave(&query.dir, &task);
         leave(&query.dir, &task);
         assert_eq!(fs::read_dir(&query.dir).expect("dir").count(), 0);
+    }
+
+    #[test]
+    fn a_cpu_share_reads_back_from_the_times_it_grew() {
+        let before = CpuTimes {
+            idle_ms: 100.0,
+            total_ms: 200.0,
+        };
+        let after = add_share(before, 1_000.0, 4.0, 75.0);
+
+        assert_eq!(cpu_busy_percent(before, after, 4.0, 500.0), Some(75.0));
     }
 }

@@ -1,10 +1,11 @@
-//! How busy the CPU was, from `/proc/stat`.
+//! How busy the CPU was, from `/proc/stat`, or from `ps` on macOS.
 
 use std::fs;
 use std::thread;
 use std::time::Duration;
 
 use ob_fs::{Pace as _, SystemPace};
+use ob_proc::darwin;
 
 /// How long the gate watches the CPU for one sample.
 const WINDOW: Duration = Duration::from_millis(500);
@@ -69,9 +70,12 @@ fn read_stat() -> Option<String> {
     fs::read_to_string("/proc/stat").ok()
 }
 
-/// The CPU use over the last half second of this machine; none where there is no `/proc/stat`.
+/// The CPU use of this machine now (Linux: over the last half second); none where it cannot be read.
 #[must_use]
 pub fn system_sample() -> Option<f64> {
+    if cfg!(target_os = "macos") {
+        return darwin::cpu_percent(f64::from(system_cores()), &darwin::run);
+    }
     sample(&read_stat, &|span| SystemPace.pause(span))
 }
 

@@ -24,6 +24,10 @@ if [ -r "$dir/memory.peak" ] && [ -r "$dir/cpu.stat" ]; then
 fi
 exit "$code""#;
 
+/// macOS has no cgroups. Its `time` counts the CPU of every waited-for descendant, but its peak is the largest
+/// single process, not their sum.
+const BSD_TIME: &str = "/usr/bin/time";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {
     pub peak_bytes: u64,
@@ -37,6 +41,45 @@ fn parse(text: &str) -> Option<Usage> {
         peak_bytes: peak.parse().ok()?,
         cpu_ms: usec.parse::<u64>().ok()?.checked_div(1_000)?,
     })
+}
+
+/// Seconds as `time` prints them, `12.34` or `12,34` by locale, in milliseconds.
+fn millis(text: &str) -> Option<u64> {
+    let (whole, hundredths) = text.split_once(['.', ','])?;
+    let hundredths = (hundredths.len() == 2).then_some(hundredths)?;
+
+    whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1_000)?
+        .checked_add(hundredths.parse::<u64>().ok()?.checked_mul(10)?)
+}
+
+/// A macOS `time -l` report: `real user sys` on one line, then one count per line, the peak in bytes.
+fn parse_time(text: &str) -> Option<Usage> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let before = |label: &str| {
+        words
+            .windows(2)
+            .find_map(|pair| (pair.get(1) == Some(&label)).then(|| pair.first().copied())?)
+    };
+    let peak = text
+        .lines()
+        .find_map(|line| line.trim().strip_suffix("maximum resident set size"))?;
+
+    Some(Usage {
+        peak_bytes: peak.trim().parse().ok()?,
+        cpu_ms: millis(before("user")?)?.checked_add(millis(before("sys")?)?)?,
+    })
+}
+
+fn timed(cmd: &[String], report: &Path) -> Vec<String> {
+    [BSD_TIME, "-l", "-o"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain([report.to_string_lossy().into_owned()])
+        .chain(cmd.iter().cloned())
+        .collect()
 }
 
 fn wrap(cmd: &[String], report: &Path) -> Vec<String> {
@@ -89,7 +132,7 @@ pub(crate) fn take(report: &Path) -> Option<Usage> {
     let text = fs::read_to_string(report).ok()?;
     drop(fs::remove_file(report));
 
-    parse(&text)
+    parse(&text).or_else(|| parse_time(&text))
 }
 
 pub(crate) fn resolved(
@@ -123,11 +166,21 @@ pub(crate) fn resolved(
     )
 }
 
-fn probe(report: &Path) -> bool {
-    if !cfg!(target_os = "linux") {
-        return false;
+/// Rewrites a command so it reports its usage to a path.
+type Measure = fn(&[String], &Path) -> Vec<String>;
+
+/// How this system measures a run, if it can.
+fn measurer() -> Option<Measure> {
+    if cfg!(target_os = "linux") {
+        Some(wrap)
+    } else if cfg!(target_os = "macos") {
+        Some(timed)
+    } else {
+        None
     }
-    let cmd = wrap(&["true".to_owned()], report);
+}
+
+fn probe(cmd: &[String], report: &Path) -> bool {
     let Some((program, args)) = cmd.split_first() else {
         return false;
     };
@@ -140,12 +193,44 @@ fn probe(report: &Path) -> bool {
 
 #[must_use]
 pub fn scoped(cmd: &[String], report: &Path) -> Option<Vec<String>> {
-    (!cmd.is_empty() && probe(report)).then(|| wrap(cmd, report))
+    let measure = measurer().filter(|_| !cmd.is_empty())?;
+
+    probe(&measure(&["true".to_owned()], report), report).then(|| measure(cmd, report))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Usage, parse};
+    use super::{Usage, parse, parse_time};
+
+    #[test]
+    fn reads_a_macos_time_report_in_either_locale() {
+        let peak = "             1234944  maximum resident set size\n";
+        let used = |cpu_ms| {
+            Some(Usage {
+                peak_bytes: 1_234_944,
+                cpu_ms,
+            })
+        };
+        let cases = [
+            (
+                format!("        3.10 real         2.05 user         0.40 sys\n{peak}"),
+                used(2_450),
+            ),
+            (
+                format!("        3,10 real        12,00 user         0,01 sys\n{peak}"),
+                used(12_010),
+            ),
+            (
+                "        3.10 real         2.05 user         0.40 sys\n".to_owned(),
+                None,
+            ),
+            (peak.to_owned(), None),
+        ];
+
+        for (text, expected) in cases {
+            assert_eq!(parse_time(&text), expected, "{text:?}");
+        }
+    }
 
     #[test]
     fn reads_a_report_and_refuses_a_partial_one() {

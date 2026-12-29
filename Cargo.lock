@@ -5232,6 +5232,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
+ "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
@@ -6065,6 +6066,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-channel",
  "ob-fs",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",

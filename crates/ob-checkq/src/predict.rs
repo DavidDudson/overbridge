@@ -72,11 +72,15 @@ pub fn percent_of_cores(load1: f64, cores: f64) -> u64 {
         .unwrap_or(0)
 }
 
-/// This machine's load now; none where `/proc/loadavg` cannot be read.
+/// This machine's load now; none where it cannot be read.
 #[must_use]
 pub fn system_load_percent() -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/loadavg").ok()?;
-    let load1 = text.split_whitespace().next()?.parse().ok()?;
+    let load1 = if cfg!(target_os = "macos") {
+        ob_proc::darwin::load1(&ob_proc::darwin::run)?
+    } else {
+        let text = std::fs::read_to_string("/proc/loadavg").ok()?;
+        text.split_whitespace().next()?.parse().ok()?
+    };
     let cores = u32::try_from(std::thread::available_parallelism().ok()?.get()).ok()?;
 
     Some(percent_of_cores(load1, f64::from(cores)))
