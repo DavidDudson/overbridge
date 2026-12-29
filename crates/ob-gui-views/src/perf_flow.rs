@@ -319,8 +319,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::a_repo_with_data(Some("api"), "2m 00s")]
-    #[case::a_repo_the_window_lost(Some("gone"), "1m 00s")]
+    #[case::a_repo_with_data(Some("api"), "2m00s")]
+    #[case::a_repo_the_window_lost(Some("gone"), "1m00s")]
     fn a_repo_narrows_the_graph(#[case] repo: Option<&str>, #[case] mean: &str) {
         let found = [
             spent("plan", None, 60_000),
