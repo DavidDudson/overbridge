@@ -388,7 +388,11 @@ fn armadas_on_one_repo(names: &[&str]) -> Fleet {
 fn each_armada_flies_its_own_race_and_its_craft_with_it() {
     let fleet = armadas_on_one_repo(&["g", "b", "c", "d", "e", "f", "a"]);
 
-    let flown: BTreeSet<&str> = fleet.mothers.iter().map(|mother| mother.race.name()).collect();
+    let flown: BTreeSet<&str> = fleet
+        .mothers
+        .iter()
+        .map(|mother| mother.race.name())
+        .collect();
     assert_eq!(flown.len(), 7);
     // the first by name gets the repo's own race
     let first = fleet.mothers.iter().find(|mother| mother.armada == "a");
@@ -405,7 +409,46 @@ fn past_seven_armadas_no_race_is_flown_a_third_time_before_all_fly_twice() {
 
     let fleet = armadas_on_one_repo(&names);
 
-    let flyers = Race::ALL.map(|race| fleet.mothers.iter().filter(|mother| mother.race == race).count());
-    assert_eq!(flyers.iter().sum::<usize>(), 9);
-    assert_eq!(flyers.iter().filter(|&&count| count == 2).count(), 2);
+    let flown_by_race = Race::ALL.map(|race| {
+        fleet
+            .mothers
+            .iter()
+            .filter(|mother| mother.race == race)
+            .count()
+    });
+    assert_eq!(flown_by_race.iter().sum::<usize>(), 9);
+    assert_eq!(flown_by_race.iter().filter(|&&count| count == 2).count(), 2);
+}
+
+#[rstest]
+#[case::dropped_by_the_first("dropped", "running", "b")]
+#[case::open_beats_merged("merged", "running", "b")]
+#[case::merged_keeps_its_armada("running", "merged", "a")]
+#[case::first_by_name("running", "running", "a")]
+fn a_workspace_two_armadas_hold_flies_one_of_them(
+    #[case] in_a: &str,
+    #[case] in_b: &str,
+    #[case] flown: &str,
+) {
+    let item = |status: &str| json!({ "key": "k", "repo": "web", "id": "1", "title": "t", "status": status, "workspace": "w" });
+    let sidebar: Sidebar = read(json!({ "workspaces": [row("implement", json!({ "ws": "w" }))] }));
+    let armadas: Armadas = read(json!({ "armadas": [
+        { "name": "a", "mode": "merge", "paused": false, "items": [item(in_a)] },
+        { "name": "b", "mode": "merge", "paused": false, "items": [item(in_b)] }
+    ] }));
+    let views = Views {
+        sidebar: &sidebar,
+        queue: None,
+        procs: None,
+        armadas: Some(&armadas),
+        departures: None,
+    };
+
+    let fleet = fleet(&views, &BTreeMap::new());
+
+    // the first armada by name takes the race `web` likes
+    let liked = race_of("web", &BTreeMap::new());
+    assert_eq!(liked, Race::Drifters);
+    let flies_it = fleet.ships.first().map(|ship| ship.race == liked);
+    assert_eq!(flies_it, Some(flown == "a"));
 }

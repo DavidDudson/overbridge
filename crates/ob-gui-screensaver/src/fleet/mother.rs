@@ -23,15 +23,14 @@ pub(super) fn mothers(
         .collect()
 }
 
+/// Whether the item is still in flight.
+pub(super) const fn open(item: &ArmadaItem) -> bool {
+    !matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped)
+}
+
 /// She waits at her least advanced item's body. With no item in flight she is not there, unless the last one merged.
-fn mother(
-    armada: &Armada,
-    ships: &BTreeMap<&str, &Ship>,
-    race: Race,
-) -> Option<Mother> {
-    let open =
-        |item: &&ArmadaItem| !matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped);
-    let finished = !armada.items.iter().any(|item| open(&item))
+fn mother(armada: &Armada, ships: &BTreeMap<&str, &Ship>, race: Race) -> Option<Mother> {
+    let finished = !armada.items.iter().any(open)
         && armada
             .items
             .iter()
@@ -39,7 +38,7 @@ fn mother(
     let flying: Vec<(&ArmadaItem, &Ship, Body)> = armada
         .items
         .iter()
-        .filter(open)
+        .filter(|item| open(item))
         .filter_map(|item| {
             let ship = *ships.get(item.workspace.as_deref()?)?;
             Some((item, ship, ship.place.body()?))

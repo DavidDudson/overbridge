@@ -1,9 +1,11 @@
-//! Which race each armada flies, so no two look alike.
+//! Which race each armada flies: its own while there are races to go round.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{Armada, Armadas};
+use ob_proto::gui::{Armada, ArmadaStatus, Armadas};
 
+use super::mother::open;
 use super::race_of;
 use crate::craft::Race;
 
@@ -45,12 +47,13 @@ fn least_flown(liked: Race, taken: &BTreeMap<&str, Race>) -> Race {
         .unwrap_or(liked)
 }
 
-/// The race of each workspace an armada holds.
+/// The race of each workspace an armada holds and has not dropped. If two hold one, an open item wins, then the first
+/// by name.
 pub(super) fn aboard<'view>(
     armadas: Option<&'view Armadas>,
     races: &BTreeMap<&str, Race>,
 ) -> BTreeMap<&'view str, Race> {
-    armadas
+    let mut held: Vec<_> = armadas
         .into_iter()
         .flat_map(|view| &view.armadas)
         .filter_map(|armada| Some((armada, *races.get(armada.name.as_str())?)))
@@ -58,7 +61,14 @@ pub(super) fn aboard<'view>(
             armada
                 .items
                 .iter()
-                .filter_map(move |item| Some((item.workspace.as_deref()?, race)))
+                .filter(|item| item.status != ArmadaStatus::Dropped)
+                .filter_map(move |item| {
+                    let rank = (open(item), Reverse(armada.name.as_str()));
+                    Some((rank, item.workspace.as_deref()?, race))
+                })
         })
-        .collect()
+        .collect();
+    // the last to be collected wins
+    held.sort_by_key(|&(rank, _, _)| rank);
+    held.into_iter().map(|(_, ws, race)| (ws, race)).collect()
 }

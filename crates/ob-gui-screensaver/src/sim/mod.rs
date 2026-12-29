@@ -280,7 +280,7 @@ pub struct Sim {
     /// How much of each body shows.
     shown: BTreeMap<usize, f64>,
     /// Where each armada's mother waits, by the armada's name.
-    berths: BTreeMap<String, Berth>,
+    berths: BTreeMap<String, (Body, Berth)>,
     particles: Vec<Particle>,
 }
 
@@ -490,7 +490,7 @@ impl Sim {
         }
     }
 
-    /// Give every mother a berth clear of the planets and the other armadas, keeping the one she has while it is.
+    /// Give every mother a berth clear of the planets and the other armadas, keeping the one she has at that planet while it is.
     fn moor(&mut self) {
         let wanted = self.wanted();
         let bodies = Body::ALL
@@ -507,17 +507,17 @@ impl Sim {
             })
             .collect();
         // those that stay put go first, so a newcomer never moves them
-        let mut berths: BTreeMap<String, Berth> = mothers
+        let mut berths: BTreeMap<String, (Body, Berth)> = mothers
             .iter()
             .filter_map(|&(name, body)| {
-                let held = harbour.keep(body, *self.berths.get(name)?)?;
-                Some((name.clone(), held))
+                let (_, berth) = *self.berths.get(name).filter(|(at, _)| *at == body)?;
+                Some((name.clone(), (body, harbour.keep(body, berth)?)))
             })
             .collect();
         for (name, body) in mothers {
             berths
                 .entry(name.clone())
-                .or_insert_with(|| harbour.take(body));
+                .or_insert_with(|| (body, harbour.take(body)));
         }
         self.berths = berths;
     }
@@ -578,7 +578,10 @@ impl Sim {
         match flyer.kind() {
             Kind::Mother => {
                 let berth = match &flyer.key {
-                    Key::Mother(name) => self.berths.get(name).copied().unwrap_or_default(),
+                    Key::Mother(name) => self
+                        .berths
+                        .get(name)
+                        .map_or_else(Berth::default, |&(_, berth)| berth),
                     Key::Ship(_) => Berth::default(),
                 };
                 (berth::at(flyer.body, berth, self.clock, self.size), 0.0)

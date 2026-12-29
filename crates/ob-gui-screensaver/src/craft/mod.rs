@@ -1,4 +1,4 @@
-//! The ships: one alien race per repo, as a small scout or a large mother ship.
+//! The ships: one alien race per armada, else per repo, as a small scout or a large mother ship.
 
 mod hull;
 mod race;

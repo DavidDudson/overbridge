@@ -106,7 +106,7 @@ pub struct Fleet {
     pub departures: Vec<Departure>,
 }
 
-/// The fleet of `views`. `pins` fixes a repo's race.
+/// The fleet of `views`. `pins` fixes a repo's race, which an armada only prefers.
 #[must_use]
 pub fn fleet(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Fleet {
     let races = crew::races(views.armadas, pins);
