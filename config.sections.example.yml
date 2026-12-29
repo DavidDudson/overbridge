@@ -243,6 +243,8 @@ release:
   released-when: "published"
   # The deployment environment that `released-when: deployed` reads.
   production-environment: "production"
+  # The deployment environment shown as a staging step; unset shows none.
+  staging-environment: null
   # How long a merged change may stay unreleased before it is flagged.
   stale-after: "7d"
 

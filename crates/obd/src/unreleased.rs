@@ -109,6 +109,7 @@ fn row(layers: &RootLayers, wanted: &Wanted, reply: &Value) -> Value {
     json!({
         "repo": wanted.repo, "staleAfterMs": stale_after_ms, "latest": read.latest, "more": read.more,
         "pending": rows_of(pm, &read.pending), "last": rows_of(pm, &read.last),
+        "steps": read.steps,
     })
 }
 

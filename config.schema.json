@@ -498,6 +498,7 @@
         "released-when": { "enum": ["tagged", "published", "deployed"] },
         "released-when": { "enum": ["tagged", "published", "deployed"] },
         "production-environment": { "type": "string" },
+        "staging-environment": { "type": ["string", "null"] },
         "stale-after": { "type": "string", "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$" }
       }
     },

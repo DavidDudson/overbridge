@@ -21,6 +21,7 @@ paths:
 - Build the `artifacts` views from `ob-work`'s scan (`gui_artifacts`), never a second scanner, and give text only for one artifact by an id the scan returned. A new folder the scan reads goes in `Dirs::folders`, which obd watches.
 - Read `<meta>/armada` for a view only through `ob-view`'s slim types (`armadas.rs`), held to `ob_armada::Armada` by its test. Leave a file that does not parse out of the armadas, name it with its error in the view's `unreadable`, and publish `armadas` and `sidebar` when one changes.
 - List in `departures` only cleanup records whose removal succeeded, and publish its key when `state.json` changes.
+- Derive release steps only in `ob-release` (`steps.rs`) from one commit's evidence. A step with no evidence is not reached, never done; the GUI only words them.
 - Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.

@@ -2466,6 +2466,41 @@ pub struct RepoRelease {
     /// `pending` holds only the newest of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
+    /// The way of what is pending to its release, in order; empty when nothing is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+}
+
+wire_enum! {
+    ReleaseStepKind {
+        Merged => "merged",
+        Ci => "ci",
+        Tag => "tag",
+        Build => "build",
+        Approval => "approval",
+        Staging => "staging",
+        Production => "production",
+    }
+}
+
+wire_enum! {
+    ReleaseStepState {
+        NotReached => "not-reached",
+        Running => "running",
+        Waiting => "waiting",
+        Done => "done",
+        Failed => "failed",
+    }
+}
+
+/// One step on the way to release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReleaseStep {
+    pub kind: ReleaseStepKind,
+    pub state: ReleaseStepState,
+    /// Such as the tag, or how many merged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// A merged PR in a release, or waiting for one.

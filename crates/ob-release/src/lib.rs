@@ -4,6 +4,7 @@
 //! decide what overbridge reads and asks of GitHub. Without `start`, a repo has no release information.
 
 pub mod read;
+pub mod steps;
 
 use ob_section::{Reload, Scope, Section};
 use ob_units::{Duration, Millis};
@@ -54,6 +55,9 @@ pub struct ReleaseSection {
     pub released_when: ReleasedWhen,
     /// The deployment environment that `released-when: deployed` reads.
     pub production_environment: String,
+    /// The deployment environment shown as a staging step; unset shows none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub staging_environment: Option<String>,
     /// How long a merged change may stay unreleased before it is flagged.
     pub stale_after: Duration,
 }
@@ -67,6 +71,7 @@ impl Default for ReleaseSection {
             ask_before_production: true,
             released_when: ReleasedWhen::Published,
             production_environment: "production".to_owned(),
+            staging_environment: None,
             stale_after: Duration::from(Millis::from(STALE_AFTER_MS)),
         }
     }

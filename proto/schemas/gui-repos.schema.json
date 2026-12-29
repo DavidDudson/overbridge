@@ -176,6 +176,53 @@
       ],
       "type": "string"
     },
+    "ReleaseStep": {
+      "description": "One step on the way to release.",
+      "properties": {
+        "detail": {
+          "description": "Such as the tag, or how many merged.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ReleaseStepKind"
+        },
+        "state": {
+          "$ref": "#/$defs/ReleaseStepState"
+        }
+      },
+      "required": [
+        "kind",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ReleaseStepKind": {
+      "examples": [
+        "merged",
+        "ci",
+        "tag",
+        "build",
+        "approval",
+        "staging",
+        "production",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ReleaseStepState": {
+      "examples": [
+        "not-reached",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "Repo": {
       "description": "A registered repo and its default branch's last CI read.",
       "properties": {
@@ -244,6 +291,13 @@
             "array",
             "null"
           ]
+        },
+        "steps": {
+          "description": "The way of what is pending to its release, in order; empty when nothing is.",
+          "items": {
+            "$ref": "#/$defs/ReleaseStep"
+          },
+          "type": "array"
         }
       },
       "type": "object"

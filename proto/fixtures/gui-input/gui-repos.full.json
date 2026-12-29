@@ -54,6 +54,7 @@
         "repo": "api",
         "staleAfterMs": 604800000,
         "latest": "v1.4.0",
+        "steps": [{"kind": "merged", "state": "done", "detail": "2 merged"}, {"kind": "ci", "state": "done"}, {"kind": "tag", "state": "done", "detail": "v1.5.0"}, {"kind": "build", "state": "done"}, {"kind": "approval", "state": "waiting"}, {"kind": "production", "state": "not-reached"}],
         "pending": [
           { "pr": 41, "title": "feat: add the export route", "url": "https://github.com/acme/api/pull/41", "ticket": "12", "by": "sam", "at": 1699900000000 },
           { "pr": 38, "title": "chore: tidy the logs", "url": "https://github.com/acme/api/pull/38", "by": "alex", "at": 1699000000000 }

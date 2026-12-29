@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{ReleaseSection, ReleasedWhen};
+use crate::steps::{Evidence, Step, steps};
+use crate::{ReleaseSection, ReleasedWhen, Start};
+
+mod evidence;
 
 /// A merged PR on the default branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +40,8 @@ pub struct Read {
     pub last: Vec<Merge>,
     /// There is more history than was read, so `pending` is a floor.
     pub more: bool,
+    /// The way of what is pending to its release; empty when nothing is.
+    pub steps: Vec<Step>,
 }
 
 struct Release<'reply> {
@@ -63,8 +68,29 @@ pub fn query_part(alias: &str, owner: &str, name: &str, config: &ReleaseSection)
         ),
     };
 
+    let commit = evidence::COMMIT_FIELDS;
+    let tags = if config.start == Some(Start::EveryMerge) {
+        String::new()
+    } else {
+        format!(
+            "recent: refs(refPrefix: \"refs/tags/\", first: 5, \
+             orderBy: {{field: TAG_COMMIT_DATE, direction: DESC}}) {{ nodes {{ name target {{ oid \
+             ... on Commit {{ {commit} }} ... on Tag {{ target {{ ... on Commit {{ {commit} }} }} }} }} }} }} "
+        )
+    };
+    let environments: Vec<&str> = std::iter::once(config.production_environment.as_str())
+        .chain(config.staging_environment.as_deref())
+        .collect();
+    let shipped = format!(
+        "shipped: deployments(environments: {}, first: 20, \
+         orderBy: {{field: CREATED_AT, direction: DESC}}) \
+         {{ nodes {{ environment commitOid latestStatus {{ state }} }} }}",
+        json!(environments),
+    );
+
     format!(
-        "{alias}: repository(owner: {owner}, name: {name}) {{ {releases} \
+        "{alias}: repository(owner: {owner}, name: {name}) {{ {releases} {tags}{shipped} \
+         head: defaultBranchRef {{ target {{ ... on Commit {{ {commit} }} }} }} \
          file: object(expression: \"HEAD:overbridge.yml\") {{ ... on Blob {{ text }} }} \
          defaultBranchRef {{ name target {{ ... on Commit {{ history(first: 100) {{ pageInfo {{ hasNextPage }} \
          nodes {{ oid parents(first: 1) {{ nodes {{ oid }} }} associatedPullRequests(first: 1) {{ nodes {{ \
@@ -196,6 +222,65 @@ fn merge_of(commit: &Value, branch: &str) -> Option<Merge> {
     })
 }
 
+/// The evidence for the commit being released: the newest release tag among `ahead`, else the head.
+fn evidence_of(
+    repo: &Value,
+    config: &ReleaseSection,
+    ahead: &BTreeSet<&str>,
+    (merged, more): (usize, bool),
+) -> Evidence {
+    let tags = repo
+        .pointer("/recent/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    let tagged = tags
+        .filter_map(|node| {
+            let name = text(node, "/name").filter(|name| matches(&config.tag_pattern, name))?;
+            let commit = node
+                .pointer("/target/target")
+                .or_else(|| node.get("target"))?;
+
+            Some((name, commit))
+        })
+        .find(|(_, commit)| text(commit, "/oid").is_some_and(|oid| ahead.contains(oid)));
+    let Some(commit) = tagged
+        .map(|(_, commit)| commit)
+        .or_else(|| repo.pointer("/head/target"))
+    else {
+        return Evidence {
+            merged,
+            more,
+            ..Evidence::default()
+        };
+    };
+    let oid = text(commit, "/oid").unwrap_or_default();
+    let staging = config.staging_environment.as_deref();
+
+    Evidence {
+        merged,
+        more,
+        tag: tagged.map(|(name, _)| name.to_owned()),
+        ci: evidence::ci(commit, config),
+        run: evidence::run(commit, config),
+        staging: staging.map_or_default(|environment| evidence::deployment(repo, environment, oid)),
+        production: evidence::deployment(repo, &config.production_environment, oid),
+    }
+}
+
+fn steps_to_release(
+    repo: &Value,
+    config: &ReleaseSection,
+    ahead: &BTreeSet<&str>,
+    (merged, more): (usize, bool),
+) -> Vec<Step> {
+    if merged == 0 {
+        return Vec::new();
+    }
+
+    steps(config, &evidence_of(repo, config, ahead, (merged, more)))
+}
+
 /// Reads one repo's answer to [`query_part`]; none when it cannot say what is out, which is never "all of it".
 #[must_use]
 pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
@@ -216,6 +301,7 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
     let mut seen = BTreeSet::new();
     let mut pending = Vec::new();
     let mut last = Vec::new();
+    let mut ahead = BTreeSet::new();
     let mut released = false;
     let mut reached = false;
 
@@ -232,6 +318,9 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
         if released && previous.is_some_and(|previous| oid == Some(previous.commit)) {
             reached = true;
             break;
+        }
+        if !released {
+            ahead.extend(oid);
         }
         let Some(merge) = merge_of(node, branch).filter(|merge| seen.insert(merge.pr)) else {
             continue;
@@ -254,13 +343,19 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
         last.clear();
     }
 
+    let more = !released && truncated;
+    let steps = steps_to_release(repo, config, &ahead, (pending.len(), more));
+
     Some(Read {
         latest: latest.map(|release| release.name.clone()),
         pending,
         last,
-        more: !released && truncated,
+        more,
+        steps,
     })
 }
 
+#[cfg(test)]
+mod steps_tests;
 #[cfg(test)]
 mod tests;

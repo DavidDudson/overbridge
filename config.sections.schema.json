@@ -1475,6 +1475,13 @@
           "type": "string",
           "default": "production"
         },
+        "staging-environment": {
+          "description": "The deployment environment shown as a staging step; unset shows none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "stale-after": {
           "description": "How long a merged change may stay unreleased before it is flagged.",
           "type": "string",

@@ -45,8 +45,7 @@ impl ReposScreen {
         let first = self.read.is_none();
         let changed = self.read.as_ref() != Some(&found);
         self.read = Some(found);
-        if first {
-            self.reveal();
+        if first {            self.reveal();
         }
 
         Ok(changed)
@@ -299,11 +298,11 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
         .children(
             broke_words(row).map(|words| ink(Token::InkMuted, words, theme).w_full().truncate()),
         )
-        .children(row.release.as_ref().map(|release| {
-            let words = repos_release::row_words(release, now);
-
-            ink(Token::Ink, words, theme).w_full().truncate()
-        }))
+        .children(
+            row.release
+                .as_ref()
+                .map(|release| repos_release::line(release, now, theme)),
+        )
         .id(id)
         .debug_selector(move || selector.to_string())
         .clickable(theme)
