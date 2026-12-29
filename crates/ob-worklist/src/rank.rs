@@ -15,6 +15,8 @@ pub struct Class {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ranked {
+    /// The armada the row sorts in; 0 while no armada holds anything.
+    pub armada: usize,
     pub row: WorkRow,
     pub key: String,
     pub rank: usize,
@@ -374,6 +376,7 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
         .enumerate()
         .map(|(index, (item, _))| Ranked {
             rank: index.saturating_add(1),
+            armada: item.armada,
             stream: stream.get(&item.key).copied().unwrap_or(0),
             class_rank: (item.class_rank != usize::MAX).then_some(item.class_rank),
             row: item.row,

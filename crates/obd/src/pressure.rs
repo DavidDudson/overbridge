@@ -388,7 +388,7 @@ pub fn victims_of(group: &usage::Group, machine: Machine, min_share: f64) -> Vec
 pub struct Candidates<'a> {
     pub groups: &'a [usage::Group],
     pub machine: Machine,
-    /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): 0 is the highest. Unknown classes are the default's.
+    /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): lower goes first. Unknown classes are the default's.
     pub class_rank: &'a dyn Fn(&str) -> usize,
     pub class_count: usize,
     pub config: &'a MachineConfig,

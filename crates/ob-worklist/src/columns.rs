@@ -1,4 +1,4 @@
-use ob_fs::armada_priority::{armada_part, class_of};
+use ob_fs::armada_priority::class_of;
 use ob_proto::gui::WorkStatus;
 use ob_termtext::strip_control;
 
@@ -99,7 +99,7 @@ fn priority_cell(item: &Ranked) -> Cell {
     let tracker = usize::from(item.prio).saturating_mul(MAX_CLASS_RANK.saturating_add(1));
 
     number(
-        armada_part(item.class_rank)
+        item.armada
             .saturating_mul(ARMADA_SPAN)
             .saturating_add(tracker)
             .saturating_add(class),

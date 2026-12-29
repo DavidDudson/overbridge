@@ -19,8 +19,8 @@ const CLASSES: usize = 1000;
 /// One number that orders by `armada` first, then the class at `rank`; `sorted % 1000` is `rank`.
 #[must_use]
 pub fn sorted(armada: u32, rank: usize) -> usize {
-    usize::try_from(armada.saturating_sub(HIGHEST))
-        .unwrap_or(0)
+    usize::try_from(armada.max(HIGHEST))
+        .unwrap_or(1)
         .saturating_mul(CLASSES)
         .saturating_add(rank.min(CLASSES - 1))
 }
@@ -189,5 +189,10 @@ mod tests {
         assert!(sorted(1, 12) < sorted(2, 0));
         assert!(sorted(2, 0) < sorted(2, 1));
         assert_eq!(class_of(sorted(3, 12)), 12);
+        assert_eq!(
+            unclassed_part([Some(sorted(1, 0)), None].into_iter()),
+            armada_part(Some(sorted(DEFAULT, 0)))
+        );
+        assert_eq!(unclassed_part([Some(4), None].into_iter()), 0);
     }
 }
