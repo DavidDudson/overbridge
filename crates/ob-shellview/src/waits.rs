@@ -355,7 +355,7 @@ fn walks_items(condition: &str) -> bool {
     condition.split_once('<').is_some_and(|(index, bound)| {
         let index = index.trim_start_matches('(').trim();
         let bound = bound.trim_start_matches('=').trim_end_matches(')').trim();
-        is_name(index) && (bound.ends_with(".length") || bound.ends_with(".size"))
+        is_name(index) && matches!(bound.rsplit_once('.'), Some((_, "length" | "size")))
     })
 }
 
