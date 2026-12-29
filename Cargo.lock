@@ -5771,6 +5771,7 @@ dependencies = [
  "ob-shellview",
  "ob-spawn",
  "ob-task",
+ "ob-termtext",
  "ob-turn",
  "obd-client",
  "pretty_assertions",
