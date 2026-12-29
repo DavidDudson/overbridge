@@ -756,11 +756,9 @@ fn by_priority(mut armadas: Vec<Armada>) -> Vec<String> {
     armadas.into_iter().map(|armada| armada.name).collect()
 }
 
-/// Every item landed: let its workspaces go, tell the orchestrator once and keep only the record.
-fn close(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Failure> {
+/// Tell the orchestrator `armada` closed, with what each item came to.
+fn tell_closed(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     let name = &armada.name;
-
-    release(ctx, name, &armada.items)?;
     let outcomes: Vec<String> = armada
         .items
         .iter()
@@ -794,7 +792,16 @@ fn close(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Failure> {
     if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace) {
         return Err(Failure::say("could not write the orchestrator's inbox"));
     }
-    if !store::close(ctx, name)? {
+
+    Ok(())
+}
+
+/// Every item landed: let its workspaces go, tell the orchestrator once and keep only the record.
+fn close(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Failure> {
+    let name = &armada.name;
+
+    release(ctx, name, &armada.items)?;
+    if !store::close(ctx, name, |held| tell_closed(ctx, held))? {
         return Ok(Vec::new());
     }
     let why = "closed: every item landed";

@@ -46,7 +46,7 @@ Once every item has landed, on the default branch or closed as completed, the ne
 
 A record stays in `<root>/.overbridge/armada/closed/`: items, outcomes, pull requests and times. `overbridge armada ls --closed` lists them, and `overbridge armada status <name>` shows the last one closed under that name.
 
-A stalled item keeps the armada open. The loop queue never closes.
+A stalled item keeps the armada open, and so does a workspace still frozen by a pause until you resume. The loop queue never closes.
 
 ## Priority
 

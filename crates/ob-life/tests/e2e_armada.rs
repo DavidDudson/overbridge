@@ -170,6 +170,32 @@ fn a_tick_closes_an_armada_whose_items_all_landed_and_keeps_its_record() -> Res<
 }
 
 #[test]
+fn creating_over_a_finished_armada_no_pass_closed_keeps_its_record() -> Res<()> {
+    let server = Server::start("armada-recreate");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    github(
+        &world,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","baseRefName":"main","mergeCommit":{"oid":"m9"},"headRefOid":"abc","isCrossRepository":false}]},"i6":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"}}"#,
+    )?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let again = run(&world, &server, &["create", "epic", "--file", &list])?;
+
+    assert_eq!(again.code, 0, "{}", again.err);
+    let closed = run(&world, &server, &["ls", "--closed"])?;
+    assert!(
+        closed.out.contains("epic  merge  2/2 landed"),
+        "{}",
+        closed.out
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
     let server = Server::start("armada-headless");
     let world = fixture()?;
