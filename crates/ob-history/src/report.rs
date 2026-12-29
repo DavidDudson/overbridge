@@ -26,10 +26,10 @@ pub(crate) fn text<'a>(row: &'a Value, key: &str) -> &'a str {
 
 pub(crate) use ob_termtext::{cell as pad_end, pad_start};
 
-/// The first `size` characters, as JavaScript `slice(0, size)` does.
+/// The longest start that fits `size` columns.
 #[must_use]
 pub(crate) fn cut(string: &str, size: usize) -> String {
-    string.chars().take(size).collect()
+    ob_termtext::clip(string, size).to_owned()
 }
 
 /// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.

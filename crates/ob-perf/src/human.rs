@@ -4,7 +4,7 @@ use ob_termtext::{Color, bold, box_bottom, box_row, box_top, clip, dim, fit, plu
 use serde::Deserialize;
 
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, selectable_rows};
-use crate::text::{pad_end, pad_start};
+use crate::text::{head, pad_end, pad_start};
 
 // the shared view frame plus the distribution line
 const HUMAN_CHROME: usize = VIEW_CHROME + 1;
@@ -323,7 +323,7 @@ fn row_text(row: &HumanInput, text_width: usize, offset_minutes: i64) -> String 
     format!(
         "{} {} {} {}  {}",
         pad_end(&stamp(row.at, offset_minutes), 11),
-        pad_end(&row.ws.chars().take(18).collect::<String>(), 18),
+        pad_end(&head(&row.ws, 18), 18),
         pad_end(&merged, 11),
         pad_start(&row.chars.to_string(), 6),
         one_line(&row.text)
