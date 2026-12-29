@@ -13,9 +13,9 @@ use tokio::runtime::Handle;
 
 use crate::handler::Core;
 use crate::job_record::{self, JobUse};
-use crate::pass::{self, TickDeps, due_passes, run_passes};
-use crate::reclaim_run::{self, Taken};
-use crate::{priority_run, reap_run, usage_pass, usage_record};
+use ob_machine::pass::{self, TickDeps, due_passes, run_passes};
+use ob_machine::reclaim_run::{self, Taken};
+use ob_machine::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
 pub const SUPPORTED: [pass::Name; 6] = [
@@ -38,7 +38,10 @@ impl Default for ScanCaches {
     fn default() -> Self {
         Self {
             info: Mutex::new(ProcCache::new(&PROC_ENV_NAMES, true)),
-            env: Mutex::new(ProcCache::new(&[crate::priority::WORKSPACE_ENV], false)),
+            env: Mutex::new(ProcCache::new(
+                &[ob_machine::priority::WORKSPACE_ENV],
+                false,
+            )),
         }
     }
 }

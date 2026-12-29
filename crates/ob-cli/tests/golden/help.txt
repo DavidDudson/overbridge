@@ -148,11 +148,14 @@ Workspaces
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it; so does cleanup unmark
   overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]
-                                        pause a workspace: stop its apps and checks, write a handoff, stop
+                                        shelve a workspace until you thaw it: stop its apps and checks, write a handoff, stop
                                         its agent. Keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Without a flag, reclaims nothing
-  overbridge wait <name> --until <condition>... [--icebox]
+  overbridge pause <name> [--prune] [--drop-worktree]
+                                        pause <name>: like icebox, but the next inbox event (checks, review, CI,
+                                        blocker) resumes it, so unsaved work is kept
+  overbridge wait <name> --until <condition>... [--pause] (or --icebox)
                                         wake <name> by an inbox event when the first condition is met or can no
                                         longer be: pr-merged:<pr>, pr-broken:<pr> (CI fails or conflicts),
                                         pr-passes:<pr>, issue-pr:<issue> (has an open PR), issue-merged:<issue>,

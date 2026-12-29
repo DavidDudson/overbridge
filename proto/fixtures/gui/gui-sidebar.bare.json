@@ -25,6 +25,7 @@
       "group": "iceboxed",
       "hold": {
         "reason": "frozen",
+        "standing": "iceboxed",
         "since": 1767398400000
       }
     }

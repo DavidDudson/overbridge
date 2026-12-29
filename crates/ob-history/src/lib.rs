@@ -53,6 +53,8 @@ mod stages;
 pub mod store;
 mod summary;
 pub mod time;
+mod totals;
+pub use totals::{Totals, totals};
 mod trends;
 mod usage_view;
 pub mod views;

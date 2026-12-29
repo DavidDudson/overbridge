@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: removed workspaces by day, and the picked one's ticket, PR size and cost."
+width = 1280
+height = 720
+video = "gui-finished-facts-4118aab4.mp4"
+video_sha256 = "4118aab4f5288df9d4fe09bc4d9aeeda284c125025a4dab6264fe3b59a84aaea"
+poster = "gui-finished-facts-89645003.png"
+poster_sha256 = "89645003960b9d215b91d5df3891fe1f9cf5e32f814b59d3f9f54c88c3029bf4"

@@ -16,7 +16,10 @@ const CREATE: &str = "cron-create";
 fn log(root: &Path, meta: &Path) -> Log {
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
 
-    Log::new(meta, AutomationSection::of_root(root, parse))
+    Log::new(
+        meta,
+        AutomationSection::of_root(ob_config::read_root_text(&root.join("config.yml")), parse),
+    )
 }
 
 /// Log a finished `CronCreate`, `CronDelete` or `ScheduleWakeup` call; every other tool does nothing.

@@ -45,7 +45,7 @@ impl Host<'_> {
 #[must_use]
 pub fn load(root: &Path, pane: BindingPane) -> (Vec<KeyBinding>, Option<String>) {
     let file = root.join("config.yml");
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let text = ob_config::read_root_text(&file).unwrap_or_default();
 
     match ob_config::parse_yaml(&text, &file.display().to_string()) {
         Ok(config) => (pane_bindings(config.get("bindings"), pane), None),
@@ -299,9 +299,11 @@ fn send(
         };
 
         if workspace.iceboxed.is_some() {
+            let held = workspace.held_phrase(|armada| ob_fs::armada_items(&meta, armada));
+
             return failed(
                 label,
-                &format!("{to} is iceboxed, so no agent is running. Thaw it first"),
+                &format!("{to} is {held}, so no agent is running. Thaw it first"),
             );
         }
     }

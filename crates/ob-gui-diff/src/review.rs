@@ -17,7 +17,7 @@ impl std::fmt::Display for ThawError {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoRow => write!(out, "nothing to thaw"),
-            Self::NotIceboxed(ws) => write!(out, "{ws} is not iceboxed: its tab is open"),
+            Self::NotIceboxed(ws) => write!(out, "{ws} is not held: its tab is open"),
         }
     }
 }
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(list.current().map(|found| found.ws.as_str()), Some("b"));
         assert_eq!(
             list.thaw().map_err(|why| why.to_string()),
-            Err("b is not iceboxed: its tab is open".to_owned())
+            Err("b is not held: its tab is open".to_owned())
         );
         assert_eq!(
             list.drop_selected(),

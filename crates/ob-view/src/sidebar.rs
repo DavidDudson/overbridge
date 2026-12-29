@@ -4,13 +4,13 @@ use std::time::Duration;
 use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, LimitRisk,
-    LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
-    SidebarRow, StateCard, TopJob, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, Hold,
+    HoldStanding, LimitRisk, LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar,
+    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
-    Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
-    sidebar_label, standing,
+    Finish, Flags, Gauge, GroupFacts, Headline, Held, Limit, Limits, busy_headline, card_id,
+    rank_of, sidebar_label, standing,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -70,6 +70,11 @@ pub struct WorkspaceIn {
     pub repos: Ordered<ClaimIn>,
     #[serde(default)]
     pub iceboxed: Option<IceboxIn>,
+    /// Untyped, like the record.
+    #[serde(default)]
+    pub waits: Value,
+    #[serde(default)]
+    pub stranded: Value,
     #[serde(default)]
     pub tasks: Value,
     #[serde(default)]
@@ -375,6 +380,7 @@ fn grouping(
     agent: &RowAgent,
     work: &WorkspaceIn,
     marks: Marks,
+    hold: Option<&Hold>,
 ) -> (String, Option<u64>) {
     let mut pending: Vec<(&str, u64)> = card.map_or_default(|card| {
         card.pending
@@ -400,11 +406,26 @@ fn grouping(
 
     pending.extend(flags.pending(agent.since.unwrap_or(u64::MAX)));
 
+    // one that waits with its tab open is paused only at rest
+    let at_rest = pending.is_empty()
+        && !matches!(agent.state, AgentState::Busy)
+        && (headline.is_empty() || headline.starts_with("rest.") || headline.starts_with("wait."));
+    let waits = work.waits.as_array().is_some_and(|waits| !waits.is_empty());
+    let standing = hold
+        .and_then(|hold| hold.standing)
+        .or_else(|| (waits && at_rest).then_some(HoldStanding::Paused));
+    let tabless = work.iceboxed.is_some();
     let rank = rank_of(&GroupFacts {
         headline,
         pending: &pending,
         since: agent.since,
-        iceboxed: work.iceboxed.is_some(),
+        held: match standing {
+            // an open tab is iceboxed or paused only at rest
+            Some(HoldStanding::Iceboxed) if tabless || at_rest => Held::Iceboxed,
+            Some(HoldStanding::Paused) if tabless || at_rest => Held::Paused,
+            Some(HoldStanding::LocalReview) => Held::LocalReview,
+            _ => Held::No,
+        },
         removing: false,
         cleanup_marked,
     });
@@ -561,7 +582,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
                 // a review environment is listed apart, with no group, as in the sidebar pane
                 let review = !work.review.is_null();
                 let marks = input.marks.get(ws).copied().unwrap_or_default();
-                let grouped = (!review).then(|| grouping(card, &agent, work, marks));
+                let stranded = work.stranded.get("why").and_then(Value::as_str);
+                let hold = hold_of(ws, work.iceboxed.as_ref(), stranded, &input.holds);
+                let grouped = (!review).then(|| grouping(card, &agent, work, marks, hold.as_ref()));
                 let (group, waiting_since) =
                     grouped.map_or((None, None), |(group, since)| (Some(group), since));
 
@@ -607,7 +630,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     decor: decor_of(input, ws),
-                    hold: hold_of(ws, work.iceboxed.as_ref(), &input.holds),
+                    hold,
                 }
             })
             .collect(),
@@ -724,5 +747,57 @@ mod tests {
                 ("review".to_owned(), None, true),
             ]
         );
+    }
+
+    #[test]
+    fn an_expired_login_is_paused_unless_held_by_hand() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": {
+                "logged-out": {},
+                "by-hand": { "iceboxed": { "since": "x" } }
+            } },
+            "agents": {
+                "logged-out": { "state": "login" },
+                "by-hand": { "state": "login" }
+            }
+        }))
+        .expect("input");
+
+        let groups: Vec<(String, Option<String>)> = sidebar(&input)
+            .workspaces
+            .into_iter()
+            .map(|row| (row.ws, row.group))
+            .collect();
+        let row = |ws: &str, group: &str| (ws.to_owned(), Some(group.to_owned()));
+
+        assert_eq!(
+            groups,
+            [row("logged-out", "paused"), row("by-hand", "iceboxed")]
+        );
+    }
+
+    #[test]
+    fn an_open_tab_put_to_sleep_is_paused_only_at_rest() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": { "asking": {}, "resting": {}, "working": {} } },
+            "agents": {
+                "asking": { "state": "waiting" },
+                "resting": { "state": "idle" },
+                "working": { "state": "busy" }
+            },
+            "holds": { "asleep": { "asking": 1, "resting": 1, "working": 1 } }
+        }))
+        .expect("input");
+
+        let paused: Vec<String> = sidebar(&input)
+            .workspaces
+            .into_iter()
+            .filter(|row| row.group.as_deref() == Some("paused"))
+            .map(|row| row.ws)
+            .collect();
+
+        assert_eq!(paused, ["resting"]);
     }
 }

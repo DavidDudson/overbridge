@@ -499,7 +499,8 @@
     "PrFate": {
       "examples": [
         "open",
-        "merged"
+        "merged",
+        "closed"
       ],
       "type": "string"
     },

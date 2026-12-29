@@ -35,6 +35,7 @@ pub(super) fn assemble(
         defaults,
         owners,
         repos,
+        app_repos: Obj::new(),
         check_classes,
         json: Value::Object(json),
     }

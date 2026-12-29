@@ -117,7 +117,7 @@ fn key_of(ws: &str) -> Key {
 fn ask(pool: &mut Host<Machine>, state: &State, ws: &str, at: u64) -> Result<Answer, String> {
     let key = key_of(ws);
     let found = locate(ROOT.as_ref(), &key.root).ok_or("outside every workspace")?;
-    if let Some(reason) = refusal(&found.ws, Some(state)) {
+    if let Some(reason) = refusal(&found.ws, Some(state), &|_| None) {
         return Err(reason.to_owned());
     }
     let request = Request {

@@ -26,7 +26,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
-| `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox` | any |
+| `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox`, `?pause` | any |
 | `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus`, `?priority` | orchestrator |
 | `mcp__overbridge__armada_ls` | `overbridge armada ls` | `?closed` | any |
 | `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
@@ -45,6 +45,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__thaw` | `overbridge thaw` | `workspace`, `?prompt` | orchestrator |
 | `mcp__overbridge__relaunch` | `overbridge relaunch` | `workspace`, `?no-code-mode`, `?chrome`, `?prompt`, `?fresh`, `?force` | orchestrator |
 | `mcp__overbridge__icebox` | `overbridge icebox` | `workspace`, `?wait-inbox`, `?prune`, `?drop-worktree` | orchestrator |
+| `mcp__overbridge__pause` | `overbridge pause` | `workspace`, `?prune`, `?drop-worktree` | orchestrator |
 | `mcp__overbridge__model` | `overbridge model` | `workspace`, `?model`, `?effort`, `?fresh`, `?force`, `?when-idle`, `?check` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |
@@ -138,6 +139,10 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |
 | `mcp__overbridge__gh_api` | `overbridge gh api --read-only` | `endpoint`, `?jq`, `?raw-field`, `?paginate`, `?fresh` | any |
 | `mcp__overbridge__gh_diff` | `overbridge gh diff` | `number`, `?repo`, `?fresh` | any |
+| `mcp__overbridge__gh_pr_create` | `overbridge gh pr create` | `?in`, `?title`, `?body`, `?base`, `?head`, `?draft`, `?fill`, `?label`, `?reviewer` | workspace |
+| `mcp__overbridge__gh_pr_edit` | `overbridge gh pr edit` | `?number`, `?in`, `?title`, `?body`, `?base`, `?add-label`, `?remove-label`, `?add-reviewer` | workspace |
+| `mcp__overbridge__gh_pr_ready` | `overbridge gh pr ready` | `?number`, `?in`, `?undo` | workspace |
+| `mcp__overbridge__gh_pr_merge` | `overbridge gh pr merge` | `?number`, `?in`, `?squash`, `?merge`, `?rebase`, `?auto`, `?disable-auto`, `?delete-branch` | workspace |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |
 | `mcp__overbridge__lsp_disable` | `overbridge lsp disable` | `?ws` | workspace |

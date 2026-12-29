@@ -283,7 +283,8 @@ fn request(env: &Env, review: &Review, asleep: &dyn Fn(&str) -> bool) -> Result<
     let ws = &review.ws;
     if asleep(ws) {
         return Err(format!(
-            "{ws} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {ws}`"
+            "{ws} is {}, so no agent is running. Thaw it first with `overbridge thaw {ws}`",
+            super::held_word(env, ws)
         ));
     }
     let mut text = String::new();
@@ -298,7 +299,13 @@ fn request(env: &Env, review: &Review, asleep: &dyn Fn(&str) -> bool) -> Result<
             String::new(),
         ))
     })?;
-    if !ob_inbox::push(&env.meta(), ws, Notice::Message, &text, &SystemPace) {
+    if !ob_inbox::push(
+        &env.meta(),
+        ws,
+        Notice::Message(ob_inbox::caller()),
+        &text,
+        &SystemPace,
+    ) {
         let _best_effort = update(env, review, |drafts| {
             Ok((
                 Drafts {

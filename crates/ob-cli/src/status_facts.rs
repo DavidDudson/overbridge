@@ -2,8 +2,9 @@
 //! the label of a block.
 
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_proto::state::{Standing, record_standing};
 use serde_json::{Map, Value};
 
 /// How long a removal with no worker pid counts as in flight.
@@ -257,6 +258,34 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     }
 }
 
+/// Whether a held or waiting workspace resumes by itself; None for any other. An expired login pauses a workspace
+/// that nothing holds.
+pub(crate) fn standing(
+    meta: &Path,
+    ws: &str,
+    work: &Map<String, Value>,
+    logged_out: bool,
+) -> Option<&'static str> {
+    let held = work.get("iceboxed").is_some_and(|row| !row.is_null());
+
+    if logged_out && !held {
+        return Some(Standing::Paused.word());
+    }
+
+    // an open tab is held only at rest: a registered wait does not stop a working agent
+    if !held && !at_rest(meta, ws) {
+        return None;
+    }
+
+    record_standing(work, |armada| ob_fs::armada_items(meta, armada)).map(Standing::word)
+}
+
+fn at_rest(meta: &Path, ws: &str) -> bool {
+    let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
+
+    ob_fs::liveness::turn_over(meta, ws, now, &ob_fs::liveness::pid_alive)
+}
+
 /// What a blocked workspace waits on, or that its blocker went without merging.
 fn blocked_label(blocked: &Value) -> String {
     let pr_blocker = blocked.get("onPr").filter(|waits| truthy(waits));
@@ -380,6 +409,40 @@ mod tests {
             [&bare, &added].map(|work| cleanup(dir.path(), "w", record(work))),
             [Some("filed".to_owned()), None]
         );
+    }
+
+    #[rstest]
+    #[case::stalled_item(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#7"}}}), false, Some("iceboxed"))]
+    #[case::item_dropped(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#9"}}}), false, Some("iceboxed"))]
+    #[case::live_item(json!({"iceboxed": {"since": "t", "reason": "blocked", "blocked": {"armada": "night", "onItem": "app#8"}}}), false, Some("paused"))]
+    #[case::logged_out(json!({"repos": {}}), true, Some("paused"))]
+    #[case::logged_out_and_held_by_hand(json!({"iceboxed": {"since": "t"}}), true, Some("iceboxed"))]
+    #[case::running(json!({"repos": {}}), false, None)]
+    #[case::waiting_at_rest(json!({"waits": [{"kind": "after", "since": "t"}]}), false, Some("paused"))]
+    fn a_standing_reads_the_armada_and_the_login(
+        #[case] work: Value,
+        #[case] logged_out: bool,
+        #[case] want: Option<&str>,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("armada")).unwrap();
+        std::fs::write(
+            meta.path().join("armada/night.json"),
+            r#"{"items":[{"repo":"app","id":"7","status":"stalled"},{"repo":"app","id":"8","status":"running"}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(standing(meta.path(), "w", record(&work), logged_out), want);
+    }
+
+    #[test]
+    fn a_working_agent_with_a_wait_is_not_paused() {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("agent")).unwrap();
+        std::fs::write(meta.path().join("agent/w.json"), r#"{"state":"busy"}"#).unwrap();
+        let work = json!({"waits": [{"kind": "after", "since": "t"}]});
+
+        assert_eq!(standing(meta.path(), "w", record(&work), false), None);
     }
 
     #[test]

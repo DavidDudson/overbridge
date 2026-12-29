@@ -13,14 +13,22 @@ const BROWSER_MCP_SERVER: &str = "chrome-devtools";
 /// Plan-mode plans, relative to the agent's start folder.
 pub const PLANS_DIR: &str = ".overbridge-plans";
 
+/// Asked in every workspace: `gh pr merge` is not allowed, and the blanket overbridge rules must not allow it.
+const MERGE_ASK: [&str; 2] = [
+    "Bash(overbridge gh pr merge:*)",
+    "mcp__overbridge__gh_pr_merge",
+];
+
 /// Asked every time in an admin workspace.
-const ADMIN_ASK: [&str; 6] = [
+const ADMIN_ASK: [&str; 8] = [
     "Edit",
     "Write",
     "NotebookEdit",
     "Bash(git commit:*)",
     "Bash(git push:*)",
     "Bash(gh pr create:*)",
+    "Bash(overbridge gh pr create:*)",
+    "mcp__overbridge__gh_pr_create",
 ];
 
 /// Actions a command pattern cannot express.
@@ -220,13 +228,11 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
     );
     settings.plugins.extend_into(&mut out);
     out.insert("plansDirectory".to_owned(), json!(PLANS_DIR));
+    let admin: &[&str] = if settings.admin { &ADMIN_ASK } else { &[] };
+    let ask = [admin, &MERGE_ASK].concat();
     out.insert(
         "permissions".to_owned(),
-        if settings.admin {
-            json!({ "allow": allowed_commands(), "ask": ADMIN_ASK })
-        } else {
-            json!({ "allow": allowed_commands() })
-        },
+        json!({ "allow": allowed_commands(), "ask": ask }),
     );
     out.insert(
         "autoMode".to_owned(),
@@ -468,7 +474,11 @@ mod tests {
       "NotebookEdit",
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(overbridge gh pr create:*)",
+      "mcp__overbridge__gh_pr_create",
+      "Bash(overbridge gh pr merge:*)",
+      "mcp__overbridge__gh_pr_merge"
     ]
   },
   "autoMode": {

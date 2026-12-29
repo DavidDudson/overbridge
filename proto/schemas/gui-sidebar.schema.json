@@ -157,6 +157,24 @@
             "null"
           ]
         },
+        "standing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoldStanding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether it resumes by itself; absent from a server that predates it."
+        },
+        "why": {
+          "description": "Why its trigger can no longer fire.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "workspace": {
           "description": "The workspace a block waits on.",
           "type": [
@@ -230,6 +248,16 @@
         "inbox-wait",
         "armada-paused",
         "asleep",
+        "stranded",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "HoldStanding": {
+      "examples": [
+        "paused",
+        "iceboxed",
+        "local-review",
         "unknown"
       ],
       "type": "string"

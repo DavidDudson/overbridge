@@ -623,6 +623,53 @@ pub struct FinishedRow {
     pub ended: String,
     /// When it ended, else when its record last changed, epoch ms.
     pub at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    /// Its ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+}
+
+/// What a removed workspace left of itself; an absent fact was not recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FinishedFacts {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
+    /// `merged` or `closed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_state: Option<String>,
+    /// Who merged or closed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// Lines over every PR; absent when any PR's count is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_pct: Option<u64>,
+    /// The PRs' CI checks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks_passed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks_failed: Option<u64>,
 }
 
 /// One finished workspace with what became of every step.
@@ -633,6 +680,8 @@ pub struct FinishedSummary {
     pub title: Option<String>,
     pub ended: String,
     pub at: u64,
+    #[serde(default)]
+    pub facts: FinishedFacts,
     pub steps: Vec<FinishedStep>,
 }
 
@@ -860,6 +909,16 @@ wire_enum! {
         ArmadaPaused => "armada-paused",
         // the machine-pressure loop stopped its processes; it is not iceboxed
         Asleep => "asleep",
+        // its waits can never be met; it keeps its tab
+        Stranded => "stranded",
+    }
+}
+
+wire_enum! {
+    HoldStanding {
+        Paused => "paused",
+        Iceboxed => "iceboxed",
+        LocalReview => "local-review",
     }
 }
 
@@ -868,6 +927,12 @@ wire_enum! {
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
     pub reason: HoldReason,
+    /// Whether it resumes by itself; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing: Option<HoldStanding>,
+    /// Why its trigger can no longer fire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     /// Epoch ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,
@@ -2086,6 +2151,29 @@ pub struct TaskStatus {
 pub struct Inbox {
     pub ws: String,
     pub events: Vec<InboxRow>,
+    /// How many of the events have been read.
+    #[serde(default)]
+    pub handled: u64,
+}
+
+wire_enum! {
+    InboxSender {
+        Watch => "watch",
+        CheckQueue => "check-queue",
+        Orchestrator => "orchestrator",
+        You => "you",
+        Agent => "agent",
+    }
+}
+
+wire_enum! {
+    InboxRoute {
+        ToolCall => "tool-call",
+        TurnEnd => "turn-end",
+        Prompt => "prompt",
+        Wait => "wait",
+        Wake => "wake",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2097,6 +2185,23 @@ pub struct InboxRow {
     pub read: bool,
     /// Delivery gave up on it and nobody has read it.
     pub stuck: bool,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub at_ms: u64,
+    #[serde(default)]
+    pub body: String,
+    /// The file holding the whole of a long message or a check's output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_path: Option<String>,
+    /// Absent on an event an earlier release added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<InboxSender>,
+    /// How it reached the agent, once read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<InboxRoute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<u64>,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.
@@ -2503,6 +2608,31 @@ pub struct Armadas {
 pub struct UnreadableArmada {
     pub name: String,
     pub error: String,
+}
+
+wire_enum! {
+    /// How a removed workspace left.
+    DepartureOutcome {
+        Merged => "merged",
+        Closed => "closed",
+        Removed => "removed",
+    }
+}
+
+/// One removed workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Departure {
+    pub ws: String,
+    pub outcome: DepartureOutcome,
+    /// In epoch milliseconds.
+    #[serde(rename = "atMs")]
+    pub at_ms: u64,
+}
+
+/// `GET /view/departures`: the workspaces removed lately, the last removed first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Departures {
+    pub departures: Vec<Departure>,
 }
 
 /// The armada item a workspace works on.

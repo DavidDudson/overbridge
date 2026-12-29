@@ -323,7 +323,7 @@ fn a_workspace_frozen_on_a_check_names_the_queued_program() -> Res {
 
     assert_eq!(
         shown["workspaces"][0]["hold"],
-        json!({"reason": "check-wait", "checks": ["cargo"]})
+        json!({"reason": "check-wait", "standing": "paused", "checks": ["cargo"]})
     );
     Ok(())
 }

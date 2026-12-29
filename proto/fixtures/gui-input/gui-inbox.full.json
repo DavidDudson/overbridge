@@ -6,24 +6,36 @@
       "category": "info",
       "summary": "Read an hour ago",
       "atMs": 1800000000000,
-      "readAtMs": 1800000100000
+      "readAtMs": 1800000100000,
+      "id": "info-1",
+      "sender": "watch",
+      "route": "turn-end"
     },
     {
       "category": "ci-failure",
       "summary": "auth-tests failed",
-      "atMs": 1800000060000
+      "atMs": 1800000060000,
+      "id": "ci-1",
+      "sender": "watch"
     },
     {
       "category": "info",
       "summary": "auth main is red",
       "atMs": 1800000600000,
-      "gaveUpAtMs": 1800000700000
+      "gaveUpAtMs": 1800000700000,
+      "id": "info-2",
+      "sender": "orchestrator",
+      "body": "auth-tests has failed on main."
     },
     {
       "category": "check-result",
       "summary": "cargo test: 31 passed",
       "atMs": 1800000300000,
-      "readAtMs": 1800000400000
+      "readAtMs": 1800000400000,
+      "id": "check-1",
+      "sender": "check-queue",
+      "route": "tool-call",
+      "reportPath": "/ws/tmp/auth-test.log"
     }
   ]
 }

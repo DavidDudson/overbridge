@@ -58,6 +58,8 @@ repos:                     # over one repo's overbridge.yml
     project-management: ~  # null removes a key
 ```
 
+The app saves its own settings in `<root>/app-settings.json`, with the same keys as `config.yml` except `owners`. `config.yml` wins key by key, so what you write there is read-only in the app. One exception: a per-repo value the app saves also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines of `config.yml`; a `repos.<name>` line of `config.yml` still wins. If the app file does not load, delete it to return to `config.yml` alone.
+
 ## How a repo releases
 
 Set `release` in `<root>/config.yml`, for every repo or under `repos.<name>`. A repo's `overbridge.yml` cannot set it, and a repo with no `start` has no release information.

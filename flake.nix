@@ -1,5 +1,5 @@
 {
-  description = "overbridge — multi-repo workspaces with bound Claude sessions in tmux";
+  description = "overbridge — multi-repo workspaces with bound Claude sessions";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.rust-overlay = {
@@ -27,7 +27,7 @@
             filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/changelog(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/(rust-style|manual)\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/([^/]+\\.md|.*\\.html)$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null || builtins.match ".*/(\\.github/workflows(/pages\\.yml)?|site(/scripts(/(gen-reference|changelog-pages)\\.sh)?)?)$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
+          common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq ]; };
           # crane swaps every source for an empty stub and strips `[lints]`, so Cargo reports each dependency as unused there.
           # The builds that follow run the lint on the real sources.
           buildDeps = args: craneLib.buildDepsOnly (args // { CARGO_BUILD_WARNINGS = "allow"; });
@@ -145,7 +145,7 @@
             --set-default OVERBRIDGE_SELF overbridge \
             --set OVERBRIDGE_VERSION v${version} \
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
-            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux ]}
+            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh ]}
         '';
         inherit gui;
         # What `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` install together, so each finds the others on `PATH`.
@@ -185,7 +185,6 @@
             cargoArtifacts = r.checkArtifacts;
             # The tests also run `curl`, `just` and `ps`.
             nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.curl r.pkgs.just r.pkgs.procps ];
-            # tmux turns non-ASCII into `_` outside a UTF-8 locale.
             preCheck = ''
               export LANG=C.UTF-8
               # The sandbox's HOME does not exist, and a launch writes `~/.claude.json`.

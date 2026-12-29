@@ -204,7 +204,20 @@ pub(crate) fn thaw(
     record: &Map<String, Value>,
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
-    thaw_in(ctx, ws, record, (LaunchRole::Implementer, prompt, true))
+    thaw_in(ctx, ws, record, (LaunchRole::Implementer, prompt, true))?;
+
+    if record.get("stranded").is_none_or(Value::is_null) {
+        return Ok(());
+    }
+
+    // a person revived it: waits that cannot be met must not ice it again at the next rest
+    with_state(ctx, |_ctx, state| {
+        let record = workspace(state, ws)?;
+        record.shift_remove("waits");
+        record.shift_remove("stranded");
+
+        Ok(())
+    })
 }
 
 /// [`thaw`] with the role, prompt and whether to resume.
@@ -215,7 +228,7 @@ pub(crate) fn thaw_in(
     (role, prompt, resume): (LaunchRole, Option<&str>, bool),
 ) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
-        return Err(Failure::say(format!("{ws} is not iceboxed")));
+        return Err(Failure::say(format!("{ws} is not paused or iceboxed")));
     };
     let dropped = dropped_of(ws, iceboxed)?;
 
@@ -231,6 +244,7 @@ pub(crate) fn thaw_in(
 
         if asked {
             record.shift_remove("waits");
+            record.shift_remove("stranded");
         }
 
         Ok(())

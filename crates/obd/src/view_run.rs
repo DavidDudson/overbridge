@@ -36,8 +36,9 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 30] = [
+const BUILT: [&str; 31] = [
     "armadas",
+    "departures",
     "repos",
     "artifacts",
     "automation",
@@ -221,7 +222,10 @@ fn view_settings(root: &Path) -> Settings {
 
     let mut settings = Settings::of(&root_config(root));
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
-    settings.automation = ob_automation::AutomationSection::of_root(root, parse);
+    settings.automation = ob_automation::AutomationSection::of_root(
+        ob_config::read_root_text(&root.join("config.yml")),
+        parse,
+    );
     if settings.working_hours.is_some() {
         settings.offset_min = *OFFSET_MIN.get_or_init(ob_history_native::local_offset_min);
     }
@@ -231,7 +235,7 @@ fn view_settings(root: &Path) -> Settings {
 
 /// Null when there is no root `config.yml` or it does not parse (`config show` says why).
 fn root_config(root: &Path) -> Value {
-    std::fs::read_to_string(root.join("config.yml"))
+    ob_config::read_root_text(&root.join("config.yml"))
         .ok()
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(Value::Null)
@@ -435,7 +439,7 @@ pub(crate) async fn answer(
                     let now = Duration::from_millis(probe.now_ms).as_secs_f64() * 1000.0;
 
                     settings.marks = view_marks::marks(from, &finisher, now);
-                    let limits = crate::reclaim_run::load_config(&root).ok();
+                    let limits = ob_machine::reclaim_run::load_config(&root).ok();
                     settings.holds = view_marks::holds(
                         machine.as_ref(),
                         limits.as_ref().map(|config| &config.machine),

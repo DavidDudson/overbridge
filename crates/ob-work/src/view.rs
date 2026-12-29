@@ -25,7 +25,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         alive: &pid_alive,
     };
 
-    let config = std::fs::read_to_string(env.root.join("config.yml"))
+    let config = ob_config::read_root_text(&env.root.join("config.yml"))
         .ok()
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(serde_json::Value::Null);

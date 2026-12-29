@@ -2956,8 +2956,10 @@ impl Shell {
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
             self.read_picked_summary(cx);
-            if let Some(row) = self.tabs.finished_shown().position() {
-                self.pane_scrolls.finished.scroll_to_item(row);
+            let pane = self.tabs.finished_shown();
+            if let Some(row) = pane.position() {
+                let child = finished_view::list_child(pane, row);
+                self.pane_scrolls.finished.scroll_to_item(child);
             }
         }
     }

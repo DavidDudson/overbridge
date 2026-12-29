@@ -22,7 +22,7 @@ nucleo-matcher = { version = "0.3", default-features = false, features = [
 ] }
 # Display width of diff text, so wide characters wrap where they draw.
 unicode-width = { version = "0.2", default-features = false }
-# Async runtime: spawns tmux/gh/git with time limits, timers, signals.
+# Async runtime: spawns gh/git with time limits, timers, signals.
 tokio = { version = "1.54", default-features = false, features = [
   "rt-multi-thread",
   "macros",

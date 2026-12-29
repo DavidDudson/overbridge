@@ -6,9 +6,9 @@
 use ob_proto::history::JobRecord;
 
 pub(crate) use ob_job::{JOB_HISTORY_MAX_BYTES, append};
-pub(crate) use ob_meter::{JobUse, count_child};
+pub(crate) use ob_meter::JobUse;
 
-use crate::pass;
+use ob_machine::pass;
 
 /// The record of one finished run of `pass` that took `ms` and ended `ok` or `error`, at epoch ms `at`.
 #[must_use]

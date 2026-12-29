@@ -13,6 +13,7 @@ use ob_ws::{Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshot
 
 use crate::rm::{RemoveIo, limits, listed_workspaces, millis, remove_guarded};
 use crate::rm_types::{Guard, RemoveError, failed, orchestration_refusal};
+use crate::state::held_phrase;
 
 /// The marks of a workspace whose work is not its own to push.
 const HELD: [(&str, &str); 3] = [
@@ -90,7 +91,12 @@ fn refuse_held(env: &Env, ws: &str) -> Result<(), RemoveError> {
 
     HELD.iter()
         .find(|(key, _)| record.get(key).is_some_and(|mark| !mark.is_null()))
-        .map_or(Ok(()), |(_, what)| {
+        .map_or(Ok(()), |(key, what)| {
+            let what = match (*key, record.as_object()) {
+                ("iceboxed", Some(record)) => held_phrase(&env.meta(), record),
+                _ => what,
+            };
+
             Err(failed(format!("{ws} is {what}. Nothing was removed")))
         })
 }

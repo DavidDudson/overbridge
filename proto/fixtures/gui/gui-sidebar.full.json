@@ -67,6 +67,7 @@
       },
       "hold": {
         "reason": "asleep",
+        "standing": "paused",
         "since": 1759999990000,
         "machine": [
           {
@@ -87,10 +88,11 @@
       "repos": [],
       "iceboxed": true,
       "blocked": true,
-      "group": "iceboxed",
+      "group": "paused",
       "waitingSince": 1759999991000,
       "hold": {
         "reason": "blocked",
+        "standing": "paused",
         "since": 1767398400000,
         "workspace": "ws1"
       }

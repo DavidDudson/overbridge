@@ -131,6 +131,8 @@ pub struct Face {
     pub remove_error: Option<String>,
     pub turn: Option<LastTurn>,
     pub inbox: u64,
+    /// The agent's login expired, so the user must `/login`.
+    pub logged_out: bool,
     /// None with no task to count.
     pub task_tally: Option<TaskTally>,
     pub tallies: Tallies,

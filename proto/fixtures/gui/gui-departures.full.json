@@ -1,0 +1,29 @@
+{
+  "departures": [
+    {
+      "ws": "web-4136",
+      "outcome": "merged",
+      "atMs": 1798335000000
+    },
+    {
+      "ws": "web-4134",
+      "outcome": "closed",
+      "atMs": 1798334800000
+    },
+    {
+      "ws": "web-4132",
+      "outcome": "removed",
+      "atMs": 1798334400000
+    },
+    {
+      "ws": "web-4131",
+      "outcome": "merged",
+      "atMs": 1798334200000
+    },
+    {
+      "ws": "web-4130",
+      "outcome": "removed",
+      "atMs": 1798334000000
+    }
+  ]
+}

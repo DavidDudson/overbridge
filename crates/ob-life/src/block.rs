@@ -6,6 +6,8 @@
 //! CI or conflict already on its head as seen, so only a change wakes. Hand-edited state is read with JavaScript
 //! truthiness; an unreadable block shape is refused in words.
 
+use std::path::Path;
+
 use ob_gh::{GhItem, LightError, light_items};
 use ob_proto::state::PrBlocker;
 use ob_watch::{WatchConfig, parse_pr_blocker, pr_blocked_next, seen_of};
@@ -19,7 +21,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
 use crate::light_read;
 use crate::order::is_removing;
-use crate::state::{read_state_value, read_workspace, require_ws, workspaces_of};
+use crate::state::{held_phrase, read_state_value, read_workspace, require_ws, workspaces_of};
 
 const USAGE: &str =
     "usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>";
@@ -191,12 +193,13 @@ fn blocker_of(record: &Record, on: &str) -> Result<(Value, String), Failure> {
 }
 
 /// Why `ws` is frozen already, in words, when it is.
-fn already_frozen(record: &Record, ws: &str) -> Option<String> {
+fn already_frozen(meta: &Path, record: &Record, ws: &str) -> Option<String> {
     let mark = record.get("iceboxed")?;
-    let kind = if member(mark, "blocked").is_some_and(truthy) {
+    let held = held_phrase(meta, record);
+    let kind = if held == "paused" && member(mark, "blocked").is_some_and(truthy) {
         "blocked"
     } else {
-        "iceboxed"
+        held
     };
 
     Some(format!("{ws} is already {kind}"))
@@ -212,7 +215,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
     }
     let record = read_workspace(ctx, ws)?;
 
-    if let Some(why) = already_frozen(&record, ws) {
+    if let Some(why) = already_frozen(&ctx.env.meta(), &record, ws) {
         return Err(Failure::say(why));
     }
     let (blocker, label) = blocker_of(&read_workspace(ctx, &on)?, &on)?;
@@ -255,7 +258,7 @@ fn pr_refusal(ctx: &Ctx<'_>, state: &Value, ws: &str) -> Result<Option<String>, 
         ));
     }
     if let Some(record) = found.as_object() {
-        if let Some(why) = already_frozen(record, ws) {
+        if let Some(why) = already_frozen(&ctx.env.meta(), record, ws) {
             return Ok(Some(why));
         }
         if is_removing(record, ctx.now_ms) {

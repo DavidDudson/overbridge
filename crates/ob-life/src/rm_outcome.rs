@@ -11,10 +11,10 @@ use ob_view::read::{Probe, Settings, Tops, view_with};
 use ob_view::worklist::Facts;
 use serde_json::Value;
 
-use crate::SessionApi;
 use crate::rm::listed_workspaces;
 use crate::rm_cache::{Record, held_top};
 use crate::rm_unsaved::work_list;
+use crate::{Ctx, SessionApi, rm_facts};
 
 fn text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
@@ -44,6 +44,15 @@ fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
             .filter_map(|id| text(Some(id)))
             .collect(),
         steps: steps_in(view),
+        repos: record
+            .get("repos")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flat_map(|repos| repos.keys().cloned())
+            .collect(),
+        item: text(view.and_then(|view| view.get("item"))),
+        priority: text(view.and_then(|view| view.pointer("/priority/name"))),
+        cost: None,
     }
 }
 
@@ -56,15 +65,14 @@ pub(crate) struct Removal<'a> {
 }
 
 /// The ending of a removal asked for directly; `None` when there is no such workspace.
-pub(crate) fn ending_now(
-    env: &Env,
-    ws: &str,
-    cause: &str,
-    obd: Option<&dyn SessionApi>,
-) -> Option<End> {
+pub(crate) fn ending_now(ctx: &Ctx<'_>, ws: &str, cause: &str) -> Option<End> {
+    let env = ctx.env;
+    let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
     let record = listed_workspaces(env).ok()?.get(ws)?.as_object()?.clone();
 
     let top = held_top(obd, ws);
+
+    rm_facts::keep_prs(ctx, ws, &record, now_ms());
 
     Some(ending_of(
         env,
@@ -86,7 +94,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
         cause,
         obd,
     } = *removal;
-    let root = std::fs::read_to_string(env.root.join("config.yml"))
+    let root = ob_config::read_root_text(&env.root.join("config.yml"))
         .ok()
         .and_then(|held| ob_config::parse_yaml(&held, "config.yml").ok())
         .unwrap_or(Value::Null);
@@ -108,7 +116,10 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
     })
     .ok();
 
-    ending(record, view.as_ref(), cause, now)
+    End {
+        cost: rm_facts::cost(env, ws),
+        ..ending(record, view.as_ref(), cause, now)
+    }
 }
 
 #[cfg(test)]
@@ -143,6 +154,10 @@ mod tests {
                 cause: "cleanup".to_owned(),
                 reason: Some("spike done".to_owned()),
                 follow_ups: vec!["7".to_owned(), "8".to_owned()],
+                repos: Vec::new(),
+                item: None,
+                priority: None,
+                cost: None,
                 steps: vec![
                     EndStep {
                         key: "plan".to_owned(),

@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 
 const AGENT_GATE_KEYS: &[&str] = &["max-running", "max-cpu-percent", "wait-seconds"];
 
-const CHECK_WAKE_KEYS: &[&str] = &["agent-wait-seconds", "icebox-after-minutes"];
+const CHECK_WAKE_KEYS: &[&str] = &["agent-wait-seconds", "pause-after-minutes"];
+
+/// The key `pause-after-minutes` replaces; the next major refuses it.
+const OLD_PAUSE_AFTER: &str = "icebox-after-minutes";
 
 const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
@@ -128,18 +131,21 @@ pub(super) fn parse_check_wake(pred: &mut Problems, raw: Option<&Value>) -> Valu
         }
         Block::Default => default_check_wake(),
         Block::Map(raw) => {
-            pred.unknown_keys(raw, CHECK_WAKE_KEYS, "check-wake");
+            let old = (!pred.next_major).then_some(OLD_PAUSE_AFTER);
+            let keys: Vec<&str> = CHECK_WAKE_KEYS.iter().copied().chain(old).collect();
+            pred.unknown_keys(raw, &keys, "check-wake");
             let wait = pred.positive_int(raw, "agent-wait-seconds", "check-wake", None);
-            let icebox = if raw.get("icebox-after-minutes") == Some(&Value::Bool(false)) {
+            let key = old
+                .filter(|_| !raw.contains_key("pause-after-minutes"))
+                .filter(|old| raw.contains_key(*old))
+                .unwrap_or("pause-after-minutes");
+            let pause = if raw.get(key) == Some(&Value::Bool(false)) {
                 0
             } else {
-                unwrap_or(
-                    pred.positive_int(raw, "icebox-after-minutes", "check-wake", None),
-                    10,
-                )
+                unwrap_or(pred.positive_int(raw, key, "check-wake", None), 10)
             };
 
-            json!({ "enabled": true, "agentWaitSeconds": unwrap_or(wait, 30), "iceboxAfterMinutes": icebox })
+            json!({ "enabled": true, "agentWaitSeconds": unwrap_or(wait, 30), "iceboxAfterMinutes": pause })
         }
     }
 }

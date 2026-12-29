@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, dead_keys, get_config_value,
-    layers_for, load_config_file, load_root_layers, new_conflicts, parse_config_value, parse_yaml,
-    render_value, resolve_config, root_layers_from, set_yaml_value, unknown_key_problem,
+    ConfigError, Json, Layer, Registry, RootLayers, app_settings_file, binding_conflicts,
+    dead_keys, get_config_value, layers_for, load_config_file, load_root_layers, new_conflicts,
+    parse_config_value, parse_yaml, read_app_settings, render_value, resolve_config,
+    root_layers_beside_app, root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
 
 use crate::Outcome;
@@ -168,8 +169,9 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
     layers.extend(
         sections.env_layers(&|name| std::env::var(name).ok().filter(|text| !text.is_empty())),
     );
-
-    layers
+    // A broken app file already failed `root_layers`.
+    let app = read_app_settings(&root).ok().flatten();
+    with_app(layers, app.as_ref(), found.repo.as_deref())
 }
 
 /// `config root`: the root config's layers as one JSON line.
@@ -243,11 +245,15 @@ fn show(env: &Env, git: &dyn Git, rest: &[&str], sections: &Registry) -> Result<
     let found = target(env, git, &layers, arg)?;
     let mut config = resolved(&layers, &found)?;
     let effective = sections.effective(&section_layers(env, sections, &found));
-    let present: Vec<String> = [found.file.clone(), root_file(env)]
-        .iter()
-        .filter(|file| file.exists())
-        .map(|file| file.display().to_string())
-        .collect();
+    let present: Vec<String> = [
+        found.file.clone(),
+        root_file(env),
+        app_settings_file(&root_file(env)),
+    ]
+    .iter()
+    .filter(|file| file.exists())
+    .map(|file| file.display().to_string())
+    .collect();
     let note = if present.is_empty() {
         format!("{} not found; showing defaults", found.file.display())
     } else {
@@ -306,13 +312,20 @@ fn check(
         }
 
         let mut notes = dead_key_notes(&root);
+        let app = app_settings_file(&root);
+        let files = [Some(root), Some(app).filter(|app| app.exists())]
+            .into_iter()
+            .flatten()
+            .map(|file| file.display().to_string())
+            .collect::<Vec<_>>()
+            .join(" + ");
 
-        notes.push(format!("{}: ok", root.display()));
+        notes.push(format!("{files}: ok"));
 
         return Ok(logged(&notes.join("\n")));
     }
 
-    let present: Vec<String> = [found.file.clone(), root.clone()]
+    let present: Vec<String> = [found.file.clone(), root.clone(), app_settings_file(&root)]
         .iter()
         .filter(|file| file.exists())
         .map(|file| file.display().to_string())
@@ -522,12 +535,14 @@ fn write_value(
     let after = set_yaml_value(&before, &path, &value)
         .map_err(|why| Refusal::of(format!("{}: {why}", file.display())))?;
     let name = file.display().to_string();
-    let had = bindings_of(&before, &name);
+    let beside = root_file(env);
+    let had = bindings_of(&before, &beside);
     let parsed = parse_yaml(&after, &name)
         .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
     let layers = root_layers_from(Some(&parsed), &name)
         .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
-    let clashes = new_conflicts(had.as_ref(), layers.to_json().get("bindings"));
+    let merged = root_layers_beside_app(Some(&parsed), &beside).unwrap_or(layers);
+    let clashes = new_conflicts(had.as_ref(), merged.to_json().get("bindings"));
 
     if !clashes.is_empty() {
         return Err(format!("not written: {}", conflict_lines(&file, &clashes)).into());
@@ -550,13 +565,13 @@ fn write_value(
 }
 
 /// The `bindings` of the root config as it stands, or none when it is empty or does not load.
-fn bindings_of(text: &str, file: &str) -> Option<Json> {
-    if text.is_empty() {
-        return None;
-    }
-
-    let parsed = parse_yaml(text, file).ok()?;
-    let layers = root_layers_from(Some(&parsed), file).ok()?;
+fn bindings_of(text: &str, root: &Path) -> Option<Json> {
+    let parsed = if text.is_empty() {
+        None
+    } else {
+        Some(parse_yaml(text, &root.display().to_string()).ok()?)
+    };
+    let layers = root_layers_beside_app(parsed.as_ref(), root).ok()?;
 
     layers.to_json().get("bindings").cloned()
 }

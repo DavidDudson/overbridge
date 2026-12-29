@@ -2,7 +2,7 @@
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
 use crate::pass;
-use crate::top_store::TopStore;
+use crate::tops::TopData;
 use ob_fs::armada_priority::{DEFAULT, sorted};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -84,7 +84,7 @@ impl Os for SystemOs {
         match spawned {
             // reaped when it ends, so it never lingers as a zombie while the daemon lives; it outlives the daemon on purpose
             Ok(mut child) => {
-                crate::job_record::count_child();
+                ob_meter::count_child();
                 std::thread::spawn(move || child.wait());
             }
             Err(err) => tracing::warn!(error = %err, "could not start the SIGCONT watchdog"),
@@ -189,7 +189,11 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub(crate) fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
+///
+/// # Errors
+///
+/// Returns `Err` when the root config cannot be read or the block is invalid.
+pub fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -205,7 +209,7 @@ pub(crate) fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure>
 fn ranks(
     root: &Path,
     meta: &Path,
-    tops: &TopStore,
+    tops: &dyn TopData,
     snapshot: &usage::Snapshot,
 ) -> (HashMap<String, usize>, usize, usize) {
     let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
@@ -231,7 +235,7 @@ fn ranks(
         .iter()
         .filter(|group| group.kind == GroupKind::Workspace)
         .map(|group| {
-            let rank = tops.get(&group.name).map_or(0, |top| {
+            let rank = tops.top(&group.name).map_or(0, |top| {
                 top.get("priority")
                     .and_then(Value::as_str)
                     .and_then(position)
@@ -316,7 +320,7 @@ pub struct Pass<'a> {
     pub taken: Option<&'a Taken>,
     pub previous: Option<&'a usage::Snapshot>,
     pub held: Option<&'a PressureState>,
-    pub tops: &'a TopStore,
+    pub tops: &'a dyn TopData,
     pub now: f64,
     pub dry_run: bool,
 }

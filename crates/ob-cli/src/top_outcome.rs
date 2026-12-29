@@ -53,6 +53,10 @@ fn read(cache: &Value, repo: &str, number: u64) -> PullRequest {
         // a row that shows none says so, so an earlier decision or failure does not stand
         review: row.map(|(_, pr)| text(pr, "decision").unwrap_or_default()),
         checks: row.map(|(_, pr)| checks(pr).unwrap_or_default()),
+        title: row
+            .and_then(|(_, pr)| text(pr, "title"))
+            .map(|title| outcome::clipped(&title)),
+        ..PullRequest::default()
     }
 }
 

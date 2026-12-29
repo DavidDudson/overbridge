@@ -1,6 +1,7 @@
 //! Pure, so tested without a window.
 
 use ob_gui_api::{Action, Card};
+use ob_state::Group;
 
 use crate::actions::DOWN;
 use crate::status_bar::Server;
@@ -22,6 +23,15 @@ pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
         .find_map(|claim| claim.pr.map(|number| (claim.repo.as_str(), number)))
 }
 
+/// What a card with no tab is called: one that resumes by itself is paused.
+pub(crate) fn held_word(card: &Card) -> &'static str {
+    match card.group.as_deref().and_then(Group::from_key) {
+        Some(Group::Paused) => "paused",
+        Some(Group::LocalReview) => "in local review",
+        _ => "iceboxed",
+    }
+}
+
 /// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
 pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] {
     let of = |label, action, reason| Choice {
@@ -35,8 +45,8 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
         (Some(_), true) => None,
     };
     let offline = (server == Server::Disconnected).then_some(DOWN);
-    let frozen = offline.or_else(|| card.iceboxed.then_some("iceboxed"));
-    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not iceboxed"));
+    let frozen = offline.or_else(|| card.iceboxed.then(|| held_word(card)));
+    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not held"));
 
     [
         of("Open in editor", Action::Edit, None),
@@ -104,7 +114,7 @@ mod tests {
             (
                 card(Some(7), false),
                 true,
-                [None, None, None, None, Some("not iceboxed"), None],
+                [None, None, None, None, Some("not held"), None],
             ),
             (
                 card(Some(7), false),
@@ -114,7 +124,7 @@ mod tests {
                     Some("not in PR lists"),
                     None,
                     None,
-                    Some("not iceboxed"),
+                    Some("not held"),
                     None,
                 ],
             ),

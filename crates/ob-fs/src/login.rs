@@ -105,6 +105,7 @@ pub fn recover(meta: &Path, pace: &impl Pace) -> Vec<String> {
         priority: inbox::priority_of(CATEGORY).unwrap_or(0),
         summary: "the Claude login works again: continue where your last turn failed",
         body: "",
+        sender: inbox::Sender::Watch,
     };
 
     for name in &names {

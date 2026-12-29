@@ -117,7 +117,7 @@ fn is_current(path: &Path, phase: &str, layer: Option<(u64, u64)>) -> bool {
 
 /// The handoff instruction, when a threshold is set and a fresh context reading is above it.
 fn handoff_due(env: &Env, ws: &str, now_ms: u64) -> Option<String> {
-    let config = std::fs::read_to_string(env.root.join("config.yml")).ok()?;
+    let config = ob_config::read_root_text(&env.root.join("config.yml")).ok()?;
     let config = ob_config::parse_yaml(&config, "config.yml").ok()?;
     let limit = WorkSection::load(&config).ok()?.handoff.context_pct?;
     let path = env.meta().join("context").join(format!("{ws}.json"));

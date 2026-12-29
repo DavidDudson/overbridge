@@ -88,7 +88,7 @@ mcp__overbridge__status {}                                   # confirm the claim
 
 If the claim is refused because another workspace holds the branch, look it up in `mcp__overbridge__status {"all": true}`:
 
-- Marked `iceboxed`: it has no Claude session, so thaw it with this request. Pass the PR URL from P1 so its Claude need not ask: `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
+- Marked `iceboxed` (`standing` says paused, iceboxed or local review): it has no Claude session, so thaw it with this request. Pass the PR URL from P1 so its Claude need not ask: `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here. If `thaw` refuses, report why and stop.
 - Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
 - Held by the watch: a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR. `watch` has no tool yet, so run `overbridge watch ls` in Bash. A missing tab is not a dead end. The watch reopens its tab and sends it a task when CI fails, a review bot comments or a conflict appears. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over. To take it over, they open the workspace with `mcp__overbridge__tab {"workspace": "<workspace>"}`. Or they remove it with `mcp__overbridge__rm {"workspace": "<workspace>"}` so this checkout can run again. Do not try to wake or remove it yourself.

@@ -194,7 +194,7 @@ impl LifeSection {
     /// # Errors
     /// The file does not parse, or its section does not fit.
     pub fn from_root(root: &std::path::Path) -> Result<Self, ob_section::SectionError> {
-        let Ok(text) = std::fs::read_to_string(root.join("config.yml")) else {
+        let Ok(text) = ob_config::read_root_text(&root.join("config.yml")) else {
             return Ok(Self::default());
         };
         let top = ob_cli::parse_yaml(&text, "config.yml")

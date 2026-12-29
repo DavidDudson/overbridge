@@ -16,6 +16,7 @@ use crate::Ctx;
 use crate::block::watch_enabled;
 use crate::failure::Failure;
 use crate::order::{is_removing, pid_alive};
+
 use crate::watch_deliver::deliver;
 use crate::watch_review::held_list;
 
@@ -67,7 +68,10 @@ fn refusal(ctx: &Ctx<'_>, state: &State, entry: &WatchEntry) -> Option<String> {
         ));
     }
     if workspace.iceboxed.is_some() {
-        return Some(format!("{ws} is iceboxed. Thaw it first"));
+        let meta = ctx.env.meta();
+        let held = workspace.held_phrase(|armada| ob_fs::armada_items(&meta, armada));
+
+        return Some(format!("{ws} is {held}. Thaw it first"));
     }
     let record = serde_json::to_value(workspace).ok()?;
 

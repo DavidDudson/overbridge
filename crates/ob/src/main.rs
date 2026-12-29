@@ -442,6 +442,11 @@ fn changes_the_orchestrator(words: &[String]) -> bool {
     matches!(words, [command, rest @ ..] if command == "model" && rest.len() > 1 && rest.iter().any(|word| word == "@root"))
 }
 
+/// An agent's `send` runs in its own process: the daemon's child cannot tell that an agent asked.
+fn stays_local(words: &[String], under_agent: impl FnOnce() -> bool) -> bool {
+    words.first().is_some_and(|command| command == "send") && under_agent()
+}
+
 /// None when not handled here (nothing was printed or changed).
 fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -460,7 +465,9 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         ));
         return Some(1);
     }
-    if let Some(code) = forward(&words) {
+    if !stays_local(&words, ob_proc::under_agent)
+        && let Some(code) = forward(&words)
+    {
         return Some(code);
     }
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
@@ -1342,6 +1349,25 @@ mod orchestrator_model_tests {
         for (words, expected) in cases {
             let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
             assert_eq!(changes_the_orchestrator(&words), expected, "{words:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod stays_local_tests {
+    use super::stays_local;
+
+    #[test]
+    fn only_an_agents_send_skips_the_daemon() {
+        let cases: [(&[&str], bool, bool); 3] = [
+            (&["send", "w1", "hi"], true, true),
+            (&["send", "w1", "hi"], false, false),
+            (&["icebox", "w1"], true, false),
+        ];
+
+        for (words, agent, expected) in cases {
+            let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            assert_eq!(stays_local(&words, || agent), expected, "{words:?}");
         }
     }
 }

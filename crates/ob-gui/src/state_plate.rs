@@ -27,13 +27,15 @@ pub(crate) enum PlateState {
     WaitingOnOthers,
     Idle,
     Done,
+    Paused,
+    LocalReview,
     Iceboxed,
     /// The window asked for its removal; no sidebar group has it.
     Removing,
 }
 
 impl PlateState {
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Comments,
         Self::Input,
         Self::Plan,
@@ -49,6 +51,8 @@ impl PlateState {
         Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
+        Self::Paused,
+        Self::LocalReview,
         Self::Iceboxed,
         Self::Removing,
     ];
@@ -70,6 +74,8 @@ impl PlateState {
             Group::WaitingOnOthers => Self::WaitingOnOthers,
             Group::Idle => Self::Idle,
             Group::Done => Self::Done,
+            Group::Paused => Self::Paused,
+            Group::LocalReview => Self::LocalReview,
             Group::Iceboxed => Self::Iceboxed,
         }
     }
@@ -91,6 +97,8 @@ impl PlateState {
             Self::WaitingOnOthers => Lucide::Users,
             Self::Idle => Lucide::Minus,
             Self::Done => Lucide::Archive,
+            Self::Paused => Lucide::Pause,
+            Self::LocalReview => Lucide::FileDiff,
             Self::Iceboxed => Lucide::Asterisk,
             Self::Removing => Lucide::Trash2,
         }
@@ -109,6 +117,8 @@ impl PlateState {
             | Self::WaitingOnOthers
             | Self::Idle
             | Self::Done
+            | Self::Paused
+            | Self::LocalReview
             | Self::Iceboxed
             | Self::Removing => Token::Edge,
         }
@@ -118,7 +128,12 @@ impl PlateState {
     pub(crate) const fn ink(self) -> Token {
         match self {
             Self::WaitingOnChecks | Self::WaitingOnCi | Self::WaitingOnOthers => Token::InkBright,
-            Self::Idle | Self::Done | Self::Iceboxed | Self::Removing => Token::InkMuted,
+            Self::Idle
+            | Self::Done
+            | Self::Paused
+            | Self::LocalReview
+            | Self::Iceboxed
+            | Self::Removing => Token::InkMuted,
             Self::Comments
             | Self::Input
             | Self::Plan
@@ -133,7 +148,7 @@ impl PlateState {
     }
 
     const fn dashed(self) -> bool {
-        matches!(self, Self::Iceboxed)
+        matches!(self, Self::Paused | Self::Iceboxed)
     }
 }
 
@@ -229,6 +244,8 @@ mod tests {
                 State::WaitingOnOthers,
                 State::Idle,
                 State::Done,
+                State::Paused,
+                State::LocalReview,
                 State::Iceboxed,
             ]
         );
@@ -273,6 +290,8 @@ mod tests {
             (State::WaitingOnOthers, Draw::Users, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Archive, QUIET, false),
+            (State::Paused, Draw::Pause, QUIET, true),
+            (State::LocalReview, Draw::FileDiff, QUIET, false),
             (State::Iceboxed, Draw::Asterisk, QUIET, true),
             (State::Removing, Draw::Trash2, QUIET, false),
         ];

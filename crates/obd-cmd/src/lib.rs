@@ -3,7 +3,10 @@
 
 use ob_cli::Env;
 pub use ob_work::{Exit, Io};
-use obd::top_store::TopStore;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use ob_machine::tops::TopData;
 
 mod jsnum;
 mod priority;
@@ -19,16 +22,14 @@ pub type Machine<'run> = &'run dyn Fn() -> Option<serde_json::Value>;
 
 pub type Views<'run> = (Machine<'run>, Machine<'run>);
 
-fn held_tops(tops: Machine<'_>) -> TopStore {
-    let store = TopStore::default();
-
-    if let Some(serde_json::Value::Object(all)) = tops() {
-        for (ws, cache) in all {
-            store.offer(&ws, cache);
-        }
+fn held_tops(tops: Machine<'_>) -> impl TopData {
+    match tops() {
+        Some(serde_json::Value::Object(all)) => all
+            .into_iter()
+            .map(|(ws, cache)| (ws, Arc::new(cache)))
+            .collect(),
+        _ => BTreeMap::new(),
     }
-
-    store
 }
 
 /// The commands served here, as the leading words `ob` routes on.

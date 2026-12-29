@@ -180,15 +180,19 @@ fn configs_of(root: &Path) -> Configs {
         .into_iter()
         .map(|repo| root.join(EXPLORE).join(repo));
 
-    [root.join("config.yml"), root.join("repos.toml")]
-        .into_iter()
-        .chain(claimed.chain(explore).map(|dir| dir.join("overbridge.yml")))
-        .filter_map(|path| {
-            let file = std::fs::metadata(&path).ok()?;
+    [
+        root.join("config.yml"),
+        root.join(ob_config::APP_SETTINGS_FILE),
+        root.join("repos.toml"),
+    ]
+    .into_iter()
+    .chain(claimed.chain(explore).map(|dir| dir.join("overbridge.yml")))
+    .filter_map(|path| {
+        let file = std::fs::metadata(&path).ok()?;
 
-            Some((path, (file.len(), file.ctime(), file.ctime_nsec())))
-        })
-        .collect()
+        Some((path, (file.len(), file.ctime(), file.ctime_nsec())))
+    })
+    .collect()
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

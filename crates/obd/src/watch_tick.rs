@@ -9,8 +9,8 @@
 //! trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, key order decides
 //! which goes first.
 
-use crate::pass;
 use ob_fs::inbox::WakeClass;
+use ob_machine::pass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_automation::Note;
@@ -28,8 +28,8 @@ use ob_watch::{
     should_watch, stopped_since_watch, triggers_for, wants_of, watch_key, watched_claims,
 };
 
-use crate::reclaim_run::iso;
 use crate::watch_nudge::{NudgeInput, NudgeReport, StackLayer, nudge_tick};
+use ob_machine::reclaim_run::iso;
 use tracing::Level;
 
 /// The @prs list is trusted for triggers while younger than this; the tick refreshes it first.
@@ -954,7 +954,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
         let item = item?;
         if !takes_tasks(&*self.port, item) {
-            return Some("the workspace takes no tasks: a review, being removed or iceboxed");
+            return Some(
+                "the workspace takes no tasks: a review, being removed, paused or iceboxed",
+            );
         }
         (agent_up && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
             .then_some("the agent is busy")

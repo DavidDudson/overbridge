@@ -24,9 +24,9 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, facts, find, finished, held, inbox,
-    progress, proposals, prs, reading, releases, repos, requests, script, state as card, steps,
-    tasks, top, turns, worklist,
+    armada_summary, armadas, automation, caches, components, departures, facts, find, finished,
+    held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
+    state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -476,6 +476,13 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
         }
         Err(err) => Err(ViewError::State(err.to_string())),
     }
+}
+
+fn departures_view(meta: &Path) -> Result<Value, ViewError> {
+    let input = departures::Input::deserialize(state(meta)?)
+        .map_err(|err| ViewError::State(err.to_string()))?;
+
+    model(&departures::departures(&input))
 }
 
 fn releases_view(meta: &Path) -> Result<Value, ViewError> {
@@ -1096,11 +1103,21 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+/// A stored key as its wire name.
+fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
+    serde_json::from_value(Value::String(key)).ok()
+}
+
 fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
     let events = ob_fs::inbox::read(meta, &ws)
         .into_iter()
         .map(|event| inbox::EventIn {
             category: event.category().to_owned(),
+            id: event.id,
+            body: event.body,
+            report_path: event.report_path,
+            sender: event.sender.and_then(named),
+            route: event.route.and_then(named),
             summary: event.summary,
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,
@@ -1547,6 +1564,7 @@ pub fn view_with(
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("releases", None) => releases_view(meta),
+        ("departures", None) => departures_view(meta),
         ("automation", arg) => {
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
