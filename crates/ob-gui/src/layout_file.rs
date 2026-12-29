@@ -6,6 +6,7 @@ use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
 use serde::{Deserialize, Serialize};
 
+use crate::docked::Docked;
 use crate::layout::{Right, Split};
 use crate::sides::Sides;
 
@@ -45,6 +46,8 @@ pub(crate) struct Saved {
     pub(crate) split: Split,
     #[serde(flatten)]
     pub(crate) sides: Sides,
+    #[serde(default)]
+    pub(crate) docked: Option<Docked>,
     #[serde(default, rename = "right-drawer")]
     pub(crate) right: Right,
     /// None while the width of each diff picks it.
@@ -109,6 +112,7 @@ mod tests {
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
+            docked: Some(Docked::Tasks),
             diff: Some(DiffLayout::Unified),
             view: DiffPrefs {
                 everything: true,
@@ -142,6 +146,7 @@ mod tests {
             Saved {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
+                docked: None,
                 right: Right::default(),
                 diff: None,
                 view: DiffPrefs::default(),

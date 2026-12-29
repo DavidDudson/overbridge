@@ -1,0 +1,16 @@
+[package]
+name = "ob-gui-screensaver"
+description = "Art of the GUI screensaver: aliens, bodies, pixel font and palette, emitted as a draw list with no toolkit in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

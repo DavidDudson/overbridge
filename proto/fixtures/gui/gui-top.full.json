@@ -51,7 +51,8 @@
     {
       "key": "app/open",
       "text": "open",
-      "color": "green"
+      "color": "green",
+      "side": "left"
     }
   ],
   "message": "gh slow"

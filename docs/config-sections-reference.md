@@ -21,6 +21,16 @@ Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
 | `checkq.queue.load-settle` | string (such as 30s) | `"1m"` | How long the 1-minute load average takes to show a new run. |
 | `checkq.queue.skip-min-runs` | integer | `3` | Passing runs of the exact command a queue skip needs. |
 
+## warm
+
+Builds run on each new default-branch commit of a repo, so checks find them in the cache.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `warm.repos` | object | `{}` | A registered repo's name to its shell commands, run in order (dependency install, then the library builds). |
+
 ## life
 
 Workspace lifecycle tunables.

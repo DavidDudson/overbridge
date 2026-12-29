@@ -33,6 +33,8 @@ The list on the left has **All repos** and every registered repo, with the state
 
 Each repo also shows how its last 16 commits on the default branch ended, oldest first. A red one with a pass among those commits says **Broken since #N by X** and how many merges landed on top. A history that could not be read draws nothing.
 
+A repo's page also shows its read-only checkout of the default branch. It syncs when the page opens and every minute while it stays open, and says when it last checked. Local changes there are left alone, and the page says why the checkout did not move. **Open in** your editor opens that folder, and **New workspace from main** starts a workspace on the repo. **Run main** lists each app the repo declares, with its state, port and uptime, and **Start**, **Stop**, **Open** and **Logs**. Its apps take ports no workspace holds, and keep running when you leave the page.
+
 A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. A repo where every merge releases needs `released-when: deployed`. While something is merged and not out, the line ends with **Now**, such as *CI running* or *Needs your OK* (*Up to date* once everything is out), and the repo's page shows each step to release: on main, CI, tag, build, your OK, staging and production, as far as the release style has them. A step with no evidence reads **Not reached**. When the releases cannot be read, the screen says **not known**, never that everything is out.
 
 A repo that was not read never shows as passing. It says **No GitHub repository** (its URL is not on GitHub), **No CI** (the last read found no checks) or **Not read** (no current read).
@@ -46,6 +48,10 @@ Alt chords move between workspaces and tabs and show each side pane. [Panes and 
 The diff header has a button each for unified, side by side and word diff, and `m` steps through them. Until you pick one, a narrow diff shows unified and a wide one side by side. Your pick applies to every diff and is kept across restarts.
 
 {{<demo name="diff-layout" />}}
+
+## Tasks panel
+
+A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its task list where the diff was. The panel counts what is done, marks each task's state, lists acceptance criteria below, and stays up when you switch workspace. Hide it with its close button or `Alt-K`, and the diff is back as it was. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
 ## Artifacts
 
@@ -68,6 +74,10 @@ A check refused as too broad never runs. The Checks step on the workspace's hove
 While a workspace has checks running or queued, the header above its agent shows one icon for each. Hover the icons, or press them to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
 
 {{<demo name="gui-header-checks" />}}
+
+The PR header's details panel opens a reviewer's review and offers **Mark ready** or **Convert to draft** and **Merge** for every PR of the workspace. A [button](@/docs/reference/manual.md#buttons) with `side: left` sits before the lineage chips in the header row, and **Rerun button status** in the ⋯ menu and the command palette runs every status command again.
+
+{{<demo name="gui-header-parity" />}}
 
 ## Checks, Perf and Running
 
@@ -99,7 +109,7 @@ A banner above a held workspace's pane says why it is held, what it waits on and
 
 ## More menu
 
-The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
+The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, rerun button status, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
 
 To change the window, see [GUI development](@/docs/guides/gui-development.md).
 

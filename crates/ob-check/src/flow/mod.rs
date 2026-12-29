@@ -47,6 +47,7 @@ mod modes;
 mod nested;
 mod session;
 mod settle;
+mod warm;
 
 use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
@@ -523,24 +524,7 @@ fn plan(
             .unwrap_or(false),
         wait_seconds: cq_u64(config, "waitSeconds", 900),
         gate: gate_settings(config, &checkq),
-        caps: Caps {
-            threads: cq_u64(config, "threads", 2),
-            heavy_threads: cq_u64(config, "heavyThreads", 1),
-            heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
-            job_budget: cq_u64(
-                config,
-                "jobBudget",
-                thread::available_parallelism()
-                    .map_or(1, |count| u64::try_from(count.get()).unwrap_or(1)),
-            ),
-            cargo_jobs: cargo_jobs(
-                thread::available_parallelism()
-                    .ok()
-                    .and_then(|cores| u64::try_from(cores.get()).ok())
-                    .unwrap_or(1),
-                cq_u64(config, "heavyMaxParallel", 1),
-            ),
-        },
+        caps: caps_of(config),
         command,
         inv,
         heavy,
@@ -548,6 +532,20 @@ fn plan(
         target,
         checkq,
     })
+}
+
+/// The worker caps of a run from the repo's config.
+fn caps_of(config: &Value) -> Caps {
+    let cores =
+        thread::available_parallelism().map_or(1, |count| u64::try_from(count.get()).unwrap_or(1));
+
+    Caps {
+        threads: cq_u64(config, "threads", 2),
+        heavy_threads: cq_u64(config, "heavyThreads", 1),
+        heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
+        job_budget: cq_u64(config, "jobBudget", cores),
+        cargo_jobs: cargo_jobs(cores, cq_u64(config, "heavyMaxParallel", 1)),
+    }
 }
 
 fn quoted(argv: &[String]) -> String {
@@ -913,6 +911,9 @@ pub fn run(
     log: &mut dyn FnMut(&str),
     _out: &mut dyn Write,
 ) -> Exit {
+    if args == ["--warm"] {
+        return warm::run(env, sources, log);
+    }
     let parsed = match args::parse(args) {
         Parse::Run(pred) => *pred,
         Parse::Mode(mode) => return modes::run(env, &mode, sources, log),

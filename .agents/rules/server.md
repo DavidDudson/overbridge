@@ -69,6 +69,7 @@ paths:
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
 - Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes, ready checks and the config files that declare apps every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
 - Publish `thread` from `thread_run.rs` by a 1 s stat of the `@root` transcript, which lives outside `<meta>`, only while `gui-chat.enabled`.
+- Sync a repo's @explore checkout only while `GET /view/checkout/<repo>` is read (`checkout_view.rs`): at most once a minute, through a child `ob explore sync`, publishing `checkout:<repo>` when it ends and when it ages under a read. Keep the lease longer than the minute. No reader, no sync.
 - Sample app usage only when `GET /view/apps-usage` is read, and publish `apps-usage` from `apps_watch.rs` only for 6 s after a read. No reader, no sampling.
 - Watch the GUI files with `notify`'s native backend (inotify, `FSEvents`), never a folder scan. Watch non-recursively, ask for no access events, and add or drop watches in one `update_paths` batch. On macOS raise the open-file limit first: `notify` caps `FSEvents` paths at a twelfth of it. Batch each key once 50 ms after the first change of a burst. Publish `checks:history` and the `artifacts` keys at most once per 2 s, holding a later change until then.
 

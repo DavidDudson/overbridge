@@ -5,7 +5,8 @@ use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::chords::under_agent;
 use crate::daemon::Daemon;
-use crate::indicators;
+use crate::docked::Docked;
+use crate::indicators::{self, Kind};
 use crate::indicators_view;
 use crate::local_checks_view;
 use crate::overlays::popover::{Input, Target};
@@ -17,14 +18,14 @@ use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::status_bar;
 use crate::tabs::Tab;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
-use ob_gui_api::Header;
+use ob_gui_api::{Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::ViewKey;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::popover_host;
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+use super::{docked_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -248,9 +249,43 @@ fn merge_refusal(this: &Shell) -> Option<&'static str> {
 }
 
 fn merge_press(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
-    let Ok(target) = pr_merge::target(header) else {
+    if let Ok(target) = pr_merge::target(header) {
+        arm_or_merge(this, target, cx);
+    }
+}
+
+fn row_pr<'a>(header: &'a Header, url: &str) -> Option<&'a HeaderPr> {
+    header
+        .repos
+        .iter()
+        .flat_map(|repo| repo.prs.iter())
+        .find(|pr| pr.url == url)
+}
+
+fn row_merge(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
+    let header = header(this);
+    let target = row_pr(&header, url)
+        .ok_or("the PR changed; not done")
+        .and_then(|pr| merge_refusal(this).map_or_else(|| pr_merge::target_of(pr), Err));
+    match target {
+        Ok(target) => arm_or_merge(this, target, cx),
+        Err(reason) => this.notice = Some(reason.to_owned()),
+    }
+}
+
+fn row_draft(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
+    let header = header(this);
+    let Some(ws) = this.top.as_ref().map(|top| top.host.ws().to_owned()) else {
         return;
     };
+    match row_pr(&header, url).map(pr_merge::draft_call_of) {
+        Some(Ok(call)) => send_pr(this, &ws, &call, cx),
+        Some(Err(reason)) => this.notice = Some(reason.to_owned()),
+        None => this.notice = Some("the PR changed; not done".to_owned()),
+    }
+}
+
+fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) {
     let Some(target) = this.header.merges.press(target, Instant::now()) else {
         return;
     };
@@ -287,6 +322,8 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Toggle => header_action(this, HeaderAction::Details, cx),
         Press::Merge => header_action(this, HeaderAction::Merge, cx),
         Press::FailedLog => header_action(this, HeaderAction::FailedLog, cx),
+        Press::RowMerge(url) => row_merge(this, &url, cx),
+        Press::RowDraft(url) => row_draft(this, &url, cx),
         Press::CloseLog => {
             close_log(this);
         }
@@ -399,8 +436,14 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
     popover_host::feed(this, input, cx);
 }
 
-fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
+fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &mut Context<'_, Shell>) {
     let input = match act {
+        // the list's two icons open the panel; their popover stays for the pointer
+        indicators_view::Act::Press(Kind::Tasks | Kind::Criteria) => {
+            close_panels(this);
+            docked_host::toggle(this, Docked::Tasks, cx);
+            Input::Dismiss
+        }
         indicators_view::Act::Press(kind) => {
             close_panels(this);
             Input::Press(Target::Indicator(kind))
@@ -433,6 +476,21 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             disabled: button.disabled,
         });
 
+    let down = this
+        .daemon
+        .as_ref()
+        .is_none_or(Daemon::is_down)
+        .then_some(DOWN);
+    let rows: Vec<_> = header
+        .repos
+        .iter()
+        .flat_map(|repo| repo.prs.iter())
+        .map(|pr| {
+            this.header
+                .merges
+                .row(pr, Instant::now(), down, merge_refusal(this))
+        })
+        .collect();
     let menu = this.header.apps.menu(workspace);
     let uses = this.header.apps.uses(workspace);
     let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
@@ -458,6 +516,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
         fallback: Some(&fallback),
         merge,
+        rows: &rows,
         failed_log,
         log: top.log.as_ref(),
         apps: AppsBar {

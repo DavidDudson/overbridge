@@ -903,6 +903,32 @@ fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut Test
 }
 
 #[gpui::test]
+fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+
+    let press = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("alt-k");
+        cx.run_until_parked();
+        cx.debug_bounds("tasks-panel").is_some()
+    };
+
+    assert_eq!([press(cx), press(cx)], [true, false]);
+    assert!(press(cx));
+    cx.simulate_keystrokes("alt-d");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tasks-panel").is_none());
+}
+
+#[gpui::test]
 fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

@@ -130,8 +130,10 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     // The window's chords work before the @work tab is ever opened.
     keys.push(ViewKey::Bindings);
-    if ws.is_none() {
-        keys.extend([ViewKey::Checks, ViewKey::Worklist]);
+    match ws {
+        // the docked Tasks panel may be up from the saved layout
+        Some(ws) => keys.push(ViewKey::Tasks(ws.to_owned())),
+        None => keys.extend([ViewKey::Checks, ViewKey::Worklist]),
     }
 
     keys
@@ -288,6 +290,7 @@ impl Worker {
                         ViewKey::AppsUsage
                             | ViewKey::Stats
                             | ViewKey::Held(_)
+                            | ViewKey::Checkout(_)
                             | ViewKey::Finished
                             | ViewKey::Repos
                             | ViewKey::Automation(_)

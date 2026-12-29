@@ -37,7 +37,7 @@ const GIT_TIMEOUT_MS: u64 = 30_000;
 
 /// Why the default branch of a repo could not be found.
 #[derive(Debug, thiserror::Error)]
-enum BaseError {
+pub(super) enum BaseError {
     #[error("repos.toml: {0}")]
     Registry(String),
     #[error("unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`")]
@@ -50,6 +50,17 @@ enum BaseError {
 
 /// The registered repo's default branch, else the bare clone's HEAD.
 fn default_branch(env: &Env, repo: &str) -> Result<String, BaseError> {
+    let spec = repo_spec(env, repo)?;
+
+    Ok(ob_git::default_branch(
+        &env.root,
+        &spec,
+        DEFAULT_BRANCH_LIMIT,
+    )?)
+}
+
+/// The `repos.toml` entry of `repo`.
+pub(super) fn repo_spec(env: &Env, repo: &str) -> Result<RepoSpec, BaseError> {
     let text = std::fs::read_to_string(env.root.join("repos.toml")).unwrap_or_default();
     let table: toml::Table = text
         .parse()
@@ -67,20 +78,14 @@ fn default_branch(env: &Env, repo: &str) -> Result<String, BaseError> {
         .ok_or_else(|| BaseError::NoUrl {
             repo: repo.to_owned(),
         })?;
-    let spec = RepoSpec {
+    Ok(RepoSpec {
         name: repo.to_owned(),
         url: url.to_owned(),
         default_branch: entry
             .get("default_branch")
             .and_then(toml::Value::as_str)
             .map(str::to_owned),
-    };
-
-    Ok(ob_git::default_branch(
-        &env.root,
-        &spec,
-        DEFAULT_BRANCH_LIMIT,
-    )?)
+    })
 }
 
 /// What a branch of `ws` is measured against: the branch its claim was cut from, else the default.

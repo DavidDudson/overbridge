@@ -171,6 +171,27 @@
       "x-reload": "restart",
       "x-scope": "repo"
     },
+    "warm": {
+      "additionalProperties": false,
+      "title": "WarmSection",
+      "description": "Builds run on each new default-branch commit of a repo, so checks find them in the cache.",
+      "type": "object",
+      "properties": {
+        "repos": {
+          "description": "A registered repo's name to its shell commands, run in order (dependency install, then the library builds).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default": {}
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
+    },
     "life": {
       "additionalProperties": false,
       "title": "LifeSection",

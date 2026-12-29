@@ -122,8 +122,8 @@ pub use steps::step_list;
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
 pub use top::header_job;
 pub use top::{
-    Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
-    tone_of,
+    Action, ButtonLine, Line, Request, Subject, Tone, buttons, forced_refresh_request, header,
+    lines, refresh_request, tone_of,
 };
 pub use top_pane::{ButtonView, Intent, LineView, TopPane, TopView};
 pub use turns::{OpenDiff, Row as TurnRow, Shut, open_diff, tree};

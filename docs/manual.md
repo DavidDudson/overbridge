@@ -184,7 +184,7 @@ A merge conflict, red CI, review comments, a failed check, a merged or broken bl
 
 ### Explore
 
-`overbridge explore sync <repo>` fast-forwards a detached checkout of the repo's default branch at `<root>/@explore/<repo>`, unless a tracked file changed or it has its own commits.
+`overbridge explore sync <repo>` fast-forwards a detached checkout of the repo's default branch at `<root>/@explore/<repo>`, unless a tracked file changed or it has its own commits. `explore sync` and `explore shell` are refused from the next major release.
 
 ### Handoffs and relaunch
 
@@ -764,6 +764,19 @@ defaults:
     full-suite-recipes: []
 ```
 
+**Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
+
+```yaml
+# <root>/config.yml (root only)
+warm:
+  repos:
+    app:
+      - pnpm install --frozen-lockfile
+      - nx run-many -t build -p 'tag:type:lib'
+```
+
+The commands run through `sh -c` in the repo's dev shell, in a worktree of their own, at the lowest CPU priority. A commit is built once, pass or fail (`<meta>/warm/<repo>.log`), when any fetch brings it in. The build stops as soon as a check is queued and starts again once the queue is empty. Nx 22 or newer is needed for worktrees to share hits.
+
 **Queueing.**
 
 - Tickets start by priority class, then age. With nothing running the first starts at once; beside a running check, only while CPU is under `max-cpu-percent` and load under `max-load-percent`. `max-parallel` caps each lane (heavy and light).
@@ -992,7 +1005,7 @@ defaults:
 | `id`, `label` | required, `id` unique |
 | `url` or `run` | open a URL (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) or run a detached command; not both |
 | `status` | command run on refresh; prints text, or `{ "text", "color" }` (`red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `grey`). The button is hidden until it prints |
-| `side` | `right` (default) or `left`; the window does not use it |
+| `side` | `right` (default) or `left`: after or before the lineage chips in the header row |
 
 Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM` and `OVERBRIDGE_PR_JSON` (a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`). A `status` result is kept up to 5 minutes while the PR is unchanged; `r` reruns. Buttons have no keys.
 
@@ -1231,7 +1244,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | Command | Does |
 | --- | --- |
 | `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | evidence, plans, designs, handoffs, reviews, checks, test plans, PR bodies, scratch |
-| `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's) |
+| `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's). `ls` and `view` are refused from the next major release |
 | `overbridge artifacts add --kind pr-body\|test-plan\|plan\|scratch [--title t] [file\|-]` | register content |
 
 ### Workspace steps

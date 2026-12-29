@@ -408,6 +408,11 @@ pub(super) fn more_action(
             }
             Err(reason) => this.notice = Some(reason.to_owned()),
         },
+        More::Recheck => {
+            if let Some(top) = this.top.as_mut() {
+                top.host.force_refresh();
+            }
+        }
         More::Pr(act) => {
             let call = menu
                 .ok_or_else(|| "Reading\u{2026}".to_owned())

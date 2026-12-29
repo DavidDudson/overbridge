@@ -1406,7 +1406,10 @@ fn gui_colours_come_from_the_token_module() -> Result<(), String> {
 
     let mut spelled = Vec::new();
     for path in sources {
-        if path.ends_with("ob-gui-api/src/theme.rs") {
+        // The screensaver is always dark: its art keeps its own palette in one file.
+        if path.ends_with("ob-gui-api/src/theme.rs")
+            || path.ends_with("ob-gui-screensaver/src/palette.rs")
+        {
             continue;
         }
         let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;

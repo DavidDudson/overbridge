@@ -61,6 +61,8 @@ pub enum ViewKey {
     Sidebar,
     Armadas,
     Repos,
+    /// A repo's read-only checkout of its default branch.
+    Checkout(String),
     Apps,
     AppsUsage,
     Components,
@@ -160,6 +162,7 @@ impl ViewKey {
             ("sidebar", None) => Some(Self::Sidebar),
             ("armadas", None) => Some(Self::Armadas),
             ("repos", None) => Some(Self::Repos),
+            ("checkout", Some(repo)) => workspace(repo).map(Self::Checkout),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
             ("components", None) => Some(Self::Components),
@@ -184,6 +187,7 @@ impl ViewKey {
             ("top", Some(ws)) => workspace(ws).map(Self::Top),
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
+            ("tasks", Some(ws)) => workspace(ws).map(Self::Tasks),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
             ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,
@@ -202,6 +206,7 @@ impl ViewKey {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Armadas => "/view/armadas".to_owned(),
             Self::Repos => "/view/repos".to_owned(),
+            Self::Checkout(repo) => format!("/view/checkout/{repo}"),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
             Self::Components => "/view/components".to_owned(),
@@ -257,6 +262,7 @@ mod tests {
     #[case::agent("agent:w1", Some(ViewKey::Agent("w1".to_owned())))]
     #[case::orchestrator("agent:@root", Some(ViewKey::Agent("@root".to_owned())))]
     #[case::held("held:w1", Some(ViewKey::Held("w1".to_owned())))]
+    #[case::checkout("checkout:web", Some(ViewKey::Checkout("web".to_owned())))]
     #[case::diff("diff:w1", Some(ViewKey::Diff("w1".to_owned())))]
     #[case::diff_panel("diff-panel:w1", Some(ViewKey::DiffPanel("w1".to_owned())))]
     #[case::diff_ws_with_path("diff:../x", None)]
@@ -296,6 +302,7 @@ mod tests {
     #[case::armadas(ViewKey::Armadas, "/view/armadas")]
     #[case::repos(ViewKey::Repos, "/view/repos")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
+    #[case::checkout(ViewKey::Checkout("web".to_owned()), "/view/checkout/web")]
     #[case::apps_usage(ViewKey::AppsUsage, "/view/apps-usage")]
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]
     #[case::prs(ViewKey::Prs(PrKind::Prs), "/view/prs/prs")]

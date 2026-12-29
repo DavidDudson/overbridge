@@ -1,0 +1,174 @@
+//! What the Tasks panel says: its count, and a row for each task and acceptance criterion.
+
+use jiff::Timestamp;
+use ob_gui_api::Token;
+use ob_proto::gui::{TaskKind, TaskResult, TaskRow, TaskStatus};
+
+use crate::indicators::{clean, waits_on};
+use crate::lucide::Lucide;
+
+pub(crate) const UNPLANNED: &str = "The agent writes its list once you approve the plan.";
+
+/// Each state is a shape as well as a colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Done,
+    InProgress,
+    WaitingOnYou,
+    WaitingOnOthers,
+    NotStarted,
+    Failed,
+    Skipped,
+}
+
+impl State {
+    pub(crate) const fn shape(self) -> Lucide {
+        match self {
+            Self::Done => Lucide::Check,
+            Self::InProgress => Lucide::Loader,
+            Self::WaitingOnYou => Lucide::CircleQuestionMark,
+            Self::WaitingOnOthers => Lucide::Hourglass,
+            Self::NotStarted => Lucide::Square,
+            Self::Failed => Lucide::OctagonAlert,
+            Self::Skipped => Lucide::Minus,
+        }
+    }
+
+    pub(crate) const fn ink(self) -> Token {
+        match self {
+            Self::Done => Token::StatusDone,
+            Self::InProgress => Token::InkBright,
+            Self::WaitingOnYou | Self::WaitingOnOthers => Token::StatusAttention,
+            Self::NotStarted | Self::Skipped => Token::InkMuted,
+            Self::Failed => Token::StatusFailed,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) state: State,
+    pub(crate) title: String,
+    pub(crate) note: Option<String>,
+    /// The row the agent is on.
+    pub(crate) current: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Body {
+    Said(&'static str),
+    Listed { tasks: Vec<Row>, criteria: Vec<Row> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Panel {
+    /// Beside the title; empty until the list is read.
+    pub(crate) head: String,
+    pub(crate) body: Body,
+}
+
+/// `asking` is true while the workspace waits on the user; `now` times the row in progress.
+pub(crate) fn panel(read: Option<&TaskStatus>, asking: bool, now: Timestamp) -> Panel {
+    let Some(status) = read else {
+        return Panel {
+            head: String::new(),
+            body: Body::Said("Loading"),
+        };
+    };
+    // a re-plan drops a task, so it is no longer part of the list
+    let kept = || {
+        status
+            .all
+            .iter()
+            .filter(|task| task.result != Some(TaskResult::Obsolete))
+    };
+    let current = kept()
+        .find(|task| task.result.is_none() && task.started_at.is_some())
+        .map(|task| task.id);
+    let rows = |criteria: bool| -> Vec<Row> {
+        kept()
+            .filter(|task| (task.kind == TaskKind::Ac) == criteria)
+            .map(|task| {
+                let turn = match current == Some(task.id) {
+                    false => Turn::Elsewhere,
+                    true if asking => Turn::Asking,
+                    true => Turn::Running,
+                };
+
+                row(status, task, turn, now)
+            })
+            .collect()
+    };
+    let (tasks, criteria) = (rows(false), rows(true));
+    let head = head(&tasks);
+    let body = if tasks.is_empty() && criteria.is_empty() {
+        Body::Said(UNPLANNED)
+    } else {
+        Body::Listed { tasks, criteria }
+    };
+
+    Panel { head, body }
+}
+
+/// Skipped tasks are in neither number.
+fn head(tasks: &[Row]) -> String {
+    let counted = tasks.iter().filter(|row| row.state != State::Skipped);
+    let total = counted.clone().count();
+    let done = counted.filter(|row| row.state == State::Done).count();
+
+    match (done, total) {
+        (_, 0) => "No tasks yet".to_owned(),
+        _ if done == total => format!("All {total} done"),
+        _ => format!("{done} of {total}"),
+    }
+}
+
+/// Whether a row is the task in hand, and whether the agent waits on an answer there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    Elsewhere,
+    Running,
+    Asking,
+}
+
+fn row(status: &TaskStatus, task: &TaskRow, turn: Turn, now: Timestamp) -> Row {
+    let note = task.note.as_deref().map(clean);
+    let (state, note) = match task.result {
+        Some(TaskResult::Done) => (State::Done, None),
+        Some(TaskResult::Failed) => (State::Failed, note),
+        Some(TaskResult::Blocked) => (State::WaitingOnOthers, note),
+        Some(TaskResult::Skipped | TaskResult::Obsolete) => (State::Skipped, note),
+        Some(TaskResult::Unknown) => (State::NotStarted, note),
+        None if turn == Turn::Asking => (
+            State::WaitingOnYou,
+            Some("waiting for your answer".to_owned()),
+        ),
+        None => task.started_at.as_ref().map_or_else(
+            || {
+                let waiting = status.left.iter().find(|left| left.id == task.id);
+                let note = waiting.and_then(|left| waits_on(status, &left.waiting_on));
+
+                (State::NotStarted, note)
+            },
+            |started| (State::InProgress, elapsed(started, now)),
+        ),
+    };
+
+    Row {
+        state,
+        title: clean(&task.title),
+        note,
+        current: turn != Turn::Elsewhere,
+    }
+}
+
+fn elapsed(started: &str, now: Timestamp) -> Option<String> {
+    let started: Timestamp = started.parse().ok()?;
+    let millis = now.duration_since(started).as_millis();
+
+    Some(ob_time::age::SECONDS.unsigned_ms(u64::try_from(millis).unwrap_or_default()))
+}
+
+#[cfg(test)]
+#[path = "tasks_panel_tests.rs"]
+mod tests;

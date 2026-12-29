@@ -82,6 +82,11 @@ impl TopHost {
         self.note = self.send(Command::Press(button.to_owned()));
     }
 
+    pub(crate) fn force_refresh(&mut self) {
+        self.pane.force_refresh();
+        self.carry_out();
+    }
+
     pub(crate) fn header(&self) -> Header {
         self.pane.header()
     }
@@ -271,6 +276,21 @@ mod tests {
 
         host.set_down(false);
         assert_eq!(host.view().1, None);
+    }
+
+    #[test]
+    fn a_forced_refresh_asks_the_server_to_rerun_status() {
+        let (mut host, queued) = loaded();
+
+        host.force_refresh();
+
+        assert_eq!(
+            queued.try_iter().collect::<Vec<_>>(),
+            [Command::Refresh(Request {
+                method: "POST",
+                path: "/refresh/top/ws1?force=1".to_owned()
+            })]
+        );
     }
 
     #[test]

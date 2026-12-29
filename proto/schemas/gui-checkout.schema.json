@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/checkout/<repo>`: a repo's read-only checkout of its default branch.",
+  "properties": {
+    "checkedAt": {
+      "description": "When the last sync ended, in epoch milliseconds; absent while the first one runs.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "dir": {
+      "type": "string"
+    },
+    "editor": {
+      "description": "The command of the repo's `ide`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "note": {
+      "description": "Why the last sync did not bring the checkout to the default branch.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repo": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "repo",
+    "dir"
+  ],
+  "title": "RepoCheckout",
+  "type": "object"
+}

@@ -212,6 +212,14 @@
         "max-age": { "description": "Ignored: has no effect.", "type": ["string", "number"] }
       }
     },
+    "warm": {
+      "description": "Builds `overbridge check --warm` runs from the server on each new default-branch commit of a repo, so checks find them in the shared nx cache. Root-only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repos": { "description": "A registered repo name to its shell commands, run in order (dependency install, then the library builds). Default: none.", "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } } }
+      }
+    },
     "armada": {
       "description": "How armadas run: work items started workspace by workspace as their blockers allow. Root-only.",
       "type": "object",

@@ -5231,6 +5231,7 @@ dependencies = [
  "ob-glob",
  "ob-proc",
  "ob-proto",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
@@ -5684,6 +5685,13 @@ dependencies = [
  "pretty_assertions",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-gui-screensaver"
+version = "0.1.0-dev"
+dependencies = [
+ "rstest",
 ]
 
 [[package]]

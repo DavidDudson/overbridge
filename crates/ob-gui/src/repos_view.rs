@@ -12,16 +12,18 @@ use ob_gui_api::control_ids::{REPOS_ALL, REPOS_COMMIT, REPOS_FAILED_RUN, REPOS_S
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, MainCi, MainState, Theme, Token};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{MainCheckResult, Repo, RepoState, Repos};
+use ob_proto::gui::{MainCheckResult, Repo, RepoCheckout, RepoState, Repos};
 
 use crate::click_log::Press as _;
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::repos_page::{self, Intent};
+use crate::running::Running;
 use crate::{repos_release, sidebar, status_bar};
 
-pub(crate) type OnPick = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
+pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
 #[derive(Default)]
 pub(crate) struct ReposScreen {
@@ -29,6 +31,7 @@ pub(crate) struct ReposScreen {
     pub(crate) picked: Option<String>,
     scroll: ScrollHandle,
     read: Option<Repos>,
+    checkouts: BTreeMap<String, RepoCheckout>,
 }
 
 impl ReposScreen {
@@ -48,6 +51,21 @@ impl ReposScreen {
         if first {
             self.reveal();
         }
+
+        Ok(changed)
+    }
+
+    /// Returns whether to redraw. A failed read keeps the last one.
+    pub(crate) fn apply_checkout(
+        &mut self,
+        repo: &str,
+        body: &Result<String, FetchError>,
+    ) -> Result<bool, String> {
+        let text = body.as_ref().map_err(ToString::to_string)?;
+        let found: RepoCheckout =
+            serde_json::from_str(text).map_err(|error| format!("bad checkout: {error}"))?;
+        let changed = self.checkouts.get(repo) != Some(&found);
+        self.checkouts.insert(repo.to_owned(), found);
 
         Ok(changed)
     }
@@ -185,7 +203,7 @@ fn facts(row: &Repo, now: u64) -> Facts {
     }
 }
 
-fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
+pub(crate) fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
         .text_color(paint(theme, Some(token)))
         .child(value.into())
@@ -226,15 +244,17 @@ fn failed_button(repo: &str, url: String, theme: &Theme) -> Div {
     )
 }
 
-fn all_row(picked: bool, theme: &Theme, on_pick: &OnPick) -> impl IntoElement + use<> {
-    let on_pick = Rc::clone(on_pick);
+fn all_row(picked: bool, theme: &Theme, on_intent: &OnIntent) -> impl IntoElement + use<> {
+    let on_intent = Rc::clone(on_intent);
 
     line(theme, picked)
         .child(ink(Token::InkBright, "All repos", theme).typeset(text::LABEL_STRONG))
         .id("repos-all")
         .debug_selector(|| "repos-all".to_owned())
         .clickable_unless(picked, theme)
-        .on_press(REPOS_ALL, move |_, window, cx| on_pick(None, window, cx))
+        .on_press(REPOS_ALL, move |_, window, cx| {
+            on_intent(Intent::Pick(None), window, cx);
+        })
 }
 
 fn list_row(
@@ -242,12 +262,12 @@ fn list_row(
     running: usize,
     picked: bool,
     theme: &Theme,
-    on_pick: &OnPick,
+    on_intent: &OnIntent,
 ) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("repos-{}", row.repo));
     let selector = id.clone();
     let repo = row.repo.clone();
-    let on_pick = Rc::clone(on_pick);
+    let on_intent = Rc::clone(on_intent);
 
     line(theme, picked)
         .child(mark(row, theme))
@@ -265,15 +285,20 @@ fn list_row(
         .debug_selector(move || selector.to_string())
         .clickable_unless(picked, theme)
         .on_press(REPOS_SELECT, move |_, window, cx| {
-            on_pick(Some(repo.clone()), window, cx);
+            on_intent(Intent::Pick(Some(repo.clone())), window, cx);
         })
 }
 
-fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl IntoElement + use<> {
+fn table_row(
+    row: &Repo,
+    now: u64,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("repos-row-{}", row.repo));
     let selector = id.clone();
     let repo = row.repo.clone();
-    let on_pick = Rc::clone(on_pick);
+    let on_intent = Rc::clone(on_intent);
     let facts = facts(row, now);
     let cell = |token, value: String| ink(token, value, theme).flex_1().min_w_0().truncate();
 
@@ -308,7 +333,7 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
         .debug_selector(move || selector.to_string())
         .clickable(theme)
         .on_press(REPOS_SELECT, move |_, window, cx| {
-            on_pick(Some(repo.clone()), window, cx);
+            on_intent(Intent::Pick(Some(repo.clone())), window, cx);
         })
 }
 
@@ -365,14 +390,17 @@ fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
 
 pub(crate) fn screen(
     shown: &ReposScreen,
-    running: &BTreeMap<String, usize>,
+    running: &Running,
     theme: &Theme,
-    on_pick: &OnPick,
+    on_intent: &OnIntent,
 ) -> impl IntoElement + use<> {
     let now = status_bar::epoch_ms();
     let picked = shown.picked.as_deref();
+    let by_repo = running.running_by_repo();
+    let apps = picked.map_or_default(|repo| running.of_checkout(repo));
+    let problems = running.problems_of_checkout();
     let repos = shown.read.as_ref().map(|read| read.repos.as_slice());
-    let count = |repo: &str| running.get(repo).copied().unwrap_or_default();
+    let count = |repo: &str| by_repo.get(repo).copied().unwrap_or_default();
     let note = match repos {
         None => Some("Reading repos\u{2026}"),
         Some([]) => Some("No repo is registered"),
@@ -382,13 +410,13 @@ pub(crate) fn screen(
         |value: &'static str| ink(Token::InkMuted, value, theme).p(px(f32::from(space::S12)));
     let list = repos.unwrap_or_default().iter().map(|row| {
         let here = picked == Some(row.repo.as_str());
-        list_row(row, count(&row.repo), here, theme, on_pick)
+        list_row(row, count(&row.repo), here, theme, on_intent)
     });
     let body = match (picked, repos) {
         (_, None) => vec![],
         (None, Some(repos)) => repos
             .iter()
-            .map(|row| table_row(row, now, theme, on_pick).into_any_element())
+            .map(|row| table_row(row, now, theme, on_intent).into_any_element())
             .chain(
                 repos_release::waiting(repos, now, theme)
                     .into_iter()
@@ -401,7 +429,18 @@ pub(crate) fn screen(
                 .find(|row| row.repo == picked)
                 .map_or_else(
                     || said("This repo is not registered"),
-                    |row| page(row, count(picked), now, theme).p(px(f32::from(space::S12))),
+                    |row| {
+                        let checkout = shown.checkouts.get(picked);
+                        let main = repos_page::Main {
+                            repo: picked,
+                            checkout,
+                            apps: &apps,
+                            problems: &problems,
+                        };
+                        page(row, count(picked), now, theme)
+                            .child(repos_page::section(&main, now, theme, on_intent))
+                            .p(px(f32::from(space::S12)))
+                    },
                 )
                 .into_any_element(),
         ],
@@ -421,7 +460,7 @@ pub(crate) fn screen(
                 .track_scroll(&shown.scroll)
                 .border_r_1()
                 .border_color(paint(theme, Some(Token::Line)))
-                .child(all_row(picked.is_none(), theme, on_pick))
+                .child(all_row(picked.is_none(), theme, on_intent))
                 .children(list),
         )
         .child(

@@ -1,5 +1,6 @@
 //! The configured buttons' `status` output for `top refresh`.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ const COLORS: [&str; 7] = ["red", "green", "yellow", "blue", "purple", "cyan", "
 pub(crate) struct Spec {
     id: String,
     status: Option<String>,
+    left: bool,
 }
 
 /// The `buttons` of a repo's resolved config; None when it is not a list of buttons with text ids.
@@ -40,6 +42,7 @@ pub(crate) fn specs_of(config: &Value) -> Option<Vec<Spec>> {
             Some(Spec {
                 id: button.get("id")?.as_str()?.to_owned(),
                 status,
+                left: button.get("side").and_then(Value::as_str) == Some("left"),
             })
         })
         .collect()
@@ -194,7 +197,7 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
         });
 
         return Some(Refreshed {
-            states: kept.collect(),
+            states: sided(kept.collect(), repo, ask.specs),
             run: last.cloned(),
         });
     }
@@ -242,7 +245,66 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
     ]);
 
     Some(Refreshed {
-        states: collected,
+        states: sided(collected, repo, ask.specs),
         run: Some(run),
     })
+}
+
+/// Marks each state whose button the config puts on the left; right is the default and unmarked.
+fn sided(states: Vec<(String, Json)>, repo: &str, specs: &[Spec]) -> Vec<(String, Json)> {
+    let left: HashSet<String> = specs
+        .iter()
+        .filter(|spec| spec.left)
+        .map(|spec| format!("{repo}/{}", spec.id))
+        .collect();
+
+    states
+        .into_iter()
+        .map(|(name, state)| {
+            let Json::Obj(mut fields) = state else {
+                return (name, state);
+            };
+            fields.retain(|(field, _)| field != "side");
+            if left.contains(&name) {
+                fields.push(("side".to_owned(), Json::Str("left".to_owned())));
+            }
+            (name, Json::Obj(fields))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_left_button_says_so_in_its_cached_state() {
+        let specs = specs_of(&json!({ "buttons": [
+            { "id": "docs", "status": "d", "side": "left" },
+            { "id": "check", "status": "c", "side": "right" },
+        ] }))
+        .expect("specs");
+        let text = |side: Option<&str>| {
+            let mut fields = vec![("text".to_owned(), Json::Str("ok".to_owned()))];
+            fields.extend(side.map(|side| ("side".to_owned(), Json::Str(side.to_owned()))));
+            Json::Obj(fields)
+        };
+        let states = vec![
+            ("app/docs".to_owned(), text(None)),
+            ("app/check".to_owned(), text(Some("left"))),
+        ];
+
+        let sided: Vec<String> = sided(states, "app", &specs)
+            .iter()
+            .map(|(_, state)| state.compact())
+            .collect();
+
+        assert_eq!(
+            sided,
+            [r#"{"text":"ok","side":"left"}"#, r#"{"text":"ok"}"#]
+        );
+    }
 }

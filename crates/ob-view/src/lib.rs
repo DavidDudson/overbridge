@@ -12,6 +12,7 @@ pub mod cache_shape;
 mod caches;
 pub mod cards;
 mod change;
+pub mod checkout;
 pub mod components;
 pub mod departures;
 mod facts;

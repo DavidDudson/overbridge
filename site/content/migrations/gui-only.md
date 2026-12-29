@@ -25,12 +25,13 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
   - `diff` (printing, with `--stats`). `diff open`, `focus`, `panel` and `patch` stay.
   - `guard apply` and `reject`, `request ls`, `show`, `approve` and `deny`, `propose open`: decide in the window. `request grants` and `revoke` stay.
   - `priority`, `reclaim` (`reclaim resume` stays), `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
+  - `artifacts ls` and `view`: open artifacts from the window. `artifacts add` stays.
+  - `explore sync` and `shell`. The window has no replacement yet: fetch and read the default branch with `git` in a checkout of your own. The `@explore/<repo>` checkouts are no longer updated, so apps listed from them stay at their last synced commit, and a new install has none.
   - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
 Not yet in the window:
 
 - PR list actions on a row, open and silence for your own PRs, stack expand, refresh and decorator columns ([#3206 PR list parity with the TUI PRs pane](https://github.com/DavidDudson/overbridge/issues/3206)).
-- Reviewer links, ready and merge for PRs other than the lead one, button sides and forcing a button status ([#3207 top header parity with the TUI top panel](https://github.com/DavidDudson/overbridge/issues/3207)).
 - A list of frozen and iceboxed workspaces ([#3208 list frozen and iceboxed workspaces in Work](https://github.com/DavidDudson/overbridge/issues/3208)).
 - PRs as a top-level screen ([#3159 bring back PRs as a top-level screen](https://github.com/DavidDudson/overbridge/issues/3159)).
 
