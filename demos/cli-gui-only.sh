@@ -1,9 +1,9 @@
-# A terminal demo of the next major: the panes are refused and point at the window. `just demo-tui cli-gui-only`.
+# A terminal demo: the removed panes are refused and point at the window. `just demo-tui cli-gui-only`.
 kind=tui
-description="With OVERBRIDGE_NEXT=1, overbridge sidebar, top and up --fresh are refused and point at the window."
+description="overbridge sidebar, top and up --fresh are refused and point at the window."
 poster_at_seconds=10
 
-export OVERBRIDGE_HOOK_BIN=/bin/true OVERBRIDGE_NEXT=1
+export OVERBRIDGE_HOOK_BIN=/bin/true
 
 play() {
   pause 1
