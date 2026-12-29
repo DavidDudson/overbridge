@@ -924,6 +924,11 @@
           "type": "boolean",
           "default": true
         },
+        "animate": {
+          "description": "Whether the state glyphs of a machine at work move.",
+          "type": "boolean",
+          "default": true
+        },
         "pane-cap": {
           "description": "How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first.",
           "type": "integer",

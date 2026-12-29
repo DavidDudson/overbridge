@@ -9,6 +9,7 @@ use ob_state::Group;
 
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::state_glyph::{Glyph, StateGlyph};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PlateState {
@@ -80,27 +81,27 @@ impl PlateState {
         }
     }
 
-    pub(crate) const fn icon(self) -> Lucide {
+    pub(crate) const fn glyph(self) -> Glyph {
         match self {
-            Self::Comments => Lucide::MessageSquare,
-            Self::Input => Lucide::Type,
-            Self::Plan => Lucide::ListChecks,
-            Self::Request => Lucide::Terminal,
-            Self::Changes => Lucide::Undo2,
-            Self::Stuck => Lucide::OctagonAlert,
-            Self::CiFailing => Lucide::CircleX,
-            Self::Conflict => Lucide::TriangleAlert,
-            Self::Ready => Lucide::Check,
-            Self::BurningTokens => Lucide::Loader,
-            Self::WaitingOnChecks => Lucide::Hourglass,
-            Self::WaitingOnCi => Lucide::GitPullRequest,
-            Self::WaitingOnOthers => Lucide::Users,
-            Self::Idle => Lucide::Minus,
-            Self::Done => Lucide::Archive,
-            Self::Paused => Lucide::Pause,
-            Self::LocalReview => Lucide::FileDiff,
-            Self::Iceboxed => Lucide::Asterisk,
-            Self::Removing => Lucide::Trash2,
+            Self::Comments => Glyph::Horn,
+            Self::Input => Glyph::Wheel,
+            Self::Plan => Glyph::Blueprint,
+            Self::Request => Glyph::Lever,
+            Self::Changes => Glyph::Wrench,
+            Self::Stuck => Glyph::Anchor,
+            Self::CiFailing => Glyph::Gear,
+            Self::Conflict => Glyph::Spanners,
+            Self::Ready => Glyph::Sail,
+            Self::BurningTokens => Glyph::Torch,
+            Self::WaitingOnChecks => Glyph::Gauge,
+            Self::WaitingOnCi => Glyph::Propeller,
+            Self::WaitingOnOthers => Glyph::Crew,
+            Self::Idle => Glyph::Palm,
+            Self::Done => Glyph::Crate,
+            Self::Paused => Glyph::Bollards,
+            Self::LocalReview => Glyph::Porthole,
+            Self::Iceboxed => Glyph::Snowflake,
+            Self::Removing => Glyph::Lifebuoy,
         }
     }
 
@@ -155,7 +156,8 @@ impl PlateState {
 #[derive(IntoElement)]
 pub(crate) struct StatePlate {
     state: PlateState,
-    icon: Lucide,
+    /// Drawn in place of the state's own glyph.
+    icon: Option<Lucide>,
     ground: u32,
     outline: u32,
     ink: u32,
@@ -166,7 +168,7 @@ impl StatePlate {
     pub(crate) fn new(theme: &Theme, state: PlateState) -> Self {
         Self {
             state,
-            icon: state.icon(),
+            icon: None,
             ground: theme.color(Token::Deck).hex(),
             outline: theme.color(state.outline()).hex(),
             ink: theme.color(state.ink()).hex(),
@@ -184,7 +186,7 @@ impl StatePlate {
     }
 
     pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
-        self.icon = icon;
+        self.icon = Some(icon);
         self
     }
 }
@@ -202,11 +204,15 @@ impl RenderOnce for StatePlate {
             .border_color(rgb(self.outline))
             .gap(px(1.0))
             .when(self.state.dashed(), Styled::border_dashed)
-            .child(
-                Icon::new(self.icon)
-                    .with_size(px(f32::from(size::ICON)))
-                    .text_color(rgb(self.ink)),
-            )
+            .child(self.icon.map_or_else(
+                || StateGlyph::new(self.state.glyph(), rgb(self.ink)).into_any_element(),
+                |icon| {
+                    Icon::new(icon)
+                        .with_size(px(f32::from(size::ICON)))
+                        .text_color(rgb(self.ink))
+                        .into_any_element()
+                },
+            ))
             .children(self.number.map(|(number, ink)| {
                 div()
                     .typeset(text::READOUT)
@@ -253,7 +259,7 @@ mod tests {
 
     #[test]
     fn every_sidebar_group_has_its_own_icon() {
-        let icons = Group::ALL.map(|group| PlateState::of(group).icon());
+        let icons = Group::ALL.map(|group| PlateState::of(group).glyph());
         let shared: Vec<_> = Group::ALL
             .iter()
             .zip(icons)
@@ -265,7 +271,7 @@ mod tests {
 
     #[test]
     fn each_state_has_its_icon_outline_ink_and_dash() {
-        use Lucide as Draw;
+        use Glyph as Draw;
         use PlateState as State;
         // outline, ink
         const YOURS: (Token, Token) = (Token::StatusAttention, Token::StatusAttention);
@@ -275,30 +281,30 @@ mod tests {
         const WAITING: (Token, Token) = (Token::Edge, Token::InkBright);
         const QUIET: (Token, Token) = (Token::Edge, Token::InkMuted);
         let cases = [
-            (State::Comments, Draw::MessageSquare, YOURS, false),
-            (State::Input, Draw::Type, YOURS, false),
-            (State::Plan, Draw::ListChecks, YOURS, false),
-            (State::Request, Draw::Terminal, YOURS, false),
-            (State::Changes, Draw::Undo2, YOURS, false),
-            (State::Stuck, Draw::OctagonAlert, BROKEN, false),
-            (State::CiFailing, Draw::CircleX, BROKEN, false),
-            (State::Conflict, Draw::TriangleAlert, BROKEN, false),
-            (State::Ready, Draw::Check, READY, false),
-            (State::BurningTokens, Draw::Loader, RUNNING, false),
-            (State::WaitingOnChecks, Draw::Hourglass, WAITING, false),
-            (State::WaitingOnCi, Draw::GitPullRequest, WAITING, false),
-            (State::WaitingOnOthers, Draw::Users, WAITING, false),
-            (State::Idle, Draw::Minus, QUIET, false),
-            (State::Done, Draw::Archive, QUIET, false),
-            (State::Paused, Draw::Pause, QUIET, true),
-            (State::LocalReview, Draw::FileDiff, QUIET, false),
-            (State::Iceboxed, Draw::Asterisk, QUIET, true),
-            (State::Removing, Draw::Trash2, QUIET, false),
+            (State::Comments, Draw::Horn, YOURS, false),
+            (State::Input, Draw::Wheel, YOURS, false),
+            (State::Plan, Draw::Blueprint, YOURS, false),
+            (State::Request, Draw::Lever, YOURS, false),
+            (State::Changes, Draw::Wrench, YOURS, false),
+            (State::Stuck, Draw::Anchor, BROKEN, false),
+            (State::CiFailing, Draw::Gear, BROKEN, false),
+            (State::Conflict, Draw::Spanners, BROKEN, false),
+            (State::Ready, Draw::Sail, READY, false),
+            (State::BurningTokens, Draw::Torch, RUNNING, false),
+            (State::WaitingOnChecks, Draw::Gauge, WAITING, false),
+            (State::WaitingOnCi, Draw::Propeller, WAITING, false),
+            (State::WaitingOnOthers, Draw::Crew, WAITING, false),
+            (State::Idle, Draw::Palm, QUIET, false),
+            (State::Done, Draw::Crate, QUIET, false),
+            (State::Paused, Draw::Bollards, QUIET, true),
+            (State::LocalReview, Draw::Porthole, QUIET, false),
+            (State::Iceboxed, Draw::Snowflake, QUIET, true),
+            (State::Removing, Draw::Lifebuoy, QUIET, false),
         ];
         let shown = PlateState::ALL.map(|state| {
             (
                 state,
-                state.icon(),
+                state.glyph(),
                 (state.outline(), state.ink()),
                 state.dashed(),
             )

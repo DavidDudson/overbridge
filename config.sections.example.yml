@@ -160,6 +160,8 @@ gui-views:
   agent-attach: false
   # Whether the cursor of the focused terminal pane blinks.
   cursor-blink: true
+  # Whether the state glyphs of a machine at work move.
+  animate: true
   # How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first.
   pane-cap: 1
   # The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.

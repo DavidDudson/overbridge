@@ -26,6 +26,8 @@ pub struct GuiViewsSection {
     pub agent_attach: bool,
     /// Whether the cursor of the focused terminal pane blinks.
     pub cursor_blink: bool,
+    /// Whether the state glyphs of a machine at work move.
+    pub animate: bool,
     /// How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first.
     pub pane_cap: u16,
     /// The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.
@@ -43,6 +45,7 @@ impl Default for GuiViewsSection {
             config_timeout: Duration::from(Millis::from(10_000)),
             agent_attach: false,
             cursor_blink: true,
+            animate: true,
             pane_cap: 1,
             list_width: 360,
             top_height: 300,
@@ -81,6 +84,7 @@ mod tests {
                 "config-timeout": "10s",
                 "agent-attach": false,
                 "cursor-blink": true,
+                "animate": true,
                 "pane-cap": 1,
                 "list-width": 360,
                 "top-height": 300,

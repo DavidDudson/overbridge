@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
 use crate::click_log::Press as _;
+use crate::glyph_motion;
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -594,6 +595,8 @@ impl Shell {
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
+        let animate = section.animate && !launch.options.report_frames;
+        glyph_motion::configure(animate, window, cx);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());

@@ -1,10 +1,12 @@
 //! Each glyph has its own silhouette, so a state never depends on its colour.
 
 use gpui::{
-    App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb, svg,
+    App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
+
+use crate::state_glyph::{Glyph, StateGlyph};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgentState {
@@ -14,15 +16,6 @@ pub(crate) enum AgentState {
     Failed,
     Idle,
     Queued,
-}
-
-macro_rules! glyph {
-    ($file:literal) => {
-        (
-            concat!("status/", $file, ".svg"),
-            include_bytes!(concat!("../assets/status/", $file, ".svg")),
-        )
-    };
 }
 
 impl AgentState {
@@ -64,14 +57,14 @@ impl AgentState {
         }
     }
 
-    pub(crate) const fn asset(self) -> (&'static str, &'static [u8]) {
+    pub(crate) const fn glyph(self) -> Glyph {
         match self {
-            Self::Running => glyph!("running"),
-            Self::NeedsYou => glyph!("attention"),
-            Self::Done => glyph!("done"),
-            Self::Failed => glyph!("failed"),
-            Self::Idle => glyph!("idle"),
-            Self::Queued => glyph!("queued"),
+            Self::Running => Glyph::Torch,
+            Self::NeedsYou => Glyph::Wheel,
+            Self::Done => Glyph::Crate,
+            Self::Failed => Glyph::Gear,
+            Self::Idle => Glyph::Palm,
+            Self::Queued => Glyph::Stack,
         }
     }
 }
@@ -103,11 +96,7 @@ impl AgentStatus {
 
 impl RenderOnce for AgentStatus {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let glyph = svg()
-            .path(self.state.asset().0)
-            .flex_none()
-            .size(px(f32::from(size::ICON)))
-            .text_color(rgb(self.colour));
+        let glyph = StateGlyph::new(self.state.glyph(), rgb(self.colour));
         div()
             .flex()
             .flex_none()
@@ -134,32 +123,32 @@ mod tests {
         let cases = [
             (
                 "Running",
-                "status/running.svg",
+                Glyph::Torch,
                 Token::StatusRunning,
                 Token::InkMuted,
             ),
             (
                 "Needs you",
-                "status/attention.svg",
+                Glyph::Wheel,
                 Token::StatusAttention,
                 Token::StatusAttention,
             ),
             (
                 "Done",
-                "status/done.svg",
+                Glyph::Crate,
                 Token::StatusDone,
                 Token::StatusDone,
             ),
             (
                 "Failed",
-                "status/failed.svg",
+                Glyph::Gear,
                 Token::StatusFailed,
                 Token::StatusFailed,
             ),
-            ("Idle", "status/idle.svg", Token::InkMuted, Token::InkMuted),
+            ("Idle", Glyph::Palm, Token::InkMuted, Token::InkMuted),
             (
                 "Queued",
-                "status/queued.svg",
+                Glyph::Stack,
                 Token::InkMuted,
                 Token::InkMuted,
             ),
@@ -167,7 +156,7 @@ mod tests {
         let shown = AgentState::ALL.map(|state| {
             (
                 state.word(),
-                state.asset().0,
+                state.glyph(),
                 state.token(),
                 state.word_token(),
             )
@@ -180,7 +169,8 @@ mod tests {
     fn no_two_states_share_a_silhouette() {
         let drawings: HashSet<&[u8]> = AgentState::ALL
             .iter()
-            .map(|state| state.asset().1)
+            .filter_map(|state| state.glyph().frames().first())
+            .map(|(_, bytes)| *bytes)
             .collect();
 
         assert_eq!(drawings.len(), 6);
