@@ -94,7 +94,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
         cause,
         obd,
     } = *removal;
-    let root = std::fs::read_to_string(env.root.join("config.yml"))
+    let root = ob_config::read_root_text(&env.root.join("config.yml"))
         .ok()
         .and_then(|held| ob_config::parse_yaml(&held, "config.yml").ok())
         .unwrap_or(Value::Null);

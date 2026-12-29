@@ -55,7 +55,7 @@ impl std::fmt::Debug for RemoveIo<'_> {
 /// user did not set would hide the mistake.
 pub(crate) fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
     let file = root.join("config.yml");
-    let text = match std::fs::read_to_string(&file) {
+    let text = match ob_config::read_root_text(&file) {
         Ok(text) => text,
         Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Remove::default());

@@ -222,7 +222,10 @@ fn view_settings(root: &Path) -> Settings {
 
     let mut settings = Settings::of(&root_config(root));
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
-    settings.automation = ob_automation::AutomationSection::of_root(root, parse);
+    settings.automation = ob_automation::AutomationSection::of_root(
+        ob_config::read_root_text(&root.join("config.yml")),
+        parse,
+    );
     if settings.working_hours.is_some() {
         settings.offset_min = *OFFSET_MIN.get_or_init(ob_history_native::local_offset_min);
     }
@@ -232,7 +235,7 @@ fn view_settings(root: &Path) -> Settings {
 
 /// Null when there is no root `config.yml` or it does not parse (`config show` says why).
 fn root_config(root: &Path) -> Value {
-    std::fs::read_to_string(root.join("config.yml"))
+    ob_config::read_root_text(&root.join("config.yml"))
         .ok()
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(Value::Null)

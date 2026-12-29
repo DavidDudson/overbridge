@@ -33,7 +33,7 @@ fn resolved(layers: &RootLayers, repo: &str, owner: &str, file: Option<&str>) ->
 }
 
 fn wanted(root: &Path, slugs: &BTreeMap<String, Option<String>>) -> Vec<Wanted> {
-    let Some(config) = std::fs::read_to_string(root.join("config.yml"))
+    let Some(config) = ob_config::read_root_text(&root.join("config.yml"))
         .ok()
         .and_then(|text| parse_yaml(&text, "config.yml").ok())
     else {
