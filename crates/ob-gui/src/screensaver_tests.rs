@@ -159,6 +159,7 @@ fn the_keyboard_stays_where_it_was_through_a_show_and_wake(cx: &mut TestAppConte
             })
         })
     });
+    cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
 
     start(&shell, cx);
