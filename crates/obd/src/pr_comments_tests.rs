@@ -61,6 +61,25 @@ fn each_layer_gets_its_comment_once_even_when_the_pr_moves_again() {
 }
 
 #[test]
+fn comments_from_before_the_watched_turn_are_not_delivered() {
+    let meta = tempfile::tempdir().unwrap();
+    let mut state = state();
+    for entry in state.watching.iter_mut().flat_map(|all| all.values_mut()) {
+        entry.turn_started_at = Some("2027-01-02T00:00:00.000Z".into());
+    }
+
+    run(
+        meta.path(),
+        NOW,
+        &state,
+        (&rows("2027-01-03T00:00:00Z"), true),
+        |_| reply(),
+    );
+
+    assert_eq!(ids(meta.path(), "low"), [""; 0]);
+}
+
+#[test]
 fn a_pr_that_did_not_move_is_not_read_and_a_failed_read_is_asked_again() {
     let meta = tempfile::tempdir().unwrap();
     let state = state();

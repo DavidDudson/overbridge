@@ -27,6 +27,8 @@ pub struct PrLedger {
     pub updated: String,
     /// When it was last asked about (ms), so a PR that cannot be read does not starve the rest.
     pub tried: u64,
+    /// Set on the first read: comments published before the turn that left the PR watched are history.
+    pub from: u64,
     /// Ids of the comments delivered. An edit keeps its id, so it is not delivered again.
     pub seen: BTreeSet<String>,
 }
@@ -54,6 +56,8 @@ pub struct CommentTarget {
     pub ws: String,
     /// The `updatedAt` this read answers.
     pub updated: String,
+    /// When the turn that left the PR watched began (ms).
+    pub turn_at: u64,
 }
 
 /// One posted comment.
@@ -102,6 +106,8 @@ pub fn comment_targets(
                     pr: row.number,
                     ws: entry.ws.clone(),
                     updated,
+                    turn_at: parse_utc(entry.turn_started_at.as_deref().unwrap_or(&entry.since))
+                        .unwrap_or_default(),
                 };
 
                 (held.map_or(0, |held| held.tried), target)
@@ -250,7 +256,7 @@ pub fn comment_body(comment: &PostedComment) -> String {
         ""
     };
     let quoted = kept
-        .split(['\n', '\r'])
+        .lines()
         .map(|line| format!("> {}", plain(line)))
         .collect::<Vec<_>>()
         .join("\n");

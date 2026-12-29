@@ -7,11 +7,12 @@ use ob_fs::inbox::{Once, Sender, priority_of, push_once};
 use ob_fs::{SystemPace, read_json, write_atomic};
 use ob_proto::state::State;
 use ob_watch::{
-    CommentLedger, CommentTarget, PrFacts, comment_body, comment_summary, comment_targets,
-    comments_query, fresh_comments, parse_comments,
+    CommentLedger, CommentTarget, PrFacts, PrLedger, comment_body, comment_summary,
+    comment_targets, comments_query, fresh_comments, parse_comments,
 };
 
-const CATEGORY: &str = "review-feedback";
+/// Wakes and thaws nothing: a comment waits for a workspace someone set aside.
+const CATEGORY: &str = "info";
 
 /// What the pass did for one PR.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,7 +26,7 @@ fn file(meta: &Path) -> PathBuf {
     meta.join("pr-comments.json")
 }
 
-/// `rows` is the whole @prs list; `complete` says no open PR is missing from it, so a record of one not on it can go.
+/// `rows` is the whole @prs list. Only when it is `complete`, records of PRs no longer watched are dropped.
 pub(crate) fn run(
     meta: &Path,
     now: u64,
@@ -39,7 +40,7 @@ pub(crate) fn run(
             started: now,
             ..CommentLedger::default()
         }),
-        // never overwrite what cannot be read: it would deliver everything again
+        // never overwrite what cannot be read: a fresh ledger would skip comments posted since the last pass
         Err(err) => {
             tracing::warn!("watch: could not read {}: {err}", path.display());
             return Vec::new();
@@ -56,10 +57,17 @@ pub(crate) fn run(
         .zip(replies)
         .map(|(target, comments)| {
             let started = ledger.started;
-            let held = ledger.prs.entry(target.key.clone()).or_default();
+            let held = ledger
+                .prs
+                .entry(target.key.clone())
+                .or_insert_with(|| PrLedger {
+                    from: target.turn_at,
+                    ..PrLedger::default()
+                });
             held.tried = now;
             let sent = comments.and_then(|comments| {
-                let fresh: Vec<_> = fresh_comments(&comments, started, Some(&held.seen)).collect();
+                let fresh: Vec<_> =
+                    fresh_comments(&comments, started.max(held.from), Some(&held.seen)).collect();
                 let written: Vec<String> = fresh
                     .iter()
                     .filter(|comment| {

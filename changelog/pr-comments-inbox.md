@@ -6,5 +6,5 @@ date = 2026-12-30
 [extra]
 group = "added"
 docs = "docs/concepts/watch.md"
-media = "demos/cli-pr-comments-d7b6da54.mp4"
+media = "demos/cli-pr-comments-ff3be42d.mp4"
 +++
