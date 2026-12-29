@@ -318,8 +318,13 @@ struct Trimmed {
 
 impl Trimmed {
     fn load(file: &Path) -> Self {
-        root(file)
-            .and_then(|mut root| serde_json::from_value(root.get_mut("trimmed")?.take()).ok())
+        root(file).map_or_default(|mut root| Self::of(&mut root))
+    }
+
+    /// Takes the record out of a file's root.
+    fn of(root: &mut Value) -> Self {
+        root.get_mut("trimmed")
+            .and_then(|held| serde_json::from_value(held.take()).ok())
             .unwrap_or_default()
     }
 
@@ -339,10 +344,17 @@ impl Trimmed {
     }
 }
 
-/// How many read events of `ws` were removed.
+/// [`read`] and how many read events were removed, from one version of the file.
 #[must_use]
-pub fn trimmed_count(meta: &Path, ws: &str) -> u64 {
-    Trimmed::load(&path(meta, ws)).count
+pub fn read_with_trimmed(meta: &Path, ws: &str) -> (Vec<Event>, u64) {
+    let mut root = root(&path(meta, ws)).unwrap_or_default();
+    let count = Trimmed::of(&mut root).count;
+    let events = events_of(&mut root)
+        .iter()
+        .filter_map(parse_event)
+        .collect();
+
+    (events, count)
 }
 
 /// The events to keep and the ids of the oldest read ones past [`READ_KEPT`], oldest first. Unknown events stay.
@@ -371,10 +383,14 @@ fn trim(events: &[Value]) -> (Vec<&Value>, Vec<String>) {
     (kept, ids)
 }
 
+fn events_of(root: &mut Value) -> Vec<Value> {
+    root.get_mut("events")
+        .and_then(|events| events.as_array_mut())
+        .map_or_default(std::mem::take)
+}
+
 fn events(file: &Path) -> Vec<Value> {
-    root(file)
-        .and_then(|mut root| root.get_mut("events")?.as_array_mut().map(std::mem::take))
-        .unwrap_or_default()
+    root(file).map_or_default(|mut root| events_of(&mut root))
 }
 
 fn text_of<'event>(event: &'event Value, key: &str) -> &'event str {
@@ -1510,7 +1526,7 @@ mod tests {
             (ids.len(), ids[0].as_str(), ids[50].as_str()),
             (51, "e2", "unread")
         );
-        assert_eq!(trimmed_count(meta.path(), "w1"), 2);
+        assert_eq!(read_with_trimmed(meta.path(), "w1").1, 2);
         assert!(holds(meta.path(), "w1", "e0") && holds(meta.path(), "w1", "e1"));
         assert_eq!(holds_unread(meta.path(), "w1", "e0"), false);
     }

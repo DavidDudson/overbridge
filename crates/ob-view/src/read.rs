@@ -1109,7 +1109,8 @@ fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
 }
 
 fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
-    let events = ob_fs::inbox::read(meta, &ws)
+    let (held, trimmed) = ob_fs::inbox::read_with_trimmed(meta, &ws);
+    let events = held
         .into_iter()
         .map(|event| inbox::EventIn {
             category: event.category().to_owned(),
@@ -1124,8 +1125,6 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
             gave_up_at_ms: event.gave_up_at_ms,
         })
         .collect();
-
-    let trimmed = ob_fs::inbox::trimmed_count(meta, &ws);
 
     model(&inbox::inbox(&inbox::Input {
         ws,
