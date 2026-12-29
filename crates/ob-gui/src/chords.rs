@@ -96,6 +96,11 @@ pub(crate) fn is_toggle_artifacts(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "o"
 }
 
+/// Alt-K: the tasks, in the diff's place.
+pub(crate) fn is_toggle_tasks(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "k"
+}
+
 /// Alt-L: the work waiting for local review.
 pub(crate) fn is_toggle_review(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "l"
@@ -145,7 +150,7 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 24] = [
+pub(crate) const CHORDS: [Chord; 25] = [
     chord("alt-space", "Go to where you are needed", is_next_needed),
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
@@ -174,6 +179,7 @@ pub(crate) const CHORDS: [Chord; 24] = [
     chord("alt-r", "Requests", is_toggle_requests),
     chord("alt-m", "Perf", is_toggle_perf),
     chord("alt-o", "Artifacts", is_toggle_artifacts),
+    chord("alt-k", "Tasks", is_toggle_tasks),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

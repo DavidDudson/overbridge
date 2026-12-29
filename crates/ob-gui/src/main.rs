@@ -38,6 +38,7 @@ mod daemon;
 mod diff_column;
 mod diffs;
 mod disconnected_banner;
+mod docked;
 mod empty_state;
 mod error_log;
 mod finished_view;
@@ -115,6 +116,8 @@ mod stub;
 mod tab_strip;
 mod table_view;
 mod tabs;
+mod tasks_panel;
+mod tasks_panel_view;
 mod terminals;
 #[cfg(test)]
 mod test_obd;

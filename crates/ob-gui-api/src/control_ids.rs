@@ -359,6 +359,7 @@ controls! {
     SPLIT_RESET => "split.reset",
     TABLE_ROW => "table.row",
     TABLE_SORT => "table.sort",
+    TASKS_PANEL_HIDE => "tasks.panel-hide",
     TURNS_ROW => "turns.row",
     TURNS_TOGGLE => "turns.toggle",
     WORKSPACE_CRITERIA => "workspace.criteria",

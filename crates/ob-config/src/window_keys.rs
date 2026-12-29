@@ -34,6 +34,7 @@ pub(crate) const PRESSABLE: &[(&str, &str)] = &[
     ("alt-r", "Requests"),
     ("alt-m", "Perf"),
     ("alt-o", "Artifacts"),
+    ("alt-k", "Tasks"),
 ];
 
 /// Taken by the window or its terminal, but not something a `press` names.
@@ -103,6 +104,14 @@ pub fn is_window_chord(chord: &str) -> bool {
 
 /// What the window does with `chord`, counting the chords it takes with more modifiers held.
 pub(crate) fn window_owner(chord: &str) -> Option<&'static str> {
+    owner_under(chord, ob_channel::next_major())
+}
+
+/// Alt-K became the window's after configs could bind it, so only the next major takes it back.
+fn owner_under(chord: &str, next_major: bool) -> Option<&'static str> {
+    if chord == "alt-k" && !next_major {
+        return None;
+    }
     let owned = |name: &str| {
         PRESSABLE
             .iter()
@@ -133,7 +142,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{PRESSABLE, is_window_chord};
+    use super::{PRESSABLE, is_window_chord, owner_under};
     use crate::binding_conflicts;
 
     #[test]
@@ -175,6 +184,13 @@ mod tests {
     }
 
     #[test]
+    fn only_the_next_major_takes_alt_k_from_a_binding() {
+        let owners = [false, true].map(|next_major| owner_under("alt-k", next_major));
+
+        assert_eq!(owners, [None, Some("Tasks")]);
+    }
+
+    #[test]
     fn every_chord_the_gui_lists_is_a_clash() {
         let gui = include_str!("../../ob-gui/src/chords.rs");
         let table = gui
@@ -192,6 +208,6 @@ mod tests {
             .filter(|key| PRESSABLE.iter().all(|(chord, _)| chord != *key))
             .collect();
 
-        assert_eq!((listed.len(), free), (24, Vec::new()));
+        assert_eq!((listed.len(), free), (25, Vec::new()));
     }
 }

@@ -192,7 +192,7 @@ pub(crate) enum Body {
 }
 
 /// Agent text, so no control byte reaches the window.
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
@@ -257,7 +257,7 @@ fn inbox_body(inbox: &Inbox) -> Body {
     )
 }
 
-fn waits_on(status: &TaskStatus, ids: &[u64]) -> Option<String> {
+pub(crate) fn waits_on(status: &TaskStatus, ids: &[u64]) -> Option<String> {
     let title = |id: &u64| {
         let left = status.left.iter().map(|task| (task.id, &task.title));
         let blocked = status.blocked.iter().map(|task| (task.id, &task.title));
