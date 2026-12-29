@@ -50,6 +50,15 @@ pub const fn step_state(state: Option<StepStatus>) -> (StepMark, &'static str) {
 
 const UNRECORDED: &str = "not recorded";
 
+/// Where the row `row` sits among the list's children, given each row's heading: a heading precedes each new group.
+#[must_use]
+pub fn child_of_row<'a>(groups: impl Iterator<Item = &'a str>, row: usize) -> usize {
+    let mut heads: Vec<&str> = groups.take(row.saturating_add(1)).collect();
+
+    heads.dedup();
+    row.saturating_add(heads.len())
+}
+
 /// The day heading of a row removed `days` calendar days ago.
 #[must_use]
 pub const fn age_group(days: i32) -> &'static str {
@@ -457,6 +466,17 @@ mod tests {
     #[case(7, "Earlier")]
     fn rows_group_by_age(#[case] days: i32, #[case] group: &str) {
         assert_eq!(age_group(days), group);
+    }
+
+    #[rstest]
+    #[case(0, 1)]
+    #[case(1, 2)]
+    #[case(2, 4)]
+    #[case(3, 6)]
+    fn a_row_is_found_past_its_headings(#[case] row: usize, #[case] child: usize) {
+        let groups = ["Today", "Today", "This week", "Earlier"];
+
+        assert_eq!(child_of_row(groups.into_iter(), row), child);
     }
 
     #[test]

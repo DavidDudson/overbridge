@@ -14,8 +14,8 @@ use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
-    FinishedPane, LinkTarget, age_group, cost_rows, header_lines, link_target, row_facts,
-    step_state,
+    FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
+    row_facts, step_state,
 };
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
@@ -60,6 +60,18 @@ fn days_ago(at: u64, zone: &TimeZone) -> i32 {
         .zip(date(status_bar::epoch_ms()))
         .and_then(|(then, now)| Some(then.until(now).ok()?.get_days()))
         .unwrap_or(i32::MAX)
+}
+
+/// The list child that draws the row `row`, past the day headings.
+pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
+    let zone = TimeZone::system();
+    let groups = pane
+        .rows()
+        .unwrap_or_default()
+        .iter()
+        .map(|row| age_group(days_ago(row.at, &zone)));
+
+    child_of_row(groups, row)
 }
 
 fn list_row(

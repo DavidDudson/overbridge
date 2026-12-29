@@ -89,8 +89,8 @@ pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use finished::{
-    FinishedPane, LinkTarget, age_group, cost_rows, header_lines, link_target, row_facts,
-    step_state,
+    FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
+    row_facts, step_state,
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{HeldPane, Spot};
