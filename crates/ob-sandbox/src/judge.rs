@@ -5,7 +5,11 @@ use ob_glob::wildcard;
 use crate::access::{Access, Ctx};
 use crate::config::{Action, Kind, Mode, SandboxSection};
 
-const CHROME_PREFIX: &str = "mcp__claude-in-chrome__";
+const BLOCKED_MCP: [&str; 1] = ["claude-in-chrome"];
+
+fn mcp_server(target: &str) -> Option<&str> {
+    Some(target.strip_prefix("mcp__")?.split_once("__")?.0)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
@@ -137,15 +141,13 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
             Verdict::WouldPrompt,
             "network access outside overbridge",
         ),
-        Kind::Tool if target.starts_with(CHROME_PREFIX) && cfg.claude_in_chrome => verdict(
-            "claude-in-chrome",
-            Verdict::Allow,
-            "sandbox.claude-in-chrome is on",
-        ),
-        Kind::Tool if target.starts_with(CHROME_PREFIX) => verdict(
-            "claude-in-chrome",
+        Kind::Tool if mcp_server(target).is_some_and(|server| cfg.allow_mcp.iter().any(|name| name == server)) => {
+            verdict("mcp-allowed", Verdict::Allow, "an allowed MCP server")
+        }
+        Kind::Tool if mcp_server(target).is_some_and(|server| BLOCKED_MCP.contains(&server)) => verdict(
+            "mcp-off",
             Verdict::WouldBlock,
-            "sandbox.claude-in-chrome is off",
+            "an MCP server that is off unless sandbox.allow-mcp lists it",
         ),
         Kind::Tool => verdict("tool", Verdict::WouldPrompt, "a tool outside overbridge"),
     }
@@ -298,24 +300,23 @@ mod tests {
     }
 
     #[rstest]
-    #[case::off(false, Verdict::WouldBlock)]
-    #[case::on(true, Verdict::Allow)]
-    fn claude_in_chrome_tools_follow_the_setting(
-        #[case] claude_in_chrome: bool,
+    #[case::chrome_unlisted(&[], "mcp__claude-in-chrome__navigate", "mcp-off", Verdict::WouldBlock)]
+    #[case::chrome_listed(&["claude-in-chrome"], "mcp__claude-in-chrome__navigate", "mcp-allowed", Verdict::Allow)]
+    #[case::other_listed(&["easel"], "mcp__easel__chart", "mcp-allowed", Verdict::Allow)]
+    #[case::other_unlisted(&[], "mcp__easel__chart", "tool", Verdict::WouldPrompt)]
+    fn mcp_tools_follow_allow_mcp(
+        #[case] allowed: &[&str],
+        #[case] target: &str,
+        #[case] rule_id: &str,
         #[case] want: Verdict,
     ) {
         let cfg = SandboxSection {
-            claude_in_chrome,
+            allow_mcp: allowed.iter().map(ToString::to_string).collect(),
             ..on()
         };
-        let got = judge(
-            &cfg,
-            &access(Kind::Tool, "mcp__claude-in-chrome__navigate"),
-            &CTX,
-        )
-        .unwrap();
+        let got = judge(&cfg, &access(Kind::Tool, target), &CTX).unwrap();
 
-        assert_eq!((got.rule.as_str(), got.verdict), ("claude-in-chrome", want));
+        assert_eq!((got.rule.as_str(), got.verdict), (rule_id, want));
     }
 
     #[test]

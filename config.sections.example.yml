@@ -208,8 +208,8 @@ sandbox:
   allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]
   # Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
   allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]
-  # Whether agents may use the `claude-in-chrome` tools; off records each call as would-block.
-  claude-in-chrome: false
+  # MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.
+  allow-mcp: []
   # Keep allowed accesses too, so the Stats counts show the share that passes.
   log-allowed: false
   # Rules tried before the built-in ones.
