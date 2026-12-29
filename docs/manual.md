@@ -138,7 +138,7 @@ A paused workspace resumes by itself: it waits on a blocker, a wait condition, a
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
 | `overbridge pause <name>` | keep queued checks and accept unsaved work until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
 
-`start` and `tab` on a paused or iceboxed workspace thaw it with their `--prompt`. With `icebox.idle-days` set, the sidebar suggests iceboxing a workspace whose PRs are all drafts and idle that long. The merged-PR check removes iceboxed workspaces too.
+`start` and `tab` on a paused or iceboxed workspace thaw it with their `--prompt`. The merged-PR check removes iceboxed workspaces too.
 
 ### Iceboxed reasons and waking
 
@@ -519,7 +519,7 @@ Where `agent.local-review` asks, the agent marks finished work instead of shippi
 | `local-review risk --file <path> [--lines a-b] --why "<line>" [--repo r]` | flag a risky chunk |
 | `local-review status [--ws w]`, `local-review clear` | why it is or isn't listed; take the mark back |
 
-Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is set aside for local review; Enter thaws it.
+Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is set aside for local review; `z` thaws it.
 
 ### Propose changes
 

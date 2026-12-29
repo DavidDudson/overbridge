@@ -163,8 +163,7 @@ check-queue:
 
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
-# `idle-days`: the window suggests `overbridge icebox` for a workspace whose PRs are all drafts and idle that long
-# (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.
+# `idle-days`: accepted, no effect.
 icebox:
   prune: [node_modules, target]
   # idle-days: 14

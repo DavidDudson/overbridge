@@ -1538,7 +1538,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the window and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the review, or timedOut=true after the wait; call again to continue.",
+            "description": "Wait while the user decides the proposals in the window's Proposals screen. The call does not open it, so first ask the user to open Proposals. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {

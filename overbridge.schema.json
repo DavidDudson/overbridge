@@ -249,7 +249,7 @@
           "items": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?!\\.git(/|$))(?!\\.claude(/|$))(?!.*(^|/)\\.\\.(/|$))[^*?\\[\\\\:]+$" }
         },
         "idle-days": {
-          "description": "Suggest iceboxing a workspace whose claimed PRs are all drafts and whose last activity (commit, PR update or agent state) is older than this many days. The workspace card shows a hint; nothing is iceboxed automatically. Unset turns the suggestion off.",
+          "description": "Accepted, no effect.",
           "type": "integer",
           "minimum": 1
         }
