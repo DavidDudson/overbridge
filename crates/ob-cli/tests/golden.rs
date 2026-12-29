@@ -337,7 +337,7 @@ fn help_and_native_tools_print_what_typescript_prints() {
             };
 
             assert!(got.starts_with(&text), "{args:?}");
-            assert_eq!(ob_cli::help::text(""), text, "{args:?}");
+            assert_eq!(ob_cli::help::text("", false), text, "{args:?}");
         }
     }
 

@@ -21,7 +21,6 @@ mod decide;
 mod error;
 mod history;
 mod outcome;
-mod pane;
 mod redact;
 #[cfg(test)]
 mod replay;
@@ -31,9 +30,7 @@ mod store;
 mod submit;
 mod view;
 
-pub use pane::{Forward, Forwarded, Verdict};
-
-pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
+pub const ROUTES: &[&[&str]] = &[&["request"]];
 
 pub struct Io<'a> {
     pub out: &'a mut dyn Write,
@@ -249,18 +246,6 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
 
         Ok(reply.code)
     })
-}
-
-pub fn requests_pane(env: &Env, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
-    match with_facts(env, |facts| Ok(pane::run(facts, forward, io))) {
-        Ok(code) => code,
-        Err(message) => {
-            // a closed stderr cannot be reported anywhere
-            writeln!(io.err, "overbridge: {message}").unwrap_or_default();
-
-            1
-        }
-    }
 }
 
 #[cfg(test)]

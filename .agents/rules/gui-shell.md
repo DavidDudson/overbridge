@@ -47,7 +47,7 @@ paths:
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
-- Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.
+- Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. A key with no action posts a notice.
 - List what is running in the status bar from `GET /view/components`; `versions.rs` words it and leaves the PTY holders out. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
 - Never pop up a toast. What needs the user is listed only in `needed.rs` (agents, then PRs to merge, then reviews), which the title bar button, its panel and Alt-Space read; a new kind is an item there. Leave stuck workspaces out of it (the sidebar lists them).
 

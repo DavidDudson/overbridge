@@ -32,8 +32,8 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
 #[must_use]
 pub fn caller_name(args: &[OsString]) -> String {
     let tables = [
-        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, EXPLORE, PERF, SIDEBAR, WORKLIST, PRS, TOP,
-        GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE, DAEMON, SANDBOX, SERVER,
+        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE,
+        DAEMON, SANDBOX, SERVER,
     ];
     // `gh` is one route; its reads are named too, so the ledger tells them apart
     let reads: &[Ported] = &[
@@ -95,22 +95,7 @@ pub const LIFE: &[Ported] = ob_life::ROUTES;
 /// Run with stdout, stderr and exit code: `request`.
 pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 
-/// Run with the terminal and exit code: the bare `explore` list.
-pub const EXPLORE: &[Ported] = ob_explore::ROUTES;
-
-/// Run with the terminal and exit code: `perf`.
-pub const PERF: &[Ported] = ob_perf_cmd::ROUTES;
-
-/// Run with the terminal and exit code: `sidebar`.
-pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
-
-/// Run with the terminal and exit code: the bare `worklist` pane.
-pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
-
-/// Run with the terminal and exit code: the bare `prs` and `reviews` panes.
-pub const PRS: &[Ported] = ob_prs_run::ROUTES;
-
-/// Run with the terminal and exit code: the `top` pane, `top run` and `explore panel`.
+/// Run with stdout, stderr and exit code: `top run` and `top menu`.
 pub const TOP: &[Ported] = ob_top_run::ROUTES;
 
 /// Run with stdout, stderr and exit code: `guard ls` and `guard show`.
@@ -119,7 +104,7 @@ pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 /// Run with stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
 pub const PROPOSE: &[Ported] = ob_propose::ROUTES;
 
-/// The review pane, `propose-ui`.
+/// `propose-ui decide`.
 pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
 
 /// Run with stdout, stderr and exit code: `mods` and `upgrade`.
@@ -163,14 +148,14 @@ pub enum Front {
     Window,
     /// A terminal pane, which the window replaces: refuse it.
     Pane,
+    /// A command only a person at a terminal called, which the window replaces: refuse it.
+    Removed,
 }
 
-/// From the next major release the window is the only interface: a bare `overbridge` opens it and no pane runs.
+/// The window is the only interface: a bare `overbridge` opens it and no pane runs. From the next major release, a
+/// command no agent, hook, skill, script or window action calls does not run either.
 #[must_use]
 pub fn front(args: &[OsString], next_major: bool) -> Front {
-    if !next_major {
-        return Front::Run;
-    }
     let words: Vec<&str> = args
         .iter()
         .map(|arg| arg.to_str().unwrap_or_default())
@@ -185,27 +170,26 @@ pub fn front(args: &[OsString], next_major: bool) -> Front {
         | [
             "explore" | "perf" | "prs" | "requests" | "reviews" | "top" | "worklist" | "propose-ui",
         ]
+        | ["artifacts", "viewer", ..]
         | ["diff", "pane" | "viewer", ..]
         | ["explore", "panel", ..]
         | ["top", "press", ..] => Front::Pane,
         ["top", flag, ..] if flag.starts_with("--ws") => Front::Pane,
         // `decide` is how the window answers a proposal
         ["propose-ui", word, ..] if *word != "decide" => Front::Pane,
+        _ if !next_major => Front::Run,
+        // resume is the manual recovery for processes a pressure pass stopped
+        ["reclaim", "resume", ..] => Front::Run,
+        ["priority" | "reclaim" | "sandbox" | "usage", ..]
+        | ["decorators" | "diff"]
+        | ["decorators", "ls", ..]
+        | ["guard", "apply" | "reject", ..]
+        | ["propose", "open", ..]
+        | ["request", "approve" | "deny" | "ls" | "show", ..]
+        | ["watch", "rm", ..] => Front::Removed,
+        ["diff", flag, ..] if flag.starts_with('-') => Front::Removed,
         _ => Front::Run,
     }
-}
-
-/// Whether `OVERBRIDGE_NO_SERVER` leaves this pane without a server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Server {
-    On,
-    Off,
-}
-
-/// Until the next major release, a sidebar with the server off runs the background duties `obd` otherwise does.
-#[must_use]
-pub const fn pane_runs_duties(server: Server, next_major: bool) -> bool {
-    matches!(server, Server::Off) && !next_major
 }
 
 #[cfg(test)]
@@ -243,34 +227,76 @@ mod tests {
     #[case::top_refresh(&["top", "refresh", "--ws", "w1"], Front::Run)]
     #[case::top_run(&["top", "run", "deploy"], Front::Run)]
     #[case::diff_pane(&["diff", "pane", "--ws", "w1"], Front::Pane)]
-    #[case::diff_stats(&["diff", "--stats"], Front::Run)]
+    #[case::diff_print(&["diff"], Front::Removed)]
+    #[case::diff_stats(&["diff", "--stats"], Front::Removed)]
+    #[case::diff_focus(&["diff", "focus", "a.rs"], Front::Run)]
+    #[case::diff_patch(&["diff", "patch", "w1"], Front::Run)]
+    #[case::artifacts_viewer(&["artifacts", "viewer"], Front::Pane)]
+    #[case::artifacts_add(&["artifacts", "add"], Front::Run)]
+    #[case::priority(&["priority", "apply"], Front::Removed)]
+    #[case::reclaim(&["reclaim"], Front::Removed)]
+    #[case::reclaim_resume(&["reclaim", "resume"], Front::Run)]
+    #[case::usage(&["usage"], Front::Removed)]
+    #[case::sandbox(&["sandbox", "events"], Front::Removed)]
+    #[case::decorators_list(&["decorators"], Front::Removed)]
+    #[case::decorators_ls(&["decorators", "ls"], Front::Removed)]
+    #[case::decorators_refresh(&["decorators", "refresh"], Front::Run)]
+    #[case::decorators_run(&["decorators", "run", "x"], Front::Run)]
+    #[case::watch_rm(&["watch", "rm", "a/b#1"], Front::Removed)]
+    #[case::watch_ls(&["watch", "ls"], Front::Run)]
+    #[case::guard_apply(&["guard", "apply", "3"], Front::Removed)]
+    #[case::guard_apply_from_the_window(&["guard", "apply-shown", "3"], Front::Run)]
+    #[case::guard_show(&["guard", "show", "3"], Front::Run)]
+    #[case::guard_hook(&["guard"], Front::Run)]
+    #[case::propose_open(&["propose", "open"], Front::Removed)]
+    #[case::propose_add(&["propose", "add"], Front::Run)]
+    #[case::request_approve(&["request", "approve", "ab"], Front::Removed)]
+    #[case::request_approve_from_the_window(&["request", "approve-shown", "ab"], Front::Run)]
+    #[case::request_revoke(&["request", "revoke", "w1"], Front::Run)]
+    #[case::request_create(&["request", "--why", "x"], Front::Run)]
     #[case::layout_fit(&["layout", "fit", "%1", "9"], Front::Pane)]
     #[case::explore_list(&["explore"], Front::Pane)]
     #[case::explore_sync(&["explore", "sync", "api"], Front::Run)]
     #[case::proposal_pane(&["propose-ui", "--ws", "w1"], Front::Pane)]
     #[case::proposal_decision(&["propose-ui", "decide", "3"], Front::Run)]
     #[case::requests_pane(&["requests"], Front::Pane)]
-    #[case::a_request(&["request", "ls"], Front::Run)]
+    #[case::request_list(&["request", "ls"], Front::Removed)]
     #[case::up(&["up"], Front::Run)]
-    fn the_next_major_runs_no_pane(#[case] words: &[&str], #[case] want: Front) {
-        assert_eq!(
-            [front(&args(words), true), front(&args(words), false)],
-            [want, Front::Run]
-        );
+    fn the_next_major_runs_no_pane_or_person_command(#[case] words: &[&str], #[case] want: Front) {
+        assert_eq!(front(&args(words), true), want);
+    }
+
+    #[rstest]
+    #[case::bare(&[], Front::Window)]
+    #[case::pane(&["sidebar"], Front::Pane)]
+    #[case::diff_print(&["diff"], Front::Run)]
+    #[case::request_list(&["request", "ls"], Front::Run)]
+    fn stable_refuses_only_panes(#[case] words: &[&str], #[case] want: Front) {
+        assert_eq!(front(&args(words), false), want);
     }
 
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
 
-    #[rstest]
-    #[case::server_off(Server::Off, false, true)]
-    #[case::server_off_next_major(Server::Off, true, false)]
-    #[case::server_on(Server::On, false, false)]
-    fn a_pane_runs_the_duties_only_with_the_server_off_before_the_next_major(
-        #[case] server: Server,
-        #[case] next_major: bool,
-        #[case] runs: bool,
-    ) {
-        assert_eq!(pane_runs_duties(server, next_major), runs);
+    #[test]
+    fn every_command_in_the_next_major_help_runs() {
+        let help = ob_cli::help::text("", true);
+        let refused: Vec<&str> = help
+            .lines()
+            .filter_map(|line| line.strip_prefix("  overbridge "))
+            .filter(|line| {
+                let words: Vec<OsString> = line
+                    .split_whitespace()
+                    .take_while(|word| {
+                        word.starts_with(|ch: char| ch.is_ascii_lowercase() || ch == '-')
+                    })
+                    .map(|word| word.split('|').next().unwrap_or(word).into())
+                    .collect();
+
+                matches!(front(&words, true), Front::Pane | Front::Removed)
+            })
+            .collect();
+
+        assert_eq!(refused, Vec::<&str>::new());
     }
 
     #[rstest]
@@ -280,17 +306,10 @@ mod tests {
     #[case::prefix_only(STATUS, &["item"], Route::External)]
     #[case::not_ported(STATUS, &["phase"], Route::External)]
     #[case::no_args(STATUS, &[], Route::External)]
-    #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
-    #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
-    #[case::prs_pane(PRS, &["prs"], Route::Rust)]
-    #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
-    #[case::top_pane(TOP, &["top"], Route::Rust)]
-    #[case::top_pane_of_a_workspace(TOP, &["top", "--ws", "w1"], Route::Rust)]
+    #[case::local_review_clear(WORK, &["local-review", "clear"], Route::Rust)]
     #[case::top_run(TOP, &["top", "run", "deploy", "--repo", "api"], Route::Rust)]
-    #[case::explore_panel(TOP, &["explore", "panel", "api"], Route::Rust)]
-    #[case::bare_explore_is_not_the_panel(TOP, &["explore"], Route::External)]
-    #[case::explore_shell_is_not_the_panel(TOP, &["explore", "shell", "api"], Route::External)]
-    #[case::sync_is_not_the_panel(TOP, &["explore", "sync", "api"], Route::External)]
+    #[case::top_menu(TOP, &["top", "menu"], Route::Rust)]
+    #[case::not_a_top_command(TOP, &["top"], Route::External)]
     #[case::no_command(TOP, &[], Route::External)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
@@ -321,8 +340,6 @@ mod tests {
     #[case(CLIENTS, &["prs"], Route::External)]
     #[case(CLIENTS, &["reviews"], Route::External)]
     #[case(SANDBOX, &["sandbox", "events"], Route::Rust)]
-    #[case(PERF, &["perf"], Route::Rust)]
-    #[case(PERF, &["sidebar"], Route::External)]
     fn check_is_a_client_not_a_text_command(
         #[case] table: &[Ported],
         #[case] words: &[&str],
@@ -339,9 +356,6 @@ mod tests {
     #[case(&["diff", "open", "a.rs", "--web"], Route::Rust)]
     #[case(&["diff", "panel", "close"], Route::Rust)]
     #[case(&["diff", "--toggle", "mode"], Route::Rust)]
-    #[case(&["diff", "pane"], Route::Rust)]
-    #[case(&["turns"], Route::Rust)]
-    #[case(&["turns", "--ws", "w"], Route::Rust)]
     #[case(&["diff", "--stats"], Route::Rust)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);
@@ -405,7 +419,7 @@ mod tests {
     #[case(&["request"], Route::Rust)]
     #[case(&["request", "ls", "--all"], Route::Rust)]
     #[case(&["request", "status", "abcdef"], Route::Rust)]
-    #[case(&["requests"], Route::Rust)]
+    #[case(&["requests"], Route::External)]
     #[case(&["requested"], Route::External)]
     fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(REQUEST, &args(words)), want);

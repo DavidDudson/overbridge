@@ -1,4 +1,4 @@
-//! `overbridge gui [args]`: opens the native window. A bare `up` shares the launch rules (`[gui] enabled`, `OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`).
+//! `overbridge gui [args]`: opens the native window. A bare `up` shares the launch rules (`OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`).
 
 use std::path::Path;
 use std::process::Command;
@@ -9,44 +9,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::repos_table;
 
-pub(crate) const GUI_DISABLED: &str =
-    "the GUI is off. Set [gui] enabled = true in repos.toml (tmux stays the default)";
 pub(crate) const GUI_MISSING: &str = "ob-gui is not installed. Run `overbridge upgrade`, or build it with `cargo build --release -p ob-gui`. Then put it on PATH or set OVERBRIDGE_GUI_BIN";
-
-/// Whether the window can run.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Launch {
-    /// `[gui] enabled` is off.
-    Disabled,
-    /// `ob-gui` is not installed.
-    Missing,
-    /// Run this program.
-    Run(String),
-}
-
-/// What `overbridge gui` would do: nothing while `[gui] enabled` is off, else run `OVERBRIDGE_GUI_BIN` or `ob-gui` from `PATH`.
-pub(crate) fn launch(enabled: bool, bin: Option<String>) -> Launch {
-    if !enabled {
-        return Launch::Disabled;
-    }
-
-    bin.map_or(Launch::Missing, Launch::Run)
-}
-
-/// `[gui] <key>` in repos.toml as a boolean; `unset` when it is not there.
-pub(crate) fn gui_flag(table: &Table, key: &str, unset: bool) -> Result<bool, Failure> {
-    match table
-        .get("gui")
-        .and_then(toml::Value::as_table)
-        .and_then(|gui| gui.get(key))
-    {
-        None => Ok(unset),
-        Some(toml::Value::Boolean(flag)) => Ok(*flag),
-        Some(_other) => Err(Failure::say(format!(
-            "repos.toml: gui.{key} must be true or false"
-        ))),
-    }
-}
 
 /// `[gui] theme`: a built-in theme name or a JSON file of token colours; none when unset.
 pub(crate) fn gui_theme(table: &Table) -> Result<Option<String>, Failure> {
@@ -80,16 +43,12 @@ pub(crate) fn which(path: &str, name: &str) -> Option<String> {
     ob_spawn::find_program(name, path).map(|found| found.to_string_lossy().into_owned())
 }
 
-/// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` on `PATH`, as `[gui] enabled` allows.
-pub(crate) fn resolve(ctx: &Ctx<'_>, table: &Table) -> Result<Launch, Failure> {
-    // from the next major release there is no other interface, so `[gui] enabled` turns nothing off
-    let enabled = ob_proc::next_major() || gui_flag(table, "enabled", false)?;
-    let bin = (ctx.var)("OVERBRIDGE_GUI_BIN")
+/// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside `ob` or on `PATH`.
+pub(crate) fn resolve(ctx: &Ctx<'_>) -> Option<String> {
+    (ctx.var)("OVERBRIDGE_GUI_BIN")
         .filter(|path| !path.is_empty())
         .or_else(|| beside_self((ctx.var)("OVERBRIDGE_SELF").as_deref(), "ob-gui"))
-        .or_else(|| (ctx.var)("PATH").and_then(|path| which(&path, "ob-gui")));
-
-    Ok(launch(enabled, bin))
+        .or_else(|| (ctx.var)("PATH").and_then(|path| which(&path, "ob-gui")))
 }
 
 /// `name` in the folder of the running `ob`, when `OVERBRIDGE_SELF` names that binary by an absolute path.
@@ -146,10 +105,9 @@ pub(crate) fn open_window(
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     let table = repos_table(ctx)?;
 
-    match resolve(ctx, &table)? {
-        Launch::Disabled => Ok(say(ctx, GUI_DISABLED)),
-        Launch::Missing => Ok(say(ctx, GUI_MISSING)),
-        Launch::Run(program) => {
+    match resolve(ctx) {
+        None => Ok(say(ctx, GUI_MISSING)),
+        Some(program) => {
             (ctx.before_window)().map_err(Failure::say)?;
             open_window(ctx, &table, &program, words)
         }
@@ -198,15 +156,21 @@ mod tests {
     }
 
     #[test]
-    fn a_disabled_gui_never_runs() {
+    fn a_program_is_found_on_the_path_only_when_it_can_run() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let plain = dir.path().join("plain");
+        let tool = dir.path().join("ob-gui");
+
+        std::fs::write(&plain, "x").expect("write");
+        std::fs::write(&tool, "x").expect("write");
+        std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("chmod");
+        let path = format!("/nonexistent:{}", dir.path().display());
+
         assert_eq!(
-            launch(false, Some("/bin/ob-gui".to_owned())),
-            Launch::Disabled
+            which(&path, "ob-gui"),
+            Some(tool.to_string_lossy().into_owned())
         );
-        assert_eq!(launch(true, None), Launch::Missing);
-        assert_eq!(
-            launch(true, Some("/bin/ob-gui".to_owned())),
-            Launch::Run("/bin/ob-gui".to_owned())
-        );
+        assert_eq!(which(&path, "plain"), None);
     }
 }

@@ -15,10 +15,6 @@ pub struct ButtonRun {
 /// A child of the pane must not inherit it, or a command only TypeScript serves would refuse to run.
 const VIA_OB: &str = "OVERBRIDGE_VIA_OB";
 
-pub(crate) fn without_via_ob(command: &mut std::process::Command) {
-    command.env_remove(VIA_OB);
-}
-
 /// Starts `command` detached in `dir`, with `env` on top of ours.
 pub trait Starter {
     /// # Errors
@@ -170,17 +166,6 @@ mod tests {
                 }
             );
         }
-    }
-
-    #[test]
-    fn a_child_does_not_inherit_the_forwarding_mark() {
-        let mut command = std::process::Command::new("ob");
-
-        without_via_ob(&mut command);
-
-        let env: Vec<_> = command.get_envs().collect();
-
-        assert_eq!(env, vec![(std::ffi::OsStr::new("OVERBRIDGE_VIA_OB"), None)]);
     }
 
     #[test]

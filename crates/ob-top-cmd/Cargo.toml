@@ -1,6 +1,6 @@
 [package]
 name = "ob-top-cmd"
-description = "overbridge top: the task panel's buttons, layout, paint and presses"
+description = "overbridge top menu: the links, apps and buttons it offers for a workspace"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,13 +10,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-ob-pane = { path = "../ob-pane" }
-ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

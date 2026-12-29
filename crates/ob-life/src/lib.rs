@@ -64,7 +64,6 @@ mod next;
 mod opening;
 mod order;
 mod pr_record;
-mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
@@ -164,7 +163,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr"],
     &["review", "approve"],
     &["review", "dismiss"],
-    &["top", "press"],
     &["top", "sweep"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
@@ -347,7 +345,6 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
-        ["top", "press", rest @ ..] => press::run(&ctx, rest),
         ["agent-spawn-spec", rest @ ..] => spawn_spec::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };

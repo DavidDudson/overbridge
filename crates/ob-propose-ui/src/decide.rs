@@ -1,15 +1,13 @@
-//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one review-pane decision without a
-//! terminal.
+//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one decision on a proposal.
 //!
 //! The daemon runs this as the `proposal.decide` action, so apply, batch write and revise message happen in one place.
 //!
 //! It fails on a proposal revised or decided meanwhile, so two approvers cannot apply a diff twice. `edit` applies the
-//! diff and marks the proposal edited; the pane opens the editor.
+//! diff and marks the proposal edited.
 
 use ob_propose::{Status, lock_decisions};
 
-use crate::act::{ActDeps, act_noted};
-use crate::ui::Action;
+use crate::act::{ActDeps, Action, act_noted};
 
 const USAGE: &str =
     "usage: propose-ui decide <id> <rev> <approve|deny|change|edit|rewrite> [--note text]";
@@ -123,7 +121,6 @@ mod tests {
             meta,
             ws: WS,
             apply: &apply,
-            edit: &|_file, _line| None,
             alive: &|_pid| false,
             type_text: &type_text,
             send: &send,
@@ -285,7 +282,6 @@ mod tests {
                     meta: dir.path(),
                     ws: WS,
                     apply: &apply,
-                    edit: &|_, _| None,
                     alive: &|_| false,
                     type_text: &type_text,
                     send: &|_| None,
@@ -344,7 +340,6 @@ mod tests {
             meta,
             ws: WS,
             apply: &apply,
-            edit: &|_, _| None,
             alive: &|_| false,
             type_text: &|_| true,
             send: &|_| None,

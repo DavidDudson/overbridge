@@ -1,6 +1,6 @@
 +++
 title = "The window becomes the only interface"
-description = "From the next major release, bare overbridge and up open the window, nothing needs tmux and the terminal pane commands are refused. It stays off until then; set OVERBRIDGE_NEXT=1 to turn it on."
+description = "Bare overbridge and up open the window, nothing needs tmux and the terminal pane commands are refused. This no longer needs OVERBRIDGE_NEXT."
 date = 2026-12-29
 
 [extra]

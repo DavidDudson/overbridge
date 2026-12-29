@@ -41,8 +41,8 @@ const TRANSIENT: [&str; 20] = [
     NO_SESSION,
 ];
 
-/// The words of a start refused for want of a tmux session.
-const NO_SESSION: &str = "no tmux session";
+/// The words of a start refused because nothing could run its agent.
+const NO_SESSION: &str = "no server to start its agent on";
 
 /// An item that keeps others waiting and that nobody was told of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +71,7 @@ pub fn start_failed(item: &mut Item, why: &str, now_ms: u64) {
         return;
     }
     item.tries = item.tries.saturating_add(1);
-    // a session can appear at any time, and a try costs nothing, so it does not back off
+    // a server can start at any time, and a try costs nothing, so it does not back off
     let minutes = if why.contains(NO_SESSION) {
         1
     } else {
@@ -192,7 +192,7 @@ mod tests {
         Status::Pending,
         Some(61_000)
     )]
-    #[case::no_session("no tmux session to start its agent in", Status::Pending, Some(61_000))]
+    #[case::no_session("no server to start its agent on", Status::Pending, Some(61_000))]
     #[case::not_found("1: not found in github", Status::Stalled, None)]
     #[case::claimed("claimed by workspace w2", Status::Stalled, None)]
     fn only_a_passing_failure_is_retried(
@@ -212,7 +212,7 @@ mod tests {
         let mut item = Item::default();
 
         for _ in 0..4 {
-            start_failed(&mut item, "no tmux session to start its agent in", 0);
+            start_failed(&mut item, "no server to start its agent on", 0);
         }
 
         assert_eq!(item.retry_at, Some(60_000));

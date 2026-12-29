@@ -25,8 +25,6 @@ use crate::add::{get_repo, scaffold};
 use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
-use crate::gui::gui_flag;
-use crate::layout::repos_table;
 use crate::layout::tab_spec;
 use crate::names;
 use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
@@ -37,7 +35,6 @@ use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
-use crate::up::BUILTIN_GUI_DEFAULT;
 use crate::watch_deliver::can_open;
 
 mod many;
@@ -398,15 +395,14 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
-/// Refuses a start that could bring up no agent, before it claims anything. The window can host one when it is the
-/// default.
+/// Refuses a start that could bring up no agent, before it claims anything.
 fn require_session(ctx: &Ctx<'_>) -> Result<(), Failure> {
-    if can_open(ctx) || gui_flag(&repos_table(ctx)?, "default", BUILTIN_GUI_DEFAULT)? {
+    if can_open(ctx) {
         return Ok(());
     }
 
     Err(Failure::say(
-        "no tmux session to start its agent in. Run `overbridge up --fresh`",
+        "no server to start its agent on. Start it with `overbridge serve`",
     ))
 }
 

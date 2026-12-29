@@ -1,6 +1,7 @@
 //! The one bounded wait for a child process, as `std` has no timed wait.
 //!
-//! Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
+//! A grandchild can hold a pipe open after its parent is gone, so a kill alone does not end a reader. Read a child's
+//! output through [`run`], [`capture`] or [`capture_group`].
 
 mod agent_env;
 mod program;
@@ -8,14 +9,21 @@ mod program;
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
 pub use program::{find_program, is_executable};
 
-use std::io::Read;
+use std::io::{ErrorKind, Read, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(5);
+
+/// The least time the pipes get to close once the child has exited, however close to its limit it did.
+const DRAIN_MIN: Duration = Duration::from_millis(100);
+
+/// How long what is left in the pipes may take to read once the wait is decided.
+const DRAIN_GRACE: Duration = Duration::from_millis(200);
 
 fn pause() {
     thread::park_timeout(POLL);
@@ -77,8 +85,9 @@ pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Resul
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    let start = Instant::now();
+    let stdout = Drain::start(child.stdout.take());
+    let stderr = Drain::start(child.stderr.take());
     let status = loop {
         if stop.load(Ordering::Relaxed) {
             drop(child.kill());
@@ -90,11 +99,14 @@ pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Resul
         }
         thread::park_timeout(STOP_POLL);
     };
+    let window = start.elapsed().saturating_add(DRAIN_GRACE);
+    stdout.done_within(start, window);
+    stderr.done_within(start, window);
 
     Ok(Output {
         status,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        stdout: stdout.take(),
+        stderr: stderr.take(),
     })
 }
 
@@ -106,16 +118,155 @@ pub struct Captured {
     pub stderr: String,
 }
 
-/// On its own thread, so a full pipe never stalls the child.
-fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
+/// A holder that keeps writing is read only while someone wants the bytes.
+fn keep(mut pipe: impl Read, sink: &Arc<Mutex<Vec<u8>>>) {
+    let mut chunk = [0; 8192];
 
-        if let Some(mut open) = pipe {
-            drop(open.read_to_end(&mut bytes));
+    while Arc::strong_count(sink) > 1 {
+        match pipe.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => sink
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(chunk.get(..read).unwrap_or_default()),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+}
+
+/// Reads a pipe on its own thread, so a full one never stalls the child, and keeps what it has read so far.
+struct Drain {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    reader: thread::JoinHandle<()>,
+}
+
+impl Drain {
+    fn start<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bytes);
+        let reader = thread::spawn(move || {
+            if let Some(open) = pipe {
+                keep(open, &sink);
+            }
+        });
+
+        Self { bytes, reader }
+    }
+
+    /// Whether the pipe closed before `window` since `start` ran out.
+    fn done_within(&self, start: Instant, window: Duration) -> bool {
+        while !self.reader.is_finished() && start.elapsed() < window {
+            pause();
         }
 
-        bytes
+        self.reader.is_finished()
+    }
+
+    fn take(self) -> Vec<u8> {
+        std::mem::take(&mut *self.bytes.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// Which processes a run takes with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// The caller's group: only the child is killed past the limit. A held stderr alone is not a timeout.
+    Shared,
+    /// Its own group, killed whole past the limit, so no grandchild outlives a late run.
+    Own,
+    /// Its own group, killed whole as soon as the child is done, late or not.
+    Swept,
+}
+
+/// A run that started and was reaped.
+#[derive(Debug)]
+pub struct Finished {
+    pub status: ExitStatus,
+    /// The child outlived the limit, or a pipe the caller needs was still held at it.
+    pub timed_out: bool,
+    /// What was read; partial when `timed_out`.
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+/// std signals one pid only, and the group id is the child's.
+fn kill_group(leader: u32) {
+    drop(
+        Command::new("kill")
+            .args(["-KILL", "--", &format!("-{leader}")])
+            .stderr(Stdio::null())
+            .status(),
+    );
+}
+
+/// Runs `command` with `input` on stdin (none when empty) and both outputs captured, back soon after `limit` at the
+/// latest.
+///
+/// # Errors
+/// The program could not start or be reaped.
+pub fn run(
+    command: &mut Command,
+    input: &[u8],
+    limit: Duration,
+    group: Group,
+) -> std::io::Result<Finished> {
+    if group != Group::Shared {
+        command.process_group(0);
+    }
+    let start = Instant::now();
+    let mut child = command
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = Drain::start(child.stdout.take());
+    let stderr = Drain::start(child.stderr.take());
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let input = input.to_vec();
+        // a child that exits before it reads closes the pipe: its status says why
+        thread::spawn(move || drop(stdin.write_all(&input)));
+    }
+    let exited = poll_for(&mut child, limit);
+    let mut timed_out = exited.is_none();
+    let status = if let Some(status) = exited {
+        status
+    } else {
+        if group != Group::Shared {
+            kill_group(child.id());
+        }
+        // the group kill spawns a program, which can fail, and the wait below has no limit
+        drop(child.kill());
+        child.wait()?
+    };
+
+    if group == Group::Swept && !timed_out {
+        kill_group(child.id());
+    }
+
+    if group != Group::Swept && !timed_out {
+        let window = limit.max(start.elapsed().saturating_add(DRAIN_MIN));
+        timed_out = !stdout.done_within(start, window)
+            || (group == Group::Own && !stderr.done_within(start, window));
+
+        if timed_out && group == Group::Own {
+            kill_group(child.id());
+        }
+    }
+    let window = start.elapsed().saturating_add(DRAIN_GRACE);
+    stdout.done_within(start, window);
+    stderr.done_within(start, window);
+
+    Ok(Finished {
+        status,
+        timed_out,
+        stdout: stdout.take(),
+        stderr: stderr.take(),
     })
 }
 
@@ -123,8 +274,30 @@ fn trimmed(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
-    trimmed(&reader.join().unwrap_or_default())
+fn finished(command: &mut Command, limit: Duration, group: Group) -> std::io::Result<Output> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let done = run(command, &[], limit, group)?;
+
+    if done.timed_out {
+        return Err(std::io::Error::new(
+            ErrorKind::TimedOut,
+            format!("{program} timed out after {}s", limit.as_secs()),
+        ));
+    }
+
+    Ok(Output {
+        status: done.status,
+        stdout: done.stdout,
+        stderr: done.stderr,
+    })
+}
+
+fn captured(output: &Output) -> Captured {
+    Captured {
+        success: output.status.success(),
+        stdout: trimmed(&output.stdout),
+        stderr: trimmed(&output.stderr),
+    }
 }
 
 /// [`capture`] with the exit status and the output bytes untouched.
@@ -132,40 +305,15 @@ fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
 /// # Errors
 /// As [`capture`].
 pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
-    let program = command.get_program().to_string_lossy().into_owned();
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let status = wait_within(&mut child, limit).ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            format!("{program} timed out after {}s", limit.as_secs()),
-        )
-    })?;
-
-    Ok(Output {
-        status,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
-    })
+    finished(command, limit, Group::Shared)
 }
 
 /// Runs with no stdin and both outputs captured.
 ///
 /// # Errors
-/// The program could not start, or ran past `limit` (`ErrorKind::TimedOut`).
+/// The program could not start, or it or a holder of its stdout ran past `limit` (`ErrorKind::TimedOut`).
 pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
-    let output = output_within(command, limit)?;
-
-    Ok(Captured {
-        success: output.status.success(),
-        stdout: trimmed(&output.stdout),
-        stderr: trimmed(&output.stderr),
-    })
+    output_within(command, limit).map(|output| captured(&output))
 }
 
 /// [`capture`] in its own process group, killed whole past `limit` so no grandchild outlives it.
@@ -173,44 +321,7 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
 /// # Errors
 /// As [`capture`].
 pub fn capture_group(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
-    let program = command.get_program().to_string_lossy().into_owned();
-    let start = Instant::now();
-    let mut child = command
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-
-    let status = poll_for(&mut child, limit);
-    let drained = || stdout.is_finished() && stderr.is_finished();
-
-    // a descendant can hold a pipe open after the child is gone
-    while status.is_some() && !drained() && start.elapsed() < limit {
-        pause();
-    }
-    let Some(status) = status.filter(|_| drained()) else {
-        // std signals one pid only, and the group id is the child's
-        drop(
-            Command::new("kill")
-                .args(["-KILL", "--", &format!("-{}", child.id())])
-                .status(),
-        );
-        drop(child.wait());
-
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            format!("{program} timed out after {}s", limit.as_secs()),
-        ));
-    };
-
-    Ok(Captured {
-        success: status.success(),
-        stdout: text(stdout),
-        stderr: text(stderr),
-    })
+    finished(command, limit, Group::Own).map(|output| captured(&output))
 }
 
 #[cfg(test)]
@@ -232,7 +343,7 @@ mod tests {
 
         let err = capture_group(&mut command, Duration::from_millis(500)).unwrap_err();
 
-        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(err.kind(), ErrorKind::TimedOut);
         let pid = std::fs::read_to_string(&file).unwrap();
         std::fs::remove_file(&file).unwrap();
         // the orphan is reaped by its new parent shortly after the kill
@@ -271,7 +382,7 @@ mod tests {
 
         let err = output_within(&mut command, Duration::from_millis(20)).unwrap_err();
 
-        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(err.kind(), ErrorKind::TimedOut);
     }
 
     #[test]
@@ -295,11 +406,52 @@ mod tests {
 
         assert_eq!(
             (late.kind(), late.to_string()),
-            (
-                std::io::ErrorKind::TimedOut,
-                "sleep timed out after 0s".to_owned()
-            )
+            (ErrorKind::TimedOut, "sleep timed out after 0s".to_owned())
         );
+    }
+
+    #[rstest]
+    #[case::stdout_held("sleep 20 2>/dev/null & echo out", None)]
+    #[case::stderr_held("sleep 20 >/dev/null & echo out", Some("out"))]
+    fn a_grandchild_holding_a_pipe_does_not_outlast_the_limit(
+        #[case] script: &str,
+        #[case] stdout: Option<&str>,
+    ) {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        let start = Instant::now();
+
+        let got = capture(&mut command, Duration::from_millis(500));
+
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(got.ok().map(|done| done.stdout).as_deref(), stdout);
+    }
+
+    #[test]
+    fn a_swept_run_keeps_the_output_of_a_child_that_left_a_grandchild() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 20 & cat"]);
+        let start = Instant::now();
+
+        let done = run(&mut command, b"in", Duration::from_secs(30), Group::Swept).unwrap();
+
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            (done.status.success(), done.timed_out, done.stdout),
+            (true, false, b"in".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_stopped_run_does_not_wait_for_a_grandchild() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 20 & echo out"]);
+        let start = Instant::now();
+
+        let done = output_unless(&mut command, &AtomicBool::new(false)).unwrap();
+
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(done.stdout, b"out\n".to_vec());
     }
 
     #[test]

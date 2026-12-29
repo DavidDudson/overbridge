@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use ob_sidebar::{Headline, sidebar_label};
 use ob_top_cmd::{App, AppStatus, Custom, Failure, Ide, Link, Side, Snapshot};
 use serde::Deserialize;
 
@@ -22,7 +21,6 @@ pub struct RepoAt {
 pub struct Scope {
     pub dir: String,
     pub repos: Vec<RepoAt>,
-    pub panes: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -33,13 +31,10 @@ pub struct ButtonState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Cache {
-    pub headline: Option<String>,
-    pub title: Option<String>,
     #[serde(default)]
     pub links: Vec<Link>,
     #[serde(default)]
     pub buttons: BTreeMap<String, ButtonState>,
-    pub message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -84,7 +79,7 @@ pub struct CustomButton {
 pub trait Reads {
     /// # Errors
     ///
-    /// The message the panel shows for the repo.
+    /// Why the repo cannot be read.
     fn repo(&self, ws: &str, at: &RepoAt) -> Result<RepoRead, Failure>;
     fn pr_json(&self, ws: &str, repo: &str, pr: u64) -> Option<String>;
 }
@@ -94,13 +89,6 @@ pub trait Reads {
 pub struct EditorEnv {
     pub ide: Option<String>,
     pub editor: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Extras {
-    pub usage: Option<String>,
-    pub cleanup: bool,
-    pub env: EditorEnv,
 }
 
 fn button_env(
@@ -134,7 +122,6 @@ struct Scan {
     apps: Vec<App>,
     custom: Vec<CustomButton>,
     ide: Option<Ide>,
-    problems: Vec<String>,
 }
 
 fn app_url(app: &AppRead) -> Option<String> {
@@ -144,13 +131,9 @@ fn app_url(app: &AppRead) -> Option<String> {
 }
 
 fn scan_repo(ws: &str, at: &RepoAt, cache: &Cache, reads: &dyn Reads, scan: &mut Scan) {
-    let read = match reads.repo(ws, at) {
-        Ok(found) => found,
-        Err(why) => {
-            scan.problems.push(format!("{}: {why}", at.repo));
-
-            return;
-        }
+    // a repo that cannot be read offers nothing
+    let Ok(read) = reads.repo(ws, at) else {
+        return;
     };
 
     if scan.ide.is_none() {
@@ -192,7 +175,7 @@ fn scan_repo(ws: &str, at: &RepoAt, cache: &Cache, reads: &dyn Reads, scan: &mut
     }
 }
 
-/// `want` is (repo, id). A button whose `status` has printed nothing is not drawn, so not found either.
+/// `want` is (repo, id). A button whose `status` has printed nothing is not offered, so not found either.
 #[must_use]
 pub fn custom_button_for(
     ws: &str,
@@ -230,36 +213,22 @@ pub fn snapshot(
     scope: &Scope,
     cache: &Cache,
     reads: &dyn Reads,
-    extras: &Extras,
+    env: &EditorEnv,
 ) -> Snapshot {
-    let mut scan = Scan {
-        problems: cache.message.iter().cloned().collect(),
-        ..Scan::default()
-    };
+    let mut scan = Scan::default();
 
     for at in &scope.repos {
         scan_repo(ws, at, cache, reads, &mut scan);
     }
-    let editor = editor_of(scan.ide, &extras.env);
-    let headline = Headline {
-        headline: cache.headline.clone(),
-        title: cache.title.clone(),
-    };
+    let editor = editor_of(scan.ide, env);
 
     Snapshot {
         ws: ws.to_owned(),
         dir: scope.dir.clone(),
         links: cache.links.clone(),
         apps: scan.apps,
-        headline: cache.headline.clone().filter(|text| !text.is_empty()),
-        title: Some(sidebar_label(ws, &headline)),
-        usage: extras.usage.clone(),
         ide: scan.ide,
         editor,
-        panes: scope.panes.clone(),
-        back: None,
-        cleanup: extras.cleanup,
-        message: (!scan.problems.is_empty()).then(|| scan.problems.join("; ")),
         custom: scan
             .custom
             .into_iter()

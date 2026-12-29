@@ -1,10 +1,10 @@
 //! The one way to spawn `gh`: time-limited, metered, with typed failures.
 
-use std::io::{Read, Write as _};
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::{self, JoinHandle};
+use std::process::{Command, Stdio};
 use std::time::Duration;
+
+use ob_spawn::Group;
 
 /// One `gh` call.
 #[derive(Debug, Clone, Copy)]
@@ -143,28 +143,14 @@ impl GhProcess {
 
 impl GhRunner for GhProcess {
     fn run<Word: AsRef<str>>(&self, call: &GhCall<'_, Word>) -> Result<GhOutput, CliError> {
-        let stdin = if call.input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        };
-        let mut child = self
-            .command(call)
-            .stdin(stdin)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let input = call.input.map_or(&[][..], str::as_bytes);
+        let done = ob_spawn::run(&mut self.command(call), input, call.limit, Group::Shared)
             .map_err(CliError::Spawn)?;
-        // detached: a child that never reads it must not hold up the limit
-        if let Some((text, mut pipe)) = call.input.zip(child.stdin.take()) {
-            let bytes = text.as_bytes().to_vec();
-
-            drop(thread::spawn(move || pipe.write_all(&bytes)));
+        if done.timed_out {
+            return Err(timed_out(call));
         }
-        let out = drain(child.stdout.take());
-        let err = drain(child.stderr.take());
-        let status = finished(&mut child, call)?;
-        let (stdout, stderr) = (text(out), text(err));
+        let status = done.status;
+        let (stdout, stderr) = (text(&done.stdout), text(&done.stderr));
 
         ob_meter::gh::ran(call.args, (!status.success()).then_some(stderr.as_str()));
         if status.success() {
@@ -184,7 +170,8 @@ impl GhRunner for GhProcess {
             .stdin(Stdio::null())
             .spawn()
             .map_err(CliError::Spawn)?;
-        let status = finished(&mut child, call)?;
+        let status =
+            ob_spawn::wait_within(&mut child, call.limit).ok_or_else(|| timed_out(call))?;
 
         ob_meter::gh::ran(call.args, None);
 
@@ -193,14 +180,9 @@ impl GhRunner for GhProcess {
 }
 
 /// A run past its limit is charged too: it may have reached GitHub.
-fn finished<Word: AsRef<str>>(
-    child: &mut Child,
-    call: &GhCall<'_, Word>,
-) -> Result<ExitStatus, CliError> {
-    ob_spawn::wait_within(child, call.limit).ok_or_else(|| {
-        ob_meter::gh::ran(call.args, None);
-        CliError::TimedOut(call.limit)
-    })
+fn timed_out<Word: AsRef<str>>(call: &GhCall<'_, Word>) -> CliError {
+    ob_meter::gh::ran(call.args, None);
+    CliError::TimedOut(call.limit)
 }
 
 /// The one place `gh`'s message text decides a failure's kind.
@@ -212,22 +194,8 @@ fn failure(exit: Box<GhExit>) -> CliError {
     }
 }
 
-/// On its own thread, so a full pipe never stalls the child.
-fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-
-        if let Some(mut open) = pipe {
-            drop(open.read_to_end(&mut bytes));
-        }
-        bytes
-    })
-}
-
-fn text(reader: JoinHandle<Vec<u8>>) -> String {
-    String::from_utf8_lossy(&reader.join().unwrap_or_default())
-        .trim()
-        .to_owned()
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
 #[cfg(test)]
@@ -263,6 +231,7 @@ mod tests {
         "failed Some(2) data boom"
     )]
     #[case::too_slow("exec sleep 5", "timed out")]
+    #[case::grandchild_holds_stdout("sleep 5 2>/dev/null & echo out", "timed out")]
     fn a_run_is_classified(#[case] script: &str, #[case] want: &str) {
         let limit = Duration::from_millis(if want == "timed out" { 50 } else { 10_000 });
 
