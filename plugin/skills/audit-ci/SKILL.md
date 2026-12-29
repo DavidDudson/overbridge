@@ -27,7 +27,7 @@ overbridge gh api 'repos/<owner>/<repo>/actions/runs?event=pull_request&status=c
 jq -r '.[].databaseId' <scratch>/runs.json | xargs -I RUN overbridge gh api --paginate "repos/<owner>/<repo>/actions/runs/RUN/jobs?filter=all&per_page=100" --jq '.jobs[]' > <scratch>/jobs.jsonl
 ```
 
-Add `--workflow <name>` for one workflow. This costs one API call per run; on a rate limit, stop and report the smaller sample.
+For one workflow, list its runs from `repos/<owner>/<repo>/actions/workflows/<file>/runs` instead. This costs one API call per run; on a rate limit, stop and report the smaller sample.
 
 ## 2. Compute
 

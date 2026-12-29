@@ -1,0 +1,22 @@
+{
+  "name": "bash-curl-github-api-allowed-stable",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "curl https://api.github.com/user"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

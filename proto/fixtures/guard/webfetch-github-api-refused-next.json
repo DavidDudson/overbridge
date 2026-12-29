@@ -1,0 +1,25 @@
+{
+  "name": "webfetch-github-api-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "WebFetch",
+    "tool_input": {
+      "url": "https://api.github.com/repos/o/r",
+      "prompt": "read it"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "A direct request to api.github.com is refused: use `overbridge gh api 'repos/o/r'`. overbridge meters and caches GitHub calls."
+  }
+}

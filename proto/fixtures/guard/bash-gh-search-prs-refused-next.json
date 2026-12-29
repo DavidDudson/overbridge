@@ -1,0 +1,24 @@
+{
+  "name": "bash-gh-search-prs-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh search prs crash"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "`gh search prs` is refused: use `overbridge gh search <query> --type prs` (filters go in the query, such as `author:x`). It keeps the server's cached reads current. For another repository add `--repo <owner/name>`"
+  }
+}

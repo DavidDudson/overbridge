@@ -1,0 +1,24 @@
+{
+  "name": "bash-gh-run-list-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh run list"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "`gh run list` is refused: use `overbridge pr checks` for a PR, or `overbridge ci main [repo] --logs` for the default branch. It keeps the server's cached reads current."
+  }
+}

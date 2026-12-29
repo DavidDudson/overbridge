@@ -1,0 +1,22 @@
+{
+  "name": "bash-gh-run-list-allowed-stable",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh run list"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

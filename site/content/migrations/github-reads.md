@@ -25,7 +25,7 @@ Replace the calls:
 | `gh issue create`, `edit`, `comment`, `close`, `reopen` | `overbridge item create`, `edit`, `comment`, `close`, `reopen` |
 | `gh pr create`, `edit`, `ready`, `merge` | `overbridge gh pr create`, `edit`, `ready`, `merge` |
 | `gh pr list`, `gh pr checks` | `overbridge gh prs`, `overbridge gh pr-state` |
-| `gh pr checkout` | `overbridge checkout <repo> #<pr>` |
+| `gh pr checkout` | `overbridge checkout <repo> '#<pr>'` |
 | `gh run view`, `gh run rerun` | `overbridge ci logs`, `overbridge ci rerun` |
 | `gh search issues`, `prs` | `overbridge gh search` |
 | `curl https://api.github.com/...`, and any other `gh` form | `overbridge gh api <endpoint>` |

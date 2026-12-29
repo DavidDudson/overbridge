@@ -1,7 +1,7 @@
 //! The refusal of direct GitHub access: `gh` calls of the nouns below and requests to api.github.com.
 
 use crate::gh_write::without_repo;
-use ob_shellview::Invocation;
+use ob_shellview::{Invocation, command_invocations};
 
 /// Whether direct GitHub access is refused: it is from the next major release.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -245,7 +245,7 @@ const FORMS: [Form; 22] = [
             "--draft",
             "-d",
         ],
-        instead: "`overbridge gh prs [--head <branch>] [--search <text>] [--state s]`",
+        instead: "`overbridge gh prs (--head <branch> | --search <text>) [--state s]`",
         fields: &PR_FIELDS,
         note: REPO,
     },
@@ -293,7 +293,7 @@ const FORMS: [Form; 22] = [
         noun: "pr",
         subs: &["checkout", "co"],
         uncovered: &[],
-        instead: "`overbridge checkout <repo> #<pr>`",
+        instead: "`overbridge checkout <repo> '#<pr>'`",
         fields: &[],
         note: "",
     },
@@ -317,7 +317,7 @@ const FORMS: [Form; 22] = [
         noun: "run",
         subs: &["rerun"],
         uncovered: &[],
-        instead: "`overbridge ci rerun [repo] [--pr <n>] [--check <name>]`",
+        instead: "`overbridge ci rerun [repo] [--pr <n>] --check <name>` (by run id: `overbridge gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/rerun-failed-jobs`)",
         fields: &[],
         note: "",
     },
@@ -343,9 +343,49 @@ const FORMS: [Form; 22] = [
 pub(crate) fn refusal(calls: &[Invocation]) -> Option<String> {
     calls.iter().find_map(|call| match call.program.as_str() {
         "gh" => refused(&call.args),
-        program if HTTP_CLIENTS.contains(&program) => refused_request(&call.args),
+        program if HTTP_CLIENTS.contains(&program) => {
+            refused_request(&targets(program, &call.args))
+        }
+        "eval" => refusal(&command_invocations(&call.args.join(" "))),
+        "find" | "flock" | "watch" => wrapped_refusal(&call.args),
         _ => None,
     })
+}
+
+/// A wrapper runs its words as a command: from a `gh` or HTTP client word on, or one quoted script.
+fn wrapped_refusal(args: &[String]) -> Option<String> {
+    let runs = args.iter().position(|word| {
+        matches!(word.as_str(), "gh" | "overbridge" | "ws" | "ob")
+            || HTTP_CLIENTS.contains(&word.as_str())
+    });
+
+    match runs.and_then(|at| args.get(at..)) {
+        Some([program, ..]) if matches!(program.as_str(), "overbridge" | "ws" | "ob") => None,
+        Some([program, rest @ ..]) if program == "gh" => refused(rest),
+        Some([program, rest @ ..]) => refused_request(&targets(program, rest)),
+        _ => args
+            .iter()
+            .find_map(|word| refusal(&command_invocations(word))),
+    }
+}
+
+/// The words of a client call that may name its destination: a curl or wget data value is not one.
+fn targets(program: &str, args: &[String]) -> Vec<String> {
+    let data_flags: &[&str] = match program {
+        "curl" | "curlie" => &CURL_DATA,
+        "wget" => &WGET_DATA,
+        _ => &[],
+    };
+
+    args.iter()
+        .enumerate()
+        .filter(|(at, _)| {
+            at.checked_sub(1)
+                .and_then(|before| args.get(before))
+                .is_none_or(|before| !data_flags.contains(&before.as_str()))
+        })
+        .map(|(_, word)| word.clone())
+        .collect()
 }
 
 /// [`refusal`] without the `gh` writes, for a caller that may not write at all.
@@ -366,7 +406,16 @@ pub(crate) fn refused(args: &[String]) -> Option<String> {
     let rest: Vec<&str> = words.collect();
     let sub = *rest.first()?;
 
-    if rest.iter().any(|word| matches!(*word, "--help" | "-h")) {
+    let asks_help = |(at, word): (usize, &&str)| {
+        let is_value = at
+            .checked_sub(1)
+            .and_then(|before| rest.get(before))
+            .is_some_and(|before| before.starts_with('-'));
+
+        !is_value && matches!(*word, "--help" | "-h")
+    };
+
+    if rest.iter().enumerate().any(asks_help) {
         return None;
     }
 
@@ -389,10 +438,38 @@ pub(crate) fn refused(args: &[String]) -> Option<String> {
 /// The programs whose URL arguments are requests.
 const HTTP_CLIENTS: [&str; 6] = ["curl", "curlie", "wget", "http", "https", "xh"];
 
+const CURL_DATA: [&str; 17] = [
+    "-d",
+    "--data",
+    "--data-ascii",
+    "--data-binary",
+    "--data-raw",
+    "--data-urlencode",
+    "--json",
+    "-F",
+    "--form",
+    "--form-string",
+    "-H",
+    "--header",
+    "-e",
+    "--referer",
+    "-A",
+    "--user-agent",
+    "-b",
+];
+const WGET_DATA: [&str; 4] = ["--post-data", "--body-data", "--header", "--referer"];
+
 /// The path of a URL on api.github.com, without its leading slash.
 fn api_path(word: &str) -> Option<&str> {
     let url = word.strip_prefix("--url=").unwrap_or(word);
-    let address = url.split_once("://").map_or(url, |(_, address)| address);
+    let address = match url.split_once(':') {
+        Some((scheme, rest))
+            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") =>
+        {
+            rest.trim_start_matches('/')
+        }
+        _ => url,
+    };
     let (authority, path) = address.split_once('/').unwrap_or((address, ""));
     let host = authority
         .rsplit('@')
@@ -459,6 +536,15 @@ mod tests {
     #[case::pr_merge("gh pr merge 3 --squash", "overbridge gh pr merge")]
     #[case::pr_checkout("gh pr checkout 3", "overbridge checkout")]
     #[case::pr_comment("gh pr comment 3 -b hi", "overbridge gh api")]
+    #[case::pr_list_bare("gh pr list", "(--head <branch> | --search <text>)")]
+    #[case::flock("flock .lock gh api repos/o/r", "overbridge gh api")]
+    #[case::find("find . -exec gh pr view 3 ;", "overbridge gh issues")]
+    #[case::watch("watch -n 5 'gh pr checks 3'", "overbridge gh pr-state")]
+    #[case::eval("eval 'gh pr view 3'", "overbridge gh issues")]
+    #[case::flock_curl("flock .lock curl https://api.github.com/user", "'user'")]
+    #[case::help_as_body("gh pr comment 3 --body --help", "overbridge gh api")]
+    #[case::one_slash("curl https:/api.github.com/user", "'user'")]
+    #[case::three_slashes("curl https:///api.github.com/user", "'user'")]
     #[case::run_view("gh run view 9 --log-failed", "overbridge ci logs")]
     #[case::run_list("gh run list -L 5", "overbridge ci main")]
     #[case::run_rerun("gh run rerun 9 --failed", "overbridge ci rerun")]
@@ -491,6 +577,8 @@ mod tests {
     #[case::website("curl https://github.com/o/r")]
     #[case::header("curl -H 'Host: api.github.com' https://example.com")]
     #[case::data("curl -d '{\"u\":\"https://api.github.com\"}' https://example.com")]
+    #[case::data_url("curl --data https://api.github.com/user https://example.com")]
+    #[case::wrapped_overbridge("flock .lock overbridge gh api repos/o/r")]
     #[case::not_a_request("rg api.github.com src")]
     fn lets_the_rest_pass(#[case] command: &str) {
         assert_eq!(refusal(&command_invocations(command)), None);

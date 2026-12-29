@@ -1,0 +1,24 @@
+{
+  "name": "bash-gh-pr-view-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr view 3"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "`gh pr view` is refused: use `overbridge gh issues <n> [--body] [--comments]` (find `<n>`, checks and threads with `overbridge gh pr-state`). It keeps the server's cached reads current. For another repository add `--repo <owner/name>`"
+  }
+}

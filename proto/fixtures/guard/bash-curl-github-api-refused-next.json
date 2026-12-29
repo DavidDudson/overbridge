@@ -1,0 +1,24 @@
+{
+  "name": "bash-curl-github-api-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "curl https://api.github.com/user"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "A direct request to api.github.com is refused: use `overbridge gh api 'user'`. overbridge meters and caches GitHub calls."
+  }
+}
