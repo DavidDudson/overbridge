@@ -51,11 +51,11 @@ overbridge rm <name> [--force]                    # refuses with uncommitted cha
                                           # an orphan (a workspace folder that status does not list)
 overbridge cleanup [--json] [--no-fetch]          # report which workspaces and orphans can go (remove, review,
                                           # rebind, ask, keep); removes nothing. The cleanup skill acts on it
-overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
-                                                  # --wait-inbox: an inbox event (checks, review, CI, blocker) thaws it; unsaved work is kept
+overbridge pause <name> [--prune] [--drop-worktree]    # paused: stop apps, write a handoff, close the tab; the next inbox event resumes it
+overbridge icebox <name> [--prune] [--drop-worktree]   # iceboxed: the same, but only thaw revives it; refuses with unsaved work
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
-overbridge wait <name> --until <condition> [--icebox] # inbox event when a PR merges, breaks or passes (pr-merged:|pr-broken:|pr-passes:<pr>) an issue gets a PR, merges or closes (issue-pr:|issue-merged:|issue-closed:<issue>), main passes (main-passes:<repo>), CPU calms (cpu-below:50/10m) or a time passes (after:2h); --icebox freezes until then; a workspace with a wait is not removed by itself
-overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged sends an inbox event that thaws it; thaw clears a block)
+overbridge wait <name> --until <condition> [--pause] # inbox event when a PR merges, breaks or passes (pr-merged:|pr-broken:|pr-passes:<pr>) an issue gets a PR, merges or closes (issue-pr:|issue-merged:|issue-closed:<issue>), main passes (main-passes:<repo>), CPU calms (cpu-below:50/10m) or a time passes (after:2h); --pause pauses it until then; a workspace with a wait is not removed by itself
+overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged sends an inbox event that thaws it, or from the next major release leaves it iceboxed; thaw clears a block)
 overbridge block <name> --on-pr <owner/name#n|url>   # freeze until that PR (anyone's) merges, or its CI fails or it conflicts on a new head; the watch reads it and thaws with a note, a PR closed unmerged included (needs watch.enabled)
 overbridge thaw <name> [--prompt text]            # reopen an iceboxed workspace; its agent resumes, reads the handoff, then does --prompt (else the handoff's Next); recreates dropped worktrees
 overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- args]
