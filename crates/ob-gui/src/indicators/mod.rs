@@ -7,6 +7,8 @@ use ob_proto::gui::{Inbox, TaskLeft, TaskStatus};
 
 use crate::lucide::Lucide;
 
+pub(crate) const NOTHING: &str = "Nothing has been sent to this agent.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     Inbox,
@@ -196,7 +198,7 @@ pub(crate) fn clean(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
-fn age(secs: u64) -> String {
+pub(crate) fn age(secs: u64) -> String {
     if secs < 60 {
         return "just now".to_owned();
     }
@@ -253,7 +255,7 @@ fn inbox_body(inbox: &Inbox) -> Body {
 
     listed(
         vec![("Unread", run(false)), ("Earlier", run(true))],
-        "Nothing has been sent to this agent.",
+        NOTHING,
     )
 }
 

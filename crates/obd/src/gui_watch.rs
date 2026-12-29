@@ -191,7 +191,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
                 .map(str::to_owned)
                 .to_vec()
         }
-        "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "inbox" => agent_workspace(name).map_or_else(Vec::new, |ws| {
+            vec!["sidebar".to_owned(), format!("inbox:{ws}")]
+        }),
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
         // what a workspace's step list is read from
@@ -739,7 +741,7 @@ mod tests {
     #[case("agent", "@root.turn.json", &["agent:@root"])]
     #[case("context", "@root.json", &["agent:@root"])]
     #[case("context", "ws1.json", &[])]
-    #[case("inbox", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json", &["sidebar", "inbox:ws1"])]
     #[case("inbox", "ws1.json.tmp", &[])]
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
@@ -757,7 +759,7 @@ mod tests {
     #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue", "prs:prs"])]
     #[case("check-queue", "order.state", &["checks", "checks:queue", "prs:prs"])]
     #[case("check-queue", ".order.state.tmp", &[])]
-    #[case("inbox", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json", &["sidebar", "inbox:ws1"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
     #[case("decorators", "a.started.json", &[])]
     #[case("decorators", "a@tickets.json", &["worklist"])]

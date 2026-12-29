@@ -987,6 +987,59 @@ fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    let drawn = ["alt-u", "alt-k", "alt-u", "alt-u"].map(|chord| {
+        cx.simulate_keystrokes(chord);
+        cx.run_until_parked();
+        ["inbox-panel", "tasks-panel"].map(|panel| cx.debug_bounds(panel).is_some())
+    });
+
+    assert_eq!(
+        drawn,
+        [[true, false], [false, true], [true, false], [false, false]]
+    );
+}
+
+#[gpui::test]
+fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    shell.update(cx, |shell, cx| {
+        let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
+        header_host::peek_indicator(shell, press, cx);
+        let inbox = r#"{"ws":"work","handled":1,"events":[{"category":"info","summary":"Old",
+            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1}]}"#;
+        shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
+    });
+    cx.run_until_parked();
+    let row = |cx: &mut VisualTestContext| cx.debug_bounds("inbox-row-old").expect("a row");
+    let closed = row(cx);
+    cx.simulate_click(closed.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let chosen = shell.read_with(cx, |shell, _| shell.docked.opened("old"));
+    assert_eq!(chosen, Some(true));
+}
+
+#[gpui::test]
 fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {

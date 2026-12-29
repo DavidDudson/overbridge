@@ -364,6 +364,8 @@ controls! {
     TABLE_ROW => "table.row",
     TABLE_SORT => "table.sort",
     TASKS_PANEL_HIDE => "tasks.panel-hide",
+    INBOX_PANEL_HIDE => "inbox.panel-hide",
+    INBOX_PANEL_ROW => "inbox.panel-row",
     TURNS_ROW => "turns.row",
     TURNS_TOGGLE => "turns.toggle",
     WORKSPACE_CRITERIA => "workspace.criteria",

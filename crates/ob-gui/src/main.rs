@@ -55,6 +55,8 @@ mod hatch;
 mod hold;
 mod hold_banner;
 mod icon;
+mod inbox_panel;
+mod inbox_panel_view;
 mod indicators;
 mod indicators_view;
 mod key_groups;
