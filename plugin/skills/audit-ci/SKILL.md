@@ -23,8 +23,8 @@ Free text, all optional: a repo (`owner/name`, default: this worktree's), a work
 Put every file in the scratchpad. Sample finished pull request runs:
 
 ```sh
-gh run list -R <owner>/<repo> --event pull_request --status completed --limit 100 --json databaseId,workflowName,headBranch,headSha,conclusion,createdAt > <scratch>/runs.json
-jq -r '.[].databaseId' <scratch>/runs.json | xargs -I RUN gh api --paginate "repos/<owner>/<repo>/actions/runs/RUN/jobs?filter=all&per_page=100" --jq '.jobs[]' > <scratch>/jobs.jsonl
+overbridge gh api 'repos/<owner>/<repo>/actions/runs?event=pull_request&status=completed&per_page=100' --jq '[.workflow_runs[] | {databaseId: .id, workflowName: .name, headBranch: .head_branch, headSha: .head_sha, conclusion, createdAt: .created_at}]' > <scratch>/runs.json
+jq -r '.[].databaseId' <scratch>/runs.json | xargs -I RUN overbridge gh api --paginate "repos/<owner>/<repo>/actions/runs/RUN/jobs?filter=all&per_page=100" --jq '.jobs[]' > <scratch>/jobs.jsonl
 ```
 
 Add `--workflow <name>` for one workflow. This costs one API call per run; on a rate limit, stop and report the smaller sample.
@@ -50,7 +50,7 @@ All times are minutes. Take every number in the report from this file.
 
 ## 3. Explain failures
 
-For the top ten `failures` rows, read one or two examples with `mcp__overbridge__ci_logs {"repo": "<repo>", "job": "<id>"}`. For a repo this workspace does not hold, use `gh run view -R <owner>/<repo> --job <id> --log-failed`. Group rows by cause, not by job, and give each cause:
+For the top ten `failures` rows, read one or two examples with `mcp__overbridge__ci_logs {"repo": "<repo>", "job": "<id>"}`. For a repo this workspace does not hold, use `overbridge gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`. Group rows by cause, not by job, and give each cause:
 
 | Cause | Catch it locally with |
 | --- | --- |
@@ -65,7 +65,7 @@ Say when the local command already exists and was evidently not run.
 
 ## 4. Find work a PR does not need
 
-Read the workflow files and the slowest jobs' definitions from the default branch (`git show origin/<default>:<path>`, or `gh api` for another repo). Look for:
+Read the workflow files and the slowest jobs' definitions from the default branch (`git show origin/<default>:<path>`, or `overbridge gh api` for another repo). Look for:
 
 - jobs that run whatever the diff touches: path filters, affected-only targets
 - packaging, release or full-platform builds that could run on the default branch or nightly. A job that is never `sole` in `failures` caught nothing on its own in the sample.

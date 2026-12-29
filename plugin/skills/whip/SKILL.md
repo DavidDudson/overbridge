@@ -64,7 +64,7 @@ If the record has an `error`, the @prs list could not be read fresh (`listAt` sa
 
 Otherwise, unless `--dry-run`, start a workspace for each `pickup` entry, as the orchestrator brief says for a PR with no workspace:
 
-1. Find its head branch: `gh pr view <url> --json headRefName -q .headRefName`.
+1. Find its head branch: `overbridge gh api 'repos/<owner>/<repo>/pulls/<n>' --jq .head.ref`.
 2. Find its item: `mcp__overbridge__item_from_branch {"branch": "<branch>"}` (`null` when it names none).
 3. Call `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"], "prompt": "/pickup <url>"}`. `<repo>` is the entry's `registeredRepo`. With no item, pass `"task": "pr-<number>"` instead of `ids`.
 
@@ -105,6 +105,6 @@ For a workspace row, `sent` is `sent`, `skipped`, or `dry-run` when nothing was 
 
 ## Rules
 
-- Stay read-only apart from `overbridge start` for a `pickup` PR. Run no `overbridge checkout`, `mcp__overbridge__pr_record`, `gh pr edit`, `gh pr ready`, `gh pr merge` or git write. A step that seems to need one belongs to the workspace session, so put it in the message as a finding, not as an instruction.
+- Stay read-only apart from `overbridge start` for a `pickup` PR. Run no `overbridge checkout`, `mcp__overbridge__pr_record`, `overbridge gh pr edit`, `overbridge gh pr ready`, `overbridge gh pr merge` or git write. A step that seems to need one belongs to the workspace session, so put it in the message as a finding, not as an instruction.
 - Don't message the orchestrator itself, and don't message a session twice in one run.
 - Don't message a done workspace "just in case". A session told to continue with nothing to do spends its context deciding that.

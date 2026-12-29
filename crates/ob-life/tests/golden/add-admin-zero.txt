@@ -644,7 +644,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   Never `git switch`, `git checkout <branch>`, or `gh pr checkout`.
 - You cannot take a branch, PR or issue that another workspace claims (`feat/383-x` claims issue 383, so
   `fix/383-y` elsewhere is refused). If `overbridge checkout` refuses, stop and tell the user.
-- After `gh pr create`, run `overbridge pr <repo>` to record the PR against this workspace.
+- After `overbridge gh pr create`, run `overbridge pr <repo>` to record the PR against this workspace.
 - `overbridge status` shows this workspace's claims. `overbridge status --all` shows every workspace.
 - `overbridge release <repo>` frees a branch you finished. `overbridge cleanup mark --reason <why> [--items a,b]` (or `release --cleanup --reason <why>`) tells the orchestrator that the workspace ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked). A commit, push or PR clears the mark.
 - A run that ships no PR (ticket filing, audit, chore, spike, split, duplicate) ends with a mark, or the workspace stays open: once the whole task is done, run `overbridge cleanup mark --reason <why> [--items <every id you filed>]` unasked. First write any result that is only in this chat to a `.md` file in the scratchpad: the mark removes the workspace, and scratch reports are saved. Never when the user is to read the result or follow up with you (an investigation or a plan they asked for), when you were also asked to implement something, when filing was a step in other work (a spin-off, tech debt found on the way), or while anything is uncommitted or unpushed, a task is open or a question waits on the user.
@@ -710,10 +710,10 @@ access to other workspaces and direct branch switching. Do not work around it.
   `--continue` and a task when a review bot comments, a conflict appears or CI fails.
 - Read GitHub through `overbridge gh`, not one `gh pr view` / `gh pr list` per item: `overbridge gh issues <n>...` (issues and PRs
   mixed, in one GraphQL call), `overbridge gh pr-state [<n>...]` (checks, mergeability, review decision, unresolved threads),
-  `overbridge gh diff <n>` (a PR's diff, printed with no age), `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`, `overbridge gh list`. For default-branch CI use the `main_ci` tool, not `gh run list` unless it reports no current read. They read
+  `overbridge gh diff <n>` (a PR's diff, printed with no age), `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`, `overbridge gh list`. For default-branch CI use the `main_ci` tool, not a run listing through `overbridge gh api`, unless it reports no current read. They read
   the server's shared cache and print the age of each answer. Add `--fresh` before you act on one (right after a push, before a
   merge, when you resolve review threads). Merged PRs and closed issues never change, so they are not read again. If you loop
-  per-item `gh` reads, the guard sends it back with the exact command. It answers a second one within two minutes once. Write issues with `overbridge item create|edit|comment|close|reopen`, PRs with `gh`.
+  per-item `gh` reads, the guard sends it back with the exact command. It answers a second one within two minutes once. Write issues with `overbridge item create|edit|comment|close|reopen`, PRs with `overbridge gh pr create|edit|ready|merge`.
 - Never wait on CI. Do not use `gh pr checks --watch`, `gh run watch` or poll loop. The guard refuses them. Push, then stop. The watch takes
   every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
   review bot comments. Read the checks once with the `pr_checks` tool when you need them.

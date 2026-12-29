@@ -55,7 +55,7 @@ Resolve with `gh` against an explicit repo. Take `<owner>/<repo>` from a PR URL;
 Resolution rules:
 - Exactly one PR → take its `headRefName`, `number`, `url`.
 - Multiple → show them (title and link), ask which.
-- None, but the branch exists on origin (`gh api repos/<owner>/<repo>/branches/<branch>` succeeds) → tell the user there's no PR; ask whether to check out and review the branch anyway or stop.
+- None, but the branch exists on origin (`overbridge gh api repos/<owner>/<repo>/branches/<branch>` succeeds) → tell the user there's no PR; ask whether to check out and review the branch anyway or stop.
 - Nothing found → report what was searched, stop.
 
 Confirm the resolved repo, branch and PR back to the user.

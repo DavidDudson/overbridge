@@ -9,6 +9,7 @@ Every workspace gets a generated `.claude/settings.json` with an `overbridge gua
 - No raw `git switch`, `git checkout <branch>`, `gh pr checkout` or `git worktree`.
 - Only an allow list of `gh stack` commands: `init`, `add`, `up`, `down`, `top`, `bottom`, `push`, `submit`, `rebase`, `sync`, `view`.
 - No workspace admin commands.
+- From the next major release, no `gh pr`, `gh issue`, `gh run`, `gh search` or `gh api` and no request to `api.github.com`. The refusal names the overbridge command to use. `OVERBRIDGE_NEXT=1` turns it on now.
 - No waiting with `sleep`. A sleep in a waiting loop, or a sleep of 30 seconds or more, is refused, and the refusal names what to use instead, such as `overbridge wait`. A short pause is allowed. `check-wake: false` turns this off.
 
 Each workspace also gets a private scratch folder, `<root>/.overbridge/tmp/<ws>`, set as its agent's `TMPDIR`.

@@ -1,0 +1,7 @@
+description = "In a terminal, the guard refuses an agent's gh pr view and a curl to api.github.com, naming the overbridge command, and lets gh stack view run."
+width = 1280
+height = 720
+video = "cli-guard-gh-7817cea7.mp4"
+video_sha256 = "7817cea745932ae5812e5de9bf856a6fd6f06a698b500764324744225a94b347"
+poster = "cli-guard-gh-1611138c.png"
+poster_sha256 = "1611138cd3aaa953b4698b2e17a434d39ac86f3918e5246c231b8a30a9c24989"

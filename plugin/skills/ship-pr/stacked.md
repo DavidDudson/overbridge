@@ -17,10 +17,10 @@ Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict 
 "Base" below is the branch the PR targets, **not the default branch**. Resolve a PR number or URL to a branch first:
 
 ```sh
-BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
+BASE_BRANCH=$(overbridge gh api 'repos/{owner}/{repo}/pulls/<number>' --jq .head.ref)
 ```
 
-**Policy.** `mcp__overbridge__stack_policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `gh pr create --base <layer below>` replace `gh stack`. Style `none`: base every PR on the default branch.
+**Policy.** `mcp__overbridge__stack_policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `mcp__overbridge__gh_pr_create {"base": "<layer below>"}` replace `gh stack`. Style `none`: base every PR on the default branch.
 
 ## Pick the shape
 
@@ -64,17 +64,17 @@ The head is left out: after `git rebase --onto` it differs from origin on purpos
 Run it again right before `gh stack push`. On a `stop`, don't push: show the user what it found. A lower branch already overwritten has its old head in `git reflog show origin/<branch>`. To restore it:
   1. `git push --force-with-lease=<branch>:<bad-sha> origin <good-sha>:refs/heads/<branch>`
   2. `git branch -f <branch> <good-sha>`
-  3. `gh pr reopen <pr>`
+  3. `overbridge gh api -X PATCH 'repos/{owner}/{repo}/pulls/<pr>' -f state=open`
 
   Ask before running any of it.
 
 ## What differs from a normal PR
 
-- **Submit** with `gh stack submit --auto` (no confirmation needed on a repo you own or with `localReview` false). It pushes every layer, opens or updates one PR per layer with the right base chaining, and injects the navigation table. The PR must end up a **draft** based on `$BASE_BRANCH`; if it opened ready, `gh pr ready --undo <pr>`. `gh stack view` must show the chain `<default> ← base ← head`; a PR with only a base field is not done.
+- **Submit** with `gh stack submit --auto` (no confirmation needed on a repo you own or with `localReview` false). It pushes every layer, opens or updates one PR per layer with the right base chaining, and injects the navigation table. The PR must end up a **draft** based on `$BASE_BRANCH`; if it opened ready, `mcp__overbridge__gh_pr_ready {"number": "<pr>", "undo": true}`. `gh stack view` must show the chain `<default> ← base ← head`; a PR with only a base field is not done.
 - **Scope the body to this layer.** The bullets cover only `git diff "$BASE_BRANCH"...HEAD`; never claim what another layer delivers. A planned test condition proven in another layer counts as covered here.
 - **Receipts**: one manifest per layer; the "before" is the stack base (`origin/$BASE_BRANCH`), never the default branch, which would credit this PR with the layers below it. Screenshot the layer that owns the visual change; a layer that only moves code gets a written reason, not a duplicate image.
 - **Counterpart-PR links** go above the stack navigation table, on the layer carrying the change only.
 - **Merge conflicts, or a change on the base the stack needs** (or merge state `BEHIND`; being behind alone is no reason): run `gh stack sync`, then `gh stack push`. The sync fetches, rebases the whole stack onto its bases and updates PR targets; it never orphans upper branches. Never plain-`git rebase` one mid-stack branch.
-- **When the base's PR merges**, this one must target the default branch before it merges (GitHub retargets it only when it deletes the merged branch); merged into the dead base, its change never lands. A squash-merged base's commits are not ancestors of the default branch. So `gh stack sync` (or `git rebase --onto origin/<default> <old-base-head>`) drops that layer cleanly (after `--onto`, also `gh pr edit --base <default>`), where a plain rebase replays duplicates. Tell the user the stack collapses on merge.
+- **When the base's PR merges**, this one must target the default branch before it merges (GitHub retargets it only when it deletes the merged branch); merged into the dead base, its change never lands. A squash-merged base's commits are not ancestors of the default branch. So `gh stack sync` (or `git rebase --onto origin/<default> <old-base-head>`) drops that layer cleanly (after `--onto`, also `mcp__overbridge__gh_pr_edit {"base": "<default>"}`), where a plain rebase replays duplicates. Tell the user the stack collapses on merge.
 - **Rebase the whole stack onto the latest default branch** with `gh stack rebase`; never `merge-main`, which is for a single branch.
 - Drive the layers **bottom PR first**, the one that can merge. Each layer needs its own mob-review before its push and its own Copilot and CodeRabbit request. The watch follows every layer and wakes the workspace with the layer whose CI failed or whose review landed.
