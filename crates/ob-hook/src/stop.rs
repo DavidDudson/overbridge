@@ -5,13 +5,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
-use std::process::Stdio;
-use std::sync::{LazyLock, mpsc};
-use std::thread;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use ob_proc::{Proc, ProcFs};
 use ob_shellview::js::{self, replace_with};
+use ob_spawn::Group;
 use ob_turn::context;
 use ob_turn::usage::{self, remember_context, take_transcript};
 use regress::Regex;
@@ -227,33 +226,11 @@ const PS_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// `ps -A` output; `None` when it cannot run or outlives `PS_TIMEOUT`.
 fn ps_output() -> Option<String> {
-    let mut child = std::process::Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,stat=,comm="])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
+    let mut command = std::process::Command::new("ps");
+    command.args(["-A", "-o", "pid=,ppid=,stat=,comm="]);
+    let done = ob_spawn::run(&mut command, &[], PS_TIMEOUT, Group::Shared).ok()?;
 
-    thread::spawn(move || {
-        let mut buf = Vec::new();
-        let read = stdout.read_to_end(&mut buf).is_ok();
-
-        tx.send((read, buf)).unwrap_or_default();
-    });
-
-    if let Ok((true, buf)) = rx.recv_timeout(PS_TIMEOUT) {
-        child.wait().ok()?;
-
-        Some(String::from_utf8_lossy(&buf).into_owned())
-    } else {
-        child.kill().unwrap_or_default();
-        child.wait().unwrap_or_default();
-
-        None
-    }
+    (!done.timed_out).then(|| String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
 pub(crate) fn list_procs() -> Vec<Proc> {

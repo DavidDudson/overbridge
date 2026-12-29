@@ -1,9 +1,8 @@
-use std::io::Read as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
+use std::process::Command;
 use std::time::Duration;
+
+use ob_spawn::Group;
 
 /// Stdout of `git -C dir args` on exit 0; `None` when it cannot run, fails or exceeds `timeout`. `index` becomes
 /// `GIT_INDEX_FILE`.
@@ -14,39 +13,15 @@ pub(crate) fn run(
     timeout: Duration,
 ) -> Option<String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.arg("-C").arg(dir).args(args);
 
     if let Some(index) = index {
         cmd.env("GIT_INDEX_FILE", index);
     }
+    let done = ob_spawn::run(&mut cmd, &[], timeout, Group::Shared).ok()?;
 
-    let mut child = cmd.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
-
-    thread::spawn(move || {
-        let mut buf = Vec::new();
-        let read = stdout.read_to_end(&mut buf).is_ok();
-        tx.send((read, buf)).unwrap_or_default();
-    });
-
-    if let Ok((true, buf)) = rx.recv_timeout(timeout) {
-        let status = child.wait().ok()?;
-
-        status
-            .success()
-            .then(|| String::from_utf8_lossy(&buf).into_owned())
-    } else {
-        child.kill().unwrap_or_default();
-        child.wait().unwrap_or_default();
-
-        None
-    }
+    (!done.timed_out && done.status.success())
+        .then(|| String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
 pub(crate) fn run_trim(

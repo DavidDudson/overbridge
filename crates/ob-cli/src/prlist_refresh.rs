@@ -8,15 +8,14 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::io::Read as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ob_config::{RootLayers, load_root_layers};
 use ob_prlist::{Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply, Reuse, split_reuse};
+use ob_spawn::Group;
 use regress::Regex;
 use serde_json::{Map, Value};
 
@@ -139,68 +138,30 @@ fn run_command(cmd: &[String], dir: Option<&Path>, limit: Duration) -> Option<Do
     let (program, args) = cmd.split_first()?;
     let mut command = Command::new(program);
 
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.args(args);
 
     if let Some(folder) = dir {
         command.current_dir(folder);
     }
-    let mut child = command.spawn().ok()?;
-    let (tx, rx) = mpsc::channel();
+    let done = ob_spawn::run(&mut command, &[], limit, Group::Shared).ok()?;
 
-    if let Some(mut pipe) = child.stdout.take() {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            pipe.read_to_end(&mut buf).unwrap_or_default();
-            tx.send((true, buf)).unwrap_or_default();
+    if done.timed_out {
+        return Some(Done {
+            ok: false,
+            code: Some(124),
+            stdout: String::new(),
+            stderr: format!("{program} timed out after {}s", limit.as_secs()),
         });
     }
-
-    if let Some(mut pipe) = child.stderr.take() {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            pipe.read_to_end(&mut buf).unwrap_or_default();
-            tx.send((false, buf)).unwrap_or_default();
-        });
-    }
-    let deadline = Instant::now()
-        .checked_add(limit)
-        .unwrap_or_else(Instant::now);
-    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-
-    for _ in 0..2 {
-        let wait = deadline.saturating_duration_since(Instant::now());
-        let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
-            child.kill().unwrap_or_default();
-            drop(child.wait());
-
-            return Some(Done {
-                ok: false,
-                code: Some(124),
-                stdout: String::new(),
-                stderr: format!("{program} timed out after {}s", limit.as_secs()),
-            });
-        };
-
-        if is_stdout {
-            stdout = buf;
-        } else {
-            stderr = buf;
-        }
-    }
-    let code = child.wait().ok().and_then(|text_s| text_s.code());
-    let said = String::from_utf8_lossy(&stderr);
+    let code = done.status.code();
+    let said = String::from_utf8_lossy(&done.stderr);
     ob_meter::gh::spawned(program, args, code == Some(0), &said);
 
     Some(Done {
         ok: code == Some(0),
         code,
-        stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
-        stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
+        stdout: js_trim(&String::from_utf8_lossy(&done.stdout)).to_owned(),
+        stderr: js_trim(&said).to_owned(),
     })
 }
 
