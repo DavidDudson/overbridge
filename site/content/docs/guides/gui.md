@@ -69,6 +69,12 @@ The diff header switches what is compared and the layout. **Churn** shows how ma
 
 {{<demo name="gui-diff-header" />}}
 
+## Your pull requests
+
+The Reviews screen lists your own pull requests beside the reviews asked of you. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack and `r` reads the list again. A silenced row is marked, and an action that fails stays on screen until the next one.
+
+{{<demo name="gui-pr-list" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
