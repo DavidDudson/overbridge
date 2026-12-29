@@ -1,6 +1,7 @@
 //! On-disk primitives for files several processes, older releases included, write at once.
 //! The files stay byte-compatible with what those releases wrote.
 
+mod armada_items;
 pub mod armada_priority;
 mod atomic;
 pub mod capacity;
@@ -22,6 +23,7 @@ mod rolling;
 mod shared;
 mod stamp;
 
+pub use armada_items::armada_items;
 pub use atomic::{
     UpdateError, move_path, read_json, update_json, update_json_then, write_atomic,
     write_atomic_mode, write_json,

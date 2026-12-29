@@ -137,7 +137,7 @@ fn a_workspace_that_is_not_iceboxed_is_refused_and_a_bad_call_prints_the_usage()
 
     assert_eq!(
         (warm.code, warm.err.as_str()),
-        (1, "overbridge: w1 is not iceboxed")
+        (1, "overbridge: w1 is not paused or iceboxed")
     );
     assert_eq!(
         (usage.code, usage.err.as_str()),
@@ -256,6 +256,45 @@ fn wake_w4(agent: &str, reason: Option<&str>, category: &str) -> Res<Woken> {
     let iceboxed = state(&world)?.pointer("/workspaces/w4/iceboxed").is_some();
 
     Ok((ran.out.trim().to_owned(), iceboxed, obd.typed()))
+}
+
+#[test]
+fn a_manual_thaw_of_a_stranded_workspace_drops_the_waits_that_cannot_be_met() -> Res<()> {
+    let obd = server()?;
+    let world = world("go")?;
+    let mut marked = state(&world)?;
+    let record = marked
+        .pointer_mut("/workspaces/w4")
+        .and_then(Value::as_object_mut)
+        .ok_or("no w4 record")?;
+    record.insert(
+        "iceboxed".to_owned(),
+        serde_json::json!({"since": "2026-01-01T00:00:00Z", "reason": "inbox-wait"}),
+    );
+    record.insert(
+        "waits".to_owned(),
+        serde_json::json!([{"kind": "after", "since": "2026-01-01T00:00:00Z"}]),
+    );
+    record.insert(
+        "stranded".to_owned(),
+        serde_json::json!({"at": "2026-01-01T00:00:00Z", "why": "closed"}),
+    );
+    std::fs::write(
+        world.root.join(".overbridge/state.json"),
+        serde_json::to_string_pretty(&marked)?,
+    )?;
+
+    let ran = run(&obd, &world, &["thaw", "w4"])?;
+    let thawed = state(&world)?["workspaces"]["w4"].clone();
+
+    assert_eq!(
+        (ran.code, thawed.get("waits"), thawed.get("stranded")),
+        (0, None, None),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
 }
 
 #[test]

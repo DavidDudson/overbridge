@@ -5,6 +5,7 @@
 //! fail closed: a workspace the state does not list, cannot be read, or marks as removing, iceboxed, admin or review is
 //! never served, and a build folder is only deleted for a workspace the state proves is gone.
 
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use ob_lsp::policy::Key;
@@ -51,9 +52,14 @@ pub fn plain_segment(name: &str) -> bool {
             .all(|item| item.is_ascii_alphanumeric() || matches!(item, '-' | '_' | '.'))
 }
 
-/// Why a workspace is not served, or none when it is.
+/// Why a workspace is not served, or none when it is. `items_of(armada)` is its items, true for a stalled one; it only
+/// words the refusal of a held workspace.
 #[must_use]
-pub fn refusal(ws: &str, state: Option<&State>) -> Option<&'static str> {
+pub fn refusal(
+    ws: &str,
+    state: Option<&State>,
+    items_of: &dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
+) -> Option<&'static str> {
     let Some(state) = state else {
         return Some("workspace state is unreadable");
     };
@@ -69,7 +75,11 @@ pub fn refusal(ws: &str, state: Option<&State>) -> Option<&'static str> {
     } else if item.removing.is_some() {
         Some("the workspace is being removed")
     } else if item.iceboxed.is_some() {
-        Some("the workspace is iceboxed")
+        Some(match item.held_phrase(items_of) {
+            "paused" => "the workspace is paused",
+            "in local review" => "the workspace is in local review",
+            _ => "the workspace is iceboxed",
+        })
     } else if item.lsp.is_none() {
         Some(NOT_OPTED_IN)
     } else {
@@ -86,7 +96,7 @@ pub fn marker_plan(state: &State, existing: &[String]) -> (Vec<String>, Vec<Stri
     let served: Vec<String> = state
         .workspaces
         .keys()
-        .filter(|ws| plain_segment(ws) && refusal(ws, Some(state)).is_none())
+        .filter(|ws| plain_segment(ws) && refusal(ws, Some(state), &|_| None).is_none())
         .cloned()
         .collect();
     let add = served
@@ -110,7 +120,7 @@ pub fn marker_plan(state: &State, existing: &[String]) -> (Vec<String>, Vec<Stri
 /// skips this check then.
 #[must_use]
 pub fn is_unserved(root: &Path, key: &Key, state: Option<&State>) -> bool {
-    locate(root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
+    locate(root, &key.root).is_none_or(|found| refusal(&found.ws, state, &|_| None).is_some())
 }
 
 /// Whether the state proves the workspace is gone or going, so its build folder may be deleted. An unreadable state proves
@@ -211,7 +221,7 @@ mod tests {
     #[case::orchestration("@perf", Some("an orchestration tab has no language server"))]
     #[case::unknown("nobody", Some("not a registered workspace"))]
     fn only_a_live_workspace_is_served(#[case] ws: &str, #[case] want: Option<&str>) {
-        assert_eq!(refusal(ws, Some(&world())), want);
+        assert_eq!(refusal(ws, Some(&world()), &|_| None), want);
     }
 
     #[rstest]
@@ -235,8 +245,28 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_on_a_stalled_armada_item_is_refused_as_iceboxed() {
+        let state: State =
+            serde_json::from_value(serde_json::json!({"version": 1, "workspaces": {"w": {
+                "created": "x", "repos": {},
+                "iceboxed": {"since": "x", "reason": "blocked",
+                    "blocked": {"armada": "night", "onItem": "app#7"}},
+            }}}))
+            .expect("state");
+        let stalled = |_: &str| Some(BTreeMap::from([("app#7".to_owned(), true)]));
+
+        assert_eq!(
+            refusal("w", Some(&state), &stalled),
+            Some("the workspace is iceboxed")
+        );
+    }
+
+    #[test]
     fn an_unreadable_state_serves_nothing_and_deletes_nothing() {
-        assert_eq!(refusal("live", None), Some("workspace state is unreadable"));
+        assert_eq!(
+            refusal("live", None, &|_| None),
+            Some("workspace state is unreadable")
+        );
         assert!(!is_gone("live", None));
     }
 

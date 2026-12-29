@@ -11,6 +11,7 @@ use ob_cli::{Env, GitCli, natural};
 use serde_json::{Map, Value, json};
 
 use crate::git::{AheadGit, GitProc};
+use crate::prs_triage::held_of;
 use crate::{Exit, Io, Server};
 
 /// Hours a draft may sit unpushed before its conflicts, red CI and lag behind the base wait (the root `watch.draft-hold-hours`).
@@ -85,7 +86,8 @@ pub(crate) struct ClaimFact {
 pub(crate) struct WsFact {
     pub name: String,
     pub agent: String,
-    pub iceboxed: bool,
+    /// How it is held, none for one that is not.
+    pub held: Option<&'static str>,
     pub proposals: u64,
     pub claims: Vec<ClaimFact>,
 }
@@ -201,12 +203,10 @@ pub(crate) fn judge(ws: &WsFact) -> Verdict {
         let mut reasons: Vec<&str> = ws.claims.iter().map(claim_skip).collect();
 
         reasons.dedup();
-        let reason = if ws.iceboxed {
-            "iceboxed".to_owned()
-        } else if reasons.is_empty() {
-            "detached, no claim".to_owned()
-        } else {
-            reasons.join("; ")
+        let reason = match ws.held {
+            Some(held) => held.to_owned(),
+            None if reasons.is_empty() => "detached, no claim".to_owned(),
+            None => reasons.join("; "),
         };
 
         return Verdict {
@@ -462,7 +462,7 @@ fn facts(
                     .filter(|agent| !agent.is_empty())
                     .unwrap_or("claude")
                     .to_owned(),
-                iceboxed: entry.get("iceboxed").is_some_and(|value| !value.is_null()),
+                held: held_of(&env.meta(), entry),
                 proposals: open_proposals(env, name),
                 claims,
             })

@@ -72,6 +72,7 @@ lucide! {
     PanelRightClose => "panel-right-close",
     PanelRightOpen => "panel-right-open",
     Paperclip => "paperclip",
+    Pause => "pause",
     Pencil => "pencil",
     Play => "play",
     Plus => "plus",

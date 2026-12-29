@@ -231,7 +231,7 @@ fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
     git(&tree, &["commit", "-q", "--allow-empty", "-m", "one"])?;
     fs::write(
         meta.join("state.json"),
-        r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}},"iceboxed":{"reason":"paused"}}}}"#,
+        r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}},"iceboxed":{"since":"2026-01-01T00:00:00Z","reason":"paused"}}}}"#,
     )?;
     let env = Env {
         root: dir.path(),
@@ -254,11 +254,11 @@ fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
     );
     assert_eq!(
         said(&["local-review", "ready", "--summary", "s"]),
-        "w is marked for local review, but the Local review tab does not list it: it is iceboxed (paused). Thaw it.\n"
+        "w is marked for local review, but the Local review tab does not list it: it is paused. Thaw it.\n"
     );
     assert_eq!(
         said(&["local-review", "status", "--ws", "w"]),
-        "w is not listed in the Local review tab: it is iceboxed (paused). Thaw it.\n"
+        "w is not listed in the Local review tab: it is paused. Thaw it.\n"
     );
 
     fs::write(

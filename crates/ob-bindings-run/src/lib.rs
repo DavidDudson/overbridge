@@ -299,9 +299,11 @@ fn send(
         };
 
         if workspace.iceboxed.is_some() {
+            let held = workspace.held_phrase(|armada| ob_fs::armada_items(&meta, armada));
+
             return failed(
                 label,
-                &format!("{to} is iceboxed, so no agent is running. Thaw it first"),
+                &format!("{to} is {held}, so no agent is running. Thaw it first"),
             );
         }
     }

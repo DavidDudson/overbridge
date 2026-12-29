@@ -2061,7 +2061,7 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
         shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
         cx.simulate_keystrokes(screen);
         cx.run_until_parked();
-        let count = cx.debug_bounds("rail-iceboxed").expect("a count");
+        let count = cx.debug_bounds("rail-paused").expect("a count");
 
         shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
         cx.simulate_click(count.center(), gpui::Modifiers::default());
@@ -2517,7 +2517,7 @@ fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut Test
             "../../../proto/fixtures/gui/gui-sidebar.full.json"
         ))
         .expect("reads the fixture");
-    let ws = controller.workspaces().cards()[0].ws.clone();
+    let ws = "ws1".to_owned();
     controller.open_workspace(&ws);
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {

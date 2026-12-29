@@ -548,7 +548,11 @@
                 },
                 "icebox": {
                   "type": "boolean",
-                  "description": "Also freeze the workspace until a condition is met [boolean, e.g. true]"
+                  "description": "Old name of pause, refused from the next major release [boolean, e.g. true]"
+                },
+                "pause": {
+                  "type": "boolean",
+                  "description": "Also pause the workspace until a condition is met [boolean, e.g. true]"
                 }
               },
               "required": [

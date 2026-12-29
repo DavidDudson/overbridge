@@ -446,12 +446,7 @@ fn wake_one(
                     pending_commands(&file)
                 ),
             )?;
-            journal(
-                tick,
-                ws,
-                Note::done,
-                "iceboxed to wait for its queued checks",
-            );
+            journal(tick, ws, Note::done, "paused to wait for its queued checks");
             report.iceboxed.push(ws.to_owned());
 
             Ok(())

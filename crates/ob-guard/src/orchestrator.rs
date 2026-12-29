@@ -151,8 +151,8 @@ fn gh_read(group: &str) -> Option<&'static [&'static str]> {
 /// An empty action list allows all.
 fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     let actions: &'static [&'static str] = match sub {
-        "status" | "ahead" | "whoami" | "gh" | "next" | "start" | "rm" | "icebox" | "block"
-        | "wait" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup"
+        "status" | "ahead" | "whoami" | "gh" | "next" | "start" | "rm" | "icebox" | "pause"
+        | "block" | "wait" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup"
         | "release" | "up" | "layout" | "diff" | "history" | "help" | "--help" | "-h"
         | "version" | "--version" | "ext" => &[],
         "pr" => &["checks"],

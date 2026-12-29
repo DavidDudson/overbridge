@@ -132,6 +132,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["thaw"],
     &["next"],
     &["icebox"],
+    &["pause"],
     &["block"],
     &["wait"],
     &["armada"],
@@ -196,6 +197,11 @@ impl Ctx<'_> {
             err: &mut *self.err,
         }
     }
+}
+
+/// Whether the next major's behaviour is on.
+pub(crate) fn next_major(ctx: &Ctx<'_>) -> bool {
+    ob_proc::next_major() || (ctx.var)("OVERBRIDGE_NEXT").as_deref() == Some("1")
 }
 
 /// Where lifecycle passes say what they did.
@@ -295,6 +301,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
+        ["pause", rest @ ..] => icebox::pause(&mut ctx, rest),
         ["armada", rest @ ..] => armada::run(&mut ctx, rest),
         ["block", rest @ ..] => block::run(&mut ctx, rest),
         ["wait", rest @ ..] => wait::run(&mut ctx, rest),

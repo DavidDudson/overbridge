@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data with one workspace in every group: paused ones, which resume by themselves, are listed apart from iceboxed ones, which wait for you."
+width = 1280
+height = 720
+video = "gui-paused-iceboxed-7d388ce7.mp4"
+video_sha256 = "7d388ce7fe820fc93901ac453b402fcf89af5903e435887cabe1caa4044f3e83"
+poster = "gui-paused-iceboxed-1231b986.png"
+poster_sha256 = "1231b9863ffbd0c4057d6149ba591271ded278af1f46dfa4c3973f36d9eaabd8"

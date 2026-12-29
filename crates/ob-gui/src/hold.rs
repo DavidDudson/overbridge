@@ -85,6 +85,35 @@ fn blocked_label(hold: &Hold) -> String {
     )
 }
 
+fn check_waits(hold: &Hold) -> Vec<HoldWait> {
+    hold.checks
+        .iter()
+        .map(|check| HoldWait {
+            checks: true,
+            ..wait(format!("check {check}"))
+        })
+        .collect()
+}
+
+/// Only one with no tab can be thawed; a `Stranded` hold keeps its tab.
+fn stranded(hold: &Hold) -> HoldFace {
+    let tabless = hold.reason != HoldReason::Stranded;
+
+    HoldFace {
+        kind: HoldKind::Gone,
+        label: "trigger gone".to_owned(),
+        why: "What it waited for can no longer happen.",
+        waits: hold.why.clone().map(wait).into_iter().collect(),
+        thaws: if tabless {
+            YOU
+        } else {
+            "Tell its agent what to do next."
+        },
+        since: hold.since,
+        thaw: tabless,
+    }
+}
+
 pub(crate) fn words(hold: &Hold) -> HoldFace {
     let face = |kind, label: &str, why, waits, thaws| HoldFace {
         kind,
@@ -104,6 +133,7 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
     };
 
     match hold.reason {
+        _ if hold.why.is_some() && hold.reason != HoldReason::Blocked => stranded(hold),
         HoldReason::Blocked if hold.gone => face(
             HoldKind::Gone,
             "blocker gone",
@@ -112,7 +142,10 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
             } else {
                 "What it waited on was removed or closed without merging."
             },
-            blockers(hold),
+            blockers(hold)
+                .into_iter()
+                .chain(hold.why.clone().map(wait))
+                .collect(),
             YOU,
         ),
         HoldReason::Blocked => {
@@ -153,13 +186,7 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
             HoldKind::Check,
             "waiting on a check",
             "Its agent ended to wait for a check.",
-            hold.checks
-                .iter()
-                .map(|check| HoldWait {
-                    checks: true,
-                    ..wait(format!("check {check}"))
-                })
-                .collect(),
+            check_waits(hold),
             "Thaws when the check reports.",
         ),
         HoldReason::InboxWait => face(
@@ -179,7 +206,10 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
                 "Resumes when the machine is calm.",
             )
         },
-        HoldReason::ArmadaPaused | HoldReason::Frozen | HoldReason::Unknown => {
+        HoldReason::ArmadaPaused
+        | HoldReason::Frozen
+        | HoldReason::Stranded
+        | HoldReason::Unknown => {
             let (label, why, thaws) = stopped(hold.reason);
 
             face(HoldKind::Frozen, label, why, Vec::new(), thaws)
@@ -196,7 +226,7 @@ fn stopped(reason: HoldReason) -> (&'static str, &'static str, &'static str) {
             "Thaws when the armada is resumed.",
         )
     } else {
-        ("frozen", "Frozen by hand.", YOU)
+        ("iceboxed", "Iceboxed by hand.", YOU)
     }
 }
 
@@ -228,6 +258,8 @@ mod tests {
     fn hold(reason: HoldReason) -> Hold {
         Hold {
             reason,
+            standing: None,
+            why: None,
             since: None,
             pr: None,
             workspace: None,
@@ -339,7 +371,7 @@ mod tests {
             ),
             (
                 hold(HoldReason::Unknown),
-                (HoldKind::Frozen, "frozen", Vec::new(), true),
+                (HoldKind::Frozen, "iceboxed", Vec::new(), true),
             ),
         ];
 

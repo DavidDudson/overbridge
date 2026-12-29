@@ -8,7 +8,7 @@ use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::order::{is_removing, sidebar_tabs};
-use crate::state::read_state_value;
+use crate::state::{held_phrase, read_state_value};
 use crate::window;
 
 const USAGE: &str = "usage: overbridge go <n>|<name>|next|prev";
@@ -71,7 +71,10 @@ fn tabless_hint(ctx: &Ctx<'_>, arg: &str) -> String {
     if is_removing(record, ctx.now_ms) {
         format!(": {arg} is being removed")
     } else if record.contains_key("iceboxed") {
-        format!(": {arg} is iceboxed. `overbridge thaw {arg}` reopens it")
+        format!(
+            ": {arg} is {}. `overbridge thaw {arg}` reopens it",
+            held_phrase(&ctx.env.meta(), record)
+        )
     } else {
         format!(": {arg} has no tab. `overbridge tab {arg}` opens it")
     }

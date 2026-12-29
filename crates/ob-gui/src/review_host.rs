@@ -307,7 +307,7 @@ fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> 
         lines.push(ViewLine::plain("Nothing waits for review", Token::InkMuted));
     }
     for (at, row) in rows.iter().enumerate() {
-        let ice = if row.iceboxed { " · iceboxed" } else { "" };
+        let ice = if row.iceboxed { " · tab closed" } else { "" };
         let risks = if row.risks == 0 {
             String::new()
         } else {

@@ -5,13 +5,14 @@
 //! the flag, the daemon's sweep reconciles it with state, and the hook reads it (a stat, no state parse).
 
 use std::fs;
+use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::state::{require_ws, with_state, workspace};
+use crate::state::{held_phrase, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge lsp enable|disable [--ws <name>]";
 
@@ -19,17 +20,20 @@ const USAGE: &str = "usage: overbridge lsp enable|disable [--ws <name>]";
 pub(crate) const MARKER_DIR: &str = "lsp-optin";
 
 /// Why a workspace cannot opt in, or none when it can.
-fn refusal(name: &str, record: &Map<String, Value>) -> Option<&'static str> {
+fn refusal(meta: &Path, name: &str, record: &Map<String, Value>) -> Option<String> {
     if ob_proc::tree::is_orchestration_tab(name) {
-        Some("an orchestration tab has no language server")
+        Some("an orchestration tab has no language server".to_owned())
     } else if record.contains_key("admin") {
-        Some("an admin workspace has no language server")
+        Some("an admin workspace has no language server".to_owned())
     } else if record.contains_key("review") {
-        Some("a review workspace has no language server")
+        Some("a review workspace has no language server".to_owned())
     } else if record.contains_key("removing") {
-        Some("the workspace is being removed")
+        Some("the workspace is being removed".to_owned())
     } else if record.contains_key("iceboxed") {
-        Some("the workspace is iceboxed. Thaw it first")
+        Some(format!(
+            "the workspace is {}. Thaw it first",
+            held_phrase(meta, record)
+        ))
     } else {
         None
     }
@@ -37,6 +41,7 @@ fn refusal(name: &str, record: &Map<String, Value>) -> Option<&'static str> {
 
 /// Set or clear the flag on `record`; whether it changed.
 fn apply(
+    meta: &Path,
     name: &str,
     record: &mut Map<String, Value>,
     on: bool,
@@ -45,7 +50,7 @@ fn apply(
     if !on {
         return Ok(record.remove("lsp").is_some());
     }
-    if let Some(why) = refusal(name, record) {
+    if let Some(why) = refusal(meta, name, record) {
         return Err(Failure::say(format!("{name}: {why}")));
     }
     if record.contains_key("lsp") {
@@ -73,8 +78,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or(Failure::Fallback)?;
+    let meta = ctx.env.meta();
     let changed = with_state(ctx, |_ctx, state| {
-        apply(&name, workspace(state, &name)?, on, &since)
+        apply(&meta, &name, workspace(state, &name)?, on, &since)
     })?;
     let marker = ctx.env.meta().join(MARKER_DIR).join(&name);
 
@@ -160,7 +166,13 @@ mod tests {
     ) {
         let mut item = record(before);
 
-        let got = apply(name, &mut item, on, "2026-01-01T00:00:00.000Z");
+        let got = apply(
+            Path::new(""),
+            name,
+            &mut item,
+            on,
+            "2026-01-01T00:00:00.000Z",
+        );
 
         assert_eq!(
             got.map_err(|failure| failure.to_string()),

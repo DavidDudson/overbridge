@@ -31,7 +31,7 @@ pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
             row.group
                 .as_deref()
                 .and_then(Group::from_key)
-                .is_some_and(|group| group.block() == Block::NeedsYou)
+                .is_some_and(|group| group.waits_on_user(logged_out(row)))
         })
         .flat_map(|row| [row.item_url.clone(), row.item.clone()])
         .flatten()
@@ -184,7 +184,7 @@ pub(crate) fn rail<'a>(cards: &'a [Card], armadas: &[ArmadaHead], listing: Listi
         }
         // By the card's state, not its heading: a decorator's grouping renames `block`.
         match card.group.as_deref().and_then(Group::from_key) {
-            Some(group) if group.block() != Block::NeedsYou => {
+            Some(group) if !group.waits_on_user(card.face.logged_out) => {
                 states.entry(group).or_default().push(card.ws.clone());
             }
             // Alt reaches 1 to 9 only, and the plate has room for one digit.
@@ -538,6 +538,10 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
     }
 }
 
+fn logged_out(row: &SidebarRow) -> bool {
+    row.agent.state.as_str() == "login"
+}
+
 fn face(row: &SidebarRow) -> Face {
     let state = row.state.as_ref();
 
@@ -582,6 +586,7 @@ fn face(row: &SidebarRow) -> Face {
             edits: turn.edits.unwrap_or(0),
         }),
         inbox: row.inbox_unread.unwrap_or(0),
+        logged_out: logged_out(row),
         task_tally: task_tally(row),
         tallies: tallies(row),
         hold: row.hold.as_ref().map(crate::hold::words),
@@ -751,6 +756,38 @@ mod tests {
             .collect();
 
         assert_eq!(numbers[8..], [Some(9), None]);
+    }
+
+    #[test]
+    fn a_logged_out_workspace_keeps_its_rail_plate() {
+        let card = |ws: &str, logged_out: bool| ob_gui_api::Card {
+            ws: ws.to_owned(),
+            activity: Activity::Idle,
+            claims: Vec::new(),
+            iceboxed: false,
+            blocked: false,
+            review: false,
+            group: Some("paused".to_owned()),
+            waiting_since: None,
+            face: Face {
+                logged_out,
+                ..Face::default()
+            },
+            block: block_of(Some("paused")),
+            tasks: None,
+            since: None,
+            background: false,
+        };
+        let cards = [card("asleep", false), card("expired", true)];
+
+        let shown = rail(&cards, &[], Listing::Own);
+        let plates: Vec<_> = shown
+            .plates
+            .iter()
+            .map(|(card, _)| card.ws.as_str())
+            .collect();
+
+        assert_eq!(plates, ["expired"]);
     }
 
     #[test]

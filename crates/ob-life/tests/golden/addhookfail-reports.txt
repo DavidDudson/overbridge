@@ -640,8 +640,9 @@ access to other workspaces and direct branch switching. Do not work around it.
 - A change to the root `config.yml` (a guard rule that keeps blocking you, a default the user asks for) is a proposal, never a
   hand edit or a workaround. Read it with the Read tool, then run `overbridge guard propose --why <reason> --diff <unified diff of config.yml>` (tool `guard_propose`).
   The user applies it. For a blocked command, use `overbridge request`. The `@requests` tab lists requests, not proposals.
-- `overbridge icebox <workspace>` pauses a workspace you will not touch for a while (no process, no tab; claims stay).
-  Commit and push first. `overbridge thaw <workspace>` brings it back.
+- `overbridge icebox <workspace>` sets aside a workspace you will not touch for a while (no process, no tab; claims stay).
+  Commit and push first. It stays until `overbridge thaw <workspace>`. `overbridge pause <workspace>` instead resumes on a
+  check, review, CI or blocker inbox event.
 - One workspace per work item. For a different item, do not switch this one. Run
   `overbridge start <repo> <id>`, which opens the item's own workspace and tab.
 - Stacked PRs (`gh stack`): a claim covers every layer of its stack. `gh stack init/add/up/down/top/bottom`,

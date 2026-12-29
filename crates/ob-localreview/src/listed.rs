@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{ReviewRow, Risk};
-use ob_proto::state::review_approved;
+use ob_proto::state::{Standing, record_standing, review_approved};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -50,7 +50,7 @@ pub enum Unlisted {
     Unreadable(String),
     #[error("it has no local-review mark. Run local_review_ready")]
     NoMark,
-    #[error("it is iceboxed ({0}). Thaw it")]
+    #[error("it is {0}. Thaw it")]
     Iceboxed(String),
     #[error("it is being removed")]
     Removing,
@@ -81,6 +81,8 @@ pub struct Probe<'a> {
     pub alive: &'a dyn Fn(u32) -> bool,
     /// `head_of(ws, repo)` is the commit a worktree is at.
     pub head_of: &'a dyn Fn(&str, &str) -> Option<String>,
+    /// `items_of(armada)` is its items, true for a stalled one.
+    pub items_of: &'a dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
 }
 
 impl std::fmt::Debug for Probe<'_> {
@@ -153,9 +155,18 @@ pub fn review_row(
         let mark = item.local_review.as_ref().ok_or(Unlisted::NoMark)?;
 
         if let Some(ice) = &item.iceboxed {
-            return Err(Unlisted::Iceboxed(
-                ice.reason.clone().unwrap_or_else(|| "no reason".to_owned()),
-            ));
+            let held = record
+                .as_object()
+                .and_then(|record| record_standing(record, probe.items_of))
+                .unwrap_or(Standing::Iceboxed)
+                .phrase();
+            let reason = ice.reason.as_deref().unwrap_or("no reason");
+
+            return Err(Unlisted::Iceboxed(if reason == held {
+                held.to_owned()
+            } else {
+                format!("{held} ({reason})")
+            }));
         }
 
         if item
@@ -226,7 +237,7 @@ mod tests {
                 None,
             ),
             (
-                json!({ "repos": claimed, "localReview": mark, "iceboxed": { "reason": "paused" } }),
+                json!({ "repos": claimed, "localReview": mark, "iceboxed": { "since": "t0", "reason": "paused" } }),
                 "aaa",
                 Some(Unlisted::Iceboxed("paused".to_owned())),
             ),
@@ -277,11 +288,38 @@ mod tests {
                     now_ms: 0,
                     alive: &|_| false,
                     head_of: &|_, _| Some(head.to_owned()).filter(|sha| !sha.is_empty()),
+                    items_of: &|_| None,
                 },
             );
 
             assert_eq!(found.err(), expected, "{record}");
         }
+    }
+
+    #[test]
+    fn a_workspace_on_a_stalled_armada_item_is_refused_as_iceboxed() {
+        let record = json!({
+            "localReview": {"at": "t", "heads": {"app": "aaa"}},
+            "iceboxed": {"since": "t", "reason": "blocked",
+                "blocked": {"armada": "night", "onItem": "app#7"}},
+        });
+
+        let found = review_row(
+            &json!({}),
+            "w",
+            &record,
+            Probe {
+                now_ms: 0,
+                alive: &|_| false,
+                head_of: &|_, _| None,
+                items_of: &|_| Some(BTreeMap::from([("app#7".to_owned(), true)])),
+            },
+        );
+
+        assert_eq!(
+            found.err(),
+            Some(Unlisted::Iceboxed("iceboxed (blocked)".to_owned()))
+        );
     }
 
     #[test]
@@ -294,6 +332,7 @@ mod tests {
                 now_ms: 0,
                 alive: &|_| false,
                 head_of: &|_, _| None,
+                items_of: &|_| None,
             },
         );
 

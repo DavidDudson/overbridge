@@ -954,7 +954,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
         let item = item?;
         if !takes_tasks(&*self.port, item) {
-            return Some("the workspace takes no tasks: a review, being removed or iceboxed");
+            return Some(
+                "the workspace takes no tasks: a review, being removed, paused or iceboxed",
+            );
         }
         (agent_up && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
             .then_some("the agent is busy")

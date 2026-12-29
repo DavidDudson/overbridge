@@ -225,6 +225,7 @@ fn unlisted(env: &Env<'_>, git: &impl GitRead, name: &str) -> Result<Option<Unli
         now_ms: env.now_ms,
         alive: &env.alive,
         head_of: &|ws, repo| git.head_sha(&worktree(env, ws, repo)),
+        items_of: &|armada| ob_fs::armada_items(env.meta, armada),
     };
 
     Ok(review_row(&state, name, record, probe).err())

@@ -6,6 +6,7 @@
 //! published on the event stream as `action:<id>`. The route exists only once [`ActionHandle`] is
 //! installed, otherwise the upstream answers.
 
+use ob_proto::state::{Standing, record_standing};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -317,7 +318,13 @@ fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
         .ok_or_else(|| format!("there is no workspace {ws}"))?;
 
     if record.get("iceboxed").is_some() {
-        return Err(format!("{ws} is iceboxed, so no agent is running"));
+        let held = record
+            .as_object()
+            .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(meta, armada)))
+            .unwrap_or(Standing::Iceboxed)
+            .phrase();
+
+        return Err(format!("{ws} is {held}, so no agent is running"));
     }
 
     // the human token already proved a person, whatever process started obd

@@ -120,7 +120,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "{key} waits on {on}. {ws} is iceboxed. The handoff is at {path}"
+        "{key} waits on {on}. {ws} is paused. The handoff is at {path}"
     ));
 
     Ok(())

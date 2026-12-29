@@ -6,7 +6,7 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{
     Activity, Card, CiMark, Claim, Face, HoldFace, Priority, Query, StepList, Theme, Token,
 };
-use ob_state::{Block, Group, Segment, StageGroup, segments};
+use ob_state::{Group, Segment, StageGroup, segments};
 
 use crate::ci_view;
 use crate::context_gauge::hot;
@@ -209,7 +209,7 @@ impl CardLook {
         // The block is a decorator's group while the list is grouped, so the state group says it first.
         let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
             || card.block.as_deref().is_some_and(opens_first),
-            |group| group.block() == Block::NeedsYou,
+            |group| group.waits_on_user(face.logged_out),
         );
 
         Self {
@@ -757,6 +757,21 @@ mod tests {
 
     fn working(face: Face) -> CardLook {
         CardLook::of(&workspace("burning-tokens", "active", face))
+    }
+
+    #[test]
+    fn a_logged_out_card_says_what_it_asks() {
+        let face = |logged_out| Face {
+            ask: Some("run /login".to_owned()),
+            logged_out,
+            ..Face::default()
+        };
+        let ask = |logged_out| CardLook::of(&workspace("paused", "waiting", face(logged_out))).ask;
+
+        assert_eq!(
+            (ask(false), ask(true)),
+            (None, Some("run /login".to_owned()))
+        );
     }
 
     #[test]

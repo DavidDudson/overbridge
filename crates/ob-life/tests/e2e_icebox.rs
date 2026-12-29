@@ -255,3 +255,33 @@ fn waiting_for_the_inbox_is_its_own_reason_and_keeps_unsaved_work() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn the_next_major_release_takes_pause_and_refuses_the_old_flag() -> Res<()> {
+    let world = world("go")?;
+    let next = [("OVERBRIDGE_NEXT", "1")];
+
+    let old = drive(
+        &world,
+        None,
+        &["icebox", "w1", "--wait-inbox"].map(str::to_owned),
+        &next,
+    )?;
+
+    assert_eq!(old.code, 1);
+    assert!(
+        old.err.contains("is now `overbridge pause <name>`"),
+        "{}",
+        old.err
+    );
+
+    let paused = drive(&world, None, &["pause", "w1"].map(str::to_owned), &next)?;
+
+    assert_eq!(paused.code, 0, "{}", paused.err);
+    assert_eq!(
+        state(&world)?["workspaces"]["w1"]["iceboxed"]["reason"],
+        "inbox-wait"
+    );
+
+    Ok(())
+}

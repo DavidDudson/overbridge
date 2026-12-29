@@ -6,11 +6,13 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_cli::prlist_refresh::{CommandGh, Held, Kind, run_with as refresh_in_process};
 use ob_cli::prlist_rows::iso;
+use ob_proto::state::{Standing, record_standing};
 use ob_stacks::{cover, display_stacks};
 use ob_time::parse_utc;
 use ob_view::read::Probe;
@@ -35,7 +37,8 @@ pub(crate) struct Claim {
     pub ws: String,
     pub slug: String,
     pub prs: BTreeSet<u64>,
-    pub iceboxed: bool,
+    /// How it is held, none for one that is not.
+    pub held: Option<&'static str>,
     pub idle: bool,
     pub watched: bool,
 }
@@ -74,6 +77,17 @@ fn is_removing(workspace: &Value, now_ms: u64) -> bool {
         },
         |pid| u32::try_from(pid).is_ok_and(pid_alive),
     )
+}
+
+/// How a stored workspace is held, none for one that is not.
+pub(crate) fn held_of(meta: &Path, record: &Value) -> Option<&'static str> {
+    record.get("iceboxed").filter(|held| !held.is_null())?;
+
+    let standing = record
+        .as_object()
+        .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(meta, armada)));
+
+    Some(standing.unwrap_or(Standing::Iceboxed).phrase())
 }
 
 /// Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR.
@@ -126,7 +140,7 @@ pub(crate) fn claims_of(
                 ws: ws.clone(),
                 slug,
                 prs: cover(&stacks, &[branch], &[pr]).prs,
-                iceboxed: workspace.get("iceboxed").is_some(),
+                held: held_of(&env.meta(), workspace),
                 idle,
                 watched,
             });
@@ -170,11 +184,10 @@ fn decide(
     {
         put(
             "claimed",
-            if claim.iceboxed {
-                format!("claimed by {} (iceboxed: thaw it)", claim.ws)
-            } else {
-                format!("claimed by {}", claim.ws)
-            },
+            claim.held.map_or_else(
+                || format!("claimed by {}", claim.ws),
+                |held| format!("claimed by {} ({held}: thaw it)", claim.ws),
+            ),
         );
         decided.insert("ws".to_owned(), json!(claim.ws));
 
@@ -285,14 +298,19 @@ fn duplicate_holders(claims: &[Claim]) -> Vec<Value> {
                 .filter_map(|claim| {
                     let keeper = dupes.get(&claim.ws)?;
 
-                    Some(json!({
+                    let mut row = json!({
                         "ws": claim.ws,
                         "of": keeper,
                         "slug": claim.slug,
                         "prs": claim.prs.iter().collect::<Vec<_>>(),
                         "idle": claim.idle,
-                        "iceboxed": claim.iceboxed,
-                    }))
+                        "iceboxed": claim.held.is_some(),
+                    });
+                    if let (Some(held), Some(fields)) = (claim.held, row.as_object_mut()) {
+                        fields.insert("held".to_owned(), held.into());
+                    }
+
+                    Some(row)
                 })
                 .collect::<Vec<_>>()
         })
@@ -338,11 +356,10 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
                 .get("prs")
                 .and_then(Value::as_array)
                 .map_or_default(|list| list.iter().map(ToString::to_string).collect());
-            let iceboxed = if dupe.get("iceboxed").and_then(Value::as_bool) == Some(true) {
-                ", iceboxed"
-            } else {
-                ""
-            };
+            let held = dupe
+                .get("held")
+                .and_then(Value::as_str)
+                .map_or_else(String::new, |held| format!(", {held}"));
             let activity = if dupe.get("idle").and_then(Value::as_bool) == Some(true) {
                 "idle"
             } else {
@@ -350,7 +367,7 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
             };
 
             format!(
-                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{iceboxed}). Remove it with overbridge rm {ws}",
+                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{held}). Remove it with overbridge rm {ws}",
                 ws = text(dupe, "ws"),
                 slug = text(dupe, "slug"),
                 prs = prs.join(", #"),

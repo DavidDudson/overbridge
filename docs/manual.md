@@ -88,7 +88,7 @@ The watch ticks every minute. A trigger sends the agent a task that ends "Then p
 When the owning agent is at rest, the watch also sends one inbox message listing what the PR needs: conflict, failing checks, unresolved bot threads, behind the base branch, or a reviewer's block. A stack gets one message, bottom to top.
 
 - The same set of needs is not resent within `watch.nudge-cooldown-minutes` (30). After `watch.nudge-max` sends (3) the PR shows ⚠ and `watch ls` lists it as STUCK. A changed set resets the count.
-- Never nudged: a busy or asking agent, a workspace a trigger just woke, a paused or `watch rm` PR, a review environment, or an iceboxed workspace (unless `watch.nudge-thaw: true`; a hand-iceboxed one stays).
+- Never nudged: a busy or asking agent, a workspace a trigger just woke, a paused or `watch rm` PR, a review environment, or a paused or iceboxed workspace (unless `watch.nudge-thaw: true`; a hand-iceboxed one stays).
 - A nudge never restarts an agent or recreates a workspace. `watch.nudge: false` turns nudges off.
 
 ### Saving CI
@@ -124,9 +124,11 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 
 ## Pausing and relaunching
 
-### Icebox
+### Icebox and pause
 
-`overbridge icebox <name>` pauses a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and ends the agent. Claims and worktrees stay.
+A paused workspace resumes by itself: it waits on a blocker, a wait condition, a check, the inbox, the machine or a Claude login. An iceboxed one waits for you to thaw it, including one whose trigger can no longer fire. One in local review is neither.
+
+`overbridge icebox <name>` iceboxes a workspace: it refuses with uncommitted or unpushed work, else stops apps and queued checks, writes a handoff and ends the agent. Claims and worktrees stay.
 
 | Command or key | Does |
 | --- | --- |
@@ -134,13 +136,13 @@ Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:
 | `overbridge thaw <name> [--prompt <text>]` | reopen; the agent continues and reads the handoff, then does the prompt instead of the handoff's Next line |
 | `icebox <name> --prune` | also delete the repo's `icebox.prune` paths (only ignored, untracked ones; never `.git` or `.claude`) |
 | `icebox <name> --drop-worktree` | also remove the worktrees, keeping claimed branches; `thaw` recreates them. Refused when ignored files (such as `.env`) would be lost |
-| `icebox <name> --wait-inbox` | refused: nothing would wake the paused agent |
+| `overbridge pause <name>` | keep queued checks and accept unsaved work until an inbox event thaws it (`icebox --wait-inbox` until the next major release) |
 
-`start` and `tab` on an iceboxed workspace thaw it with their `--prompt`. The merged-PR check removes iceboxed workspaces too.
+`start` and `tab` on a paused or iceboxed workspace thaw it with their `--prompt`. With `icebox.idle-days` set, the sidebar suggests iceboxing a workspace whose PRs are all drafts and idle that long. The merged-PR check removes iceboxed workspaces too.
 
 ### Iceboxed reasons and waking
 
-When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. An agent you open still starts, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). overbridge reads no credential and never logs in for you.
+When an agent's turn fails because the Claude login expired, its card reads "login expired". While it lasts, overbridge wakes and starts no agent, holds every inbox, and sends one desktop notification. An agent you open still starts, so you can log in there. Run `/login` in any agent: each stopped workspace then gets a `login` inbox event and continues. A login made elsewhere is noticed from `claude auth status` within seconds. Ending the failed session or removing its workspace also clears its record; to clear a stuck hold by hand, delete `login-expired` in the meta folder (`<root>/.overbridge`). A logged-out workspace is grouped as paused, and the window still lists it among what needs you until you log in. overbridge reads no credential and never logs in for you.
 
 An unread inbox event revives its workspace: a dead session reopens for an event less than a day old, and an iceboxed one thaws when its reason allows. `info`, `message` and `agent-done` events never do.
 
@@ -148,7 +150,7 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 | --- | --- | --- | --- |
 | `frozen` | `icebox` | stays | stays |
 | `blocked` | `block` | stays | thaws, lifting the block |
-| `paused`, `local review`, `check-wait`, `inbox-wait` | machine pressure, local review, queued checks, `--wait-inbox` | thaws | thaws |
+| `paused`, `local review`, `check-wait`, `inbox-wait` | machine pressure, local review, queued checks, `pause` | thaws | thaws |
 
 `blocked`, `paused` and `local review` take only events that arrived after the icebox.
 
@@ -158,7 +160,11 @@ An unread inbox event revives its workspace: a dead session reopens for an event
 
 | Command | Unblocks when |
 | --- | --- |
-| `overbridge wait <name> --until <condition>... [--icebox]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--icebox` it freezes until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself |
+| `overbridge wait <name> --until <condition>... [--pause]` | the first condition is met or can no longer be: `pr-merged:<pr>`, `pr-broken:<pr>`, `pr-passes:<pr>`, `issue-pr:<issue>`, `issue-merged:<issue>`, `issue-closed:<issue>`, `main-passes:<repo>`, `cpu-below:<percent>/<window>`, `after:<30m\|2h\|1d\|ISO time>`. An inbox event says which. Needs the watch on. With `--pause` (`--icebox` until the next major release) it is paused until then; a thaw of a frozen or blocked workspace clears the waits. A workspace with a wait is never removed by itself. From the next major release, waits that can never be met leave it iceboxed instead of waking it |
+| `overbridge block <name> --on <workspace>` | the blocker's PRs merge. A blocker removed any other way sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). Refused: itself, a missing or departing blocker, a cycle |
+| `overbridge block <name> --on-pr <owner/name#n \| PR URL>` | the PR merges, or its CI fails or it conflicts on a head not yet seen. Needs the watch on and the PR open. A PR closed unmerged sends it an inbox event saying so, which thaws it (from the next major release it stays iceboxed). The only way to follow a PR you did not open |
+
+Blocking refuses and writes a handoff as `icebox` does. An agent may block only its own workspace; the orchestrator any. `thaw` clears the block.
 
 ### Inbox and tasks
 
@@ -168,7 +174,7 @@ A merge conflict, red CI, review comments, a failed check, a merged or broken bl
 | --- | --- |
 | `overbridge inbox ls [--unread] [--json]` | list events, most urgent first, without marking them |
 | `overbridge inbox wait [--timeout <s>] [--json]` | return unread events, else the first to arrive, and mark them read (default 300 s, max 540) |
-| `overbridge send <workspace> <text>` | message a workspace's inbox; refused when iceboxed |
+| `overbridge send <workspace> <text>` | message a workspace's inbox; refused when paused or iceboxed |
 | `overbridge task add <title> [--kind impl\|commit\|ack\|ci\|conflict\|ac] [--after <ids>]` | add a task (`ac` is an acceptance criterion) |
 | `overbridge task dep <id> <on>` | make a task wait on another |
 | `overbridge task start <id>` | start or reopen |
@@ -269,7 +275,7 @@ A role takes effect when an agent starts. `overbridge model`, `relaunch -- --eff
 | --- | --- |
 | `overbridge rm <name>` | remove a workspace, or an orphan (refuses unsaved work or extra files without `--force`) |
 | `overbridge rm <name> --local` | print what exists only on this machine, with a digest |
-| `overbridge rm <name> --backup <digest>` | push that to `backup/<name>/<sha>` branches, then remove. Refused for orchestration, admin, review and iceboxed workspaces |
+| `overbridge rm <name> --backup <digest>` | push that to `backup/<name>/<sha>` branches, then remove. Refused for orchestration, admin, review, paused and iceboxed workspaces |
 | `overbridge cleanup mark --reason <why> [--items a,b]` | an agent's "no PR to ship" mark; `release --cleanup --reason <why>` also frees the claim. A later commit, push or PR clears it (`cleanup unmark` removes it). Removal saves the scratch folder's reports (`.md`, `.html`, `.pdf`, `.csv`, `.txt`, `.json`) to `.overbridge/outputs/<ws>`. Tool `cleanup_mark` |
 | `overbridge branches prune [--repo <name>] [--dry-run]` | delete local branches that are merged, closed or fully on a remote; keeps claimed, stacked, checked-out, default, open-PR and unpushed ones |
 | `branches prune --remote [--delete] [--keep <glob>]... [--grace-days <n>]` | report remote branches of merged PRs (grace 7 days), delete only with `--delete` |
@@ -333,7 +339,7 @@ A workspace's PR is merged without an agent when all hold:
 - no open review thread, requested change or bot review in progress;
 - no open PR stacked on it, and the worktree has nothing the PR lacks.
 
-Admin, review and iceboxed workspaces are skipped. A draft holds the PR. `watch.automerge: false` (or `watch.enabled: false`) turns it off.
+Admin, review, paused and iceboxed workspaces are skipped. A draft holds the PR. `watch.automerge: false` (or `watch.enabled: false`) turns it off.
 
 ## Armada
 
@@ -513,7 +519,7 @@ Where `agent.local-review` asks, the agent marks finished work instead of shippi
 | `local-review risk --file <path> [--lines a-b] --why "<line>" [--repo r]` | flag a risky chunk |
 | `local-review status [--ws w]`, `local-review clear` | why it is or isn't listed; take the mark back |
 
-Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is iceboxed; Enter thaws it.
+Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch.local-review-idle-minutes` (30) is set aside for local review; Enter thaws it.
 
 ### Propose changes
 
@@ -752,7 +758,7 @@ defaults:
 - Heavy checks (compilers, bundlers, test runners, `cargo` builds and tests, `just` recipes, `build` and `test` scripts) are capped at `heavy-max-parallel` (1) across the machine and get `heavy-threads` and `heavy-memory-mb`. Light checks do not wait behind a blocked heavy one.
 - A command whose last 3+ passing runs took under `skip-queue-seconds` starts at once.
 - A check inside a held run (a git hook) runs straight away.
-- An agent's check waits at most `check-wake.agent-wait-seconds` (30) then detaches; results arrive in its inbox. An agent resting `check-wake.icebox-after-minutes` (10) with only queued checks is iceboxed and thawed with them. `check-wake: false` turns this off.
+- An agent's check waits at most `check-wake.agent-wait-seconds` (30) then detaches; results arrive in its inbox. An agent resting `check-wake.pause-after-minutes` (10) with only queued checks is paused and thawed with them. `check-wake: false` turns this off.
 
 **Time limits**, root `config.yml` only: a `timeout-rules` entry (first `match` wins, uncapped); else `timeout-seconds` (120), or `heavy-timeout-seconds` (360) for heavy commands; a command that has passed gets at least `timeout-headroom` (2) times its usual time, up to `max-timeout-seconds` (480). `--timeout-seconds` only lowers.
 
