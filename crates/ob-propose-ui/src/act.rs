@@ -5,14 +5,22 @@ use ob_propose::{
     parse_patch, read_batch, rewrite_reply, update_batch,
 };
 
-use crate::ui::Action;
+/// What the user does with a proposal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    Approve,
+    Deny,
+    Edit,
+    Change(String),
+    Rewrite(String),
+}
 
 pub struct ActDeps<'deps> {
     pub meta: &'deps Path,
     pub ws: &'deps str,
     /// Applies the diff; returns the error message.
     pub apply: &'deps dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
-    /// Opens the editor at the line and waits; returns the error message. The pane gives up the screen while it runs.
+    /// Opens the editor at the line and waits; returns the error message.
     pub edit: &'deps dyn Fn(&Path, u64) -> Option<String>,
     pub alive: &'deps dyn Fn(u32) -> bool,
     /// False when it could not.
@@ -282,6 +290,5 @@ pub(crate) fn act_noted(
         Action::Edit => edit(deps, proposal),
         Action::Rewrite(body) => rewrite(deps, proposal, body),
         Action::Change(note) => change(deps, proposal, note),
-        Action::None | Action::Quit => None,
     }
 }

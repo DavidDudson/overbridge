@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, Front, GUARD, LIFE, MIGRATE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI,
-    PRS, REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, front, is_mcp, migrates_first, route,
+    CLIENTS, DAEMON, Front, GUARD, LIFE, MIGRATE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
+    SERVER, WORK, front, is_mcp, migrates_first, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -23,18 +23,13 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 24] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
         shell_command,
         check,
         work,
         life,
         request,
         check_queue,
-        explore,
-        perf,
-        sidebar,
-        worklist,
-        prs_pane,
         top_cmd::run,
         guard,
         propose,
@@ -147,7 +142,7 @@ fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
             writeln!(
                 std::io::stderr(),
                 "overbridge: `{}` is a terminal pane, which the window replaces. Run `overbridge gui`",
-                ob::caller_name(&args)
+                args.join(std::ffi::OsStr::new(" ")).to_string_lossy()
             )
             .unwrap_or_default();
             std::process::exit(1);
@@ -586,56 +581,6 @@ fn host_client(var: impl Fn(&str) -> Option<String>, own: Vec<String>) -> obd_cl
     )
 }
 
-/// Sent with the human token; `Unreachable` lets the pane decide itself. The key names the decision, so two frontends confirming the same request at
-/// the same digest run it once.
-fn forward_request(
-    client: &obd_client::Client,
-    id: &str,
-    digest: &str,
-    verdict: ob_request_cmd::Verdict,
-) -> ob_request_cmd::Forwarded {
-    use ob_request_cmd::{Forwarded, Verdict};
-
-    let Some(token) = obd_client::human_token(client) else {
-        return Forwarded::Unreachable;
-    };
-    let (action, word) = match verdict {
-        Verdict::Once => (ob_action::Action::RequestApprove, "once"),
-        Verdict::Workspace => (ob_action::Action::RequestApprove, "workspace"),
-        Verdict::Deny => (ob_action::Action::RequestDeny, "deny"),
-    };
-    let mut args = serde_json::Map::new();
-
-    args.insert("id".to_owned(), id.into());
-    args.insert("digest".to_owned(), digest.into());
-
-    if verdict == Verdict::Workspace {
-        args.insert("workspace".to_owned(), true.into());
-    }
-
-    let key = format!("{id}:{digest}:{word}");
-
-    match obd_client::send_human_action(
-        client,
-        (&format!("tui-{}", std::process::id()), &key),
-        action,
-        args,
-        &token,
-    ) {
-        obd_client::Sent::Unreachable => Forwarded::Unreachable,
-        obd_client::Sent::Done(done) => Forwarded::Answered(match done.status {
-            ob_action::Status::Failed => Err(if done.error.is_empty() {
-                done.output
-            } else {
-                done.error
-            }),
-            ob_action::Status::Ok | ob_action::Status::Running => Ok(()),
-        }),
-        obd_client::Sent::Refused(refusal) => Forwarded::Answered(Err(refusal.error)),
-        obd_client::Sent::Indeterminate(reason) => Forwarded::Answered(Err(reason)),
-    }
-}
-
 fn check_queue(args: &[std::ffi::OsString]) -> Handled {
     let (first, rest) = args.split_first()?;
     if first != "check-queue" {
@@ -674,21 +619,7 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         out: &mut stdout,
         err: &mut stderr,
     };
-    let code = if words.first().is_some_and(|word| word == "requests") {
-        let client = obd_client::Client::from_env(
-            |key| std::env::var(key).ok(),
-            rustix::process::getuid().as_raw(),
-            &std::env::temp_dir(),
-            Vec::new(),
-            std::time::SystemTime::now(),
-        );
-        let forward =
-            |id: &str, digest: &str, verdict| forward_request(&client, id, digest, verdict);
-
-        ob_request_cmd::requests_pane(&env, &forward, &mut io)
-    } else {
-        ob_request_cmd::run(&env, &words, &mut io)
-    };
+    let code = ob_request_cmd::run(&env, &words, &mut io);
     std::io::stdout().flush().unwrap_or_default();
 
     Some(code)
@@ -705,358 +636,6 @@ fn show_worklist(env: &Env) -> i32 {
     };
 
     i32::from(!written)
-}
-
-/// None for another `worklist` command.
-fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
-    if route(WORKLIST, args) != Route::Rust || args.len() != 1 {
-        return None;
-    }
-    let mut stderr = std::io::stderr();
-    // no root is an error here, never a fall-through
-    let Some(env) = Env::from_process() else {
-        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
-
-        return Some(1);
-    };
-
-    Some(ob_worklist_run::run(
-        env,
-        self_command(),
-        worklist_cmd::fetch,
-        worklist_cmd::lists,
-        &mut stderr,
-    ))
-}
-
-/// None for another command of `prs` or `reviews`.
-fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
-    if route(PRS, args) != Route::Rust || args.len() != 1 {
-        return None;
-    }
-
-    let reviews = args.first().is_some_and(|word| word == "reviews");
-    let mut stderr = std::io::stderr();
-    // no root is an error here, never a fall-through
-    let Some(env) = Env::from_process() else {
-        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
-
-        return Some(1);
-    };
-    let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
-
-    Some(ob_prs_run::run(
-        env,
-        self_command(),
-        &mux,
-        ob_prs_run::Launch {
-            reviews,
-            fetch: worklist_cmd::fetch,
-            list: worklist_cmd::list,
-        },
-        &mut stderr,
-    ))
-}
-
-/// None when not handled here (nothing was printed or changed).
-fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
-    if route(EXPLORE, args) != Route::Rust {
-        return None;
-    }
-    let words: Vec<String> = args
-        .iter()
-        .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
-    let own = self_command();
-    let mut stderr = std::io::stderr();
-
-    ob_explore::run(
-        &env,
-        &words,
-        &mut ob_explore::Io {
-            mux: &mux,
-            self_command: &own,
-            err: &mut stderr,
-            stop_apps: ob_work::stop_explore_apps,
-        },
-    )
-}
-
-struct PerfHost {
-    client: obd_client::Client,
-    meta: std::path::PathBuf,
-    mux: Box<dyn ob_mux::Mux>,
-    local: ob_perf_cmd::Local,
-    checks: ob_checks::Disk,
-}
-
-impl PerfHost {
-    fn get(&self, path: &str) -> Option<obd_client::Reply> {
-        let opts = obd_client::CallOptions {
-            timeout: Some(std::time::Duration::from_secs(20)),
-            body: None,
-        };
-
-        self.client.call("GET", path, &opts)
-    }
-
-    fn fold(&mut self, force: bool) -> Result<(), String> {
-        let now = ob_perf_cmd::Host::now_ms(self);
-        let meta = &self.meta;
-
-        self.local
-            .refresh(now, force, || {
-                ob_history_native::fold_perf(meta, &worklist_cmd::top).map_err(|why| why.0)
-            })
-            .map_err(|why| format!("perf views not rebuilt: {why}"))
-    }
-}
-
-impl ob_perf_cmd::Host for PerfHost {
-    fn now_ms(&self) -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0))
-    }
-
-    fn refresh(&mut self, force: bool) -> Result<(), String> {
-        // a tick only queues the rebuild, so a key is never held up behind it; the user's `r` waits for it
-        let (path, wait) = if force {
-            ("/refresh/perf?force=1", 20)
-        } else {
-            ("/refresh/perf?async=1", 2)
-        };
-        let opts = obd_client::CallOptions {
-            timeout: Some(std::time::Duration::from_secs(wait)),
-            body: None,
-        };
-
-        match self.client.call("POST", path, &opts) {
-            Some(reply) if !matches!(reply.status, 409 | 503) => {
-                ob_perf_cmd::refresh_outcome(reply.status, &reply.body)
-            }
-            _ => self.fold(force),
-        }
-    }
-
-    fn perf(&mut self) -> Option<String> {
-        let served = self
-            .get("/view/perf")
-            .map(|reply| (reply.status, reply.body));
-        let now = ob_perf_cmd::Host::now_ms(self);
-        let meta = &self.meta;
-
-        self.local.views(served, now, || {
-            ob_history_native::fold_perf(meta, &worklist_cmd::top).map_err(|why| why.0)
-        })
-    }
-
-    fn checks(&mut self) -> &mut dyn ob_checks::Source {
-        &mut self.checks
-    }
-
-    fn usage(&mut self) -> Option<String> {
-        self.get("/view/usage")
-            .filter(|reply| reply.status == 200)
-            .map(|reply| reply.body)
-    }
-
-    fn focused(&self) -> bool {
-        let view = ob_mux::view::read(&self.meta, self.mux.as_ref(), self.now_ms());
-
-        ob_mux::view::is_focused("@perf", &view)
-    }
-}
-
-fn owner_alive(pid: i64) -> bool {
-    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
-}
-
-/// None when the environment or arguments are not the pane's.
-fn perf(args: &[std::ffi::OsString]) -> Handled {
-    if args.len() != 1 || route(PERF, args) != Route::Rust {
-        return None;
-    }
-    let env = Env::from_process()?;
-    let var = |key: &str| std::env::var(key).ok();
-    let meta = env.root.join(".overbridge");
-    let mut host = PerfHost {
-        client: obd_client::Client::from_env(
-            var,
-            rustix::process::getuid().as_raw(),
-            &std::env::temp_dir(),
-            Vec::new(),
-            std::time::SystemTime::now(),
-        ),
-        checks: ob_checks::Disk::new(meta.clone(), Box::new(owner_alive)),
-        meta,
-        mux: Box::new(ob_life::tmux(&var, None)),
-        local: ob_perf_cmd::Local::default(),
-    };
-
-    Some(match ob_perf_cmd::run(&mut host) {
-        Ok(()) => 0,
-        Err(err) => {
-            writeln!(std::io::stderr(), "overbridge: perf: {err}").unwrap_or_default();
-
-            1
-        }
-    })
-}
-
-/// None when not handled here.
-fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
-    if route(SIDEBAR, args) != Route::Rust {
-        return None;
-    }
-    let words: Vec<String> = args
-        .iter()
-        .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
-    let own = self_command();
-    let mut stderr = std::io::stderr();
-    let remove = |ws: &str| begin_removal(&env, &mux, &own, ws, Some("kill"));
-
-    ob_sidebar_run::run(
-        &env,
-        &words,
-        &mut ob_sidebar_run::RunIo {
-            mux: &mux,
-            self_command: &own,
-            version: env!("CARGO_PKG_VERSION"),
-            events: server_socket(),
-            ping: presence_ping(&own),
-            next: next_tab(),
-            worklist: worklist_cmd::fetch,
-            list: worklist_cmd::list,
-            remove: &remove,
-            machine: &top_cmd::machine_view,
-            top: worklist_cmd::top,
-            err: &mut stderr,
-        },
-    )
-}
-
-/// Begins removing `ws` in the background and leaves its tab; returns the words it was refused with. The `kill` cause discards unsaved work.
-fn begin_removal(
-    env: &Env,
-    mux: &dyn ob_life::Session,
-    own: &[String],
-    ws: &str,
-    cause: Option<&str>,
-) -> Option<String> {
-    let spawn = ob_life::worker_spawner(env, own.to_vec());
-    let io = ob_life::BeginIo {
-        now_ms: epoch_ms(),
-        mux,
-        spawn: &spawn,
-        top: &worklist_cmd::top,
-    };
-    let begin = ob_life::Begin {
-        previous: None,
-        landing: ob_life::Landing::Always,
-        cause,
-    };
-
-    ob_life::begin_removal(env, ws, &begin, &io)
-        .err()
-        .map(|fault| fault.to_string())
-}
-
-/// None when the server is switched off.
-fn server_socket() -> Option<std::path::PathBuf> {
-    let client = obd_client::Client::from_env(
-        |key| std::env::var(key).ok(),
-        rustix::process::getuid().as_raw(),
-        &std::env::temp_dir(),
-        Vec::new(),
-        std::time::SystemTime::now(),
-    );
-
-    (!client.disabled).then(|| client.sock())
-}
-
-/// A `GET /sweep`; the server is started (`<own> serve`) when none answers.
-fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
-    let serve: Vec<String> = own
-        .iter()
-        .cloned()
-        .chain(std::iter::once("serve".to_owned()))
-        .collect();
-    let client = obd_client::Client::from_env(
-        |key| std::env::var(key).ok(),
-        rustix::process::getuid().as_raw(),
-        &std::env::temp_dir(),
-        serve,
-        std::time::SystemTime::now(),
-    );
-
-    let server = if client.disabled {
-        ob::Server::Off
-    } else {
-        ob::Server::On
-    };
-    let duties = ob::pane_runs_duties(server, ob_proc::next_major());
-
-    std::sync::Arc::new(move |timeout| {
-        if duties {
-            obd_client::sidebar_duties(timeout);
-        } else {
-            let _answered = client.owns_sweep(timeout);
-        }
-    })
-}
-
-/// The server's `next` action, run here only when no server takes it. Prints nothing: the pane owns the terminal.
-fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
-    std::sync::Arc::new(|| {
-        let var = |key: &str| std::env::var(key).ok();
-        let sent = if obd_client::forwarding_allowed(var) {
-            let client = obd_client::Client::from_env(
-                var,
-                rustix::process::getuid().as_raw(),
-                &std::env::temp_dir(),
-                Vec::new(),
-                std::time::SystemTime::now(),
-            );
-            let pid = std::process::id();
-
-            obd_client::send_action(
-                &client,
-                (
-                    &format!("sidebar-{pid}"),
-                    &format!("sidebar-{pid}-{}", epoch_ms()),
-                ),
-                ob_action::Action::Next,
-                serde_json::Map::new(),
-            )
-        } else {
-            obd_client::Sent::Unreachable
-        };
-
-        // a refusal means the daemon ran nothing (an older build does not know the action), so running it here cannot run it twice
-        if matches!(
-            sent,
-            obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
-        ) && let Some(env) = Env::from_process()
-        {
-            let _ran = life_local(
-                &env,
-                &["next".to_owned()],
-                &mut std::io::sink(),
-                &mut std::io::sink(),
-            );
-        }
-    })
 }
 
 /// `OVERBRIDGE_SELF`, else the executable itself.
@@ -1208,157 +787,27 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     Some(reply.code)
 }
 
-/// `OVERBRIDGE_SELF` split on spaces, else this executable.
-fn own_command() -> Vec<String> {
-    std::env::var("OVERBRIDGE_SELF")
-        .ok()
-        .filter(|own| !own.is_empty())
-        .map_or_else(
-            || {
-                vec![std::env::current_exe().map_or_else(
-                    |_unknown| "ob".to_owned(),
-                    |path| path.to_string_lossy().into_owned(),
-                )]
-            },
-            |own| own.split(' ').map(str::to_owned).collect(),
-        )
-}
-
-/// The daemon's command prints why it failed on stdout, so `output` stands in for an empty `error`.
-fn decided(sent: obd_client::Sent) -> Result<(), ob_propose_ui::DecideError> {
-    use ob_propose_ui::DecideError;
-
-    match sent {
-        obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok => Ok(()),
-        obd_client::Sent::Done(done) => Err(DecideError::Failed(
-            [done.error.trim(), done.output.trim()]
-                .into_iter()
-                .find(|why| !why.is_empty())
-                .unwrap_or("the decision failed")
-                .to_owned(),
-        )),
-        obd_client::Sent::Refused(refusal) => Err(DecideError::Refused(refusal.error)),
-        obd_client::Sent::Indeterminate(why) => Err(DecideError::Indeterminate(why)),
-        obd_client::Sent::Unreachable => Err(DecideError::Unreachable),
-    }
-}
-
-fn press_key(ws: &str, id: u64, rev: u64, verdict: &str, pressed: u128) -> String {
-    format!("{ws}:{id}:{rev}:{verdict}:{pressed}")
-}
-
-/// With no daemon, no token or a refusal the proposal stays pending.
-///
-/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
-fn decide_remote(
-    client: &obd_client::Client,
-    ws: &str,
-    id: u64,
-    rev: u64,
-    action: &ob_propose_ui::Action,
-) -> Result<(), ob_propose_ui::DecideError> {
-    let (verdict, note) = match action {
-        ob_propose_ui::Action::Approve => ("approve", None),
-        ob_propose_ui::Action::Deny => ("deny", None),
-        ob_propose_ui::Action::Edit => ("edit", None),
-        ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
-        ob_propose_ui::Action::Rewrite(text) => ("rewrite", Some(text.as_str())),
-        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return Ok(()),
-    };
-    let Some(token) = obd_client::human_token(client) else {
-        return Err(ob_propose_ui::DecideError::NoToken);
-    };
-    let mut args = serde_json::Map::new();
-
-    args.insert("workspace".to_owned(), ws.into());
-    args.insert("id".to_owned(), id.into());
-    args.insert("rev".to_owned(), rev.into());
-    args.insert("verdict".to_owned(), verdict.into());
-
-    if let Some(text) = note {
-        args.insert("note".to_owned(), text.into());
-    }
-
-    // each press is its own request: the daemon answers a repeated key with the old answer and runs nothing
-    let pressed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let key = press_key(ws, id, rev, verdict, pressed);
-    let sent = obd_client::send_human_action(
-        client,
-        (&format!("tui-{}", std::process::id()), &key),
-        ob_action::Action::ProposalDecide,
-        args,
-        &token,
-    );
-
-    decided(sent)
-}
-
-struct ProposeArgs {
-    named: Option<String>,
-    pane: bool,
-    hosted_here: bool,
-    decision: Vec<String>,
-}
-
-/// None for an option it does not know.
-fn propose_args(words: &[String], deciding: bool) -> Option<ProposeArgs> {
-    let mut parsed = ProposeArgs {
-        named: None,
-        pane: false,
-        hosted_here: false,
-        decision: Vec::new(),
-    };
-    let mut rest = words.iter().skip(usize::from(deciding));
+/// The workspace `--ws` names and the words of the decision; none for another command or an option it does not know.
+fn propose_args(words: &[String]) -> Option<(Option<String>, Vec<String>)> {
+    let (_, rest) = words.split_first().filter(|(word, _)| *word == "decide")?;
+    let mut rest = rest.iter();
+    let mut named = None;
+    let mut decision = Vec::new();
 
     while let Some(word) = rest.next() {
         match word.as_str() {
-            "--pane" if !deciding => parsed.pane = true,
-            "--hosted" if !deciding => parsed.hosted_here = true,
-            "--ws" => parsed.named = Some(rest.next()?.clone()),
-            other if deciding && !other.starts_with("--ws=") => {
-                parsed.decision.push(other.to_owned());
+            "--ws" => named = Some(rest.next()?.clone()),
+            other if other.starts_with("--ws=") => {
+                named = other.strip_prefix("--ws=").map(str::to_owned);
             }
-            other => parsed.named = Some(other.strip_prefix("--ws=")?.to_owned()),
+            other => decision.push(other.to_owned()),
         }
     }
 
-    Some(parsed)
+    Some((named, decision))
 }
 
-/// False when there is no daemon to host it. obd runs the pane, so the daemon knows it is open.
-fn host_review(env: &Env, ws: &str) -> bool {
-    let hosted = obd_api().and_then(|api| {
-        let mut launch = own_command();
-
-        launch.extend(["propose-ui", "--ws", ws, "--hosted"].map(str::to_owned));
-
-        let vars = std::env::vars().collect();
-
-        ob_life::host_propose(&api, ws, &launch, &env.cwd, &vars)
-    });
-
-    if let Some(code) = hosted.filter(|code| *code != 0) {
-        writeln!(
-            std::io::stderr(),
-            "overbridge: the review pane ended with exit code {code}"
-        )
-        .unwrap_or_default();
-    }
-
-    if hosted.is_none() {
-        writeln!(
-            std::io::stderr(),
-            "overbridge: the review pane needs the server. Start it with `overbridge serve`"
-        )
-        .unwrap_or_default();
-    }
-
-    hosted.is_some()
-}
-
-/// With `--pane` the process becomes the diff pane again when the review closes.
+/// `propose-ui decide`: how the window answers a proposal.
 fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
 
@@ -1370,13 +819,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let deciding = words.first().is_some_and(|word| word == "decide");
-    let ProposeArgs {
-        named,
-        pane,
-        hosted_here,
-        decision,
-    } = propose_args(&words, deciding)?;
+    let (named, decision) = propose_args(&words)?;
 
     let tab = std::env::var("OVERBRIDGE_TAB")
         .ok()
@@ -1393,81 +836,34 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         ob_inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
     };
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
-
-    let client = obd_client::Client::from_env(
-        |key| std::env::var(key).ok(),
-        rustix::process::getuid().as_raw(),
-        &std::env::temp_dir(),
-        Vec::new(),
-        std::time::SystemTime::now(),
-    );
-    let remote = |id: u64, rev: u64, action: &ob_propose_ui::Action| {
-        decide_remote(&client, &ws, id, rev, action)
+    let edit = |_file: &std::path::Path, _line: u64| None;
+    let send = |reply: &ob_propose::ReplyTarget| {
+        ob_work::post_reply(
+            &env,
+            &meta,
+            (&ws, epoch_ms()),
+            ob_proc::under_agent(),
+            (&reply.thread, &reply.body, &reply.seen),
+        )
+    };
+    let deps = ob_propose_ui::ActDeps {
+        meta: &meta,
+        ws: &ws,
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+        send: &send,
+    };
+    let (text, code) = match ob_propose_ui::decide(&deps, &decision) {
+        Ok(status) => (status, 0),
+        Err(why) => (why, 1),
     };
 
-    if deciding {
-        let edit = |_file: &std::path::Path, _line: u64| None;
-        let send = |reply: &ob_propose::ReplyTarget| {
-            ob_work::post_reply(
-                &env,
-                &meta,
-                (&ws, epoch_ms()),
-                ob_proc::under_agent(),
-                (&reply.thread, &reply.body, &reply.seen),
-            )
-        };
-        let deps = ob_propose_ui::ActDeps {
-            meta: &meta,
-            ws: &ws,
-            apply: &apply,
-            edit: &edit,
-            alive: &alive,
-            type_text: &type_text,
-            send: &send,
-        };
-        let (text, code) = match ob_propose_ui::decide(&deps, &decision) {
-            Ok(status) => (status, 0),
-            Err(why) => (why, 1),
-        };
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    writeln!(std::io::stdout(), "{text}").unwrap_or_default();
 
-        // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
-        writeln!(std::io::stdout(), "{text}").unwrap_or_default();
-
-        return Some(code);
-    }
-
-    if hosted_here {
-        ob_propose_ui::review_pane(&ob_propose_ui::Pane {
-            meta: &meta,
-            ws: &ws,
-            remote: &remote,
-        });
-
-        return Some(0);
-    }
-
-    if !host_review(&env, &ws) {
-        return Some(1);
-    }
-
-    if pane {
-        let own = own_command();
-        let (program, lead) = own.split_first()?;
-        let failed = Command::new(program)
-            .args(lead)
-            .args(["diff", "pane", "--ws", &ws])
-            .exec();
-
-        writeln!(
-            std::io::stderr(),
-            "overbridge: cannot run the diff pane: {failed}"
-        )
-        .unwrap_or_default();
-
-        return Some(1);
-    }
-
-    Some(0)
+    Some(code)
 }
 
 fn package_dir() -> Option<std::path::PathBuf> {
@@ -1970,44 +1366,5 @@ mod host_client_tests {
         assert_eq!((started, spawned.join(" ")), (true, "ob serve".to_owned()));
 
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod proposal_decision_tests {
-    use ob_propose_ui::DecideError;
-
-    use super::{decided, press_key};
-
-    fn done(error: &str, output: &str) -> obd_client::Sent {
-        obd_client::Sent::Done(ob_action::Response {
-            id: "act-1".to_owned(),
-            status: ob_action::Status::Failed,
-            output: output.to_owned(),
-            error: error.to_owned(),
-        })
-    }
-
-    #[test]
-    fn a_press_is_keyed_by_its_decision_and_instant() {
-        assert_eq!(press_key("w1", 1, 0, "approve", 7), "w1:1:0:approve:7");
-    }
-
-    #[test]
-    fn a_failed_decision_keeps_its_reason() {
-        assert_eq!(
-            [
-                decided(done("boom", "")),
-                decided(done("", "already decided\n")),
-                decided(done("", "")),
-                decided(obd_client::Sent::Unreachable),
-            ],
-            [
-                Err(DecideError::Failed("boom".to_owned())),
-                Err(DecideError::Failed("already decided".to_owned())),
-                Err(DecideError::Failed("the decision failed".to_owned())),
-                Err(DecideError::Unreachable),
-            ]
-        );
     }
 }

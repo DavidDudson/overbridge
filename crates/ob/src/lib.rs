@@ -32,8 +32,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
 #[must_use]
 pub fn caller_name(args: &[OsString]) -> String {
     let tables = [
-        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, EXPLORE, PERF, SIDEBAR, WORKLIST, PRS, TOP,
-        GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE, DAEMON, SANDBOX, SERVER,
+        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE, DAEMON, SANDBOX, SERVER,
     ];
     // `gh` is one route; its reads are named too, so the ledger tells them apart
     let reads: &[Ported] = &[
@@ -95,22 +94,7 @@ pub const LIFE: &[Ported] = ob_life::ROUTES;
 /// Run with stdout, stderr and exit code: `request`.
 pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 
-/// Run with the terminal and exit code: the bare `explore` list.
-pub const EXPLORE: &[Ported] = ob_explore::ROUTES;
-
-/// Run with the terminal and exit code: `perf`.
-pub const PERF: &[Ported] = ob_perf_cmd::ROUTES;
-
-/// Run with the terminal and exit code: `sidebar`.
-pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
-
-/// Run with the terminal and exit code: the bare `worklist` pane.
-pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
-
-/// Run with the terminal and exit code: the bare `prs` and `reviews` panes.
-pub const PRS: &[Ported] = ob_prs_run::ROUTES;
-
-/// Run with the terminal and exit code: the `top` pane, `top run` and `explore panel`.
+/// Run with stdout, stderr and exit code: `top run` and `top menu`.
 pub const TOP: &[Ported] = ob_top_run::ROUTES;
 
 /// Run with stdout, stderr and exit code: `guard ls` and `guard show`.
@@ -119,7 +103,7 @@ pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 /// Run with stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
 pub const PROPOSE: &[Ported] = ob_propose::ROUTES;
 
-/// The review pane, `propose-ui`.
+/// `propose-ui decide`.
 pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
 
 /// Run with stdout, stderr and exit code: `mods` and `upgrade`.
@@ -192,19 +176,6 @@ pub fn front(args: &[OsString]) -> Front {
     }
 }
 
-/// Whether `OVERBRIDGE_NO_SERVER` leaves this pane without a server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Server {
-    On,
-    Off,
-}
-
-/// Until the next major release, a sidebar with the server off runs the background duties `obd` otherwise does.
-#[must_use]
-pub const fn pane_runs_duties(server: Server, next_major: bool) -> bool {
-    matches!(server, Server::Off) && !next_major
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,35 +227,16 @@ mod tests {
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
 
     #[rstest]
-    #[case::server_off(Server::Off, false, true)]
-    #[case::server_off_next_major(Server::Off, true, false)]
-    #[case::server_on(Server::On, false, false)]
-    fn a_pane_runs_the_duties_only_with_the_server_off_before_the_next_major(
-        #[case] server: Server,
-        #[case] next_major: bool,
-        #[case] runs: bool,
-    ) {
-        assert_eq!(pane_runs_duties(server, next_major), runs);
-    }
-
-    #[rstest]
     #[case::nothing_ported(&[], &["status"], Route::External)]
     #[case::ported(STATUS, &["status", "--all"], Route::Rust)]
     #[case::two_word_command(STATUS, &["item", "view", "5"], Route::Rust)]
     #[case::prefix_only(STATUS, &["item"], Route::External)]
     #[case::not_ported(STATUS, &["phase"], Route::External)]
     #[case::no_args(STATUS, &[], Route::External)]
-    #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
     #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
-    #[case::prs_pane(PRS, &["prs"], Route::Rust)]
-    #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
-    #[case::top_pane(TOP, &["top"], Route::Rust)]
-    #[case::top_pane_of_a_workspace(TOP, &["top", "--ws", "w1"], Route::Rust)]
     #[case::top_run(TOP, &["top", "run", "deploy", "--repo", "api"], Route::Rust)]
-    #[case::explore_panel(TOP, &["explore", "panel", "api"], Route::Rust)]
-    #[case::bare_explore_is_not_the_panel(TOP, &["explore"], Route::External)]
-    #[case::explore_shell_is_not_the_panel(TOP, &["explore", "shell", "api"], Route::External)]
-    #[case::sync_is_not_the_panel(TOP, &["explore", "sync", "api"], Route::External)]
+    #[case::top_menu(TOP, &["top", "menu"], Route::Rust)]
+    #[case::not_a_top_command(TOP, &["top"], Route::External)]
     #[case::no_command(TOP, &[], Route::External)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
@@ -315,8 +267,6 @@ mod tests {
     #[case(CLIENTS, &["prs"], Route::External)]
     #[case(CLIENTS, &["reviews"], Route::External)]
     #[case(SANDBOX, &["sandbox", "events"], Route::Rust)]
-    #[case(PERF, &["perf"], Route::Rust)]
-    #[case(PERF, &["sidebar"], Route::External)]
     fn check_is_a_client_not_a_text_command(
         #[case] table: &[Ported],
         #[case] words: &[&str],
@@ -399,7 +349,7 @@ mod tests {
     #[case(&["request"], Route::Rust)]
     #[case(&["request", "ls", "--all"], Route::Rust)]
     #[case(&["request", "status", "abcdef"], Route::Rust)]
-    #[case(&["requests"], Route::Rust)]
+    #[case(&["requests"], Route::External)]
     #[case(&["requested"], Route::External)]
     fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(REQUEST, &args(words)), want);

@@ -1,11 +1,15 @@
+use std::collections::HashMap;
+
 use ob_cli::Env;
 use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
 use ob_prs_cmd::{
-    PrAction, PrRow, Stage, StageLooks as _, WatchMark, WatchStep, actions_of, stage_of,
-    watch_key_step,
+    PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
+use ob_proto::state::State;
+use ob_watch::{PrFacts, watch_marks};
+use serde_json::Value;
 
-use crate::{ListFetch, Table, cached_rows, facts};
+use crate::ListFetch;
 
 const UNLISTED: &str = "not in your PR list yet";
 const MERGED: &str = "already merged";
@@ -28,7 +32,7 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Vec
         None => Some(UNLISTED.to_owned()),
         Some(_) if offered.contains(&action) => None,
         Some(row) if row.merged == Some(true) => Some(MERGED.to_owned()),
-        Some(row) => Some(stage_of(row).look().title.to_lowercase()),
+        Some(row) => Some(stage_of(row).title().to_lowercase()),
     };
     let watch = |key: &str| match watch_key_step(key, row, mark) {
         Some(WatchStep::Run { .. }) => None,
@@ -83,13 +87,51 @@ fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: boo
     }
 }
 
+fn cached_rows(list: ListFetch) -> Vec<PrRow> {
+    list("prs")
+        .and_then(|held| held.get("rows").and_then(Value::as_array).cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|row| serde_json::from_value(row).ok())
+        .collect()
+}
+
+fn read_state(env: &Env) -> Option<State> {
+    serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
+}
+
+const fn mark_of(mark: ob_watch::WatchMark) -> WatchMark {
+    match mark {
+        ob_watch::WatchMark::Watching => WatchMark::Watching,
+        ob_watch::WatchMark::Paused => WatchMark::Paused,
+        ob_watch::WatchMark::Stuck => WatchMark::Stuck,
+    }
+}
+
+fn marks_of(state: &State, rows: &[PrRow]) -> HashMap<String, WatchMark> {
+    let facts: Vec<PrFacts> = rows
+        .iter()
+        .map(|row| PrFacts {
+            repo: row.repo.clone(),
+            number: row.number,
+            url: row.url.clone(),
+            ..PrFacts::default()
+        })
+        .collect();
+
+    watch_marks(state, &facts)
+        .into_iter()
+        .map(|(url, mark)| (url, mark_of(mark)))
+        .collect()
+}
+
 #[must_use]
 pub fn menu_prs(env: &Env, list: ListFetch, urls: &[String]) -> Vec<TopMenuPr> {
-    let rows = cached_rows(list, Table::Prs);
-    let state = facts::read_state(env);
+    let rows = cached_rows(list);
+    let state = read_state(env);
     let marks = state
         .as_ref()
-        .map_or_default(|state| facts::watch_of(state, &rows).marks);
+        .map_or_default(|state| marks_of(state, &rows));
     let unwatched = state.and_then(|state| state.unwatched).unwrap_or_default();
 
     urls.iter()

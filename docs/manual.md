@@ -648,7 +648,7 @@ ide: vscode           # vscode | zed | webstorm | none
 
 Ready-made files for a GitHub and a Jira repo are in [configure a repo](https://daviddudson.github.io/overbridge/docs/guides/configure/).
 
-Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`mux`](config-sections-reference.md#mux) (hidden-tab polling), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`sidebar-run`](config-sections-reference.md#sidebar-run), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
+Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`mux`](config-sections-reference.md#mux) (hidden-tab polling), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
 
 ### Dev shells
 
@@ -902,7 +902,7 @@ repos:
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
-| `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `sidebar-run` | [generated reference](config-sections-reference.md) |
+| `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
 
@@ -1288,8 +1288,6 @@ motion = "while-active"   # or "off"
 frame-ms = 1000
 layout = "auto"           # auto, compact (under 36 columns) or wide
 ```
-
-Root [`sidebar-run.presence`](config-sections-reference.md#sidebar-run) sets the server ping.
 
 #### Shared keys
 
