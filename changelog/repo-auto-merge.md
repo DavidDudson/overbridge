@@ -5,5 +5,5 @@ date = 2026-12-30
 
 [extra]
 group = "added"
-media = "demos/cli-auto-merge.mp4"
+media = "demos/cli-auto-merge-0358d156.mp4"
 +++
