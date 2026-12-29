@@ -22,6 +22,7 @@ pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>.
        overbridge gh prs [--head <branch>... | --search <text>] [--base <branch>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
        overbridge gh list [--state open|closed|all] [--label l]... [--assignee u] [--repo r] [--limit n] [--json] [--fresh]   issues, newest update first
+       overbridge gh api <endpoint> [gh api flags] [--fresh]                         gh api, with reads from the server's shared cache
        --comments (issues): the newest 30 comments under each issue
 Reads come from the server's shared cache and say how old they are; --fresh reads live. Write issues with overbridge item, PRs with gh.";
 

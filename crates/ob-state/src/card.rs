@@ -53,6 +53,7 @@ const fn with_detail(key: &'static str, detail: Option<String>) -> Item {
 
 const fn pending_key(kind: PendingKind) -> &'static str {
     match kind {
+        PendingKind::Login => "pending.login",
         PendingKind::Permission => "pending.permission",
         PendingKind::Question => "pending.question",
         PendingKind::PlanApproval => "pending.plan",

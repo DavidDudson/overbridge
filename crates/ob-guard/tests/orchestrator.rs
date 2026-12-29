@@ -119,6 +119,7 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         "gh api -iXPOST repos/o/r/issues",
         "gh api -ifbody=1 repos/o/r/issues",
         "gh api --method=POST repos/o/r/issues",
+        "overbridge gh api -X DELETE repos/o/r/labels/x",
     ] {
         assert!(refused(&bash(command).unwrap()), "{command}");
     }
@@ -128,6 +129,7 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         "gh api -i repos/o/r/issues",
         "gh api -iXGET repos/o/r/issues",
         "gh api --jq .title repos/o/r/issues/1",
+        "overbridge gh api repos/o/r/issues/1",
     ] {
         assert!(!refused(&bash(command).unwrap()), "{command}");
     }

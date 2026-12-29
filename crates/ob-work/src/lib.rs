@@ -33,6 +33,7 @@ mod diff_toggle;
 mod diff_ws;
 mod explore_sync;
 mod gh;
+mod gh_api;
 mod git;
 mod handoff;
 mod inbox;
@@ -261,6 +262,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
+        ["gh", "api", rest @ ..] => gh_api::run(env, server, rest, io),
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),

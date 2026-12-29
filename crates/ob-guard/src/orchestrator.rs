@@ -393,7 +393,14 @@ fn segment_reason(words: &[String]) -> Option<String> {
                     .collect::<Vec<_>>(),
             );
         }
-        "overbridge" | "ws" => return overbridge_reason(args),
+        "overbridge" | "ws" => {
+            return match args {
+                [gh, rest @ ..] if gh == "gh" && rest.first().is_some_and(|word| word == "api") => {
+                    gh_reason(rest)
+                }
+                _ => overbridge_reason(args),
+            };
+        }
         _ => {}
     }
 

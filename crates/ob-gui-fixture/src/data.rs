@@ -65,6 +65,8 @@ const FINISHED_SUMMARY: &str =
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
+const ARMADA_SUMMARY: &str =
+    include_str!("../../../proto/fixtures/gui/gui-armada-summary.full.json");
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
@@ -408,6 +410,18 @@ fn waiting(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
 }
 
+fn login_expired(views: &mut Views) {
+    let cards = (1..).zip(LOGGED_OUT).map(|(number, (ws, title))| {
+        let mut card = group_row(number, LOGIN_ROW);
+        set(&mut card, "ws", json!(ws));
+        set(&mut card, "title", json!(title));
+
+        card
+    });
+    let cards = cards.collect();
+    set(&mut views.sidebar, "workspaces", cards);
+}
+
 fn ci_failing(views: &mut Views) {
     let mut prs = rows(&views.prs, "rows");
     for row in &mut prs {
@@ -434,6 +448,15 @@ type Row = (
     &'static str,
     Option<(&'static str, &'static str)>,
 );
+
+#[rustfmt::skip]
+const LOGIN_ROW: Row = ("waiting-for-input", "login", "pending.login", "login expired", Some(("login", "run /login in any agent")));
+
+const LOGGED_OUT: [(&str, &str); 3] = [
+    ("checkout-totals", "Round checkout totals once"),
+    ("search-index", "Rebuild the search index"),
+    ("flaky-upload", "Fix the flaky upload test"),
+];
 
 #[rustfmt::skip]
 const GROUPS: [Row; 16] = [
@@ -602,6 +625,7 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
+    put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
@@ -859,6 +883,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             replace_text(value, &TEXT_KEYS, UNICODE_TEXT);
         }),
         Scenario::Waiting => waiting(&mut views),
+        Scenario::LoginExpired => login_expired(&mut views),
         Scenario::CiFailing => ci_failing(&mut views),
         Scenario::ActionFails => {
             let mut served = serve(&views);
@@ -958,6 +983,7 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/armadas",
+                "/view/armadas/night",
                 "/view/artifacts",
                 "/view/artifacts/ws1",
                 "/view/artifacts/ws1/1a2b3c4d",

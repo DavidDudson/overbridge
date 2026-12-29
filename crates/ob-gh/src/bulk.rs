@@ -553,7 +553,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         Verdict::Miss
     }
 
-    fn hold(&self) -> Option<Hold> {
+    pub(crate) fn hold(&self) -> Option<Hold> {
         self.shared.gate.hold(self.shared.policy.low_remaining)
     }
 

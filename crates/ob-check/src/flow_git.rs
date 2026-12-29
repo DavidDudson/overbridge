@@ -92,6 +92,10 @@ impl Worktree for GitWorktree {
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {
         std::fs::read(Path::new(dir).join(path)).ok()
     }
+
+    fn is_dir(&self, dir: &str, path: &str) -> bool {
+        Path::new(dir).join(path).is_dir()
+    }
 }
 
 #[cfg(test)]

@@ -4364,6 +4364,125 @@
     }
   },
   {
+    "name": "check-verify-only",
+    "kind": "repo",
+    "yaml": "check-verify-only: [cargo clippy]\n",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": [],
+        "checkVerifyOnly": [
+          "cargo clippy"
+        ],
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        }
+      }
+    }
+  },
+  {
     "name": "check-changed reach bad",
     "kind": "repo",
     "yaml": "check-changed:\n  reach: x\n",
@@ -21482,7 +21601,7 @@
     "root": "defaults:\n  wat: 1\n",
     "repoName": "app",
     "expect": {
-      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {
@@ -23377,7 +23496,7 @@
     "kind": "repo",
     "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
     "expect": {
-      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {

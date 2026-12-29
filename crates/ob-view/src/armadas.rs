@@ -3,14 +3,19 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{
-    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, RowArmada, UnreadableArmada,
+    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, ClosedArmada, RowArmada,
+    UnreadableArmada,
 };
 use serde::Deserialize;
 
 /// What is read of `<meta>/armada/<name>.json`; `ob_armada::Armada` owns the shape.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Stored {
-    name: String,
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) created_at: Option<u64>,
+    #[serde(default)]
+    pub(crate) closed_at: Option<u64>,
     #[serde(default = "by_merge")]
     mode: ArmadaMode,
     #[serde(default)]
@@ -22,29 +27,33 @@ pub struct Stored {
     #[serde(default)]
     priority: Option<u32>,
     #[serde(default)]
-    items: Vec<StoredItem>,
+    pub(crate) items: Vec<StoredItem>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct StoredItem {
-    repo: String,
+pub(crate) struct StoredItem {
+    pub(crate) repo: String,
     id: String,
     #[serde(default)]
-    title: String,
+    pub(crate) title: String,
+    #[serde(default)]
+    pub(crate) started_at: Option<u64>,
+    #[serde(default)]
+    pub(crate) landed_at: Option<u64>,
     #[serde(default)]
     after: Vec<String>,
     #[serde(default = "pending")]
-    status: ArmadaStatus,
+    pub(crate) status: ArmadaStatus,
     #[serde(default)]
-    held: bool,
+    pub(crate) held: bool,
     #[serde(default)]
-    waiting: bool,
+    pub(crate) waiting: bool,
     #[serde(default)]
-    why: Option<String>,
+    pub(crate) why: Option<String>,
     #[serde(default)]
-    workspace: Option<String>,
+    pub(crate) workspace: Option<String>,
     #[serde(default)]
-    pr: Option<u64>,
+    pub(crate) pr: Option<u64>,
 }
 
 const fn by_merge() -> ArmadaMode {
@@ -56,11 +65,11 @@ const fn pending() -> ArmadaStatus {
 }
 
 impl StoredItem {
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         format!("{}#{}", self.repo, self.id)
     }
 
-    const fn landed(&self) -> bool {
+    pub(crate) const fn landed(&self) -> bool {
         matches!(self.status, ArmadaStatus::Merged | ArmadaStatus::Dropped)
     }
 }
@@ -72,9 +81,42 @@ pub struct Input {
     /// `owner/name` of each registered repo that is on GitHub.
     #[serde(default)]
     pub slugs: BTreeMap<String, String>,
+    /// The records of closed armadas, in any order.
+    #[serde(default)]
+    pub closed: Vec<Stored>,
     /// The armada files that did not parse, by name, with why.
     #[serde(default)]
     pub unreadable: BTreeMap<String, String>,
+}
+
+/// The last record closed under each name no open armada has, the last closed first.
+fn closed(records: Vec<Stored>, open: &[Stored]) -> Vec<ClosedArmada> {
+    let mut last: BTreeMap<String, ClosedArmada> = BTreeMap::new();
+
+    for record in records {
+        let Some(closed_at) = record.closed_at else {
+            continue;
+        };
+        if open.iter().any(|armada| armada.name == record.name)
+            || last
+                .get(&record.name)
+                .is_some_and(|held| held.closed_at >= closed_at)
+        {
+            continue;
+        }
+        let found = ClosedArmada {
+            name: record.name.clone(),
+            closed_at,
+            total: u32::try_from(record.items.len()).unwrap_or(u32::MAX),
+        };
+
+        last.insert(record.name, found);
+    }
+    let mut found: Vec<ClosedArmada> = last.into_values().collect();
+
+    found.sort_by_key(|left| std::cmp::Reverse(left.closed_at));
+
+    found
 }
 
 fn item(stored: StoredItem, slugs: &BTreeMap<String, String>) -> ArmadaItem {
@@ -105,6 +147,10 @@ pub fn armadas(input: Input) -> Armadas {
     let slugs = input.slugs;
 
     Armadas {
+        closed: closed(input.closed, &input.armadas)
+            .into_iter()
+            .filter(|armada| !input.unreadable.contains_key(&armada.name))
+            .collect(),
         unreadable: input
             .unreadable
             .into_iter()
@@ -245,6 +291,33 @@ mod tests {
                 { "key": "app#7", "repo": "app", "id": "7", "title": "", "status": "merged" }
             ] }] })
         );
+    }
+
+    #[test]
+    fn a_closed_name_is_listed_once_by_its_last_record_unless_open_again() {
+        let record = |name: &str, closed_at: u64| {
+            serde_json::from_value::<Stored>(serde_json::json!({
+                "name": name, "mode": "pr", "closed_at": closed_at, "items": []
+            }))
+            .expect("parses")
+        };
+        let view = armadas(Input {
+            armadas: vec![record("open", 1)],
+            closed: vec![
+                record("a", 2),
+                record("b", 3),
+                record("a", 4),
+                record("open", 5),
+            ],
+            ..Input::default()
+        });
+
+        let listed: Vec<_> = view
+            .closed
+            .iter()
+            .map(|armada| (armada.name.as_str(), armada.closed_at))
+            .collect();
+        assert_eq!(listed, [("a", 4), ("b", 3)]);
     }
 
     /// The slim types must follow the shape the scheduler writes.

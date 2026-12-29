@@ -12,6 +12,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
     ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, EdgeKind, HIGHEST_PRIORITY, LOWEST_PRIORITY,
+    SummaryLine, SummaryPrLine,
 };
 
 use crate::actions;
@@ -39,6 +40,10 @@ pub(crate) enum ArmadaInput {
     Url(String),
     ToggleLanded,
     Orchestrator,
+    /// Between the armada's work and its summary.
+    ToggleSummary,
+    /// A summary row, by its place.
+    Row(usize),
 }
 
 pub(crate) type OnArmada = Rc<dyn Fn(ArmadaInput, &mut Window, &mut App)>;
@@ -367,6 +372,19 @@ fn priority_controls(detail: &ArmadaDetail, ctx: &Ctx<'_>) -> [Control; 3] {
     ]
 }
 
+/// Reads only, so a down server leaves it on.
+fn summary_toggle(shown: bool, ctx: &Ctx<'_>) -> Control {
+    let label = if shown { "Work" } else { "Summary" };
+
+    action_unless(
+        None,
+        "armada-summary",
+        label,
+        ArmadaInput::ToggleSummary,
+        ctx,
+    )
+}
+
 /// The name, then what is done to the armada and its graph.
 fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     let theme = ctx.theme;
@@ -394,7 +412,7 @@ fn header(detail: &ArmadaDetail, ctx: &Ctx<'_>, zoom: Control) -> ViewHeader {
     let priority = (!detail.finished).then(|| priority_controls(detail, ctx));
 
     ViewHeader {
-        controls: [Some(name), pause, clear]
+        controls: [Some(name), Some(summary_toggle(false, ctx)), pause, clear]
             .into_iter()
             .flatten()
             .chain(priority.into_iter().flatten())
@@ -471,6 +489,163 @@ fn work(pane: &ArmadaPane, detail: ArmadaDetail, ctx: &Ctx<'_>) -> Div {
         .children(remove)
 }
 
+fn summary_header(name: String, closed: bool, ctx: &Ctx<'_>) -> ViewHeader {
+    let title = Control {
+        width: button_width(&name),
+        inline: ink(Token::InkBright, name.clone(), ctx.theme)
+            .typeset(text::LABEL_STRONG)
+            .into_any_element(),
+        entries: vec![Entry::Header(name.into())],
+    };
+    let toggle = (!closed).then(|| summary_toggle(true, ctx));
+    let hint = if closed { "Closed" } else { "Summary" };
+
+    ViewHeader {
+        controls: std::iter::once(title).chain(toggle).collect(),
+        hint: Some(hint.to_owned()),
+        ..ViewHeader::default()
+    }
+}
+
+fn summary_pr(row: usize, place: usize, pr: SummaryPrLine, ctx: &Ctx<'_>) -> AnyElement {
+    let theme = ctx.theme;
+    let label = cell(Token::InkBright, pr.label, size::ITEM_PR, theme);
+    let label = match pr.url {
+        Some(url) => {
+            let on = Rc::clone(ctx.on);
+            label
+                .underline()
+                .id(SharedString::from(format!(
+                    "armada-summary-pr-{row}-{place}"
+                )))
+                .clickable(theme)
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    on(ArmadaInput::Url(url.clone()), window, cx);
+                })
+                .into_any_element()
+        }
+        None => label.into_any_element(),
+    };
+
+    div()
+        .flex()
+        .gap(px(f32::from(space::S4)))
+        .child(label)
+        .child(ink(pr.state.token, pr.state.text, theme))
+        .into_any_element()
+}
+
+/// The ticket and its figures, then its PRs and what it waits on.
+fn summary_row(index: usize, row: SummaryLine, ctx: &Ctx<'_>) -> AnyElement {
+    let theme = ctx.theme;
+    let open = Rc::clone(ctx.on);
+    let workspace = row.workspace.map(|ws| {
+        let shown = if row.removed {
+            format!("{ws} \u{b7} removed")
+        } else {
+            ws
+        };
+        ink(Token::InkMuted, shown, theme).flex_none()
+    });
+    let first = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .child(cell(Token::InkMuted, row.number, size::ITEM_NUMBER, theme))
+        .child(
+            ink(Token::InkBright, row.title, theme)
+                .flex_1()
+                .min_w_0()
+                .truncate(),
+        )
+        .child(cell(
+            row.state.token,
+            row.state.text,
+            size::ITEM_STATE,
+            theme,
+        ))
+        .children(workspace);
+    let second = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(f32::from(space::S12)))
+        .pl(px(f32::from(size::ITEM_NUMBER) + f32::from(space::S8)))
+        .child(ink(
+            row.steps.token,
+            format!("steps {}", row.steps.text),
+            theme,
+        ))
+        .child(ink(
+            row.checks.token,
+            format!("checks {}", row.checks.text),
+            theme,
+        ))
+        .child(ink(Token::Ink, format!("tokens {}", row.tokens), theme))
+        .child(ink(Token::Ink, format!("took {}", row.took), theme))
+        .children(
+            row.prs
+                .into_iter()
+                .enumerate()
+                .map(|(place, pr)| summary_pr(index, place, pr, ctx)),
+        )
+        .children((!row.needs.is_empty()).then(|| ink(Token::StatusAttention, row.needs, theme)));
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S4)))
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S6)))
+        .child(first)
+        .child(second)
+        .id(("armada-summary-row", index))
+        .clickable(theme)
+        .on_click(move |_, window, cx| open(ArmadaInput::Row(index), window, cx))
+        .into_any_element()
+}
+
+fn summary(pane: &ArmadaPane, ctx: &Ctx<'_>, draw: &dyn Fn(ViewHeader) -> Div) -> Div {
+    let theme = ctx.theme;
+    let main = div().flex().flex_col().flex_1().min_w_0().h_full();
+    let Some(view) = pane.summary() else {
+        let reading = pane.errors().next().is_none();
+        // a failed read must still leave the way back to the work
+        let head = pane
+            .selected()
+            .map(|name| draw(summary_header(name.to_owned(), pane.is_closed(), ctx)));
+        return main
+            .children(head)
+            .children(reading.then(|| ink(Token::InkMuted, "Reading the summary", theme)));
+    };
+    let totals = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(f32::from(space::S16)))
+        .p(px(f32::from(space::S8)))
+        .children(
+            view.totals
+                .into_iter()
+                .map(|total| ink(total.token, total.text, theme)),
+        );
+
+    main.child(draw(summary_header(view.name, view.closed, ctx)))
+        .child(totals)
+        .child(
+            div()
+                .id("armada-summary-rows")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .children(
+                    view.rows
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, row)| summary_row(index, row, ctx)),
+                ),
+        )
+}
+
 /// Where the screen's pointer input goes, and how its header is drawn.
 #[derive(Clone, Copy)]
 pub(crate) struct Hands<'a> {
@@ -521,7 +696,10 @@ pub(crate) fn screen(
                 .map(|(index, found)| entry(index, found, theme, on)),
         );
     let ctx = Ctx { theme, on, down };
-    let main = pane.detail().zip(pane.graph()).map(|(detail, graph)| {
+    let work_of = pane.detail().zip(pane.graph());
+    let work_of = work_of.filter(|_| !pane.shows_summary());
+    let summed = pane.shows_summary().then(|| summary(pane, &ctx, draw));
+    let main = work_of.map(|(detail, graph)| {
         let view = *pane.graph_view();
 
         div()
@@ -554,5 +732,6 @@ pub(crate) fn screen(
         .size_full()
         .child(list)
         .children(main)
+        .children(summed)
         .into_any_element()
 }

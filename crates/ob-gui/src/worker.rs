@@ -293,6 +293,7 @@ impl Worker {
                             | ViewKey::Automation(_)
                             | ViewKey::Releases
                             | ViewKey::FinishedSummary(_)
+                            | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)
                     )
                 ) =>

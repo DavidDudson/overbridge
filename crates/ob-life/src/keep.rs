@@ -22,6 +22,7 @@ use crate::hosted::SessionApi;
 use crate::keep_fault::{cache_fault, workspace_fault};
 use crate::keep_tabs::ensure_orchestration_tabs;
 use crate::layout::{agent_dir, own_command};
+use crate::login_watch;
 use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
@@ -264,7 +265,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result
     );
     let mut failures: Vec<String> = Vec::new();
 
-    let mut acted = reopen_tabs(ctx, mux, &view.order, &mut failures);
+    let mut acted = login_watch::turn(ctx);
+    acted |= reopen_tabs(ctx, mux, &view.order, &mut failures);
 
     if let Some(focused) = view.focused.as_deref() {
         let record = workspaces.get(focused);

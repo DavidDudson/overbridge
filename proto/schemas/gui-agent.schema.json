@@ -36,6 +36,7 @@
         "done",
         "bg",
         "waiting",
+        "login",
         "end",
         "unknown"
       ],

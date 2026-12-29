@@ -29,6 +29,7 @@ ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-task = { path = "../ob-task" }
+ob-termtext = { path = "../ob-termtext" }
 ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }
 regress.workspace = true

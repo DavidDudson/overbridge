@@ -144,6 +144,31 @@
       ],
       "type": "string"
     },
+    "ClosedArmada": {
+      "description": "An armada that closed, whose summary is still read.",
+      "properties": {
+        "closedAt": {
+          "description": "In epoch milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "closedAt",
+        "total"
+      ],
+      "type": "object"
+    },
     "UnreadableArmada": {
       "properties": {
         "error": {
@@ -166,6 +191,13 @@
     "armadas": {
       "items": {
         "$ref": "#/$defs/Armada"
+      },
+      "type": "array"
+    },
+    "closed": {
+      "description": "The closed armadas, the last closed first.",
+      "items": {
+        "$ref": "#/$defs/ClosedArmada"
       },
       "type": "array"
     },

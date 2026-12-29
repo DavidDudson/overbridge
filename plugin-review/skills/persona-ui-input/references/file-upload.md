@@ -161,7 +161,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 ## D. CSV import
 
 ### UP-D1. CSV import breaks on BOM, delimiter, CRLF, or blank lines
-- **Bug:** The first header reads `﻿name` and doesn't match "name". A European Excel export uses `;` and parses as one column. `\r` stays on the last field. A trailing blank line gives an "empty row" error. CSV export is covered by IN-H2 and IN-H3.
+- **Bug:** The first header reads `\uFEFFname` and doesn't match "name". A European Excel export uses `;` and parses as one column. `\r` stays on the last field. A trailing blank line gives an "empty row" error. CSV export is covered by IN-H2 and IN-H3.
 - **Cause:** A hand-written `split('\n').map(l => l.split(','))`.
 - **Test:** CSV UTF-8 from Excel (with BOM), de-DE Excel (`;`), Windows CRLF, a trailing newline, and quoted fields that hold commas and newlines.
 - **Spot:** `split('\n')`, `split(',')`, or a regex-based CSV parser in import code.

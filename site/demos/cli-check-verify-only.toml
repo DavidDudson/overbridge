@@ -1,0 +1,7 @@
+description = "In a terminal, a check marked verify-only passes in one workspace and overbridge check reuses that pass in a second workspace."
+width = 1280
+height = 720
+video = "cli-check-verify-only-d95e86d3.mp4"
+video_sha256 = "d95e86d3ec99d65dda5dedd7e20b614d42e5f1fe544a2d8c0f1abd55ed4f391a"
+poster = "cli-check-verify-only-186b8824.png"
+poster_sha256 = "186b8824b697079b8b192ed01bbe2839961b42c3adbf309cd665437177fb49b7"

@@ -1,18 +1,26 @@
-//! The machine sample on macOS, which has no `/proc`: `sysctl`, `vm_stat` and `ps`, read through an injected runner.
+//! The machine on macOS, which has no `/proc`: `sysctl`, `vm_stat` and `ps`, read through an injected runner.
+//! Callers branch on `cfg!(target_os = "macos")`, so this compiles and is tested on every host.
 
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::usage_record::{CpuTimes, MachineRaw};
-
 const LIMIT: Duration = Duration::from_secs(5);
+/// A daemon's `PATH` may leave out `/usr/sbin`.
+const SYSCTL: &str = "/usr/sbin/sysctl";
 
 /// Runs `program` with `args` and gives its stdout; none when it fails.
-pub(crate) type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Option<String>;
+pub type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Option<String>;
 
 /// The real runner: bounded, and in the C locale so decimals keep their point.
-pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
-    let mut command = Command::new(program);
+#[must_use]
+pub fn run(program: &str, args: &[&str]) -> Option<String> {
+    let found = if program == "sysctl" && Path::new(SYSCTL).exists() {
+        SYSCTL
+    } else {
+        program
+    };
+    let mut command = Command::new(found);
     command.args(args).env("LC_ALL", "C");
 
     ob_spawn::capture(&mut command, LIMIT)
@@ -21,7 +29,17 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
         .map(|got| got.stdout)
 }
 
-/// The page size in bytes and the page counts of `vm_stat`.
+/// Memory and swap, in KiB; `swap_pages` counts pages swapped in plus out since boot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Memory {
+    pub total_kb: f64,
+    pub avail_kb: f64,
+    pub swap_total_kb: f64,
+    pub swap_free_kb: f64,
+    pub swap_pages: Option<f64>,
+}
+
+/// The page count of one `vm_stat` line.
 fn pages(text: &str, key: &str) -> Option<f64> {
     text.lines().find_map(|line| {
         line.strip_prefix(key)?
@@ -60,8 +78,9 @@ fn swap_kb(line: &str, key: &str) -> Option<f64> {
     Some(number.parse::<f64>().ok()? * scale)
 }
 
-/// The machine now; none when memory cannot be read. CPU is `ps`'s share of every process over the cores.
-pub(crate) fn read(now: f64, cores: f64, run: Run<'_>) -> Option<MachineRaw> {
+/// Memory now; available counts free, inactive and speculative pages. None when it cannot be read.
+#[must_use]
+pub fn memory(run: Run<'_>) -> Option<Memory> {
     let kernel = run("sysctl", &["-n", "hw.memsize", "vm.swapusage"])?;
     let mut lines = kernel.lines();
     let total_bytes: f64 = lines.next()?.trim().parse().ok()?;
@@ -71,7 +90,23 @@ pub(crate) fn read(now: f64, cores: f64, run: Run<'_>) -> Option<MachineRaw> {
     let free = pages(&vm, "Pages free")?
         + pages(&vm, "Pages inactive")?
         + pages(&vm, "Pages speculative").unwrap_or(0.0);
-    let cpu_percent = run("ps", &["-A", "-o", "%cpu="])
+    let swap_total_kb = swap_kb(swap, "total").unwrap_or(0.0);
+
+    Some(Memory {
+        total_kb: total_bytes / 1024.0,
+        avail_kb: free * page / 1024.0,
+        swap_total_kb,
+        swap_free_kb: swap_kb(swap, "free").unwrap_or(swap_total_kb),
+        swap_pages: pages(&vm, "Swapins")
+            .zip(pages(&vm, "Swapouts"))
+            .map(|(read_in, written_out)| read_in + written_out),
+    })
+}
+
+/// `ps`'s share of every process over the cores, in percent.
+#[must_use]
+pub fn cpu_percent(cores: f64, run: Run<'_>) -> Option<f64> {
+    run("ps", &["-A", "-o", "%cpu="])
         .filter(|_| cores > 0.0)
         .map(|text| {
             let sum: f64 = text
@@ -79,30 +114,12 @@ pub(crate) fn read(now: f64, cores: f64, run: Run<'_>) -> Option<MachineRaw> {
                 .filter_map(|line| line.trim().parse::<f64>().ok())
                 .sum();
             (sum / cores).clamp(0.0, 100.0)
-        });
-    let swap_total_kb = swap_kb(swap, "total").unwrap_or(0.0);
-
-    Some(MachineRaw {
-        at: now,
-        cpu: CpuTimes {
-            busy: 0.0,
-            total: 0.0,
-        },
-        cpu_percent,
-        mem_total_kb: total_bytes / 1024.0,
-        mem_avail_kb: free * page / 1024.0,
-        swap_total_kb,
-        swap_free_kb: swap_kb(swap, "free").unwrap_or(swap_total_kb),
-        swap_pages: pages(&vm, "Swapins")
-            .zip(pages(&vm, "Swapouts"))
-            .map(|(read_in, written_out)| read_in + written_out),
-        psi: None,
-        gpu_percent: None,
-    })
+        })
 }
 
 /// The one-minute load average of `vm.loadavg`, printed as `{ 1.20 1.10 1.00 }`.
-pub(crate) fn load1(run: Run<'_>) -> Option<f64> {
+#[must_use]
+pub fn load1(run: Run<'_>) -> Option<f64> {
     run("sysctl", &["-n", "vm.loadavg"])?
         .trim()
         .trim_start_matches('{')
@@ -139,30 +156,30 @@ mod tests {
     }
 
     #[test]
-    fn a_mac_sample_reads_memory_swap_cpu_and_load() {
-        let got = read(5.0, 8.0, &mac).map(|raw| {
-            (
-                (raw.mem_total_kb, raw.mem_avail_kb),
-                (raw.swap_total_kb, raw.swap_free_kb, raw.swap_pages),
-                raw.cpu_percent,
-            )
-        });
-
+    fn a_mac_reads_memory_swap_cpu_and_load() {
         assert_eq!(
-            (got, load1(&mac)),
+            (memory(&mac), cpu_percent(8.0, &mac), load1(&mac)),
             (
-                Some((
-                    (16_777_216.0, 64_000.0),
-                    (2_097_152.0, 1_572_864.0, Some(42.0)),
-                    Some(25.0)
-                )),
+                Some(Memory {
+                    total_kb: 16_777_216.0,
+                    avail_kb: 64_000.0,
+                    swap_total_kb: 2_097_152.0,
+                    swap_free_kb: 1_572_864.0,
+                    swap_pages: Some(42.0),
+                }),
+                Some(25.0),
                 Some(2.5)
             )
         );
     }
 
     #[test]
-    fn no_memory_reading_is_no_sample() {
-        assert_eq!(read(5.0, 8.0, &|_, _| None), None);
+    fn a_failed_command_reads_nothing() {
+        let none = |_: &str, _: &[&str]| None;
+
+        assert_eq!(
+            (memory(&none), cpu_percent(8.0, &none), load1(&none)),
+            (None, None, None)
+        );
     }
 }

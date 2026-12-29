@@ -4,6 +4,7 @@
 
 pub mod apps;
 pub mod apps_usage;
+pub mod armada_summary;
 pub mod armadas;
 pub mod artifacts;
 pub mod automation;

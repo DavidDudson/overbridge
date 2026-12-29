@@ -250,7 +250,7 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
 
     let table: [(&[&str], Group); 6] = [
         (&["comment-approval"], Group::CommentProposals),
-        (&["permission", "question"], Group::WaitingForInput),
+        (&["login", "permission", "question"], Group::WaitingForInput),
         (&["plan-approval"], Group::PlanToApprove),
         (&["request"], Group::Requests),
         (&["stuck-failure"], Group::Stuck),
@@ -264,7 +264,7 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
 
     match facts.headline {
         "pending.comments" => Group::CommentProposals,
-        "pending.permission" | "pending.question" => Group::WaitingForInput,
+        "pending.login" | "pending.permission" | "pending.question" => Group::WaitingForInput,
         "pending.plan" => Group::PlanToApprove,
         "pending.request" => Group::Requests,
         "pending.stuck" | "failure.unsaved" => Group::Stuck,

@@ -5,6 +5,7 @@
 
 mod armada_card;
 mod armada_pane;
+mod armada_summary;
 mod audit;
 mod bound;
 mod call;
@@ -68,6 +69,7 @@ mod worklist;
 pub use armada_pane::{
     ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, HIGHEST_PRIORITY, LOWEST_PRIORITY,
 };
+pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
 pub use call::{

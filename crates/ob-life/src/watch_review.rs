@@ -260,7 +260,8 @@ fn record(log: &Log, report: &ReviewReport) {
 pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Failure> {
     let config = config_of(ctx)?;
 
-    if !config.enabled {
+    // a review agent started during a login outage fails at once
+    if !config.enabled || ob_fs::login::expired(&ctx.env.meta()) {
         return Ok(Value::Null);
     }
     refresh_list(ctx);

@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
-use ob_termtext::strip_ansi;
+use ob_termtext::strip_ansi_for_redaction;
 use regex::Regex;
 
 /// JavaScript's space class, as the inside of a character class.
@@ -59,7 +59,6 @@ fn named_secret() -> Option<Regex> {
 }
 
 struct Patterns {
-    stray: Regex,
     control: Regex,
     secrets: Vec<(Regex, &'static str)>,
 }
@@ -82,7 +81,6 @@ fn build_patterns() -> Option<Patterns> {
     let plain = |pattern: &str| compile(&format!("{EDGE}{pattern}"));
 
     Some(Patterns {
-        stray: compile(r#"[\x1b\x{9b}]([a-z "'])"#)?,
         control: compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")?,
         secrets: vec![
             (
@@ -129,10 +127,9 @@ pub(crate) fn redact_output(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return WITHHELD.to_owned();
     };
-    let kept = patterns.stray.replace_all(text, "$1");
     let plain = patterns
         .control
-        .replace_all(&strip_ansi(&kept), "")
+        .replace_all(&strip_ansi_for_redaction(text), "")
         .into_owned();
 
     patterns.secrets.iter().fold(plain, |out, (pattern, to)| {

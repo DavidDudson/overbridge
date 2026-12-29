@@ -472,6 +472,14 @@ fn with_jobs(spec: &Launch) -> (Option<Broker>, Option<Launch>) {
 /// The launch wrapped in its own cgroup scope, when it is measured and a scope can be made.
 fn in_scope(spec: &Launch) -> Option<Launch> {
     let report = spec.usage_report.as_deref()?;
+    // macOS drops `DYLD_*` at a protected binary such as `/usr/bin/time`, so such a run goes unmeasured
+    let dyld = |key: &str| key.starts_with("DYLD_");
+    if cfg!(target_os = "macos")
+        && (spec.env.iter().any(|(key, _)| dyld(key))
+            || std::env::vars_os().any(|(key, _)| key.to_str().is_some_and(dyld)))
+    {
+        return None;
+    }
     let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
     let cmd = cgroup::scoped(&cmd, report)?;
 
@@ -891,7 +899,8 @@ mod tests {
     fn a_timed_out_scoped_run_kills_its_whole_tree_and_keeps_its_usage() {
         let dir = tempfile::tempdir().expect("tempdir");
         let report = dir.path().join("usage");
-        if !has_scope(&report) {
+        // the TERM that stops a run also ends macOS `time`, before it reports
+        if !cfg!(target_os = "linux") || !has_scope(&report) {
             return;
         }
         let limits = Limits {

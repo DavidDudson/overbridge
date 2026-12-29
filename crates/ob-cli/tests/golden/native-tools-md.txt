@@ -136,6 +136,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_summary` | `overbridge review summary` | `?body` | workspace |
 | `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?comments`, `?fresh` | any |
 | `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |
+| `mcp__overbridge__gh_api` | `overbridge gh api --read-only` | `endpoint`, `?jq`, `?raw-field`, `?paginate`, `?fresh` | any |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |
 | `mcp__overbridge__lsp_disable` | `overbridge lsp disable` | `?ws` | workspace |
@@ -153,5 +154,6 @@ Stays Bash:
 
 - `overbridge check`: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 - `overbridge shell`: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
+- `overbridge fmt`: it runs the repo's formatter in its dev shell and streams its output, as a Bash call does
 
 A command in neither list has no tool yet and still runs in Bash. `overbridge native-tools coverage` says how much of the history the tools cover.

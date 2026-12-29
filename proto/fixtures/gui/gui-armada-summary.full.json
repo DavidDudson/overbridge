@@ -1,0 +1,85 @@
+{
+  "name": "night",
+  "totals": {
+    "steps": {
+      "done": 3,
+      "total": 4,
+      "failed": 0
+    },
+    "checks": {
+      "run": 5,
+      "failed": 1
+    },
+    "prs": 2,
+    "prsFailing": 1,
+    "tokens": 1000,
+    "tookMs": 9000,
+    "needs": 1
+  },
+  "rows": [
+    {
+      "key": "overbridge#7",
+      "title": "Add the store",
+      "status": "merged",
+      "workspace": "gh-app-1",
+      "removed": true,
+      "recorded": true,
+      "steps": {
+        "done": 2,
+        "total": 2,
+        "failed": 0
+      },
+      "prs": [
+        {
+          "number": 11,
+          "url": "https://github.com/acme/app/pull/11",
+          "state": "merged",
+          "review": "APPROVED",
+          "passed": 4,
+          "pending": 0
+        }
+      ],
+      "checks": {
+        "run": 3,
+        "failed": 0
+      },
+      "tokens": 900,
+      "tookMs": 4000
+    },
+    {
+      "key": "overbridge#9",
+      "title": "Wire the panel",
+      "status": "pr-open",
+      "workspace": "gh-app-2",
+      "recorded": true,
+      "steps": {
+        "done": 1,
+        "total": 2,
+        "failed": 0
+      },
+      "prs": [
+        {
+          "number": 12,
+          "state": "open",
+          "passed": 2,
+          "pending": 1,
+          "failing": [
+            "lint"
+          ]
+        }
+      ],
+      "checks": {
+        "run": 2,
+        "failed": 1
+      },
+      "tokens": 100,
+      "tookMs": 8000,
+      "needs": "waiting on you"
+    },
+    {
+      "key": "overbridge#11",
+      "title": "Polish",
+      "status": "pending"
+    }
+  ]
+}

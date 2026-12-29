@@ -31,6 +31,7 @@ const HANDLED: &[&str] = &[
     "PermissionDenied",
     "PostToolBatch",
     "Interrupt",
+    "StopFailure",
 ];
 
 /// Route a payload.

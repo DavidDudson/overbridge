@@ -21,6 +21,8 @@ pub(crate) enum State {
     Busy,
     Done,
     Waiting,
+    /// The turn failed because the Claude login no longer works.
+    Login,
     End,
 }
 
@@ -32,6 +34,7 @@ impl State {
             Self::Busy => "busy",
             Self::Done => "done",
             Self::Waiting => "waiting",
+            Self::Login => "login",
             Self::End => "end",
         }
     }
@@ -43,6 +46,7 @@ impl State {
             Self::Busy,
             Self::Done,
             Self::Waiting,
+            Self::Login,
             Self::End,
         ]
         .into_iter()
@@ -53,7 +57,7 @@ impl State {
     const fn stale_ms(self) -> Option<u64> {
         match self {
             Self::Busy => Some(10 * 60_000),
-            Self::End => None,
+            Self::Login | Self::End => None,
             Self::Empty | Self::Idle | Self::Done | Self::Waiting => Some(24 * 3_600_000),
         }
     }
@@ -96,6 +100,12 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
         } else {
             State::Empty
         }),
+        "StopFailure" => {
+            (str_field(input, "error") == Some("authentication_failed")).then_some(State::Login)
+        }
+        "Notification" if str_field(input, "notification_type") == Some("auth_success") => {
+            (current == Some(State::Login)).then_some(State::Idle)
+        }
         "Notification" => {
             let blocking = is_blocking(
                 str_field(input, "notification_type"),
@@ -432,6 +442,10 @@ mod tests {
     #[case("Notification", json!({"notification_type": "permission_prompt"}), Some(State::Busy), Some(State::Waiting))]
     #[case("Notification", json!({"notification_type": "permission_prompt"}), Some(State::Empty), None)]
     #[case("Notification", json!({"notification_type": "idle_prompt"}), Some(State::Busy), None)]
+    #[case("StopFailure", json!({"error": "authentication_failed"}), Some(State::Busy), Some(State::Login))]
+    #[case("StopFailure", json!({"error": "rate_limit"}), Some(State::Busy), None)]
+    #[case("Notification", json!({"notification_type": "auth_success"}), Some(State::Login), Some(State::Idle))]
+    #[case("Notification", json!({"notification_type": "auth_success"}), Some(State::Busy), None)]
     #[case("Notification", json!({"message": "Claude is waiting for your input"}), Some(State::Done), None)]
     #[case("Notification", json!({"message": "WAITING FOR YOUR INPUT."}), Some(State::Done), None)]
     #[case("Notification", json!({"message": "needs a decision"}), Some(State::Done), Some(State::Waiting))]

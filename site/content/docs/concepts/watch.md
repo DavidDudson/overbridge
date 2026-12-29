@@ -12,3 +12,5 @@ The watch looks after the pull requests of finished workspaces.
 `overbridge watch ls` lists watched PRs. In the PRs tab, `w` pauses or resumes one and `W` sends its workspace the task now.
 
 Nothing waits on CI. Agents push, then stop; the watch wakes them if something fails.
+
+A workspace can also wait on a PR or an issue with `overbridge wait`, or block on a PR with `overbridge block --on-pr`. When GitHub has not found that repo for a day, because it was deleted or your access to it is gone, the workspace gets one notice in its inbox. The wait or block is kept, and the notice thaws nothing, so it still wakes the workspace if the repo can be read again.

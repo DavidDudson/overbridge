@@ -187,7 +187,7 @@ fn history(call: &Hook<'_>) {
     }
 
     // a blocked `Stop` never gets here, so each turn is read once
-    if matches!(event, "Stop" | "Interrupt") {
+    if matches!(event, "Stop" | "StopFailure" | "Interrupt") {
         schedule::record_firing(&env.root, meta, ws, input);
     }
 
@@ -408,7 +408,9 @@ fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     }
 
     match event {
-        "UserPromptSubmit" | "Stop" | "SessionEnd" | "Interrupt" => tooling::clear_all(meta, ws),
+        "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionEnd" | "Interrupt" => {
+            tooling::clear_all(meta, ws);
+        }
         "PermissionDenied" => tooling::clear(meta, ws, id),
         "PostToolBatch" => {
             for refused in calls::batch_ids(input) {
@@ -519,7 +521,7 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
         }
         ("PostToolUse", None) => launched_background(meta, ws, input),
         ("PreToolUse", Some(id)) => resume_subagent(meta, ws, id),
-        ("Interrupt", _) => pause_subagents(meta, ws),
+        ("Interrupt" | "StopFailure", _) => pause_subagents(meta, ws),
         ("SessionStart", _) if source != Some("compact") => {
             clear_subagents(meta, ws);
 
@@ -645,7 +647,12 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let Some(next) = next_state(event, input, current) else {
         if matches!(
             event,
-            "SubagentStart" | "SubagentStop" | "PermissionDenied" | "PostToolBatch" | "Interrupt"
+            "SubagentStart"
+                | "SubagentStop"
+                | "PermissionDenied"
+                | "PostToolBatch"
+                | "Interrupt"
+                | "StopFailure"
         ) {
             drop(set_action(meta, ws, shown));
         }
@@ -845,6 +852,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     let reply = advice(&call, (timer, ports));
 
     state(&call, (timer, ports));
+    login(&call);
 
     if let Some(name) = env.name.as_deref()
         && claim(&meta, name, (ports.now)())
@@ -860,6 +868,41 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     reply
+}
+
+/// Start a login outage on an authentication failure, and end it on the first sign a login works.
+fn login(call: &Hook<'_>) {
+    let Hook {
+        meta,
+        ws,
+        event,
+        input,
+        ..
+    } = *call;
+    let works = match event {
+        "StopFailure" => {
+            if str_field(input, "error") == Some("authentication_failed") {
+                drop(ob_fs::login::report(meta, ws));
+                // the waiter that woke this turn has exited: without its file the watch restarts the session
+                if !inbox::held(meta, ws, &ob_fs::liveness::pid_alive) {
+                    drop(fs::remove_file(ob_fs::inbox::waiter_path(meta, ws)));
+                }
+            }
+            false
+        }
+        "Notification" => str_field(input, "notification_type") == Some("auth_success"),
+        "SessionEnd" if !continuing_end(str_field(input, "reason")) => {
+            ob_fs::login::forget(meta, ws);
+            false
+        }
+        // only an agent that had failed proves it: another's turn may have run on the old token
+        "Stop" => ob_fs::login::waiting(meta).iter().any(|name| name == ws),
+        _ => false,
+    };
+
+    if works {
+        ob_fs::login::recover(meta, &SystemPace);
+    }
 }
 
 /// `reply` with the unread inbox events after it.

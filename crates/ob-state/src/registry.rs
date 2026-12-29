@@ -63,6 +63,13 @@ pub struct Override {
 /// (key, class, glyph, colour, label), in rank order within each class. Adding a state is adding a row.
 const DEFAULTS: &[(&str, Class, &str, &str, &str)] = &[
     (
+        "pending.login",
+        Class::Pending,
+        "Hand",
+        "red",
+        "login expired",
+    ),
+    (
         "pending.permission",
         Class::Pending,
         "Hand",

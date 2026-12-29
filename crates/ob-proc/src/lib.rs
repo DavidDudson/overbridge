@@ -1,6 +1,7 @@
 //! Process reads and attribution: `/proc` on Linux, `ps` on macOS, and pure planners over injected samples.
 
 pub mod collate;
+pub mod darwin;
 pub mod io;
 pub mod model;
 pub mod parse;

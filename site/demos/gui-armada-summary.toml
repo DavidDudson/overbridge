@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: an armada's summary totals its tickets' steps, PRs, checks, tokens and time, then lists a row for each."
+width = 1280
+height = 720
+video = "gui-armada-summary-9f9d32e6.mp4"
+video_sha256 = "9f9d32e6595aa2fca62175e92d148d6188fb8d8c98a625244d67bb5102f1e07e"
+poster = "gui-armada-summary-a3fa04e0.png"
+poster_sha256 = "a3fa04e04f0210aa5f05a74fc70521fa33291dbe59a4d0aed5fffd5bd4f7fb06"

@@ -44,6 +44,7 @@ fn agent_facts(agent: Option<&AgentIn>) -> Option<AgentFacts> {
             AgentState::Done => "done",
             AgentState::Bg => "bg",
             AgentState::Waiting => "waiting",
+            AgentState::Login => "login",
             AgentState::End => "end",
             AgentState::Empty | AgentState::Unrecognized(_) => "empty",
         }
