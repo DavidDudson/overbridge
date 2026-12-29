@@ -319,6 +319,17 @@ pub(crate) struct View<'a> {
     pub(crate) leaving: &'a HashMap<String, Option<String>>,
 }
 
+fn caption_line(text: String, theme: &Theme) -> AnyElement {
+    div()
+        .flex_none()
+        .px(px(ROW_PAD_X))
+        .py(px(f32::from(space::S4)))
+        .typeset(text::CAPTION)
+        .text_color(ink(theme, Token::InkMuted))
+        .child(text)
+        .into_any_element()
+}
+
 pub(crate) fn list(
     workspaces: &Workspaces,
     restore: Option<&Restore>,
@@ -327,16 +338,7 @@ pub(crate) fn list(
     pointer: &Pointer,
 ) -> impl IntoElement {
     let keyboard = view.keyboard;
-    let caption = view.caption.clone().map(|text| {
-        div()
-            .flex_none()
-            .px(px(ROW_PAD_X))
-            .py(px(f32::from(space::S4)))
-            .typeset(text::CAPTION)
-            .text_color(ink(theme, Token::InkMuted))
-            .child(text)
-            .into_any_element()
-    });
+    let caption = view.caption.clone().map(|text| caption_line(text, theme));
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
