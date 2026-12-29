@@ -101,7 +101,10 @@ pub(super) fn problems(file: &str, text: &str) -> Vec<Problem> {
                 Problem::at(
                     file,
                     number,
-                    format!("hidden character U+{:04X}. Write it as an escape", u32::from(found)),
+                    format!(
+                        "hidden character U+{:04X}. Write it as an escape",
+                        u32::from(found)
+                    ),
                 )
             });
             let named = commands

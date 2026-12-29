@@ -487,7 +487,11 @@ fn hidden_characters_are_named_with_file_and_line() {
     ];
 
     for (line, want) in cases {
-        let got = lint_files(plus(base(), "r/skills/s/SKILL.md", &format!("one\n{line}\n")));
+        let got = lint_files(plus(
+            base(),
+            "r/skills/s/SKILL.md",
+            &format!("one\n{line}\n"),
+        ));
         let want: Vec<String> = want
             .map(|code| {
                 format!("r/skills/s/SKILL.md:2: hidden character {code}. Write it as an escape")
@@ -535,7 +539,8 @@ fn risky_commands_fail_unless_the_line_allows_them() {
 
         assert_eq!(ids, want.into_iter().collect::<Vec<_>>(), "{line}");
         assert!(
-            got.iter().all(|shown| shown.starts_with("r/skills/s/SKILL.md:2: ")),
+            got.iter()
+                .all(|shown| shown.starts_with("r/skills/s/SKILL.md:2: ")),
             "{got:?}"
         );
     }
