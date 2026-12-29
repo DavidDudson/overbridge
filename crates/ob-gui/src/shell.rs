@@ -7179,6 +7179,9 @@ impl Render for Shell {
             .show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
+        if self.options.report_frames {
+            writeln!(std::io::stderr(), "frame").unwrap_or_default();
+        }
 
         element
     }
