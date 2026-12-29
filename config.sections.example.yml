@@ -205,7 +205,7 @@ sandbox:
   # Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`.
   web-ports: ["47821"]
   # Programs that run without a prompt.
-  allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]
+  allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","date","basename","dirname","stat","file","which","sleep"]
   # Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
   allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]
   # MCP servers whose tools pass. `claude-in-chrome` is recorded as would-block unless listed here.

@@ -68,6 +68,9 @@ pub struct Rule {
     /// Patterns for the target: a host (`*.github.com`), `host:port`, a path (`~/.cache/*`) or a program name. `*` matches any run of characters.
     #[serde(rename = "match")]
     pub matches: Vec<String>,
+    /// Limits the rule to accesses these programs make (`gh`, `python*`); any caller when empty.
+    #[serde(default)]
+    pub programs: Vec<String>,
     /// What it decides.
     pub action: Action,
     /// This rule's own mode; the section's when unset. `off` leaves the rule out.
@@ -135,7 +138,6 @@ impl Default for SandboxSection {
                 "jq",
                 "git",
                 "gh",
-                "awk",
                 "date",
                 "basename",
                 "dirname",

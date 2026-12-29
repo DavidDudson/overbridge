@@ -616,10 +616,10 @@ sandbox:
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]
   rules:                 # first match wins
-    - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
+    - { id: gh-api, kind: net, match: ["api.github.com"], programs: [gh], action: allow }
 ```
 
-`kind`: `net`, `localhost`, `fs`, `exec`, `tool`. `action`: `allow`, `prompt`, `block`. `overbridge sandbox` prints `summary` (default), `events` (`--limit`, 50) or `suggest` (`--min`, 3); each takes `--ws`, `--kind`, `--hours`, `--json`.
+`kind`: `net`, `localhost`, `fs`, `exec`, `tool`. `action`: `allow`, `prompt`, `block`. `programs` limits a rule to what those programs reach. The commands `find -exec` and `fd -x` run are judged like any other. `overbridge sandbox` prints `summary` (default), `events` (`--limit`, 50) or `suggest` (`--min`, 3); each takes `--ws`, `--kind`, `--hours`, `--json`.
 
 ## overbridge.yml
 

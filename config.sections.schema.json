@@ -1177,7 +1177,6 @@
             "jq",
             "git",
             "gh",
-            "awk",
             "date",
             "basename",
             "dirname",
@@ -1262,6 +1261,14 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "programs": {
+                "description": "Limits the rule to accesses these programs make (`gh`, `python*`); any caller when empty.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
               },
               "action": {
                 "description": "What it decides.",
