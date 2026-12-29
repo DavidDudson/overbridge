@@ -263,6 +263,7 @@
   "TopItem": ["id", "status", "title"],
   "TopJob": ["name", "state"],
   "TopJobState": [],
+  "TopFlagged": ["about", "nudges"],
   "TopKey": ["id", "key", "kind", "repo", "url"],
   "TopLink": ["label", "url"],
   "TopMenu": ["buttons", "dir", "ws"],

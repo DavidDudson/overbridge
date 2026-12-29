@@ -1186,6 +1186,7 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,
             gave_up_at_ms: event.gave_up_at_ms,
+            why: event.why,
         })
         .collect();
 

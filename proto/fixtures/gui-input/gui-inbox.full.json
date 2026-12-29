@@ -16,7 +16,8 @@
       "summary": "auth-tests failed",
       "atMs": 1800000060000,
       "id": "ci-1",
-      "sender": "watch"
+      "sender": "watch",
+      "why": "It was at rest, and #7 still needed failing checks: auth-tests"
     },
     {
       "category": "info",
