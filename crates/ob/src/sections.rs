@@ -15,7 +15,6 @@ use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
 
-
 /// In `config show` order.
 #[must_use]
 pub fn all() -> Vec<SectionInfo> {

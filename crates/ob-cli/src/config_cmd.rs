@@ -771,11 +771,13 @@ mod tests {
 
     #[test]
     fn a_dead_key_loads_and_is_named() -> Fallible {
-        let root = Root::new(Some("tmux-conf: ~/t.conf\nmux: { hidden-poll: 2m }\n"))?;
+        let root = Root::new(Some(
+            "tmux-conf: ~/t.conf\nmux: { hidden-poll: 2m }\nbindings: { sidebar: {} }\n",
+        ))?;
         let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
         let file = root.env.root.join("config.yml").display().to_string();
         let notes = format!(
-            "warning: {file}: tmux-conf is no longer read. Delete it\nwarning: {file}: mux is no longer read. Delete it\n"
+            "warning: {file}: tmux-conf is no longer read. Delete it\nwarning: {file}: mux is no longer read. Delete it\nwarning: {file}: bindings.sidebar is no longer read. Delete it\n"
         );
 
         assert_eq!(
