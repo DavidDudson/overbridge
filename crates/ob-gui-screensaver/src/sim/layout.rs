@@ -127,9 +127,11 @@ mod tests {
 
     const DESIGN: (u32, u32) = (640, 360);
 
-    /// Seconds over an hour, in which the orbits pass each other several times.
-    fn hour() -> impl Iterator<Item = f64> {
-        (0..720_u32).map(|tick| f64::from(tick) * 5.0)
+    const SAMPLES: u32 = 2520;
+
+    /// Seconds until the two orbits repeat together, about three and a half hours.
+    fn cycle() -> impl Iterator<Item = f64> {
+        (0..SAMPLES).map(|tick| f64::from(tick) * 5.0)
     }
 
     fn apart(one: Body, other: Body, clock: f64) -> f64 {
@@ -149,7 +151,8 @@ mod tests {
 
     #[test]
     fn no_two_bodies_ever_overlap() {
-        for (clock, (one, other)) in hour().flat_map(|clock| pairs().map(move |pair| (clock, pair)))
+        for (clock, (one, other)) in
+            cycle().flat_map(|clock| pairs().map(move |pair| (clock, pair)))
         {
             let room = f64::from(one.radius()) + f64::from(other.radius());
             let gap = apart(one, other, clock);
@@ -167,10 +170,11 @@ mod tests {
             (Body::Lint, 300.0),
         ];
         for (other, least) in trips {
-            let total: f64 = hour()
+            let total: f64 = cycle()
                 .map(|clock| apart(Body::Implement, other, clock))
                 .sum();
-            assert!(total / 720.0 > least, "{other:?} {}", total / 720.0);
+            let mean = total / f64::from(SAMPLES);
+            assert!(mean > least, "{other:?} {mean}");
         }
     }
 
