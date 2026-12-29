@@ -167,6 +167,13 @@
             "null"
           ]
         },
+        "busy": {
+          "description": "The workspace on the PR is not idle.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "change": {
           "items": {
             "$ref": "#/$defs/PrChange"

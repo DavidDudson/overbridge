@@ -210,6 +210,13 @@ const DEFAULTS: &[(&str, Class, &str, &str, &str)] = &[
         "grey",
         "no session",
     ),
+    (
+        "rest.changes",
+        Class::Rest,
+        "Alert",
+        "yellow",
+        "changes requested",
+    ),
     ("rest.ci-green", Class::Rest, "Ok", "green", "CI green"),
     ("rest.approved", Class::Rest, "Ok", "green", "approved"),
     (

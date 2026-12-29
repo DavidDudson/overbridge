@@ -18,7 +18,7 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
 - Start with `overbridge` or `overbridge up`. Both start your agents on the server and open the window. `up --fresh` is refused.
 - Use the window for what the terminal panes did. `sidebar`, `top`, `worklist`, `prs`, `reviews`, `perf`, `requests`, `explore`, `turns`, `layout`, `widths`, `keys`, `claude`, `top press`, `artifacts viewer` and the diff and review panes are removed. Their names are refused with a pointer to the window.
 - `[gui] enabled` and `[gui] default` in `repos.toml` are ignored.
-- Delete any `sidebar-run` section from `config.yml`. It is ignored until the next major, which refuses it.
+- Delete `tmux-conf`, `mux`, `bindings.sidebar` and `sidebar-run` from `config.yml`; `overbridge config check` names each one it finds. They are ignored, and the next major refuses `sidebar-run`.
 - Stop any script that sends the `button-press` action.
 - The `@explore` tab's agent is not started.
 - Commands that only a person at a terminal called are refused; the window does their job or they are gone:

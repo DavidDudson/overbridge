@@ -9,6 +9,7 @@
 mod approvals;
 mod bindings;
 mod close_fully;
+mod dead;
 mod error;
 mod gates;
 mod item;
@@ -34,6 +35,7 @@ mod window_keys;
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
+pub use dead::dead_keys;
 pub use error::ConfigError;
 pub use gates::{gate_flags, gate_lookup, registry};
 pub use item::{Tracker, is_owner_repo, item_id_of, template_fits, tracker};

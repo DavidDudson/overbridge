@@ -20,3 +20,16 @@ fn reads_each_row_as_the_typescript_does() {
         assert_eq!(json!(actions), case["actions"], "row {at}: actions");
     }
 }
+
+#[test]
+fn a_busy_workspace_still_keeps_auto_merge_off_while_changes_are_asked() {
+    let row: PrRow = serde_json::from_value(json!({
+        "repo": "acme/app", "number": 1, "title": "t", "url": "u", "author": "me",
+        "draft": false, "updatedAt": "2026-12-01T00:00:00Z",
+        "decision": "CHANGES_REQUESTED", "busy": true,
+    }))
+    .expect("row parses");
+
+    assert_eq!(stage_of(&row).name(), "review");
+    assert_eq!(actions_of(&row), []);
+}

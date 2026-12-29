@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, get_config_value,
+    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, dead_keys, get_config_value,
     layers_for, load_config_file, load_root_layers, new_conflicts, parse_config_value, parse_yaml,
     render_value, resolve_config, root_layers_from, set_yaml_value, unknown_key_problem,
 };
@@ -305,7 +305,11 @@ fn check(
             return Err(conflict_lines(&root, &problems).into());
         }
 
-        return Ok(logged(&format!("{}: ok", root.display())));
+        let mut notes = dead_key_notes(&root);
+
+        notes.push(format!("{}: ok", root.display()));
+
+        return Ok(logged(&notes.join("\n")));
     }
 
     let present: Vec<String> = [found.file.clone(), root.clone()]
@@ -319,12 +323,12 @@ fn check(
     }
 
     let config = resolved(&layers, &found)?;
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes = dead_key_notes(&root);
 
     if root.exists() {
         for line in binding_conflicts(layers.to_json().get("bindings")) {
             notes.push(format!(
-                "warning: {}: {line}. The pane ignores this binding",
+                "warning: {}: {line}. It is ignored",
                 root.display()
             ));
         }
@@ -352,6 +356,19 @@ fn check(
     notes.push(format!("{}: ok", present.join(" + ")));
 
     Ok(logged(&notes.join("\n")))
+}
+
+/// One warning per key the root config sets that nothing reads.
+fn dead_key_notes(root: &Path) -> Vec<String> {
+    let name = root.display().to_string();
+
+    std::fs::read_to_string(root)
+        .ok()
+        .and_then(|text| parse_yaml(&text, &name).ok())
+        .iter()
+        .flat_map(dead_keys)
+        .map(|key| format!("warning: {name}: {key} is no longer read. Delete it"))
+        .collect()
 }
 
 fn logged(stderr: &str) -> Outcome {
@@ -732,11 +749,11 @@ mod tests {
     #[test]
     fn a_taken_binding_key_fails_the_root_check_and_only_warns_in_a_repo() -> Fallible {
         let root = Root::new(Some(
-            "bindings:\n  sidebar:\n    b: { label: mine, run: x }\n    N: { label: note, run: x }\n",
+            "bindings:\n  prs:\n    m: { label: mine, run: x }\n    N: { label: note, run: x }\n",
         ))?;
         let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
         let file = root.env.root.join("config.yml").display().to_string();
-        let clash = "bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar";
+        let clash = "bindings.prs.m: 'm' is taken by merge in the PRs pane";
 
         assert_eq!(
             run_words(&root, &["check", &file]),
@@ -744,9 +761,32 @@ mod tests {
         );
         assert_eq!(
             stderr_of(run_words(&root, &["check", &dir])),
-            format!(
-                "warning: {file}: {clash}. The pane ignores this binding\n{dir}/overbridge.yml + {file}: ok\n"
-            )
+            format!("warning: {file}: {clash}. It is ignored\n{dir}/overbridge.yml + {file}: ok\n")
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_dead_key_loads_and_is_named() -> Fallible {
+        let root = Root::new(Some(
+            "tmux-conf: ~/t.conf\nmux: { hidden-poll: 2m }\nbindings: { sidebar: {} }\n",
+        ))?;
+        let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
+        let file = root.env.root.join("config.yml").display().to_string();
+        let notes = format!(
+            "warning: {file}: tmux-conf is no longer read. Delete it\nwarning: {file}: mux is no longer read. Delete it\nwarning: {file}: bindings.sidebar is no longer read. Delete it\n"
+        );
+
+        assert_eq!(
+            [
+                stderr_of(run_words(&root, &["check", &file])),
+                stderr_of(run_words(&root, &["check", &dir])),
+            ],
+            [
+                format!("{notes}{file}: ok\n"),
+                format!("{notes}{dir}/overbridge.yml + {file}: ok\n"),
+            ]
         );
 
         Ok(())
@@ -862,7 +902,7 @@ mod tests {
     #[test]
     fn set_refuses_a_binding_that_takes_a_used_key() -> Fallible {
         let root = Root::new(Some("defaults:\n  ide: vscode\n"))?;
-        let result = write_value(&root.env, "bindings.sidebar.b", "{label: x, run: y}", None);
+        let result = write_value(&root.env, "bindings.prs.m", "{label: x, run: y}", None);
 
         assert!(
             result
@@ -870,7 +910,7 @@ mod tests {
                 .map(|refusal| refusal.to_string())
                 .is_some_and(|message| {
                     message.starts_with("not written: ")
-                        && message.contains("bindings.sidebar.b: 'b' is taken by")
+                        && message.contains("bindings.prs.m: 'm' is taken by")
                 }),
         );
         assert_eq!(root.root_text(), "defaults:\n  ide: vscode\n");

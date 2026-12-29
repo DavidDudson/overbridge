@@ -72,6 +72,16 @@ wire_enum! {
 }
 
 wire_enum! {
+    TaskResult from crate::state::TaskResult {
+        Done => "done",
+        Obsolete => "obsolete",
+        Skipped => "skipped",
+        Blocked => "blocked",
+        Failed => "failed",
+    }
+}
+
+wire_enum! {
     /// A PR's classified state.
     PrStatus {
         Merged => "merged",
@@ -1701,6 +1711,9 @@ pub struct PrRow {
     /// The PR's head commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// The workspace on the PR is not idle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<bool>,
     /// Reviews list: `direct` when the review was asked of you, `team` when of a team of yours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -2009,6 +2022,45 @@ pub struct TaskNoted {
     pub note: Option<String>,
 }
 
+/// One task of the whole list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRow {
+    pub id: u64,
+    pub title: String,
+    pub kind: TaskKind,
+    /// The last resolution, absent if none. A failed task is still open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<TaskResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    /// The resolution's note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl From<&crate::state::Task> for TaskRow {
+    fn from(stored: &crate::state::Task) -> Self {
+        let crate::state::Task {
+            id,
+            title,
+            kind,
+            started_at,
+            resolution,
+            ..
+        } = stored;
+
+        Self {
+            id: *id,
+            title: title.clone(),
+            kind: kind.into(),
+            result: resolution.as_ref().map(|ended| (&ended.result).into()),
+            started_at: started_at.clone(),
+            note: resolution.as_ref().and_then(|ended| ended.note.clone()),
+        }
+    }
+}
+
 /// The `ac` tasks by state.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TaskAcs {
@@ -2024,6 +2076,9 @@ pub struct TaskStatus {
     pub left: Vec<TaskLeft>,
     pub blocked: Vec<TaskNoted>,
     pub acs: TaskAcs,
+    /// Every task in list order. Only the view fills it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub all: Vec<TaskRow>,
 }
 
 /// `GET /view/inbox/<ws>`: the workspace's events, unread first, newest first in each. Reading it marks nothing.

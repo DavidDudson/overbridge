@@ -83,17 +83,12 @@
       "type": "string",
       "minLength": 1
     },
-    "tmux-conf": {
-      "description": "Accepted for old configs and ignored. Root-only.",
-      "type": "string",
-      "minLength": 1
-    },
     "bundled-mods": {
       "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load from the installed package, so upgrades update them. false turns them all off. Root-only. Default: true.",
       "type": "boolean"
     },
     "decorators": {
-      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. The pane showing the list starts a due command detached, in its own process group, bounded by timeout-seconds. s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
+      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. Whatever shows the list starts a due command detached, in its own process group, bounded by timeout-seconds. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -192,22 +187,14 @@
         }
       }
     },
-    "mux": {
-      "description": "Accepted for old configs and ignored. Root-only.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "hidden-poll": { "type": "string", "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$" }
-      }
-    },
     "timeouts": {
-      "description": "The longest a pane's refresh child or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "The longest a refresh child or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "pass-seconds": { "description": "Ignored: has no effect.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "job-seconds": { "description": "Ignored: has no effect.", "type": "integer", "minimum": 1, "maximum": 3600 },
-        "refresh-seconds": { "description": "A pane's refresh child (top, PR lists, worklist) and a CI log download. Default: 180.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "refresh-seconds": { "description": "A refresh child (top, PR lists, worklist) and a CI log download. Default: 180.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "gh-seconds": { "description": "Ignored: has no effect.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "git-seconds": { "description": "A local git query the server makes (a worktree's HEAD, a bare clone's refs). Default: 30.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "query-seconds": { "description": "Ignored: has no effect.", "type": "integer", "minimum": 1, "maximum": 3600 }
@@ -380,11 +367,10 @@
       ]
     },
     "bindings": {
-      "description": "Keys a pane does not bind itself, mapped to a command or to a text sent to an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs); gui adds chords to the desktop window. A pane key is one printable character; a pane skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in the Tickets and Pull Requests legends and the sidebar's ? help panel. Root-only.",
+      "description": "Keys a list does not bind itself, mapped to a command or to a text sent to an agent, per list: tickets (Work) and prs (Pull Requests); gui adds chords to the desktop window. A list key is one printable character; a list skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in its list's legend. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sidebar": { "$ref": "#/$defs/binding-table" },
         "tickets": { "$ref": "#/$defs/binding-table" },
         "prs": { "$ref": "#/$defs/binding-table" },
         "gui": { "$ref": "#/$defs/window-binding-table" }
@@ -429,7 +415,7 @@
       ]
     },
     "cpu-priority": {
-      "description": "Whether overbridge sets nice values: on the GUI, tmux, its panes, the daemon, the orchestrator and each workspace's processes (by priority class, plus Darwin background on macOS). false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
+      "description": "Whether overbridge sets nice values: on the GUI, the daemon, the orchestrator and each workspace's processes (by priority class, plus Darwin background on macOS). false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"
     },
     "priority-classes": {
@@ -544,11 +530,11 @@
       "additionalProperties": false,
       "required": ["label"],
       "properties": {
-        "label": { "description": "What the key does, in the pane's legend and the help panel.", "type": "string", "minLength": 1 },
+        "label": { "description": "What the key does, in the list's legend.", "type": "string", "minLength": 1 },
         "run": { "description": "A sh -c command, run in the overbridge root and stopped after 30 s. It gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF, the selected row (OVERBRIDGE_NAME, OVERBRIDGE_ITEM, OVERBRIDGE_ITEM_URL, OVERBRIDGE_REPO, OVERBRIDGE_PR, OVERBRIDGE_PR_URL) and the prompt's text as OVERBRIDGE_INPUT.", "type": "string", "minLength": 1 },
         "send": { "description": "Text put in a workspace's inbox for its agent, such as /ticket-sync; the prompt's text follows after a space. Never starts with !.", "type": "string", "minLength": 1, "pattern": "^[^!]" },
         "prompt": { "description": "Ask for one line of text first; this is the question.", "type": "string", "minLength": 1 },
-        "to": { "description": "send only: the orchestration tab to send to, such as @root. Default: the workspace the row stands for (the sidebar's own tab, or the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
+        "to": { "description": "send only: the orchestration tab to send to, such as @root. Default: the workspace the row stands for (the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
       },
       "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
     },

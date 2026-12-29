@@ -2,7 +2,7 @@ use crate::js::{Obj, def, js_keys};
 use crate::problems::Problems;
 use serde_json::Value;
 
-const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs", "gui"];
+const BINDING_PANES: &[&str] = &["tickets", "prs", "gui"];
 
 const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
 
@@ -154,7 +154,10 @@ pub(super) fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option
         return None;
     };
 
-    pred.unknown_keys(raw, BINDING_PANES, "bindings");
+    // The sidebar pane is gone: its table is accepted and ignored.
+    let mut listed = raw.clone();
+    listed.retain(|key, _| key != "sidebar");
+    pred.unknown_keys(&listed, BINDING_PANES, "bindings");
     let mut out = Obj::new();
 
     for pane in BINDING_PANES {

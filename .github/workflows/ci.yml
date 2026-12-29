@@ -143,6 +143,11 @@ jobs:
       - run: just gui-test
       - run: just gui-smoke
         timeout-minutes: 10
+      - name: Build Overbridge.app
+        run: |
+          packaging/macos/app.sh "$RUNNER_TEMP" target/ci/ob-gui 0.0.0
+          plutil -lint "$RUNNER_TEMP/Overbridge.app/Contents/Info.plist"
+          test -s "$RUNNER_TEMP/Overbridge.app/Contents/Resources/Overbridge.icns"
 
   # The non-GUI compile gates share one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
   # macOS-only compile or lint error fails its own PR without a macOS runner.

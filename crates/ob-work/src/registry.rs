@@ -18,12 +18,6 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 # url = \"git@github.com:you/example.git\"
 # default_branch = \"main\"   # optional, defaults to the remote HEAD
 #
-# [sidebar]
-# width = 60                # columns of the tab sidebar, 12 to 200
-# motion = \"while-active\"   # \"while-active\" animates the busy glyph, \"off\" keeps it still
-# frame-ms = 1000           # milliseconds each busy clock frame shows
-# layout = \"auto\"           # auto (compact when narrow), compact or wide
-#
 # [keys]
 # leader = \"ctrl-space\"     # chord that presses a top panel button while Claude has focus: ctrl- or alt-, then space or a letter; \"off\" binds none
 ";

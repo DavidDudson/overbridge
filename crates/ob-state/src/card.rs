@@ -157,8 +157,24 @@ const fn under_way(state: &State) -> bool {
         || matches!(state.ci, Ci::Queued | Ci::Running { .. })
 }
 
+/// Whether the agent has stopped and nothing is running or queued for it.
+#[must_use]
+pub const fn at_rest(state: &State) -> bool {
+    matches!(
+        state.agent,
+        Agent::NoSession | Agent::Idle | Agent::Ended { .. }
+    ) && !under_way(state)
+        && !matches!(
+            state.phase,
+            Phase::MobReview {
+                run: ReviewRun::Running
+            }
+        )
+        && !matches!(state.merge, Merge::Queued)
+}
+
 /// A failure is its own item while nobody works on it, and a running one while the agent does. A failed CI or a conflict
-/// also waits while anything else is under way.
+/// also waits while anything else is under way. Requested changes are a failure only at rest.
 fn failure_items(state: &State) -> Vec<Item> {
     let working = matches!(state.agent, Agent::Working { .. });
     let busy = under_way(state);
@@ -176,7 +192,7 @@ fn failure_items(state: &State) -> Vec<Item> {
     if state.merge == Merge::Conflicted {
         items.push(item(pick(busy, "failure.conflict", "fixing.conflict")));
     }
-    if state.review == Review::ChangesRequested {
+    if state.review == Review::ChangesRequested && (working || at_rest(state)) {
         items.push(item(pick(working, "failure.changes", "fixing.changes")));
     }
     if let Phase::Check {
@@ -237,6 +253,11 @@ fn remote_items(state: &State) -> Vec<Item> {
     match &state.review {
         Review::Awaiting { who } => items.push(with_detail("wait.reviewer", who.clone())),
         Review::Approved => items.push(item("rest.approved")),
+        Review::ChangesRequested
+            if !matches!(state.agent, Agent::Working { .. }) && !at_rest(state) =>
+        {
+            items.push(item("rest.changes"));
+        }
         Review::None | Review::ChangesRequested => {}
     }
 

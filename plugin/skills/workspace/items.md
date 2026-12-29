@@ -25,7 +25,7 @@ Skills (`loop-item`, `update-library`, `ship-pr`) follow one rule when related w
 
 ## Removal
 
-- The top panel shows a Cleanup button once the workspace's PRs are open and nothing is uncommitted or unpushed. A `task/` workspace with no PR and no commits shows it too, as does one with a live cleanup mark and nothing unsaved.
+- The window shows a Cleanup action once the workspace's PRs are open and nothing is uncommitted or unpushed. A `task/` workspace with no PR and no commits shows it too, as does one with a live cleanup mark and nothing unsaved.
 - Wiping a workspace is the user's call. Never run `overbridge rm` yourself.
 - A workspace removes itself when the user exits its Claude with every repo clean and pushed.
 - Once every PR has merged and nothing is unsaved, overbridge removes the workspace after your turn ends. Commit and push everything before then, or the workspace stays, marked "merged · unsaved work".

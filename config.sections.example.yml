@@ -215,11 +215,6 @@ sandbox:
   # Rules tried before the built-in ones.
   rules: []
 
-# Accepted for old configs and ignored.
-mux:
-  # A duration with units: ms, s, m, h or d, largest first (30s, 1h30m).
-  hidden-poll: "30s"
-
 # The `armada:` section.
 armada:
   # What unblocks an item when `armada create` names no `--mode`.

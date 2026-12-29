@@ -40,6 +40,8 @@ pub struct StageFacts<'a> {
     pub ci: Option<&'a str>,
     /// GitHub's `reviewDecision`.
     pub decision: Option<&'a str>,
+    /// The workspace on the PR is not idle, so requested changes do not stage it.
+    pub busy: bool,
 }
 
 impl Stage {
@@ -96,6 +98,7 @@ impl Stage {
 #[must_use]
 pub fn stage_of(pr: StageFacts<'_>) -> Stage {
     let conflicted = pr.mergeable == Some("CONFLICTING") || pr.merge_state == Some("DIRTY");
+    let asked = pr.decision == Some("CHANGES_REQUESTED") || pr.human_threads > 0;
 
     if pr.merged {
         Stage::Merged
@@ -105,7 +108,7 @@ pub fn stage_of(pr: StageFacts<'_>) -> Stage {
         Stage::Conflict
     } else if pr.ci == Some("failure") {
         Stage::Failing
-    } else if pr.decision == Some("CHANGES_REQUESTED") || pr.human_threads > 0 {
+    } else if asked && !pr.busy {
         Stage::Changes
     } else if pr.merge_state == Some("BEHIND") {
         Stage::Behind
@@ -113,7 +116,8 @@ pub fn stage_of(pr: StageFacts<'_>) -> Stage {
         Stage::Draft
     } else if pr.ci == Some("pending") {
         Stage::Running
-    } else if pr.decision == Some("REVIEW_REQUIRED")
+    } else if asked
+        || pr.decision == Some("REVIEW_REQUIRED")
         || pr.merge_state == Some("BLOCKED")
         || pr.gated
     {

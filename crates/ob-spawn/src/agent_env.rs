@@ -44,6 +44,9 @@ pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
     gone
 }
 
+/// The window inside Overbridge.app, set by its launcher for that one launch: no child keeps it.
+pub const APP_WINDOW_VAR: &str = "OB_GUI_APP_BIN";
+
 /// Removes the markers this process holds from what `command` starts with. Call before any `env`/`envs` that sets one
 /// on purpose.
 pub fn scrub_command(command: &mut Command) -> &mut Command {
@@ -53,7 +56,7 @@ pub fn scrub_command(command: &mut Command) -> &mut Command {
         }
     }
 
-    command
+    command.env_remove(APP_WINDOW_VAR)
 }
 
 #[cfg(test)]

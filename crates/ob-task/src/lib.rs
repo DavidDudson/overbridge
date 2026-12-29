@@ -1,7 +1,7 @@
 //! Pure: the caller stores the list and passes the time in.
 
 use ob_proto::Extra;
-use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskStatus};
+use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskRow, TaskStatus};
 use ob_proto::state::{Resolution, Task, TaskKind, TaskResult};
 use serde::Deserialize as _;
 use serde_json::Value;
@@ -304,7 +304,14 @@ pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {
         left,
         blocked,
         acs,
+        all: Vec::new(),
     }
+}
+
+/// Every task in list order, finished ones included.
+#[must_use]
+pub fn rows(tasks: &[Task]) -> Vec<TaskRow> {
+    tasks.iter().map(Into::into).collect()
 }
 
 #[must_use]
