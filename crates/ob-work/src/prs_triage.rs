@@ -30,7 +30,7 @@ const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// The PRs one workspace holds, stack layers included.
 #[derive(Debug, Clone)]
-pub struct Claim {
+pub(crate) struct Claim {
     pub ws: String,
     pub slug: String,
     pub prs: BTreeSet<u64>,
@@ -77,7 +77,7 @@ fn is_removing(workspace: &Value, now_ms: u64) -> bool {
 
 /// Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR.
 #[must_use]
-pub fn claims_of(
+pub(crate) fn claims_of(
     env: &Env,
     state: &Value,
     watching: &Map<String, Value>,

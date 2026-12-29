@@ -19,7 +19,6 @@ pub const SECTION_NAMES: &[&str] = &[
     "stack",
     "sandbox",
     "mux",
-    "sidebar-run",
     "armada",
     "automation",
     "release",

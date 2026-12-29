@@ -343,8 +343,6 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
 pub(crate) struct Planned {
     /// The tmux script that opens every tab.
     pub(crate) script: String,
-    /// The leader chord of the server config; none for `[keys] leader = "off"`.
-    pub(crate) leader: Option<Leader>,
 }
 
 /// The configured leader: `ctrl-space` unless `off`, or unless the setting is bad, which warns and uses the default.
@@ -373,7 +371,7 @@ pub(crate) fn leader_of(table: &toml::Table) -> Option<Leader> {
     }
 }
 
-/// The script of a fresh session over `tabs`, and its leader; a bad leader is warned about, not refused.
+/// The script of a fresh session over `tabs`; a bad leader is warned about, not refused.
 pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure> {
     let table = repos_table(ctx)?;
     let width = sidebar_width(&table)?;
@@ -412,7 +410,6 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
 
     Ok(Planned {
         script: render(&session_name(ctx.var), &specs),
-        leader: leader_of(&table),
     })
 }
 

@@ -19,10 +19,10 @@ use ob_gh::{
     BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, RateGate, TIMES_FILE, batch_query, parse_batch,
     record_greens, record_times, system_clock, ttl_for,
 };
+use ob_ids::RepoSlug;
 use serde_json::{Value, json};
 
 use crate::claims::{CLAIMED_TTL_MS, ClaimedCache, claimed_by_repo};
-use crate::context_run::is_slug;
 use crate::files::meta_dir;
 use crate::gh_run::query_value;
 use crate::handler::Reply;
@@ -408,7 +408,7 @@ fn is_sha(text: &str) -> bool {
 
 /// None when the repo, a PR number or the head of a query is not valid.
 fn parse(query: Option<&str>) -> Option<Ask> {
-    let repo = query_value(query, "repo").filter(|text| is_slug(text))?;
+    let repo = query_value(query, "repo").filter(|text| text.parse::<RepoSlug>().is_ok())?;
     let number = |text: &str| text.parse::<u64>().ok().filter(|found| *found > 0);
     let wanted = if let Some(list) = query_value(query, "prs") {
         Wanted::Many(list.split(',').map(number).collect::<Option<_>>()?)

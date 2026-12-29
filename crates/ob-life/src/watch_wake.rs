@@ -4,6 +4,7 @@ use std::convert::Infallible;
 
 use ob_fs::{LockPolicy, SystemPace, read_json, update_json};
 use ob_gh::{PrListKind, bundle_file, context_dir, read_stored};
+use ob_ids::RepoSlug;
 use ob_proto::state::{State, WatchEntry};
 use ob_time::iso_text;
 use ob_watch::{
@@ -21,12 +22,8 @@ use crate::watch_review::held_list;
 /// `owner/name#number` as its parts.
 fn parse_ref(text: &str) -> Option<(&str, u64)> {
     let (slug, number) = text.split_once('#')?;
-    let (owner, name) = slug.split_once('/')?;
-    let plain = |part: &str| {
-        !part.is_empty() && !part.contains(|ch: char| ch == '/' || ch == '#' || ch.is_whitespace())
-    };
 
-    if !plain(owner) || !plain(name) || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+    if slug.parse::<RepoSlug>().is_err() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
 
@@ -240,6 +237,7 @@ mod tests {
     #[case("o/r/x#7", None)]
     #[case("o /r#7", None)]
     #[case("o/r#7x", None)]
+    #[case("o/..#7", None)]
     fn a_reference_is_owner_name_hash_number(
         #[case] text: &str,
         #[case] want: Option<(&str, u64)>,

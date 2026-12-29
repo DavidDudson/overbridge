@@ -1,14 +1,14 @@
 use std::ffi::OsString;
 use std::fs;
-use std::io::{Read, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::wait_within;
+use ob_spawn::Group;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
@@ -94,15 +94,6 @@ fn child(program: &str) -> Command {
     command
 }
 
-fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        // a read error leaves what arrived so far, which is all a failed call needs
-        pipe.read_to_end(&mut buf).unwrap_or_default();
-        String::from_utf8_lossy(&buf).into_owned()
-    })
-}
-
 impl Exec for System {
     /// No time limit: the user ends it.
     fn attach(&self, cmd: &[String]) -> i32 {
@@ -135,28 +126,14 @@ impl Exec for System {
         };
 
         let mut command = child(program);
-        let Ok(mut child) = ob_spawn::scrub_command(&mut command)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        else {
+        let command = ob_spawn::scrub_command(&mut command).args(args);
+        let Ok(done) = ob_spawn::run(command, &[], self.timeout, Group::Shared) else {
             return Outcome::failure("");
         };
 
-        let out = child.stdout.take().map(drain);
-        let err = child.stderr.take().map(drain);
-        let status = wait_within(&mut child, self.timeout);
-
-        let stdout = out
-            .and_then(|handle| handle.join().ok())
-            .unwrap_or_default();
-        let stderr = err
-            .and_then(|handle| handle.join().ok())
-            .unwrap_or_default();
-
-        let ok = status.is_some_and(|status| status.success());
+        let stdout = String::from_utf8_lossy(&done.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&done.stderr).into_owned();
+        let ok = !done.timed_out && done.status.success();
         ob_meter::gh::spawned(program, args, ok, &stderr);
 
         Outcome { ok, stdout, stderr }
@@ -239,13 +216,15 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_slow_command_is_stopped_at_the_limit() {
+    #[rstest]
+    #[case::child_runs_on(&["sleep", "5"])]
+    #[case::grandchild_holds_stdout(&["sh", "-c", "sleep 5 2>/dev/null & echo out"])]
+    fn a_slow_command_is_stopped_at_the_limit(#[case] command: &[&str]) {
         let exec = System {
             timeout: Duration::from_millis(50),
         };
         let started = Instant::now();
-        assert!(!exec.run(&argv(&["sleep", "5"])).ok);
+        assert!(!exec.run(&argv(command)).ok);
         assert!(
             started.elapsed() < Duration::from_secs(3),
             "the limit stops the child"

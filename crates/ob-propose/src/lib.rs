@@ -17,5 +17,5 @@ pub use model::{
     Batch, ChangeProposal, ChangedNote, CommitDir, Decision, ModelError, NewProposal, NewReply,
     Outcome, ReplyTarget, Status, add, add_reply, decide, result_of, revise, rewrite_reply,
 };
-pub use review::{Clock, ReviewError, Reviewed, review, review_title, show_review};
+pub use review::{Clock, ReviewError, Reviewed, review};
 pub use store::{UpdateError, lock_decisions, read_batch, update_batch};

@@ -3,13 +3,11 @@
 //! The CLIs sit behind [`Cli`] so tests answer from a table; the process boundary is [`Proc`].
 
 use std::cell::OnceCell;
-use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::thread::{self, JoinHandle};
+use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::wait_within;
+use ob_spawn::Group;
 
 use super::Refusal;
 use serde_json::{Value, json};
@@ -53,24 +51,6 @@ pub(crate) trait Cli {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Proc<'dir>(pub &'dir Path);
 
-fn drain<Stream: Read + Send + 'static>(stream: Option<Stream>) -> JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-
-        if let Some(mut open) = stream {
-            open.read_to_end(&mut bytes).unwrap_or_default();
-        }
-
-        bytes
-    })
-}
-
-fn text(reader: JoinHandle<Vec<u8>>) -> String {
-    let bytes = reader.join().unwrap_or_default();
-
-    String::from_utf8_lossy(&bytes).trim().to_owned()
-}
-
 impl Cli for Proc<'_> {
     fn run(&self, program: &str, args: &[&str]) -> Ran {
         run_program(self.0, None, program, args)
@@ -93,46 +73,33 @@ impl Cli for ProcPath<'_> {
 /// Run `program` in `dir`, with `path` as its `PATH` when given, and read what it printed.
 fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> Ran {
     let mut command = Command::new(program);
-    command
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.args(args).current_dir(dir);
 
     if let Some(search) = path {
         command.env("PATH", search);
     }
-    let spawned = command.spawn();
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(why) => {
-            return Ran {
-                ok: false,
-                stdout: String::new(),
-                stderr: why.to_string(),
-            };
-        }
+    let failed = |stderr: String| Ran {
+        ok: false,
+        stdout: String::new(),
+        stderr,
     };
-    let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
-    let status = wait_within(&mut child, LIMIT);
-    let (stdout, stderr) = (text(out), text(err));
+    let done = match ob_spawn::run(&mut command, &[], LIMIT, Group::Shared) {
+        Ok(done) => done,
+        Err(why) => return failed(why.to_string()),
+    };
 
-    status.map_or_else(
-        || Ran {
-            ok: false,
-            stdout: String::new(),
-            stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
-        },
-        |done| {
-            ob_meter::gh::spawned(program, args, done.success(), &stderr);
-            Ran {
-                ok: done.success(),
-                stdout,
-                stderr,
-            }
-        },
-    )
+    if done.timed_out {
+        return failed(format!("{program} timed out after {}s", LIMIT.as_secs()));
+    }
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+    let (ok, stderr) = (done.status.success(), text(&done.stderr));
+    ob_meter::gh::spawned(program, args, ok, &stderr);
+
+    Ran {
+        ok,
+        stdout: text(&done.stdout),
+        stderr,
+    }
 }
 
 /// An item as a provider lists it.

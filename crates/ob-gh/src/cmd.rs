@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 
 use crate::api::{GhReply, GhRequest};
@@ -58,17 +59,6 @@ fn all_fields() -> Vec<String> {
         .collect()
 }
 
-fn is_slug(text: &str) -> bool {
-    let part = |prefix: &str| {
-        !prefix.is_empty()
-            && prefix
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
-    };
-    text.split_once('/')
-        .is_some_and(|(owner, number)| part(owner) && part(number))
-}
-
 /// A number as typed: `12`, `#12`, or `owner/name#12`.
 ///
 /// # Errors
@@ -80,7 +70,7 @@ pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64)
         Some((_, number)) => (None, number),
         None => (None, token),
     };
-    if slug.is_some_and(|text| !is_slug(text))
+    if slug.is_some_and(|text| text.parse::<RepoSlug>().is_err())
         || rest.is_empty()
         || !rest.bytes().all(|byte| byte.is_ascii_digit())
     {
@@ -608,7 +598,7 @@ fn limit_of(flags: &Flags) -> Result<usize, PlanError> {
 
 fn check_repo_flag(flags: &Flags) -> Result<(), PlanError> {
     match &flags.repo {
-        Some(read) if !is_slug(read) => Err(PlanError::Repo(read.clone())),
+        Some(read) if read.parse::<RepoSlug>().is_err() => Err(PlanError::Repo(read.clone())),
         _ => Ok(()),
     }
 }

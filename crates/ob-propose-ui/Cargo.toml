@@ -1,6 +1,6 @@
 [package]
 name = "ob-propose-ui"
-description = "The propose review pane: keys, screen and tty loop"
+description = "Acting on a propose-changes decision: apply, store and tell the agent"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,14 +14,9 @@ name = "ob_propose_ui"
 
 [dependencies]
 ob-propose = { path = "../ob-propose" }
-ob-termtext = { path = "../ob-termtext" }
-regex.workspace = true
-rustix.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
-serde_json.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
 

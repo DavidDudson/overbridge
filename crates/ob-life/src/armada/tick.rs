@@ -416,7 +416,7 @@ fn start_item(
             "{key}: not started: run the tick inside tmux, or leave it to the watch"
         ));
     } else {
-        Err("no tmux session to start its agent in. Run `overbridge up --fresh`".to_owned())
+        Err("no server to start its agent on. Start it with `overbridge serve`".to_owned())
     };
     let ws = match started {
         Ok(ws) => ws,

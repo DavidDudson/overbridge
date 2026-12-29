@@ -2,7 +2,6 @@
 paths:
   - "crates/ob-state/**"
   - "crates/ob-view/**"
-  - "crates/ob-sidebar/**"
   - "crates/ob-task/**"
 ---
 
@@ -22,7 +21,7 @@ paths:
 - Read `Provider.facts` only when `agent-rules` exist.
 - Mark an admin workspace with `WorkspaceState.admin`. The reaper, merge sweep, watch, top Cleanup and cleanup report skip it. `isAdminWorkspace` also stops `overbridge request` decisions.
 
-- Derive workspace status, lane, progress and "needs you" only from `ob-state`. Add no second derivation in a pane, view or GUI.
+- Derive workspace status, lane, progress and "needs you" only from `ob-state`. Add no second derivation in a view or GUI.
 - Model state as orthogonal regions (`agent`, `phase`, `ci`, `review`, `merge`, `watch`) plus a `pending` set. Add a state as a region state, not a new bucket.
 - Change state only through the pure `step(state, event) -> Result<State, Illegal>`. Return `Err`, log it and keep state on an illegal transition. Cover every region state by event kind in the table test.
 - Derive state at read time by folding facts or history lines through `step` (`derive`, `replay` in `crates/ob-state/src/adapt`). Persist no state file of its own.
@@ -33,5 +32,4 @@ paths:
 - Add view-model fields optionally (`state` on `/view/*`); keep `SCHEMA_VERSION` unchanged.
 - Fill decorator inputs `agent` and `lane` as strings from the headline class.
 - Write transition tests as tables with literal expectations; add replay tests from recorded history.
-- Keep `ob-sidebar` pure over `ob-proto` and `ob-view`; add no card models of its own.
 - Change a task list only through `ob_task` under the state lock (`ob_inbox::change_tasks`). Ask for a task from an event through `ob_inbox`, keyed by a `source` that repeats for the same problem.

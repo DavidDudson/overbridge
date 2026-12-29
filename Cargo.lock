@@ -5048,7 +5048,6 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
- "ob-explore",
  "ob-fs",
  "ob-guard",
  "ob-guardprop",
@@ -5064,8 +5063,6 @@ dependencies = [
  "ob-migrate",
  "ob-mods",
  "ob-mux",
- "ob-perf-cmd",
- "ob-prlist",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5073,14 +5070,12 @@ dependencies = [
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
- "ob-sidebar-run",
  "ob-stack",
  "ob-state",
  "ob-testkit",
  "ob-top-run",
  "ob-view",
  "ob-work",
- "ob-worklist-run",
  "ob-ws",
  "obd-client",
  "obd-cmd",
@@ -5096,6 +5091,7 @@ dependencies = [
 name = "ob-action"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-ids",
  "ob-proto",
  "ob-spawn",
  "pretty_assertions",
@@ -5426,23 +5422,6 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "similar 3.3.0",
-]
-
-[[package]]
-name = "ob-explore"
-version = "0.1.0-dev"
-dependencies = [
- "ob-apps",
- "ob-cli",
- "ob-git",
- "ob-mux",
- "ob-pane",
- "ob-spawn",
- "ob-termtext",
- "pretty_assertions",
- "serde_json",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -6049,15 +6028,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ob-pane"
-version = "0.1.0-dev"
-dependencies = [
- "ob-termtext",
- "pretty_assertions",
- "rustix",
-]
-
-[[package]]
 name = "ob-perf"
 version = "0.1.0-dev"
 dependencies = [
@@ -6072,21 +6042,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ob-perf-cmd"
-version = "0.1.0-dev"
-dependencies = [
- "ob-checks",
- "ob-history",
- "ob-pane",
- "ob-perf",
- "ob-table",
- "pretty_assertions",
- "rstest",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -6124,12 +6079,10 @@ dependencies = [
  "ob-comments",
  "ob-config",
  "ob-fs",
- "ob-mux",
  "ob-recommend",
  "ob-shellview",
  "ob-spawn",
  "ob-state",
- "ob-ws",
  "pretty_assertions",
  "regex",
  "serde",
@@ -6143,14 +6096,9 @@ name = "ob-propose-ui"
 version = "0.1.0-dev"
 dependencies = [
  "ob-propose",
- "ob-termtext",
  "pretty_assertions",
- "regex",
  "rstest",
- "rustix",
- "serde_json",
  "tempfile",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6170,14 +6118,8 @@ dependencies = [
 name = "ob-prs-cmd"
 version = "0.1.0-dev"
 dependencies = [
- "ob-bindings",
- "ob-decor",
- "ob-pane",
  "ob-prlist",
- "ob-termtext",
- "ob-time",
  "pretty_assertions",
- "rstest",
  "serde",
  "serde_json",
 ]
@@ -6186,29 +6128,13 @@ dependencies = [
 name = "ob-prs-run"
 version = "0.1.0-dev"
 dependencies = [
- "ob-bindings",
  "ob-cli",
- "ob-config",
- "ob-decor",
- "ob-fs",
- "ob-inbox",
- "ob-mux",
- "ob-pane",
- "ob-prlist",
- "ob-proc",
  "ob-proto",
  "ob-prs-cmd",
- "ob-sidebar",
- "ob-spawn",
  "ob-watch",
- "ob-work",
- "ob-ws",
  "pretty_assertions",
  "rstest",
- "rustix",
  "serde_json",
- "sha1",
- "tempfile",
 ]
 
 [[package]]
@@ -6278,7 +6204,6 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guard",
- "ob-pane",
  "ob-proc",
  "ob-request",
  "ob-request-policy",
@@ -6291,7 +6216,6 @@ dependencies = [
  "rstest",
  "rustix",
  "serde_json",
- "sha2",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -6343,62 +6267,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tree-sitter",
  "tree-sitter-bash",
-]
-
-[[package]]
-name = "ob-sidebar"
-version = "0.1.0-dev"
-dependencies = [
- "ob-cli",
- "ob-decor",
- "ob-history",
- "ob-proto",
- "ob-state",
- "ob-termtext",
- "ob-time",
- "ob-view",
- "pretty_assertions",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "ob-sidebar-run"
-version = "0.1.0-dev"
-dependencies = [
- "ob-bindings",
- "ob-checkq",
- "ob-cli",
- "ob-config",
- "ob-feed",
- "ob-finish",
- "ob-fs",
- "ob-git",
- "ob-history",
- "ob-ids",
- "ob-inbox",
- "ob-mux",
- "ob-pane",
- "ob-proc",
- "ob-proto",
- "ob-request",
- "ob-section",
- "ob-sidebar",
- "ob-spawn",
- "ob-stacks",
- "ob-task",
- "ob-time",
- "ob-units",
- "ob-view",
- "ob-watch",
- "ob-ws",
- "pretty_assertions",
- "rustix",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -6557,8 +6425,6 @@ dependencies = [
 name = "ob-top-cmd"
 version = "0.1.0-dev"
 dependencies = [
- "ob-pane",
- "ob-termtext",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -6571,17 +6437,11 @@ dependencies = [
  "ob-apps",
  "ob-cli",
  "ob-config",
- "ob-explore",
- "ob-feed",
- "ob-fs",
  "ob-git",
- "ob-ids",
- "ob-mux",
- "ob-pane",
  "ob-proto",
- "ob-sidebar",
  "ob-spawn",
  "ob-top-cmd",
+ "ob-view",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -6685,7 +6545,6 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-diff",
- "ob-diffview",
  "ob-findings",
  "ob-fs",
  "ob-gh",
@@ -6743,39 +6602,6 @@ dependencies = [
  "pretty_assertions",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "ob-worklist-cmd"
-version = "0.1.0-dev"
-dependencies = [
- "ob-bindings",
- "ob-decor",
- "ob-pane",
- "ob-proto",
- "ob-termtext",
- "ob-worklist",
- "pretty_assertions",
- "serde_json",
-]
-
-[[package]]
-name = "ob-worklist-run"
-version = "0.1.0-dev"
-dependencies = [
- "ob-bindings",
- "ob-bindings-run",
- "ob-cli",
- "ob-pane",
- "ob-prlist",
- "ob-proto",
- "ob-spawn",
- "ob-work",
- "ob-worklist",
- "ob-worklist-cmd",
- "pretty_assertions",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -6910,6 +6736,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-cli",
  "ob-fs",
+ "ob-ids",
  "ob-proc",
  "ob-work",
  "obd",

@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge up [--fresh] | overbridge up <name>
+overbridge: `up --fresh` rebuilds a tmux session, which the window replaces. Run `overbridge up`
 --- state
 {
   "version": 1,

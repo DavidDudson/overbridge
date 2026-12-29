@@ -43,7 +43,6 @@ fn run(meta: &Path, action: &Action, fail: Option<&str>, waiter_alive: bool) -> 
 
         fail.map(str::to_owned)
     };
-    let edit = |_: &Path, _: u64| None;
     let alive = |_: u32| waiter_alive;
     let type_text = |text: &str| {
         calls.typed.borrow_mut().push(text.to_owned());
@@ -54,7 +53,6 @@ fn run(meta: &Path, action: &Action, fail: Option<&str>, waiter_alive: bool) -> 
         meta,
         ws: "work",
         apply: &apply,
-        edit: &edit,
         alive: &alive,
         type_text: &type_text,
         send: &|_| None,
@@ -158,14 +156,12 @@ fn a_decision_on_a_revision_the_agent_replaced_is_ignored() {
     seed(meta.path(), false);
 
     let apply = |_: &Path, _: &str, _: ApplyMode| None;
-    let edit = |_: &Path, _: u64| None;
     let alive = |_: u32| false;
     let type_text = |_: &str| true;
     let deps = ActDeps {
         meta: meta.path(),
         ws: "work",
         apply: &apply,
-        edit: &edit,
         alive: &alive,
         type_text: &type_text,
         send: &|_| None,
@@ -192,14 +188,12 @@ fn approving_a_change_already_in_the_file_settles_it_without_touching_it() {
 
         matches!(mode, ApplyMode::Exact).then(|| "patch does not apply".to_owned())
     };
-    let edit = |_: &Path, _: u64| None;
     let alive = |_: u32| false;
     let type_text = |_: &str| true;
     let deps = ActDeps {
         meta: meta.path(),
         ws: "work",
         apply: &apply,
-        edit: &edit,
         alive: &alive,
         type_text: &type_text,
         send: &|_| None,
@@ -259,7 +253,6 @@ fn approve_against_real_git_never_duplicates_or_invents_a_change(
         meta: meta.path(),
         ws: "work",
         apply: &ob_propose::apply_diff,
-        edit: &|_, _| None,
         alive: &|_| false,
         type_text: &|_| true,
         send: &|_| None,
@@ -278,38 +271,4 @@ fn approve_against_real_git_never_duplicates_or_invents_a_change(
     );
 
     Ok(())
-}
-
-#[test]
-fn a_failed_editor_leaves_a_change_the_pane_never_applied_unapplied() {
-    let Ok(meta) = tempfile::tempdir() else {
-        return;
-    };
-
-    seed(meta.path(), false);
-
-    let apply = |_: &Path, _: &str, mode: ApplyMode| {
-        (!matches!(mode, ApplyMode::Held)).then(|| "patch does not apply".to_owned())
-    };
-    let edit = |_: &Path, _: u64| Some("no editor".to_owned());
-    let alive = |_: u32| false;
-    let type_text = |_: &str| true;
-    let deps = ActDeps {
-        meta: meta.path(),
-        ws: "work",
-        apply: &apply,
-        edit: &edit,
-        alive: &alive,
-        type_text: &type_text,
-        send: &|_| None,
-    };
-
-    drop(act(&deps, 1, 0, &Action::Edit));
-
-    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
-
-    assert_eq!(
-        first.map(|proposal| (proposal.status, proposal.applied)),
-        Some((Status::Pending, false))
-    );
 }

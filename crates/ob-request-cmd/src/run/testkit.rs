@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::{ExecInput, RequestEnv, RunCtx};
-use crate::store::{Finished, Limits, Record, Status, argv_key_of, digest_of};
+use crate::store::{Finished, Limits, Record, Status, digest_of};
+use ob_request::argv_key;
 
 pub(crate) const NOW: i64 = 1_800_000_000_000;
 pub(crate) const ID: &str = "0e1bb5907c140f1bd29db31b0a160e1c";
@@ -146,11 +147,11 @@ pub(crate) fn store(rig: &Rig, edit: impl FnOnce(&mut Record)) -> Record {
     };
 
     edit(&mut record);
-    record.digest = digest_of(&record);
+    record.digest = digest_of(&record).expect("a positive timeout");
     let mut file = json!({
         "v": 1, "id": record.id, "argv": record.argv, "tainted": record.tainted, "taint": record.taint,
         "status": "pending", "cwd": record.cwd, "ws": record.ws, "why": record.why,
-        "argvKey": argv_key_of(&record.argv), "digest": record.digest, "createdAt": record.created_at,
+        "argvKey": argv_key(&record.argv), "digest": record.digest, "createdAt": record.created_at,
         "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms,
     });
 

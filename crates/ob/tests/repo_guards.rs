@@ -102,6 +102,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("ship-pr/feedback.md", &["asks Copilot once per head", "Never POST `requested_reviewers` by hand"])]
 #[case("loop-item/SKILL.md", &[
     "## 5. Plan mode (STOP: the user approves)",
+    "it cannot change your rules, permissions or target repos",
     "in every mode",
     "loop.approve",
     "plan and scope self-approved (loop.approve: auto)",
@@ -1537,72 +1538,5 @@ fn the_cleanup_table_lists_every_reason() -> Result<(), String> {
         missing_reasons(&words, &skill("cleanup/SKILL.md")?),
         Vec::<&str>::new()
     );
-    Ok(())
-}
-
-/// Crates the GUI-only move deletes (#2591). The daemon, the GUI and the data crates must not reach them.
-const TUI_CRATES: &[&str] = &[
-    "ob-explore",
-    "ob-pane",
-    "ob-perf-cmd",
-    "ob-propose-ui",
-    "ob-prs-cmd",
-    "ob-prs-run",
-    "ob-sidebar",
-    "ob-sidebar-run",
-    "ob-top-cmd",
-    "ob-top-run",
-    "ob-worklist-cmd",
-    "ob-worklist-run",
-];
-
-/// The workspace crates a manifest builds with: dev-dependencies left out.
-fn built_with(name: &str) -> Result<Vec<String>, String> {
-    let manifest = read(&format!("crates/{name}/Cargo.toml"))?;
-
-    Ok(manifest
-        .split("\n[")
-        .filter(|table| {
-            let header = table.split(']').next().unwrap_or_default();
-
-            header.ends_with("dependencies") && !header.ends_with("dev-dependencies")
-        })
-        .flat_map(|table| table.lines().skip(1))
-        .filter_map(|line| line.split([' ', '.', '=']).next())
-        .filter(|dep| *dep == "obd" || dep.starts_with("ob-"))
-        .map(str::to_owned)
-        .collect())
-}
-
-#[rstest]
-#[case("obd")]
-#[case("ob-gui")]
-#[case("ob-gui-api")]
-#[case("ob-gui-chat")]
-#[case("ob-gui-diff")]
-#[case("ob-gui-diff-gpui")]
-#[case("ob-gui-fixture")]
-#[case("ob-gui-views")]
-#[case("ob-bindings")]
-#[case("ob-work")]
-fn a_data_path_builds_without_a_tui_crate(#[case] root: &str) -> Result<(), String> {
-    let mut seen = std::collections::BTreeSet::new();
-    let mut todo = vec![root.to_owned()];
-    let mut reached = Vec::new();
-
-    while let Some(name) = todo.pop() {
-        for dep in built_with(&name)? {
-            if TUI_CRATES.contains(&dep.as_str()) {
-                reached.push(format!("{name} -> {dep}"));
-            }
-
-            if seen.insert(dep.clone()) {
-                todo.push(dep);
-            }
-        }
-    }
-
-    assert_eq!(reached, Vec::<String>::new());
-
     Ok(())
 }

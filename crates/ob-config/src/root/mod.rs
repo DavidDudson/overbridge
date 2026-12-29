@@ -58,6 +58,7 @@ const ROOT_KEYS: &[&str] = &[
     "native-tools",
     "request",
     "logs",
+    "sidebar-run",
     "working-hours",
     "check-wake",
     "decorators",
@@ -378,12 +379,12 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     Ok(assemble(file, out, defaults, owners, repos))
 }
 
-/// The next major refuses `logs`, which nothing reads.
+/// The next major refuses `logs` and `sidebar-run`, which nothing reads.
 fn root_keys(next_major: bool) -> Vec<&'static str> {
     ROOT_KEYS
         .iter()
         .copied()
-        .filter(|key| !next_major || *key != "logs")
+        .filter(|key| !next_major || !["logs", "sidebar-run"].contains(key))
         .collect()
 }
 
@@ -457,12 +458,17 @@ mod tests {
     use super::root_keys;
 
     #[test]
-    fn only_the_next_major_drops_the_logs_block() {
-        for (next_major, want) in [(false, true), (true, false)] {
+    fn only_the_next_major_drops_the_unread_blocks() {
+        for (next_major, key, want) in [
+            (false, "logs", true),
+            (true, "logs", false),
+            (false, "sidebar-run", true),
+            (true, "sidebar-run", false),
+        ] {
             assert_eq!(
-                root_keys(next_major).contains(&"logs"),
+                root_keys(next_major).contains(&key),
                 want,
-                "{next_major}"
+                "{key} {next_major}"
             );
         }
     }

@@ -1341,45 +1341,6 @@
       "x-reload": "restart",
       "x-scope": "root"
     },
-    "sidebar-run": {
-      "additionalProperties": false,
-      "title": "SidebarRunSection",
-      "description": "The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.",
-      "type": "object",
-      "properties": {
-        "presence": {
-          "description": "A pane's ping that keeps the server up, or starts it, while a sidebar is open.",
-          "type": "object",
-          "properties": {
-            "every": {
-              "description": "Least time between two pings. A pane pings on its first poll, then at most this often.",
-              "type": "string",
-              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
-              "examples": [
-                "30s"
-              ],
-              "default": "10s"
-            },
-            "timeout": {
-              "description": "A ping unanswered for this long triggers a server start.",
-              "type": "string",
-              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
-              "examples": [
-                "30s"
-              ],
-              "default": "5s"
-            }
-          },
-          "additionalProperties": false,
-          "default": {
-            "every": "10s",
-            "timeout": "5s"
-          }
-        }
-      },
-      "x-reload": "restart",
-      "x-scope": "root"
-    },
     "armada": {
       "additionalProperties": false,
       "title": "ArmadaSection",
