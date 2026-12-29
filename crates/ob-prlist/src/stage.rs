@@ -126,3 +126,54 @@ pub fn stage_of(pr: StageFacts<'_>) -> Stage {
         Stage::Ready
     }
 }
+
+/// What a row's stage lets the user do to the PR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrAction {
+    Merge,
+    Ready,
+    Update,
+    Rerun,
+    Auto,
+    NoAuto,
+}
+
+impl PrAction {
+    /// As the goldens spell it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Ready => "ready",
+            Self::Update => "update",
+            Self::Rerun => "rerun",
+            Self::Auto => "auto",
+            Self::NoAuto => "no-auto",
+        }
+    }
+}
+
+#[must_use]
+pub fn actions_of(facts: StageFacts<'_>, auto_merge: bool) -> Vec<PrAction> {
+    let stage = stage_of(facts);
+    // changes a busy workspace holds back from the stage still keep auto-merge off
+    let asked_while_busy =
+        facts.busy && (facts.decision == Some("CHANGES_REQUESTED") || facts.human_threads > 0);
+    let auto = if auto_merge {
+        Some(PrAction::NoAuto)
+    } else {
+        (!asked_while_busy && matches!(stage, Stage::Running | Stage::Review | Stage::Ready))
+            .then_some(PrAction::Auto)
+    };
+
+    [
+        (stage == Stage::Ready).then_some(PrAction::Merge),
+        (stage == Stage::Behind).then_some(PrAction::Update),
+        (stage == Stage::Failing).then_some(PrAction::Rerun),
+        (facts.draft && !facts.merged).then_some(PrAction::Ready),
+        auto,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}

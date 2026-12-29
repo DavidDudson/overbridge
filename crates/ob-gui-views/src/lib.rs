@@ -101,6 +101,7 @@ pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
+pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
@@ -113,8 +114,8 @@ pub use perf_trends::{ReachPanel, TrendRow};
 pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{
-    Entry, Layer, Section, Stage, listing, refresh_outcome, sections, stacks, stage_of,
-    start_workspace,
+    Entry, Layer, RowAct, Section, Stage, actions_of, listing, offers, refresh_outcome, sections,
+    stacks, stage_of, start_workspace,
 };
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestSections, RequestsPane};

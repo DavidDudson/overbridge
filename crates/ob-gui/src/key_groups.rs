@@ -120,6 +120,13 @@ const REVIEWS: &[Row] = &[
     ),
     row(&[" "], "Show or fold your stack"),
     row(&["r"], "Read the list from GitHub again"),
+    row(&["m"], "Merge the PR, pressed twice"),
+    row(&["y"], "Mark a draft ready"),
+    row(&["u"], "Update a branch that is behind"),
+    row(&["R"], "Rerun failed checks"),
+    row(&["A"], "Turn auto-merge on or off"),
+    row(&["w"], "Watch or pause the PR"),
+    row(&["W"], "Wake the PR's workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
