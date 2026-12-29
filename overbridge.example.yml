@@ -103,6 +103,11 @@ check-split: false
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]
+#   "just lint": ["src/**", justfile]
+# A check-inputs pass is reused only in its own worktree, since a command such as an install changes it. List the
+# commands that only verify, to reuse theirs in every worktree of the repo.
+# check-verify-only:
+#   - just lint
 
 # `overbridge check [repo] -- <cmd>` queues heavy commands (the skills send lint, typecheck, test and build through
 # it) across all workspaces and runs several at once while load allows, in the dev shell above. These are the defaults;

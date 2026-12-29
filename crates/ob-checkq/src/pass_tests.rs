@@ -286,10 +286,26 @@ fn worktree_stamp_dedupes_the_listing_and_salts_with_the_dir() {
         "/ws/app",
     );
 
-    assert_eq!(worktree_inputs_stamp("/ws/app", &globs, &git), expected);
+    let stamp = |dir, scope| worktree_inputs_stamp(dir, &globs, scope, &git);
+
+    assert_eq!(stamp("/ws/app", InputsScope::Worktree), expected);
     assert!(expected.is_some());
+    // the shared stamp carries no worktree path
     assert_eq!(
-        worktree_inputs_stamp("/ws/app", &globs, &FakeGit { listing: None }),
+        stamp("/ws/app", InputsScope::Repo),
+        inputs_stamp(
+            &globs,
+            &Files::of(&[("src/a.ts", "src/a.ts"), ("src/b.ts", "src/b.ts")]),
+            ""
+        )
+    );
+    assert_eq!(
+        worktree_inputs_stamp(
+            "/ws/app",
+            &globs,
+            InputsScope::Worktree,
+            &FakeGit { listing: None }
+        ),
         None
     );
 }
