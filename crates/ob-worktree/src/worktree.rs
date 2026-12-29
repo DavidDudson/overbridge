@@ -873,6 +873,21 @@ mod tests {
     }
 
     #[test]
+    fn a_revert_moves_the_git_stamp() {
+        let (root, host, _repo) = fixture();
+        let ws = root.path().join("w");
+        let before = crate::stamp::git_stamp(&ws);
+
+        host.patch(&PatchArgs {
+            action: PatchKind::Revert,
+            ..stage("w", "r")
+        })
+        .expect("revert");
+
+        assert_ne!(crate::stamp::git_stamp(&ws), before);
+    }
+
+    #[test]
     fn the_view_holds_the_diff_of_each_repo_and_a_staged_hunk_leaves_it_in_the_index() {
         let (_root, host, repo) = fixture();
         let view = host
