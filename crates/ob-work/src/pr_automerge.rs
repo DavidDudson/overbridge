@@ -81,22 +81,7 @@ fn pr_hold(pr: &Value, default: &str, head: &str) -> Option<&'static str> {
 const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
 
 fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
-    let (owner, name) = repo.split_once('/').unwrap_or_default();
-    let reply = read(
-        gh,
-        &[
-            "api",
-            "graphql",
-            "-f",
-            &format!("query={THREADS}"),
-            "-f",
-            &format!("owner={owner}"),
-            "-f",
-            &format!("name={name}"),
-            "-F",
-            &format!("number={number}"),
-        ],
-    )?;
+    let reply = pr_query(gh, THREADS, repo, number)?;
     let threads = reply.pointer("/data/repository/pullRequest/reviewThreads");
     let nodes = threads
         .and_then(|found| found.get("nodes"))
@@ -111,6 +96,108 @@ fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
         }))
 }
 
+const OPT_IN: &str = "<!-- ready-on-green -->";
+
+const TOGGLES: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(first:1,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename}}}}}";
+
+fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+
+    read(
+        gh,
+        &[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={query}"),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "-F",
+            &format!("number={number}"),
+        ],
+    )
+}
+
+fn login(gh: &dyn Gh, values: &Values, now_ms: i64) -> Result<String, String> {
+    let vars = |key: &str| std::env::var(key).ok();
+    let mut failed = "unreadable gh reply".to_owned();
+    let mut fetch = |args: &[&str]| {
+        printed(gh, args)
+            .map_err(|why| failed = why)
+            .ok()
+            .map(|out| out.trim().to_owned())
+    };
+    let me = gh_facts::login(values, &vars, now_ms, &mut fetch);
+
+    me.ok_or(failed)
+}
+
+fn draft_hold(pr: &Value, me: &str, head: &str) -> Option<&'static str> {
+    if text(pr, "/state") != "OPEN" {
+        Some("not open")
+    } else if pr.get("isDraft") != Some(&Value::Bool(true)) {
+        Some("not a draft")
+    } else if text(pr, "/headRefOid") != head {
+        Some("the head moved")
+    } else if !text(pr, "/author/login").eq_ignore_ascii_case(me) {
+        Some("someone else wrote it")
+    } else if !text(pr, "/body").lines().any(|line| line.trim() == OPT_IN) {
+        Some("not opened for ready-on-green")
+    } else {
+        None
+    }
+}
+
+/// Why a green draft stays a draft. Checks are the caller's fresh list read, for this head.
+pub(crate) fn hold_draft(
+    gh: &dyn Gh,
+    checkout: &dyn Checkout,
+    candidate: &Candidate<'_>,
+    values: &Values,
+    now_ms: i64,
+) -> Result<(), String> {
+    let &Candidate {
+        repo, number, head, ..
+    } = candidate;
+    let me = login(gh, values, now_ms)?;
+    let pr = read(
+        gh,
+        &[
+            "pr",
+            "view",
+            &number.to_string(),
+            "-R",
+            repo,
+            "--json",
+            "state,isDraft,headRefOid,author,body",
+        ],
+    )?;
+
+    if let Some(why) = draft_hold(&pr, &me, head) {
+        return Err(why.to_owned());
+    }
+    let toggles = pr_query(gh, TOGGLES, repo, number)?;
+    let untouched = toggles
+        .pointer("/data/repository/pullRequest/timelineItems/nodes")
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty);
+
+    if !untouched {
+        return Err("its draft state was changed by hand".to_owned());
+    }
+    if candidate
+        .worktree
+        .as_deref()
+        .is_some_and(|dir| checkout.holds_unshipped(dir, head))
+    {
+        return Err("its worktree has work the PR does not".to_owned());
+    }
+
+    Ok(())
+}
+
 pub(crate) fn hold(
     gh: &dyn Gh,
     checkout: &dyn Checkout,
@@ -121,18 +208,7 @@ pub(crate) fn hold(
     let &Candidate {
         repo, number, head, ..
     } = candidate;
-    let vars = |key: &str| std::env::var(key).ok();
-    let mut failed = "unreadable gh reply".to_owned();
-    let mut fetch = |args: &[&str]| {
-        printed(gh, args)
-            .map_err(|why| failed = why)
-            .ok()
-            .map(|out| out.trim().to_owned())
-    };
-    let me = gh_facts::login(values, &vars, now_ms, &mut fetch);
-    let Some(me) = me else {
-        return Err(failed);
-    };
+    let me = login(gh, values, now_ms)?;
     let settings = read(
         gh,
         &["repo", "view", repo, "--json", "owner,defaultBranchRef"],
@@ -236,6 +312,41 @@ mod tests {
         });
         pr[change.0] = change.1;
         pr
+    }
+
+    #[rstest]
+    #[case::untouched(true, "why\n<!-- ready-on-green -->", json!([]), false, None)]
+    #[case::held_draft(true, "why", json!([]), false, Some("not opened for ready-on-green"))]
+    #[case::only_quoted(true, "add `<!-- ready-on-green -->` to opt in", json!([]), false, Some("not opened for ready-on-green"))]
+    #[case::already_ready(false, "why\n<!-- ready-on-green -->", json!([]), false, Some("not a draft"))]
+    #[case::turned_back(true, "why\n<!-- ready-on-green -->", json!([{ "__typename": "ConvertToDraftEvent" }]), false, Some("its draft state was changed by hand"))]
+    #[case::unshipped(true, "why\n<!-- ready-on-green -->", json!([]), true, Some("its worktree has work the PR does not"))]
+    fn a_green_draft_is_readied_only_when_nobody_touched_it(
+        #[case] draft: bool,
+        #[case] body: &str,
+        #[case] toggles: Value,
+        #[case] unshipped: bool,
+        #[case] want: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let values = Values::new(dir.path());
+        let mut view = pr(("isDraft", json!(draft)));
+        view["body"] = json!(body);
+        let gh = Script(RefCell::new(vec![
+            json!("me"),
+            view,
+            json!({ "data": { "repository": { "pullRequest": { "timelineItems": { "nodes": toggles } } } } }),
+        ]));
+        let candidate = Candidate {
+            repo: "me/app",
+            number: 1,
+            head: "abc",
+            worktree: Some(dir.path().to_path_buf()),
+        };
+
+        let held = hold_draft(&gh, &Unshipped(unshipped), &candidate, &values, 0).err();
+
+        assert_eq!(held.as_deref(), want);
     }
 
     #[test]
