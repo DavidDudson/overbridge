@@ -562,10 +562,15 @@
           },
           {
             "name": "armada_ls",
-            "description": "List armadas and how many items of each landed.",
+            "description": "List armadas and how many items of each landed. An armada closes once every item lands; armada_status <name> still reads its record.",
             "inputSchema": {
               "type": "object",
-              "properties": {},
+              "properties": {
+                "closed": {
+                  "type": "boolean",
+                  "description": "The closed armadas instead of the live ones [boolean, e.g. true]"
+                }
+              },
               "required": [],
               "additionalProperties": false
             },

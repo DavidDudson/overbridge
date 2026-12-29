@@ -28,6 +28,7 @@ The next ticket starts when a place frees up: its pull request opens, or its age
 ```sh
 overbridge armada ls
 overbridge armada status <name>
+overbridge armada ls --closed
 overbridge armada focus <name> <item>
 ```
 
@@ -38,6 +39,14 @@ Each card on the Armada screen's graph shows the ticket's repo and priority, its
 The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
 
 Full command list: [manual](@/docs/reference/manual.md#armada).
+
+## When it finishes
+
+Once every item has landed, on the default branch or closed as completed, the next pass closes the armada. It leaves the list and the sidebar, its items are free to join another, and the orchestrator gets one notice.
+
+A record stays in `<root>/.overbridge/armada/closed/`: items, outcomes, pull requests and times. `overbridge armada ls --closed` lists them, and `overbridge armada status <name>` shows the last one closed under that name.
+
+A stalled item keeps the armada open. The loop queue never closes.
 
 ## Pause and resume
 

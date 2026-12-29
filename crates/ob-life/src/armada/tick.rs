@@ -447,7 +447,9 @@ fn start_item(
         keep_started(held, item);
         Ok(())
     })?;
+    let now_ms = ctx.now_ms;
     record(ctx, &armada.name, &key, |item| {
+        item.started_at = Some(now_ms);
         item.status = Status::Running;
         item.workspace = Some(ws);
         item.branch = branch;
@@ -754,6 +756,53 @@ fn by_priority(mut armadas: Vec<Armada>) -> Vec<String> {
     armadas.into_iter().map(|armada| armada.name).collect()
 }
 
+/// Every item landed: let its workspaces go, tell the orchestrator once and keep only the record.
+fn close(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Failure> {
+    let name = &armada.name;
+
+    release(ctx, name, &armada.items)?;
+    let outcomes: Vec<String> = armada
+        .items
+        .iter()
+        .map(|item| {
+            let pr = item
+                .pr
+                .map_or_else(String::new, |pr| format!(" (PR #{pr})"));
+
+            format!("{} {}{pr}", item.key(), item.status.word())
+        })
+        .collect();
+    let keys: Vec<String> = armada.items.iter().map(Item::key).collect();
+    // the same on a retry, and new for a later armada of this name
+    let id = format!(
+        "armada:{name}:closed:{}:{}",
+        armada.created_at.unwrap_or_default(),
+        keys.join(",")
+    );
+    let body = format!(
+        "Armada {name} is closed: every item landed. {}. Read it with `overbridge armada status {name}`.",
+        outcomes.join(", ")
+    );
+    let once = Once {
+        id: &id,
+        category: "message",
+        priority: 5,
+        summary: "an armada closed",
+        body: &body,
+    };
+
+    if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace) {
+        return Err(Failure::say("could not write the orchestrator's inbox"));
+    }
+    if !store::close(ctx, name)? {
+        return Ok(Vec::new());
+    }
+    let why = "closed: every item landed";
+    journal(ctx).note(&Note::done(("armada", "close"), why).target(name));
+
+    Ok(vec![why.to_owned()])
+}
+
 /// One pass over `name`, starting at most `starts` workspaces; what it did.
 fn pass(
     ctx: &mut Ctx<'_>,
@@ -763,6 +812,9 @@ fn pass(
 ) -> Result<Vec<String>, Failure> {
     let armada = store::read(ctx, name)?;
 
+    if armada.closable() {
+        return close(ctx, &armada);
+    }
     let frozen = armada
         .items
         .iter()
@@ -774,7 +826,14 @@ fn pass(
     for line in &lines {
         journal(ctx).note(&Note::idle(("armada", "read"), line).target(name));
     }
-    let observed = store::change(ctx, name, |armada| Ok(observe(armada, &found)))?;
+    let now_ms = ctx.now_ms;
+    let observed = store::change(ctx, name, |armada| {
+        let open = armada.open_keys();
+        let lines = observe(armada, &found);
+        armada.stamp_landed(&open, now_ms);
+
+        Ok(lines)
+    })?;
     for line in &observed {
         journal(ctx).note(&Note::done(("armada", "observe"), line).target(name));
     }

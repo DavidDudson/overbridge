@@ -24,3 +24,4 @@ paths:
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
 - An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.
 - Keep the armada skill asking the user before `armada create`.
+- Close an armada only on `Armada::closable`: move it to `<meta>/armada/closed/` after telling the orchestrator, so no live read holds its items.

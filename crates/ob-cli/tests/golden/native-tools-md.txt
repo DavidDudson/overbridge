@@ -28,7 +28,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
 | `mcp__overbridge__wait` | `overbridge wait` | `workspace`, `?until`, `?icebox` | any |
 | `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode`, `?focus` | orchestrator |
-| `mcp__overbridge__armada_ls` | `overbridge armada ls` | none | any |
+| `mcp__overbridge__armada_ls` | `overbridge armada ls` | `?closed` | any |
 | `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
 | `mcp__overbridge__armada_add` | `overbridge armada add` | `name`, `id`, `?repo`, `?title`, `?after` | orchestrator |
 | `mcp__overbridge__armada_drop` | `overbridge armada drop` | `name`, `item` | orchestrator |

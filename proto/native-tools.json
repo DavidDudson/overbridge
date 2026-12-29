@@ -503,7 +503,13 @@
     },
     {
       "positionals": [],
-      "flags": [],
+      "flags": [
+        {
+          "name": "closed",
+          "description": "The closed armadas instead of the live ones",
+          "type": "boolean"
+        }
+      ],
       "readOnly": true,
       "scope": "any",
       "tool": "armada_ls",
@@ -511,7 +517,7 @@
         "armada",
         "ls"
       ],
-      "description": "List armadas and how many items of each landed."
+      "description": "List armadas and how many items of each landed. An armada closes once every item lands; armada_status <name> still reads its record."
     },
     {
       "positionals": [
