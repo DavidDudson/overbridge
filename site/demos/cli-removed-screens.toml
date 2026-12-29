@@ -1,0 +1,7 @@
+description = "With OVERBRIDGE_NEXT=1, overbridge artifacts ls and explore sync are refused and point at the window."
+width = 1280
+height = 720
+video = "cli-removed-screens-c931b174.mp4"
+video_sha256 = "c931b1740799d2fc9a28a1f88b751951a641cd51153ca75f292366d0c1e04a80"
+poster = "cli-removed-screens-fe979868.png"
+poster_sha256 = "fe9798681f2feb75f393d6904103e9a120ea8583e20004a51c5985d9724f6a11"

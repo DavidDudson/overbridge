@@ -25,6 +25,8 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
   - `diff` (printing, with `--stats`). `diff open`, `focus`, `panel` and `patch` stay.
   - `guard apply` and `reject`, `request ls`, `show`, `approve` and `deny`, `propose open`: decide in the window. `request grants` and `revoke` stay.
   - `priority`, `reclaim` (`reclaim resume` stays), `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
+  - `artifacts ls` and `view`: open artifacts from the window. `artifacts add` stays.
+  - `explore sync` and `shell`. The window has no replacement yet: fetch and read the default branch with `git` in a checkout of your own. The `@explore/<repo>` checkouts are no longer updated, so apps listed from them stay at their last synced commit, and a new install has none.
   - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
 Not yet in the window:
