@@ -274,6 +274,13 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
         return crate::bash::check(input, &scope);
     }
 
+    if tool == FETCH_TOOL
+        && ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = fetch_refusal(ti)
+    {
+        return Verdict::Block(reason);
+    }
+
     if let Some(command) = pr_tool_command(tool, ti) {
         return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
     }
@@ -303,6 +310,14 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     Verdict::Allow
+}
+
+pub(crate) const FETCH_TOOL: &str = "WebFetch";
+
+pub(crate) fn fetch_refusal(ti: &Map<String, Value>) -> Option<String> {
+    let url = string_field(ti, "url")?.to_owned();
+
+    crate::gh_direct::refused_request(&[url])
 }
 
 fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
@@ -390,6 +405,24 @@ mod tests {
             setting: Setting::Own,
             ..Ctx::default()
         }
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, "https://api.github.com/repos/o/r", true)]
+    #[case::stable(false, "https://api.github.com/repos/o/r", false)]
+    #[case::website(true, "https://github.com/o/r", false)]
+    fn an_api_fetch_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] url: &str,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            gh_direct: next_major.into(),
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(&call("WebFetch", &json!({ "url": url })), &ctx);
+
+        assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
     }
 
     #[rstest::rstest]

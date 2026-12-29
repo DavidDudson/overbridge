@@ -402,7 +402,7 @@ fn api_path(word: &str) -> Option<&str> {
     host.eq_ignore_ascii_case("api.github.com").then_some(path)
 }
 
-fn refused_request(args: &[String]) -> Option<String> {
+pub(crate) fn refused_request(args: &[String]) -> Option<String> {
     let path = args.iter().find_map(|word| api_path(word))?;
     let endpoint = if path.is_empty() { "<endpoint>" } else { path };
 

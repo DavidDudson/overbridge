@@ -539,6 +539,16 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         };
     }
 
+    if tool == crate::tools::FETCH_TOOL
+        && ctx.gh_direct == GhDirect::Refused
+        && let Some(reason) = input
+            .tool_input
+            .as_ref()
+            .and_then(crate::tools::fetch_refusal)
+    {
+        return Verdict::Block(reason);
+    }
+
     let writes = matches!(tool, "Write" | "Edit" | "MultiEdit");
 
     if writes && writes_plan(ctx, &cwd, target) {
