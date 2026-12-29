@@ -408,7 +408,7 @@ persona-dirs:
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
 | `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
 | `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
-| `overbridge skills lint [dir...]` | check skill files |
+| `overbridge skills lint [dir...]` | check skill files, including hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
 

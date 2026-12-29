@@ -89,9 +89,9 @@ Each item has: **User sees**, **Root cause**, **Try**, **Review signal** (what t
 
 - **User sees**: The user can save a service called `   `. It renders as a blank row with an empty link.
 - **Root cause**: `required`, `!!value`, or `value.length > 0` checks with no trim. Zod `z.string().min(1)` does not trim.
-- **Try**: T1, plus ` `, `​`, `\t`.
+- **Try**: T1, plus ` `, `\u200B`, `\t`.
 - **Review signal**: `min(1)` without `.trim()`, `v-if="name"`, `:disabled="!name"`, `required: true` rules.
-- **Fix**: `z.string().trim().min(1)`. Base disabled-state checks on `value.trim()`. Decide whether `​`-only counts as blank (it isn't matched by `\s`).
+- **Fix**: `z.string().trim().min(1)`. Base disabled-state checks on `value.trim()`. Decide whether `\u200B`-only counts as blank (it isn't matched by `\s`).
 - **Source**: OWASP Input Validation Cheat Sheet.
 - **Sources:** [MDN: HTML attribute: required](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/required), [Zod: string transforms (`.trim()`)](https://zod.dev/api)
 
@@ -119,7 +119,7 @@ Each item has: **User sees**, **Root cause**, **Try**, **Review signal** (what t
 - **Root cause**: NBSP (U+00A0), narrow NBSP (U+202F, used by `Intl.NumberFormat` in fr-FR and by macOS times), figure space (U+2007), ideographic space (U+3000). `str.trim()` and `\s` do cover U+00A0/U+202F/U+3000 in JS. Code using `' '` literal, `split(' ')`, or `[a-zA-Z0-9 ]` allowlists does not. Zero-width characters are a separate case. `\s` and `trim()` cover U+FEFF in JS, but `\s` does not match U+200B.
 - **Try**: T3, T4, `　`.
 - **Review signal**: `split(' ')`, `replace(' ', …)` (which also replaces only the first match), regex with literal space instead of `\s`, allowlist regexes.
-- **Fix**: Normalise whitespace: `s.replace(/[\s​-‍⁠﻿]+/g, ' ').trim()` for single-line identifiers. Use `replaceAll`, not `replace`, for string patterns.
+- **Fix**: Normalise whitespace: `s.replace(/[\s\u200B-\u200D\u2060\uFEFF]+/g, ' ').trim()` for single-line identifiers. Use `replaceAll`, not `replace`, for string patterns.
 - **Source**: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Character_class_escape (definition of `\s`)
 
 ### IN-B5. Internal whitespace collapsed in display, preserved in data
@@ -209,7 +209,7 @@ See DS-A7.
 
 ### IN-C9. Bidi override characters flip rendered text
 
-- **User sees**: A file name reads `invoice‮fdp.exe` as `invoiceexe.pdf`. In a table cell, an RTL override in one user's name reverses the rest of the row's text or the trailing columns.
+- **User sees**: A file name reads `invoice\u202Efdp.exe` as `invoiceexe.pdf`. In a table cell, an RTL override in one user's name reverses the rest of the row's text or the trailing columns.
 - **Root cause**: U+202A to U+202E and U+2066 to U+2069 are rendered as is, with no isolation of user text.
 - **Try**: T9; Arabic or Hebrew names (T10) in tables, breadcrumbs, toasts, and "Delete X?" confirmations.
 - **Review signal**: User text interpolated inline into sentences (`Deleted ${name} successfully`) or table cells without `<bdi>` / `dir="auto"`.
@@ -508,8 +508,8 @@ See DS-B1.
 - **User sees**: `Café` appears as `CafÃ©` in Excel.
 - **Root cause**: UTF-8 CSV without a BOM. Excel on Windows assumes the system code page.
 - **Try**: Export any non-ASCII name; open in Excel on Windows.
-- **Review signal**: `new Blob([csv])` without `'﻿'` prefix.
-- **Fix**: Prepend `﻿` for Excel-targeted CSVs (and make sure the BOM isn't then treated as part of the first header by importers).
+- **Review signal**: `new Blob([csv])` without `'\uFEFF'` prefix.
+- **Fix**: Prepend `\uFEFF` for Excel-targeted CSVs (and make sure the BOM isn't then treated as part of the first header by importers).
 - **Sources:** [Microsoft: Opening CSV UTF-8 files correctly in Excel](https://support.microsoft.com/en-au/office/opening-csv-utf-8-files-correctly-in-excel-8a935af5-3416-4edd-ba7e-3dfd2bc4a032)
 
 ### IN-H4. Filenames built from user text
