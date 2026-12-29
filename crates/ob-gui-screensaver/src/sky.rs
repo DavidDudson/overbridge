@@ -4,23 +4,8 @@ use std::f64::consts::TAU;
 
 use crate::palette;
 use crate::pen::{self, Point};
+use crate::seed::Seed;
 use crate::surface::{Image, Sprite, SpriteKey, Sprites, Surface};
-
-/// The minimal standard generator, so a sky is the same every time.
-#[derive(Debug)]
-struct Seed(u64);
-
-impl Seed {
-    fn next(&mut self) -> f64 {
-        const MODULUS: u32 = u32::MAX / 2;
-        self.0 = self
-            .0
-            .wrapping_mul(16_807)
-            .checked_rem(u64::from(MODULUS))
-            .unwrap_or(1);
-        f64::from(u32::try_from(self.0).unwrap_or(0)) / f64::from(MODULUS)
-    }
-}
 
 /// How many still dots a backdrop of this size has.
 fn specks(width: u32, height: u32) -> u32 {
