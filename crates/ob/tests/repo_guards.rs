@@ -289,12 +289,12 @@ fn a_performance_fix_stays(
     let missing: Vec<&str> = wanted
         .iter()
         .copied()
-        .filter(|w| !text.contains(w))
+        .filter(|want| !text.contains(want))
         .collect();
     let found: Vec<&str> = banned
         .iter()
         .copied()
-        .filter(|b| text.contains(b))
+        .filter(|ban| text.contains(ban))
         .collect();
 
     assert_eq!((missing, found), (Vec::new(), Vec::new()));
