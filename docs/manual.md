@@ -559,7 +559,7 @@ After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpac
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook`, `ob-gui` and an `overbridge` wrapper.
 
-Use `github:DavidDudson/overbridge/release`, as a `nix profile install` target or a flake input, to take `ob`, `obd` and `ob-hook` from the release archives on x86_64 and aarch64 Linux. The branch moves once each stable release finishes; a stable or nightly tag works the same way. `ob-gui`, `aarch64-darwin` and `main` compile from source.
+Use `github:DavidDudson/overbridge/release`, as a `nix profile install` target or a flake input, to take `ob`, `obd` and `ob-hook` from the release archives on x86_64 and aarch64 Linux. The branch moves once each stable release finishes; a stable or nightly tag works the same way. `ob-gui`, `aarch64-darwin` and `main` compile from source. A release ref installs the published `ob`, `obd` and `ob-hook` even when you edit its Rust code: delete `nix/prebuilt.json` to build your edits.
 
 `homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
 
