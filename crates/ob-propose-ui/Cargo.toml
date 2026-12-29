@@ -17,7 +17,6 @@ ob-propose = { path = "../ob-propose" }
 
 [dev-dependencies]
 rstest.workspace = true
-serde_json.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
 

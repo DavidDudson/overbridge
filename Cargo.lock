@@ -5063,7 +5063,6 @@ dependencies = [
  "ob-migrate",
  "ob-mods",
  "ob-mux",
- "ob-prlist",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -6093,7 +6092,6 @@ dependencies = [
  "ob-propose",
  "pretty_assertions",
  "rstest",
- "serde_json",
  "tempfile",
 ]
 
@@ -6116,7 +6114,6 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-prlist",
  "pretty_assertions",
- "rstest",
  "serde",
  "serde_json",
 ]

@@ -14,7 +14,7 @@ use crate::{Ctx, SocketApi, session_agent, tab};
 const USAGE: &str = "usage: overbridge up [--fresh] | overbridge up <name>";
 
 /// The server, which holds the agents.
-pub(crate) fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
+pub(crate) const fn headless<'ctx>(ctx: &Ctx<'ctx>) -> Option<&'ctx SocketApi> {
     ctx.obd
 }
 
