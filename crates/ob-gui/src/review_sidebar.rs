@@ -12,7 +12,7 @@ use ob_gui_api::control_ids::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Card, Row, Theme, Token};
-use ob_gui_views::{Bucket, PrCard, ReviewSection, RowChoice, Stage, Standing, ViewLine};
+use ob_gui_views::{PrCard, ReviewBucket, ReviewSection, RowChoice, Stage, Standing, ViewLine};
 use ob_state::REVIEWS;
 
 use super::{Shell, header_row, reviews_host};
@@ -34,12 +34,12 @@ const OTHER: &str = "Other reviews";
 
 const fn plate_of(standing: Standing) -> PlateState {
     match standing {
-        Standing::Asked(Bucket::Ready) | Standing::Yours(Stage::Ready) => PlateState::Ready,
-        Standing::Asked(Bucket::Reading) => PlateState::BurningTokens,
-        Standing::Asked(Bucket::Author) | Standing::Yours(Stage::Review | Stage::Queued) => {
+        Standing::Asked(ReviewBucket::Ready) | Standing::Yours(Stage::Ready) => PlateState::Ready,
+        Standing::Asked(ReviewBucket::Reading) => PlateState::BurningTokens,
+        Standing::Asked(ReviewBucket::Author) | Standing::Yours(Stage::Review | Stage::Queued) => {
             PlateState::WaitingOnOthers
         }
-        Standing::Asked(Bucket::Silenced) => PlateState::Paused,
+        Standing::Asked(ReviewBucket::Silenced) => PlateState::Paused,
         Standing::Yours(Stage::Conflict) => PlateState::Conflict,
         Standing::Yours(Stage::Failing) => PlateState::CiFailing,
         Standing::Yours(Stage::Changes | Stage::Behind) => PlateState::Changes,
@@ -497,7 +497,7 @@ pub(super) fn body(
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_views::{Bucket, ReviewSection, Standing};
+    use ob_gui_views::{ReviewBucket, ReviewSection, Standing};
     use pretty_assertions::assert_eq;
 
     use super::cursor_at;
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn the_cursor_counts_heads_and_cards_above_it() {
         let section = |ringed| ReviewSection {
-            standing: Standing::Asked(Bucket::Silenced),
+            standing: Standing::Asked(ReviewBucket::Silenced),
             count: 1,
             open: false,
             ringed,

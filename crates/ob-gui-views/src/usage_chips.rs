@@ -1,8 +1,9 @@
 //! A workspace's usage as the agent header shows it: a chip per measure, and the popover's graphs and process list.
 
-use ob_gui_api::Resource;
+use ob_gui_api::{Resource, Token};
 use ob_proto::gui::perf::{PerfProc, PerfProcGroup, PerfProcPoint};
 
+use crate::chart::{Bucket, Graph, Marks, line, ticks};
 use crate::perf_procs::{cpu_text, memory_text};
 
 /// Process rows the popover lists before it only counts the rest.
@@ -47,6 +48,16 @@ impl Measure {
         }
     }
 
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cpu => "CPU",
+            Self::Memory => "Memory",
+            Self::Gpu => "GPU",
+            Self::Procs => "Processes",
+        }
+    }
+
     fn heat(self, value: f64) -> Heat {
         let (attention, high) = self.levels();
         if value >= high {
@@ -77,11 +88,10 @@ fn chip(measure: Measure, value: f64, text: String) -> UsageChip {
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsageGraph {
     pub measure: Measure,
-    /// The newest value and the graph's top.
+    /// The newest value.
     pub text: String,
     pub heat: Heat,
-    /// `(across, up)` in 0..=1, oldest first.
-    pub points: Vec<(f32, f32)>,
+    pub graph: Graph,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,28 +138,36 @@ pub fn usage_chips(group: &PerfProcGroup) -> Vec<UsageChip> {
 fn graph(measure: Measure, samples: &[f64], floor: f64, text: fn(f64) -> String) -> UsageGraph {
     let latest = samples.last().copied().unwrap_or_default();
     let top = samples.iter().copied().fold(floor, f64::max);
-    let last = u16::try_from(samples.len().saturating_sub(1).max(1)).unwrap_or(u16::MAX);
-    let step = f32::from(last).recip();
-    let points = (0_u16..)
-        .zip(samples)
-        .map(|(at, value)| (f32::from(at) * step, share(*value, top)))
+    let buckets = (0..samples.len())
+        .rev()
+        .map(|ago| Bucket {
+            tick: String::new(),
+            title: match ago {
+                0 => "latest".to_owned(),
+                1 => "1 sample ago".to_owned(),
+                more => format!("{more} samples ago"),
+            },
+        })
         .collect();
+    let token = measure.resource().map_or(Token::Series(0), Resource::token);
+    let values = samples.iter().map(|value| Some(*value));
 
     UsageGraph {
         measure,
-        text: format!("{}  \u{b7}  top {}", text(latest), text(top)),
+        text: text(latest),
         heat: measure.heat(latest),
-        points,
+        graph: Graph {
+            name: "usage".into(),
+            resource: measure.resource(),
+            latest: text(latest),
+            summary: String::new(),
+            levels: Vec::new(),
+            ticks: ticks(top, text),
+            buckets,
+            marks: Marks::Lines,
+            series: vec![line(measure.label(), token, values, top, text)],
+        },
     }
-}
-
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "a share of the graph's height, 0..=1"
-)]
-fn share(value: f64, top: f64) -> f32 {
-    (value / top).clamp(0.0, 1.0) as f32
 }
 
 fn processes<'a>(found: &'a [PerfProc], depth: u16) -> Box<dyn Iterator<Item = ProcessLine> + 'a> {
@@ -250,7 +268,7 @@ mod tests {
             (chip.measure, chip.text.as_str(), chip.heat),
             (Measure::Gpu, "95%", Heat::High)
         );
-        assert_eq!(detail.graphs[2].text, "95%  \u{b7}  top 100%");
+        assert_eq!(detail.graphs[2].text, "95%");
         assert_eq!(detail.processes[0].figures, "10%  1M  GPU 95%");
     }
 
@@ -297,9 +315,21 @@ mod tests {
             panic!("two graphs without a GPU: {graphs:?}");
         };
 
-        assert_eq!(cpu.points, [(0.0, 0.25), (0.5, 1.0), (1.0, 0.5)]);
-        assert_eq!(cpu.text, "100%  \u{b7}  top 200%");
-        assert_eq!(memory.points, [(0.0, 0.5), (0.5, 0.5), (1.0, 0.5)]);
+        let ups = |found: &UsageGraph| -> Vec<f32> {
+            found.graph.series[0]
+                .points
+                .iter()
+                .flatten()
+                .map(|point| point.up)
+                .collect()
+        };
+        assert_eq!(ups(cpu), [0.25, 1.0, 0.5]);
+        assert_eq!(cpu.text, "100%");
+        assert_eq!(
+            cpu.graph.ticks.last().map(|tick| tick.label.as_str()),
+            Some("200%")
+        );
+        assert_eq!(ups(memory), [0.5, 0.5, 0.5]);
     }
 
     #[test]

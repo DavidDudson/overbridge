@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The artifacts side opens beside the agent, moves to its own window, and returns to the column when that window closes."
+width = 1280
+height = 720
+video = "gui-panel-window-28acd1dc.mp4"
+video_sha256 = "28acd1dccbcef69a907f175fddc30fb3788d827b7a4ddf6567f81af080354bc7"
+poster = "gui-panel-window-7b2dbf6b.png"
+poster_sha256 = "7b2dbf6be1f628f0b62c425873518f9da3036b0e693143aada8dda11b0721011"

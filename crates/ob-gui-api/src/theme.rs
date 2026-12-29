@@ -139,6 +139,10 @@ pub enum Token {
     DiffRemoved,
     /// Changed words of an added line.
     DiffChanged,
+    /// Added text in the diff pane, green in every theme.
+    DiffAddedInk,
+    /// Removed text in the diff pane, red in every theme.
+    DiffRemovedInk,
     SyntaxKeyword,
     SyntaxString,
     SyntaxNumber,
@@ -160,9 +164,9 @@ pub enum Token {
 const ANSI_COUNT: u8 = 16;
 /// The groups a stacked graph colours.
 pub const SERIES_COUNT: u8 = 5;
-const TOKEN_COUNT: usize = 60;
+const TOKEN_COUNT: usize = 62;
 
-const NAMED: [(Token, &str); 39] = [
+const NAMED: [(Token, &str); 41] = [
     (Token::Deck, "deck"),
     (Token::Hull, "hull"),
     (Token::Line, "line"),
@@ -190,6 +194,8 @@ const NAMED: [(Token, &str); 39] = [
     (Token::DiffAdded, "diff_added"),
     (Token::DiffRemoved, "diff_removed"),
     (Token::DiffChanged, "diff_changed"),
+    (Token::DiffAddedInk, "diff_added_ink"),
+    (Token::DiffRemovedInk, "diff_removed_ink"),
     (Token::SyntaxKeyword, "syntax_keyword"),
     (Token::SyntaxString, "syntax_string"),
     (Token::SyntaxNumber, "syntax_number"),
@@ -299,6 +305,8 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x0029_4436, // diff_added
     0x004a_2e30, // diff_removed
     0x0038_5570, // diff_changed
+    0x0098_bd80, // diff_added_ink
+    0x00ff_9a96, // diff_removed_ink
     0x00cc_7832, // syntax_keyword
     0x006a_8759, // syntax_string
     0x0068_97bb, // syntax_number
@@ -363,6 +371,8 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x00d8_e8d2, // diff_added
     0x00f6_dada, // diff_removed
     0x00b9_d4ea, // diff_changed
+    0x001d_6b3c, // diff_added_ink
+    0x00a3_241a, // diff_removed_ink
     0x0000_33b3, // syntax_keyword
     0x0006_7d17, // syntax_string
     0x0017_50eb, // syntax_number
@@ -427,6 +437,8 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x0026_2626, // diff_added
     0x0026_2626, // diff_removed
     0x0059_5959, // diff_changed
+    0x005f_ff5f, // diff_added_ink
+    0x00ff_9a96, // diff_removed_ink
     0x006c_b8ff, // syntax_keyword
     0x007d_ff8a, // syntax_string
     0x005c_e1ff, // syntax_number
@@ -575,6 +587,19 @@ impl Theme {
             })
     }
 
+    fn diff_text_checks() -> impl Iterator<Item = ContrastCheck> {
+        [Token::Deck, Token::Hull, Token::Selected]
+            .into_iter()
+            .flat_map(|surface| {
+                [Token::DiffAddedInk, Token::DiffRemovedInk].map(|text| ContrastCheck {
+                    what: "diff text",
+                    text,
+                    surface,
+                    floor: 4.5,
+                })
+            })
+    }
+
     /// ANSI black (0) and bright black (8) are meant to be dark and are left out.
     #[must_use]
     pub fn contrast_checks() -> Vec<ContrastCheck> {
@@ -626,6 +651,7 @@ impl Theme {
         ));
         checks.push(check("badge", Token::Deck, Token::StatusAttention, 4.5));
         checks.extend(Self::resource_checks());
+        checks.extend(Self::diff_text_checks());
         for surface in [
             Token::AttentionGround,
             Token::FailedGround,
@@ -768,9 +794,10 @@ mod tests {
                 count("label on a fill"),
                 count("outline"),
                 count("syntax"),
-                count("ansi")
+                count("ansi"),
+                count("diff text")
             ),
-            (85, 9, 21, 6, 4, 8, 14)
+            (91, 9, 21, 6, 4, 8, 14, 6)
         );
     }
 
