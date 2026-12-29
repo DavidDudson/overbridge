@@ -1230,7 +1230,7 @@ GUI F5: main CI of claimed repos. `overbridge ci main [repo] [--logs]` (tool `ma
 
 ### Finished screen
 
-GUI F8: removed workspaces with their ending, steps, outputs and links.
+GUI F8: removed workspaces under Today, This week and Earlier, each with its ticket, repo and priority. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), then its steps, outputs and links. A fact that was never captured reads "not recorded".
 
 ### Audit screen
 

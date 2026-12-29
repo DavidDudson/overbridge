@@ -6,6 +6,8 @@ use ob_proto::gui::{
     Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 
+use ob_time::duration::brief_millis;
+
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, is_hidden, plain, workspace};
 use crate::slot::Slot;
@@ -44,6 +46,83 @@ pub const fn step_state(state: Option<StepStatus>) -> (StepMark, &'static str) {
         Some(StepStatus::Skipped) => (StepMark::Skipped, "skipped"),
         Some(StepStatus::NotNeeded) => (StepMark::Skipped, "not needed"),
     }
+}
+
+const UNRECORDED: &str = "not recorded";
+
+/// The day heading of a row removed `days` calendar days ago.
+#[must_use]
+pub const fn age_group(days: i32) -> &'static str {
+    match days {
+        ..=0 => "Today",
+        1..=6 => "This week",
+        _ => "Earlier",
+    }
+}
+
+fn or_unrecorded(value: Option<String>, what: &str) -> String {
+    value.unwrap_or_else(|| format!("{what} {UNRECORDED}"))
+}
+
+/// The repo and priority under a row's title.
+#[must_use]
+pub fn row_facts(repos: &[String], priority: Option<&str>) -> String {
+    let repos = (!repos.is_empty()).then(|| repos.join(", "));
+    let repos = or_unrecorded(repos, "repo");
+    let priority = or_unrecorded(priority.map(str::to_owned), "priority");
+
+    format!("{repos} · {priority}")
+}
+
+/// The header's lines under the title: ticket, repo and priority, how it ended, the PR and its size.
+#[must_use]
+pub fn header_lines(facts: &FinishedFacts) -> [String; 4] {
+    let ticket = or_unrecorded(facts.item.clone(), "ticket");
+    let how = match facts.pr_state.as_deref() {
+        Some("merged") => Some("Merged"),
+        Some("closed") => Some("Closed"),
+        _ => None,
+    };
+    let ended = match (how, &facts.by) {
+        (Some(how), Some(by)) => format!("{how} by {by}"),
+        (Some(how), None) => format!("{how}, by whom {UNRECORDED}"),
+        (None, _) => format!("Merged or closed: {UNRECORDED}"),
+    };
+    let size = facts
+        .added
+        .zip(facts.removed)
+        .map(|(added, removed)| format!("+{added} \u{2212}{removed}"));
+
+    [
+        format!(
+            "{ticket} · {}",
+            row_facts(&facts.repos, facts.priority.as_deref())
+        ),
+        ended,
+        or_unrecorded(facts.pr_title.clone(), "PR title"),
+        or_unrecorded(size, "lines"),
+    ]
+}
+
+/// The cost section: each figure by its name.
+#[must_use]
+pub fn cost_rows(facts: &FinishedFacts) -> [(&'static str, String); 5] {
+    let said = |value: Option<String>| value.unwrap_or_else(|| UNRECORDED.to_owned());
+    let checks = facts.checks_passed.zip(facts.checks_failed);
+
+    [
+        ("Agent time", said(facts.agent_ms.map(brief_millis))),
+        ("Waiting on you", said(facts.waiting_ms.map(brief_millis))),
+        ("Tool calls", said(facts.tool_calls.map(|count| count.to_string()))),
+        (
+            "Context used",
+            said(facts.context_pct.map(|pct| format!("{pct}%"))),
+        ),
+        (
+            "Checks",
+            said(checks.map(|(passed, failed)| format!("{passed} passed, {failed} failed"))),
+        ),
+    ]
 }
 
 /// Markdown keeps its lines.
@@ -365,5 +444,67 @@ mod tests {
     fn a_step_with_no_state_reads_not_recorded() {
         assert_eq!(step_state(None).1, "not recorded");
         assert_eq!(step_state(Some(StepStatus::NotNeeded)).1, "not needed");
+    }
+
+    #[rstest]
+    #[case(-1, "Today")]
+    #[case(0, "Today")]
+    #[case(1, "This week")]
+    #[case(6, "This week")]
+    #[case(7, "Earlier")]
+    fn rows_group_by_age(#[case] days: i32, #[case] group: &str) {
+        assert_eq!(age_group(days), group);
+    }
+
+    #[test]
+    fn an_unrecorded_fact_says_so() {
+        let facts = FinishedFacts::default();
+
+        assert_eq!(
+            header_lines(&facts),
+            [
+                "ticket not recorded · repo not recorded · priority not recorded",
+                "Merged or closed: not recorded",
+                "PR title not recorded",
+                "lines not recorded",
+            ]
+        );
+        assert_eq!(
+            cost_rows(&facts).map(|(_, value)| value),
+            ["not recorded"; 5]
+        );
+    }
+
+    #[test]
+    fn recorded_facts_are_shown() {
+        let facts = FinishedFacts {
+            repos: vec!["app".to_owned()],
+            item: Some("1".to_owned()),
+            priority: Some("High".to_owned()),
+            pr_title: Some("Cache the list".to_owned()),
+            pr_state: Some("merged".to_owned()),
+            by: Some("sam".to_owned()),
+            added: Some(86),
+            removed: Some(23),
+            tool_calls: Some(57),
+            context_pct: Some(46),
+            checks_passed: Some(4),
+            checks_failed: Some(0),
+            ..FinishedFacts::default()
+        };
+
+        assert_eq!(
+            header_lines(&facts),
+            [
+                "1 · app · High",
+                "Merged by sam",
+                "Cache the list",
+                "+86 \u{2212}23",
+            ]
+        );
+        assert_eq!(
+            cost_rows(&facts).map(|(_, value)| value)[2..],
+            ["57", "46%", "4 passed, 0 failed"]
+        );
     }
 }
