@@ -10,6 +10,7 @@ paths:
 
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
 - Map server views to the screensaver's ships only in `ob-gui-screensaver/src/fleet`, as a pure function with no clock or I/O. Take stages from `ob_state::Stage`, never derive them again. A label holds an item id or a shortened workspace name, never a title or prompt text. Every view but the sidebar is optional.
+- Move the screensaver only in `ob-gui-screensaver/src/sim`: the caller passes the seed and the elapsed time, so never read a clock or another source of randomness there. Under `Motion::Reduced`, `step` changes nothing.
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rs-check-nodev`, `rs-test`, `rs-clippy`, `rs-clippy-mac`, `rs-doc` and `rs-deny` recipes in `justfile`. It also needs coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
