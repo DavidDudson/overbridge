@@ -15,7 +15,9 @@ use crate::comment_dock::{self, pin};
 use crate::comment_set::{Comment, Pressed};
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::view_header::{Control, OnPress};
+use crate::lucide::Lucide;
 use crate::screens::Screen;
 
 /// The artifact shown beside the agent, when its keys are the window's.
@@ -139,6 +141,27 @@ pub(super) fn pick_control(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Con
         &shell.theme,
         &toggle,
     ))
+}
+
+/// The same toggle as an icon, for Full's bar.
+pub(in super::super) fn pick_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<IconButton> {
+    shown(shell)?;
+    let weak = cx.weak_entity();
+    let button = IconButton::new(
+        "view-comment",
+        Lucide::MessageSquare,
+        "Comment on a paragraph",
+        &shell.theme,
+    )
+    .on(shell.artifacts.comments.picking())
+    .on_press(ARTIFACTS_PICK, move |_, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.artifacts.comments.toggle_picking();
+            cx.notify();
+        });
+    });
+
+    Some(button)
 }
 
 /// The document drawn a block at a time, with a pin on each commented one. None when it is drawn whole.

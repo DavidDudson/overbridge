@@ -139,6 +139,7 @@ mod top_state;
 mod top_view;
 mod turns_host;
 mod versions;
+mod view_mode;
 mod work_bar;
 mod work_detail;
 mod work_graph;

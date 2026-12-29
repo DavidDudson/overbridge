@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{browser_host, docked_host, popover_host};
+use super::{artifacts_host, browser_host, docked_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -564,7 +564,13 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             note: this.header.apps.note(&menu),
         },
     };
-    Some(pr_header_view::header(&header, bar, &this.theme, &on_press))
+    Some(pr_header_view::header(
+        &header,
+        bar,
+        artifacts_host::button(this, cx),
+        &this.theme,
+        &on_press,
+    ))
 }
 
 /// Escape closes a popover, then a menu or panel of the header.

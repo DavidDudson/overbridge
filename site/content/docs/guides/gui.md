@@ -61,6 +61,10 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 {{<demo name="gui-page-comments" />}}
 
+## Cinema and Full
+
+The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.
+
 ## Diff layout
 
 The diff header has a button each for unified, side by side and word diff, and `m` steps through them. Until you pick one, a narrow diff shows unified and a wide one side by side. Your pick applies to every diff and is kept across restarts.
@@ -81,7 +85,7 @@ The line at the foot of the panel says whether the pull request is [watched](@/d
 
 ## Artifacts
 
-On Fleet, a workspace with artifacts has an artifacts icon in the title bar. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+On Fleet, a workspace with artifacts has an artifacts icon in its header, above the panes. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 

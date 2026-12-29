@@ -341,7 +341,12 @@ const BROWSER: &[Row] = &[
 const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
-    row(&["escape"], "Drop the comment, or stop picking"),
+    row(
+        &["escape"],
+        "Drop the comment, stop picking, or show the agent",
+    ),
+    row(&["C"], "Cinema: hide the agent"),
+    row(&["F"], "Full: only a small bar stays"),
 ];
 
 pub(crate) const ANSWER: &str = "1";
@@ -598,6 +603,7 @@ pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
 mod tests {
     use crate::artifact_comments::Comments;
     use crate::comment_set::{CommentSet, Pressed};
+    use crate::view_mode::Mode;
     use std::collections::BTreeSet;
 
     use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
@@ -688,7 +694,7 @@ mod tests {
             comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
         }
 
-        comments.key(&id, key, None) != Pressed::Ignored
+        comments.key(&id, key, None) != Pressed::Ignored || Mode::of_key(key).is_some()
     }
 
     fn held_takes(key: &Key) -> bool {

@@ -21,6 +21,7 @@ use crate::failure::Failure;
 use crate::new::valid_name;
 
 mod blocked;
+pub(crate) mod follow;
 mod landing;
 mod read;
 pub(crate) mod shelve;
