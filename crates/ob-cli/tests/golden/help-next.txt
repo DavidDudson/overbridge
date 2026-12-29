@@ -25,9 +25,9 @@ Setup
                                         the repo's browser panel
   overbridge gui [args]                         open the native window
   overbridge next                               go to the next tab that needs you: waiting for input, then finished,
-                                        then finished with background tasks (tmux binds it to a key)
+                                        then finished with background tasks
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
-                                        works outside tmux too, so a window-manager key can call it
+                                        so a window-manager key can call it
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff panel toggle|close ...        open or close the targeted diff panel (one edit, or one turn)
   overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
@@ -39,7 +39,7 @@ Setup
   overbridge server stop [--force]              stop it after running work finishes (--force kills it)
   overbridge server restart                     stop it and start a fresh one
   overbridge top refresh [--ws name]            refresh a workspace's top panel data (--force reruns button status)
-  overbridge top sweep                         remove every workspace whose PRs all merged (sidebars run it every minute)
+  overbridge top sweep                         remove every workspace whose PRs all merged (run every minute)
   overbridge watch [ls|tick|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
                                         triggers. toggle pauses or resumes one; wake sends its workspace the task now
   overbridge worklist refresh|show              refresh caches every work board; show prints the cache
@@ -178,6 +178,7 @@ Workspaces
   overbridge task ls [--json] | status [--json]
                                         every task; or what is left or blocked, and ACs met, skipped and open
   overbridge decorators refresh [id]            request a run of the root config's decorators on the next card poll
+  overbridge reclaim resume                     continue every process a machine-pressure pass stopped
   overbridge whoami                             workspace for the current dir/session
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the

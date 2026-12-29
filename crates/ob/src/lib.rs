@@ -195,6 +195,8 @@ pub fn front(args: &[OsString], next_major: bool) -> Front {
         ["top", flag, ..] if flag.starts_with("--ws") => Front::Pane,
         // `decide` is how the window answers a proposal
         ["propose-ui", word, ..] if *word != "decide" => Front::Pane,
+        // resume is the manual recovery for processes a pressure pass stopped
+        ["reclaim", "resume", ..] => Front::Run,
         ["priority" | "reclaim" | "sandbox" | "usage", ..]
         | ["decorators" | "diff"]
         | ["decorators", "ls", ..]
@@ -263,6 +265,7 @@ mod tests {
     #[case::artifacts_add(&["artifacts", "add"], Front::Run)]
     #[case::priority(&["priority", "apply"], Front::Removed)]
     #[case::reclaim(&["reclaim"], Front::Removed)]
+    #[case::reclaim_resume(&["reclaim", "resume"], Front::Run)]
     #[case::usage(&["usage"], Front::Removed)]
     #[case::sandbox(&["sandbox", "events"], Front::Removed)]
     #[case::decorators_list(&["decorators"], Front::Removed)]

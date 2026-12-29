@@ -8,7 +8,7 @@ paths:
   - "crates/ob/**"
 ---
 
-- Run an unowned name as the external `overbridge-<name>` on `PATH`, or refuse it with the help (`external_or_unknown` in `crates/ob/src/main.rs`). `ob` never hands a command to another program.
+- Before the next major release, run an unowned name as the external `overbridge-<name>` on `PATH`; from it, and for any name not found, refuse it with the help (`external_or_unknown` in `crates/ob/src/main.rs`). `ob` never hands a command to another program.
 - A new terminal pane command, or one only a person at a terminal calls, joins `ob::front`, which refuses it from the next major release. A command an agent, hook, skill, script or window action calls goes in both `help.txt` and `help-next.txt`.
 - A new native `ob-cli` command needs a `PORTED` row, a `run` arm and a golden case; `every_ported_command_has_a_golden_case` fails without one.
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.

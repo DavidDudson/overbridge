@@ -156,7 +156,7 @@ fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
             // a closed stderr cannot be reported anywhere
             writeln!(
                 std::io::stderr(),
-                "overbridge: `{}` was removed, and the window does its job. Run `overbridge gui`",
+                "overbridge: `{}` was removed. Use the window: run `overbridge gui`",
                 ob::caller_name(&args)
             )
             .unwrap_or_default();
