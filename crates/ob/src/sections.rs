@@ -3,7 +3,7 @@
 
 use ob_armada::ArmadaSection;
 use ob_automation::AutomationSection;
-use ob_checkq::config::CheckqSection;
+use ob_checkq::config::{CheckqSection, WarmSection};
 use ob_cli::{Registry, SectionInfo};
 use ob_gui_chat::ChatSection;
 use ob_gui_views::GuiViewsSection;
@@ -20,6 +20,7 @@ use ob_work::config::WorkSection;
 pub fn all() -> Vec<SectionInfo> {
     vec![
         SectionInfo::of::<CheckqSection>(),
+        SectionInfo::of::<WarmSection>(),
         SectionInfo::of::<LifeSection>(),
         SectionInfo::of::<LspSection>(),
         SectionInfo::of::<StateSection>(),

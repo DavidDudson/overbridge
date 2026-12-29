@@ -11,6 +11,7 @@ use crate::validate::validate;
 /// The [`Registry`] validates these top-level keys. `ob`'s `sections::all()` must list the same names (a test there checks it).
 pub const SECTION_NAMES: &[&str] = &[
     "checkq",
+    "warm",
     "life",
     "lsp",
     "state",

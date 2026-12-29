@@ -32,6 +32,11 @@ checkq:
     # Passing runs of the exact command a queue skip needs.
     skip-min-runs: 3
 
+# Builds run on each new default-branch commit of a repo, so checks find them in the cache.
+warm:
+  # A registered repo's name to its shell commands, run in order (dependency install, then the library builds).
+  repos: {}
+
 # Workspace lifecycle tunables.
 life:
   # `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.

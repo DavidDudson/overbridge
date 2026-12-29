@@ -79,6 +79,7 @@ mod view_marks;
 mod view_run;
 mod wake_live;
 mod wake_run;
+mod warm_run;
 mod watch_facts;
 mod watch_host;
 pub mod watch_nudge;
