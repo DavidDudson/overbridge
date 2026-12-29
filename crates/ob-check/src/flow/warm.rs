@@ -69,16 +69,35 @@ pub(super) fn run<'a>(env: &'a Env, sources: Sources<'a>, log: &mut dyn FnMut(&s
     };
 
     // one build a pass, so each has the whole limit; the next pass takes the next repo
-    for (repo, commands) in &section.repos {
+    let last = pass.dir.join("last");
+    let built = std::fs::read_to_string(&last).unwrap_or_default();
+
+    for (repo, commands) in after(&section.repos, &built) {
         match pass.warm(repo, commands, log) {
             Ok(false) => {}
-            Ok(true) => break,
+            Ok(true) => {
+                if let Err(why) = ob_fs::write_atomic(&last, repo.as_bytes()) {
+                    log(&format!("overbridge check --warm: {repo}: {why}"));
+                }
+                break;
+            }
             Err(why) => log(&format!("overbridge check --warm: {repo}: {why}")),
         }
     }
     pass.watcher.finish();
 
     Exit::Code(0)
+}
+
+/// Every repo, starting past the one built last, so a busy repo cannot starve the others.
+fn after<'a, V>(
+    repos: &'a BTreeMap<String, V>,
+    built: &'a str,
+) -> impl Iterator<Item = (&'a String, &'a V)> {
+    let later = repos.iter().filter(move |(repo, _)| repo.as_str() > built);
+    let earlier = repos.iter().filter(move |(repo, _)| repo.as_str() <= built);
+
+    later.chain(earlier)
 }
 
 /// The `warm` block of the root config; empty with no config.
@@ -247,7 +266,7 @@ impl Pass<'_> {
 
         loop {
             if let Some(status) = child.try_wait().map_err(fault)? {
-                return Ok(ended_as(status.success()));
+                return Ok(ended_as(status.success(), self.watcher.signo()));
             }
             let yielded = self.must_yield();
             let ended = if yielded {
@@ -267,10 +286,31 @@ impl Pass<'_> {
     }
 }
 
-const fn ended_as(success: bool) -> Ended {
-    if success {
-        Ended::Passed
-    } else {
-        Ended::Failed
+/// A failure after a stop signal is the signal's, not the build's.
+const fn ended_as(success: bool, signo: i32) -> Ended {
+    match (success, signo) {
+        (true, _) => Ended::Passed,
+        (false, 0) => Ended::Failed,
+        (false, _) => Ended::Yielded,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_pass_starts_past_the_repo_built_last() {
+        let repos = BTreeMap::from(["a", "b", "c"].map(|repo| (repo.to_owned(), 0_u8)));
+
+        for (built, want) in [("", "abc"), ("a", "bca"), ("c", "abc"), ("gone", "abc")] {
+            let order: String = after(&repos, built)
+                .map(|(repo, _)| repo.as_str())
+                .collect();
+
+            assert_eq!(order, want, "built {built:?}");
+        }
     }
 }
