@@ -19,6 +19,11 @@ Install the window (`ob-gui`, which `overbridge upgrade` delivers) and check tha
 - Use the window for what the terminal panes did. `sidebar`, `top`, `worklist`, `prs`, `reviews`, `perf`, `requests`, `explore`, `turns`, `layout`, `widths`, `keys`, `claude` and the diff and review panes are refused.
 - `[gui] enabled` and `[gui] default` in `repos.toml` are ignored.
 - The `@explore` tab's agent is not started.
+- Commands that only a person at a terminal called are refused; the window does their job or they are gone:
+  - `diff` (printing, with `--stats`). `diff open`, `focus`, `panel` and `patch` stay.
+  - `guard apply` and `reject`, `request ls`, `show`, `approve` and `deny`, `propose open`: decide in the window. `request grants` and `revoke` stay.
+  - `priority`, `reclaim`, `usage`, `sandbox`, `decorators ls`, `watch rm`, `artifacts viewer`.
+  - Your own `overbridge-<name>` executables no longer run as `overbridge <name>`. Run them by their full name.
 
 Not yet available without tmux, even when it is installed:
 

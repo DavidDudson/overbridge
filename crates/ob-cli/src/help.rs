@@ -5,11 +5,18 @@ use std::path::PathBuf;
 /// The command list; the golden case reads the same file.
 const HELP: &str = include_str!("../tests/golden/help.txt");
 
+/// The list from the next major release, which also runs no external subcommand.
+const HELP_NEXT: &str = include_str!("../tests/golden/help-next.txt");
+
 const EXTERNAL_PREFIX: &str = "overbridge-";
 
 /// The help text: the command list, then the `overbridge-<name>` executables found on `path`.
 #[must_use]
-pub fn text(path: &str) -> String {
+pub fn text(path: &str, next_major: bool) -> String {
+    if next_major {
+        return HELP_NEXT.to_owned();
+    }
+
     let names = external_names(path);
     let mut out = HELP.to_owned();
 
@@ -36,9 +43,10 @@ fn valid(name: &str) -> bool {
 }
 
 /// The executable behind `overbridge <name>`: the first `overbridge-<name>` on `path` that is a file with an execute bit.
+/// From the next major release there is none.
 #[must_use]
-pub fn external_command(name: &str, path: &str) -> Option<PathBuf> {
-    if !valid(name) {
+pub fn external_command(name: &str, path: &str, next_major: bool) -> Option<PathBuf> {
+    if next_major || !valid(name) {
         return None;
     }
 
@@ -47,8 +55,8 @@ pub fn external_command(name: &str, path: &str) -> Option<PathBuf> {
 
 /// What `overbridge <name>` says for a name that is neither built in nor an external: the refusal, then the help.
 #[must_use]
-pub fn unknown(name: &str, path: &str) -> String {
-    format!("unknown command '{name}'\n\n{}", text(path))
+pub fn unknown(name: &str, path: &str, next_major: bool) -> String {
+    format!("unknown command '{name}'\n\n{}", text(path, next_major))
 }
 
 /// The names of every external subcommand on `path`, sorted and unique.
@@ -100,7 +108,7 @@ mod tests {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
         }
 
-        let text = text(dir.path().to_str().unwrap());
+        let text = text(dir.path().to_str().unwrap(), false);
 
         assert_eq!(
             text.strip_prefix(HELP).unwrap(),
@@ -125,24 +133,25 @@ mod tests {
         let path = format!("{}::{}", first.path().display(), second.path().display());
 
         assert_eq!(
-            external_command("hello", &path),
+            external_command("hello", &path, false),
             Some(second.path().join("overbridge-hello"))
         );
-        assert_eq!(external_command("Bad", &path), None);
-        assert_eq!(external_command("-x", &path), None);
-        assert_eq!(external_command("absent", &path), None);
+        assert_eq!(external_command("Bad", &path, false), None);
+        assert_eq!(external_command("-x", &path, false), None);
+        assert_eq!(external_command("absent", &path, false), None);
+        assert_eq!(external_command("hello", &path, true), None);
     }
 
     #[test]
     fn an_unknown_command_is_refused_before_the_help() {
         assert_eq!(
-            unknown("nope", ""),
+            unknown("nope", "", false),
             format!("unknown command 'nope'\n\n{HELP}")
         );
     }
 
     #[test]
     fn prints_the_list_alone_without_externals() {
-        assert_eq!(text(""), HELP);
+        assert_eq!(text("", false), HELP);
     }
 }

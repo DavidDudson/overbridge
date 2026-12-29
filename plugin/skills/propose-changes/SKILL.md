@@ -44,7 +44,7 @@ Call `propose_review` without asking first: the review is where the user decides
 | `c` | change: the user types what they want different and it comes back to you |
 | `e` | edit: their editor opens on the file at the change, and what they save is the accepted version |
 
-The call returns when every proposal is decided, or the moment the user asks for a change. It returns `{done, approved, denied, changed, notes, edited, pending, commit, summary}`. `closed: true` means they closed the pane with proposals still open; `timedOut: true` means the wait ran out. In both, ask the user how to go on, or call `propose_review` again to carry on. While any proposal is open, the workspace's sidebar card shows "waiting" with the count. The user opens the review with `R` on the card or `overbridge propose open` in the workspace.
+The call returns when every proposal is decided, or the moment the user asks for a change. It returns `{done, approved, denied, changed, notes, edited, pending, commit, summary}`. `closed: true` means they closed the pane with proposals still open; `timedOut: true` means the wait ran out. In both, ask the user how to go on, or call `propose_review` again to carry on. While any proposal is open, the workspace's sidebar card shows "waiting" with the count. The user opens the review with `R` on the workspace's card.
 
 ## 3. Revise
 
