@@ -1,0 +1,110 @@
+//! The comment pass of the watch tick: reads the comments of watched PRs that moved and puts each new one in the
+//! owning workspace's inbox. The rules are `ob_watch`'s.
+
+use std::path::{Path, PathBuf};
+
+use ob_fs::inbox::{Once, Sender, priority_of, push_once};
+use ob_fs::{SystemPace, read_json, write_atomic};
+use ob_proto::state::State;
+use ob_watch::{
+    CommentLedger, CommentTarget, PrFacts, comment_body, comment_summary, comment_targets,
+    comments_query, fresh_comments, parse_comments,
+};
+
+const CATEGORY: &str = "review-feedback";
+
+/// What the pass did for one PR.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Delivered {
+    pub(crate) target: CommentTarget,
+    /// Events written; none when the read or a write failed, so the next tick asks again.
+    pub(crate) sent: Option<usize>,
+}
+
+fn file(meta: &Path) -> PathBuf {
+    meta.join("pr-comments.json")
+}
+
+/// `rows` is the whole @prs list; `complete` says no open PR is missing from it, so a record of one not on it can go.
+pub(crate) fn run(
+    meta: &Path,
+    now: u64,
+    state: &State,
+    (rows, complete): (&[PrFacts], bool),
+    read: impl FnOnce(&str) -> String,
+) -> Vec<Delivered> {
+    let path = file(meta);
+    let mut ledger = match read_json::<CommentLedger>(&path) {
+        Ok(held) => held.unwrap_or_else(|| CommentLedger {
+            started: now,
+            ..CommentLedger::default()
+        }),
+        // never overwrite what cannot be read: it would deliver everything again
+        Err(err) => {
+            tracing::warn!("watch: could not read {}: {err}", path.display());
+            return Vec::new();
+        }
+    };
+    let targets = comment_targets(state, rows, &ledger);
+    let replies = if targets.is_empty() {
+        Vec::new()
+    } else {
+        parse_comments(&read(&comments_query(&targets)), targets.len())
+    };
+    let delivered: Vec<Delivered> = targets
+        .into_iter()
+        .zip(replies)
+        .map(|(target, comments)| {
+            let started = ledger.started;
+            let held = ledger.prs.entry(target.key.clone()).or_default();
+            held.tried = now;
+            let sent = comments.and_then(|comments| {
+                let fresh: Vec<_> = fresh_comments(&comments, started, Some(&held.seen)).collect();
+                let written: Vec<String> = fresh
+                    .iter()
+                    .filter(|comment| {
+                        let once = Once {
+                            id: &format!("comment:{}", comment.id),
+                            category: CATEGORY,
+                            priority: priority_of(CATEGORY).unwrap_or_default(),
+                            summary: &comment_summary(&target.slug, target.pr, comment),
+                            body: &comment_body(comment),
+                            sender: Sender::Watch,
+                        };
+                        push_once(meta, &target.ws, &once, &SystemPace)
+                    })
+                    .map(|comment| comment.id.clone())
+                    .collect();
+                let all = written.len() == fresh.len();
+                let count = written.len();
+                held.seen.extend(written);
+                all.then_some(count)
+            });
+            if sent.is_some() {
+                held.updated.clone_from(&target.updated);
+            }
+            Delivered { target, sent }
+        })
+        .collect();
+    if complete {
+        ledger.prs.retain(|key, _| {
+            state
+                .watching
+                .as_ref()
+                .is_some_and(|all| all.contains_key(key))
+        });
+    }
+    match serde_json::to_vec(&ledger) {
+        Ok(body) => {
+            if let Err(err) = write_atomic(&path, &body) {
+                tracing::warn!("watch: could not write {}: {err}", path.display());
+            }
+        }
+        Err(err) => tracing::warn!("watch: could not write {}: {err}", path.display()),
+    }
+    delivered
+}
+
+#[cfg(test)]
+#[path = "pr_comments_tests.rs"]
+mod tests;
