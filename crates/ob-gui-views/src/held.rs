@@ -65,6 +65,8 @@ pub struct HeldPane {
     typing: Option<(Writing, String)>,
     place: Option<(String, Option<u64>)>,
     spot: Option<Spot>,
+    /// The comments of the pending GitHub review, which finishing submits too.
+    pending: usize,
     in_flight: BTreeMap<String, Sending>,
 }
 
@@ -316,6 +318,10 @@ impl HeldPane {
         self.spot = spot;
     }
 
+    pub const fn pending_comments(&mut self, count: usize) {
+        self.pending = count;
+    }
+
     /// Whether finishing or the findings have the keys, ahead of anything drawn over them.
     #[must_use]
     pub const fn holds_keys(&self) -> bool {
@@ -511,7 +517,7 @@ impl HeldPane {
         }
         let mut lines = Vec::new();
         if let (Some(finish), Some(review)) = (&self.finish, self.review.model()) {
-            return finish.lines(review);
+            return finish.lines(review, self.pending);
         }
         if let Some(review) = self.review.model() {
             self.review_lines(review, &mut lines);

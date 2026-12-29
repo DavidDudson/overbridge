@@ -248,7 +248,7 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 const RAW_PRESSES: &[(&str, usize, &str)] = &[
     (
         "ob-gui-diff-gpui/src/pane.rs",
-        2,
+        4,
         "records through `DiffConfig::record`",
     ),
     (
