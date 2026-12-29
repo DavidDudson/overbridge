@@ -1,4 +1,4 @@
-//! The screensaver's art. Everything paints onto a [`Surface`]: a [`DrawList`] for a toolkit to paint, or an [`Image`].
+//! The screensaver's art and the fleet it shows. Everything paints onto a [`Surface`]: a [`DrawList`] for a toolkit to paint, or an [`Image`].
 //!
 //! All units are art pixels. A painter scales them by a whole number.
 
@@ -10,6 +10,7 @@
 pub mod body;
 pub mod craft;
 pub mod effect;
+pub mod fleet;
 pub mod font;
 pub mod palette;
 mod pen;
