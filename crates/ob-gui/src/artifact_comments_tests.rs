@@ -32,7 +32,11 @@ fn held(comments: &Comments) -> Vec<(&str, bool)> {
 
 #[test]
 fn a_document_splits_into_the_blocks_a_person_would_point_at() {
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 7] = [
+        (
+            "- ```sh\n  ls\n  ```\n\none\n\ntwo",
+            &["- ```sh\n  ls\n  ```", "one", "two"],
+        ),
         ("one\ntwo\n\nthree\n", &["one\ntwo", "three"]),
         ("# Title\nbody", &["# Title", "body"]),
         (
@@ -114,6 +118,36 @@ fn a_block_holds_one_comment_which_changing_makes_unsent_again() {
     press(&mut comments, "backspace", Modifiers::NONE);
     press(&mut comments, "enter", Modifiers::NONE);
     assert_eq!(held(&comments), []);
+}
+
+#[test]
+fn a_comment_stays_editable_when_its_block_moves_or_goes() {
+    let mut comments = Comments::default();
+    comment(&mut comments, &["a"], 0, "x");
+
+    comment(&mut comments, &["new", "a"], 1, "y");
+    assert_eq!(held(&comments), [("xy", false)]);
+
+    comments.reopen(&id(), 0);
+    press(&mut comments, "backspace", Modifiers::NONE);
+    press(&mut comments, "enter", Modifiers::NONE);
+    assert_eq!(held(&comments), [("x", false)]);
+
+    comments.reopen(&id(), 0);
+    press(&mut comments, "backspace", Modifiers::NONE);
+    press(&mut comments, "enter", Modifiers::NONE);
+    assert_eq!(held(&comments), []);
+}
+
+#[test]
+fn turning_picking_off_keeps_what_was_written() {
+    let mut comments = Comments::default();
+    comments.toggle_picking();
+    comments.open(&id(), &["a"], 0);
+    press(&mut comments, "x", Modifiers::NONE);
+    comments.toggle_picking();
+
+    assert_eq!(held(&comments), [("x", false)]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px, rgb,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
 use ob_gui_api::control_ids::{ARTIFACTS_BLOCK, ARTIFACTS_COMMENT, ARTIFACTS_PICK, ARTIFACTS_SEND};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -20,8 +20,7 @@ use crate::screens::Screen;
 /// The artifact shown beside the agent, when its keys are the window's.
 pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
     let ws = shell.controller.workspaces().focused()?;
-    let uncovered = shell.controller.screen() == Screen::Fleet
-        && shell.cover == Cover::None
+    let uncovered = shell.cover == Cover::None
         && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
         && shell.full_diff().is_none()
         && !shell.top_focused
@@ -34,12 +33,15 @@ pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
 
 /// The artifact whose text is shown.
 fn shown(shell: &Shell) -> Option<Id> {
+    if shell.controller.screen() != Screen::Fleet {
+        return None;
+    }
     let model = &shell.artifacts.model;
     model.text()?;
     model.row().map(|row| (row.ws.clone(), row.id.clone()))
 }
 
-/// Takes the comment keys: all of them without Ctrl or Alt while a comment is written.
+/// Takes the comment keys: every unchorded one while a comment is written.
 pub(in super::super) fn key(
     shell: &mut Shell,
     key: &Key,
@@ -186,7 +188,7 @@ pub(super) fn document(
         row.clickable(&shell.theme)
             .on_press(ARTIFACTS_BLOCK, move |_, window, cx| {
                 let _gone = weak.update(cx, |shell, cx| {
-                    window.focus(&shell.focus, cx);
+                    take_keys(shell, window, cx);
                     open(shell, index);
                     cx.notify();
                 });
@@ -216,7 +218,6 @@ fn first_line(text: &str) -> String {
 
 fn entry(shell: &Shell, number: usize, item: &Comment, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
-    let quote = item.quote.clone();
     let state = if item.sent {
         "With the agent"
     } else {
@@ -236,8 +237,8 @@ fn entry(shell: &Shell, number: usize, item: &Comment, cx: &Context<'_, Shell>) 
         .clickable(&shell.theme)
         .on_press(ARTIFACTS_COMMENT, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                window.focus(&shell.focus, cx);
-                edit(shell, &quote, number.saturating_sub(1));
+                take_keys(shell, window, cx);
+                edit(shell, number.saturating_sub(1));
                 cx.notify();
             });
         })
@@ -252,21 +253,19 @@ fn entry(shell: &Shell, number: usize, item: &Comment, cx: &Context<'_, Shell>) 
         .into_any_element()
 }
 
-fn edit(shell: &mut Shell, quote: &str, index: usize) {
-    let Some((id, body)) = shown(shell).zip(shell.artifacts.model.text()) else {
-        return;
-    };
-    let parts = blocks(body);
-    let place = shell
-        .artifacts
-        .comments
-        .of(&id)
-        .get(index)
-        .filter(|item| item.quote == quote)
-        .and_then(|item| item.place(&parts));
-    if let Some(at) = place {
-        shell.artifacts.comments.open(&id, &parts, at);
+fn edit(shell: &mut Shell, index: usize) {
+    if let Some(id) = shown(shell) {
+        shell.artifacts.comments.reopen(&id, index);
     }
+}
+
+/// A press beside the agent takes the keyboard from whatever held it, so the comment can be typed.
+fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell.focus_top(false);
+    shell.focus_turns(false);
+    shell.diff_column.blur();
+    shell.drawers.idle = shell.overlay.is_panel();
+    window.focus(&shell.focus, cx);
 }
 
 fn draft(shell: &Shell, draft: &Draft) -> AnyElement {

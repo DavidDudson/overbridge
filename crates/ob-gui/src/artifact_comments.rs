@@ -38,6 +38,8 @@ pub(crate) struct Draft {
     pub(crate) quote: String,
     at: usize,
     pub(crate) body: String,
+    /// The held comment rewritten; None for a new one.
+    held: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +67,7 @@ impl Comments {
     pub(crate) fn toggle_picking(&mut self) {
         self.picking = !self.picking;
         if !self.picking {
-            self.draft = None;
+            self.keep();
         }
     }
 
@@ -91,17 +93,38 @@ impl Comments {
         let Some(&quote) = blocks.get(at) else {
             return;
         };
-        let body = self
+        let found = self
             .of(id)
             .iter()
-            .find(|held| held.place(blocks) == Some(at))
-            .map_or_else(String::new, |held| held.body.clone());
+            .enumerate()
+            .find(|(_, held)| held.place(blocks) == Some(at));
+        let held = found.map(|(index, _)| index);
+        let body = found.map_or_else(String::new, |(_, held)| held.body.clone());
         self.draft = Some(Draft {
             id: id.clone(),
             quote: quote.to_owned(),
             at,
             body,
+            held,
         });
+    }
+
+    /// Rewrites the comment at `index`, whether or not its block is still there.
+    pub(crate) fn reopen(&mut self, id: &Id, index: usize) {
+        let Some(wanted) = self.of(id).get(index).cloned() else {
+            return;
+        };
+        self.keep();
+        let held = self.of(id).iter().position(|item| *item == wanted);
+        if held.is_some() {
+            self.draft = Some(Draft {
+                id: id.clone(),
+                quote: wanted.quote,
+                at: wanted.at,
+                body: wanted.body,
+                held,
+            });
+        }
     }
 
     /// Keeps the draft; an emptied one removes the comment.
@@ -111,15 +134,12 @@ impl Comments {
         };
         let body = draft.body.trim().to_owned();
         let held = self.held.entry(draft.id).or_default();
-        let found = held
-            .iter()
-            .position(|item| item.quote == draft.quote && item.at == draft.at);
-        match found {
-            Some(at) if body.is_empty() => {
-                held.remove(at);
+        match draft.held.filter(|index| *index < held.len()) {
+            Some(index) if body.is_empty() => {
+                held.remove(index);
             }
-            Some(at) => {
-                if let Some(item) = held.get_mut(at)
+            Some(index) => {
+                if let Some(item) = held.get_mut(index)
                     && item.body != body
                 {
                     item.body = body;
@@ -235,6 +255,10 @@ fn is_item(line: &str) -> bool {
     numbered || ["- ", "* ", "+ "].iter().any(|mark| line.starts_with(mark))
 }
 
+fn after_marker(line: &str) -> &str {
+    line.split_once(' ').map_or(line, |(_, rest)| rest)
+}
+
 fn fence_of(line: &str) -> Option<(char, usize)> {
     let line = line.trim_start();
     let mark = line.chars().next().filter(|ch| matches!(ch, '`' | '~'))?;
@@ -272,9 +296,9 @@ pub(crate) fn blocks(text: &str) -> Vec<&str> {
             open = false;
             continue;
         }
-        let fenced = fence_of(line);
         let heading = line.starts_with('#');
         let item = is_item(line);
+        let fenced = fence_of(if item { after_marker(line) } else { line });
         // An indented line after a blank one still belongs to the list item above it.
         let joins = !item && !heading && (open && fenced.is_none() || indented && in_item);
         match found.last_mut() {
