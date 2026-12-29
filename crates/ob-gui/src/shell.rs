@@ -46,8 +46,8 @@ use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_toggle_call, start_call,
-    std_duration, thaw_call,
+    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -6495,7 +6495,7 @@ impl Shell {
     }
 
     fn silence_review(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(call) = self.pull_request_url(ws).map(silence_toggle_call) {
+        if let Some(call) = self.pull_request_url(ws).map(silence_on_call) {
             self.carry_out(Outcome::Act(call), window, cx);
             cx.notify();
         }

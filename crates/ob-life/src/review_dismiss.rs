@@ -39,13 +39,39 @@ pub(crate) fn held_key(meta: &Path, ws: &str) -> Option<String> {
     key_of(&state, ws)
 }
 
-/// Keeps the request `key` closed once you removed its environment.
-pub(crate) fn keep_closed(meta: &Path, key: &str) -> Result<(), Failure> {
+/// Keeps the request `key` closed; true when it was not already.
+pub(crate) fn keep_closed(meta: &Path, key: &str) -> Result<bool, Failure> {
     update_state(meta, |current| {
+        let before = current.get("reviewDismissed").cloned();
+
         dismiss_in(current, key);
 
-        Ok(())
+        Ok(current.get("reviewDismissed") != before.as_ref())
     })
+}
+
+/// Runs `remove` with the request `key` already closed, so no tick in between opens it again.
+/// A refused removal leaves the request as it was.
+pub(crate) fn closing<Out>(
+    meta: &Path,
+    key: Option<&str>,
+    remove: impl FnOnce() -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
+    let added = match key {
+        Some(key) => keep_closed(meta, key)?.then_some(key),
+        None => None,
+    };
+    let removed = remove();
+
+    if let (Err(_), Some(key)) = (&removed, added) {
+        update_state(meta, |current| {
+            forget_in(current, &[key.to_owned()]);
+
+            Ok(())
+        })?;
+    }
+
+    removed
 }
 
 /// `state` without `keys` among its dismissed requests.
@@ -143,7 +169,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{dismiss_in, forget_in, key_of, review_key};
+    use super::{closing, dismiss_in, forget_in, key_of, review_key};
+    use crate::failure::Failure;
 
     #[test]
     fn the_key_is_the_lower_cased_slug_and_the_number() {
@@ -157,6 +184,27 @@ mod tests {
         assert_eq!(key_of(&state, "r").as_deref(), Some("a/b#7"));
         assert_eq!(key_of(&state, "p"), None);
         assert_eq!(key_of(&state, "gone"), None);
+    }
+
+    #[test]
+    fn a_refused_removal_leaves_only_what_was_dismissed_before()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"workspaces":{},"reviewDismissed":["a/b#1"]}"#,
+        )?;
+        let refuse = || Err::<(), _>(Failure::say("unsaved".to_owned()));
+
+        for key in ["a/b#1", "a/b#2"] {
+            drop(closing(dir.path(), Some(key), refuse));
+        }
+        let state: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json"))?)?;
+
+        assert_eq!(state["reviewDismissed"], json!(["a/b#1"]));
+
+        Ok(())
     }
 
     #[test]

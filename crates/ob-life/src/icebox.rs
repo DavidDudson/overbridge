@@ -503,7 +503,7 @@ pub(crate) fn freeze(
     let for_checks = how.for_checks();
 
     refuse(ctx, ws, record, &repos, how)?;
-    let paths = if how.reclaim.prune {
+    let paths = if how.reclaim.prune && !is_review(record) {
         prune_paths(ctx, ws, &repos)?
     } else {
         Vec::new()

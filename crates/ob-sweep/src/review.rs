@@ -186,12 +186,35 @@ pub fn review_plan(
         room = room.saturating_sub(1);
     }
 
+    // a request that was withdrawn has no row, and its silence still counts
+    silence_unlisted(&mut plan.silenced, &live, silenced);
     if read.complete {
         let live_keys = key_order.iter().filter_map(|key| by_key.get_key_value(key));
 
         (plan.finish, plan.forget) = gone(&read.rows, live_keys, dismissed);
+        plan.finish.retain(|ws| !plan.silenced.contains(ws));
     }
     plan
+}
+
+/// The PR link of the environment's review.
+#[must_use]
+pub fn env_url(review: &ReviewEnv) -> String {
+    format!("https://github.com/{}/pull/{}", review.slug, review.pr)
+}
+
+fn silence_unlisted(
+    found: &mut Vec<String>,
+    live: &[(&String, &ReviewEnv)],
+    silenced: &BTreeSet<String>,
+) {
+    let more: Vec<String> = live
+        .iter()
+        .filter(|(ws, review)| !found.contains(ws) && silenced.contains(&env_url(review)))
+        .map(|(ws, _)| (*ws).clone())
+        .collect();
+
+    found.extend(more);
 }
 
 /// With every open request listed: the finished environments and the dismissals whose request is gone.
@@ -270,6 +293,10 @@ pub trait ReviewPort {
     /// The record cannot be written.
     fn forget(&self, keys: &[String]) -> Result<(), PortError>;
     fn focused(&self) -> Option<String>;
+    /// Whether the environment holds review comments the user has not sent: removing it would lose them.
+    fn holds_drafts(&self, _ws: &str) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -359,6 +386,19 @@ pub fn review_tick(
             }
         }
     }
+    retire(&plan, port, &mut report);
+    if !plan.forget.is_empty()
+        && let Err(err) = port.forget(&plan.forget)
+    {
+        report
+            .log
+            .push(format!("review: could not forget dismissals: {err}"));
+    }
+    report
+}
+
+/// Removes what is done or silenced, but never the focused one, nor a silenced one holding unsent comments.
+fn retire(plan: &ReviewPlan, port: &impl ReviewPort, report: &mut ReviewReport) {
     let removals = plan
         .finish
         .iter()
@@ -369,6 +409,12 @@ pub fn review_tick(
         .flatten();
     for (ws, why) in removals {
         if focused.as_deref() == Some(ws.as_str()) {
+            continue;
+        }
+        if plan.silenced.contains(ws) && port.holds_drafts(ws) {
+            report.log.push(format!(
+                "review: keeping {ws}: it holds unsent review comments"
+            ));
             continue;
         }
         if let Some(refusal) = port.remove(ws).unwrap_or_else(|err| Some(err.to_string())) {
@@ -382,14 +428,6 @@ pub fn review_tick(
             }
         }
     }
-    if !plan.forget.is_empty()
-        && let Err(err) = port.forget(&plan.forget)
-    {
-        report
-            .log
-            .push(format!("review: could not forget dismissals: {err}"));
-    }
-    report
 }
 
 /// A list as long as the page size may be cut off, so it never proves a request gone.
@@ -710,11 +748,12 @@ mod tests {
 
     #[test]
     fn a_silenced_pr_opens_nothing_and_loses_its_environment() {
+        // 4 no longer asks for a review, so only its environment knows the PR
         let snapshot = state(
-            json!({ "review-app-1": env("preparing", 1, "h1") }),
+            json!({ "review-app-1": env("preparing", 1, "h1"), "review-app-4": env("ready", 4, "h4") }),
             json!({}),
         );
-        let silenced = BTreeSet::from([row(1).url, row(2).url]);
+        let silenced = BTreeSet::from([row(1).url, row(2).url, row(4).url]);
         let got = review_plan(
             &ReviewRows {
                 rows: vec![row(1), row(2), row(3)],
@@ -732,7 +771,38 @@ mod tests {
         );
 
         assert_eq!(opened(&got), [3]);
-        assert_eq!(got.silenced, ["review-app-1"]);
+        assert_eq!(got.silenced, ["review-app-1", "review-app-4"]);
+    }
+
+    #[test]
+    fn a_silenced_environment_with_unsent_comments_stays() {
+        let snapshot = state(
+            json!({ "review-app-1": env("ready", 1, "h1"), "review-app-2": env("ready", 2, "h2") }),
+            json!({}),
+        );
+        let silenced = BTreeSet::from([row(1).url, row(2).url]);
+        let port = Fake {
+            drafts: Some("review-app-1"),
+            ..Fake::default()
+        };
+        let got = review_tick(
+            &ReviewTick {
+                config: &config(),
+                state: &snapshot,
+                rows: Some(&ReviewRows {
+                    rows: vec![row(1), row(2)],
+                    complete: true,
+                }),
+                silenced: &silenced,
+                now: NOW,
+            },
+            repo_of,
+            &|_| true,
+            &port,
+        );
+
+        assert_eq!(got.silenced, ["review-app-2"]);
+        assert_eq!(*port.calls.borrow(), ["remove review-app-2"]);
     }
 
     #[test]
@@ -771,6 +841,7 @@ mod tests {
         calls: RefCell<Vec<String>>,
         focus: Option<&'static str>,
         refuse: Option<&'static str>,
+        drafts: Option<&'static str>,
     }
 
     impl ReviewPort for Fake {
@@ -807,6 +878,9 @@ mod tests {
                 .refuse
                 .filter(|review| ws.ends_with(review))
                 .map(|_| "has unpushed work".to_owned()))
+        }
+        fn holds_drafts(&self, ws: &str) -> bool {
+            self.drafts == Some(ws)
         }
         fn forget(&self, keys: &[String]) -> Result<(), PortError> {
             self.calls

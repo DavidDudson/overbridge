@@ -47,5 +47,5 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     )
     .map_err(|fault| Failure::say(fault.to_string()))?;
 
-    review.map_or(Ok(()), |key| keep_closed(&ctx.env.meta(), &key))
+    review.map_or(Ok(()), |key| keep_closed(&ctx.env.meta(), &key).map(drop))
 }
