@@ -150,6 +150,7 @@ fn finished_results_are_stored_delivered_and_marked_read() {
     assert_eq!(acts.calls.len(), 2);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].read_at_ms, Some(5_000));
+    assert_eq!(events[0].route.as_deref(), Some("wake"));
     assert_eq!(events[0].summary, "queued checks finished: 1/1 passed");
     assert_eq!(left(dir.path()), 0);
 

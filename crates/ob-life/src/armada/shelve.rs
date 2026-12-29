@@ -103,6 +103,7 @@ fn say(
         priority: 8,
         summary: "your armada paused or resumed",
         body,
+        sender: ob_fs::inbox::Sender::Orchestrator,
     };
 
     if push_once(&ctx.env.meta(), ws, &once, &SystemPace) {

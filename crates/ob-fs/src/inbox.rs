@@ -44,6 +44,64 @@ pub fn priority_of(category: &str) -> Option<u8> {
         .find_map(|(name, priority, _)| (*name == category).then_some(*priority))
 }
 
+/// Who added an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sender {
+    Watch,
+    CheckQueue,
+    Orchestrator,
+    You,
+    Agent,
+}
+
+impl Sender {
+    /// The spelling the inbox file keeps.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Watch => "watch",
+            Self::CheckQueue => "check-queue",
+            Self::Orchestrator => "orchestrator",
+            Self::You => "you",
+            Self::Agent => "agent",
+        }
+    }
+
+    /// Who ran a command: a person, else the orchestrator tab's agent or another one.
+    #[must_use]
+    pub fn of_caller(under_agent: bool, tab: Option<&str>) -> Self {
+        match (under_agent, tab) {
+            (false, _) => Self::You,
+            (true, Some("@root")) => Self::Orchestrator,
+            (true, _) => Self::Agent,
+        }
+    }
+}
+
+/// How an event reached the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    ToolCall,
+    TurnEnd,
+    Prompt,
+    Wait,
+    Wake,
+}
+
+impl Route {
+    /// The spelling the inbox file keeps.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ToolCall => "tool-call",
+            Self::TurnEnd => "turn-end",
+            Self::Prompt => "prompt",
+            Self::Wait => "wait",
+            Self::Wake => "wake",
+        }
+    }
+}
+
 /// Field order is the key order the inbox file keeps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +126,12 @@ pub struct Event {
     pub retry_at_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gave_up_at_ms: Option<u64>,
+    /// A [`Sender`] key; text, so a newer writer's value survives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sender: Option<String>,
+    /// A [`Route`] key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
     /// Fields another writer added.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -106,8 +170,28 @@ impl Event {
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
+            sender: None,
+            route: None,
             extra: Map::new(),
         })
+    }
+
+    #[must_use]
+    pub fn from_sender(self, sender: Sender) -> Self {
+        Self {
+            sender: Some(sender.key().to_owned()),
+            ..self
+        }
+    }
+
+    /// Marked read at `now_ms`, having arrived by `route`.
+    #[must_use]
+    pub fn read_by(self, route: Route, now_ms: u64) -> Self {
+        Self {
+            read_at_ms: Some(now_ms),
+            route: Some(route.key().to_owned()),
+            ..self
+        }
     }
 
     #[must_use]
@@ -130,6 +214,8 @@ impl Event {
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
+            sender: Some(Sender::CheckQueue.key().to_owned()),
+            route: None,
             extra: Map::new(),
         }
     }
@@ -157,6 +243,8 @@ fn parse_event(value: &Value) -> Option<Event> {
         attempts: number(take("attempts")),
         retry_at_ms: number(take("retryAtMs")),
         gave_up_at_ms: number(take("gaveUpAtMs")),
+        sender: text(take("sender")),
+        route: text(take("route")),
         extra,
     })
 }
@@ -256,6 +344,7 @@ fn take(
     limit: usize,
     now_ms: u64,
     trusted: impl Fn(&Value) -> bool,
+    route: &dyn Fn(u64) -> Route,
 ) -> Vec<String> {
     let mut order: Vec<&mut Value> = events.iter_mut().filter(|event| is_unread(event)).collect();
 
@@ -285,9 +374,16 @@ fn take(
             break;
         }
         let signed = trusted(event);
+        let by = route(
+            event
+                .get("atMs")
+                .and_then(Value::as_u64)
+                .unwrap_or_default(),
+        );
 
         if let Some(fields) = event.as_object_mut() {
             fields.insert("readAtMs".to_owned(), json!(now_ms));
+            fields.insert("route".to_owned(), json!(by.key()));
             taken.push(text);
             shipping |= signed;
         }
@@ -404,7 +500,8 @@ pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
     let mut held = events(&path(meta, ws));
     let now = epoch_ms(&SystemPace);
     let trusted = |event: &Value| vouched(meta, ws, event, now);
-    let text = take(&mut held, limit, TAKEN, trusted).join("\n\n");
+    // nothing here is saved, so the route is never seen
+    let text = take(&mut held, limit, TAKEN, trusted, &|_| Route::Wait).join("\n\n");
     let ids = held
         .iter()
         .filter(|event| event.get("readAtMs").and_then(Value::as_u64) == Some(TAKEN))
@@ -414,7 +511,7 @@ pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
     (!text.is_empty()).then_some(Peeked { text, ids })
 }
 
-/// Marks no other event. False when the inbox could not be written.
+/// For a waiting call. Marks no other event. False when the inbox could not be written.
 #[must_use]
 pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms: u64) -> bool {
     let file = path(meta, ws);
@@ -428,6 +525,7 @@ pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms
 
         if let Some(fields) = event.as_object_mut().filter(|_| delivered) {
             fields.insert("readAtMs".to_owned(), json!(now_ms));
+            fields.insert("route".to_owned(), json!(Route::Wait.key()));
         }
     }
 
@@ -486,6 +584,25 @@ fn vouched(meta: &Path, ws: &str, event: &Value, now_ms: u64) -> bool {
         })
 }
 
+/// One take of the unread events.
+#[derive(Clone, Copy)]
+pub struct Delivery<'a> {
+    /// The most characters the text may hold.
+    pub limit: usize,
+    pub now_ms: u64,
+    /// How an event added at the given time arrived.
+    pub route: &'a dyn Fn(u64) -> Route,
+}
+
+impl std::fmt::Debug for Delivery<'_> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Delivery")
+            .field("limit", &self.limit)
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
+}
+
 /// None when there are none or the lock stayed held.
 ///
 /// # Errors
@@ -493,10 +610,14 @@ fn vouched(meta: &Path, ws: &str, event: &Value, now_ms: u64) -> bool {
 pub fn take_unread(
     meta: &Path,
     ws: &str,
-    limit: usize,
+    delivery: Delivery<'_>,
     pace: &impl Pace,
-    now_ms: u64,
 ) -> Result<Option<String>, LockError> {
+    let Delivery {
+        limit,
+        now_ms,
+        route,
+    } = delivery;
     let file = path(meta, ws);
 
     // Nothing unread: take no lock.
@@ -508,7 +629,7 @@ pub fn take_unread(
     };
     let mut held = events(&file);
     let trusted = |event: &Value| vouched(meta, ws, event, now_ms);
-    let taken = take(&mut held, limit, now_ms, trusted);
+    let taken = take(&mut held, limit, now_ms, trusted, route);
     let written = save(&file, &held);
 
     Ok((written && !taken.is_empty()).then(|| taken.join("\n\n")))
@@ -566,7 +687,7 @@ pub enum Notice {
     /// Something overbridge did to the workspace.
     Info,
     /// Sent with `overbridge send` or a `send` binding, by the user or an agent.
-    Message,
+    Message(Sender),
 }
 
 impl Notice {
@@ -577,7 +698,15 @@ impl Notice {
             Self::Ci => ("ci-failure", "a task from the overbridge watch"),
             Self::Proposal => ("review-feedback", "a change to your proposal"),
             Self::Info => ("info", "a notice from overbridge"),
-            Self::Message => ("message", "a message sent with overbridge send"),
+            Self::Message(_) => ("message", "a message sent with overbridge send"),
+        }
+    }
+
+    const fn sender(self) -> Sender {
+        match self {
+            Self::Task | Self::Conflict | Self::Ci | Self::Info => Sender::Watch,
+            Self::Proposal => Sender::You,
+            Self::Message(sender) => sender,
         }
     }
 }
@@ -590,6 +719,7 @@ pub struct Once<'a> {
     pub priority: u8,
     pub summary: &'a str,
     pub body: &'a str,
+    pub sender: Sender,
 }
 
 /// No-op if the id is already held; false when it could not be written.
@@ -606,7 +736,7 @@ pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bo
     }
     held.push(json!({
         "id": once.id, "category": once.category, "priority": once.priority, "atMs": epoch_ms(pace),
-        "summary": once.summary, "body": once.body,
+        "summary": once.summary, "body": once.body, "sender": once.sender.key(),
     }));
 
     save(&file, &held)
@@ -660,7 +790,7 @@ pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> Option
     add(
         meta,
         ws,
-        (Notice::Message, body, false),
+        (Notice::Message(Sender::You), body, false),
         is_ship(body),
         pace,
     )
@@ -682,13 +812,13 @@ fn add(
 
     let mut event = json!({
         "id": id, "category": category, "priority": priority_of(category), "atMs": now_ms,
-        "summary": summary, "body": body,
+        "summary": summary, "body": body, "sender": notice.sender().key(),
     });
     if fresh && let Some(fields) = event.as_object_mut() {
         fields.insert("fresh".to_owned(), json!(true));
     }
     // A delivery may cut a long message, so keep a whole copy the workspace can read.
-    if matches!(notice, Notice::Message) && body.chars().count() > REPORT_OVER {
+    if matches!(notice, Notice::Message(_)) && body.chars().count() > REPORT_OVER {
         let report = meta.join("tmp").join(ws).join(format!("{id}.txt"));
         let kept = report
             .parent()
@@ -777,9 +907,18 @@ mod tests {
 
     /// What the next delivery to `ws` says.
     fn delivered(meta: &Path, ws: &str) -> String {
-        take_unread(meta, ws, 1000, &SystemPace, 9)
-            .unwrap()
-            .unwrap()
+        take_unread(
+            meta,
+            ws,
+            Delivery {
+                limit: 1000,
+                now_ms: 9,
+                route: &|_| Route::ToolCall,
+            },
+            &SystemPace,
+        )
+        .unwrap()
+        .unwrap()
     }
 
     #[rstest]
@@ -802,7 +941,16 @@ mod tests {
     fn a_sent_ship_request_is_not_vouched_for() {
         let meta = tempfile::tempdir().unwrap();
         fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret").unwrap();
-        assert!(push(meta.path(), "w1", Notice::Message, "/ship-pr", &SystemPace).is_some());
+        assert!(
+            push(
+                meta.path(),
+                "w1",
+                Notice::Message(Sender::You),
+                "/ship-pr",
+                &SystemPace
+            )
+            .is_some()
+        );
 
         assert_eq!(delivered(meta.path(), "w1").contains("verified"), false);
     }
@@ -832,9 +980,18 @@ mod tests {
         fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret").unwrap();
         assert!(push_typed(meta.path(), "w1", "/ship-pr", &SystemPace).is_some());
 
-        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, u64::MAX)
-            .unwrap()
-            .unwrap();
+        let got = take_unread(
+            meta.path(),
+            "w1",
+            Delivery {
+                limit: 1000,
+                now_ms: u64::MAX,
+                route: &|_| Route::ToolCall,
+            },
+            &SystemPace,
+        )
+        .unwrap()
+        .unwrap();
 
         assert_eq!(got.contains(VERIFIED_SHIP), false);
     }
@@ -846,7 +1003,7 @@ mod tests {
             push(
                 meta.path(),
                 "w1",
-                Notice::Message,
+                Notice::Message(Sender::You),
                 VERIFIED_SHIP,
                 &SystemPace
             )
@@ -864,7 +1021,19 @@ mod tests {
             &json!([event("a", 6, "later"), event("b", 0, "first")]),
         );
 
-        let take = || take_unread(meta.path(), "w1", 1000, &SystemPace, 9).unwrap();
+        let take = || {
+            take_unread(
+                meta.path(),
+                "w1",
+                Delivery {
+                    limit: 1000,
+                    now_ms: 9,
+                    route: &|_| Route::ToolCall,
+                },
+                &SystemPace,
+            )
+            .unwrap()
+        };
 
         assert_eq!(take().as_deref(), Some("[info] first\n\n[info] later"));
         assert_eq!(take(), None);
@@ -875,10 +1044,28 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let body = "y".repeat(2000);
 
-        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace).is_some());
-        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
-            .unwrap()
-            .unwrap();
+        assert!(
+            push(
+                meta.path(),
+                "w1",
+                Notice::Message(Sender::You),
+                &body,
+                &SystemPace
+            )
+            .is_some()
+        );
+        let got = take_unread(
+            meta.path(),
+            "w1",
+            Delivery {
+                limit: 1000,
+                now_ms: 9,
+                route: &|_| Route::ToolCall,
+            },
+            &SystemPace,
+        )
+        .unwrap()
+        .unwrap();
 
         let report = got
             .lines()
@@ -894,9 +1081,18 @@ mod tests {
         long["reportPath"] = json!("/r/1.log");
         seed(meta.path(), &json!([long]));
 
-        let got = take_unread(meta.path(), "w1", 40, &SystemPace, 9)
-            .unwrap()
-            .unwrap();
+        let got = take_unread(
+            meta.path(),
+            "w1",
+            Delivery {
+                limit: 40,
+                now_ms: 9,
+                route: &|_| Route::ToolCall,
+            },
+            &SystemPace,
+        )
+        .unwrap()
+        .unwrap();
 
         assert!(got.starts_with("[info] failed\nfull output: /r/1.log\n"));
     }
@@ -907,7 +1103,17 @@ mod tests {
 
         assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace).is_some());
 
-        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9).unwrap();
+        let got = take_unread(
+            meta.path(),
+            "w1",
+            Delivery {
+                limit: 1000,
+                now_ms: 9,
+                route: &|_| Route::ToolCall,
+            },
+            &SystemPace,
+        )
+        .unwrap();
         assert_eq!(
             got.as_deref(),
             Some("[review-feedback] a task from the overbridge watch\nfix CI")
@@ -995,9 +1201,18 @@ mod tests {
         assert!(mark_read(meta.path(), "w1", &peeked.ids, &SystemPace, 5));
 
         assert_eq!(
-            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
-                .unwrap()
-                .as_deref(),
+            take_unread(
+                meta.path(),
+                "w1",
+                Delivery {
+                    limit: 1000,
+                    now_ms: 9,
+                    route: &|_| Route::ToolCall
+                },
+                &SystemPace
+            )
+            .unwrap()
+            .as_deref(),
             Some("[info] late")
         );
     }
@@ -1037,7 +1252,7 @@ mod tests {
 
         assert_eq!(
             fs::read_to_string(path(meta.path(), "w1")).unwrap(),
-            "{\"events\":[{\"id\":\"check-result:b:x\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5,\"summary\":\"sum\",\"body\":\"body\",\"reportPath\":\"/r.txt\",\"attempts\":1}]}\n"
+            "{\"events\":[{\"id\":\"check-result:b:x\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5,\"summary\":\"sum\",\"body\":\"body\",\"reportPath\":\"/r.txt\",\"attempts\":1,\"sender\":\"check-queue\"}]}\n"
         );
         assert_eq!(read(meta.path(), "w1"), [event]);
     }
@@ -1061,15 +1276,25 @@ mod tests {
             priority: 5,
             summary: "your blocker merged",
             body: "carry on",
+            sender: Sender::Watch,
         };
 
         let pushed = [(), ()].map(|()| push_once(meta.path(), "w1", &once, &SystemPace));
 
         assert_eq!(pushed, [true, true]);
         assert_eq!(
-            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
-                .unwrap()
-                .as_deref(),
+            take_unread(
+                meta.path(),
+                "w1",
+                Delivery {
+                    limit: 1000,
+                    now_ms: 9,
+                    route: &|_| Route::ToolCall
+                },
+                &SystemPace
+            )
+            .unwrap()
+            .as_deref(),
             Some("[next-stack] your blocker merged\ncarry on")
         );
     }
@@ -1082,9 +1307,107 @@ mod tests {
             &json!([event("a", 1, "one"), event("b", 2, "two")]),
         );
 
-        let take = || take_unread(meta.path(), "w1", 12, &SystemPace, 9).unwrap();
+        let take = || {
+            take_unread(
+                meta.path(),
+                "w1",
+                Delivery {
+                    limit: 12,
+                    now_ms: 9,
+                    route: &|_| Route::ToolCall,
+                },
+                &SystemPace,
+            )
+            .unwrap()
+        };
 
         assert_eq!(take().as_deref(), Some("[info] one"));
         assert_eq!(take().as_deref(), Some("[info] two"));
+    }
+
+    #[test]
+    fn a_caller_is_a_person_the_orchestrator_or_an_agent() {
+        let got = [(false, Some("@root")), (true, Some("@root")), (true, None)]
+            .map(|(agent, tab)| Sender::of_caller(agent, tab).key());
+
+        assert_eq!(got, ["you", "orchestrator", "agent"]);
+    }
+
+    #[test]
+    fn each_producer_stores_who_sent_the_event() {
+        let meta = tempfile::tempdir().unwrap();
+        for notice in [Notice::Ci, Notice::Proposal, Notice::Message(Sender::Agent)] {
+            assert!(push(meta.path(), "w1", notice, "b", &SystemPace).is_some());
+        }
+        assert!(push_typed(meta.path(), "w1", "b", &SystemPace).is_some());
+
+        let got: Vec<_> = read(meta.path(), "w1")
+            .into_iter()
+            .filter_map(|event| event.sender)
+            .collect();
+
+        assert_eq!(got, ["watch", "you", "agent", "you"]);
+    }
+
+    #[test]
+    fn each_delivery_stores_its_route() {
+        let meta = tempfile::tempdir().unwrap();
+        let first = push(meta.path(), "w1", Notice::Info, "a", &SystemPace).unwrap();
+
+        take_unread(
+            meta.path(),
+            "w1",
+            Delivery {
+                limit: 1000,
+                now_ms: 9,
+                route: &|_| Route::TurnEnd,
+            },
+            &SystemPace,
+        )
+        .unwrap();
+        let second = push(meta.path(), "w1", Notice::Info, "b", &SystemPace).unwrap();
+        assert!(mark_read(
+            meta.path(),
+            "w1",
+            std::slice::from_ref(&second),
+            &SystemPace,
+            10
+        ));
+
+        let got: Vec<_> = read(meta.path(), "w1")
+            .into_iter()
+            .map(|event| (event.id, event.route))
+            .collect();
+
+        assert_eq!(
+            got,
+            [
+                (first, Some("turn-end".to_owned())),
+                (second, Some("wait".to_owned()))
+            ]
+        );
+    }
+
+    #[test]
+    fn an_old_event_reads_without_sender_or_route() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        fs::write(
+            path(meta.path(), "w1"),
+            r#"{"events":[{"id":"a","category":"info","priority":6,"atMs":1,"summary":"s","body":"","readAtMs":2}]}"#,
+        )
+        .unwrap();
+
+        let got = read(meta.path(), "w1");
+
+        assert_eq!(got.len(), 1);
+        assert_eq!(
+            (
+                got[0].sender.clone(),
+                got[0].route.clone(),
+                got[0].read_at_ms
+            ),
+            (None, None, Some(2))
+        );
     }
 }

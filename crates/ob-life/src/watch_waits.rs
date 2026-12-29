@@ -52,6 +52,7 @@ fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
         priority: 2,
         summary,
         body: &body,
+        sender: ob_fs::inbox::Sender::Watch,
     };
 
     send(
@@ -125,6 +126,7 @@ pub(crate) fn tell_gone(
             priority: 2,
             summary: "your blocker can no longer merge",
             body: &body,
+            sender: ob_fs::inbox::Sender::Watch,
         };
 
         match send(

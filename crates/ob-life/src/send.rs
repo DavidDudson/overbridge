@@ -71,7 +71,7 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{name} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
-    tell(ctx, name, Notice::Message, message)?;
+    tell(ctx, name, Notice::Message(ob_inbox::caller()), message)?;
     drop(writeln!(ctx.out, "sent to {name}'s inbox"));
 
     Ok(())

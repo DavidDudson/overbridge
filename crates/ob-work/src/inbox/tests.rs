@@ -52,6 +52,7 @@ fn mark_all_read(meta: &Path) {
     assert!(update(meta, "w1", &SystemPace, |all| marked_read(
         all,
         &ids,
+        Route::Wait,
         u64::MAX
     )));
 }
@@ -202,4 +203,23 @@ fn a_pushed_event_opens_one_task_and_info_opens_none() {
             .collect::<Vec<_>>(),
         [(Some("a"), "fix it")]
     );
+}
+
+#[test]
+fn each_read_records_its_route() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let meta = dir.path();
+
+    say(meta, "a");
+    let _read = printed(|io| read(meta, "w1", &flags(&[]), io));
+    say(meta, "b");
+    let _waited = printed(|io| wait(meta, "w1", &flags(&[]), &Fake::new(|| {}), io));
+
+    let routes: Vec<_> = read_events(meta, "w1")
+        .into_iter()
+        .filter_map(|event| event.route)
+        .collect();
+
+    // the fake clock starts at the epoch, so the wait's own mark drops nothing
+    assert_eq!(routes, ["tool-call", "wait"]);
 }
