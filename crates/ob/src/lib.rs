@@ -165,12 +165,9 @@ pub enum Front {
     Pane,
 }
 
-/// From the next major release the window is the only interface: a bare `overbridge` opens it and no pane runs.
+/// The window is the only interface: a bare `overbridge` opens it and no pane runs.
 #[must_use]
-pub fn front(args: &[OsString], next_major: bool) -> Front {
-    if !next_major {
-        return Front::Run;
-    }
+pub fn front(args: &[OsString]) -> Front {
     let words: Vec<&str> = args
         .iter()
         .map(|arg| arg.to_str().unwrap_or_default())
@@ -252,11 +249,8 @@ mod tests {
     #[case::requests_pane(&["requests"], Front::Pane)]
     #[case::a_request(&["request", "ls"], Front::Run)]
     #[case::up(&["up"], Front::Run)]
-    fn the_next_major_runs_no_pane(#[case] words: &[&str], #[case] want: Front) {
-        assert_eq!(
-            [front(&args(words), true), front(&args(words), false)],
-            [want, Front::Run]
-        );
+    fn a_pane_command_runs_no_pane(#[case] words: &[&str], #[case] want: Front) {
+        assert_eq!(front(&args(words)), want);
     }
 
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];

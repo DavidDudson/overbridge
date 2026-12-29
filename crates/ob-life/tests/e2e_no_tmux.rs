@@ -1,10 +1,8 @@
 //! A workspace's life with no tmux: each command asks the server for the agent's session instead of a tab.
 
 mod common;
+mod exe;
 mod fake_obd;
-
-use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use fake_obd::FakeObd;
@@ -53,49 +51,6 @@ fn with_no_server_it_says_how_to_open_the_tab() -> Res<()> {
             .ends_with("fresh has no tab outside tmux. Run `overbridge up` to open it"),
         "{}",
         ran.err
-    );
-
-    Ok(())
-}
-
-/// A shell outside any tmux session on a machine that has tmux.
-fn with_tmux(world: &World, obd: &FakeObd, words: &[&str]) -> Res<Ran> {
-    let bin = world.root.join("bin");
-    std::fs::create_dir_all(&bin)?;
-    std::fs::write(bin.join("tmux"), "#!/bin/sh\n")?;
-    std::fs::set_permissions(bin.join("tmux"), Permissions::from_mode(0o755))?;
-    let path = bin.to_string_lossy().into_owned();
-    let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
-
-    drive_with(
-        world,
-        None,
-        &words,
-        &Client::new(NoTmux, Options::default()),
-        Opts {
-            extra: &[("PATH", path.as_str())],
-            obd: Some(&obd.api),
-            ..Opts::default()
-        },
-    )
-}
-
-#[test]
-fn with_tmux_installed_a_plain_shell_leaves_the_server_and_the_window_alone() -> Res<()> {
-    let world = world("add")?;
-    let obd = FakeObd::serving(&["/agent/ensure/fresh", "/session/workspace/fresh/reap"])?;
-    let meta = world.root.join(".overbridge");
-
-    let made = with_tmux(&world, &obd, &["new", "fresh"])?;
-    gui_focus::show(&meta, None)?;
-    with_tmux(&world, &obd, &["go", "fresh"])?;
-    let iced = with_tmux(&world, &obd, &["icebox", "fresh"])?;
-
-    assert_eq!(
-        (made.code, iced.code, obd.typed(), gui_focus::asked(&meta)),
-        (0, 0, Vec::new(), None),
-        "{}",
-        iced.err
     );
 
     Ok(())
@@ -298,17 +253,26 @@ fn an_inbox_event_starts_an_ended_agent() -> Res<()> {
 #[test]
 fn up_starts_the_orchestration_agents_on_the_server() -> Res<()> {
     let world = world("add")?;
-    let obd = FakeObd::serving(&["/agent/ensure/@root", "/agent/ensure/@explore"])?;
+    let obd = FakeObd::serving(&["/agent/ensure/@root"])?;
 
-    let ran = run(&world, &obd, &["up"])?;
+    let window = world.root.join("fake-gui");
+    exe::write(&window, "#!/bin/sh\nexit 0\n")?;
+    let window = window.to_string_lossy().into_owned();
+
+    let ran = drive_with(
+        &world,
+        None,
+        &["up".to_owned()],
+        &Client::new(NoTmux, Options::default()),
+        Opts {
+            extra: &[("OVERBRIDGE_GUI_BIN", window.as_str())],
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    )?;
 
     let asked: Vec<String> = obd.typed().into_iter().map(|(path, _body)| path).collect();
-    assert_eq!(
-        asked[..2],
-        ["/agent/ensure/@root", "/agent/ensure/@explore"],
-        "{}",
-        ran.err
-    );
+    assert_eq!(asked[..1], ["/agent/ensure/@root"], "{}", ran.err);
 
     Ok(())
 }

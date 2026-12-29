@@ -133,7 +133,7 @@ fn shell_reason(
     if let Some((_, reason)) = BASH_RULES.iter().find(|(rule, _)| is_match(rule, &view)) {
         return block(reason.clone());
     }
-    if ctx.next_major && is_match(&BARE_UP, &view) {
+    if is_match(&BARE_UP, &view) {
         return block(
             "a bare `overbridge` is `up`, which is for the user, not a workspace Claude".to_owned(),
         );

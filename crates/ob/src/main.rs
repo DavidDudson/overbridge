@@ -139,7 +139,7 @@ fn main() -> Result<()> {
     reason = "a refused pane ends the process before routing"
 )]
 fn fronted(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
-    match front(&args, ob_proc::next_major()) {
+    match front(&args) {
         Front::Run => args,
         Front::Window => vec!["up".into()],
         Front::Pane => {
@@ -461,7 +461,6 @@ fn life_local(
     let mux = ob_life::tmux(
         &|key| std::env::var(key).ok(),
         Some(&env.meta().join("tmux.conf")),
-        words,
     );
     let obd = obd_api();
     let host = obd
@@ -745,7 +744,7 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
         return Some(1);
     };
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None, &[]);
+    let mux = ob_life::tmux(&var, None);
 
     Some(ob_prs_run::run(
         env,
@@ -772,7 +771,7 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None, &[]);
+    let mux = ob_life::tmux(&var, None);
     let own = self_command();
     let mut stderr = std::io::stderr();
 
@@ -896,7 +895,7 @@ fn perf(args: &[std::ffi::OsString]) -> Handled {
         ),
         checks: ob_checks::Disk::new(meta.clone(), Box::new(owner_alive)),
         meta,
-        mux: Box::new(ob_life::tmux(&var, None, &[])),
+        mux: Box::new(ob_life::tmux(&var, None)),
         local: ob_perf_cmd::Local::default(),
     };
 
@@ -922,7 +921,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None, &[]);
+    let mux = ob_life::tmux(&var, None);
     let own = self_command();
     let mut stderr = std::io::stderr();
     let remove = |ws: &str| begin_removal(&env, &mux, &own, ws, Some("kill"));
@@ -1155,47 +1154,13 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let ws = env.name.as_deref().or(tab.as_deref()).unwrap_or("adhoc");
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
-    let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None, &[]);
-    let own = std::env::var("OVERBRIDGE_SELF")
-        .ok()
-        .filter(|own| !own.is_empty())
-        .map_or_else(
-            || {
-                vec![std::env::current_exe().map_or_else(
-                    |_unknown| "ob".to_owned(),
-                    |path| path.to_string_lossy().into_owned(),
-                )]
-            },
-            |own| own.split(' ').map(str::to_owned).collect(),
-        );
     let api = obd_api();
-    // from the next major release the window is the review surface: there is no pane to open or to watch close
-    let window = ob_proc::next_major() && api.is_some();
-    let pane_open = || {
-        if window {
-            return Some(true);
-        }
-
-        api.as_ref().and_then(|api| ob_life::propose_open(api, ws))
-    };
+    // the window is the review surface: there is no pane to open or to watch close
+    let pane_open = || api.is_some().then_some(true);
     let open = || {
-        if window {
-            return None;
-        }
-        if api.is_none() {
-            return Some(
-                "the review pane needs the server. Start it with `overbridge serve`".to_owned(),
-            );
-        }
-
-        ob_propose::show_review(
-            ws,
-            &mux,
-            &own,
-            if ws_dir.exists() { &ws_dir } else { &env.cwd },
-            pane_open().unwrap_or(false),
-        )
+        api.is_none().then(|| {
+            "reviewing a proposal needs the server. Start it with `overbridge serve`".to_owned()
+        })
     };
     let now_ms = || epoch_ms();
     let pause = |wait: std::time::Duration| {

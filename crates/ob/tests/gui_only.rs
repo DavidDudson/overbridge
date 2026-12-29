@@ -1,5 +1,4 @@
-//! From the next major release the window is the only interface. Proven through the binary, with a `tmux` that
-//! records any call.
+//! The window is the only interface. Proven through the binary, with a `tmux` that records any call.
 
 use std::error::Error;
 use std::fs::Permissions;
@@ -11,12 +10,11 @@ use pretty_assertions::assert_eq;
 /// Exit code, stdout, stderr and whether tmux ran.
 type Ran = (Option<i32>, String, String, bool);
 
-/// What the machine and the release give a command.
+/// What the machine gives a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum World {
-    NextMajor,
-    NextMajorWithoutTheWindow,
-    Current,
+    WithTheWindow,
+    WithoutTheWindow,
 }
 
 fn run(world: World, words: &[&str]) -> Result<Ran, Box<dyn Error>> {
@@ -30,7 +28,7 @@ fn run(world: World, words: &[&str]) -> Result<Ran, Box<dyn Error>> {
         std::fs::set_permissions(bin.join(name), Permissions::from_mode(0o755))
     };
     tool("tmux", &format!("#!/bin/sh\n: > '{}'\n", called.display()))?;
-    if world != World::NextMajorWithoutTheWindow {
+    if world != World::WithoutTheWindow {
         tool("ob-gui", "#!/bin/sh\necho window\n")?;
     }
 
@@ -44,9 +42,6 @@ fn run(world: World, words: &[&str]) -> Result<Ran, Box<dyn Error>> {
         .env("OVERBRIDGE_NO_SERVER", "1")
         .env("PATH", &bin)
         .current_dir(dir.path());
-    if world != World::Current {
-        command.env("OVERBRIDGE_NEXT", "1");
-    }
     let out = command.output()?;
 
     Ok((
@@ -62,7 +57,7 @@ fn a_bare_overbridge_and_up_open_the_window_without_tmux() -> Result<(), Box<dyn
     let opened = (Some(0), "window\n".to_owned(), String::new(), false);
 
     assert_eq!(
-        (run(World::NextMajor, &[])?, run(World::NextMajor, &["up"])?),
+        (run(World::WithTheWindow, &[])?, run(World::WithTheWindow, &["up"])?),
         (opened.clone(), opened)
     );
 
@@ -71,7 +66,7 @@ fn a_bare_overbridge_and_up_open_the_window_without_tmux() -> Result<(), Box<dyn
 
 #[test]
 fn with_no_window_to_open_up_fails_rather_than_start_tmux() -> Result<(), Box<dyn Error>> {
-    let (code, _out, err, tmux) = run(World::NextMajorWithoutTheWindow, &["up"])?;
+    let (code, _out, err, tmux) = run(World::WithoutTheWindow, &["up"])?;
 
     assert_eq!((code, tmux), (Some(1), false), "{err}");
     assert!(err.contains("ob-gui is not installed"), "{err}");
@@ -82,7 +77,7 @@ fn with_no_window_to_open_up_fails_rather_than_start_tmux() -> Result<(), Box<dy
 #[test]
 fn a_pane_command_points_at_the_window() -> Result<(), Box<dyn Error>> {
     assert_eq!(
-        run(World::NextMajor, &["sidebar"])?,
+        run(World::WithTheWindow, &["sidebar"])?,
         (
             Some(1),
             String::new(),
@@ -91,16 +86,6 @@ fn a_pane_command_points_at_the_window() -> Result<(), Box<dyn Error>> {
             false
         )
     );
-
-    Ok(())
-}
-
-#[test]
-fn before_the_next_major_a_bare_overbridge_still_prints_the_help() -> Result<(), Box<dyn Error>> {
-    let (code, out, err, tmux) = run(World::Current, &[])?;
-
-    assert_eq!((code, tmux), (Some(0), false), "{err}");
-    assert!(out.starts_with("overbridge (alias: ws)"), "{out}");
 
     Ok(())
 }
