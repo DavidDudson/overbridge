@@ -50,6 +50,11 @@ class Overbridge < Formula
     else
       libexec.install Dir["*"]
     end
+    app = libexec/"Overbridge.app"
+    if build.head? && OS.mac?
+      system "packaging/macos/app.sh", libexec, libexec/"bin/ob-gui", "0.0.0"
+    end
+    inreplace app/"Contents/MacOS/Overbridge", "@BIN@", opt_bin if app.exist?
     dir = libexec
     dir = libexec/"bin" if build.head?
 
@@ -60,6 +65,11 @@ class Overbridge < Formula
   end
 
   def caveats
+    app = opt_libexec/"Overbridge.app"
+    app_note = if app.exist?
+      "\nFor Finder, Spotlight, Launchpad and the Dock, copy the app once:\n  cp -R #{app} /Applications/\n"
+    end
+
     <<~EOS
       Add to your shell profile, so generated hooks call the right command:
         export OVERBRIDGE_SELF=overbridge
@@ -69,6 +79,7 @@ class Overbridge < Formula
       fontconfig, freetype and Vulkan libraries.
       Intel Macs have no release archive: `brew install --HEAD overbridge` builds from source.
       A --HEAD install on Linux has no window.
+      #{app_note}
     EOS
   end
 

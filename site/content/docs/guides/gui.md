@@ -15,6 +15,18 @@ Add `default = true` to the same table to have `overbridge up` open the window. 
 
 The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
 
+### Overbridge.app on macOS
+
+The Apple silicon archive and Homebrew install carry `Overbridge.app`. Copy it into Applications once; with Homebrew:
+
+```sh
+cp -R "$(brew --prefix overbridge)/libexec/Overbridge.app" /Applications/
+```
+
+Opening it reads your login shell's environment, starts the server if none answers and opens the window. It picks up a newer `ob-gui` by itself after an upgrade. It needs the `overbridge` install it came with, and writes to `~/Library/Logs/Overbridge.log`.
+
+The app is not signed with an Apple developer certificate or notarized. Homebrew does not quarantine what a formula downloads, so it opens without a warning. A copy from an archive your browser downloaded is quarantined: allow it under System Settings, Privacy & Security, Open Anyway.
+
 ## Screens
 
 The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
