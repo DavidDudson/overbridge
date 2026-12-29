@@ -140,8 +140,10 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
 /// What the threads read, plus the requests for the workspace list.
 fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = startup(ws);
-    if ws.is_none() {
-        keys.push(ViewKey::Review);
+    match ws {
+        // the docked Tasks panel reads it; a change is all it needs
+        Some(ws) => keys.push(ViewKey::Tasks(ws.to_owned())),
+        None => keys.push(ViewKey::Review),
     }
 
     keys

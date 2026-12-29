@@ -34,6 +34,7 @@ pub(crate) const PRESSABLE: &[(&str, &str)] = &[
     ("alt-r", "Requests"),
     ("alt-m", "Perf"),
     ("alt-o", "Artifacts"),
+    ("alt-k", "Tasks"),
 ];
 
 /// Taken by the window or its terminal, but not something a `press` names.
@@ -192,6 +193,6 @@ mod tests {
             .filter(|key| PRESSABLE.iter().all(|(chord, _)| chord != *key))
             .collect();
 
-        assert_eq!((listed.len(), free), (24, Vec::new()));
+        assert_eq!((listed.len(), free), (25, Vec::new()));
     }
 }

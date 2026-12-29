@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::{SPLIT_CONTENT, SPLIT_OPEN_EDITOR};
 use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use super::{Overlay, PAD, Shell, artifacts_host};
+use super::{Overlay, PAD, Shell, artifacts_host, docked_host};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
@@ -46,7 +46,9 @@ fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
 pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
         None => Vec::new(),
-        Some(sides) if shell.overlay.is_panel() => vec![sides.beside_panel()],
+        Some(sides) if shell.overlay.is_panel() || docked_host::shown(shell).is_some() => {
+            vec![sides.beside_panel()]
+        }
         Some(_) if shell.right_only(ws) => vec![Side::Right],
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
@@ -154,7 +156,7 @@ pub(super) fn sessions_shown(shell: &Shell, ws: &str) -> Vec<String> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        if turns_drawn(shell) {
+        if turns_drawn(shell) || docked_host::shown(shell).is_some() {
             return Vec::new();
         }
         let editor = shell
@@ -176,7 +178,8 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        return (!editor_runs(shell, ws) && !turns_drawn(shell))
+        let covered = turns_drawn(shell) || docked_host::shown(shell).is_some();
+        return (!editor_runs(shell, ws) && !covered)
             .then(|| shell.kind_of(ws))
             .into_iter()
             .collect();

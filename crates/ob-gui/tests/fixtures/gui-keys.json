@@ -65,7 +65,8 @@
       ["Alt-P", "Proposals"],
       ["Alt-R", "Requests"],
       ["Alt-M", "Perf"],
-      ["Alt-O", "Artifacts"]
+      ["Alt-O", "Artifacts"],
+      ["Alt-K", "Tasks"]
     ]
   },
   {

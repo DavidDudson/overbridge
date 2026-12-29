@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use crate::docked::Docked;
 use crate::layout::{Shows, Split};
 use crate::layout_file::{DiffLayout, Saved};
 use crate::sides::{Content, Side, Sides};
@@ -33,6 +34,9 @@ pub(crate) struct DiffColumn {
     saved: Split,
     pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
+    /// The panel in the diff's place; what was there returns once it is gone.
+    pub(crate) docked: Option<Docked>,
+    saved_docked: Option<Docked>,
     /// The layout picked for every diff pane.
     pub(crate) diff_layout: Option<DiffLayout>,
     /// The divider is being dragged.
@@ -54,6 +58,8 @@ impl DiffColumn {
             split: saved.split,
             saved: saved.split,
             sides: saved.sides,
+            docked: saved.docked,
+            saved_docked: saved.docked,
             diff_layout: saved.diff,
             ..Self::default()
         }
@@ -99,9 +105,10 @@ impl DiffColumn {
 
     /// True once for each change still to be saved; a drag is saved when it ends.
     pub(crate) fn unsaved(&mut self) -> bool {
-        let unsaved = !self.dragging && self.split != self.saved;
+        let unsaved =
+            !self.dragging && (self.split, self.docked) != (self.saved, self.saved_docked);
         if unsaved {
-            self.saved = self.split;
+            (self.saved, self.saved_docked) = (self.split, self.docked);
         }
         unsaved
     }
@@ -211,6 +218,9 @@ impl DiffColumn {
 
     /// Shows the split again when `side` is the hidden one.
     pub(crate) fn reveal(&mut self, side: Side) {
+        if side != self.sides.beside_panel() {
+            self.docked = None;
+        }
         if !self.split.shows.includes(side) {
             self.split.shows = Shows::Both;
         }
@@ -333,6 +343,20 @@ mod tests {
 
             assert_eq!((case, [wide, seen(&column)]), (case, expected));
         }
+    }
+
+    #[test]
+    fn revealing_the_diffs_side_drops_what_is_docked_over_it() {
+        let kept = [Side::Left, Side::Right].map(|side| {
+            let mut column = DiffColumn {
+                docked: Some(Docked::Tasks),
+                ..DiffColumn::default()
+            };
+            column.reveal(side);
+            column.docked
+        });
+
+        assert_eq!(kept, [Some(Docked::Tasks), None]);
     }
 
     #[test]

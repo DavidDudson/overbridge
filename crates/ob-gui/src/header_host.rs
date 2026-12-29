@@ -5,7 +5,8 @@ use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::chords::under_agent;
 use crate::daemon::Daemon;
-use crate::indicators;
+use crate::docked::Docked;
+use crate::indicators::{self, Kind};
 use crate::indicators_view;
 use crate::local_checks_view;
 use crate::overlays::popover::{Input, Target};
@@ -23,8 +24,8 @@ use ob_gui_views::ViewKey;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::popover_host;
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+use super::{docked_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -399,8 +400,14 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
     popover_host::feed(this, input, cx);
 }
 
-fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
+fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &mut Context<'_, Shell>) {
     let input = match act {
+        // the list's two icons open the panel; their popover stays for the pointer
+        indicators_view::Act::Press(Kind::Tasks | Kind::Criteria) => {
+            close_panels(this);
+            docked_host::toggle(this, Docked::Tasks, cx);
+            Input::Dismiss
+        }
         indicators_view::Act::Press(kind) => {
             close_panels(this);
             Input::Press(Target::Indicator(kind))

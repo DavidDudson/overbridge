@@ -250,7 +250,13 @@ fn agent_views(meta: &Path) -> Vec<String> {
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter_map(|name| agent_workspace(&name).map(str::to_owned))
-        .flat_map(|ws| [format!("agent:{ws}"), format!("top:{ws}")])
+        .flat_map(|ws| {
+            [
+                format!("agent:{ws}"),
+                format!("top:{ws}"),
+                format!("tasks:{ws}"),
+            ]
+        })
         .collect()
 }
 
@@ -800,6 +806,7 @@ mod tests {
         std::fs::write(dir.path().join("agent/ws1.json"), "{}").expect("write");
         let state = keys_in(dir.path(), "", "state.json");
         assert!(state.contains(&"top:ws1".to_owned()), "{state:?}");
+        assert!(state.contains(&"tasks:ws1".to_owned()), "{state:?}");
     }
 
     #[test]
