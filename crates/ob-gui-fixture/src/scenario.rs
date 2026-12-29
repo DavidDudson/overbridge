@@ -59,13 +59,15 @@ pub enum Scenario {
     /// `full`, with steps: start a work item, decide a request, advance `pr-opened`.
     Demo,
     Prs,
+    /// An agent the watch stopped nudging, with a check result that never reached it.
+    Stuck,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -98,6 +100,7 @@ impl Scenario {
         Self::Demo,
         Self::Bench,
         Self::Prs,
+        Self::Stuck,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -136,6 +139,7 @@ impl Scenario {
             Self::Demo => "demo",
             Self::Bench => "bench",
             Self::Prs => "prs",
+            Self::Stuck => "stuck",
         }
     }
 
@@ -186,7 +190,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs"
+            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck"
         );
     }
 }

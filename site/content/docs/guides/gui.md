@@ -27,6 +27,12 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
 
+## Screensaver
+
+**Start screensaver** in the command palette covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+
+{{<demo name="gui-screensaver" />}}
+
 ## Repos
 
 The list on the left has **All repos** and every registered repo, with the state of its default branch and how many of its apps are running. **All repos** shows each one's branch, head commit, subject and when it was read, with **Open the failed run** on a failing one. Click a repo in the list or the table for its own page. A repo's main CI in the status bar, and `g` on one of its apps on Running, open that page too.
@@ -35,7 +41,7 @@ Each repo also shows how its last 16 commits on the default branch ended, oldest
 
 A repo's page also shows its read-only checkout of the default branch. It syncs when the page opens and every minute while it stays open, and says when it last checked. Local changes there are left alone, and the page says why the checkout did not move. **Open in** your editor opens that folder, and **New workspace from main** starts a workspace on the repo. **Run main** lists each app the repo declares, with its state, port and uptime, and **Start**, **Stop**, **Open** and **Logs**. Its apps take ports no workspace holds, and keep running when you leave the page.
 
-A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. A repo where every merge releases needs `released-when: deployed`. When the releases cannot be read, the screen says **not known**, never that everything is out.
+A repo whose [`release` config](@/docs/guides/configure.md#how-a-repo-releases) says how it releases also shows a line under it with its latest release, how many merged PRs are not out, and the age of the oldest. **All repos** lists those PRs, oldest first, and a repo's page groups them under the next release and the latest one. A PR waiting longer than `stale-after` is marked **Stale**. A repo where every merge releases needs `released-when: deployed`. While something is merged and not out, the line ends with **Now**, such as *CI running* or *Needs your OK* (*Up to date* once everything is out), and the repo's page shows each step to release: on main, CI, tag, build, your OK, staging and production, as far as the release style has them. A step with no evidence reads **Not reached**. When the releases cannot be read, the screen says **not known**, never that everything is out.
 
 A repo that was not read never shows as passing. It says **No GitHub repository** (its URL is not on GitHub), **No CI** (the last read found no checks) or **Not read** (no current read).
 
@@ -46,6 +52,8 @@ Alt chords move between workspaces and tabs and show each side pane. [Panes and 
 ## Browser
 
 The globe button in the workspace header, the leader then `b`, or the palette shows the workspace's browser beside the agent, and gives the side back. It opens the workspace's running app, with back, forward, reload and an address bar, and takes clicks, the wheel and keys. Ctrl-L moves to the address bar. With no app running, type an address or start the app from the empty pane. With `browser.mode: auto` the side also opens when an app becomes ready, unless you hid it.
+
+The size menu beside the address bar sets the page's real viewport: Fill (the side's own size), Laptop (1440 × 900), Tablet (820 × 1180) and Mobile (390 × 844), both with touch, Half (half your screen's width, its full height) and Custom (type `WIDTHxHEIGHT`, each side 1 to 10000, and press Enter). A page too big for the side is shrunk to fit, never enlarged, and a line under it shows its size and scale. The window remembers the pick.
 
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
 
@@ -65,9 +73,9 @@ A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, puts its
 
 ## Inbox panel
 
-A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message and its report file. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
+A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent where the diff was. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
 
-The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line.
+The line at the foot of the panel says whether the pull request is [watched](@/docs/concepts/watch.md), and for a stack names the current layer. Its button is the ⋯ menu's own: **Watch the PR**, **Pause watch** or **Resume watch**. When it cannot act, the reason is written under the line. When the watch has stopped nudging a pull request, the line reads **Stopped after 3 nudges about** what it still needs.
 
 {{<demo name="gui-watch-line" />}}
 

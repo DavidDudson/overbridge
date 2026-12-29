@@ -5593,6 +5593,8 @@ dependencies = [
  "ob-gui-diff",
  "ob-gui-diff-gpui",
  "ob-gui-fixture",
+ "ob-gui-screensaver",
+ "ob-gui-screensaver-gpui",
  "ob-gui-views",
  "ob-job",
  "ob-migrate",
@@ -5706,6 +5708,17 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-gui-screensaver-gpui"
+version = "0.1.0-dev"
+dependencies = [
+ "gpui",
+ "image",
+ "ob-gui-api",
+ "ob-gui-screensaver",
+ "pretty_assertions",
 ]
 
 [[package]]

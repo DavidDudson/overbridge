@@ -729,6 +729,9 @@ pub struct NudgeRecord {
     pub failed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prs: Option<Vec<String>>,
+    /// What a flagged record's nudges were about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -2284,6 +2284,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// Why its sender sent it, where it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.
@@ -2551,6 +2554,41 @@ pub struct RepoRelease {
     /// `pending` holds only the newest of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
+    /// The steps the pending merges take to release, in order; empty when nothing is pending.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+}
+
+wire_enum! {
+    ReleaseStepKind {
+        Merged => "merged",
+        Ci => "ci",
+        Tag => "tag",
+        Build => "build",
+        Approval => "approval",
+        Staging => "staging",
+        Production => "production",
+    }
+}
+
+wire_enum! {
+    ReleaseStepState {
+        NotReached => "not-reached",
+        Running => "running",
+        Waiting => "waiting",
+        Done => "done",
+        Failed => "failed",
+    }
+}
+
+/// One step on the way to release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReleaseStep {
+    pub kind: ReleaseStepKind,
+    pub state: ReleaseStepState,
+    /// Such as the tag, or how many merged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// A merged PR in a release, or waiting for one.
@@ -3281,7 +3319,16 @@ pub struct TopMenuPr {
     /// Absent when the pull request is merged or not listed yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<TopWatch>,
+    /// What the watch gave up nudging about, on a flagged pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flagged: Option<TopFlagged>,
     pub entries: Vec<TopMenuPrEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopFlagged {
+    pub nudges: u64,
+    pub about: String,
 }
 
 wire_enum! {

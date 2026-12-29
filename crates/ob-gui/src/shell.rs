@@ -200,6 +200,8 @@ mod popover_host;
 mod repos_host;
 #[path = "reviews_host.rs"]
 mod reviews_host;
+#[path = "screensaver_host.rs"]
+mod screensaver_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "work_host.rs"]
@@ -492,6 +494,7 @@ pub(crate) struct Shell {
     header_row: HeaderRow,
     heading: AgentHeading,
     popover: PopoverHost,
+    screensaver: screensaver_host::ScreensaverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -635,11 +638,12 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
-            browser: browser_host::BrowserHost::default(),
+            browser: browser_host::BrowserHost::new(saved.page),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
+            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -2123,6 +2127,7 @@ impl Shell {
                 .spawn(async move { reader.run() })
                 .await;
             this.update(cx, |shell, cx| {
+                screensaver_host::on_read(shell, &key, body.as_deref().ok(), cx);
                 shell.tab_read(&key, body, cx);
                 shell.finish_read(&key, cx);
             })
@@ -2134,7 +2139,8 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
-        if self.tabs.gates.finish(key) && (peeked || wanted) {
+        let showing = screensaver_host::wants(self, key);
+        if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -3370,6 +3376,8 @@ impl Shell {
                 artifacts_host::stale(self, ws.as_deref(), cx);
                 false
             }
+            // the screensaver reads it while it shows
+            Event::Stale(ViewKey::Departures) => false,
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -3456,6 +3464,7 @@ impl Shell {
 
     /// Redraws only on a change.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        screensaver_host::on_event(self, &event, cx);
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
@@ -3980,6 +3989,7 @@ impl Shell {
             Choice::Header(action) => header_host::header_action(self, action, cx),
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
+            Choice::Screensaver => screensaver_host::open(self, window, cx),
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -5137,6 +5147,7 @@ impl Shell {
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
+            page: self.browser.size,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -6869,6 +6880,9 @@ impl Shell {
     }
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(screensaver) = screensaver_host::layer(self, cx) {
+            return screensaver;
+        }
         self.prepare_frame(window, cx);
         let listed = self.controller.workspaces().cards();
         self.removals
@@ -6913,6 +6927,7 @@ impl Shell {
             .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
+            .child(screensaver_host::watcher(self))
             .into_any_element()
     }
 }
@@ -7230,6 +7245,7 @@ impl Render for Shell {
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
+                screensaver_host::close(shell, window, cx);
                 shell.go_to(&ws, window, cx);
                 window.activate_window();
             });

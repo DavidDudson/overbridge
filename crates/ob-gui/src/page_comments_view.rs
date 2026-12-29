@@ -10,7 +10,7 @@ use gpui_component::input::InputState;
 use ob_browser::{Answer, Area, Element, Query};
 use ob_gui_api::control_ids::{BROWSER_COMMENT, BROWSER_PICK, BROWSER_SEND};
 use ob_gui_api::metrics::{radius, space};
-use ob_gui_api::{Key, Token};
+use ob_gui_api::{Key, Size, Token};
 
 use super::super::Shell;
 use super::super::artifacts_host::comments_view::{beside_agent, take_keys, writing};
@@ -152,13 +152,21 @@ pub(super) fn hover(shell: &mut Shell, at: Point<Pixels>) {
     }
 }
 
+/// The size the page is laid out at, which the side may paint smaller.
+fn page_size(live: &Live) -> Option<Size> {
+    live.laid.map(|laid| Size {
+        width: laid.page.width,
+        height: laid.page.height,
+    })
+}
+
 /// Takes what the page answered and reads the commented elements again after it painted; whether to redraw.
 pub(super) fn pump(shell: &mut Shell, ws: &str) -> bool {
     let picking = shell.browser.pages.set.picking();
     let Some(live) = shell.browser.sessions.get_mut(ws) else {
         return false;
     };
-    let Some(size) = live.size else {
+    let Some(size) = page_size(live) else {
         return false;
     };
     let address = live.url.clone();
@@ -268,7 +276,7 @@ pub(super) fn overlay(shell: &Shell, ws: &str) -> Vec<AnyElement> {
     let Some(live) = shell.browser.sessions.get(ws) else {
         return Vec::new();
     };
-    let (Some(size), Some(bounds)) = (live.size, shell.browser.bounds.get()) else {
+    let (Some(size), Some(bounds)) = (page_size(live), shell.browser.bounds.get()) else {
         return Vec::new();
     };
     // the picture is stretched to the side, so the page's pixels are too

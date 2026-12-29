@@ -18,6 +18,23 @@
       ],
       "type": "object"
     },
+    "TopFlagged": {
+      "properties": {
+        "about": {
+          "type": "string"
+        },
+        "nudges": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "nudges",
+        "about"
+      ],
+      "type": "object"
+    },
     "TopKey": {
       "oneOf": [
         {
@@ -109,6 +126,17 @@
             "$ref": "#/$defs/TopMenuPrEntry"
           },
           "type": "array"
+        },
+        "flagged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopFlagged"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the watch gave up nudging about, on a flagged pull request."
         },
         "head": {
           "type": [

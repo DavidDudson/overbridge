@@ -144,6 +144,7 @@ impl Actions {
                 | Action::ProposalApply
                 | Action::ProposalReject
                 | Action::ShipRequest
+                | Action::InboxRetry
                 | Action::PrMerge
                 | Action::PrAuto
                 | Action::BindingRun

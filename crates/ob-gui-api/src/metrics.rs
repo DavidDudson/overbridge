@@ -123,6 +123,7 @@ values! {
     MIN_TERMINAL = 120,
     VERB_COLUMN = 48,
     PICKER = 160,
+    SHORT_PICKER = 104,
     BUTTON_PAD = 16,
     TITLE_BAR = 44,
     PANE_HEADER = 40,
@@ -228,6 +229,8 @@ values! {
     POPOVER_OPEN_MS = 500,
     /// How long a left popover waits for the pointer to reach it.
     POPOVER_CLOSE_MS = 150,
+    /// Between two frames of the screensaver, the one thing in the window that moves by itself.
+    SCREENSAVER_FRAME_MS = 33,
 }
 
 pub mod graph {

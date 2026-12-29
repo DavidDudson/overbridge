@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
 use jiff::Timestamp;
 use ob_gui_api::Activity;
+use ob_gui_views::inbox_retry_call;
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{Inbox, TaskStatus, TopMenuPrAct};
 
@@ -14,7 +15,7 @@ use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
 use crate::inbox_panel;
-use crate::inbox_panel_view::{self, Foot, OnRow};
+use crate::inbox_panel_view::{self, Foot, OnAgain, OnRow, Presses};
 use crate::more_menu::More;
 use crate::tasks_panel;
 use crate::tasks_panel_view;
@@ -166,6 +167,70 @@ fn parsed<T: serde::de::DeserializeOwned>(body: &Result<String, FetchError>) -> 
         .and_then(|text| serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}")))
 }
 
+fn again(ws: &str, cx: &Context<'_, Shell>) -> OnAgain {
+    let weak = cx.weak_entity();
+    let asked = ws.to_owned();
+
+    Rc::new(move |id, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            if let Err(why) = shell.actions.post(&inbox_retry_call(&asked, id)) {
+                shell.report(why);
+            }
+            cx.notify();
+        });
+    })
+}
+
+fn inbox(
+    shell: &Shell,
+    ws: &str,
+    hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let read = shell.docked.inbox.of(ws);
+    let model = inbox_panel::panel(read, &shell.docked.chosen, Timestamp::now());
+    let weak = cx.weak_entity();
+    let on_row: OnRow = Rc::new(move |id, open, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.docked.chosen.insert(id.to_owned(), !open);
+            cx.notify();
+        });
+    });
+
+    let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
+    let header = shell
+        .top
+        .as_ref()
+        .is_some_and(|top| top.host.loaded())
+        .then(|| header_host::header(shell));
+    let line = inbox_panel::watch_line(header.as_ref(), menu.map(|(_, menu)| menu));
+    let watch = More::Pr(TopMenuPrAct::Watch);
+    let entry = more_host::more_rows(shell, ws)
+        .into_iter()
+        .find(|row| row.what == watch);
+    let weak = cx.weak_entity();
+    let asked = ws.to_owned();
+    let on_watch = move |window: &mut Window, cx: &mut gpui::App| {
+        let _gone = weak.update(cx, |shell, cx| {
+            more_host::more_action(shell, &asked, &watch, window, cx);
+            cx.notify();
+        });
+    };
+
+    let foot = Foot {
+        line,
+        entry,
+        on_press: Box::new(on_watch),
+    };
+
+    let presses = Presses {
+        row: on_row,
+        again: again(ws, cx),
+    };
+
+    inbox_panel_view::view(&model, foot, &shell.theme, &presses, hide)
+}
+
 pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let docked = shown(shell)?;
     let weak = cx.weak_entity();
@@ -186,44 +251,6 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
 
             tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
         }
-        Docked::Inbox => {
-            let read = shell.docked.inbox.of(ws);
-            let model = inbox_panel::panel(read, &shell.docked.chosen, Timestamp::now());
-            let weak = cx.weak_entity();
-            let on_row: OnRow = Rc::new(move |id, open, _, cx| {
-                let _gone = weak.update(cx, |shell, cx| {
-                    shell.docked.chosen.insert(id.to_owned(), !open);
-                    cx.notify();
-                });
-            });
-
-            let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
-            let header = shell
-                .top
-                .as_ref()
-                .is_some_and(|top| top.host.loaded())
-                .then(|| header_host::header(shell));
-            let line = inbox_panel::watch_line(header.as_ref(), menu.map(|(_, menu)| menu));
-            let watch = More::Pr(TopMenuPrAct::Watch);
-            let entry = more_host::more_rows(shell, ws)
-                .into_iter()
-                .find(|row| row.what == watch);
-            let weak = cx.weak_entity();
-            let asked = ws.to_owned();
-            let on_watch = move |window: &mut Window, cx: &mut gpui::App| {
-                let _gone = weak.update(cx, |shell, cx| {
-                    more_host::more_action(shell, &asked, &watch, window, cx);
-                    cx.notify();
-                });
-            };
-
-            let foot = Foot {
-                line,
-                entry,
-                on_press: Box::new(on_watch),
-            };
-
-            inbox_panel_view::view(&model, foot, &shell.theme, &on_row, hide).into_any_element()
-        }
+        Docked::Inbox => inbox(shell, ws, hide, cx),
     })
 }

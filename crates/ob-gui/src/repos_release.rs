@@ -4,7 +4,9 @@ use gpui::{Div, InteractiveElement as _, ParentElement as _, SharedString, Style
 use ob_gui_api::control_ids::REPOS_RELEASE_PR;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
-use ob_proto::gui::{Repo, RepoRelease, Unreleased};
+use ob_proto::gui::{
+    ReleaseStep, ReleaseStepKind, ReleaseStepState, Repo, RepoRelease, Unreleased,
+};
 
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
@@ -40,6 +42,155 @@ pub(crate) fn oldest_words(release: &RepoRelease, now: u64) -> Option<String> {
         .min()?;
 
     Some(format!("oldest {}", status_bar::since(oldest, now)))
+}
+
+const fn step_name(kind: ReleaseStepKind) -> &'static str {
+    match kind {
+        ReleaseStepKind::Merged => "On main",
+        ReleaseStepKind::Ci => "CI",
+        ReleaseStepKind::Tag => "Tag",
+        ReleaseStepKind::Build => "Build",
+        ReleaseStepKind::Approval => "Your OK",
+        ReleaseStepKind::Staging => "Staging",
+        ReleaseStepKind::Production => "Production",
+        ReleaseStepKind::Unknown => "Unknown step",
+    }
+}
+
+const fn state_word(state: ReleaseStepState) -> &'static str {
+    match state {
+        ReleaseStepState::NotReached => "Not reached",
+        ReleaseStepState::Running => "Running",
+        ReleaseStepState::Waiting => "Waiting",
+        ReleaseStepState::Done => "Done",
+        ReleaseStepState::Failed => "Failed",
+        ReleaseStepState::Unknown => "Unknown",
+    }
+}
+
+const fn state_token(state: ReleaseStepState) -> Token {
+    match state {
+        ReleaseStepState::NotReached | ReleaseStepState::Unknown => Token::InkMuted,
+        ReleaseStepState::Running => Token::StatusRunning,
+        ReleaseStepState::Waiting => Token::StatusAttention,
+        ReleaseStepState::Done => Token::StatusDone,
+        ReleaseStepState::Failed => Token::StatusFailed,
+    }
+}
+
+/// Such as `Not reached` or `Done · v1.4.0`.
+fn step_words(step: &ReleaseStep) -> String {
+    step.detail.as_ref().map_or_else(
+        || state_word(step.state).to_owned(),
+        |detail| format!("{} \u{b7} {detail}", state_word(step.state)),
+    )
+}
+
+/// Where the release is, in a few words, with the state that colours them; none when that is not known.
+fn now_words(release: &RepoRelease) -> Option<(String, ReleaseStepState)> {
+    let pending = release.pending.as_ref()?;
+    if pending.is_empty() {
+        return (!release.more).then(|| ("Up to date".to_owned(), ReleaseStepState::Done));
+    }
+    let steps = &release.steps;
+    let first = |state| steps.iter().find(|step| step.state == state);
+
+    if let Some(step) = first(ReleaseStepState::Failed) {
+        return Some((format!("{} failed", step_name(step.kind)), step.state));
+    }
+    if let Some(step) = first(ReleaseStepState::Waiting) {
+        return Some(("Needs your OK".to_owned(), step.state));
+    }
+    if let Some(step) = steps
+        .iter()
+        .rfind(|step| step.state == ReleaseStepState::Running)
+    {
+        let words = match step.kind {
+            ReleaseStepKind::Staging => "Deploying to staging".to_owned(),
+            ReleaseStepKind::Production => "Deploying to production".to_owned(),
+            kind @ (ReleaseStepKind::Merged
+            | ReleaseStepKind::Ci
+            | ReleaseStepKind::Tag
+            | ReleaseStepKind::Build
+            | ReleaseStepKind::Approval
+            | ReleaseStepKind::Unknown) => format!("{} running", step_name(kind)),
+        };
+
+        return Some((words, step.state));
+    }
+    // the step after the furthest one that is done
+    let reached = steps
+        .iter()
+        .rposition(|step| step.state == ReleaseStepState::Done)
+        .map_or(0, |index| index.saturating_add(1));
+    let next = steps.get(reached)?;
+    let words = match next.kind {
+        ReleaseStepKind::Tag => "Waiting for a tag".to_owned(),
+        ReleaseStepKind::Approval => "Waiting for your OK".to_owned(),
+        kind @ (ReleaseStepKind::Merged
+        | ReleaseStepKind::Ci
+        | ReleaseStepKind::Build
+        | ReleaseStepKind::Staging
+        | ReleaseStepKind::Production
+        | ReleaseStepKind::Unknown) => format!("Waiting for {}", step_name(kind)),
+    };
+
+    Some((words, next.state))
+}
+
+/// The repo's table line: the release words, then where the next one is.
+pub(crate) fn line(release: &RepoRelease, now: u64, theme: &Theme) -> Div {
+    let words = row_words(release, now);
+
+    div()
+        .w_full()
+        .flex()
+        .gap(px(f32::from(space::S8)))
+        .child(div().min_w_0().truncate().child(words))
+        .children(now_words(release).map(|(words, state)| {
+            div()
+                .flex_none()
+                .text_color(paint(theme, Some(state_token(state))))
+                .child(format!("Now: {words}"))
+        }))
+}
+
+/// The steps side by side, each under a bar of its state.
+fn strip(repo: &str, steps: &[ReleaseStep], theme: &Theme) -> Option<Div> {
+    let selector = format!("repos-steps-{repo}");
+
+    (!steps.is_empty()).then(|| {
+        div()
+            .debug_selector(move || selector)
+            .w_full()
+            .flex()
+            .gap(px(f32::from(space::S4)))
+            .px(px(f32::from(space::S12)))
+            .py(px(f32::from(space::S4)))
+            .children(steps.iter().map(|step| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .pt(px(f32::from(space::S4)))
+                    .border_t_2()
+                    .border_color(paint(theme, Some(state_token(step.state))))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(paint(theme, Some(Token::InkBright)))
+                            .child(step_name(step.kind))
+                            .typeset(text::LABEL_STRONG),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(paint(theme, Some(Token::InkMuted)))
+                            .child(step_words(step)),
+                    )
+            }))
+    })
 }
 
 /// Such as `v1.4.0 · 2 not out · oldest 3d ago`.
@@ -152,6 +303,7 @@ pub(crate) fn grouped(row: &Repo, now: u64, theme: &Theme) -> Vec<Div> {
         (!release.last.is_empty()).then(|| heading(format!("In {}", latest_words(release)), theme));
 
     std::iter::once(next)
+        .chain(strip(&row.repo, &release.steps, theme))
         .chain(rows_of(
             release.pending.as_deref().unwrap_or_default(),
             "repos-next",
@@ -163,10 +315,47 @@ pub(crate) fn grouped(row: &Repo, now: u64, theme: &Theme) -> Vec<Div> {
 
 #[cfg(test)]
 mod tests {
-    use ob_proto::gui::{RepoRelease, Unreleased};
+    use ob_proto::gui::{ReleaseStep, ReleaseStepKind, ReleaseStepState, RepoRelease, Unreleased};
     use pretty_assertions::assert_eq;
 
-    use super::{latest_words, out_words};
+    use super::{latest_words, now_words, out_words};
+
+    #[test]
+    fn the_now_words_name_what_holds_the_release_up() {
+        use ReleaseStepKind::{Approval, Ci, Production, Staging, Tag};
+        use ReleaseStepState::{Done, Failed, NotReached, Running, Waiting};
+
+        let cases: [(&[(ReleaseStepKind, ReleaseStepState)], &str); 5] = [
+            (&[(Ci, Failed), (Approval, Waiting)], "CI failed"),
+            (&[(Ci, NotReached), (Approval, Waiting)], "Needs your OK"),
+            (
+                &[(Ci, Done), (Staging, Running), (Production, NotReached)],
+                "Deploying to staging",
+            ),
+            (&[(Ci, Done), (Tag, NotReached)], "Waiting for a tag"),
+            (&[(Ci, NotReached), (Tag, NotReached)], "Waiting for CI"),
+        ];
+
+        for (steps, expected) in cases {
+            let release = RepoRelease {
+                pending: Some(vec![merge()]),
+                steps: steps
+                    .iter()
+                    .map(|&(kind, state)| ReleaseStep {
+                        kind,
+                        state,
+                        detail: None,
+                    })
+                    .collect(),
+                ..RepoRelease::default()
+            };
+
+            assert_eq!(
+                now_words(&release).map(|(words, _)| words).as_deref(),
+                Some(expected)
+            );
+        }
+    }
 
     fn merge() -> Unreleased {
         Unreleased {

@@ -33,6 +33,23 @@ pub struct Need {
     pub text: String,
 }
 
+impl Need {
+    /// What it is about, in the few words a person reads after "nudges about".
+    #[must_use]
+    pub fn about(&self) -> String {
+        match self.kind {
+            NeedKind::Conflict => "a merge conflict".to_owned(),
+            NeedKind::Ci => match self.key.strip_prefix("ci:") {
+                Some(checks) if !checks.is_empty() => checks.replace(',', ", "),
+                _ => "CI".to_owned(),
+            },
+            NeedKind::Threads => "review threads".to_owned(),
+            NeedKind::Behind => "being behind its base".to_owned(),
+            NeedKind::Blocked => "a reviewer's requests".to_owned(),
+        }
+    }
+}
+
 const fn plural(count: u64) -> &'static str {
     if count == 1 { "" } else { "s" }
 }

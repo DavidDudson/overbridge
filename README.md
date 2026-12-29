@@ -48,7 +48,7 @@ Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manua
 | [Start](https://daviddudson.github.io/overbridge/hangar/) | install, first workspace |
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
 | [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
-| [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration (including how each repo releases, the `release` block), environment |
+| [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration (including how each repo releases, the `release` block and its `staging-environment`), environment |
 | [Full manual](docs/manual.md) | every screen and command in one file |
 
 ## Contributing
