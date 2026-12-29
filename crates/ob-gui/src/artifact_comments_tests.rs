@@ -32,11 +32,12 @@ fn held(comments: &Comments) -> Vec<(&str, bool)> {
 
 #[test]
 fn a_document_splits_into_the_blocks_a_person_would_point_at() {
-    let cases: [(&str, &[&str]); 7] = [
+    let cases: [(&str, &[&str]); 8] = [
         (
             "- ```sh\n  ls\n  ```\n\none\n\ntwo",
             &["- ```sh\n  ls\n  ```", "one", "two"],
         ),
+        ("- ```ls``` it\n\nnext", &["- ```ls``` it", "next"]),
         ("one\ntwo\n\nthree\n", &["one\ntwo", "three"]),
         ("# Title\nbody", &["# Title", "body"]),
         (

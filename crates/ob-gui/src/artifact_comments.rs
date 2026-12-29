@@ -114,6 +114,12 @@ impl Comments {
         let Some(wanted) = self.of(id).get(index).cloned() else {
             return;
         };
+        if self
+            .draft(id)
+            .is_some_and(|draft| draft.held == Some(index))
+        {
+            return;
+        }
         self.keep();
         let held = self.of(id).iter().position(|item| *item == wanted);
         if held.is_some() {
@@ -264,7 +270,10 @@ fn fence_of(line: &str) -> Option<(char, usize)> {
     let mark = line.chars().next().filter(|ch| matches!(ch, '`' | '~'))?;
     let run = line.chars().take_while(|ch| *ch == mark).count();
 
-    (run >= 3).then_some((mark, run))
+    // Backticks after a backtick run make it an inline code span.
+    let span = mark == '`' && line.chars().skip(run).any(|ch| ch == '`');
+
+    (run >= 3 && !span).then_some((mark, run))
 }
 
 /// The paragraphs, headings, top-level list items, tables and code fences of a markdown document.
