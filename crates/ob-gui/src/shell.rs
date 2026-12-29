@@ -204,6 +204,8 @@ mod reviews_host;
 mod screensaver_host;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "view_mode_host.rs"]
+mod view_mode_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -638,7 +640,7 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
-            browser: browser_host::BrowserHost::default(),
+            browser: browser_host::BrowserHost::new(saved.page),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
@@ -1010,6 +1012,7 @@ impl Shell {
         self.focus_turns(false);
         self.overlay = Overlay::None;
         docked_host::hide(self);
+        self.diff_column.enlarged = None;
         self.diff_column.split.shows = shows;
         match self.diff_column.sides.side_of(Content::Diff) {
             Some(diff) if !shows.includes(diff) => self.diff_column.blur(),
@@ -1024,6 +1027,10 @@ impl Shell {
     }
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let side = self.agent_side();
         let other = match side {
             Side::Left => Side::Right,
@@ -1039,6 +1046,10 @@ impl Shell {
 
     /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if view_mode_host::leave(self, window, cx) {
+            self.show_sides(Shows::Both, window, cx);
+            return;
+        }
         let shows = if self.diff_column.split.shows == Shows::Both {
             Shows::only(self.typing_side(window, cx))
         } else {
@@ -1086,7 +1097,9 @@ impl Shell {
             }
             return;
         }
-        let both = self.diff_column.split.shows == Shows::Both && !docked;
+        let both = self.diff_column.split.shows == Shows::Both
+            && !docked
+            && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
         }
@@ -1120,6 +1133,7 @@ impl Shell {
     /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
         self.uncover();
+        self.diff_column.enlarged = None;
         let side = self.agent_side();
         if !self.diff_column.split.shows.includes(side) {
             self.diff_column.reveal(side);
@@ -1690,6 +1704,10 @@ impl Shell {
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.top_line_height() == 0.0 && !self.top_focused {
             return;
+        }
+        // Full draws no top row to take the keyboard
+        if view_mode_host::full(self).is_some() {
+            view_mode_host::leave(self, window, cx);
         }
         if self.top_focused {
             self.focus_top(false);
@@ -2663,7 +2681,6 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
-            .children(artifacts_host::button(self, cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -4847,6 +4864,9 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        if let Some((side, _)) = view_mode_host::on(self, &workspace) {
+            return Some(split_view::side_pane(self, &workspace, side, cx));
+        }
         if let Some(panel) = docked_host::element(self, &workspace, cx) {
             return Some(self.docked_split(&workspace, panel, cx));
         }
@@ -5146,6 +5166,7 @@ impl Shell {
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
+            page: self.browser.size,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5612,11 +5633,15 @@ impl Shell {
             && self.placement(ws) != Placement::Full
             && (side == Side::Right || self.diff_column.header == HeaderRoom::Roomy);
 
-        if offered {
+        let layout = if offered {
             self.side_buttons(side, cx)
         } else {
             Vec::new()
-        }
+        };
+        view_mode_host::buttons(self, side, cx)
+            .into_iter()
+            .chain(layout)
+            .collect()
     }
 
     /// `slot` is the side and whether the keyboard is in it; None while the window shows one pane.
@@ -5809,7 +5834,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.takes_early(event, &key, cx) {
+        if self.takes_early(event, &key, cx) || view_mode_host::key(self, &key, window, cx) {
             return;
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
@@ -6872,8 +6897,13 @@ impl Shell {
         self.removals
             .leaving
             .retain(|ws, before| still_leaving(listed, ws, before));
+        let full = view_mode_host::full(self);
         let main = panel_host::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
+            .or_else(|| {
+                full.as_ref()
+                    .map(|(ws, side)| view_mode_host::area(self, ws, *side, cx))
+            })
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         self.log_standing_failures();
         div()
@@ -6904,10 +6934,13 @@ impl Shell {
             }))
             .bg(rgb(self.theme.color(Token::Deck).hex()))
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
-            .child(self.title_bar(cx))
+            .child(full.as_ref().map_or_else(
+                || self.title_bar(cx),
+                |(ws, side)| view_mode_host::bar(self, ws, *side, cx),
+            ))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar(cx))
+            .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
