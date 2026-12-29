@@ -50,6 +50,7 @@ fn a_repeated_once_event_leaves_one_task_and_one_event() {
         priority: 5,
         summary: "your blocker merged",
         body: "carry on",
+        sender: Sender::Watch,
     };
 
     let pushed = [(), ()].map(|()| push_once(meta.path(), "w1", &once, &SystemPace));
@@ -74,7 +75,7 @@ fn a_message_opens_an_ack_task_and_a_notice_opens_none() {
     assert!(push(
         meta.path(),
         "w1",
-        Notice::Message,
+        Notice::Message(Sender::You),
         "\nship it\nnow",
         &SystemPace
     ));
@@ -95,7 +96,7 @@ fn a_workspace_without_a_record_still_gets_the_event() {
     assert!(push(
         meta.path(),
         "@root",
-        Notice::Message,
+        Notice::Message(Sender::You),
         "hi",
         &SystemPace
     ));

@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "Departure": {
+      "description": "One removed workspace.",
+      "properties": {
+        "atMs": {
+          "description": "In epoch milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/DepartureOutcome"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "outcome",
+        "atMs"
+      ],
+      "type": "object"
+    },
+    "DepartureOutcome": {
+      "examples": [
+        "merged",
+        "closed",
+        "removed",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/departures`: the workspaces removed lately, the last removed first.",
+  "properties": {
+    "departures": {
+      "items": {
+        "$ref": "#/$defs/Departure"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "departures"
+  ],
+  "title": "Departures",
+  "type": "object"
+}

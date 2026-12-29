@@ -534,6 +534,31 @@ impl Edit<'_> {
     }
 }
 
+/// The 1-based line of `path`'s key in `text`, else of its nearest ancestor (a flow mapping has no lines of its own).
+pub(crate) fn key_line_of(text: &str, path: &[&str]) -> Option<usize> {
+    let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut open: Vec<KeyLine> = Vec::new();
+    let mut best: Option<(usize, usize)> = None;
+
+    for (at, key) in block_keys(text, &lines) {
+        open.retain(|parent| parent.indent < key.indent);
+        open.push(key);
+        let depth = open.len();
+
+        if depth <= path.len()
+            && open
+                .iter()
+                .zip(path)
+                .all(|(found, part)| found.key == *part)
+            && best.is_none_or(|(deepest, _)| depth > deepest)
+        {
+            best = Some((depth, at.saturating_add(1)));
+        }
+    }
+
+    best.map(|(_, line)| line)
+}
+
 /// Keeps every other line (comments and layout included). Edits block mappings only.
 ///
 /// # Errors

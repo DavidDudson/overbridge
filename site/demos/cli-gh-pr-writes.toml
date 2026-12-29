@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge gh pr opens and merges a pull request through gh, and the tool list shows the four gh_pr tools."
+width = 1280
+height = 720
+video = "cli-gh-pr-writes-63569858.mp4"
+video_sha256 = "635698581f9ca15529f4af00fda228916d27e67c02e3733827caafff9517ddea"
+poster = "cli-gh-pr-writes-e21ecb1d.png"
+poster_sha256 = "e21ecb1d803839f5c76630a6c15fbc58e69c69de2fe0729050504a1703515879"

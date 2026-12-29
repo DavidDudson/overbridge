@@ -159,7 +159,7 @@ fn parse_ms(text: &str) -> Option<u64> {
 /// `life.sweep-interval` of the root config, read each beat so an edit holds at once; the default
 /// when unset or unreadable, never below the beat.
 fn interval_ms(root: &Path) -> u64 {
-    std::fs::read_to_string(root.join("config.yml"))
+    ob_config::read_root_text(&root.join("config.yml"))
         .ok()
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .and_then(|top| {

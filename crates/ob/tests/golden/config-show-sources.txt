@@ -77,7 +77,6 @@ sandbox.allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/
 sandbox.allow-mcp: []  # default
 sandbox.log-allowed: false  # default
 sandbox.rules: []  # default
-mux.hidden-poll: 30s  # default
 armada.mode: merge  # default
 armada.max-parallel: 4  # default
 automation.max-age: 30d  # default

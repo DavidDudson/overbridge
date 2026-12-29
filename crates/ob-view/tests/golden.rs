@@ -104,6 +104,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-automation" => build(&input, &file, |index: ob_view::automation::Input| {
                 ob_view::automation::automation(index)
             }),
+            "gui-departures" => build(&input, &file, |index: ob_view::departures::Input| {
+                ob_view::departures::departures(&index)
+            }),
             "gui-releases" => build(&input, &file, |index: ob_view::releases::Input| {
                 ob_view::releases::releases(index)
             }),

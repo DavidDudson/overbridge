@@ -8,6 +8,7 @@ paths:
   - "crates/obd-client/**"
   - "crates/ob/src/lib.rs"
   - "crates/obd/**"
+  - "crates/ob-machine/**"
   - "proto/fixtures/webhook/**"
   - "proto/fixtures/reap/**"
   - "proto/fixtures/priority/**"
@@ -43,6 +44,7 @@ paths:
 - Install a route only after `install` has built its service (`Core::set_*`); until then answer as the router does without it. `install` runs on its own task after the socket serves.
 - Keep daemon tests on a short `/tmp` root (`sockaddr_un` length). Never touch `umask`; it is process-wide.
 - Exit the daemon when its own executable was removed (`worker_file`). Also exit, on the second reading in a row, when another start took its pid file or socket (`HoldTracker`). `obd serve` exits 0 when a live holder has the pid file.
+- Keep the machine passes and the reaper in `ob-machine`, which never depends on `obd`: it reads what the daemon holds through a port (`tops::TopData`).
 - Keep daemon logic pure over injected ports (`Deps`, `Os`, `Effects`, `WatchPort`, `Cargo`-style traits); put I/O in the `*_run.rs` shell. Keep each port trait at five methods or fewer (`trait-size`).
 - Build the `/ws/<ws>/spawn/agent` spec in process with `ob_launch::spawn_spec` on a blocking thread under a 30 s limit, never in a child. Keep the answers 400 `bad workspace name`, 404 `no workspace <ws>`, 502 `{error}`.
 - Never gate a handle in `prlist_run::install` on the upstream: obd runs with none, and a handle behind it is a duty that never runs. Install a duty that needs no `gh` token (sweep, keep, wake) before the `gh` gate, with a case in the `install` test.
@@ -57,7 +59,7 @@ paths:
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).
 - Keep the restart state of pressure (counters, sleepers, paused) and CPU priority (background pids) in `reclaim.json`, under `pressure` and `background`; write it only through `patch_doc` (`pressure_state.rs`).
 - Ask for no user question in the notice for a stopped process: it resumes by itself. For a killed process that is neither a check nor a build tool, have the agent report it in its reply and ask only when it cannot go on.
-- Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/obd/tests` replay them.
+- Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/ob-machine/tests` (reap, priority, reclaim) and `crates/obd/tests` (webhook) replay them.
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated four hours (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
 - Send `gh` mentions, PR list and item reads through the shared client and rate gate. A rate-limit failure feeds the gate; a paused gate serves cache and runs no unforced read.

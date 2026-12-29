@@ -1,11 +1,11 @@
 //! Golden cases in `proto/fixtures/priority/cases.json` (the source of truth, edited by hand when the rule changes).
 use std::collections::HashSet;
 
-use ob_proc::model::EnvProc;
-use obd::priority::{
+use ob_machine::priority::{
     self, BackgroundPolicy, ClassTarget, armada_target, class_target, class_targets,
     protected_pids, workspace_of,
 };
+use ob_proc::model::EnvProc;
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
 

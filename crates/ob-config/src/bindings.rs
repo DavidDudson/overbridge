@@ -5,32 +5,10 @@ use serde_json::Value;
 use crate::window_keys::window_owner;
 
 /// In the order conflicts are listed.
-const PANES: [(&str, &str); 4] = [
-    ("sidebar", "sidebar"),
+const PANES: [(&str, &str); 3] = [
     ("tickets", "Work pane"),
     ("prs", "PRs pane"),
     ("gui", "window"),
-];
-
-const SIDEBAR_KEYS: &[(&str, &str)] = &[
-    ("j", "next tab"),
-    ("k", "previous tab"),
-    ("h", "tab history back"),
-    ("l", "tab history forward"),
-    ("q", "quit"),
-    ("?", "help"),
-    ("a", "next tab needing you"),
-    ("p", "the Perf tab"),
-    ("A", "the artifacts viewer"),
-    ("R", "review proposals"),
-    ("f", "focus"),
-    ("v", "compact / wide cards"),
-    ("z", "freeze"),
-    ("d", "kill"),
-    ("s", "sort order"),
-    ("b", "group by decorator / lanes"),
-    ("n", "new workspace"),
-    (" ", "expand this card"),
 ];
 
 const TICKET_KEYS: &[(&str, &str)] = &[
@@ -93,7 +71,6 @@ pub fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
     }
 
     let table = match pane {
-        "sidebar" => SIDEBAR_KEYS,
         "tickets" => TICKET_KEYS,
         _ => PR_KEYS,
     };

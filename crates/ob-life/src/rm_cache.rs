@@ -108,22 +108,47 @@ pub(crate) fn claimed_cache(mut cache: Record, claims: &[Claim]) -> Record {
     if !truthy(cache.get("merged")) && !truthy(cache.get("prsOpen")) {
         return cache;
     }
+    if moved(&cache, claims) {
+        cache.shift_remove("merged");
+        cache.shift_remove("prsOpen");
+    }
+
+    cache
+}
+
+/// Whether a claim left the branch the cache was built for.
+fn moved(cache: &Record, claims: &[Claim]) -> bool {
     let branches = cache.get("branches").and_then(Value::as_object);
-    let moved = claims.iter().any(|claim| {
+
+    claims.iter().any(|claim| {
         claim.branch.as_deref().is_some_and(|branch| {
             branches
                 .and_then(|built| built.get(&claim.repo))
                 .and_then(Value::as_str)
                 != Some(branch)
         })
-    });
+    })
+}
 
-    if moved {
-        cache.shift_remove("merged");
-        cache.shift_remove("prsOpen");
-    }
+/// Whether a claimed PR closed unmerged and no PR of its stack is still open.
+fn has_closed_pr(cache: &Record, claims: &[Claim]) -> bool {
+    let prs: Vec<(bool, Option<&str>)> = cache
+        .get("links")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|link| {
+            let claimed = link.get("pr")?.get("claimed") != Some(&Value::Bool(false));
 
-    cache
+            Some((claimed, link.get("status").and_then(Value::as_str)))
+        })
+        .collect();
+
+    prs.contains(&(true, Some("closed")))
+        && prs
+            .iter()
+            .all(|(_, state)| matches!(state, Some("closed" | "merged")))
+        && !moved(cache, claims)
 }
 
 /// Whether the cache says every claimed PR merged.
@@ -137,11 +162,13 @@ pub(crate) fn has_open_pr(cache: &Record) -> bool {
 }
 
 /// What the PRs of a finished workspace came to.
-pub(crate) fn pr_fate(cache: &Record) -> Option<&'static str> {
+pub(crate) fn pr_fate(cache: &Record, claims: &[Claim]) -> Option<&'static str> {
     if has_merged(cache) {
         Some("merged")
     } else if has_open_pr(cache) {
         Some("open")
+    } else if has_closed_pr(cache, claims) {
+        Some("closed")
     } else {
         None
     }
@@ -213,6 +240,14 @@ mod tests {
         value.as_object().cloned().unwrap_or_default()
     }
 
+    fn claim(branch: &str) -> Vec<Claim> {
+        vec![Claim {
+            repo: "app".to_owned(),
+            branch: Some(branch.to_owned()),
+            pr: None,
+        }]
+    }
+
     #[rstest]
     #[case(json!({"title": "feat(ui): add dark mode"}), "add dark mode")]
     #[case(json!({"title": "Fix!: crash"}), "crash")]
@@ -224,6 +259,32 @@ mod tests {
     #[case(json!({}), "w1")]
     fn a_label_drops_the_id_and_the_prefix(#[case] raw: Value, #[case] want: &str) {
         assert_eq!(sidebar_label("w1", &cache(&raw)), want);
+    }
+
+    #[rstest]
+    #[case::unstacked(&[("closed", None)], "feat/x", Some("closed"))]
+    #[case::closed(&[("closed", Some(true))], "feat/x", Some("closed"))]
+    #[case::closed_above_a_merged_layer(&[("merged", Some(false)), ("closed", Some(true))], "feat/x", Some("closed"))]
+    #[case::one_still_open(&[("closed", Some(true)), ("pending", Some(true))], "feat/x", None)]
+    #[case::another_layer_open(&[("closed", Some(true)), ("pending", Some(false))], "feat/x", None)]
+    #[case::not_the_claimed_pr(&[("closed", Some(false))], "feat/x", None)]
+    #[case::the_claim_moved_on(&[("closed", Some(true))], "feat/y", None)]
+    fn a_closed_pr_is_its_fate(
+        #[case] links: &[(&str, Option<bool>)],
+        #[case] branch: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let links: Vec<Value> = links
+            .iter()
+            .map(|(status, claimed)| {
+                let pr = claimed.map_or_else(|| json!({}), |claimed| json!({"claimed": claimed}));
+
+                json!({"status": status, "pr": pr})
+            })
+            .collect();
+        let held = cache(&json!({"links": links, "branches": {"app": "feat/x"}}));
+
+        assert_eq!(pr_fate(&held, &claim(branch)), want);
     }
 
     #[rstest]
@@ -239,13 +300,6 @@ mod tests {
     fn a_moved_claim_drops_what_the_old_branch_said() {
         let built =
             cache(&json!({"merged": {"app": "a"}, "prsOpen": true, "branches": {"app": "feat/x"}}));
-        let claim = |branch: &str| {
-            vec![Claim {
-                repo: "app".to_owned(),
-                branch: Some(branch.to_owned()),
-                pr: None,
-            }]
-        };
 
         assert_eq!(claimed_cache(built.clone(), &claim("feat/x")), built);
         assert_eq!(

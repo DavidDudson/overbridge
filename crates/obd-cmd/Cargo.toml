@@ -18,7 +18,7 @@ ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
 ob-proc = { path = "../ob-proc" }
 ob-work = { path = "../ob-work" }
-obd = { path = "../obd" }
+ob-machine = { path = "../ob-machine" }
 serde_json.workspace = true
 tokio.workspace = true
 

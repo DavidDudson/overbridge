@@ -89,9 +89,13 @@ impl<'a> RootCache<'a> {
                     .unwrap_or_default()
             }),
             Box::new(|path| {
-                std::fs::metadata(path)
-                    .and_then(|meta| meta.modified())
-                    .ok()
+                let modified = |file: &Path| {
+                    std::fs::metadata(file)
+                        .and_then(|meta| meta.modified())
+                        .ok()
+                };
+
+                modified(path).max(modified(&ob_config::app_settings_file(path)))
             }),
             Box::new(load),
         )

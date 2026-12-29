@@ -63,8 +63,8 @@ prompt and no status line entry.
   work is only the tools it calls (`tools.Skill`, `tools.AskUserQuestion`, `tools.mcp__…`: each draws its own row), are hidden unless one fails.
   A `Poll` that delivered an event (a script's result, a notification) draws, since it is where that output shows. A script that also runs a
   shell (`$`, `tools.Bash`, `tools.Monitor`) or the file helpers, or plain JS with no tool call, keeps its `Run` row.
-- Each file change runs `overbridge diff focus <file>`: an open `overbridge diff viewer` re-reads git and jumps to that file (held while a
-  targeted panel is open, applied when it closes). In the viewer, `[` and `]` step back and forward through the recent files.
+- Each file change runs `overbridge diff focus <file>`: the window's diff re-reads git and jumps to that file (held while a
+  targeted panel is open, applied when it closes).
 
 It ships with overbridge: every workspace Claude loads it from the installed package, so an upgrade brings the new version. To work on it, link
 your checkout over it with `overbridge mods install ./mods/compact-work --name compact-work-dev` (from outside a workspace; agents cannot install

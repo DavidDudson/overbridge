@@ -37,6 +37,39 @@
       "title": "obd serves the status",
       "kind": "ac",
       "created": "2026-12-23T10:00:00.000Z"
+    },
+    {
+      "id": 5,
+      "title": "Read the code",
+      "kind": "impl",
+      "created": "2026-12-23T10:00:00.000Z",
+      "startedAt": "2026-12-23T10:05:00.000Z",
+      "resolution": {
+        "result": "done",
+        "at": "2026-12-23T11:00:00.000Z"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Answer the review",
+      "kind": "ack",
+      "created": "2026-12-23T10:00:00.000Z",
+      "resolution": {
+        "result": "skipped",
+        "note": "no review",
+        "at": "2026-12-23T11:00:00.000Z"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Merge main",
+      "kind": "conflict",
+      "created": "2026-12-23T10:00:00.000Z",
+      "resolution": {
+        "result": "obsolete",
+        "note": "no conflict",
+        "at": "2026-12-23T11:00:00.000Z"
+      }
     }
   ]
 }

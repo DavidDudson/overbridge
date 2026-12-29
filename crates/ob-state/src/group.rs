@@ -315,7 +315,8 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
         "pending.stuck" | "failure.unsaved" => Group::Stuck,
         "failure.ci" => Group::CiFailing,
         "failure.conflict" => Group::Conflict,
-        "failure.changes" => Group::ChangesRequested,
+        // a queued or running check is activity, which outranks requested changes
+        "failure.changes" if !has(facts, &["checks"]) => Group::ChangesRequested,
         "pending.review" | "ready.mergeable" => Group::ReviewReady,
         // only Claude itself working burns tokens: these mean it stopped or is blocked on a check
         "wait.check" | "run.check" => Group::WaitingOnChecks,
@@ -458,6 +459,10 @@ mod tests {
 
     #[test]
     fn precedence_when_in_two_states() {
+        assert_eq!(
+            group_of(&facts("failure.changes", &[("checks", 1)])),
+            Group::WaitingOnChecks
+        );
         let both = [
             ("question", 9),
             ("comment-approval", 9),

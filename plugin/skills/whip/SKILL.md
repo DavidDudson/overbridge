@@ -32,7 +32,7 @@ It reads the state file, git in each claimed worktree and one cached `pr-state` 
 
 - `send: true`: `lines` are the findings, in the order the message lists them. These are proposals waiting on the user, draft, conflict, review feedback, behind, red build, uncommitted changes, commits with no PR, and item not yet shipped.
 - `send: false`: `reason` says why it is done or waiting. Values are `detached, no claim`, `on main, no changes`, `merged`, `mergeable, awaiting merge`, `CI running`, `pending (blocked)`, `pending (UNKNOWN)`, `held draft` and, for a held workspace, `paused`, `iceboxed` or `in local review`.
-- When `reason` is `held draft`, say "held draft" in the table's reason. The plan leaves out a held draft's draft, conflict, behind and red-build lines, because a fix only starts CI on a draft nobody is moving. The user wakes one from @prs (`W`) or asks its workspace directly.
+- When `reason` is `held draft`, say "held draft" in the table's reason. The plan leaves out a held draft's draft, conflict, behind and red-build lines, because a fix only starts CI on a draft nobody is moving. The user wakes one from the PR's More menu in the window, or asks its workspace directly.
 - A workspace with proposals is never skipped.
 
 ## 2. Match sessions

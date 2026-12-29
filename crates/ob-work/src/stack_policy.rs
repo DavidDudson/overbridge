@@ -73,8 +73,9 @@ fn section_of(
     root: Option<&Value>,
     (owner, repo): (Option<&str>, Option<&str>),
     file: Option<&Value>,
+    app: Option<&Value>,
 ) -> Result<StackSection, String> {
-    let layers = ob_config::layers_for(root, owner, repo, file);
+    let layers = ob_config::with_app(ob_config::layers_for(root, owner, repo, file), app, repo);
 
     ob_config::load_section::<StackSection>(&layers)
         .and_then(StackSection::checked)
@@ -117,6 +118,7 @@ pub(crate) fn section(env: &Env, dir: &Path) -> Result<StackSection, String> {
     let root_file = env.root.join(ob_config::ROOT_CONFIG_FILE);
     let top = read_yaml(&root_file)?;
     let own = read_yaml(&dir.join(ob_config::CONFIG_FILE))?;
+    let app = ob_config::read_app_settings(&root_file).map_err(|fault| fault.to_string())?;
     let repo = ob_cli::env::repo_of(&env.root, dir);
     let owner = match repo.as_deref() {
         Some(name) => {
@@ -131,6 +133,7 @@ pub(crate) fn section(env: &Env, dir: &Path) -> Result<StackSection, String> {
         top.as_ref(),
         (owner.as_deref(), repo.as_deref()),
         own.as_ref(),
+        app.as_ref(),
     )
 }
 
@@ -269,7 +272,7 @@ mod tests {
     fn the_repo_file_overrides_the_root_default() {
         let root = json!({"stack": {"intensity": "high", "max-depth": 3}});
         let file = json!({"stack": {"style": "none", "thresholds": {"max-lines": 900}}});
-        let got = section_of(Some(&root), (None, None), Some(&file)).expect("loads");
+        let got = section_of(Some(&root), (None, None), Some(&file), None).expect("loads");
         let policy = Policy::of(&got);
 
         assert_eq!(
@@ -287,7 +290,7 @@ mod tests {
     fn a_repo_entry_in_the_root_config_beats_the_root_top_level() {
         let root =
             json!({"stack": {"max-depth": 3}, "repos": {"app": {"stack": {"max-depth": 0}}}});
-        let got = section_of(Some(&root), (None, Some("app")), None).expect("loads");
+        let got = section_of(Some(&root), (None, Some("app")), None, None).expect("loads");
 
         assert_eq!(got.max_depth, 0);
     }
@@ -296,6 +299,6 @@ mod tests {
     fn a_bad_repo_file_is_refused() {
         let file = json!({"stack": {"thresholds": {"min-lines": 5000}}});
 
-        section_of(None, (None, None), Some(&file)).unwrap_err();
+        section_of(None, (None, None), Some(&file), None).unwrap_err();
     }
 }

@@ -261,6 +261,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 
     match words.as_slice() {
         ["gh", "api", rest @ ..] => gh_api::run(env, server, rest, io),
+        // ob-life serves the PR writes
+        ["gh", "pr", ..] => Exit::Fallback,
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),

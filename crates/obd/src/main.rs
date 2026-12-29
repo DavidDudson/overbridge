@@ -15,8 +15,8 @@ use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
 use ob_fs::liveness::pid_alive;
+use ob_machine::pass;
 use obd::daemon::{Config, Daemon, UpstreamConfig};
-use obd::pass;
 use obd::ticker::SUPPORTED;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::fmt::writer::MakeWriterExt as _;

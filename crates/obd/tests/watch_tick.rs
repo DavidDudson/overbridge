@@ -3,10 +3,10 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use ob_automation::{AutomationSection, Log, Note, Outcome, Query};
+use ob_machine::pass;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{MainBreak, PrFacts, WatchConfig};
-use obd::pass;
 use obd::watch_nudge::StackLayer;
 use obd::watch_tick::{
     AgentInfo, HeldContext, WatchActs, WatchAgents, WatchJournal, WatchPrs, WatchReport,

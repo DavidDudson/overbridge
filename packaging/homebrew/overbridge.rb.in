@@ -32,7 +32,6 @@ class Overbridge < Formula
   end
 
   depends_on "gh"
-  depends_on "tmux"
 
   def install
     if build.head?

@@ -2190,7 +2190,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane without a workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
+            "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2745,7 +2745,7 @@
               "properties": {
                 "component": {
                   "type": "string",
-                  "description": "server, sidebar, panes, watch, sweep, reclaim, priority, usage or reap [string]"
+                  "description": "server, watch, sweep, reclaim, priority, usage or reap [string]"
                 },
                 "lines": {
                   "anyOf": [
@@ -3114,6 +3114,195 @@
             },
             "annotations": {
               "readOnlyHint": true
+            }
+          },
+          {
+            "name": "gh_pr_create",
+            "description": "Open a PR with gh pr create, then record it against the workspace.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "PR title [string, e.g. \"feat: add it\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "PR body [string, e.g. \"Why, in short sentences\"]"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "Base branch [string, e.g. \"main\"]"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "Head branch [string, e.g. \"feat/x\"]"
+                },
+                "draft": {
+                  "type": "boolean",
+                  "description": "Open as a draft [boolean, e.g. true]"
+                },
+                "fill": {
+                  "type": "boolean",
+                  "description": "Title and body from the commits [boolean, e.g. true]"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Labels, comma-separated [string, e.g. \"bug\"]"
+                },
+                "reviewer": {
+                  "type": "string",
+                  "description": "Logins to request, comma-separated [string, e.g. \"octocat\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "gh_pr_edit",
+            "description": "Change a PR's title, body, base, labels or reviewers with gh pr edit.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "PR number; omit for the current branch's PR [number or string, e.g. \"12\"]"
+                },
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "New title [string, e.g. \"feat: add it\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "New body [string, e.g. \"Why, in short sentences\"]"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "New base branch [string, e.g. \"main\"]"
+                },
+                "add-label": {
+                  "type": "string",
+                  "description": "Labels to add, comma-separated [string, e.g. \"bug\"]"
+                },
+                "remove-label": {
+                  "type": "string",
+                  "description": "Labels to remove, comma-separated [string, e.g. \"triage\"]"
+                },
+                "add-reviewer": {
+                  "type": "string",
+                  "description": "Logins to request, comma-separated [string, e.g. \"octocat\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "gh_pr_ready",
+            "description": "Mark a draft PR ready for review with gh pr ready.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "PR number; omit for the current branch's PR [number or string, e.g. \"12\"]"
+                },
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "undo": {
+                  "type": "boolean",
+                  "description": "Turn it back into a draft [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "gh_pr_merge",
+            "description": "Merge a PR, or set auto-merge, with gh pr merge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "PR number; omit for the current branch's PR [number or string, e.g. \"12\"]"
+                },
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "squash": {
+                  "type": "boolean",
+                  "description": "Squash and merge [boolean, e.g. true]"
+                },
+                "merge": {
+                  "type": "boolean",
+                  "description": "Merge with a merge commit [boolean, e.g. true]"
+                },
+                "rebase": {
+                  "type": "boolean",
+                  "description": "Rebase and merge [boolean, e.g. true]"
+                },
+                "auto": {
+                  "type": "boolean",
+                  "description": "Merge once requirements pass [boolean, e.g. true]"
+                },
+                "disable-auto": {
+                  "type": "boolean",
+                  "description": "Turn auto-merge off [boolean, e.g. true]"
+                },
+                "delete-branch": {
+                  "type": "boolean",
+                  "description": "Delete the branch after the merge [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
             }
           },
           {

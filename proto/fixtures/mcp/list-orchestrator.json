@@ -1538,7 +1538,7 @@
           },
           {
             "name": "propose_review",
-            "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane without a workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
+            "description": "Show the user the proposals one at a time in the workspace's diff pane and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1771,7 +1771,7 @@
               "properties": {
                 "component": {
                   "type": "string",
-                  "description": "server, sidebar, panes, watch, sweep, reclaim, priority, usage or reap [string]"
+                  "description": "server, watch, sweep, reclaim, priority, usage or reap [string]"
                 },
                 "lines": {
                   "anyOf": [

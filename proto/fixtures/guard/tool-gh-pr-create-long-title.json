@@ -1,0 +1,20 @@
+{
+  "name": "tool-gh-pr-create-long-title",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "mcp__overbridge__gh_pr_create",
+    "tool_input": {
+      "title": "feat: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "the PR title is 86 characters. Keep it to 72 or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
+  }
+}

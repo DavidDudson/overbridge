@@ -388,6 +388,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
 
@@ -666,7 +667,7 @@ ide: vscode           # vscode | zed | webstorm | none
 
 Ready-made files for a GitHub and a Jira repo are in [configure a repo](https://daviddudson.github.io/overbridge/docs/guides/configure/).
 
-Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`mux`](config-sections-reference.md#mux) (hidden-tab polling), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
+Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
 
 ### Dev shells
 
@@ -929,7 +930,7 @@ repos:
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
-| `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
+| `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
 
@@ -1235,7 +1236,7 @@ GUI F5: main CI of claimed repos. `overbridge ci main [repo] [--logs]` (tool `ma
 
 ### Finished screen
 
-GUI F8: removed workspaces with their ending, steps, outputs and links.
+GUI F8: removed workspaces under Today, This week and Earlier, each with its ticket, repo and priority. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), then its steps, outputs and links. A fact that was never captured reads "not recorded".
 
 ### Audit screen
 
@@ -1383,6 +1384,8 @@ Retention: [`automation`](config-sections-reference.md#automation).
 Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--body`, `--comments` for the newest 30 conversation comments), `gh diff <n>` (one PR's diff, cached by its head commit), `pr-state [<n>...]`, `linked <n>...`, `prs --head|--search|--base`, `search <query>`, `list [--label --assignee --state]`. Flags: `--repo`, `--json`, `--fields`, `--body`, `--fresh` (read live). Each line says `(live)` or `(cached <age>)`, except `gh diff`, which prints the bare diff; with no server it reads once, uncached.
 
 `overbridge gh api <endpoint>` takes `gh api`'s flags and prints what it prints. REST `GET`s and GraphQL queries are served from the same cache (`--fresh` reads live, stderr says when an answer was cached). Writes, `--input` and `@file` values, downloads and calls with `GH_HOST` or `GH_TOKEN` set run `gh` directly, and a write drops the cached reads. The `gh_api` tool only reads.
+
+`overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
 
 From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
 

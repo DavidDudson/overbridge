@@ -1,0 +1,52 @@
+{
+  "cleanups": [
+    {
+      "ws": "web-4130",
+      "label": "web-4130",
+      "atMs": 1798334000000,
+      "outcome": "removed",
+      "cause": "kill"
+    },
+    {
+      "ws": "web-4131",
+      "label": "web-4131",
+      "atMs": 1798334200000,
+      "outcome": "removed",
+      "cause": "merged"
+    },
+    {
+      "ws": "web-4132",
+      "label": "web-4132",
+      "atMs": 1798334400000,
+      "outcome": "removed",
+      "cause": "watching",
+      "pr": "open"
+    },
+    {
+      "ws": "web-4133",
+      "label": "web-4133",
+      "atMs": 1798334600000,
+      "outcome": "failed",
+      "cause": "cleanup"
+    },
+    {
+      "ws": "web-4134",
+      "label": "web-4134",
+      "atMs": 1798334800000,
+      "outcome": "removed",
+      "cause": "cleanup",
+      "pr": "closed"
+    },
+    {
+      "ws": "torn"
+    },
+    {
+      "ws": "web-4136",
+      "label": "web-4136",
+      "atMs": 1798335000000,
+      "outcome": "removed",
+      "cause": "cleanup",
+      "pr": "merged"
+    }
+  ]
+}

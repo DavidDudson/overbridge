@@ -78,7 +78,7 @@ pub(crate) fn open_window(
     let runtime = (ctx.var)("XDG_RUNTIME_DIR")
         .filter(|dir| !dir.is_empty())
         .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    let socket = obd::files::socket_path(
+    let socket = ob_daemon_proto::files::socket_path(
         &ctx.env.root,
         "server",
         rustix::process::getuid().as_raw(),

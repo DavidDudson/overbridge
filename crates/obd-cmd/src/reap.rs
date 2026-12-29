@@ -1,9 +1,9 @@
 //! `overbridge reap [--dry-run]`: stop the processes of gone workspaces and move aside the folders only they kept alive.
 
 use ob_cli::Env;
+use ob_machine::reap::Report;
+use ob_machine::reap_run::{enabled, reaped_dir, run_reported};
 use ob_proc::model::ProcInfo;
-use obd::reap::Report;
-use obd::reap_run::{enabled, reaped_dir, run_reported};
 
 use crate::{Exit, Io, scan};
 
@@ -132,8 +132,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use ob_machine::reap::Failed;
     use ob_proc::tree::Orphans;
-    use obd::reap::Failed;
     use pretty_assertions::assert_eq;
     use serde_json::Value;
 

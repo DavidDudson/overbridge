@@ -16,7 +16,7 @@ use crate::env::Env;
 use crate::history::{MAX_FILE_BYTES, append_trim, store_file};
 
 pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
-    let text = fs::read_to_string(root.join("config.yml")).ok()?;
+    let text = ob_config::read_root_text(&root.join("config.yml")).ok()?;
 
     let parsed = text.contains("sandbox") || text.contains("webhooks");
     let json = if parsed {

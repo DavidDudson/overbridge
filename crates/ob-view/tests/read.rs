@@ -1397,6 +1397,56 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
     Ok(())
 }
 
+#[rstest::rstest]
+#[case::agent_working("busy", Some(true))]
+#[case::agent_idle("idle", None)]
+fn a_pr_row_is_busy_while_its_workspace_is_not_idle(
+    #[case] state: &str,
+    #[case] want: Option<bool>,
+) -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join(".overbridge");
+    let meta = meta.as_path();
+    fs::create_dir_all(meta).map_err(|err| err.to_string())?;
+    fs::write(
+        dir.path().join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
+    // #7 sits above #6 in one stack; the claim names only #7
+    let bare = dir.path().join(".bare/app.git");
+    fs::create_dir_all(&bare).map_err(|err| err.to_string())?;
+    fs::write(
+        bare.join("gh-stack"),
+        r#"{"stacks":[{"trunk":{"branch":"main"},"branches":[{"branch":"a","pullRequest":{"number":6}},{"branch":"b","pullRequest":{"number":7}}]}]}"#,
+    )
+    .map_err(|err| err.to_string())?;
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {"app": {"branch": "b", "pr": 7}}}}}),
+    )?;
+    put(
+        meta,
+        "agent/ws1.json",
+        &json!({"state": state, "since": NOW}),
+    )?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({"at": NOW, "rows": [{
+            "repo": "Acme/App", "number": 6, "title": "t", "url": "u", "author": "me",
+            "draft": false, "updatedAt": "2026-12-01T00:00:00Z", "decision": "CHANGES_REQUESTED",
+        }]}),
+    )?;
+
+    let view = get(meta, "prs/prs").map_err(|err| err.to_string())?;
+    let row = field(&view, "rows")?.get(0).ok_or("no row")?;
+
+    assert_eq!(row.get("busy").and_then(Value::as_bool), want);
+    Ok(())
+}
+
 #[test]
 fn an_armada_summary_reads_the_last_closed_record_and_counts_tokens_since_the_ticket_began() -> Res
 {

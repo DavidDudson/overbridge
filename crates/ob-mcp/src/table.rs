@@ -55,6 +55,9 @@ pub struct Flag {
     pub kind: FlagType,
     #[serde(default)]
     pub example: Option<Json>,
+    /// An empty string is a value to pass on, such as a body to clear.
+    #[serde(default, rename = "allowEmpty")]
+    pub allow_empty: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -188,6 +191,20 @@ mod tests {
 
             assert_eq!(added.get(..hint.len()), Some(hint), "{tool} {text}");
         }
+    }
+
+    #[test]
+    fn an_empty_pr_body_is_passed_on_and_an_empty_title_is_not() {
+        let table = Table::embedded().unwrap();
+        let spec = table
+            .tools
+            .iter()
+            .find(|spec| spec.tool == "gh_pr_edit")
+            .unwrap();
+        let given = Json::parse(r#"{"number":12,"title":"","body":""}"#).unwrap();
+        let argv = crate::args::to_argv(&table, spec, &given).unwrap();
+
+        assert_eq!(argv, ["gh", "pr", "edit", "--body", "", "12"]);
     }
 
     #[test]

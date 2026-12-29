@@ -17,8 +17,10 @@ on:
 permissions:
   contents: read
 
+# On main a newer push replaces the waiting run, so a burst of merges cannot bury the head's run. A rerun on main
+# gets its own group, so rerunning an older commit cannot replace it.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'push' && github.run_attempt > 1 && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

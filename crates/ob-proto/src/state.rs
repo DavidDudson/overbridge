@@ -56,7 +56,7 @@ open_enum! {
 
 open_enum! {
     /// What became of a removed workspace's PR.
-    PrFate { Open => "open", Merged => "merged" }
+    PrFate { Open => "open", Merged => "merged", Closed => "closed" }
 }
 
 open_enum! {

@@ -12,7 +12,7 @@ paths:
 - Let `prs act ready|no-auto` expand a stacked PR to every layer, and `merge|auto` act on its bottom layer only, moving it off a merged base first, so each frontend sends one call and shows one result.
 
 - Start an orchestration tab's name with `@` so it never matches `NAME_RE`.
-- Count digits for workspaces only. Orchestration cards have no digit or glyph and are one line.
+- Keep orchestration cards to one line with no glyph.
 - Check `isOrchestrationTab` in every removal path.
 - Keep the orchestrator guard an allow list that fails closed. `OVERBRIDGE_TAB` without `OVERBRIDGE_NAME` selects it.
 - Route a PR request to the workspace already claiming its head branch, and start a workspace only when none holds it.

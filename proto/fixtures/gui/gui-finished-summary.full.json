@@ -3,6 +3,25 @@
   "title": "Cache the list",
   "ended": "merged",
   "at": 1000,
+  "facts": {
+    "repos": [
+      "app"
+    ],
+    "item": "1",
+    "priority": "High",
+    "prTitle": "Cache the list",
+    "prUrl": "https://example.com/pr/12",
+    "prState": "merged",
+    "by": "sam",
+    "added": 86,
+    "removed": 23,
+    "agentMs": 840000,
+    "waitingMs": 120000,
+    "toolCalls": 57,
+    "contextPct": 46,
+    "checksPassed": 4,
+    "checksFailed": 0
+  },
   "steps": [
     {
       "key": "plan",

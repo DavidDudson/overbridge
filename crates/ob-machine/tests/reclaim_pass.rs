@@ -3,14 +3,14 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use ob_proc::usage;
-use ob_proto::history::ReclaimRecord;
-use obd::pressure_state::{PressureState, Sleeper};
-use obd::reclaim::{self, Machine, Streak};
-use obd::reclaim_pass::{
+use ob_machine::pressure_state::{PressureState, Sleeper};
+use ob_machine::reclaim::{self, Machine, Streak};
+use ob_machine::reclaim_pass::{
     Effects, Os, PressureDeps, PressureOutcome, ReclaimDeps, Sig, pressure_pass, reclaim_pass,
 };
-use obd::usage_record::{CpuTimes, MachineRaw};
+use ob_machine::usage_record::{CpuTimes, MachineRaw};
+use ob_proc::usage;
+use ob_proto::history::ReclaimRecord;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -581,7 +581,7 @@ fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_op
     let value = fixture()?;
     let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[]);
-    let paused = obd::pressure_state::Paused {
+    let paused = ob_machine::pressure_state::Paused {
         ws: "low".to_owned(),
         since: 1.0,
         idle: None,

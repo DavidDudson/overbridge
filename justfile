@@ -106,7 +106,7 @@ gui-dev scenario="full":
 gui-run scenario="full":
     OB_GUI_STUB={{scenario}} cargo run -p ob-gui
 
-# The window against the real obd on a throwaway root: seeded workspaces and agents, a gh shim that refuses writes, no tmux or
+# The window against the real obd on a throwaway root: seeded workspaces and agents, a gh shim that refuses writes, no
 # network, nothing of yours touched. Slower to start than the stub; use it to see the real daemon's shapes and change stream.
 gui-dev-live:
     cargo build -p obd -p ob-gui

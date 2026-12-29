@@ -101,6 +101,20 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     )
 }
 
+/// The review, title and deny rules of a `gh pr` write asked for through a native tool, read as its command.
+pub(crate) fn pr_write_refusal(command: &str, ctx: &crate::tools::Ctx) -> Option<String> {
+    if ctx.setting == Setting::Review {
+        return Some(REVIEW_BLOCK.to_owned());
+    }
+    if let Some(title) = title_refusal(&command_invocations(command)) {
+        return Some(title);
+    }
+    match deny::first_match(&ctx.deny, command) {
+        Ok(reason) => reason.map(str::to_owned),
+        Err((rule, err)) => Some(unreadable_rule(rule, &err)),
+    }
+}
+
 /// A later block wins over the advice.
 fn advised(advice: &[String]) -> Verdict {
     if advice.is_empty() {

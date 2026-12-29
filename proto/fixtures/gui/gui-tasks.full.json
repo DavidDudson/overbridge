@@ -38,5 +38,52 @@
         "kind": "ac"
       }
     ]
-  }
+  },
+  "all": [
+    {
+      "id": 1,
+      "title": "Add the store",
+      "kind": "impl",
+      "result": "failed",
+      "note": "tests red"
+    },
+    {
+      "id": 2,
+      "title": "Commit it",
+      "kind": "commit"
+    },
+    {
+      "id": 3,
+      "title": "Read the CI result",
+      "kind": "ci",
+      "result": "blocked",
+      "note": "no access"
+    },
+    {
+      "id": 4,
+      "title": "obd serves the status",
+      "kind": "ac"
+    },
+    {
+      "id": 5,
+      "title": "Read the code",
+      "kind": "impl",
+      "result": "done",
+      "startedAt": "2026-12-23T10:05:00.000Z"
+    },
+    {
+      "id": 6,
+      "title": "Answer the review",
+      "kind": "ack",
+      "result": "skipped",
+      "note": "no review"
+    },
+    {
+      "id": 7,
+      "title": "Merge main",
+      "kind": "conflict",
+      "result": "obsolete",
+      "note": "no conflict"
+    }
+  ]
 }

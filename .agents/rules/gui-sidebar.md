@@ -27,11 +27,11 @@ paths:
 
 - On the Orchestrator screen, put the collapsed sidebar (`rail::plates`, without its toggle) in the sidebar's place and show the list's status, prompt and notice beside the pane.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by group alone and keep the server's order inside one.
-- Head the workspace list with the TUI's sections, `ob_state::Group::label`, open at start only for groups in `Block::NeedsYou`. A folded head shows its group's badge, drawn with `PlateState::of`. Rows marked `review` are headed `ob_state::REVIEWS`, unranked, after every group. Any other row without a group gets no head.
+- Head the workspace list with `ob_state::Group::label`, open at start only for groups in `Block::NeedsYou`. A folded head shows its group's badge, drawn with `PlateState::of`. Rows marked `review` are headed `ob_state::REVIEWS`, unranked, after every group. Any other row without a group gets no head.
 - A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. For the workspaces list the view reads cached decorator records and never runs a decorator; obd's `pane_run.rs` runs them on its own beat.
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
-- Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
+- Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`.
 - Collapse the sidebar on every screen that draws the list other than Fleet and Armada, which lists as Fleet does; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`). Fleet starts expanded, and a toggle on the Orchestrator screen does nothing.
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Show Fleet's plates and counts in the collapsed sidebar on every screen but Reviews, which shows the review workspaces. A click on a plate opens its workspace and one on a count opens the state's first in list order, each on the screen that lists it.
