@@ -4,6 +4,7 @@ paths:
   - "crates/ob-diffview/**"
   - "crates/ob-items/**"
   - "crates/ob-git/**"
+  - "crates/obd/src/diff_items.rs"
   - "crates/ob-work/src/viewer/**"
   - "crates/ob-work/src/local_review/**"
   - "crates/ob-localreview/**"

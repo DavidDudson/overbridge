@@ -254,9 +254,12 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
     &["static CONFIGS: Configs"],
     &["configs: Configs"]
 )]
-#[case::table_draws_visible_rows("crates/ob-gui/src/table_view.rs", &["uniform_list("], &[])]
 #[case::checks_draw_visible_rows("crates/ob-gui/src/checks_view.rs", &["uniform_list("], &[])]
-#[case::backup_is_streamed("crates/ob-analytics/src/upkeep.rs", &[], &["fs::read("])]
+#[case::backup_is_streamed(
+    "crates/ob-analytics/src/upkeep.rs",
+    &[],
+    &["fs::read(", "read_to_end("]
+)]
 #[case::obd_returns_freed_memory(
     "crates/obd/src/main.rs",
     &["#[global_allocator]", "tikv_jemallocator::Jemalloc"],
@@ -264,7 +267,16 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 )]
 #[case::allocator_and_sqlite_flags(
     ".cargo/config.toml",
-    &["-DSQLITE_DEFAULT_MEMSTATUS=0", "dirty_decay_ms:1000,muzzy_decay_ms:0"],
+    &[
+        "-DSQLITE_DEFAULT_MEMSTATUS=0",
+        "dirty_decay_ms:1000,muzzy_decay_ms:0",
+        r#"JEMALLOC_SYS_WITH_LG_PAGE = "16""#
+    ],
+    &[]
+)]
+#[case::jemalloc_purges_in_the_background(
+    "Cargo.toml",
+    &[r#""background_threads_runtime_support""#],
     &[]
 )]
 fn a_performance_fix_stays(

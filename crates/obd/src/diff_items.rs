@@ -376,17 +376,17 @@ mod tests {
 
     #[test]
     fn every_blob_of_a_diff_is_read_in_one_batch() {
-        let diff = "diff --git a/a.toml b/a.toml
+        let diff = "diff --git a/a.rs b/a.rs
 index 1111111..2222222 100644
---- a/a.toml
-+++ b/a.toml
+--- a/a.rs
++++ b/a.rs
 @@ -1 +1 @@
 -a = 1
 +a = 2
-diff --git a/b.toml b/b.toml
+diff --git a/b.rs b/b.rs
 index 3333333..4444444 100644
---- a/b.toml
-+++ b/b.toml
+--- a/b.rs
++++ b/b.rs
 @@ -1 +1 @@
 -b = 1
 +b = 2
@@ -397,7 +397,10 @@ index 3333333..4444444 100644
 
         add_items(dir.path(), diff, &mut notes, &git);
 
-        assert_eq!(git.0.into_inner().expect("lock"), [["2222222", "4444444"]]);
+        assert_eq!(
+            git.0.into_inner().expect("lock"),
+            [["1111111", "2222222", "3333333", "4444444"]]
+        );
     }
 
     #[test]
