@@ -41,6 +41,14 @@ pub fn brief(ms: f64) -> String {
     }
 }
 
+/// [`brief`] of a whole count of milliseconds.
+#[must_use]
+pub fn brief_millis(ms: u64) -> String {
+    let span = SignedDuration::from_millis(i64::try_from(ms).unwrap_or(i64::MAX));
+
+    brief(span.as_millis_f64())
+}
+
 /// One decimal as JavaScript's `toFixed(1)` writes it: an exact tie (`.25`, `.75`) rounds up, where `{:.1}` rounds it to
 /// even.
 fn tenths(value: f64) -> String {
@@ -68,6 +76,18 @@ mod tests {
     #[case(3_600_000, "1h00m")]
     fn clocks_to_the_nearest_second(#[case] ms: u64, #[case] want: &str) {
         assert_eq!(clock(ms), want);
+    }
+
+    #[rstest]
+    #[case(0, "0ms")]
+    #[case(999, "999ms")]
+    #[case(1000, "1.0s")]
+    #[case(9_949, "9.9s")]
+    #[case(10_000, "10s")]
+    #[case(59_500, "1m00s")]
+    #[case(3_660_000, "1h01m")]
+    fn briefs_a_whole_count(#[case] ms: u64, #[case] want: &str) {
+        assert_eq!(brief_millis(ms), want);
     }
 
     #[rstest]

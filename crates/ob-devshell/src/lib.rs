@@ -142,13 +142,7 @@ pub fn cache_key(dir: &Path, spec: &Spec, read: &dyn Fn(&Path) -> Option<String>
         let body = read(&js_join(dir, file)).unwrap_or_else(|| "\0missing".to_owned());
         handle.update(format!("\0{file}\0{body}").as_bytes());
     }
-    handle
-        .finalize()
-        .iter()
-        .flat_map(|right| [right >> 4, right & 15])
-        .filter_map(|total| char::from_digit(u32::from(total), 16))
-        .take(16)
-        .collect()
+    ob_fs::hex(handle.finalize().iter().take(8))
 }
 
 /// Cached while the key files are unchanged; only variables that differ from the caller's env are kept.

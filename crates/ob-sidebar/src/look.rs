@@ -6,7 +6,6 @@ use ob_termtext::{Color, text_width};
 use serde::Deserialize;
 
 use crate::entry::BarCell;
-use crate::num::whole;
 
 /// What a PR needs, worst first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,45 +225,15 @@ pub struct Receipt {
     pub errors: u64,
 }
 
-/// `850ms`, `4.2s`, `3m05s`, `1h02m`.
-fn report_duration(ms: f64) -> String {
-    if ms < 1000.0 {
-        return format!("{}ms", whole(ms.round()));
-    }
-
-    if ms < 10_000.0 {
-        // an exact tie rounds up; the formatter would round it to even
-        let tie = (ms % 500.0 - 250.0).abs() < f64::EPSILON;
-        let tenths = if tie {
-            whole((ms + 50.0) / 100.0)
-        } else {
-            whole((ms / 100.0).round())
-        };
-
-        return format!("{}.{}s", tenths / 10, tenths % 10);
-    }
-
-    let secs = whole((ms / 1000.0).round());
-
-    if secs < 60 {
-        return format!("{secs}s");
-    }
-
-    let mins = secs / 60;
-
-    if mins < 60 {
-        format!("{mins}m{:02}s", secs % 60)
-    } else {
-        format!("{}h{:02}m", mins / 60, mins % 60)
-    }
-}
-
 /// `last turn 2m14s · 3 edits · 1 error`; a count of zero is left out.
 #[must_use]
 pub fn receipt_text(receipt: &Receipt) -> String {
     let count =
         |amount: u64, noun: &str| format!("{amount} {noun}{}", if amount == 1 { "" } else { "s" });
-    let mut parts = vec![format!("last turn {}", report_duration(receipt.ms))];
+    let mut parts = vec![format!(
+        "last turn {}",
+        ob_time::duration::brief(receipt.ms)
+    )];
 
     if receipt.edits > 0 {
         parts.push(count(receipt.edits, "edit"));

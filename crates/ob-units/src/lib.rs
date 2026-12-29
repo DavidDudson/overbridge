@@ -10,7 +10,7 @@ mod percent;
 mod quantity;
 mod ratio;
 
-pub use figures::{Measure, Share, ShortCount, ShortSpan};
+pub use figures::{Measure, Share, ShortCount};
 pub use human::{ByteSize, Duration, HumanError};
 pub use percent::{Percent, PercentError};
 pub use quantity::{Bytes, Count, Millis, ParseQuantityError, Tokens};
