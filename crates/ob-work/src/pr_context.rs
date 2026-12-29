@@ -91,6 +91,8 @@ struct ThreadView {
     line: Option<u64>,
     outdated: bool,
     bot: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    commit: String,
     hunk: String,
     comments: Vec<CommentView>,
 }
@@ -157,6 +159,7 @@ fn view_of(bundle: &PrContext, options: &RenderOptions) -> View {
                 line: thread.line,
                 outdated: thread.outdated,
                 bot: thread.bot,
+                commit: thread.commit.clone(),
                 hunk: if options.full {
                     thread.hunk.clone()
                 } else {

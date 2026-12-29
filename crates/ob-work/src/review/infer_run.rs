@@ -146,9 +146,29 @@ pub(super) fn settle(scene: &Scene<'_>, io: &mut Io<'_>) {
         })
         .collect();
     // dispositions first: the history outcome is what marks a finding decided, so a failed write here leaves it pending for the next panel
+    // the newest commit since that panel that touched the finding's file
+    let fixed_by = |id: &str| {
+        let since = previous.get("head")?.as_str()?;
+        let file = pending.iter().find(|one| one.id == id)?.file.as_str();
+        let range = format!("{since}..{}", text("head")?);
+
+        crate::git::run(
+            Path::new(top),
+            &["log", "-1", "--format=%H", &range, "--", file],
+        )
+        .filter(|sha| !sha.is_empty())
+    };
     let dispositions: Vec<Value> = fixed
         .iter()
-        .map(|id| json!({ "kind": "disposition", "at": now, "ws": ws, "id": id, "outcome": "actioned", "note": INFERRED_NOTE, "by": "review-inferred" }))
+        .map(|id| {
+            let mut decision = json!({ "kind": "disposition", "at": now, "ws": ws, "id": id, "outcome": "actioned", "note": INFERRED_NOTE, "by": "review-inferred" });
+
+            if let (Some(sha), Some(fields)) = (fixed_by(id), decision.as_object_mut()) {
+                fields.insert("fixSha".to_owned(), json!(sha));
+            }
+
+            decision
+        })
         .collect();
 
     if !append(&meta.join("findings"), ws, &dispositions) {

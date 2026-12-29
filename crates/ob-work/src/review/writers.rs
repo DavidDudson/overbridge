@@ -1,6 +1,7 @@
 //! What `review aggregate` leaves behind: the panel's history record, findings store and progress review
 //! fact, with `review outcome`'s folders, file modes and cut-off.
 
+use std::collections::BTreeMap;
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -121,6 +122,55 @@ pub(super) fn append_findings(meta: &Path, ws: &str, records: Vec<Value>) -> boo
         .collect();
 
     append(&dir, ws, &fresh)
+}
+
+/// Give each fix `review outcome` recorded the commit `head`, once `head` has moved past the commit its finding was found in.
+pub(super) fn stamp_fixes(meta: &Path, ws: &str, head: &str, now: u64) -> bool {
+    let dir = meta.join("findings");
+    let Ok(bytes) = std::fs::read(file_of(&dir, ws)) else {
+        return true;
+    };
+    let records: Vec<Value> = String::from_utf8_lossy(&bytes)
+        .split('\n')
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let of_kind = |kind: &'static str| {
+        records.iter().filter_map(move |record| {
+            (record.get("kind")?.as_str()? == kind).then_some((record.get("id")?.as_str()?, record))
+        })
+    };
+    // the first sighting is the origin, the last decision stands
+    let origins: BTreeMap<&str, &Value> = of_kind("finding")
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let decided: BTreeMap<&str, &Value> = of_kind("disposition").collect();
+    let stamped: Vec<Value> = decided
+        .into_iter()
+        .filter(|(id, decision)| {
+            let said = |key: &str| decision.get(key).and_then(Value::as_str);
+            let origin = origins
+                .get(id)
+                .and_then(|found| found.get("sha"))
+                .and_then(Value::as_str);
+
+            said("outcome") == Some("actioned")
+                && said("by") == Some("review-outcome")
+                && said("fixSha").is_none()
+                && origin.is_some_and(|sha| sha != head)
+        })
+        .filter_map(|(_, decision)| {
+            let mut next = decision.as_object()?.clone();
+
+            next.insert("at".to_owned(), json!(now));
+            next.insert("fixSha".to_owned(), json!(head));
+
+            Some(Value::Object(next))
+        })
+        .collect();
+
+    append(&dir, ws, &stamped)
 }
 
 /// FNV-1a, 32 bits, as 8 hex digits, over the UTF-16 code units of the text.
@@ -390,6 +440,8 @@ pub(super) struct PanelMeta<'meta> {
     pub(super) pr: Option<u64>,
     pub(super) branch: Option<&'meta str>,
     pub(super) run: Option<&'meta str>,
+    /// The commit the panel reviewed.
+    pub(super) sha: Option<&'meta str>,
 }
 
 fn auto_of(outcome: &str) -> Option<(&'static str, &'static str)> {
@@ -457,6 +509,10 @@ fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
         (
             "run",
             meta.run.filter(|run| !run.is_empty()).map(|run| json!(run)),
+        ),
+        (
+            "sha",
+            meta.sha.filter(|sha| !sha.is_empty()).map(|sha| json!(sha)),
         ),
     ];
 

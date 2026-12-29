@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::writers::{
     Found, Full, PanelMeta, RecordMeta, append_findings, finding_id, finding_record, panel_records,
-    panel_status, redact_summary, review_record, run_id,
+    panel_status, redact_summary, review_record, run_id, stamp_fixes,
 };
 use super::{facts, writers};
 
@@ -150,6 +150,7 @@ fn panels_match() {
                 pr: meta["pr"].as_u64(),
                 branch: meta["branch"].as_str(),
                 run: meta["run"].as_str(),
+                sha: meta["sha"].as_str(),
             },
             case["now"].as_u64().expect("now"),
         );
@@ -233,5 +234,40 @@ fn review_fact_keeps_the_marked_time() {
             "review": { "at": 9, "findings": 3 },
             "steps": { "proposedAt": 1 }
         })
+    );
+}
+
+#[test]
+fn a_fix_is_stamped_once_head_has_moved_past_the_origin() {
+    let dir = tempfile::tempdir().expect("dir");
+    let finding = |id: &str, sha: &str| json!({ "kind": "finding", "id": id, "at": 1, "sha": sha });
+    let fixed = |id: &str, by: &str| json!({ "kind": "disposition", "at": 2, "id": id, "outcome": "actioned", "by": by });
+
+    assert!(append_findings(
+        dir.path(),
+        "w",
+        vec![
+            finding("a", "aaaaaaa"),
+            finding("b", "bbbbbbb"),
+            finding("c", "aaaaaaa"),
+            fixed("a", "review-outcome"),
+            fixed("b", "review-outcome"),
+            fixed("c", "agent"),
+        ],
+    ));
+    assert!(stamp_fixes(dir.path(), "w", "bbbbbbb", 3));
+
+    let text = std::fs::read_to_string(dir.path().join("findings/w.jsonl")).expect("store");
+    let stamped: Vec<Value> = text
+        .lines()
+        .skip(6)
+        .map(|line| serde_json::from_str(line).expect("line"))
+        .collect();
+
+    assert_eq!(
+        stamped,
+        vec![
+            json!({ "kind": "disposition", "at": 3, "id": "a", "outcome": "actioned", "by": "review-outcome", "fixSha": "bbbbbbb" })
+        ]
     );
 }

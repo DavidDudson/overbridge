@@ -165,7 +165,13 @@ fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) ->
 }
 
 /// Record the findings' dispositions in the findings store and the workspace's outcome record.
-fn record_decisions(meta: &Path, ws: &str, io: &mut Io<'_>, (fixed, skipped): (&[&str], &[&str])) {
+fn record_decisions(
+    meta: &Path,
+    ws: &str,
+    head: Option<&str>,
+    io: &mut Io<'_>,
+    (fixed, skipped): (&[&str], &[&str]),
+) {
     let store = meta.join("findings");
     let kept = declined(&writers::file_of(&store, ws));
     let actioned = fixed.iter().map(|id| {
@@ -179,7 +185,10 @@ fn record_decisions(meta: &Path, ws: &str, io: &mut Io<'_>, (fixed, skipped): (&
         });
     let dispositions: Vec<Value> = actioned.chain(left).collect();
 
-    if !append(&store, ws, &dispositions) {
+    let stored = append(&store, ws, &dispositions)
+        && head.is_none_or(|found| writers::stamp_fixes(meta, ws, found, io.now_ms));
+
+    if !stored {
         drop(writeln!(
             io.err,
             "overbridge review: could not record the finding decisions"
@@ -281,7 +290,8 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 .join(format!("{}.jsonl", safe_name(ws))),
         );
     }
-    record_decisions(&meta, ws, io, (fixed, skipped));
+    let head = crate::git::run(&env.cwd, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
+    record_decisions(&meta, ws, head.as_deref(), io, (fixed, skipped));
 
     print(io, &format!("recorded {} outcome(s)", outcomes.len()))
 }
