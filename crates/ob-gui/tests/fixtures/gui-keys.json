@@ -456,5 +456,13 @@
       ["Ctrl-Enter", "Send the comments to the agent"],
       ["esc", "Drop the comment, or stop picking"]
     ]
+  },
+  {
+    "title": "Browser",
+    "rows": [
+      ["c", "Click an element of the page to comment on it"],
+      ["Ctrl-Enter", "Send the comments to the agent"],
+      ["esc", "Drop the comment, or stop picking"]
+    ]
   }
 ]

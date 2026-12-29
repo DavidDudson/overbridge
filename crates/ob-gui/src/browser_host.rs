@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Entity, FocusHandle,
+    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle,
     Focusable as _, ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, Styled as _, StyledImage as _,
-    Subscription, Task, Window, canvas, div, img, px, rgb,
+    ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, Stateful, Styled as _,
+    StyledImage as _, Subscription, Task, Window, canvas, div, img, px, rgb,
 };
 use gpui_component::input::{InputEvent, InputState};
 use ob_browser::{
@@ -34,8 +34,12 @@ use crate::controls::text_field::TextField;
 use crate::diff_column::Placement;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::page_comments::Pages;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
+
+#[path = "page_comments_view.rs"]
+pub(super) mod comments_view;
 
 /// How often a streamed page is read while it is on screen.
 const PUMP: Duration = Duration::from_millis(33);
@@ -68,6 +72,7 @@ pub(super) struct BrowserHost {
     window_hidden: bool,
     /// Where the page was last painted.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pages: Pages,
 }
 
 struct Live {
@@ -88,6 +93,7 @@ struct Live {
     copied: Option<String>,
     memory_kb: Option<u64>,
     sampled: Option<Instant>,
+    asks: comments_view::Asks,
 }
 
 impl Live {
@@ -102,6 +108,8 @@ impl Live {
         if pumped.copied.is_some() {
             self.copied = pumped.copied;
         }
+        self.asks.painted |= pumped.frames > 0;
+        self.asks.answers.extend(pumped.answers);
 
         Ok(())
     }
@@ -380,6 +388,7 @@ fn launch(shell: &Shell, ws: &str, repo: &str, url: &str) -> Result<Live, String
         copied: None,
         memory_kb: None,
         sampled: None,
+        asks: comments_view::Asks::default(),
     })
 }
 
@@ -417,6 +426,12 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
         cx.notify();
         return true;
     }
+    if comments_view::pump(shell, &ws) {
+        cx.notify();
+    }
+    let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+        return true;
+    };
     if let Some(text) = live.copied.take() {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
@@ -640,6 +655,10 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         }
         return;
     }
+    // the window takes the keys, for the comment being picked or written
+    if shell.browser.pages.set.picking() {
+        return;
+    }
     let held = event.keystroke.modifiers;
     let shortcut = (held.control || held.platform) && !held.alt;
     let pasted = (shortcut && matches!(pressed.name.as_str(), "v" | "super-v"))
@@ -769,6 +788,10 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                 .min_w_0()
                 .child(TextField::new(field, "Address", &shell.theme).bare().code())
         }))
+        .children(
+            live.is_some()
+                .then(|| comments_view::pick_button(shell, cx)),
+        )
         .children(memory.map(|memory| {
             div()
                 .typeset(text::CAPTION)
@@ -801,6 +824,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                 .size_full()
                 .object_fit(ObjectFit::Fill)
         }))
+        .children(comments_view::overlay(shell, ws))
         .on_key_down(cx.listener(key))
         .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
             let delta = event.delta.pixel_delta(px(LINE));
@@ -817,6 +841,10 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             cx.stop_propagation();
         }))
         .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, _| {
+            if shell.browser.pages.set.picking() {
+                comments_view::hover(shell, event.position);
+                return;
+            }
             let held = event.pressed_button.map_or(PageButton::None, page_button);
             let input = Pointer {
                 at: event.position,
@@ -832,11 +860,22 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     if let Some(focus) = &shell.browser.page {
         page = page.track_focus(focus);
     }
+    presses(page, cx).into_any_element()
+}
+
+/// The page's buttons, which pick an element instead while picking.
+fn presses(mut page: Stateful<Div>, cx: &Context<'_, Shell>) -> Stateful<Div> {
     for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
         page = page
             .on_mouse_down(
                 button,
                 cx.listener(|shell, event: &MouseDownEvent, window, cx| {
+                    if shell.browser.pages.set.picking() {
+                        comments_view::click(shell, event.position, window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     shell.focus_top(false);
                     shell.focus_turns(false);
                     shell.diff_column.blur();
@@ -861,7 +900,11 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             )
             .on_mouse_up(
                 button,
-                cx.listener(|shell, event: &MouseUpEvent, _, _| release(shell, event)),
+                cx.listener(|shell, event: &MouseUpEvent, _, _| {
+                    if !shell.browser.pages.set.picking() {
+                        release(shell, event);
+                    }
+                }),
             )
             .on_mouse_up_out(
                 button,
@@ -873,7 +916,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             );
     }
 
-    page.into_any_element()
+    page
 }
 
 /// The muted line shown with no page, and the start of an app that would give one.
@@ -941,5 +984,13 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .flex_col()
         .child(toolbar(shell, ws, cx))
         .child(body)
+        .children(
+            shell
+                .browser
+                .sessions
+                .contains_key(ws)
+                .then(|| comments_view::panel(shell, ws, cx))
+                .flatten(),
+        )
         .into_any_element()
 }

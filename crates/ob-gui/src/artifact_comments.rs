@@ -1,26 +1,25 @@
-//! Comments on an artifact's blocks: how a document splits, what is held for each artifact and what the agent is sent.
+//! Comments on an artifact's blocks: how a document splits, what a comment is on and what the agent is sent.
 
-use std::collections::BTreeMap;
+use ob_gui_diff::flat_line;
 
-use ob_gui_api::{Key, Modifiers};
-use ob_gui_diff::{Typed, flat_line, type_into};
+use crate::comment_set::CommentSet;
 
 const QUOTED_CHARS: usize = 400;
 
 /// A workspace and an artifact id, which is unique only within it.
 pub(crate) type Id = (String, String);
 
+pub(crate) type Comments = CommentSet<Id, Block>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Comment {
+pub(crate) struct Block {
     /// The block's text, which finds it again after the document changes.
     pub(crate) quote: String,
     /// The block's place when written, to tell equal blocks apart.
     at: usize,
-    pub(crate) body: String,
-    pub(crate) sent: bool,
 }
 
-impl Comment {
+impl Block {
     /// The block it is on now, the nearest of those with its text.
     pub(crate) fn place(&self, blocks: &[&str]) -> Option<usize> {
         blocks
@@ -32,193 +31,32 @@ impl Comment {
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct Draft {
-    id: Id,
-    pub(crate) quote: String,
-    at: usize,
-    pub(crate) body: String,
-    /// The held comment rewritten; None for a new one.
-    held: Option<usize>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pressed {
-    Ignored,
-    Changed,
-    /// The comments of the artifact shown are to be sent.
-    Send,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Comments {
-    picking: bool,
-    draft: Option<Draft>,
-    held: BTreeMap<Id, Vec<Comment>>,
-    /// What the one send in flight carries.
-    sending: Option<(Id, Vec<Comment>)>,
-}
-
-impl Comments {
-    pub(crate) const fn picking(&self) -> bool {
-        self.picking
-    }
-
-    pub(crate) fn toggle_picking(&mut self) {
-        self.picking = !self.picking;
-        if !self.picking {
-            self.keep();
-        }
-    }
-
-    pub(crate) fn of(&self, id: &Id) -> &[Comment] {
-        self.held.get(id).map_or(&[], Vec::as_slice)
-    }
-
-    pub(crate) fn draft(&self, id: &Id) -> Option<&Draft> {
-        self.draft.as_ref().filter(|draft| draft.id == *id)
-    }
-
-    pub(crate) fn unsent(&self, id: &Id) -> usize {
-        self.of(id).iter().filter(|held| !held.sent).count()
-    }
-
-    pub(crate) const fn sending(&self) -> bool {
-        self.sending.is_some()
-    }
-
+impl CommentSet<Id, Block> {
     /// Writes on `blocks[at]`, starting from the comment already on it.
     pub(crate) fn open(&mut self, id: &Id, blocks: &[&str], at: usize) {
-        self.keep();
         let Some(&quote) = blocks.get(at) else {
+            self.keep();
             return;
         };
-        let found = self
-            .of(id)
-            .iter()
-            .enumerate()
-            .find(|(_, held)| held.place(blocks) == Some(at));
-        let held = found.map(|(index, _)| index);
-        let body = found.map_or_else(String::new, |(_, held)| held.body.clone());
-        self.draft = Some(Draft {
-            id: id.clone(),
+        let block = Block {
             quote: quote.to_owned(),
             at,
-            body,
-            held,
-        });
-    }
-
-    /// Rewrites the comment at `index`, whether or not its block is still there.
-    pub(crate) fn reopen(&mut self, id: &Id, index: usize) {
-        let Some(wanted) = self.of(id).get(index).cloned() else {
-            return;
         };
-        if self
-            .draft(id)
-            .is_some_and(|draft| draft.held == Some(index))
-        {
-            return;
-        }
-        self.keep();
-        let held = self.of(id).iter().position(|item| *item == wanted);
-        if held.is_some() {
-            self.draft = Some(Draft {
-                id: id.clone(),
-                quote: wanted.quote,
-                at: wanted.at,
-                body: wanted.body,
-                held,
-            });
-        }
+        self.write(id, block, |held| held.place(blocks) == Some(at));
     }
 
-    /// Keeps the draft; an emptied one removes the comment.
-    pub(crate) fn keep(&mut self) {
-        let Some(draft) = self.draft.take() else {
-            return;
-        };
-        let body = draft.body.trim().to_owned();
-        let held = self.held.entry(draft.id).or_default();
-        match draft.held.filter(|index| *index < held.len()) {
-            Some(index) if body.is_empty() => {
-                held.remove(index);
-            }
-            Some(index) => {
-                if let Some(item) = held.get_mut(index)
-                    && item.body != body
-                {
-                    item.body = body;
-                    item.sent = false;
-                }
-            }
-            None if body.is_empty() => {}
-            None => held.push(Comment {
-                quote: draft.quote,
-                at: draft.at,
-                body,
-                sent: false,
-            }),
-        }
-    }
-
-    /// A key while the artifact `id` is beside the agent.
-    pub(crate) fn key(&mut self, id: &Id, key: &Key, text: Option<&str>) -> Pressed {
-        let send = key.name == "enter" && key.modifiers == Modifiers::CTRL;
-        let chord = key.modifiers.contains(Modifiers::CTRL)
-            || key.modifiers.contains(Modifiers::ALT)
-            || key.modifiers.contains(Modifiers::SUPER);
-        if send {
-            if self.draft(id).is_none() && self.unsent(id) == 0 {
-                return Pressed::Ignored;
-            }
-            self.keep();
-            return Pressed::Send;
-        }
-        if chord {
-            return Pressed::Ignored;
-        }
-        if let Some(draft) = self.draft.as_mut().filter(|draft| draft.id == *id) {
-            match type_into(&mut draft.body, &key.name, text) {
-                Typed::Writing => {}
-                Typed::Save => self.keep(),
-                Typed::Cancel => self.draft = None,
-            }
-            return Pressed::Changed;
-        }
-        let plain = key.modifiers == Modifiers::NONE;
-        if plain && (key.name == "c" || key.name == "escape" && self.picking) {
-            self.toggle_picking();
-            return Pressed::Changed;
-        }
-
-        Pressed::Ignored
-    }
-
-    /// The message for the unsent comments of `id`, which stay held until [`Self::settle`]. None while a send is in flight.
+    /// The message for the unsent comments of `id`. None while a send is in flight.
     pub(crate) fn send(&mut self, id: &Id, name: &str, blocks: &[&str]) -> Option<String> {
-        if self.sending.is_some() {
-            return None;
-        }
-        self.keep();
-        let unsent: Vec<Comment> = self
-            .of(id)
-            .iter()
-            .filter(|held| !held.sent)
-            .cloned()
-            .collect();
-        if unsent.is_empty() {
-            return None;
-        }
-        let asks: Vec<String> = unsent
+        let asks: Vec<String> = self
+            .start_send(id)?
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                let mut quote: String = item.quote.chars().take(QUOTED_CHARS).collect();
-                if quote.len() < item.quote.len() {
+                let mut quote: String = item.anchor.quote.chars().take(QUOTED_CHARS).collect();
+                if quote.len() < item.anchor.quote.len() {
                     quote.push('…');
                 }
-                let gone = if item.place(blocks).is_none() {
+                let gone = if item.anchor.place(blocks).is_none() {
                     " (no longer in the document)"
                 } else {
                     ""
@@ -230,27 +68,11 @@ impl Comments {
                 )
             })
             .collect();
-        self.sending = Some((id.clone(), unsent));
 
         Some(flat_line(&format!(
             "The user's comments on the document {name}. The text in brackets is quoted from it. {}",
             asks.join(" ")
         )))
-    }
-
-    /// Marks what was sent, or keeps it unsent after a failure.
-    pub(crate) fn settle(&mut self, accepted: bool) {
-        let Some((id, sent)) = self.sending.take() else {
-            return;
-        };
-        if !accepted {
-            return;
-        }
-        for held in self.held.get_mut(&id).into_iter().flatten() {
-            if sent.contains(held) {
-                held.sent = true;
-            }
-        }
     }
 }
 

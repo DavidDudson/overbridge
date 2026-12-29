@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::cdp::Message;
 use crate::input::copy_request;
 use crate::pane::{BrowserPane, Frame};
+use crate::pick::{Answer, Query};
 use crate::screencast::ScreencastConfig;
 use crate::session::{CdpSession, SessionError};
 
@@ -22,6 +23,8 @@ pub struct Pumped {
     pub frames: usize,
     /// The selection a [`BrowserPane::copy`] asked for; none when nothing was selected.
     pub copied: Option<String>,
+    /// Answers to [`Bridge::ask`], with its token.
+    pub answers: Vec<(u64, Answer)>,
 }
 
 #[derive(Debug)]
@@ -34,6 +37,10 @@ pub struct Bridge {
     frame: Option<String>,
     /// The id of the copy the browser has yet to answer.
     copy: Option<u64>,
+    /// Questions not yet written, and those the browser has yet to answer, by message id.
+    asking: Vec<(u64, Query)>,
+    asked: Vec<(u64, u64, Query)>,
+    tokens: u64,
 }
 
 impl Bridge {
@@ -60,6 +67,9 @@ impl Bridge {
             page: None,
             frame: None,
             copy: None,
+            asking: Vec::new(),
+            asked: Vec::new(),
+            tokens: 0,
         })
     }
 
@@ -71,6 +81,14 @@ impl Bridge {
 
     pub const fn pane(&mut self) -> &mut BrowserPane {
         &mut self.pane
+    }
+
+    /// Queues a question for the next pump; its answer carries the token returned.
+    pub fn ask(&mut self, query: Query) -> u64 {
+        self.tokens = self.tokens.wrapping_add(1);
+        self.asking.push((self.tokens, query));
+
+        self.tokens
     }
 
     /// Waits up to `wait_ms` for the first message only, so the GUI's tick passes 0.
@@ -97,6 +115,14 @@ impl Bridge {
                     .send_in(Some(page), request.method, &request.params)?;
 
                 self.copy = copies.then_some(id).or(self.copy);
+            }
+            for (token, query) in std::mem::take(&mut self.asking) {
+                let request = query.request();
+                let id = self
+                    .session
+                    .send_in(Some(page), request.method, &request.params)?;
+
+                self.asked.push((id, token, query));
             }
         }
 
@@ -130,6 +156,11 @@ impl Bridge {
                 if self.copy == Some(id) {
                     self.copy = None;
                     pumped.copied = outcome.ok().as_ref().and_then(selected);
+                } else if let Some(at) = self.asked.iter().position(|(asked, ..)| *asked == id) {
+                    let (_, token, query) = self.asked.swap_remove(at);
+                    let result = outcome.unwrap_or_default();
+
+                    pumped.answers.push((token, query.answer(&result)));
                 }
 
                 return;
