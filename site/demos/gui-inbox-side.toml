@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt-U puts the Inbox on a side of the split, Alt-N shows the turns beside it, and Alt-U gives the side back."
+width = 1280
+height = 720
+video = "gui-inbox-side-76a5f6c7.mp4"
+video_sha256 = "76a5f6c7ecab3aabd4315cefea0e20afd65e556a624efb1749137cecfe4f4d07"
+poster = "gui-inbox-side-a78403d0.png"
+poster_sha256 = "a78403d019ac4d393e2d61fe7aaff67159a1d4a540e5cee5f0a4b72a69310e60"
