@@ -40,7 +40,10 @@ impl Opener for Desktop {
 }
 
 fn encode_path(path: &str) -> String {
-    path.split('/').map(encode_component).collect::<Vec<_>>().join("/")
+    path.split('/')
+        .map(encode_component)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The editor link of an absolute path.

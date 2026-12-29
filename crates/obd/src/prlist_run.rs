@@ -12,13 +12,13 @@ use std::time::Duration;
 
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use ob_gh::{
     ClientConfig, Clock, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource,
     NotifVerdict, PrContextStore, PrListCache, PrListDeps, PrListKind, PrListService, Probe,
     RateBudget, RateGate, gate_rows, handle_refresh_prlist, probe_notifs, read_full_rows,
     read_notif_state, read_probe, scan_mentions, system_clock, write_notif_state,
 };
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use tokio::task::JoinSet;
 
@@ -505,12 +505,15 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::version::BuildId;
 
     #[test]
     fn a_query_value_keeps_only_unreserved_characters() {
-        assert_eq!(encode("o/r-_.~!*'() é"), "o%2Fr-_.~%21%2A%27%28%29%20%C3%A9");
+        assert_eq!(
+            encode("o/r-_.~!*'() é"),
+            "o%2Fr-_.~%21%2A%27%28%29%20%C3%A9"
+        );
     }
-    use crate::version::BuildId;
 
     #[tokio::test]
     async fn perf_views_sweep_keep_and_wake_are_served_when_there_is_no_upstream_to_front() {

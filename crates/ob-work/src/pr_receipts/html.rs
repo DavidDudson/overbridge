@@ -101,7 +101,10 @@ mod tests {
 
     #[test]
     fn a_data_uri_is_padded_standard_base64() {
-        assert_eq!(super::data_uri(b"Gf\xff\xfe"), "data:image/gif;base64,R2b//g==");
+        assert_eq!(
+            super::data_uri(b"Gf\xff\xfe"),
+            "data:image/gif;base64,R2b//g=="
+        );
     }
 
     #[rstest]
