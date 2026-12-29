@@ -719,9 +719,12 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
     let core = entry.core();
     core.set_view(ViewHandle::new(root));
     core.set_pane(PaneHandle::new(root, "true".as_ref()));
+    core.tops().offer("w", serde_json::json!({ "at": 1 }));
 
-    pane_turn(&core, core.pane().unwrap()).await;
+    pane_turn(&core, core.pane().unwrap(), false).await;
 
+    let mark = fs::read_to_string(meta.join("progress").join("w.stage.json")).unwrap();
+    assert!(mark.contains(r#""held":true"#), "{mark}");
     let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
     assert!(history.contains(r#""kind":"stage""#), "{history}");
     assert!(!meta.join("history").join("gone.jsonl").exists());
@@ -730,4 +733,34 @@ async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() 
         serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
             .unwrap();
     assert_eq!(input["input"]["workspaces"][0]["name"], "back");
+}
+
+#[rstest::rstest]
+#[case::no_daemon(None, true)]
+#[case::beside_a_daemon(Some(std::process::id()), false)]
+#[tokio::test]
+async fn a_one_off_turn_moves_a_held_mark_only_with_no_daemon(
+    #[case] daemon: Option<u32>,
+    #[case] moved: bool,
+) {
+    let dir = short_tmp();
+    let meta = meta_dir(dir.path());
+    fs::create_dir_all(meta.join("progress")).unwrap();
+    fs::write(
+        meta.join("state.json"),
+        json!({ "version": 1, "workspaces": { "w": { "repos": {} } } }).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        meta.join("progress").join("w.stage.json"),
+        r#"{"stage":"ci","at":1,"held":true}"#,
+    )
+    .unwrap();
+    if let Some(pid) = daemon {
+        fs::write(meta.join("server.pid"), pid.to_string()).unwrap();
+    }
+
+    pane_once(cfg(dir.path(), 100, "v1", None).id, dir.path()).await;
+
+    assert_eq!(meta.join("history").join("w.jsonl").exists(), moved);
 }

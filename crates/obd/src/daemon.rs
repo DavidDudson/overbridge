@@ -1123,7 +1123,7 @@ fn pane_tick(core: &Arc<Core>) {
     let core = Arc::clone(core);
 
     tokio::spawn(async move {
-        pane_turn(&core, &pane).await;
+        pane_turn(&core, &pane, false).await;
         pane.done();
     });
 }
@@ -1133,15 +1133,22 @@ pub async fn pane_once(id: BuildId, root: &Path) {
     let core = Core::new(id, std::process::id(), Instant::now(), None);
 
     core.set_view(ViewHandle::new(root));
+    // with no daemon alive no view holds top data, so this one is the best there is
+    let alone = read_pid(&meta_dir(root).join("server.pid"))
+        .is_none_or(|pid| !ob_fs::liveness::pid_alive(pid));
+
     pane_turn(
         &core,
         &PaneHandle::new(root, &crate::export_run::ob_program()),
+        alone,
     )
     .await;
 }
 
 /// The duties over the view a sidebar pane reads, so both see the same cards.
-async fn pane_turn(core: &Core, pane: &PaneHandle) {
+async fn pane_turn(core: &Core, pane: &PaneHandle, alone: bool) {
+    // taken before the view, which may then hold more than this names, never less
+    let held = (!alone).then(|| core.tops().all().into_keys().collect());
     let view = cached_view(core, "sidebar", None)
         .await
         .filter(|reply| reply.status == 200)
@@ -1151,8 +1158,10 @@ async fn pane_turn(core: &Core, pane: &PaneHandle) {
     };
     let pane = pane.clone();
 
-    let _turn =
-        tokio::task::spawn_blocking(move || crate::meter::tally("pane", || pane.run(&view))).await;
+    let _turn = tokio::task::spawn_blocking(move || {
+        crate::meter::tally("pane", || pane.run(&view, held.as_ref()));
+    })
+    .await;
 }
 
 async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
