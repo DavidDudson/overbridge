@@ -73,8 +73,7 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
-use crate::controls::segmented_control::SegmentedControl;
-use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
+use crate::controls::view_header::{ViewHeader, button_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
@@ -4590,16 +4589,15 @@ impl Shell {
             *last = format!("Turn {}", turn.clock);
         }
         let body = pane.view_picking(&on_pick);
-        let scope = self.scope_control(workspace, labels, selected, cx);
+        let scopes = Self::scope_entries(workspace, &labels, selected, cx);
         let pane = self.diffs.get(workspace)?;
-        let mut controls = vec![scope];
-        let menu = diff_header::menu_entries(pane, &on_pick);
-        controls.extend(diff_header::view_controls(
-            "diff-layout",
-            pane,
-            &self.theme,
-            &on_pick,
-        ));
+        let named = labels
+            .get(selected)
+            .filter(|_| pane.scope() != Scope::Branch)
+            .map(|label| Self::scope_name(&self.theme, label));
+        let end = named.into_iter().chain(end).collect();
+        let menu = diff_header::menu_entries(pane, &on_pick, scopes);
+        let controls = diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick);
         let header = ViewHeader {
             controls,
             menu,
@@ -4613,14 +4611,13 @@ impl Shell {
         Some((header, body))
     }
 
-    fn scope_control(
-        &self,
+    fn scope_entries(
         workspace: &str,
-        labels: [String; 3],
+        labels: &[String; 3],
         selected: usize,
         cx: &Context<'_, Self>,
-    ) -> Control {
-        let entries = labels
+    ) -> Vec<Entry> {
+        labels
             .iter()
             .zip(SCOPES)
             .zip(SCOPE_CONTROLS)
@@ -4637,28 +4634,16 @@ impl Shell {
                     });
                 Entry::Item(item)
             })
-            .collect();
-        let width = segments_width(&labels);
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
-            .in_bar()
-            .on_press(&SCOPE_CONTROLS, move |index, window, cx| {
-                let Some(scope) = SCOPES.get(index) else {
-                    return;
-                };
-                shell
-                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
-                    .unwrap_or_default();
-            });
-        Control {
-            width,
-            inline: div()
-                .debug_selector(|| "diff-scope".to_owned())
-                .child(switch)
-                .into_any_element(),
-            entries,
-        }
+            .collect()
+    }
+
+    /// The bar's word for a scope other than the default, with its width.
+    fn scope_name(theme: &Theme, label: &str) -> (f32, AnyElement) {
+        let name = div()
+            .debug_selector(|| "diff-scope".to_owned())
+            .text_color(rgb(theme.color(Token::Ink).hex()))
+            .child(label.to_owned());
+        (button_width(label), name.into_any_element())
     }
 
     fn pane_area(
