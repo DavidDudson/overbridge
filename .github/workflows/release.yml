@@ -156,6 +156,12 @@ jobs:
               test -d "$out/share/overbridge/plugin"
             fi
           done
+          drv=$(nix path-info --derivation .#gui)
+          # The source build of the window has a Cargo dependency derivation; the archive build has none.
+          ! nix-store -q --requisites "$drv" | grep -q -- '-ob-gui-deps-' || { echo ".#gui compiles from source"; exit 1; }
+          out=$(nix build .#gui --no-link --print-out-paths --print-build-logs)
+          test -x "$out/bin/ob-gui"
+          test -f "$out/share/applications/overbridge.desktop"
       - name: Move the release branch
         if: github.event_name != 'schedule'
         shell: bash
