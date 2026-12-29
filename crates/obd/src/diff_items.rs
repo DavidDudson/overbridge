@@ -3,11 +3,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-use ob_action::Git;
 use ob_diff::{FileDiff, FileStatus, Grammar, Hunk, LineKind, MAX_WHOLE_BYTES};
 use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_units::Bytes;
+use ob_worktree::Git;
 
 /// Over this many files of a known language, no lists.
 const MAX_FILES: usize = 100;
@@ -324,8 +324,8 @@ fn item_note(change: &Change) -> Option<ItemNote> {
 
 #[cfg(test)]
 mod tests {
-    use ob_action::Failure;
     use ob_diff::parse_diff;
+    use ob_worktree::Failure;
     use pretty_assertions::assert_eq;
 
     use super::*;

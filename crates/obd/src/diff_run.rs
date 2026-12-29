@@ -1,6 +1,6 @@
 //! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
 //!
-//! The pure parts (the diff host and the hunk patch) are in `ob-action`. A hunk is applied by the `diff-patch` action, a command the
+//! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
 //! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
 //! tells the frontends when it moved, whoever moved it.
 
@@ -10,15 +10,13 @@ use std::time::{Duration, Instant};
 
 use hyper::header::{ACCEPT, CONTENT_TYPE};
 use hyper::{HeaderMap, Response};
-use ob_action::{
-    DiffHost, DiffView, EditedFile, Edits, Failure, FindingSeverity, Git as _, HeldMark, Scope,
-    SystemGit,
-};
+use ob_action::{DiffView, EditedFile, Edits, FindingSeverity, HeldMark, Scope};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
+use ob_worktree::{DiffHost, Failure, Git as _, SystemGit};
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 

@@ -1,6 +1,9 @@
 ---
 paths:
   - "crates/ob-action/**"
+  - "crates/ob-worktree/**"
+  - "crates/ob-proto/src/gui/hunk.rs"
+  - "crates/ob-proto/src/gui/scope.rs"
   - "crates/obd/src/action_run.rs"
   - "crates/obd-client/src/action.rs"
   - "crates/ob/src/main.rs"

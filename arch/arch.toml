@@ -93,6 +93,7 @@ ob-stack = 3
 ob-release = 3
 ob-sweep = 4
 ob-work = 4
+ob-worktree = 2
 ob-frame = 1          # the attach-stream codec; ob-terminal reads it
 ob-terminal = 2
 ob-terminal-gpui = 3

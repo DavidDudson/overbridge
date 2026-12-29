@@ -17,9 +17,11 @@ pub mod check_queue;
 pub mod checks;
 mod figure;
 mod hide;
+mod hunk;
 mod item_status;
 pub mod perf;
 mod releases;
+mod scope;
 mod severity;
 pub mod ws_checks;
 
@@ -29,8 +31,10 @@ pub use artifacts::{
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
+pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
+pub use scope::Scope;
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{FileIndex, Span};
+use super::{FileIndex, Span};
 
 /// The old and new side of a `@@ -a,b +c,d @@` header.
 fn spans(header: &str) -> Option<(Span, Span)> {
@@ -100,13 +100,14 @@ fn sections(diff: &str) -> impl Iterator<Item = Section<'_>> {
 }
 
 /// The path a one-file patch changes.
-pub(crate) fn patch_path(patch: &str) -> Option<String> {
+#[must_use]
+pub fn patch_path(patch: &str) -> Option<String> {
     sections(patch).next()?.path()
 }
 
 /// Which side of a hunk header two diffs share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     /// `HEAD`, shared with `git diff --cached`.
     Old,
     /// The worktree, shared with plain `git diff`.
@@ -197,12 +198,15 @@ const fn overlaps(one: (u32, u32), other: (u32, u32)) -> bool {
 }
 
 /// A hunk of the index also changes lines the patch does not.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Inseparable;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Inseparable;
 
 /// The hunks of `part` (the index against `HEAD` or against the worktree, one file) that change lines `patch` changes,
 /// as a patch without the file's mode change; `None` when there are none.
-pub(crate) fn within(part: &str, patch: &str, side: Side) -> Result<Option<String>, Inseparable> {
+/// # Errors
+///
+/// [`Inseparable`] when such a hunk also changes other lines.
+pub fn within(part: &str, patch: &str, side: Side) -> Result<Option<String>, Inseparable> {
     let wanted: Vec<Run<'_>> = sections(patch)
         .flat_map(|file| file.hunks)
         .flat_map(|hunk| runs(hunk, side))
@@ -275,7 +279,8 @@ impl HunkIndex {
 }
 
 /// The files with staged changes, from `-U0` diffs of the index against `HEAD` and against the worktree.
-pub(crate) fn files_of(staged: &str, unstaged: &str) -> Vec<FileIndex> {
+#[must_use]
+pub fn files_of(staged: &str, unstaged: &str) -> Vec<FileIndex> {
     let side = |file: &Section<'_>, side: Side| {
         file.hunks.iter().filter_map(|hunk| side.of(hunk)).collect()
     };

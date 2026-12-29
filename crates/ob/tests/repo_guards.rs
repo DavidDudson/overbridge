@@ -245,7 +245,7 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 /// Performance fixes no behaviour test can see undone: each file keeps the shape of its fix.
 #[rstest]
 #[case::batched_blob_read(
-    "crates/ob-action/src/runner.rs",
+    "crates/ob-worktree/src/runner.rs",
     &[r#"&["cat-file", "--batch"]"#],
     &[]
 )]

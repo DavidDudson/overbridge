@@ -5093,13 +5093,10 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-ids",
  "ob-proto",
- "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",
  "serde_json",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5896,6 +5893,7 @@ dependencies = [
  "ob-view",
  "ob-watch",
  "ob-work",
+ "ob-worktree",
  "ob-ws",
  "obd",
  "pretty_assertions",
@@ -6611,6 +6609,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-worktree"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-proto",
+ "ob-spawn",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "ob-ws"
 version = "0.1.0-dev"
 dependencies = [
@@ -6699,6 +6711,7 @@ dependencies = [
  "ob-view",
  "ob-watch",
  "ob-work",
+ "ob-worktree",
  "ob-ws",
  "percent-encoding",
  "pretty_assertions",

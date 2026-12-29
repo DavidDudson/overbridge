@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk};
+use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side};
+use ob_proto::gui::{Inseparable, files_of, patch_path, within};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
-use crate::index::{self, Side};
 use crate::runner::Git;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,44 +48,6 @@ pub struct PatchArgs {
     pub action: PatchKind,
     /// One hunk, as `git apply` takes it.
     pub patch: String,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Scope {
-    /// The merge base with the default branch against the worktree; `HEAD` when there is none.
-    Branch,
-    /// `HEAD` against the worktree.
-    #[default]
-    Uncommitted,
-    /// The merge base against `HEAD`, commits alone; empty when there is no merge base.
-    Committed,
-    /// Its trees come from the turn record, so it is read with [`DiffHost::between`].
-    Turn,
-}
-
-impl Scope {
-    const ALL: [Self; 4] = [Self::Branch, Self::Uncommitted, Self::Committed, Self::Turn];
-
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Branch => "branch",
-            Self::Uncommitted => "uncommitted",
-            Self::Committed => "committed",
-            Self::Turn => "turn",
-        }
-    }
-
-    #[must_use]
-    pub fn from_word(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|scope| scope.word() == word)
-    }
-
-    /// Only a diff that starts at `HEAD` patches the index or the worktree.
-    #[must_use]
-    pub const fn patchable(self) -> bool {
-        matches!(self, Self::Uncommitted)
-    }
 }
 
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
@@ -146,7 +108,7 @@ fn plain(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
 
-fn inseparable(_: index::Inseparable) -> Failure {
+fn inseparable(_: Inseparable) -> Failure {
     Failure::new("a nearby staged or unstaged change cannot be separated from this hunk")
 }
 
@@ -576,13 +538,13 @@ impl<G: Git> DiffHost<G> {
                 )),
             };
         }
-        let path = index::patch_path(&args.patch)
-            .ok_or_else(|| Failure::new("the patch names no file"))?;
+        let path =
+            patch_path(&args.patch).ok_or_else(|| Failure::new("the patch names no file"))?;
         let literal = format!(":(literal){path}");
         match args.action {
             PatchKind::Stage => {
                 let part = self.raw_diff(&dir, None, &["--unified=3", "--", &literal])?;
-                let part = index::within(&part, &args.patch, Side::New)
+                let part = within(&part, &args.patch, Side::New)
                     .map_err(inseparable)?
                     .ok_or_else(|| Failure::new("this hunk is already staged"))?;
                 apply(&["--cached"], &part)
@@ -608,7 +570,7 @@ impl<G: Git> DiffHost<G> {
     /// The staged hunks of one file within `patch`, as a patch.
     fn staged_part(&self, dir: &Path, file: &str, patch: &str) -> Result<Option<String>, Failure> {
         let part = self.raw_diff(dir, None, &["--cached", "--unified=3", "--", file])?;
-        index::within(&part, patch, Side::Old).map_err(inseparable)
+        within(&part, patch, Side::Old).map_err(inseparable)
     }
 
     /// The files of `dir` with staged changes; `None` when git could not say.
@@ -620,7 +582,7 @@ impl<G: Git> DiffHost<G> {
             return Some(Vec::new());
         }
         let unstaged = self.raw_diff(dir, None, &["--unified=0"]).ok()?;
-        Some(index::files_of(&staged, &unstaged))
+        Some(files_of(&staged, &unstaged))
     }
 
     /// Each moved workspace once; a diff not read for `ttl` is dropped from the list.
@@ -678,8 +640,8 @@ mod tests {
     use ob_proto::gui::FindingSeverity;
 
     use super::*;
-    use crate::HunkIndex;
     use crate::runner::SystemGit;
+    use ob_proto::gui::HunkIndex;
 
     const LIMIT: Duration = Duration::from_secs(10);
 
