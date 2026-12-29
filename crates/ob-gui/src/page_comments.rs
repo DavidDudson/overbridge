@@ -17,7 +17,8 @@ pub(crate) struct Spot {
     pub(crate) selector: String,
     parent: String,
     text: String,
-    sign: String,
+    /// None when first read under the pointer, whose hover style is no baseline.
+    sign: Option<String>,
 }
 
 /// A workspace, a page's address and a selector on it.
@@ -25,7 +26,8 @@ type At = (String, String, String);
 
 struct Seen {
     area: Area,
-    sign: String,
+    text: String,
+    sign: Option<String>,
 }
 
 /// The comments of every workspace, held while the window lives.
@@ -34,7 +36,9 @@ pub(crate) struct Pages {
     pub(crate) set: CommentSet<String, Spot>,
     seen: BTreeMap<At, Seen>,
     /// What an element read as when its comment was sent, and the page's width then.
-    baseline: BTreeMap<At, (String, u32)>,
+    baseline: BTreeMap<At, (Option<String>, u32)>,
+    /// The workspace whose page is on screen; picking does not follow to another.
+    shown: Option<String>,
 }
 
 impl Spot {
@@ -44,20 +48,33 @@ impl Spot {
 }
 
 impl Pages {
+    pub(crate) fn show(&mut self, ws: Option<&str>) {
+        if self.shown.as_deref() != ws {
+            self.shown = ws.map(str::to_owned);
+            self.set.stop_picking();
+        }
+    }
+
     /// Writes on `element`, starting from the comment already on it.
     pub(crate) fn open(&mut self, ws: &str, address: &str, page: Size, element: Element) {
-        let spot = Spot {
+        let sign = (!element.hovered).then_some(element.sign);
+        let mut spot = Spot {
             address: address.to_owned(),
             page,
             selector: element.selector,
             parent: element.parent,
             text: element.text,
-            sign: element.sign,
+            sign,
         };
+        let at = spot.key(ws);
+        spot.sign = spot
+            .sign
+            .or_else(|| self.seen.get(&at).and_then(|old| old.sign.clone()));
         self.seen.insert(
-            spot.key(ws),
+            at,
             Seen {
                 area: element.area,
+                text: spot.text.clone(),
                 sign: spot.sign.clone(),
             },
         );
@@ -109,12 +126,14 @@ impl Pages {
     ) -> bool {
         let old = self.seen.get(at);
         *moved |= old.is_none_or(|old| old.area != element.area);
-        let sign = match old {
-            Some(old) if element.hovered => old.sign.clone(),
-            _ => element.sign.clone(),
+        let sign = if element.hovered {
+            old.and_then(|old| old.sign.clone())
+        } else {
+            Some(element.sign.clone())
         };
         let seen = Seen {
             area: element.area,
+            text: element.text.clone(),
             sign,
         };
         self.seen.insert(at.clone(), seen);
@@ -123,11 +142,11 @@ impl Pages {
         }
         match self.baseline.get_mut(at) {
             // a resized page draws itself anew, which is no change of the agent's
-            Some(base) if base.1 != width => {
-                *base = (element.sign.clone(), width);
+            Some(base) if base.0.is_none() || base.1 != width => {
+                *base = (Some(element.sign.clone()), width);
                 false
             }
-            Some(base) => base.0 != element.sign,
+            Some(base) => base.0.as_ref() != Some(&element.sign),
             None => false,
         }
     }
@@ -153,10 +172,11 @@ impl Pages {
             .map(|(number, item)| {
                 let spot = &item.anchor;
                 let at = spot.key(ws);
-                let sign = self
-                    .seen
-                    .get(&at)
-                    .map_or_else(|| spot.sign.clone(), |seen| seen.sign.clone());
+                let seen = self.seen.get(&at);
+                let sign = seen
+                    .and_then(|seen| seen.sign.clone())
+                    .or_else(|| spot.sign.clone());
+                let text = quoted(seen.map_or(&spot.text, |seen| &seen.text));
                 self.baseline.insert(at, (sign, spot.page.width));
 
                 format!(
@@ -165,7 +185,7 @@ impl Pages {
                     spot.page.width,
                     spot.page.height,
                     quoted(&spot.selector),
-                    quoted(&spot.text),
+                    text,
                     item.body
                 )
             })

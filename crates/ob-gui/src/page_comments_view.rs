@@ -13,14 +13,13 @@ use ob_gui_api::metrics::{radius, space};
 use ob_gui_api::{Key, Token};
 
 use super::super::Shell;
-use super::super::artifacts_host::comments_view::{beside_agent, take_keys};
-use super::{Live, drawn, focused_workspace, lose};
+use super::super::artifacts_host::comments_view::{beside_agent, take_keys, writing};
+use super::{Live, drawn, focused_workspace, listed, lose};
 use crate::browser_panel;
 use crate::click_log::Press as _;
 use crate::comment_dock::{self, pin};
 use crate::comment_set::Pressed;
 use crate::controls::button::Button;
-use crate::screens::Screen;
 
 /// The least time between two reads of the commented elements.
 const PROBE_EVERY: Duration = Duration::from_millis(250);
@@ -44,11 +43,19 @@ pub(super) struct Asks {
 pub(in super::super) fn live(shell: &Shell) -> Option<String> {
     let ws = focused_workspace(shell)?;
 
-    (shell.controller.screen() == Screen::Fleet
+    (listed(shell)
         && beside_agent(shell)
         && drawn(shell, &ws).is_some()
         && shell.browser.sessions.contains_key(&ws))
     .then_some(ws)
+}
+
+/// Whether the page takes comment keys before the artifacts: a comment being written on it, or picking with none being written on them.
+pub(in super::super) fn engaged(shell: &Shell) -> bool {
+    let comments = &shell.browser.pages.set;
+
+    live(shell)
+        .is_some_and(|ws| comments.draft(&ws).is_some() || comments.picking() && !writing(shell))
 }
 
 /// Takes the comment keys: every unchorded one while a comment is written.
@@ -125,7 +132,8 @@ pub(super) fn click(
     take_keys(shell, window, cx);
     if let Some((ws, left, top)) = page_point(shell, at) {
         ask(shell, &ws, |live| {
-            live.asks.clicked = Some(live.bridge.ask(Query::At { left, top }));
+            let page = live.url.clone();
+            live.asks.clicked = Some(live.bridge.ask(Query::At { page, left, top }));
         });
     }
 }
@@ -137,7 +145,8 @@ pub(super) fn hover(shell: &mut Shell, at: Point<Pixels>) {
             if live.asks.hovering.is_some() {
                 live.asks.next = Some((left, top));
             } else {
-                live.asks.hovering = Some(live.bridge.ask(Query::At { left, top }));
+                let page = live.url.clone();
+                live.asks.hovering = Some(live.bridge.ask(Query::At { page, left, top }));
             }
         });
     }
@@ -160,6 +169,7 @@ pub(super) fn pump(shell: &mut Shell, ws: &str) -> bool {
             Answer::At(element) if live.asks.clicked == Some(token) => {
                 live.asks.clicked = None;
                 if let Some(element) = element {
+                    shell.artifacts.comments.keep();
                     shell.browser.pages.open(ws, &address, size, element);
                     redraw = true;
                 }
@@ -170,7 +180,8 @@ pub(super) fn pump(shell: &mut Shell, ws: &str) -> bool {
                 redraw |= live.asks.hover != element;
                 live.asks.hover = element;
                 if let Some((left, top)) = live.asks.next.take() {
-                    live.asks.hovering = Some(live.bridge.ask(Query::At { left, top }));
+                    let page = address.clone();
+                    live.asks.hovering = Some(live.bridge.ask(Query::At { page, left, top }));
                 }
             }
             Answer::Probe(found) if live.asks.probing == Some(token) => {
@@ -192,7 +203,10 @@ pub(super) fn pump(shell: &mut Shell, ws: &str) -> bool {
         live.asks.painted = false;
         if !targets.is_empty() {
             live.asks.probed_at = Some(Instant::now());
-            live.asks.probing = Some(live.bridge.ask(Query::Probe(targets)));
+            live.asks.probing = Some(live.bridge.ask(Query::Probe {
+                page: address,
+                list: targets,
+            }));
         }
     }
 

@@ -30,16 +30,19 @@ const read = (el) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return {selector: sel(el), parent: el.parentElement ? sel(el.parentElement) : '', sign: (h >>> 0).toString(16),
-    text: String(el.innerText || el.getAttribute('alt') || '').trim().slice(0, 400), hovered: el.matches(':hover'),
+    text: Array.from(String(el.innerText || el.getAttribute('alt') || '').trim().slice(0, 800)).slice(0, 400).join(''), hovered: el.matches(':hover'),
     left: r.left, top: r.top, width: r.width, height: r.height};
 };";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
-    /// The element at a point of the page, in its pixels.
-    At { left: u32, top: u32 },
+    /// The element at a point, in the page's pixels.
+    At { page: String, left: u32, top: u32 },
     /// Each element by its selector, with its parent's.
-    Probe(Vec<(String, String)>),
+    Probe {
+        page: String,
+        list: Vec<(String, String)>,
+    },
 }
 
 /// In the page's pixels; an element scrolled off has a negative side.
@@ -81,11 +84,17 @@ pub enum Answer {
 impl Query {
     #[must_use]
     pub fn request(&self) -> Request {
+        let (Self::At { page, .. } | Self::Probe { page, .. }) = self;
+        let page = json!(page);
+        // a page that moved on since it was asked about answers nothing
+        let guard = format!(
+            "const bare = (u) => u.replace(/\\/$/, ''), asked = bare({page}); if (bare(location.href) !== asked && bare(location.href.split('#')[0]) !== asked) return null;"
+        );
         let body = match self {
-            Self::At { left, top } => format!(
+            Self::At { left, top, .. } => format!(
                 "const el = document.elementFromPoint({left}, {top}); return el ? read(el) : null;"
             ),
-            Self::Probe(list) => {
+            Self::Probe { list, .. } => {
                 let list = json!(list);
                 format!(
                     "if (document.readyState !== 'complete') return null; return {list}.map(([s, p]) => {{ const el = document.querySelector(s); return {{element: el ? read(el) : null, parent: !!p && !!document.querySelector(p)}}; }});"
@@ -96,29 +105,31 @@ impl Query {
         Request {
             method: "Runtime.evaluate",
             params: json!({
-                "expression": format!("(() => {{ {READ} {body} }})()"),
+                "expression": format!("(() => {{ {guard} {READ} {body} }})()"),
                 "returnByValue": true,
             }),
         }
     }
 
-    /// What `Runtime.evaluate` answered; selectors come from the query, not from the page.
+    /// What `Runtime.evaluate` answered; a probe is keyed by the selectors it asked for, not the page's.
     #[must_use]
     pub fn answer(&self, result: &Value) -> Answer {
         let value = result.pointer("/result/value").unwrap_or(&Value::Null);
 
         match self {
             Self::At { .. } => Answer::At(element(value)),
-            Self::Probe(list) => Answer::Probe(value.as_array().map_or_else(Vec::new, |found| {
-                list.iter()
-                    .zip(found)
-                    .map(|((selector, _), one)| Probed {
-                        selector: selector.clone(),
-                        element: one.get("element").and_then(element),
-                        parent: one.get("parent").and_then(Value::as_bool) == Some(true),
-                    })
-                    .collect()
-            })),
+            Self::Probe { list, .. } => {
+                Answer::Probe(value.as_array().map_or_else(Vec::new, |found| {
+                    list.iter()
+                        .zip(found)
+                        .map(|((selector, _), one)| Probed {
+                            selector: selector.clone(),
+                            element: one.get("element").and_then(element),
+                            parent: one.get("parent").and_then(Value::as_bool) == Some(true),
+                        })
+                        .collect()
+                }))
+            }
         }
     }
 }
@@ -131,7 +142,9 @@ fn element(value: &Value) -> Option<Element> {
 
     Some(Element {
         selector,
-        parent: text("parent").unwrap_or_default(),
+        parent: text("parent")
+            .filter(|found| found.chars().count() <= SELECTOR_CHARS)
+            .unwrap_or_default(),
         text: capped(&text("text").unwrap_or_default(), TEXT_CHARS),
         sign: capped(&text("sign").unwrap_or_default(), SIGN_CHARS),
         hovered: value.get("hovered").and_then(Value::as_bool) == Some(true),
@@ -144,15 +157,21 @@ fn element(value: &Value) -> Option<Element> {
     })
 }
 
-/// Control, line-breaking and direction-changing characters become spaces.
+/// Control, line-breaking and direction-changing characters become spaces; other invisible ones are dropped.
 fn clean(text: &str) -> String {
-    let hidden = |one: char| {
+    let breaks = |one: char| {
         one.is_control()
             || matches!(one, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
     };
+    let unseen = |one: char| {
+        matches!(one, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{3164}' | '\u{ffa0}'
+            | '\u{180b}'..='\u{180f}' | '\u{206a}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{fff0}'..='\u{fffb}'
+            | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+    };
 
     text.chars()
-        .map(|one| if hidden(one) { ' ' } else { one })
+        .map(|one| if breaks(one) { ' ' } else { one })
+        .filter(|one| !unseen(*one))
         .collect()
 }
 
@@ -183,8 +202,12 @@ mod tests {
 
     #[test]
     fn an_answer_is_cleaned_and_capped() {
-        let query = Query::At { left: 1, top: 2 };
-        let text = format!("Buy\nnow\u{202e}{}", "x".repeat(300));
+        let query = Query::At {
+            page: String::new(),
+            left: 1,
+            top: 2,
+        };
+        let text = format!("Buy\nnow\u{202e}\u{e0041}{}", "x".repeat(300));
         let Answer::At(Some(got)) =
             query.answer(&json!({"result": {"value": found("#buy", &text)}}))
         else {
@@ -205,7 +228,11 @@ mod tests {
 
     #[test]
     fn a_selector_too_long_to_send_back_is_no_element() {
-        let query = Query::At { left: 0, top: 0 };
+        let query = Query::At {
+            page: String::new(),
+            left: 0,
+            top: 0,
+        };
         let long = "a".repeat(301);
 
         for value in [found(&long, ""), found("", ""), Value::Null] {
@@ -218,10 +245,13 @@ mod tests {
 
     #[test]
     fn a_probe_keeps_the_selectors_it_asked_for() {
-        let query = Query::Probe(vec![
-            ("#a".to_owned(), "body".to_owned()),
-            ("#b".to_owned(), "body".to_owned()),
-        ]);
+        let query = Query::Probe {
+            page: String::new(),
+            list: vec![
+                ("#a".to_owned(), "body".to_owned()),
+                ("#b".to_owned(), "body".to_owned()),
+            ],
+        };
         let value = json!([
             {"element": found("#forged", "A"), "parent": true},
             {"element": null, "parent": true},

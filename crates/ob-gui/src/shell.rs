@@ -5866,7 +5866,7 @@ impl Shell {
         self.press_list(&key, window, cx);
     }
 
-    /// A key for the comments on what a side shows: the artifacts, then the browser.
+    /// A key for the comments on what a side shows: the artifacts first, unless the browser is engaged.
     fn side_comment_key(
         &mut self,
         key: &Key,
@@ -5874,7 +5874,9 @@ impl Shell {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> bool {
-        artifacts_host::comments_view::key(self, key, typed, cx)
+        (browser_host::comments_view::engaged(self)
+            && browser_host::comments_view::key(self, key, typed, window, cx))
+            || artifacts_host::comments_view::key(self, key, typed, cx)
             || browser_host::comments_view::key(self, key, typed, window, cx)
     }
 

@@ -72,7 +72,7 @@ pub(super) struct BrowserHost {
     window_hidden: bool,
     /// Where the page was last painted.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pages: Pages,
+    pub(super) pages: Pages,
 }
 
 struct Live {
@@ -181,6 +181,7 @@ pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
         }
     } else {
         shell.browser.pump = None;
+        shell.browser.pages.show(None);
     }
 }
 
@@ -405,7 +406,12 @@ fn pump_task(cx: &Context<'_, Shell>) -> Task<()> {
 
 /// Whether a browser is still on screen; redraws only when what it shows changed.
 fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
-    let Some(ws) = on_screen(shell) else {
+    let shown = on_screen(shell);
+    let started = shown
+        .as_ref()
+        .filter(|ws| shell.browser.sessions.contains_key(*ws));
+    shell.browser.pages.show(started.map(String::as_str));
+    let Some(ws) = shown else {
         return false;
     };
     let bounds = shell.browser.bounds.get();

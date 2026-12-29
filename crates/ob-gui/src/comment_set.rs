@@ -85,6 +85,12 @@ impl<K: Ord + Clone, A: Clone + PartialEq> CommentSet<K, A> {
         }
     }
 
+    pub(crate) fn stop_picking(&mut self) {
+        if self.picking {
+            self.toggle_picking();
+        }
+    }
+
     pub(crate) fn of(&self, id: &K) -> &[Comment<A>] {
         self.held.get(id).map_or(&[], Vec::as_slice)
     }

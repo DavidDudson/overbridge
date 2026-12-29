@@ -26,6 +26,11 @@ pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
         .flatten()
 }
 
+/// Whether a comment on the artifact shown is being written.
+pub(in super::super) fn writing(shell: &Shell) -> bool {
+    live(shell).is_some_and(|id| shell.artifacts.comments.draft(&id).is_some())
+}
+
 /// Whether nothing covers the sides or holds the keys, so what is beside the agent takes them.
 pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
     shell.cover == Cover::None
@@ -198,6 +203,7 @@ fn open(shell: &mut Shell, at: usize) {
     let Some(body) = shell.artifacts.model.text() else {
         return;
     };
+    shell.browser.pages.set.keep();
     shell.artifacts.comments.open(&id, &blocks(body), at);
 }
 

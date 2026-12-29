@@ -132,6 +132,31 @@ fn a_change_before_the_send_is_not_the_agents() {
 }
 
 #[test]
+fn a_hovered_first_read_is_not_the_baseline() {
+    let hovered = Element {
+        hovered: true,
+        ..element("lit", "Buy")
+    };
+    let mut pages = Pages::default();
+    comment(&mut pages, hovered, "x");
+    pages.send("w");
+    pages.set.settle(true);
+    pages.probed("w", AT, 800, &read(Some(element("a", "Buy")), true));
+
+    assert_eq!(states(&pages), vec![State::Sent]);
+}
+
+#[test]
+fn a_send_quotes_the_text_last_read() {
+    let mut pages = Pages::default();
+    comment(&mut pages, element("a", "Buy"), "x");
+    pages.probed("w", AT, 800, &read(Some(element("b", "Buy the mug")), true));
+    let sent = pages.send("w").unwrap_or_default();
+
+    assert!(sent.contains("reading \"Buy the mug\": x"), "{sent}");
+}
+
+#[test]
 fn pins_show_only_on_the_page_the_comment_is_on() {
     let mut pages = Pages::default();
     comment(&mut pages, element("a", "Buy"), "x");
