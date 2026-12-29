@@ -201,6 +201,7 @@ pub const INTERNAL: &[&str] = &[
     "OB_GUI_BUILD_VERSION",
     "OB_GUI_EDIT",
     "OB_GUI_EXIT",
+    "OB_GUI_FRAMES",
     "OB_GUI_IDLE_SECONDS",
     "OB_GUI_LEADER",
     "OB_GUI_ROOT",
