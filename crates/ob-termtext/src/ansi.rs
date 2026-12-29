@@ -51,24 +51,36 @@ pub fn strip_ansi(text: &str) -> String {
     out
 }
 
-/// [`strip_ansi`] for text about to be redacted.
-///
-/// An introducer before a lowercase letter, space, quote or another introducer is stray and dropped alone, so a token
-/// right after it is not read as part of a sequence.
+/// Whether an introducer before `rest` is dropped alone, so a token right after it is not read as part of a sequence.
+fn is_stray(introducer: char, rest: &str) -> bool {
+    let mut chars = rest.chars();
+    let Some(next) = chars.next() else {
+        return false;
+    };
+    let key_prefix = ["AKIA", "ASIA", "AIza"]
+        .iter()
+        .any(|prefix| rest.starts_with(prefix));
+    match next {
+        _ if key_prefix => true,
+        _ if introducer == '\u{9b}' => !matches!(next, '0'..='?'),
+        '(' | ')' => !matches!(chars.next(), Some('B' | '0')),
+        'a'..='z' | ' '..='/' | '\u{1b}' | '\u{9b}' => true,
+        _ => false,
+    }
+}
+
+/// [`strip_ansi`] for text about to be redacted: a stray introducer never takes the text after it.
 #[must_use]
 pub fn strip_ansi_for_redaction(text: &str) -> String {
-    let next = text.chars().skip(1).map(Some).chain([None]);
     let kept: String = text
-        .chars()
-        .zip(next)
-        .filter(|&(letter, next)| {
+        .char_indices()
+        .filter(|&(at, letter)| {
             !matches!(letter, '\u{1b}' | '\u{9b}')
-                || !matches!(
-                    next,
-                    Some('a'..='z' | ' ' | '"' | '\'' | '\u{1b}' | '\u{9b}')
-                )
+                || !text
+                    .get(at.saturating_add(letter.len_utf8())..)
+                    .is_some_and(|rest| is_stray(letter, rest))
         })
-        .map(|(letter, _)| letter)
+        .map(|(_, letter)| letter)
         .collect();
     strip_ansi(&kept)
 }
@@ -110,6 +122,11 @@ mod tests {
             ("\u{1b} ghp", " ghp"),
             ("\u{1b}\"x\"", "\"x\""),
             ("a\u{1b}\u{1b}[31mb", "ab"),
+            ("\u{9b}Ghp", "Ghp"),
+            ("\u{1b}(ghp", "(ghp"),
+            ("\u{1b}#ghp", "#ghp"),
+            ("\u{1b}AKIA", "AKIA"),
+            ("a\u{1b}(Bb\u{1b}Mc", "abc"),
             ("a\u{1b}[38:2:1:2:3mb\u{9b}0mc", "abc"),
         ];
         for (text, want) in cases {

@@ -125,8 +125,15 @@ mod tests {
     #[case::escape("\x1bghp_0123456789abcdefghij")]
     #[case::eight_bit_csi("\u{9b}ghp_0123456789abcdefghij")]
     #[case::escape_space("\x1b ghp_0123456789abcdefghij")]
+    #[case::escape_aws_key("\x1bAKIAIOSFODNN7EXAMPLE")]
+    #[case::eight_bit_csi_aws_key("\u{9b}AKIAIOSFODNN7EXAMPLE")]
     fn a_token_after_a_stray_introducer_is_redacted(#[case] text: &str) {
         assert_eq!(redact_output(text).trim_start(), "***");
+    }
+
+    #[test]
+    fn a_token_after_a_stray_escape_and_punctuation_is_redacted() {
+        assert_eq!(redact_output("\x1b(ghp_0123456789abcdefghij"), "(***");
     }
 
     #[rstest]
