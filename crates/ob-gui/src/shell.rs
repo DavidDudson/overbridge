@@ -2990,7 +2990,7 @@ impl Shell {
 
     fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
         if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
-            reviews_host::reveal_review(self);
+            reviews_host::follow_list(self, cx);
         }
         if tab == Tab::Checks {
             self.follow_checks(outcome, cx);

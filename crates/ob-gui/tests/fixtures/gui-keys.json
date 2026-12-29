@@ -159,7 +159,9 @@
       ["m", "Edit the overall comment"],
       ["w", "Ask the agent to write the overall comment"],
       ["esc", "Leave the findings"],
-      ["enter", "Open the review workspace"],
+      ["enter", "Open the review workspace, or your PR on GitHub"],
+      ["space", "Show or fold your stack"],
+      ["r", "Read the list from GitHub again"],
       ["tab", "Yours or asked of you"],
       ["q", "Close"]
     ]

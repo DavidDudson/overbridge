@@ -286,6 +286,53 @@ fn ticket_views(views: &mut Views) {
     set(&mut views.prs, "rows", Value::Array(prs));
 }
 
+/// Your own PRs: a ready one, a stack, a silenced draft and a failing one.
+fn your_prs(views: &mut Views) {
+    let row = |repo: &str, number: u64, title: &str, state: Value| {
+        let mut row = json!({"repo": repo, "number": number, "title": title,
+            "url": format!("https://example.test/{repo}/pull/{number}"), "author": "dev", "draft": false,
+            "updatedAt": "2026-01-04T00:00:00Z", "head": "abc", "ci": "success", "mergeable": "MERGEABLE",
+            "mergeState": "CLEAN"});
+        if let (Some(row), Value::Object(state)) = (row.as_object_mut(), state) {
+            row.extend(state);
+        }
+        row
+    };
+    let rows = [
+        row(
+            "app",
+            41,
+            "Retry rate limited fetches",
+            json!({"decision": "APPROVED"}),
+        ),
+        row(
+            "app",
+            42,
+            "Read the server's delay",
+            json!({"branch": "feat/delay", "base": "main"}),
+        ),
+        row(
+            "app",
+            43,
+            "Back off between retries",
+            json!({"branch": "feat/backoff", "base": "feat/delay"}),
+        ),
+        row(
+            "api",
+            9,
+            "Page the audit log",
+            json!({"draft": true, "silenced": true}),
+        ),
+        row(
+            "api",
+            12,
+            "Cache the schema",
+            json!({"ci": "failure", "failing": ["lint"]}),
+        ),
+    ];
+    set(&mut views.prs, "rows", Value::Array(rows.into()));
+}
+
 fn held_review() -> Value {
     let mut held = load(HELD);
     set(&mut held, "slug", json!("app"));
@@ -957,6 +1004,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
+        Scenario::Prs => your_prs(&mut views),
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),

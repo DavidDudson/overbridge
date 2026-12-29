@@ -112,7 +112,10 @@ pub use perf_sessions::SessionsBy;
 pub use perf_trends::{ReachPanel, TrendRow};
 pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
-pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
+pub use prs::{
+    Entry, Layer, Section, Stage, listing, refresh_outcome, sections, stacks, stage_of,
+    start_workspace,
+};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;

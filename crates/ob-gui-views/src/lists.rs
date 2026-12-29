@@ -20,7 +20,7 @@ use crate::key::{PrKind, ViewKey};
 use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
-use crate::prs::{Stage, sections, stage_of};
+use crate::prs::{Entry, Stage, listing, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -1139,6 +1139,11 @@ pub struct PrsPane {
     call: Option<ActionCall>,
     open: Option<Goto>,
     refused: Option<String>,
+    /// Stacks of yours shown layer by layer, by bottom PR URL.
+    expanded: BTreeSet<String>,
+    /// Calls behind `call`, when one key is about several PRs.
+    queued: Vec<ActionCall>,
+    refresh: Option<PrKind>,
 }
 
 impl Default for PrsPane {
@@ -1153,6 +1158,9 @@ impl Default for PrsPane {
             call: None,
             open: None,
             refused: None,
+            expanded: BTreeSet::new(),
+            queued: Vec::new(),
+            refresh: None,
         }
     }
 }
@@ -1258,16 +1266,38 @@ impl PrsPane {
             .filter(|row| row.gated == Some(true))
     }
 
-    pub const fn take_call(&mut self) -> Option<ActionCall> {
-        self.call.take()
+    /// One call a time; take until none is left.
+    pub fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take().or_else(|| self.queued.pop())
     }
 
     pub const fn take_open(&mut self) -> Option<Goto> {
         self.open.take()
     }
 
+    /// The list the user asked to have read again from GitHub.
+    pub const fn take_refresh(&mut self) -> Option<PrKind> {
+        self.refresh.take()
+    }
+
+    /// One key can queue several calls, so a later success never hides an earlier failure.
     pub fn posted(&mut self, result: Result<(), String>) {
-        self.refused = result.err();
+        if let Err(why) = result {
+            self.refused = Some(why);
+        }
+    }
+
+    fn entries(&self) -> Vec<(Stage, Vec<Entry<'_>>)> {
+        self.mine
+            .model()
+            .map_or_default(|list| listing(list, &self.expanded))
+    }
+
+    fn selected_entry(&self) -> Option<Entry<'_>> {
+        self.entries()
+            .into_iter()
+            .flat_map(|(_, entries)| entries)
+            .nth(self.cursor)
     }
 
     fn ordered(&self) -> Vec<&PrRow> {
@@ -1275,9 +1305,10 @@ impl PrsPane {
             return Vec::new();
         };
         if self.yours {
-            sections(list)
+            listing(list, &self.expanded)
                 .into_iter()
-                .flat_map(|section| section.rows)
+                .flat_map(|(_, entries)| entries)
+                .map(|entry| entry.row)
                 .collect()
         } else {
             arranged(&list.rows, self.sort)
@@ -1329,7 +1360,7 @@ impl PrsPane {
     }
 
     fn count(&self) -> usize {
-        self.shown().model().map_or(0, |list| list.rows.len())
+        self.ordered().len()
     }
 
     #[must_use]
@@ -1390,48 +1421,131 @@ impl PrsPane {
 
     fn push_yours(&self, list: &Prs, out: &mut Vec<ViewLine>) {
         let mut index = 0_usize;
-        for section in sections(list) {
+        for (stage, entries) in listing(list, &self.expanded) {
             out.push(ViewLine::plain(
-                format!("{} ({})", section.stage.title(), section.rows.len()),
+                format!("{} ({})", stage.title(), entries.len()),
                 Token::InkBright,
             ));
-            for pr in section.rows {
-                out.push(selected_at(
-                    ViewLine {
-                        spans: vec![
-                            Span::new(format!("  {}#{}", pr.repo, pr.number), Token::InkMuted),
-                            Span::new(format!(" {}", pr.title), Token::Ink),
-                            Span::new(format!("  {}", pr.author), Token::InkMuted),
-                        ],
-                        selected: false,
-                    },
-                    index == self.cursor,
-                ));
+            for entry in entries {
+                out.push(selected_at(yours_line(&entry), index == self.cursor));
                 index = index.saturating_add(1);
             }
         }
     }
 
     fn act(&mut self, name: &str) -> bool {
-        let review_key = !self.yours && matches!(name, "x" | "enter");
-        if name != "o" && !review_key {
-            return false;
+        match name {
+            "r" => {
+                self.refresh = Some(if self.yours {
+                    PrKind::Prs
+                } else {
+                    PrKind::Reviews
+                });
+                true
+            }
+            " " if self.yours => {
+                self.toggle_stack();
+                true
+            }
+            "o" | "x" | "enter" => {
+                if self.yours {
+                    self.act_yours(name);
+                } else {
+                    self.act_review(name);
+                }
+                true
+            }
+            _other => false,
         }
+    }
+
+    /// Folding from a layer leaves the cursor on the folded row.
+    fn toggle_stack(&mut self) {
+        let Some(bottom) = self
+            .selected_entry()
+            .and_then(|entry| entry.stack.first().map(|row| row.url.clone()))
+        else {
+            return;
+        };
+        let layers: Vec<String> = self
+            .selected_entry()
+            .map_or_default(|entry| entry.stack.iter().map(|row| row.url.clone()).collect());
+        if layers.iter().any(|url| self.expanded.contains(url)) {
+            self.expanded.retain(|url| !layers.contains(url));
+        } else {
+            self.expanded.extend(layers);
+        }
+        self.reselect(Some(&bottom));
+    }
+
+    fn act_yours(&mut self, name: &str) {
+        let Some(entry) = self.selected_entry() else {
+            return;
+        };
+        if name == "x" {
+            let own = entry.own();
+            let silence = own.iter().any(|row| row.silenced != Some(true));
+            let calls: Vec<ActionCall> = own
+                .iter()
+                .rev()
+                .filter(|row| (row.silenced != Some(true)) == silence)
+                .map(|row| silence_toggle_call(&row.url))
+                .collect();
+            self.refused = None;
+            self.queued = calls;
+        } else {
+            self.open = Some(Goto::Url(entry.row.url.clone()));
+        }
+    }
+
+    fn act_review(&mut self, name: &str) {
         let Some(row) = self.selected() else {
-            return true;
+            return;
         };
         let url = row.url.clone();
         let ws = row.review.as_ref().map(|env| env.ws.clone());
         match name {
             "o" => self.open = Some(Goto::Url(url)),
-            "x" => self.call = Some(silence_toggle_call(&url)),
+            "x" => {
+                self.refused = None;
+                self.call = Some(silence_toggle_call(&url));
+            }
             _enter => match ws {
                 Some(ws) => self.open = Some(Goto::Workspace(ws)),
                 None => self.refused = Some("This PR has no review workspace".to_owned()),
             },
         }
+    }
+}
 
-        true
+fn yours_line(entry: &Entry<'_>) -> ViewLine {
+    let pr = entry.row;
+    let mark = match (entry.stack.first(), entry.folded, entry.depth) {
+        (None, ..) => "  ",
+        (Some(_), true, _) => "▸ ",
+        (Some(_), false, 0) => "▾ ",
+        (Some(_), false, _) => "    ",
+    };
+    let muted = entry.own().iter().any(|row| row.silenced == Some(true));
+    let silenced = muted.then(|| Span::mark(crate::Mark::Silenced, Token::InkMuted));
+    let title = if muted { Token::InkMuted } else { Token::Ink };
+    let above = entry.stack.len().saturating_sub(1);
+    let stacked = entry
+        .folded
+        .then(|| Span::new(format!("  +{above} stacked"), Token::InkMuted));
+    ViewLine {
+        spans: std::iter::once(Span::new(
+            format!("{mark}{}#{}", pr.repo, pr.number),
+            Token::InkMuted,
+        ))
+        .chain(silenced)
+        .chain([
+            Span::new(format!(" {}", pr.title), title),
+            Span::new(format!("  {}", pr.author), Token::InkMuted),
+        ])
+        .chain(stacked)
+        .collect(),
+        selected: false,
     }
 }
 
@@ -2492,6 +2606,98 @@ mod tests {
 
         assert_ne!(first, last);
         assert_eq!(pane.selected_key(), last);
+    }
+
+    fn stacked_pane() -> PrsPane {
+        stack_of(&[])
+    }
+
+    fn stack_of(silenced: &[u64]) -> PrsPane {
+        let row = |number: u64, branch: &str, base: &str| {
+            json!({
+                "repo": "app", "number": number, "title": "t", "url": format!("u{number}"),
+                "author": "dev", "draft": false, "updatedAt": "", "branch": branch, "base": base,
+                "silenced": silenced.contains(&number),
+            })
+        };
+        let rows = [row(1, "a", "main"), row(2, "b", "a")];
+        let body = json!({"kind": "prs", "at": 0, "rows": rows}).to_string();
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&body), PrKind::Prs);
+        press(&mut pane, &["tab"]);
+        pane
+    }
+
+    #[test]
+    fn space_opens_your_stack_and_closes_it_from_any_layer() {
+        let mut pane = stacked_pane();
+        let folded = [
+            "reviews [prs]",
+            "Ready to merge (1)",
+            "▸ app#1 t  dev  +1 stacked",
+        ];
+        assert_eq!(texts(&pane.lines()), folded);
+
+        press(&mut pane, &[" "]);
+        assert_eq!(
+            texts(&pane.lines()),
+            [
+                "reviews [prs]",
+                "Ready to merge (2)",
+                "▾ app#1 t  dev",
+                "    app#2 t  dev"
+            ]
+        );
+
+        press(&mut pane, &["j", " "]);
+        assert_eq!(texts(&pane.lines()), folded);
+        assert_eq!(selected(&pane.lines()), [2]);
+    }
+
+    #[test]
+    fn x_on_a_half_silenced_stack_silences_the_rest_and_keeps_a_failure_shown() {
+        let mut pane = stack_of(&[2]);
+        assert!(
+            pane.lines()[2]
+                .spans
+                .iter()
+                .any(|span| span.mark == Some(Mark::Silenced))
+        );
+
+        press(&mut pane, &["x"]);
+        let calls: Vec<ActionCall> = std::iter::from_fn(|| pane.take_call()).collect();
+        assert_eq!(calls, [silence_toggle_call("u1")]);
+
+        pane.posted(Err("disk full".to_owned()));
+        pane.posted(Ok(()));
+        assert!(
+            texts(&pane.lines())
+                .iter()
+                .any(|line| line.contains("disk full"))
+        );
+    }
+
+    #[rstest]
+    #[case::folded_silences_every_layer(&["x"], &["u1", "u2"])]
+    #[case::an_open_layer_silences_itself(&[" ", "j", "x"], &["u2"])]
+    fn x_silences_what_your_row_stands_for(#[case] keys: &[&str], #[case] want: &[&str]) {
+        let mut pane = stacked_pane();
+
+        press(&mut pane, keys);
+
+        let calls: Vec<ActionCall> = std::iter::from_fn(|| pane.take_call()).collect();
+        let want: Vec<ActionCall> = want.iter().map(|url| silence_toggle_call(url)).collect();
+        assert_eq!(calls, want);
+    }
+
+    #[test]
+    fn enter_opens_your_pr_and_r_asks_for_the_shown_list_again() {
+        let mut pane = stacked_pane();
+
+        press(&mut pane, &["enter", "r"]);
+
+        assert_eq!(pane.take_open(), Some(Goto::Url("u1".to_owned())));
+        assert_eq!(pane.take_refresh(), Some(PrKind::Prs));
     }
 
     #[test]
