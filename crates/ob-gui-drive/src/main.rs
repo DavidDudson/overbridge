@@ -36,6 +36,7 @@ fn drive(args: &[String]) -> Result<(), String> {
         size,
         log: std::path::Path::new(log),
         shots: std::path::Path::new(shots),
+        source: &source,
     }
     .play()
 }

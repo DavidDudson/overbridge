@@ -123,6 +123,11 @@ gui-shot scenario="full" size="1280x720":
     cargo build -p ob-gui -p ob-gui-drive
     .github/scripts/gui-shot.sh {{scenario}} target/gui-shots/{{scenario}}-{{size}}.png {{size}}
 
+# A flow file (test/gui-flows) played headless and recorded: target/gui-flows/<name>.mp4, .gif and .png.
+gui-record flow:
+    cargo build -p ob-gui -p ob-gui-drive
+    .github/scripts/gui-record.sh test/gui-flows/{{flow}}.flow
+
 # A feature demo: demos/<name>.sh played headless against stub data (.github/scripts/demo.sh). Run in the dev shell.
 demo-gui name:
     cargo build -p ob-gui

@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::io::Write as _;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -1094,6 +1096,69 @@ fn demo_fetch_takes_only_described_verified_small_media(
             .exists(),
         refusal.is_empty()
     );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+/// Runs `gui-record.sh` on `flow` with a capture that ends `status` and an ffmpeg that writes a 4 byte file.
+fn gui_record(flow: &str, status: &str) -> Result<(i32, String, Vec<String>), String> {
+    let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let tool = |name: &str, body: &str| -> Result<PathBuf, String> {
+        let path = root.path().join(name);
+        fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n"))
+            .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o755)))
+            .map_err(|error| error.to_string())?;
+        Ok(path)
+    };
+    let shot = tool(
+        "shot",
+        "echo frame >\"$2\"; echo raw >\"$GUI_SHOT_RECORD\"; exit \"$STATUS\"",
+    )?;
+    tool("ffmpeg", "echo gif >\"${@: -1}\"")?;
+    let flow_file = root.path().join("tour.flow");
+    fs::write(&flow_file, flow).map_err(|error| error.to_string())?;
+    let out = root.path().join("out");
+    let path = format!(
+        "{}:{}",
+        root.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let env = [
+        ("PATH", path.as_str()),
+        ("GUI_RECORD_SHOT", shot.to_str().ok_or("path")?),
+        ("STATUS", status),
+    ];
+    let (code, _, err) = run_script("gui-record.sh", &[&flow_file, &out], "", &env)?;
+    let mut written: Vec<String> = fs::read_dir(&out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+
+    Ok((code, err, written))
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::writes_all_three("scenario full\nsize 64x48\n", "0", 0, "", &["tour.gif", "tour.mp4", "tour.png"])]
+#[case::failed_step_keeps_the_last_frame("scenario full\nsize 64x48\n", "3", 3, "tour.flow failed", &["tour-failed.png"])]
+#[case::gif_over_the_limit("scenario full\nsize 64x48\ngif-max-bytes 3\n", "0", 1, "over the 3 byte limit", &["tour.gif", "tour.mp4", "tour.png"])]
+#[case::no_scenario("size 64x48\n", "0", 1, "needs a line: scenario", &[])]
+#[case::odd_size("scenario full\nsize 63x48\n", "0", 1, "needs a line: size", &[])]
+fn gui_record_writes_the_media_or_says_why(
+    #[case] flow: &str,
+    #[case] status: &str,
+    #[case] want: i32,
+    #[case] refusal: &str,
+    #[case] files: &[&str],
+) -> Result<(), String> {
+    let (code, err, written) = gui_record(flow, status)?;
+
+    assert_eq!(code, want, "{err}");
+    assert!(err.contains(refusal), "{err}");
+    assert_eq!(written, files);
     Ok(())
 }
 

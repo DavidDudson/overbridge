@@ -31,6 +31,8 @@ pub(crate) enum Step {
         key: String,
     },
     Shot(String),
+    /// Holds the picture this many milliseconds, so a viewer of a recording can read it.
+    Wait(u64),
 }
 
 const MODIFIERS: [&str; 4] = ["ctrl", "shift", "alt", "logo"];
@@ -65,6 +67,7 @@ fn step(line: &str) -> Option<Step> {
         ("drag", [x, y]) => point(x, y).map(Step::Drag),
         ("scroll", [notches]) => notches.parse().ok().filter(|n| *n != 0).map(Step::Scroll),
         ("key", [chord]) => key(chord),
+        ("wait", [millis]) => millis.parse().ok().filter(|n| *n != 0).map(Step::Wait),
         ("shot", [name]) if !name.contains('/') => Some(Step::Shot((*name).to_owned())),
         _ => None,
     }
@@ -143,7 +146,7 @@ mod tests {
 
     #[test]
     fn each_line_is_a_step_and_keeps_its_line_number() {
-        let source = "# open the palette\nkey ctrl+shift+p\n\ntype  new tab \nmove 10 20\nclick\nclick right\ndrag 30 40\nscroll -3\nshot open\n";
+        let source = "# open the palette\nkey ctrl+shift+p\n\ntype  new tab \nmove 10 20\nclick\nclick right\ndrag 30 40\nscroll -3\nshot open\nwait 500\n";
         let want = vec![
             (
                 2,
@@ -159,6 +162,7 @@ mod tests {
             (8, Step::Drag(at(30, 40))),
             (9, Step::Scroll(-3)),
             (10, Step::Shot("open".into())),
+            (11, Step::Wait(500)),
         ];
         assert_eq!(parse(source), Ok(want));
     }
@@ -174,7 +178,8 @@ mod tests {
             "key ctrl+",
             "shot ../out",
             "type",
-            "wait 5",
+            "wait 0",
+            "wait 1.5",
         ];
         for line in cases {
             assert_eq!(parse(line), Err(format!("line 1 is not a step: {line}")));
