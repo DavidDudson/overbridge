@@ -1088,7 +1088,6 @@ impl Shell {
         }
     }
 
-    /// For what draws on the agent's side.
     /// A narrow window's docked panel covers whatever else is asked for.
     fn uncover(&mut self) {
         if self.diff_column.width() == Width::Narrow {
@@ -1096,6 +1095,7 @@ impl Shell {
         }
     }
 
+    /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
         self.uncover();
         let side = self.agent_side();

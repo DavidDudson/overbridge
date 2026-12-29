@@ -6,7 +6,7 @@ use ob_gui_api::Activity;
 use ob_gui_views::{FetchError, ViewKey};
 
 use super::{Overlay, Shell, panel_host};
-use crate::diff_column::Placement;
+use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, TasksRead};
 use crate::tasks_panel::panel;
 use crate::tasks_panel_view::view;
@@ -17,7 +17,7 @@ pub(super) struct DockedReads {
     tasks: TasksRead,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: String,
-    /// The panel was hidden with no window at hand to return the keyboard.
+    /// The panel moved with no window at hand, so the keyboard goes to what is drawn next.
     return_keys: bool,
 }
 
@@ -48,6 +48,8 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
         shell.diff_column.close_full(&ws);
         shell.diff_column.blur();
         shell.diff_column.docked = Some(docked);
+        // the shell side may be covered now; a narrow window moves the keyboard itself
+        shell.docked.return_keys = shell.diff_column.width() != Width::Narrow;
         read(shell, cx);
     }
     cx.notify();
