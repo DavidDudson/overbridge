@@ -35,7 +35,7 @@ pub fn caller_name(args: &[OsString]) -> String {
         PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE,
         DAEMON, SANDBOX, SERVER,
     ];
-    // `gh` is one route; its reads are named too, so the ledger tells them apart
+    // `gh` and `artifacts` are one route each; their reads are named too, so the ledger and a refusal tell them apart
     let reads: &[Ported] = &[
         &["gh", "issues"],
         &["gh", "pr-state"],
@@ -44,6 +44,8 @@ pub fn caller_name(args: &[OsString]) -> String {
         &["gh", "search"],
         &["gh", "api"],
         &["gh", "diff"],
+        &["artifacts", "ls"],
+        &["artifacts", "view"],
     ];
     let words = tables
         .into_iter()
@@ -186,6 +188,8 @@ pub fn front(args: &[OsString], next_major: bool) -> Front {
         ["priority" | "reclaim" | "sandbox" | "usage", ..]
         | ["decorators" | "diff"]
         | ["decorators", "ls", ..]
+        | ["artifacts", "ls" | "view", ..]
+        | ["explore", "sync" | "shell", ..]
         | ["guard", "apply" | "reject", ..]
         | ["propose", "open", ..]
         | ["request", "approve" | "deny" | "ls" | "show", ..]
@@ -206,6 +210,7 @@ mod tests {
     #[case::an_argument_is_not_a_word(&["checkout", "web", "main"], "checkout")]
     #[case::an_unlisted_command_is_its_first_word(&["nope", "x"], "nope")]
     #[case::a_gh_read_keeps_its_name(&["gh", "pr-state", "12"], "gh pr-state")]
+    #[case::an_artifacts_read_keeps_its_name(&["artifacts", "view", "p1"], "artifacts view")]
     fn a_caller_is_named_by_its_route(#[case] args: &[&str], #[case] expected: &str) {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
 
@@ -259,7 +264,10 @@ mod tests {
     #[case::request_create(&["request", "--why", "x"], Front::Run)]
     #[case::layout_fit(&["layout", "fit", "%1", "9"], Front::Pane)]
     #[case::explore_list(&["explore"], Front::Pane)]
-    #[case::explore_sync(&["explore", "sync", "api"], Front::Run)]
+    #[case::explore_sync(&["explore", "sync", "api"], Front::Removed)]
+    #[case::explore_shell(&["explore", "shell", "api"], Front::Removed)]
+    #[case::artifacts_ls(&["artifacts", "ls", "--all"], Front::Removed)]
+    #[case::artifacts_view(&["artifacts", "view", "plan-1"], Front::Removed)]
     #[case::proposal_pane(&["propose-ui", "--ws", "w1"], Front::Pane)]
     #[case::proposal_decision(&["propose-ui", "decide", "3"], Front::Run)]
     #[case::requests_pane(&["requests"], Front::Pane)]
@@ -274,6 +282,10 @@ mod tests {
     #[case::pane(&["sidebar"], Front::Pane)]
     #[case::diff_print(&["diff"], Front::Run)]
     #[case::request_list(&["request", "ls"], Front::Run)]
+    #[case::artifacts_list(&["artifacts", "ls"], Front::Run)]
+    #[case::artifacts_view(&["artifacts", "view", "plan-1"], Front::Run)]
+    #[case::explore_sync(&["explore", "sync", "api"], Front::Run)]
+    #[case::explore_shell(&["explore", "shell", "api"], Front::Run)]
     fn stable_refuses_only_panes(#[case] words: &[&str], #[case] want: Front) {
         assert_eq!(front(&args(words), false), want);
     }

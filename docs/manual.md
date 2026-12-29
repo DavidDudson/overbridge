@@ -183,7 +183,7 @@ A merge conflict, red CI, review comments, a failed check, a merged or broken bl
 
 ### Explore
 
-`overbridge explore sync <repo>` fast-forwards a detached checkout of the repo's default branch at `<root>/@explore/<repo>`, unless a tracked file changed or it has its own commits.
+`overbridge explore sync <repo>` fast-forwards a detached checkout of the repo's default branch at `<root>/@explore/<repo>`, unless a tracked file changed or it has its own commits. `explore sync` and `explore shell` are refused from the next major release.
 
 ### Handoffs and relaunch
 
@@ -1230,7 +1230,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | Command | Does |
 | --- | --- |
 | `overbridge artifacts ls [--ws name\|--all] [--kind k] [--json]` | evidence, plans, designs, handoffs, reviews, checks, test plans, PR bodies, scratch |
-| `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's) |
+| `overbridge artifacts view <id> [--raw]` | render one (`<ws>:<id>` for another's). `ls` and `view` are refused from the next major release |
 | `overbridge artifacts add --kind pr-body\|test-plan\|plan\|scratch [--title t] [file\|-]` | register content |
 
 ### Workspace steps
