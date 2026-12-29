@@ -1,8 +1,6 @@
 //! Each glyph has its own silhouette, so a state never depends on its colour.
 
-use gpui::{
-    App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb,
-};
+use gpui::{App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb};
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -133,12 +131,7 @@ mod tests {
                 Token::StatusAttention,
                 Token::StatusAttention,
             ),
-            (
-                "Done",
-                Glyph::Crate,
-                Token::StatusDone,
-                Token::StatusDone,
-            ),
+            ("Done", Glyph::Crate, Token::StatusDone, Token::StatusDone),
             (
                 "Failed",
                 Glyph::Gear,
@@ -146,12 +139,7 @@ mod tests {
                 Token::StatusFailed,
             ),
             ("Idle", Glyph::Palm, Token::InkMuted, Token::InkMuted),
-            (
-                "Queued",
-                Glyph::Stack,
-                Token::InkMuted,
-                Token::InkMuted,
-            ),
+            ("Queued", Glyph::Stack, Token::InkMuted, Token::InkMuted),
         ];
         let shown = AgentState::ALL.map(|state| {
             (

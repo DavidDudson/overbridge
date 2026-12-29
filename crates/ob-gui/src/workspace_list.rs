@@ -123,9 +123,7 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
         .gap(px(f32::from(space::S4)))
         .h(px(f32::from(size::BADGE)))
         .px(px(f32::from(space::S4)))
-        .child(
-            StateGlyph::new(plate.glyph(), ink(theme, plate.ink())),
-        )
+        .child(StateGlyph::new(plate.glyph(), ink(theme, plate.ink())))
         .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
 

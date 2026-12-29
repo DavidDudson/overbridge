@@ -9,12 +9,10 @@ use crate::glyph_motion;
 pub(crate) type Frame = (&'static str, &'static [u8]);
 
 macro_rules! frame {
-    ($file:expr) => {
-{
+    ($file:expr) => {{
         const BYTES: &[u8] = include_bytes!(concat!("../assets/state/", $file, ".svg"));
         (concat!("state/", $file, ".svg"), BYTES)
-    }
-    };
+    }};
 }
 
 macro_rules! still {
@@ -185,7 +183,11 @@ mod tests {
 
         assert_eq!(
             paths,
-            ["state/torch-0.svg", "state/torch-1.svg", "state/torch-0.svg"]
+            [
+                "state/torch-0.svg",
+                "state/torch-1.svg",
+                "state/torch-0.svg"
+            ]
         );
     }
 }

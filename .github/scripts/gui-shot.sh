@@ -85,7 +85,7 @@ export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
 export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_STEPS="$steps" GUI_SHOT_DRIVE="$drive"
-[ -z "$steps" ] || export OB_GUI_FRAMES=1
+export OB_GUI_FRAMES=1 # also holds the moving glyphs still, so a picture does not depend on when it was taken
 export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
 
 cage -- "$work/inside.sh"

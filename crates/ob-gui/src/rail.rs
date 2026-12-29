@@ -99,9 +99,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
         .child(
             div()
                 .debug_selector(move || format!("rail-{key}-icon"))
-                .child(
-                    StateGlyph::new(state.glyph(), ink(theme, state.ink())),
-                ),
+                .child(StateGlyph::new(state.glyph(), ink(theme, state.ink()))),
         )
         .child(
             count_badge(badge.names.len())
