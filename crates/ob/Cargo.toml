@@ -39,6 +39,7 @@ ob-gui-views = { path = "../ob-gui-views" }
 ob-life = { path = "../ob-life" }
 ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
+ob-private = { path = "../ob-private" }
 ob-stack = { path = "../ob-stack" }
 ob-release = { path = "../ob-release" }
 ob-state = { path = "../ob-state" }

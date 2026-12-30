@@ -245,6 +245,14 @@ fn run_on(
         Ok(input) => input,
         Err(why) => return refuse(io, &why),
     };
+    if read.is_none() {
+        let line: Vec<&str> = core::iter::once("api")
+            .chain(words.iter().map(String::as_str))
+            .collect();
+        if let Err(why) = crate::private::gh(&env.root, &line, &env.cwd, input.as_deref()) {
+            return refuse(io, &why);
+        }
+    }
     let done = (machine.run)(&words, input.as_deref());
 
     // a failed write may still have changed something

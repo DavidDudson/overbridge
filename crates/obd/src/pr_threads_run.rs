@@ -203,6 +203,34 @@ fn written(run: Graphql<'_>, write: ThreadWrite<'_>) -> Result<(), String> {
     }
 }
 
+/// The repo of a review thread, so a reply is judged by who can read it.
+const THREAD_REPO: &str = "query($id:ID!){ node(id:$id){ ... on PullRequestReviewThread{ repository{ nameWithOwner } } } }";
+
+/// Whether a text may be written to the repo, when it is known.
+type Judge<'a> = &'a dyn Fn(Option<&str>, &str) -> Result<(), String>;
+
+/// Refuses a write whose text `gate` does not let into its repo. A repo that cannot be read is judged as public.
+fn publishable(run: Graphql<'_>, write: ThreadWrite<'_>, gate: Judge<'_>) -> Result<(), String> {
+    match write {
+        ThreadWrite::Reply { thread, body } => {
+            let repo = run(THREAD_REPO, json!({ "id": thread }))
+                .ok()
+                .and_then(|found| text(&found, "/data/node/repository/nameWithOwner"));
+            gate(repo.as_deref(), body)
+        }
+        ThreadWrite::Pending { args } => {
+            let asked: Pending = serde_json::from_str(args).map_err(|error| error.to_string())?;
+            if asked.discard {
+                Ok(())
+            } else {
+                gate(Some(&asked.repo), &asked.body)
+            }
+        }
+        ThreadWrite::Submit { repo, body, .. } => gate(Some(repo), body),
+        ThreadWrite::Resolve { .. } => Ok(()),
+    }
+}
+
 #[must_use]
 pub fn writer(core: Arc<Core>) -> ThreadWriter {
     Arc::new(move |write| {
@@ -211,14 +239,18 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
             .ok_or("The server has no GitHub access, so nothing was sent")?;
         let runtime = Handle::try_current().map_err(|error| error.to_string())?;
 
-        written(
-            &|query, variables| {
-                runtime
-                    .block_on(handle.gh().graphql(query, &variables, true))
-                    .map_err(|error| error.to_string())
-            },
-            write,
-        )?;
+        let run = |query: &str, variables: Value| {
+            runtime
+                .block_on(handle.gh().graphql(query, &variables, true))
+                .map_err(|error| error.to_string())
+        };
+        if ob_proc::next_major() {
+            let root = ob_work::private::root()?;
+            publishable(&run, write, &|slug, text| {
+                ob_work::private::fields(&root, slug, &[("body", text)])
+            })?;
+        }
+        written(&run, write)?;
         // a submitted review changes what the cached lists and items say
         if let (ThreadWrite::Submit { repo, number, .. }, Some(cached)) = (write, core.gh()) {
             let query = format!("repo={repo}&numbers={number}");
@@ -366,6 +398,35 @@ mod tests {
         assert_eq!(
             refusal_of(&json!({ "data": {}, "errors": [{ "message": "locked" }] })),
             Err("locked".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_reply_is_judged_by_the_repo_of_its_thread() {
+        let run = |_: &str, _: Value| {
+            Ok(json!({ "data": { "node": { "repository": { "nameWithOwner": "o/r" } } } }))
+        };
+        let asked = std::cell::RefCell::new(Vec::new());
+        let gate = |slug: Option<&str>, body: &str| {
+            asked
+                .borrow_mut()
+                .push((slug.map(str::to_owned), body.to_owned()));
+            Err("refused".to_owned())
+        };
+
+        let got = publishable(
+            &run,
+            ThreadWrite::Reply {
+                thread: "T1",
+                body: "done",
+            },
+            &gate,
+        );
+
+        assert_eq!(got, Err("refused".to_owned()));
+        assert_eq!(
+            *asked.borrow(),
+            [(Some("o/r".to_owned()), "done".to_owned())]
         );
     }
 

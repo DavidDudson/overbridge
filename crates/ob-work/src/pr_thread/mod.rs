@@ -48,6 +48,14 @@ pub(crate) trait Host {
     fn upload(&self, args: &[&str]) -> GhOut {
         self.gh(args)
     }
+    /// Whether these (field, text) pairs may be posted to `slug`.
+    fn publishable(&self, _slug: &str, _fields: &[(&str, &str)]) -> Result<(), String> {
+        Ok(())
+    }
+    /// Whether the file at `path` may be uploaded to `slug`.
+    fn publishable_file(&self, _slug: &str, _path: &str) -> Result<(), String> {
+        Ok(())
+    }
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal>;
     fn is_review(&self, ws: &str) -> bool;
     /// The line printed after a thread changed: the PR's bundle, read again.
@@ -165,6 +173,14 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
 
     if let Some(why) = refusal(&thread, &host.held(req.ws)?, req.op) {
         return Err(refused(record, &target, why));
+    }
+    if let Some(text) = &text
+        && let Err(why) = host.publishable(&thread.slug, &[("body", text)])
+    {
+        // the finding stays out of the audit record
+        record(&target, false, Some(ob_private::gate::REFUSED));
+
+        return Err(Refusal(why));
     }
     let sent = text.as_ref().map_or_else(
         || {

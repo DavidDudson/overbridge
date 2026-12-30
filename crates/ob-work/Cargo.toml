@@ -32,6 +32,7 @@ ob-state = { path = "../ob-state" }
 ob-section = { path = "../ob-section" }
 schemars.workspace = true
 ob-prlist = { path = "../ob-prlist" }
+ob-private = { path = "../ob-private" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }

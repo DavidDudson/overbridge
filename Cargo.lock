@@ -5062,6 +5062,7 @@ dependencies = [
  "ob-meter",
  "ob-migrate",
  "ob-mods",
+ "ob-private",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -6096,6 +6097,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-private"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-ids",
+ "ob-meter",
+ "ob-section",
+ "ob-spawn",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
@@ -6611,6 +6632,7 @@ dependencies = [
  "ob-inbox",
  "ob-localreview",
  "ob-meter",
+ "ob-private",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
