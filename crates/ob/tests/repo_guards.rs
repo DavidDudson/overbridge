@@ -1970,6 +1970,7 @@ const CI_JOBS: &str = r#"
 {"id":23,"run_id":2,"run_attempt":1,"name":"ok","conclusion":"failure","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:03:00Z","started_at":"2026-01-01T01:03:00Z","completed_at":"2026-01-01T01:03:10Z"}
 {"id":24,"run_id":2,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
 {"id":25,"run_id":2,"run_attempt":2,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
+{"id":26,"run_id":2,"run_attempt":1,"name":"gui","conclusion":"cancelled","labels":["macos-14"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:15:00Z","steps":[]}
 {"id":22,"run_id":2,"run_attempt":2,"name":"test","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:10:00Z","completed_at":"2026-01-01T01:13:00Z"}
 "#;
 
@@ -1983,6 +1984,7 @@ const CI_JOBS: &str = r#"
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]
+#[case::never_started_jobs_take_no_time("/workflows/0/cancelled_minutes", "0")]
 fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let (runs, jobs) = (dir.path().join("runs"), dir.path().join("jobs"));

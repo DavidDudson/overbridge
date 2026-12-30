@@ -6,7 +6,9 @@ def secs: fromdateiso8601;
 def mins: . / 60 * 10 | round / 10;
 def pct($p): sort | if length == 0 then null else .[(length * $p | ceil) - 1] end;
 def spread: {n: length, p50: pct(0.5), p90: pct(0.9)};
-def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null;
+# A job cancelled before a runner took it has no steps, and its two times span the wait for one.
+def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null
+  and (.conclusion != "cancelled" or (.steps // [] | length) > 0);
 def took: [(.completed_at | secs) - (.started_at | secs), 0] | max;
 def waited: [(.started_at | secs) - (.created_at | secs), 0] | max;
 # GitHub rounds each job up to a whole minute; a self-hosted job is free.
