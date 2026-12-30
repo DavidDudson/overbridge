@@ -7,7 +7,7 @@ use crate::scenario::Scenario;
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
 const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
-const REVIEW_WS: &str = "app-review-7";
+pub(crate) const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",

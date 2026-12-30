@@ -68,6 +68,11 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     if shell.reviews.diff.full() {
         facts.push("review-diff-pane full".to_owned());
     }
+    if screen == Screen::Reviews
+        && let Some(ws) = shell.reviews.agent.shown()
+    {
+        facts.push(format!("review-agent {ws}"));
+    }
     if let Some(ws) = focused
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden

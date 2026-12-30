@@ -8,8 +8,9 @@ move 270 21
 click
 expect screen reviews
 expect review-diff src/planner/retry.rs
+expect review-agent app-review-7
 wait 2000
-move 1199 322
+move 839 322
 click
 expect review-diff-pane full
 wait 1500

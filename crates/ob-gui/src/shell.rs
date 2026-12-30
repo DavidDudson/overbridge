@@ -203,6 +203,8 @@ mod popover_host;
 mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "review_agent.rs"]
+mod review_agent;
 #[path = "review_sidebar.rs"]
 mod review_sidebar;
 #[path = "reviews_host.rs"]
@@ -902,6 +904,7 @@ impl Shell {
     /// The server says something changed, maybe a new agent under a pane whose own has exited. One check is in flight,
     /// and a change during it asks for one more.
     fn revive_agent(&mut self, cx: &Context<'_, Self>) {
+        review_agent::changed(self, cx);
         if let Some(again) = &mut self.reviving {
             *again = true;
             return;

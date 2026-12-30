@@ -223,6 +223,13 @@ impl Terminals {
             .then_some(move || client.running(&id).unwrap_or(false))
     }
 
+    /// Whether a session runs for `workspace`'s agent. Blocks on the session host, so it belongs off the window thread.
+    pub(crate) fn running_check(&self, workspace: &str) -> impl FnOnce() -> bool + Send + use<> {
+        let id = session_id(workspace, PaneKind::Claude);
+        let client = self.client.clone();
+        move || client.running(&id).unwrap_or(false)
+    }
+
     /// Swaps an ended agent pane for its replacement, and says whether it did. Call it only once the check passed, so
     /// an agent the user quit is never started again.
     pub(crate) fn replace_agent(&mut self, workspace: &str, cx: &mut App) -> bool {

@@ -1469,6 +1469,44 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
 }
 
 #[gpui::test]
+fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    for (running, name) in [(false, "review-idle"), (true, "review-running")] {
+        let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
+        let host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
+        host.lock().expect("lock").running = running;
+        shell.update(cx, |shell, cx| {
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.reviews.agent = review_agent::ReviewAgent::default();
+            shell
+                .tabs
+                .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+            shell.overlay = Overlay::Tab(Tab::Prs);
+            cx.notify();
+        });
+        let begun = Instant::now();
+        while shell.read_with(cx, |shell, _| !shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check: {name}");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds("review-agent").is_some(), "{name}");
+        assert_eq!(cx.debug_bounds("start-agent").is_some(), !running, "{name}");
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")),
+            running,
+            "{name}"
+        );
+        std::fs::remove_dir_all(&root).expect("removes");
+    }
+}
+
+#[gpui::test]
 fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mut TestAppContext) {
     const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
     let (shell, cx) = work_shell(cx, None);

@@ -117,6 +117,10 @@ The Reviews screen's sidebar lists the reviews asked of you, and your own pull r
 
 {{<demo name="gui-review-sidebar" />}}
 
+Beside the diff of a PR with a review workspace, a **Claude** panel holds that workspace's session. Click it to type. It attaches to a session that already runs; otherwise press **Start agent**. A window too narrow for both shows no panel: press `enter` on the PR to open its workspace. The session loads nothing from the pull request's checkout.
+
+{{<demo name="gui-review-agent" />}}
+
 {{<demo name="gui-pr-list" />}}
 
 In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked, plus any marked hunk with an unresolved thread or a flagged risk. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
