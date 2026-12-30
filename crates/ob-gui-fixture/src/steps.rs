@@ -30,7 +30,11 @@ struct Step {
 }
 
 /// Every scenario's.
-const COMMON: [Step; 2] = [
+const COMMON: [Step; 3] = [
+    Step {
+        on: On::Action("settings-save"),
+        run: saved,
+    },
     Step {
         on: On::Action("armada-pause"),
         run: |table, args| paused(table, args, true),
@@ -176,6 +180,33 @@ fn is(value: &Value, key: &str, want: &str) -> bool {
 
 fn field(value: &Value, key: &str) -> Value {
     value.get(key).cloned().unwrap_or_default()
+}
+
+/// Each change becomes the app's value, and a reset key goes back to a default the stub does not know.
+fn saved(table: &Table, args: &Value) -> Changes {
+    let path = "/view/settings";
+    let changes: Vec<Value> = args
+        .get("changes")
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    let Some(mut read) = view(table, path) else {
+        return Vec::new();
+    };
+    let settings = read.get_mut("settings").and_then(Value::as_array_mut);
+    for (setting, change) in settings.into_iter().flatten().filter_map(|setting| {
+        changes
+            .iter()
+            .find(|change| change.get("key") == setting.get("key"))
+            .map(|change| (setting, change))
+    }) {
+        let value = field(change, "value");
+        let source = if value.is_null() { "default" } else { "app" };
+        set(setting, "value", value.to_string().into());
+        set(setting, "source", source.into());
+    }
+
+    vec![(path.to_owned(), read)]
 }
 
 fn paused(table: &Table, args: &Value, pause: bool) -> Changes {

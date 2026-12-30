@@ -1,9 +1,13 @@
 //! Drawn from [`Theme`] tokens and shown in the gallery.
 
+pub(crate) mod bound_input;
 pub(crate) mod button;
 pub(crate) mod checkbox;
 pub(crate) mod clickable;
 pub(crate) mod icon_button;
+pub(crate) mod list_field;
+pub(crate) mod number_field;
+pub(crate) mod radio_group;
 pub(crate) mod segmented_control;
 pub(crate) mod select;
 pub(crate) mod switch;

@@ -66,7 +66,12 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     )?;
 
     let report = read_settings(&root.config(), &registry(), &|_| None)?;
-    let shown = serde_json::to_value((&report.settings, &report.repos))?;
+    let set: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
+        .collect();
+    let shown = serde_json::to_value((&set, &report.repos))?;
 
     assert_eq!(
         shown,
@@ -82,6 +87,36 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
             ]}],
         ])
     );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::unset("", "defaults.check-queue.heavy-max-parallel", "1", "default")]
+#[case::no_default("", "defaults.check-queue.max-parallel", "null", "default")]
+#[case::set_under_defaults(
+    "defaults:\n  check-queue:\n    stall-seconds: 90\n",
+    "defaults.check-queue.stall-seconds",
+    "90",
+    "config"
+)]
+fn each_check_queue_key_is_listed_once(
+    #[case] config: &str,
+    #[case] key: &str,
+    #[case] value: &str,
+    #[case] source: &str,
+) -> Fallible {
+    let root = Root::new(config, None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key == key)
+        .map(|entry| (entry.value.to_string(), serde_json::json!(entry.source)))
+        .collect();
+
+    assert_eq!(shown, [(value.to_owned(), json!(source))]);
 
     Ok(())
 }
@@ -159,6 +194,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
+        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 

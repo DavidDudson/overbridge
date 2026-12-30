@@ -98,6 +98,8 @@ pub enum ViewKey {
     Artifact(String, String),
     /// A page of the automation log: the filters and cursor as the path writes them, empty for the newest of all.
     Automation(String),
+    /// Every setting with where it comes from.
+    Settings,
     /// The releases' technical notes.
     Releases,
     /// The removed workspaces.
@@ -187,6 +189,7 @@ impl ViewKey {
             ("checks", None) => Some(Self::Checks),
             ("automation", None) => Some(Self::Automation(String::new())),
             ("releases", None) => Some(Self::Releases),
+            ("settings", None) => Some(Self::Settings),
             ("finished", None) => Some(Self::Finished),
             ("finished", Some(ws)) => workspace(ws).map(Self::FinishedSummary),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
@@ -247,6 +250,7 @@ impl ViewKey {
             Self::Automation(arg) if arg.is_empty() => "/view/automation".to_owned(),
             Self::Automation(arg) => format!("/view/automation/{arg}"),
             Self::Releases => "/view/releases".to_owned(),
+            Self::Settings => "/view/settings".to_owned(),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
             Self::ArmadaSummary(name) => format!("/view/armadas/{name}"),
@@ -288,6 +292,7 @@ mod tests {
     #[case::departures("departures", Some(ViewKey::Departures))]
     #[case::automation("automation", Some(ViewKey::Automation(String::new())))]
     #[case::releases("releases", Some(ViewKey::Releases))]
+    #[case::settings("settings", Some(ViewKey::Settings))]
     #[case::finished("finished", Some(ViewKey::Finished))]
     #[case::finished_summary("finished:w1", Some(ViewKey::FinishedSummary("w1".to_owned())))]
     #[case::finished_path("finished:../x", None)]

@@ -1,0 +1,562 @@
+//! Draws the Settings screen: the pages on the left, the open page, the file the values make, and the save bar.
+
+use std::rc::Rc;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::control_ids::{
+    ControlId, SETTINGS_DISCARD, SETTINGS_DOWN, SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE,
+    SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO, SETTINGS_RESET,
+    SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SEGMENT, SETTINGS_TOGGLE,
+    SETTINGS_UP,
+};
+use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
+use ob_gui_api::{Theme, Token};
+use ob_gui_views::{
+    Control, DocLine, Origin, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice, SettingRow,
+    SettingsPane,
+};
+use serde_json::Value;
+
+use crate::click_log::Press as _;
+use crate::controls::bound_input::bound_input;
+use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
+use crate::controls::list_field::ListField;
+use crate::controls::number_field::NumberField;
+use crate::controls::paint;
+use crate::controls::radio_group::RadioGroup;
+use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::switch::Switch;
+use crate::controls::text_field::TextField;
+use crate::fonts::Typeset as _;
+use crate::lines_view;
+use crate::lucide::Lucide;
+
+/// What a press or a keystroke on the screen asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Act {
+    Page(&'static str),
+    Set(&'static str, Value),
+    Type(&'static str, String),
+    Step(&'static str, bool),
+    Reset(&'static str),
+    ResetPage,
+    ResetAll,
+    Discard,
+    Save,
+    /// `config.yml`, at the line when a row asked.
+    Open(Option<u32>),
+}
+
+pub(crate) type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
+
+pub(crate) struct Scrolls<'a> {
+    pub(crate) page: &'a ScrollHandle,
+    pub(crate) file: &'a ScrollHandle,
+}
+
+fn ink(theme: &Theme, style: TextStyle, token: Token) -> Div {
+    div().typeset(style).text_color(paint(theme, Some(token)))
+}
+
+fn space_px(steps: u16) -> gpui::Pixels {
+    px(f32::from(steps))
+}
+
+fn button(
+    id: impl Into<gpui::ElementId>,
+    label: &'static str,
+    theme: &Theme,
+    (control, act): (ControlId, Act),
+    on_act: &OnAct,
+) -> Button {
+    let on_act = Rc::clone(on_act);
+
+    Button::new(id, label, theme).on_press(control, move |_, window, cx| {
+        on_act(act.clone(), window, cx);
+    })
+}
+
+fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
+    let open = pane.page().id;
+    let groups = SETTINGS_GROUPS.iter().enumerate().map(|(group, name)| {
+        let pages = SETTINGS_PAGES
+            .iter()
+            .filter(move |page| page.group == group)
+            .map(|page| {
+                let on = page.id == open;
+                let changed = pane.unsaved_on(page);
+                let on_act = Rc::clone(on_act);
+                let id = page.id;
+
+                div()
+                    .id(SharedString::from(format!("settings-page-{id}")))
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .px(space_px(space::S12))
+                    .py(space_px(space::S4))
+                    .rounded(space_px(radius::CONTROL))
+                    .when(on, |item| item.bg(paint(theme, Some(Token::Selected))))
+                    .child(
+                        ink(
+                            theme,
+                            text::LABEL,
+                            if on { Token::InkBright } else { Token::Ink },
+                        )
+                        .child(page.title),
+                    )
+                    .when(changed > 0, |item| {
+                        item.child(
+                            ink(theme, text::CAPTION, Token::InkMuted)
+                                .child(format!("{changed} changed")),
+                        )
+                    })
+                    .clickable(theme)
+                    .on_press(SETTINGS_PAGE, move |_, window, cx| {
+                        on_act(Act::Page(id), window, cx);
+                    })
+            });
+
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                ink(theme, text::CAPTION, Token::InkMuted)
+                    .px(space_px(space::S12))
+                    .py(space_px(space::S8))
+                    .child(*name),
+            )
+            .children(pages)
+    });
+
+    div()
+        .id("settings-nav")
+        .w(px(sizes::NAV))
+        .flex_none()
+        .min_h_0()
+        .overflow_y_scroll()
+        .px(space_px(space::S8))
+        .border_r_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .children(groups)
+}
+
+fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+    let key = row.setting.key;
+    let locked = row.origin.locked();
+    let id = SharedString::from(format!("settings-{key}"));
+
+    match row.setting.control {
+        Control::Number { unit, .. } => {
+            let (typed, stepped) = (Rc::clone(on_act), Rc::clone(on_act));
+
+            NumberField::new(id, row.text(), theme)
+                .unit(unit)
+                .error(row.error.clone())
+                .disabled(locked)
+                .on_type(move |text, window, cx| {
+                    typed(Act::Type(key, text.to_owned()), window, cx);
+                })
+                .on_press([SETTINGS_DOWN, SETTINGS_UP], move |up, window, cx| {
+                    stepped(Act::Step(key, up), window, cx);
+                })
+                .into_any_element()
+        }
+        Control::Toggle => {
+            let on_act = Rc::clone(on_act);
+
+            Switch::new(
+                id,
+                row.setting.title,
+                row.value.as_bool().unwrap_or_default(),
+                theme,
+            )
+            .disabled(locked)
+            .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
+                on_act(Act::Set(key, Value::from(next)), window, cx);
+            })
+            .into_any_element()
+        }
+        Control::Segmented(choices) => segmented(id, row, choices, theme, on_act),
+        Control::Radio(choices) => radio(id, row, choices, theme, on_act),
+        Control::Text => TextControl {
+            key,
+            value: row.text().into(),
+            theme: theme.clone(),
+            disabled: locked,
+            on_act: Rc::clone(on_act),
+        }
+        .into_any_element(),
+        Control::List => list(id, row, theme, on_act),
+    }
+}
+
+fn picked(row: &SettingRow, choices: &[SettingChoice]) -> Option<usize> {
+    choices.iter().position(|choice| row.value == choice.value)
+}
+
+fn choose(
+    key: &'static str,
+    choices: &'static [SettingChoice],
+    on_act: &OnAct,
+) -> impl Fn(usize, &mut Window, &mut App) + 'static {
+    let on_act = Rc::clone(on_act);
+
+    move |index, window, cx| {
+        if let Some(choice) = choices.get(index) {
+            on_act(Act::Set(key, Value::from(choice.value)), window, cx);
+        }
+    }
+}
+
+fn segmented(
+    id: SharedString,
+    row: &SettingRow,
+    choices: &'static [SettingChoice],
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
+    let segments = SegmentedControl::new(
+        id,
+        choices.iter().map(|choice| choice.label),
+        picked(row, choices).unwrap_or(choices.len()),
+        theme,
+    );
+    if row.origin.locked() {
+        return segments.into_any_element();
+    }
+
+    segments
+        .on_press(
+            &vec![SETTINGS_SEGMENT; choices.len()],
+            choose(row.setting.key, choices, on_act),
+        )
+        .into_any_element()
+}
+
+fn radio(
+    id: SharedString,
+    row: &SettingRow,
+    choices: &'static [SettingChoice],
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
+    RadioGroup::new(
+        id,
+        choices.iter().map(|choice| (choice.label, choice.detail)),
+        picked(row, choices),
+        theme,
+    )
+    .disabled(row.origin.locked())
+    .on_press(SETTINGS_RADIO, choose(row.setting.key, choices, on_act))
+    .into_any_element()
+}
+
+fn list(id: SharedString, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+    let (key, on_act) = (row.setting.key, Rc::clone(on_act));
+    let items = row
+        .value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(ToOwned::to_owned)
+        .collect();
+
+    ListField::new(id, items, theme)
+        .disabled(row.origin.locked())
+        .on_press(
+            [SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE],
+            move |items, window, cx| {
+                on_act(Act::Set(key, Value::from(items)), window, cx);
+            },
+        )
+        .into_any_element()
+}
+
+#[derive(IntoElement)]
+struct TextControl {
+    key: &'static str,
+    value: SharedString,
+    theme: Theme,
+    disabled: bool,
+    on_act: OnAct,
+}
+
+impl gpui::RenderOnce for TextControl {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (key, on_act) = (self.key, self.on_act);
+        let input = bound_input(
+            SharedString::from(format!("settings-{key}")),
+            self.value,
+            move |typed, window, cx| on_act(Act::Type(key, typed.to_owned()), window, cx),
+            window,
+            cx,
+        );
+
+        div().w(px(sizes::NAV)).child(
+            TextField::new(&input, "", &self.theme)
+                .bare()
+                .disabled(self.disabled),
+        )
+    }
+}
+
+fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+    let key = row.setting.key;
+    let line = div().flex().items_center().gap(space_px(space::S8));
+    let said = |text: &'static str| ink(theme, text::CAPTION, Token::InkMuted).child(text);
+
+    let line = match row.origin {
+        Origin::Config(at) => line
+            .child(
+                Icon::new(Lucide::Lock)
+                    .xsmall()
+                    .text_color(paint(theme, Some(Token::InkMuted))),
+            )
+            .child(
+                ink(theme, text::CAPTION, Token::InkMuted)
+                    .child(format!("Set by config, line {at}")),
+            )
+            .child(button(
+                SharedString::from(format!("settings-line-{key}")),
+                "Open",
+                theme,
+                (SETTINGS_OPEN_LINE, Act::Open(Some(at))),
+                on_act,
+            )),
+        Origin::Env => line.child(said("Set by the environment")),
+        Origin::App if !row.changed => line.child(said("Set here")),
+        Origin::Default | Origin::App if row.changed => line.child(said("Not saved")),
+        Origin::Default | Origin::App => line.child(said("Default")),
+    };
+
+    line.when(row.can_reset, |line| {
+        line.child(button(
+            SharedString::from(format!("settings-reset-{key}")),
+            "Reset to default",
+            theme,
+            (SETTINGS_RESET, Act::Reset(key)),
+            on_act,
+        ))
+    })
+}
+
+fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+    let restart = row.restart.then_some("Takes effect after a restart.");
+    let notes = row
+        .note
+        .clone()
+        .into_iter()
+        .chain(restart.map(String::from));
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S8))
+        .py(space_px(space::S16))
+        .border_b_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space_px(space::S4))
+                .child(ink(theme, text::LABEL_STRONG, Token::InkBright).child(row.setting.title))
+                .child(ink(theme, text::CAPTION, Token::InkMuted).child(row.setting.key))
+                .child(ink(theme, text::LABEL, Token::Ink).child(row.setting.detail))
+                .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
+        )
+        .child(div().flex().child(control(row, theme, on_act)))
+        .child(source(row, theme, on_act).flex_wrap())
+}
+
+fn page(
+    pane: &SettingsPane,
+    scroll: &ScrollHandle,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> impl IntoElement {
+    let shown = pane.page();
+    let rows = pane.rows();
+    let empty = rows.is_empty().then(|| {
+        let said = if !pane.loaded() {
+            "Reading the settings."
+        } else if shown.settings.is_empty() {
+            "This page is not built yet. Its settings are in config.yml."
+        } else {
+            "The server lists none of these settings."
+        };
+        ink(theme, text::LABEL, Token::InkMuted)
+            .py(space_px(space::S16))
+            .child(said)
+    });
+    let head = div()
+        .flex()
+        .justify_between()
+        .items_center()
+        .child(ink(theme, text::TITLE, Token::InkBright).child(shown.title))
+        .when(!rows.is_empty(), |head| {
+            head.child(button(
+                "settings-reset-page",
+                "Reset page",
+                theme,
+                (SETTINGS_RESET_PAGE, Act::ResetPage),
+                on_act,
+            ))
+        });
+
+    div()
+        .id("settings-page")
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .child(
+            div()
+                .max_w(px(sizes::PAGE_MAX))
+                .px(space_px(space::S24))
+                .py(space_px(space::S16))
+                .child(head)
+                .child(ink(theme, text::LABEL, Token::InkMuted).child(shown.detail))
+                .children(empty)
+                .children(rows.iter().map(|row| setting(row, theme, on_act))),
+        )
+}
+
+fn file(
+    lines: Vec<DocLine>,
+    scroll: &ScrollHandle,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> impl IntoElement {
+    let lines = lines.into_iter().map(|line| {
+        let indent = "  ".repeat(line.depth);
+        let from = line.line.map_or_default(|at| format!("  # line {at}"));
+
+        ink(theme, text::READOUT, Token::Ink)
+            .whitespace_nowrap()
+            .child(format!("{indent}{}{from}", line.text))
+    });
+
+    div()
+        .w(px(sizes::SIDE))
+        .flex_none()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S8))
+        .p(space_px(space::S16))
+        .border_l_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(ink(theme, text::HEADING, Token::InkBright).child("Values set"))
+        .child(ink(theme, text::CAPTION, Token::InkMuted).child("For every repo"))
+        .child(div().flex().child(button(
+            "settings-open-config",
+            "Open config.yml",
+            theme,
+            (SETTINGS_OPEN_CONFIG, Act::Open(None)),
+            on_act,
+        )))
+        .child(
+            div()
+                .id("settings-file")
+                .flex_1()
+                .min_h_0()
+                .overflow_scroll()
+                .track_scroll(scroll)
+                .children(lines),
+        )
+}
+
+fn save_bar(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> Div {
+    let unsaved = pane.unsaved();
+    let said = match unsaved {
+        0 => "No changes".to_owned(),
+        1 => "1 change not saved".to_owned(),
+        count => format!("{count} changes not saved"),
+    };
+
+    div()
+        .h(px(sizes::BAR))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(space_px(space::S12))
+        .px(space_px(space::S16))
+        .border_t_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(ink(theme, text::LABEL, Token::Ink).child(said))
+        .when(pane.has_errors(), |bar| {
+            bar.child(
+                ink(theme, text::LABEL, Token::StatusFailed)
+                    .child("Fix the marked values to save."),
+            )
+        })
+        .child(div().flex_1())
+        .child(button(
+            "settings-reset-all",
+            "Reset all to default",
+            theme,
+            (SETTINGS_RESET_ALL, Act::ResetAll),
+            on_act,
+        ))
+        .when(unsaved > 0, |bar| {
+            bar.child(button(
+                "settings-discard",
+                "Discard",
+                theme,
+                (SETTINGS_DISCARD, Act::Discard),
+                on_act,
+            ))
+        })
+        .child(
+            button(
+                "settings-save",
+                "Save",
+                theme,
+                (SETTINGS_SAVE, Act::Save),
+                on_act,
+            )
+            .variant(Variant::Primary)
+            .disabled(!pane.can_save()),
+        )
+}
+
+/// The file view is left out of a window too narrow for it beside the page.
+pub(crate) fn screen(
+    pane: &SettingsPane,
+    scrolls: &Scrolls<'_>,
+    width: f32,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> Div {
+    if let Some(error) = pane.failure() {
+        lines_view::fault(error);
+    }
+    let beside = width >= sizes::NAV + sizes::PAGE_MIN + sizes::SIDE;
+
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .child(nav(pane, theme, on_act))
+                .child(page(pane, scrolls.page, theme, on_act))
+                .when(beside, |body| {
+                    body.child(file(pane.document(), scrolls.file, theme, on_act))
+                }),
+        )
+        .child(save_bar(pane, theme, on_act))
+}

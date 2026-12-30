@@ -1,0 +1,38 @@
+# The clicks of demos/gui-settings.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 3000
+# past the limit for commands at once
+move 782 570
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+wait 3000
+# back under it
+move 634 570
+click
+wait 600
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+click
+wait 300
+wait 1500
+key ctrl+s
+wait 4000

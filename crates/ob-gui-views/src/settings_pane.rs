@@ -1,0 +1,666 @@
+//! The Settings screen: the settings read, the edits not saved yet and what a save sends. The renderer draws them.
+
+use std::collections::BTreeMap;
+
+use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource};
+use serde_json::{Value, json};
+
+use crate::call::ActionCall;
+use crate::fetch::Fetch;
+use crate::key::{ViewKey, plain};
+use crate::settings_pages::{Control, FIRST_PAGE, Page, SETTINGS_PAGES, Setting};
+use crate::slot::Slot;
+
+/// Where a shown value comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Default,
+    App,
+    /// `config.yml` sets it on this line, so it cannot be edited here.
+    Config(u32),
+    Env,
+}
+
+impl Origin {
+    const fn of(setting: &ConfigSetting) -> Self {
+        match (setting.source, setting.line) {
+            (_, Some(line)) => Self::Config(line),
+            (ConfigSource::App, None) => Self::App,
+            (ConfigSource::Env, None) => Self::Env,
+            (ConfigSource::Config | ConfigSource::Default | ConfigSource::Unknown, None) => {
+                Self::Default
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn locked(self) -> bool {
+        matches!(self, Self::Config(_) | Self::Env)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingRow {
+    pub setting: &'static Setting,
+    /// Null when unset, or after a reset that is not saved yet.
+    pub value: Value,
+    pub origin: Origin,
+    pub changed: bool,
+    pub can_reset: bool,
+    pub error: Option<String>,
+    pub note: Option<String>,
+    pub restart: bool,
+}
+
+impl SettingRow {
+    /// The value as a field holds it.
+    #[must_use]
+    pub fn text(&self) -> String {
+        text_of(&self.value)
+    }
+}
+
+/// One line of the file view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocLine {
+    pub depth: usize,
+    pub text: String,
+    /// The `config.yml` line that sets it.
+    pub line: Option<u32>,
+}
+
+fn text_of(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => plain(text),
+        other @ (Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
+            plain(&other.to_string())
+        }
+    }
+}
+
+fn parsed(setting: &ConfigSetting) -> Value {
+    serde_json::from_str(&setting.value).unwrap_or(Value::Null)
+}
+
+/// None resets the key.
+type Edit = Option<Value>;
+
+#[derive(Debug)]
+pub struct SettingsPane {
+    read: Slot<ConfigSettings>,
+    page: &'static str,
+    edits: BTreeMap<String, Edit>,
+    sending: Option<BTreeMap<String, Edit>>,
+    call: Option<ActionCall>,
+    refused: Option<String>,
+}
+
+impl Default for SettingsPane {
+    fn default() -> Self {
+        Self {
+            read: Slot::default(),
+            page: FIRST_PAGE,
+            edits: BTreeMap::new(),
+            sending: None,
+            call: None,
+            refused: None,
+        }
+    }
+}
+
+impl SettingsPane {
+    #[must_use]
+    pub fn view_keys(&self) -> Vec<ViewKey> {
+        vec![ViewKey::Settings]
+    }
+
+    /// Returns whether to redraw.
+    pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        self.read.refresh(fetch, &ViewKey::Settings)
+    }
+
+    #[must_use]
+    pub const fn loaded(&self) -> bool {
+        self.read.model().is_some()
+    }
+
+    /// The `config.yml` the lines are in.
+    #[must_use]
+    pub fn file(&self) -> &str {
+        self.read.model().map_or("", |model| model.file.as_str())
+    }
+
+    /// Why the last read or save failed.
+    #[must_use]
+    pub fn failure(&self) -> Option<&str> {
+        self.refused.as_deref().or_else(|| self.read.error())
+    }
+
+    #[must_use]
+    pub fn page(&self) -> &'static Page {
+        SETTINGS_PAGES
+            .iter()
+            .find(|page| page.id == self.page)
+            .unwrap_or(&SETTINGS_PAGES[0])
+    }
+
+    pub fn show(&mut self, id: &str) {
+        if let Some(page) = SETTINGS_PAGES.iter().find(|page| page.id == id) {
+            self.page = page.id;
+        }
+    }
+
+    fn entry(&self, key: &str) -> Option<&ConfigSetting> {
+        self.read
+            .model()?
+            .settings
+            .iter()
+            .find(|setting| setting.key == key)
+    }
+
+    fn value(&self, key: &str) -> Value {
+        self.edits.get(key).map_or_else(
+            || self.entry(key).map_or(Value::Null, parsed),
+            |edit| edit.clone().unwrap_or(Value::Null),
+        )
+    }
+
+    fn setting(key: &str) -> Option<&'static Setting> {
+        SETTINGS_PAGES
+            .iter()
+            .flat_map(|page| page.settings)
+            .find(|setting| setting.key == key)
+    }
+
+    fn error_of(&self, setting: &Setting) -> Option<String> {
+        let Control::Number {
+            min,
+            at_most,
+            optional,
+            ..
+        } = setting.control
+        else {
+            return None;
+        };
+        let edited = self.edits.get(setting.key);
+        let value = self.value(setting.key);
+
+        // A reset, and a key nothing sets, have nothing to check.
+        if matches!(edited, Some(None)) || (value.is_null() && (optional || edited.is_none())) {
+            return None;
+        }
+        let Some(number) = value.as_u64().filter(|number| *number >= min) else {
+            return Some(format!("Use a whole number, {min} or more."));
+        };
+        let limit = self.value(at_most?).as_u64()?;
+
+        (number > limit)
+            .then(|| format!("This can't be more than {limit}, your limit for commands at once."))
+    }
+
+    /// Whether a save would write a value that is wrong, on its own or against its limit.
+    fn blocked(&self) -> bool {
+        SETTINGS_PAGES
+            .iter()
+            .flat_map(|page| page.settings)
+            .filter(|setting| {
+                let bound = match setting.control {
+                    Control::Number { at_most, .. } => at_most,
+                    Control::Toggle
+                    | Control::Segmented(_)
+                    | Control::Radio(_)
+                    | Control::Text
+                    | Control::List => None,
+                };
+
+                self.edits.contains_key(setting.key)
+                    || bound.is_some_and(|key| self.edits.contains_key(key))
+            })
+            .any(|setting| self.error_of(setting).is_some())
+    }
+
+    fn note_of(&self, setting: &Setting) -> Option<String> {
+        let Control::Number { unit, .. } = setting.control else {
+            return None;
+        };
+        let number = self.value(setting.key).as_u64()?;
+
+        match unit {
+            "seconds" if number >= 60 => {
+                Some(format!("That's {}.", ob_time::duration::clock_secs(number)))
+            }
+            "%" if number > 0 => Some(format!(
+                "That's {}.{:02} busy processes for each core.",
+                number / 100,
+                number % 100
+            )),
+            _ => None,
+        }
+    }
+
+    /// The open page's rows. A key the report lacks has none.
+    #[must_use]
+    pub fn rows(&self) -> Vec<SettingRow> {
+        self.page()
+            .settings
+            .iter()
+            .filter_map(|setting| {
+                let entry = self.entry(setting.key)?;
+                let origin = Origin::of(entry);
+                let edit = self.edits.get(setting.key);
+                let can_reset =
+                    !origin.locked() && edit.map_or(origin == Origin::App, Option::is_some);
+
+                Some(SettingRow {
+                    setting,
+                    value: self.value(setting.key),
+                    origin,
+                    changed: edit.is_some(),
+                    can_reset,
+                    error: self.error_of(setting),
+                    note: self.note_of(setting),
+                    restart: entry.restart,
+                })
+            })
+            .collect()
+    }
+
+    fn put(&mut self, key: &str, edit: Edit) {
+        let Some(entry) = self.entry(key) else {
+            return;
+        };
+        let origin = Origin::of(entry);
+
+        if origin.locked() {
+            return;
+        }
+        // while a save is out, the entry is not what the file will hold
+        let in_flight = self
+            .sending
+            .as_ref()
+            .is_some_and(|sent| sent.contains_key(key));
+        let same = !in_flight
+            && edit
+                .as_ref()
+                .map_or_else(|| origin != Origin::App, |value| *value == parsed(entry));
+
+        self.refused = None;
+        if same {
+            self.edits.remove(key);
+        } else {
+            self.edits.insert(key.to_owned(), edit);
+        }
+    }
+
+    pub fn set(&mut self, key: &str, value: Value) {
+        self.put(key, Some(value));
+    }
+
+    /// What a number or text field now holds.
+    pub fn type_text(&mut self, key: &str, text: &str) {
+        let Some(setting) = Self::setting(key) else {
+            return;
+        };
+        let Control::Number { optional, .. } = setting.control else {
+            return self.put(key, Some(Value::from(text)));
+        };
+        let text = text.trim();
+
+        match text.parse::<u64>() {
+            Ok(number) => self.put(key, Some(Value::from(number))),
+            Err(_) if text.is_empty() && optional => self.put(key, None),
+            // kept as typed, so the field shows it and says why it cannot be saved
+            Err(_) => self.put(key, Some(Value::from(text))),
+        }
+    }
+
+    /// The stepper buttons of a number field.
+    pub fn step(&mut self, key: &str, up: bool) {
+        let Some(Control::Number { min, .. }) = Self::setting(key).map(|setting| setting.control)
+        else {
+            return;
+        };
+        // the default a reset brings back is not known here, so there is nothing to step from
+        if matches!(self.edits.get(key), Some(None)) {
+            return;
+        }
+        let next = match self.value(key).as_u64() {
+            Some(number) if up => number.saturating_add(1),
+            Some(number) => number.saturating_sub(1).max(min),
+            None => min.max(1),
+        };
+
+        self.set(key, Value::from(next));
+    }
+
+    pub fn reset(&mut self, key: &str) {
+        self.put(key, None);
+    }
+
+    pub fn reset_page(&mut self) {
+        for setting in self.page().settings {
+            self.put(setting.key, None);
+        }
+    }
+
+    /// Every value the app set, on any page or none.
+    pub fn reset_all(&mut self) {
+        let keys: Vec<String> = self.read.model().map_or_else(Vec::new, |model| {
+            model
+                .settings
+                .iter()
+                .map(|setting| setting.key.clone())
+                .collect()
+        });
+
+        for key in keys {
+            self.put(&key, None);
+        }
+    }
+
+    /// What is already sent cannot be taken back.
+    pub fn discard(&mut self) {
+        if self.sending.is_some() {
+            return;
+        }
+        self.edits.clear();
+        self.refused = None;
+    }
+
+    #[must_use]
+    pub fn unsaved(&self) -> usize {
+        self.edits.len()
+    }
+
+    #[must_use]
+    pub fn unsaved_on(&self, page: &Page) -> usize {
+        page.settings
+            .iter()
+            .filter(|setting| self.edits.contains_key(setting.key))
+            .count()
+    }
+
+    #[must_use]
+    pub fn can_save(&self) -> bool {
+        !self.edits.is_empty() && self.sending.is_none() && !self.blocked()
+    }
+
+    /// Whether an edit's error holds the save back.
+    #[must_use]
+    pub fn has_errors(&self) -> bool {
+        self.blocked()
+    }
+
+    pub fn save(&mut self) {
+        if !self.can_save() {
+            return;
+        }
+        let changes: Vec<Value> = self
+            .edits
+            .iter()
+            .map(|(key, edit)| {
+                edit.as_ref().map_or_else(
+                    || json!({"key": key}),
+                    |value| json!({"key": key, "value": value}),
+                )
+            })
+            .collect();
+
+        self.call = Some(ActionCall::settings_save(&Value::Array(changes)));
+        self.sending = Some(self.edits.clone());
+        self.refused = None;
+    }
+
+    pub const fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take()
+    }
+
+    /// What was sent is shown as saved until the next read says what it came to.
+    pub fn posted(&mut self, result: Result<(), String>) {
+        let sent = self.sending.take().unwrap_or_default();
+
+        if let Err(why) = result {
+            self.refused = Some(plain(&why));
+            return;
+        }
+        for (key, edit) in sent {
+            if self.edits.get(&key) != Some(&edit) {
+                continue;
+            }
+            self.edits.remove(&key);
+            let entry = self
+                .read
+                .model_mut()
+                .and_then(|model| model.settings.iter_mut().find(|entry| entry.key == key));
+            if let Some(entry) = entry {
+                entry.source = match edit {
+                    Some(_) => ConfigSource::App,
+                    None => ConfigSource::Default,
+                };
+                entry.value = edit.unwrap_or(Value::Null).to_string();
+            }
+        }
+    }
+
+    /// The values that are set, nested as the file writes them, with the edits not saved yet.
+    #[must_use]
+    pub fn document(&self) -> Vec<DocLine> {
+        let Some(model) = self.read.model() else {
+            return Vec::new();
+        };
+        let set: BTreeMap<&str, (Value, Option<u32>)> = model
+            .settings
+            .iter()
+            .filter(|entry| {
+                entry.source != ConfigSource::Default || self.edits.contains_key(&entry.key)
+            })
+            .map(|entry| (entry.key.as_str(), (self.value(&entry.key), entry.line)))
+            .filter(|(_, (value, _))| !value.is_null())
+            .collect();
+        let mut above: Vec<&str> = Vec::new();
+        let mut lines = Vec::new();
+
+        for (key, (value, line)) in set {
+            let mut parts: Vec<&str> = key.split('.').collect();
+            let leaf = parts.pop().unwrap_or_default();
+            let shared = above
+                .iter()
+                .zip(&parts)
+                .take_while(|(held, part)| held == part)
+                .count();
+
+            lines.extend(
+                parts
+                    .iter()
+                    .enumerate()
+                    .skip(shared)
+                    .map(|(depth, part)| DocLine {
+                        depth,
+                        text: format!("{}:", plain(part)),
+                        line: None,
+                    }),
+            );
+            lines.push(DocLine {
+                depth: parts.len(),
+                text: format!("{}: {}", plain(leaf), plain(&value.to_string())),
+                line,
+            });
+            above = parts;
+        }
+
+        lines
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::fetch::FetchError;
+
+    struct Body(Value);
+
+    impl Fetch for Body {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(self.0.to_string())
+        }
+    }
+
+    const HEAVY: &str = "defaults.check-queue.heavy-max-parallel";
+    const MAX: &str = "defaults.check-queue.max-parallel";
+    const STALL: &str = "defaults.check-queue.stall-seconds";
+
+    fn row(key: &str, value: &str, source: &str, line: Option<u32>) -> Value {
+        json!({"key": key, "value": value, "source": source, "line": line, "perRepo": true, "restart": false})
+    }
+
+    fn pane() -> SettingsPane {
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row(MAX, "12", "config", Some(3)),
+            row(HEAVY, "1", "default", None),
+            row(STALL, "90", "app", None),
+        ]});
+        pane.refresh(&Body(body));
+
+        pane
+    }
+
+    fn row_of(pane: &SettingsPane, key: &str) -> Option<SettingRow> {
+        pane.rows().into_iter().find(|row| row.setting.key == key)
+    }
+
+    #[rstest]
+    #[case::within("12", None, true)]
+    #[case::above_the_total(
+        "13",
+        Some("This can't be more than 12, your limit for commands at once."),
+        false
+    )]
+    #[case::not_a_number("many", Some("Use a whole number, 0 or more."), false)]
+    #[case::empty("", Some("Use a whole number, 0 or more."), false)]
+    fn a_wrong_value_shows_why_and_blocks_save(
+        #[case] typed: &str,
+        #[case] error: Option<&str>,
+        #[case] can_save: bool,
+    ) {
+        let mut pane = pane();
+
+        pane.type_text(HEAVY, typed);
+
+        let shown = row_of(&pane, HEAVY).and_then(|row| row.error);
+        assert_eq!((shown.as_deref(), pane.can_save()), (error, can_save));
+    }
+
+    #[test]
+    fn a_config_yml_value_cannot_be_edited() {
+        let mut pane = pane();
+
+        pane.type_text(MAX, "4");
+        pane.step(MAX, true);
+        pane.reset(MAX);
+
+        let row = row_of(&pane, MAX).map(|row| (row.origin, row.value, row.can_reset));
+        assert_eq!(
+            (row, pane.unsaved()),
+            (Some((Origin::Config(3), json!(12), false)), 0)
+        );
+    }
+
+    #[test]
+    fn a_save_sends_each_edit_and_then_shows_it_as_saved() {
+        let mut pane = pane();
+        pane.type_text(HEAVY, "4");
+        pane.reset_page();
+        pane.step(HEAVY, true);
+
+        pane.save();
+        let sent = pane.take_call().and_then(|call| {
+            call.args
+                .get("changes")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+        pane.posted(Ok(()));
+
+        assert_eq!(
+            sent.as_deref(),
+            Some(
+                r#"[{"key":"defaults.check-queue.heavy-max-parallel","value":2},{"key":"defaults.check-queue.stall-seconds"}]"#
+            )
+        );
+        assert_eq!(pane.unsaved(), 0);
+    }
+
+    #[test]
+    fn a_refused_save_keeps_the_edits() {
+        let mut pane = pane();
+        pane.type_text(HEAVY, "4");
+        pane.save();
+
+        pane.posted(Err("locked".to_owned()));
+
+        assert_eq!((pane.unsaved(), pane.failure()), (1, Some("locked")));
+    }
+
+    #[test]
+    fn a_value_put_back_while_saving_is_still_unsaved() {
+        let mut pane = pane();
+        pane.type_text(HEAVY, "4");
+        pane.save();
+
+        pane.type_text(HEAVY, "1");
+        pane.discard();
+        pane.posted(Ok(()));
+
+        let shown = row_of(&pane, HEAVY).map(|row| row.value);
+        assert_eq!((shown, pane.unsaved()), (Some(json!(1)), 1));
+    }
+
+    #[test]
+    fn a_reset_value_does_not_step() {
+        let mut pane = pane();
+        pane.reset(STALL);
+
+        pane.step(STALL, true);
+
+        let shown = row_of(&pane, STALL).map(|row| row.value);
+        assert_eq!(shown, Some(Value::Null));
+    }
+
+    #[test]
+    fn typing_the_value_already_held_is_no_change() {
+        let mut pane = pane();
+
+        pane.type_text(HEAVY, "3");
+        pane.type_text(HEAVY, "1");
+
+        assert_eq!(pane.unsaved(), 0);
+    }
+
+    #[test]
+    fn the_file_view_nests_what_is_set_with_the_unsaved_edits() {
+        let mut pane = pane();
+        pane.type_text(HEAVY, "2");
+
+        let lines: Vec<_> = pane
+            .document()
+            .into_iter()
+            .map(|line| (line.depth, line.text, line.line))
+            .collect();
+
+        assert_eq!(
+            lines,
+            [
+                (0, "defaults:".to_owned(), None),
+                (1, "check-queue:".to_owned(), None),
+                (2, "heavy-max-parallel: 2".to_owned(), None),
+                (2, "max-parallel: 12".to_owned(), Some(3)),
+                (2, "stall-seconds: 90".to_owned(), None),
+            ]
+        );
+    }
+}

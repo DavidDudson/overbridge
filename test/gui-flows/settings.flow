@@ -1,0 +1,51 @@
+# Edit a check queue limit, hit the total, save and reopen: `just gui-record settings`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key ctrl+comma
+expect settings-page check-queue
+expect setting defaults.check-queue.max-parallel config(14) 8
+expect settings-save off
+wait 1500
+
+# set by config.yml, so its stepper does nothing
+move 782 374
+click
+expect settings-unsaved 0
+
+# past the limit for commands at once
+move 782 570
+click
+click
+click
+click
+click
+click
+click
+expect setting-error defaults.check-queue.heavy-max-parallel This can't be more than 8, your limit for commands at once.
+expect settings-save off
+wait 1500
+
+# back under the total
+move 634 570
+click
+expect setting defaults.check-queue.heavy-max-parallel default 8
+click
+click
+click
+click
+click
+expect settings-save on
+wait 800
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.check-queue.heavy-max-parallel app 3
+wait 1500
+
+key ctrl+comma
+wait 800
+key ctrl+comma
+expect setting defaults.check-queue.heavy-max-parallel app 3
+wait 2000

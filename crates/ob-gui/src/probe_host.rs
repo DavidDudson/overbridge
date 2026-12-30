@@ -4,12 +4,13 @@
 use std::io::Write as _;
 
 use gpui::App;
-use ob_gui_views::ViewLine;
+use ob_gui_views::{SettingsPane, ViewLine};
 
 use super::{Overlay, Shell};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
+use crate::tabs::Tab;
 
 pub(super) fn write(shell: &mut Shell, cx: &App) {
     if shell.stub.is_none() {
@@ -34,16 +35,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     let mut facts: Vec<String> = head.into_iter().chain(cards).collect();
     facts.extend(focused.iter().map(|ws| format!("focus {ws}")));
 
-    if matches!(shell.overlay, Overlay::Requests) {
-        let sections = shell.requests.sections();
-        let lines = [&sections.card, &sections.queue, &sections.decided];
-        facts.extend(
-            lines
-                .into_iter()
-                .flatten()
-                .map(|line| format!("requests {}", text(line))),
-        );
-    }
+    facts.extend(overlay_facts(shell));
     if !matches!(screen, Screen::Fleet | Screen::Reviews) {
         return facts;
     }
@@ -92,6 +84,50 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     }
 
     facts
+}
+
+/// What a screen over the pane draws.
+fn overlay_facts(shell: &mut Shell) -> Vec<String> {
+    match shell.overlay {
+        Overlay::Requests => {
+            let sections = shell.requests.sections();
+            let lines = [&sections.card, &sections.queue, &sections.decided];
+            lines
+                .into_iter()
+                .flatten()
+                .map(|line| format!("requests {}", text(line)))
+                .collect()
+        }
+        Overlay::Tab(Tab::Settings) => settings_facts(shell.tabs.settings_shown()),
+        Overlay::None
+        | Overlay::Tab(_)
+        | Overlay::Proposals
+        | Overlay::Review
+        | Overlay::Composer => Vec::new(),
+    }
+}
+
+fn settings_facts(pane: &SettingsPane) -> Vec<String> {
+    let head = [
+        format!("settings-page {}", pane.page().id),
+        format!("settings-unsaved {}", pane.unsaved()),
+        format!(
+            "settings-save {}",
+            if pane.can_save() { "on" } else { "off" }
+        ),
+    ];
+    let rows = pane.rows().into_iter().flat_map(|row| {
+        let key = row.setting.key;
+        let origin = format!("{:?}", row.origin).to_lowercase();
+        let value = format!("setting {key} {origin} {}", row.text());
+        let error = row
+            .error
+            .map(|error| format!("setting-error {key} {error}"));
+
+        std::iter::once(value).chain(error)
+    });
+
+    head.into_iter().chain(rows).collect()
 }
 
 fn text(line: &ViewLine) -> String {

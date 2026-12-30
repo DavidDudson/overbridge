@@ -121,6 +121,7 @@ mod running_view;
 mod screens;
 mod server_link;
 mod server_log;
+mod settings_view;
 mod shell;
 mod sidebar;
 mod sides;

@@ -51,6 +51,8 @@ mod prs;
 mod requests;
 mod requests_pane;
 mod reviews;
+mod settings_pages;
+mod settings_pane;
 mod slot;
 mod stats;
 mod steps;
@@ -133,6 +135,8 @@ pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,
 };
+pub use settings_pages::{Control, Page, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice};
+pub use settings_pane::{DocLine, Origin, SettingRow, SettingsPane};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;

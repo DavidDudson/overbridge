@@ -132,7 +132,7 @@ const PRE_COMMIT_KEYS: &[&str] = &["skip", "run"];
 const SHELL_KEYS: &[&str] = &["enter", "env", "key"];
 const IDES: &[&str] = &["vscode", "zed", "webstorm", "none"];
 const IDE_KEYS: &[&str] = &["name", "link", "github"];
-const CHECK_QUEUE_KEYS: &[&str] = &[
+pub(crate) const CHECK_QUEUE_KEYS: &[&str] = &[
     "max-load-percent",
     "max-cpu-percent",
     "max-parallel",
@@ -187,7 +187,7 @@ pub(crate) fn default_classes() -> Value {
     ])
 }
 
-fn default_config() -> Value {
+pub(crate) fn default_config() -> Value {
     json!({
         "version": CONFIG_VERSION,
         "boardColumns": {},
