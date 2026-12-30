@@ -7,6 +7,7 @@ paths:
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
   - "crates/ob-work/src/inbox/**"
+  - "crates/ob-fs/src/inbox.rs"
 ---
 
 - Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-view`, `ob-gui` or `ob life next`.

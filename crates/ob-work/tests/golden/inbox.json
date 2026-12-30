@@ -121,7 +121,7 @@
   ],
   "now": 6000,
   "lines": [
-   "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
+   "[conflict] (unacknowledged: c1) main moved\nfiles a.ts\nb.ts\n\n[ci-failure] (unacknowledged: f1) tests red\n\n[check-result] default id\n\n[info] (unacknowledged: i1) later"
   ],
   "error": null,
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
@@ -161,7 +161,7 @@
   ],
   "now": 7000,
   "lines": [
-   "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
+   "[conflict] (unacknowledged: c1) main moved\nfiles a.ts\nb.ts\n\n[ci-failure] (unacknowledged: f1) tests red\n\n[check-result] default id\n\n[info] (unacknowledged: i1) later"
   ],
   "error": null,
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",

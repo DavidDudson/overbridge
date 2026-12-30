@@ -239,6 +239,17 @@
           "hours": "Infinity"
         }
       }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "tools/call",
+      "params": {
+        "name": "inbox_ack",
+        "arguments": {
+          "ids": ["--ws=other"]
+        }
+      }
     }
   ],
   "expect": [
@@ -497,6 +508,19 @@
           {
             "type": "text",
             "text": "history: hours must be a positive number or numeric string, such as 24, got \"Infinity\" (string). Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "inbox_ack: ids must be words that do not start with a dash, got [\"--ws=other\"]. Example: mcp__overbridge__inbox_ack {}"
           }
         ],
         "isError": true

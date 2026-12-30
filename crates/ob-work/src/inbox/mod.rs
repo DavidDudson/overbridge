@@ -61,9 +61,9 @@ fn render(events: &[Event]) -> String {
                 .map_or_else(String::new, |path| format!("\nfull output: {path}"));
 
             let seen = match (event.read_at_ms, event.awaits_ack()) {
-                (None, _) => String::new(),
+                (_, true) => format!(" (unacknowledged: {})", event.id),
                 (Some(_), false) => " (read)".to_owned(),
-                (Some(_), true) => format!(" (unacknowledged: {})", event.id),
+                (None, false) => String::new(),
             };
 
             format!(
@@ -333,14 +333,26 @@ fn ack(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
     let Some(done) = acknowledge(meta, ws, ids, &SystemPace) else {
         return refuse(io, "the inbox is locked. Try again");
     };
+    let asked = ids.unwrap_or_default();
+    let unknown: Vec<&str> = asked
+        .iter()
+        .filter(|id| !holds(meta, ws, id))
+        .map(String::as_str)
+        .collect();
     let unseen: Vec<String> = read_events(meta, ws)
         .into_iter()
-        .filter(|event| event.awaits_ack() && ids.is_none_or(|ids| ids.contains(&event.id)))
+        .filter(|event| event.awaits_ack() && asked.contains(&event.id))
         .map(|event| event.id)
         .collect();
 
     drop(writeln!(io.out, "inbox: acknowledged {}", done.len()));
 
+    if !unknown.is_empty() {
+        return refuse(
+            io,
+            &format!("overbridge: no such event: {}", unknown.join(" ")),
+        );
+    }
     if unseen.is_empty() {
         return Exit::Code(0);
     }

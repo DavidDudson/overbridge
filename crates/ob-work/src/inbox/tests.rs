@@ -43,6 +43,13 @@ fn say(meta: &Path, text: &str) {
     assert!(ob_fs::inbox::push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
 }
 
+fn newest(meta: &Path) -> String {
+    read_events(meta, "w1")
+        .pop()
+        .map(|event| event.id)
+        .unwrap_or_default()
+}
+
 fn mark_all_read(meta: &Path) {
     let ids: Vec<String> = read_events(meta, "w1")
         .into_iter()
@@ -91,6 +98,31 @@ fn an_undelivered_event_is_not_acknowledged() {
     assert!(read_events(meta, "w1")[0].awaits_ack());
 }
 
+#[rstest]
+#[case::unknown_id(&["typo"], 1)]
+#[case::all_beside_an_undelivered_event(&["--all"], 0)]
+fn ack_fails_only_for_a_named_event_it_cannot_take(#[case] args: &[&str], #[case] code: i32) {
+    let meta = tempfile::tempdir().expect("tempdir");
+    let meta = meta.path();
+    pushed(meta, "info-1");
+    mark_all_read(meta);
+    pushed(meta, "info-2");
+    let flags = parse(args).expect("flags");
+
+    let (exit, _) = printed(|io| ack(meta, "w1", &flags, io));
+
+    assert_eq!(exit, Exit::Code(code));
+}
+
+#[test]
+fn an_undelivered_event_lists_the_id_to_acknowledge() {
+    let meta = tempfile::tempdir().expect("tempdir");
+    let meta = meta.path();
+    pushed(meta, "info-1");
+
+    assert!(render(&read_events(meta, "w1")).contains("(unacknowledged: info-1)"));
+}
+
 fn pushed(meta: &Path, id: &str) {
     let flags = parse(&["--category", "info", "--summary", "s", "--id", id]).expect("flags");
     let (exit, _) = printed(|io| push(meta, "w1", flags, io));
@@ -124,8 +156,16 @@ enum Arrival {
 }
 
 #[rstest]
-#[case(Arrival::AlreadyUnread, "[info] a notice from overbridge\nhello\n", 0)]
-#[case(Arrival::Later, "[info] a notice from overbridge\nhello\n", 2)]
+#[case(
+    Arrival::AlreadyUnread,
+    "[info] (unacknowledged: {id}) a notice from overbridge\nhello\n",
+    0
+)]
+#[case(
+    Arrival::Later,
+    "[info] (unacknowledged: {id}) a notice from overbridge\nhello\n",
+    2
+)]
 #[case(
     Arrival::LaterAndReadElsewhere,
     "[info] (read) a notice from overbridge\nhello\n",
@@ -159,7 +199,10 @@ fn wait_returns_the_first_new_event_or_times_out(
 
     assert_eq!(
         (got, pace.pauses.get()),
-        ((Exit::Code(0), want.to_owned()), pauses)
+        (
+            (Exit::Code(0), want.replace("{id}", &newest(&meta))),
+            pauses
+        )
     );
     assert_eq!(unread(&read_events(&meta, "w1")), []);
 }
@@ -178,12 +221,12 @@ fn a_deferred_wait_reports_the_unread_ids_and_takes_no_lock() {
 
     let got = printed(|io| wait(dir.path(), "w1", &flags(&["--defer-read"]), &pace, io));
 
-    let receipt = json!({ "meta": dir.path(), "ws": "w1", "ids": [id] });
+    let receipt = json!({ "meta": dir.path(), "ws": "w1", "ids": [&id] });
     assert_eq!(
         got,
         (
             Exit::Code(0),
-            format!("[info] a notice from overbridge\nhello\n{receipt}\n")
+            format!("[info] (unacknowledged: {id}) a notice from overbridge\nhello\n{receipt}\n")
         )
     );
     assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
@@ -207,17 +250,21 @@ fn ls_shows_read_and_unread_events_without_marking_them() {
     mark_all_read(dir.path());
     assert!(acknowledge(dir.path(), "w1", None, &SystemPace).is_some());
     say(dir.path(), "new");
+    let id = newest(dir.path());
 
     for (words, want) in [
         (
             &[][..],
-            "[info] (read) a notice from overbridge\nold\n\n[info] a notice from overbridge\nnew\n",
+            "[info] (read) a notice from overbridge\nold\n\n[info] (unacknowledged: {id}) a notice from overbridge\nnew\n",
         ),
-        (&["--unread"][..], "[info] a notice from overbridge\nnew\n"),
+        (
+            &["--unread"][..],
+            "[info] (unacknowledged: {id}) a notice from overbridge\nnew\n",
+        ),
     ] {
         let got = printed(|io| ls(dir.path(), "w1", &flags(words), io));
 
-        assert_eq!(got, (Exit::Code(0), want.to_owned()));
+        assert_eq!(got, (Exit::Code(0), want.replace("{id}", &id)));
     }
     assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
 }

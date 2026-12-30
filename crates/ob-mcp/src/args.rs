@@ -360,6 +360,14 @@ fn push_positional(
             return Err(missing());
         }
 
+        // ids and numbers: a dash would read as a flag and widen the command
+        if words
+            .iter()
+            .any(|word| js::trim_start(word).starts_with('-'))
+        {
+            return Err(bad(&path.name, "words that do not start with a dash", val));
+        }
+
         tail.extend(words);
 
         return Ok(());
