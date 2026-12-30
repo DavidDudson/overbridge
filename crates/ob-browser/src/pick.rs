@@ -30,12 +30,13 @@ const hash = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16);
 };
-const mark = (el) => hash(el.outerHTML) + ':' + el.localName;
+const mark = (el) => hash(el.outerHTML) + ':' + el.textContent.length + ':' + el.localName;
 const tags = (name) => Array.from(document.getElementsByTagName(name));
 const read = (el) => {
   const r = el.getBoundingClientRect(), c = getComputedStyle(el);
   const s = el.outerHTML + [c.color, c.backgroundColor, c.font, c.padding, c.display, c.borderRadius].join(';');
-  const alike = tags(el.localName).filter((o) => o.isEqualNode(el));
+  const html = el.outerHTML, text = el.textContent;
+  const alike = tags(el.localName).filter((o) => o.textContent === text && o.outerHTML === html);
   return {selector: sel(el), parent: el.parentElement ? sel(el.parentElement) : '', sign: hash(s),
     mark: mark(el), nth: Math.max(0, alike.indexOf(el)), of: Math.max(1, alike.length),
     text: Array.from(String(el.innerText || el.getAttribute('alt') || '').trim().slice(0, 800)).slice(0, 400).join(''), hovered: el.matches(':hover'),
@@ -125,7 +126,7 @@ impl Query {
                 let list = json!(list);
                 // other elements are searched only when the selector may not hit the one asked for
                 format!(
-                    "if (document.readyState !== 'complete') return null; return {list}.map(([s, p, m, n, of]) => {{ const hit = document.querySelector(s); const same = of === 1 && hit && mark(hit) === m ? [hit] : tags(m.slice(m.indexOf(':') + 1)).filter((o) => mark(o) === m); return {{element: hit ? read(hit) : null, twin: same[n] ? read(same[n]) : null, count: same.length, parent: !!p && !!document.querySelector(p)}}; }});"
+                    "if (document.readyState !== 'complete') return null; return {list}.map(([s, p, m, n, of]) => {{ const hit = document.querySelector(s); const same = of === 1 && hit && mark(hit) === m ? [hit] : tags(m.split(':').slice(2).join(':')).filter((o) => o.textContent.length === +m.split(':')[1] && mark(o) === m); return {{element: hit ? read(hit) : null, twin: same[n] ? read(same[n]) : null, count: same.length, parent: !!p && !!document.querySelector(p)}}; }});"
                 )
             }
         };

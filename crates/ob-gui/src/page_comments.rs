@@ -24,8 +24,10 @@ pub(crate) struct Spot {
 
 /// The element as last read.
 struct Seen {
+    /// Where its own markup was last found.
     target: Target,
-    area: Area,
+    /// None while nothing is at its selector.
+    area: Option<Area>,
     text: String,
     sign: Option<String>,
 }
@@ -64,10 +66,13 @@ impl Pages {
 
     /// Writes on `element`, starting from the comment already on it.
     pub(crate) fn open(&mut self, ws: &str, address: &str, page: Size, element: Element) {
+        self.set.keep();
         let held = self.set.of(&ws.to_owned()).iter().find(|held| {
             let seen = self.seen.get(&held.anchor.id);
             held.anchor.address == address
-                && seen.is_some_and(|seen| seen.target.selector == element.selector)
+                && seen.is_some_and(|seen| {
+                    seen.area.is_some() && seen.target.selector == element.selector
+                })
         });
         let id = held.map_or_else(
             || {
@@ -91,7 +96,7 @@ impl Pages {
             id,
             Seen {
                 target: spot.target.clone(),
-                area: element.area,
+                area: Some(element.area),
                 text: spot.text.clone(),
                 sign: spot.sign.clone(),
             },
@@ -126,7 +131,8 @@ impl Pages {
         let mut changed = Vec::new();
         for one in found {
             let Some(element) = &one.element else {
-                moved |= self.seen.remove(&one.key).is_some();
+                let seen = self.seen.get_mut(&one.key);
+                moved |= seen.and_then(|seen| seen.area.take()).is_some();
                 changed.extend(one.parent.then_some(one.key));
                 continue;
             };
@@ -144,15 +150,21 @@ impl Pages {
     /// Notes what the element of `id` looks like now; whether it changed since its comment was sent.
     fn look(&mut self, id: u64, width: u32, element: &Element, moved: &mut bool) -> bool {
         let old = self.seen.get(&id);
-        *moved |= old.is_none_or(|old| old.area != element.area);
+        *moved |= old.is_none_or(|old| old.area != Some(element.area));
+        // other markup at the selector may be a neighbour standing in, so it is not taken as this one
+        let found = old
+            .map(|old| &old.target)
+            .filter(|known| known.mark != element.mark)
+            .cloned()
+            .unwrap_or_else(|| target(id, element));
         let sign = if element.hovered {
             old.and_then(|old| old.sign.clone())
         } else {
             Some(element.sign.clone())
         };
         let seen = Seen {
-            target: target(id, element),
-            area: element.area,
+            target: found,
+            area: Some(element.area),
             text: element.text.clone(),
             sign,
         };
@@ -179,7 +191,7 @@ impl Pages {
             .filter_map(|(number, held)| {
                 let seen = self.seen.get(&held.anchor.id)?;
 
-                Some((number, seen.area))
+                Some((number, seen.area?))
             })
             .collect()
     }

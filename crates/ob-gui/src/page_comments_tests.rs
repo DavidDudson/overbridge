@@ -193,3 +193,43 @@ fn a_comment_follows_its_element_to_a_new_selector() {
     let sent = pages.send("w").unwrap_or_default();
     assert!(sent.contains("element \"li:nth-of-type(3)\""), "{sent}");
 }
+
+#[test]
+fn a_second_click_mid_draft_continues_the_draft() {
+    let mut pages = Pages::default();
+    pages.open("w", AT, PAGE, element("a", "Buy"));
+    comment(&mut pages, element("a", "Buy"), "x");
+
+    assert_eq!(pages.set.of(&"w".to_owned()).len(), 1);
+}
+
+#[test]
+fn a_neighbour_standing_in_does_not_take_over_the_comment() {
+    let neighbour = Element {
+        mark: "n:button".to_owned(),
+        ..element("b", "Sell")
+    };
+    let mut pages = Pages::default();
+    comment(&mut pages, element("a", "Buy"), "x");
+
+    for found in [None, Some(neighbour)] {
+        pages.probed("w", AT, 800, &read(found, true));
+
+        assert_eq!(pages.targets("w", AT), vec![target(1, &element("a", ""))]);
+    }
+}
+
+#[test]
+fn a_missing_element_keeps_its_latest_selector_and_loses_its_pin() {
+    let moved = Element {
+        selector: "li:nth-of-type(3)".to_owned(),
+        ..element("a", "Buy")
+    };
+    let mut pages = Pages::default();
+    comment(&mut pages, element("a", "Buy"), "x");
+    pages.probed("w", AT, 800, &read(Some(moved.clone()), true));
+    pages.probed("w", AT, 800, &read(None, true));
+
+    assert_eq!(pages.targets("w", AT), vec![target(1, &moved)]);
+    assert_eq!(pages.pins("w", AT), Vec::new());
+}
