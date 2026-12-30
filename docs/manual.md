@@ -1468,7 +1468,9 @@ Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--bod
 
 `overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. A loop or chain of per-item `gh` reads runs with advice naming the bulk command, and so does, once, a second similar read within `window-seconds`.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads.
+
+A loop or chain of per-item `gh` reads runs with advice naming the bulk command, and so does, once, a second similar read within `window-seconds`.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off
