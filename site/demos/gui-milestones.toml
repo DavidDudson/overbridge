@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The clock button beside the bell opens a log of pull requests opened, merged and approved, and reviews asked of you."
+width = 1280
+height = 720
+video = "gui-milestones-cf53b300.mp4"
+video_sha256 = "cf53b300ce6590707707a915f18cb4a53e1365a4bfd02f5c8782b03665bbf7b3"
+poster = "gui-milestones-7d2419f7.png"
+poster_sha256 = "7d2419f7ffc55598e58e65489190ea54455cd7c7d80deeec4f8b20736ff36fdb"
