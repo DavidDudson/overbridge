@@ -245,11 +245,14 @@ pub fn comment_summary(slug: &str, pr: u64, comment: &PostedComment) -> String {
 /// The comment as its triage task holds it, with no outcome yet.
 #[must_use]
 pub fn task_comment(slug: &str, pr: u64, comment: &PostedComment) -> TaskComment {
-    let place = comment.place.as_ref().map_or_else(String::new, |(path, line)| {
-        let line = line.map_or_else(String::new, |line| format!(":{line}"));
+    let place = comment
+        .place
+        .as_ref()
+        .map_or_else(String::new, |(path, line)| {
+            let line = line.map_or_else(String::new, |line| format!(":{line}"));
 
-        format!(" at {}{line}", plain(path))
-    });
+            format!(" at {}{line}", plain(path))
+        });
 
     TaskComment {
         id: comment.id.clone(),

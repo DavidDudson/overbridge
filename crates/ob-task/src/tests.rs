@@ -197,8 +197,22 @@ fn open_tasks_after_the_first_resolves(#[case] result: Option<TaskResult>, #[cas
 fn a_met_task_frees_what_follows_it_from_a_blocked_one() {
     let mut tasks = chain();
 
-    resolve(&mut tasks, 1, TaskResult::Blocked, (Some("why"), None), "t1").expect("resolve");
-    resolve(&mut tasks, 2, TaskResult::Skipped, (Some("why"), None), "t1").expect("resolve");
+    resolve(
+        &mut tasks,
+        1,
+        TaskResult::Blocked,
+        (Some("why"), None),
+        "t1",
+    )
+    .expect("resolve");
+    resolve(
+        &mut tasks,
+        2,
+        TaskResult::Skipped,
+        (Some("why"), None),
+        "t1",
+    )
+    .expect("resolve");
 
     let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
 
@@ -276,7 +290,10 @@ fn a_raised_source_keeps_one_task_and_reopens_only_a_done_one(
 
     assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t0"), Ok(1));
     if let Some(result) = resolved_as {
-        assert_eq!(resolve(&mut tasks, 1, result, (Some("why"), None), "t1"), Ok(()));
+        assert_eq!(
+            resolve(&mut tasks, 1, result, (Some("why"), None), "t1"),
+            Ok(())
+        );
     }
     assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t2"), Ok(1));
 
@@ -349,7 +366,13 @@ fn a_fix_is_linked_met_with_its_commit_and_a_decline_keeps_its_reason() {
         Err(Refusal::NoCommit(2))
     );
     assert_eq!(
-        resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2"),
+        resolve(
+            &mut tasks,
+            2,
+            TaskResult::Done,
+            (None, Some("1a2b3c4")),
+            "t2"
+        ),
         Ok(())
     );
 
@@ -371,7 +394,14 @@ fn a_fix_is_linked_met_with_its_commit_and_a_decline_keeps_its_reason() {
 #[test]
 fn reopening_a_fix_task_unmeets_its_comment() {
     let mut tasks = triaged();
-    resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2").expect("met");
+    resolve(
+        &mut tasks,
+        2,
+        TaskResult::Done,
+        (None, Some("1a2b3c4")),
+        "t2",
+    )
+    .expect("met");
 
     assert_eq!(start(&mut tasks, 2, "t3"), Ok(()));
     assert_eq!(outcomes(&tasks)[0], Some(CommentOutcome::Fix { task: 2 }));
@@ -399,7 +429,14 @@ fn a_refused_triage_leaves_the_list_alone(
 #[case::new_one("c", true)]
 fn only_a_new_comment_reopens_the_triage_task(#[case] id: &str, #[case] open: bool) {
     let mut tasks = filed();
-    resolve(&mut tasks, 1, TaskResult::Skipped, (Some("why"), None), "t1").expect("skip");
+    resolve(
+        &mut tasks,
+        1,
+        TaskResult::Skipped,
+        (Some("why"), None),
+        "t1",
+    )
+    .expect("skip");
 
     let got = file_comments(&mut tasks, "review:o/r#1", "triage", &[comment(id)], "t2");
 
