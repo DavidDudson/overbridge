@@ -12,6 +12,13 @@ use crate::changelog_view::{self, OnSide};
 use crate::controls::view_header::ViewHeader;
 use crate::tabs::Tab;
 
+/// The pane and what was seen of it, which is written back only with `keep`.
+pub(super) fn load(root: &Path, keep: bool) -> (ChangelogPane, State) {
+    let entries = ChangelogPane::new(notes());
+    let state = State::load(root, keep, &entries);
+    (entries, state)
+}
+
 /// Marks the screen against what was seen, then counts it as seen.
 pub(super) fn open(shell: &mut Shell) {
     let pane = shell.tabs.changelog_pane();

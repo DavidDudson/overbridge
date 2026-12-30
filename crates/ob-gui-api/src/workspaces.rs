@@ -310,6 +310,8 @@ pub struct MainCheck {
     /// Epoch ms.
     pub completed_at: Option<u64>,
     pub url: Option<String>,
+    /// Names of the same workflow's checks this one waits on.
+    pub needs: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

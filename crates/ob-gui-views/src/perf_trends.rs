@@ -244,11 +244,11 @@ fn time(value: Option<Figure>) -> String {
 }
 
 /// One series to graph.
-struct Plot<'a> {
-    name: Cow<'static, str>,
-    mean: Option<Figure>,
-    count: i64,
-    buckets: &'a [PerfTrendBucket],
+pub(crate) struct Plot<'a> {
+    pub(crate) name: Cow<'static, str>,
+    pub(crate) mean: Option<Figure>,
+    pub(crate) count: i64,
+    pub(crate) buckets: &'a [PerfTrendBucket],
 }
 
 /// A turn count to one decimal.
@@ -298,7 +298,7 @@ fn check_graph(series: &PerfTrend, bucket: &str) -> Graph {
 }
 
 impl Plot<'_> {
-    fn graph(self, bucket: &str) -> Graph {
+    pub(crate) fn graph(self, bucket: &str) -> Graph {
         let means: Vec<Option<Figure>> = self.buckets.iter().map(|one| one.mean_ms).collect();
         let top = highest(&means);
 

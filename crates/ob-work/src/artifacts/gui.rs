@@ -94,6 +94,7 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
             .as_ref()
             .map_or_else(Vec::new, |_| artifact.problems.clone()),
         text,
+        url: artifact.url.clone(),
     }
 }
 
@@ -108,6 +109,7 @@ pub(super) const fn kind(kind: Kind) -> ArtifactKind {
         Kind::Scratch => ArtifactKind::Scratch,
         Kind::Evidence => ArtifactKind::Evidence,
         Kind::Design => ArtifactKind::Design,
+        Kind::Link => ArtifactKind::Link,
     }
 }
 
@@ -149,6 +151,40 @@ mod tests {
             .and_then(|mut input| input.artifacts.pop())
             .and_then(|one| one.text);
         assert_eq!(one.as_deref(), Some("# A plan"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_is_listed_once_and_a_pasted_one_wins() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let registered = root.path().join(".overbridge/artifacts/w1");
+        fs::write(
+            registered.join("2~link-a.md"),
+            "# Pricing\n\nhttps://claude.ai/artifact/abcdefgh\n",
+        )?;
+        fs::write(
+            registered.join("3~plan-b.md"),
+            "# B\nhttps://claude.ai/artifact/abcdefgh https://claude.ai/artifact/12345678",
+        )?;
+
+        let links: Vec<_> = listed(root.path())
+            .into_iter()
+            .filter(|one| one.url.is_some())
+            .map(|one| (one.title, one.source))
+            .collect();
+        let mut sorted = links;
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            [
+                (
+                    "Claude artifact 12345678".to_owned(),
+                    "registered".to_owned()
+                ),
+                ("Pricing".to_owned(), "pasted".to_owned()),
+            ]
+        );
 
         Ok(())
     }

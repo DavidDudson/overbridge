@@ -77,6 +77,7 @@ impl Manifest<'_> {
             path: file,
             body,
             problems: Vec::new(),
+            url: None,
         }
     }
 

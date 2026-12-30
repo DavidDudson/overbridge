@@ -115,7 +115,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
 pub(super) fn toggle_panel(shell: &mut Shell, panel: Docked, cx: &mut Context<'_, Shell>) {
     match panel {
         Docked::Inbox => toggle(shell, cx),
-        Docked::Tasks => docked_host::toggle(shell, panel, cx),
+        Docked::Tasks | Docked::Ci => docked_host::toggle(shell, panel, cx),
     }
 }
 

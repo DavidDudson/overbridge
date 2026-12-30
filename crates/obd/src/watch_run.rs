@@ -22,7 +22,7 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_time::parse_utc;
 use ob_watch::{
-    Cause, MainBreak, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
+    Cause, MainBreak, MainRead, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
     claim_watch, read_main_red, release_watch, take_single_flight,
 };
 use serde::Deserialize;
@@ -54,6 +54,7 @@ const DELIVER_MS: u64 = 300_000;
 const EXTRA_MS: u64 = 300_000;
 /// The read of the default branches' checks.
 const MAIN_RED_MS: u64 = 30_000;
+const GIT_MS: u64 = 10_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
@@ -254,6 +255,42 @@ impl Port<'_> {
         exec_any(self.rt, &argv, MAIN_RED_MS)
     }
 
+    /// The `needs` edges of a default branch's checks, from the bare clone; its own branch when the head is not fetched.
+    fn main_needs(&self, root: &Path, slug: &str, read: &MainRead) -> Vec<Vec<String>> {
+        let Some(bare) = crate::context_run::bare_of(root, slug) else {
+            return Vec::new();
+        };
+        let dir = format!("--git-dir={}", bare.display());
+        let git = |args: &[&str]| {
+            let argv: Vec<String> = ["git", dir.as_str()]
+                .iter()
+                .chain(args)
+                .map(|&word| word.to_owned())
+                .collect();
+
+            Some(exec_any(self.rt, &argv, GIT_MS)).filter(|out| !out.is_empty())
+        };
+        let remote = format!("refs/remotes/origin/{}", read.branch);
+        let revs: Vec<&str> = read
+            .head
+            .iter()
+            .map(String::as_str)
+            .chain([remote.as_str()])
+            .collect();
+        let checks: Vec<(&str, &str)> = read
+            .checks
+            .iter()
+            .map(|check| {
+                (
+                    check.workflow.as_deref().unwrap_or_default(),
+                    check.name.as_str(),
+                )
+            })
+            .collect();
+
+        ob_cli::needs_at(git, &revs, &checks)
+    }
+
     fn deliver_comments(&self) {
         let Some(read) = self.rows() else {
             return;
@@ -300,10 +337,16 @@ impl Port<'_> {
             self.record(&Note::idle(("watch", "unreleased"), why));
         }
 
-        let read =
-            crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
-                self.graphql(query)
-            });
+        let read = crate::main_ci::refresh(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            &slugs,
+            (
+                |query: &str| self.graphql(query),
+                |slug: &str, read: &MainRead| self.main_needs(root, slug, read),
+            ),
+        );
         if let Some(read) = read {
             let why = if read {
                 "read default-branch CI"

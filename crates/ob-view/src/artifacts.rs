@@ -27,6 +27,8 @@ pub struct Found {
     pub text: Option<String>,
     #[serde(default)]
     pub problems: Vec<ArtifactProblem>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 #[must_use]
@@ -56,6 +58,7 @@ fn row(found: Found) -> ArtifactRow {
                 message: drawable(&problem.message),
             })
             .collect(),
+        url: found.url,
     }
 }
 

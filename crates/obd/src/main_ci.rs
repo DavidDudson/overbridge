@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use ob_fs::{read_json, write_atomic};
 use ob_proto::state::State;
-use ob_watch::{read_main_status, without_checks};
+use ob_watch::{MainCheck, MainRead, read_main_status, without_checks};
 use serde_json::{Value, json};
 
 const EVERY_MS: u64 = 300_000;
@@ -51,12 +51,32 @@ fn red_since(kept: Option<&Value>, state: &str, now: u64) -> Option<u64> {
     }
 }
 
+fn with_needs(read: &MainRead, needs: Vec<Vec<String>>) -> MainRead {
+    let mut needs = needs.into_iter();
+    let checks = read
+        .checks
+        .iter()
+        .map(|check| MainCheck {
+            needs: needs.next().unwrap_or_default(),
+            ..check.clone()
+        })
+        .collect();
+
+    MainRead {
+        checks,
+        ..read.clone()
+    }
+}
+
 pub(crate) fn refresh(
     meta: &Path,
     now: u64,
     state: &State,
     slugs: &BTreeMap<String, Option<String>>,
-    run: impl FnOnce(&str) -> String,
+    (run, edges): (
+        impl FnOnce(&str) -> String,
+        impl Fn(&str, &MainRead) -> Vec<Vec<String>>,
+    ),
 ) -> Option<bool> {
     let path = file(meta);
     let stored = read_json::<Value>(&path).ok().flatten();
@@ -110,7 +130,7 @@ pub(crate) fn refresh(
                     let Some(read) = found.get(slug) else {
                         return kept.filter(|row| row.get("since").is_some()).cloned();
                     };
-                    let mut row = serde_json::to_value(read).ok()?;
+                    let mut row = serde_json::to_value(with_needs(read, edges(slug, read))).ok()?;
                     let state = row.get("state").and_then(Value::as_str).unwrap_or_default();
                     let since = red_since(kept, state, now);
                     let object = row.as_object_mut()?;

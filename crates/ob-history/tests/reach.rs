@@ -1,4 +1,4 @@
-//! The time to reach each stage over history files.
+//! The time to reach each stage, the time spent in each and the cycle times over history files.
 
 use std::fs;
 
@@ -22,11 +22,13 @@ fn removed(ago: f64) -> String {
     json!({"at": ago.mul_add(-HOUR, NOW), "kind": "removed"}).to_string()
 }
 
-/// `(stage, mean hours, count)` of each reach series over the last day, with `listed` still in `state.json`.
-fn reach(
+/// The `field` series of the last day's trends over the history files.
+fn trends(
     workspaces: &[(&str, Vec<String>)],
     listed: &[&str],
-) -> anyhow::Result<Vec<(String, f64, i64)>> {
+    links: &Value,
+    field: &str,
+) -> anyhow::Result<Vec<Value>> {
     let meta = tempfile::tempdir()?;
     fs::create_dir_all(meta.path().join("history"))?;
     for (ws, lines) in workspaces {
@@ -37,24 +39,99 @@ fn reach(
     }
     let deps: Deps = serde_json::from_value(json!({
         "prices": null, "maxParallel": null, "usageGapMs": 1, "workingHours": null,
-        "idleDays": 7, "listed": listed,
+        "idleDays": 7, "listed": listed, "links": links,
     }))?;
     let views = perf::compute(meta.path(), &deps, NOW)?;
     let series = views
-        .pointer("/windows/24h/trends/reach")
+        .pointer(&format!("/windows/24h/trends/{field}"))
         .and_then(Value::as_array)
-        .context("no reach")?;
+        .context("no series")?;
 
-    Ok(series
+    Ok(series.clone())
+}
+
+/// `(stage, mean hours, count)` of each reach series, with `listed` still in `state.json`.
+fn reach(
+    workspaces: &[(&str, Vec<String>)],
+    listed: &[&str],
+) -> anyhow::Result<Vec<(String, f64, i64)>> {
+    Ok(trends(workspaces, listed, &json!({}), "reach")?
         .iter()
-        .map(|one| {
-            (
-                one["stage"].as_str().unwrap_or("").to_owned(),
-                one["meanMs"].as_f64().unwrap_or(-1.0) / HOUR,
-                one["count"].as_i64().unwrap_or(-1),
-            )
-        })
+        .map(mean_hours("stage"))
         .collect())
+}
+
+fn mean_hours(key: &str) -> impl Fn(&Value) -> (String, f64, i64) {
+    move |one| {
+        let repo = one["repo"].as_str().map(|repo| format!("{repo}:"));
+        (
+            repo.unwrap_or_default() + one[key].as_str().unwrap_or(""),
+            one["meanMs"].as_f64().unwrap_or(-1.0) / HOUR,
+            one["count"].as_i64().unwrap_or(-1),
+        )
+    }
+}
+
+#[test]
+fn a_stage_holds_its_time_until_the_next_and_a_skip_counts_as_none() -> anyhow::Result<()> {
+    let workspaces = [
+        (
+            "a",
+            vec![
+                stage(6.0, "plan"),
+                stage(5.0, "pr"),
+                stage(3.0, "plan"),
+                removed(2.0),
+            ],
+        ),
+        (
+            "b",
+            vec![stage(5.0, "plan"), stage(3.0, "merged"), removed(1.0)],
+        ),
+        ("c", vec![stage(5.0, "unknown"), removed(1.0)]),
+    ];
+    let links = json!({"a": {"repos": [{"repo": "api", "prs": []}]}});
+
+    let found = trends(&workspaces, &[], &links, "spent")?;
+
+    assert_eq!(
+        found.iter().map(mean_hours("stage")).collect::<Vec<_>>(),
+        [
+            row("plan", 2.0, 2),
+            row("pr", 1.0, 2),
+            row("api:plan", 2.0, 1),
+            row("api:pr", 2.0, 1),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn cycle_times_are_taken_over_every_repo_and_each() -> anyhow::Result<()> {
+    let pr = |opened: &str, merged: &str| json!({"state": "merged", "createdAt": opened, "mergedAt": merged});
+    // Created 10 hours before now, PRs open 8 to 6 and 4 to 2 hours before it, and history starting after both
+    let links = json!({"a": {"ws": "a", "created": "2025-10-08T22:53:20.000Z", "repos": [
+        {"repo": "api", "prs": [pr("2025-10-09T00:53:20.000Z", "2025-10-09T02:53:20.000Z")]},
+        {"repo": "web", "prs": [pr("2025-10-09T04:53:20.000Z", "2025-10-09T06:53:20.000Z")]},
+    ]}});
+
+    let found = trends(&[("a", vec![stage(1.0, "plan")])], &[], &links, "cycles")?;
+
+    assert_eq!(
+        found.iter().map(mean_hours("metric")).collect::<Vec<_>>(),
+        [
+            row("toPr", 2.0, 1),
+            row("toMerge", 6.0, 1),
+            row("total", 8.0, 1),
+            row("api:toPr", 2.0, 1),
+            row("api:toMerge", 2.0, 1),
+            row("api:total", 4.0, 1),
+            row("web:toPr", 6.0, 1),
+            row("web:toMerge", 2.0, 1),
+            row("web:total", 8.0, 1),
+        ]
+    );
+    Ok(())
 }
 
 fn row(stage: &str, hours: f64, count: i64) -> (String, f64, i64) {

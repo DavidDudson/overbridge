@@ -4,6 +4,7 @@
 //! A scan finds files the agent already writes (plan mode's folder, the handoff folder, the workspace's
 //! `TMPDIR`), storing nothing. Content with no file of its own is registered into `<meta>/artifacts/<ws>/`.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -13,6 +14,7 @@ use ob_proto::gui::ArtifactProblem;
 use serde_json::Value;
 use sha1::{Digest as _, Sha1};
 
+use super::links;
 use super::manifests;
 use super::review::Report;
 use super::text::{after_marks, prefix16, strip_control, trim};
@@ -37,11 +39,12 @@ pub(super) enum Kind {
     Scratch,
     Evidence,
     Design,
+    Link,
 }
 
 impl Kind {
     /// In listing order.
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Plan,
         Self::TestPlan,
         Self::Handoff,
@@ -51,10 +54,16 @@ impl Kind {
         Self::Scratch,
         Self::Evidence,
         Self::Design,
+        Self::Link,
     ];
     /// The kinds `artifacts add` may register.
-    pub(super) const REGISTERABLE: [Self; 4] =
-        [Self::PrBody, Self::TestPlan, Self::Plan, Self::Scratch];
+    pub(super) const REGISTERABLE: [Self; 5] = [
+        Self::PrBody,
+        Self::TestPlan,
+        Self::Plan,
+        Self::Scratch,
+        Self::Link,
+    ];
 
     pub(super) const fn name(self) -> &'static str {
         match self {
@@ -67,6 +76,7 @@ impl Kind {
             Self::Scratch => "scratch",
             Self::Evidence => "evidence",
             Self::Design => "design",
+            Self::Link => "link",
         }
     }
 
@@ -88,6 +98,8 @@ pub(super) struct Artifact {
     pub body: Option<String>,
     /// The places a failed check named.
     pub problems: Vec<ArtifactProblem>,
+    /// The claude.ai page a link opens.
+    pub url: Option<String>,
 }
 
 /// Where a scan looks.
@@ -138,6 +150,27 @@ impl Dirs<'_> {
         std::iter::once(tmp).chain(runs).chain(pads).collect()
     }
 
+    /// The Claude project folders holding the transcripts of agents started in `ws`.
+    fn transcript_folders(&self, ws: &str) -> Vec<PathBuf> {
+        let Some(base) = &self.claude else {
+            return Vec::new();
+        };
+        let started = self
+            .plan_dirs(ws)
+            .into_iter()
+            .filter_map(|plans| plans.parent().map(Path::to_path_buf));
+        let home = (ws != ORCHESTRATOR).then(|| self.root.join(ws));
+        let folders: BTreeSet<PathBuf> = started
+            .chain(home)
+            .map(|dir| {
+                let name = ob_fs::claude_project_folder(&dir.to_string_lossy());
+                base.join("projects").join(name)
+            })
+            .collect();
+
+        folders.into_iter().collect()
+    }
+
     /// Each run's `s` folder and the session folders in it, where a later scratchpad appears.
     fn session_dirs(&self, ws: &str) -> Vec<PathBuf> {
         children(&self.tmp(ws))
@@ -159,6 +192,7 @@ impl Dirs<'_> {
         dirs.extend(self.plan_dirs(ws));
         dirs.extend(self.scratch_dirs(ws));
         dirs.extend(self.session_dirs(ws));
+        dirs.extend(self.transcript_folders(ws));
         // a review report's outcomes are read from here
         dirs.push(self.meta().join("findings"));
 
@@ -394,9 +428,87 @@ fn files_in(
                 path: Some(path),
                 body: None,
                 problems: Vec::new(),
+                url: None,
             })
         })
         .collect()
+}
+
+/// A link artifact: one page, shown once however often it was written down.
+fn link(ws: &str, url: &str, title: Option<&str>, at: f64, source: &'static str) -> Artifact {
+    let short: String = url
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(8)
+        .collect();
+    let title = title.map(|title| trim(&strip_control(title)).to_owned());
+
+    Artifact {
+        id: id_of(url),
+        ws: ws.to_owned(),
+        kind: Kind::Link,
+        title: title
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| format!("Claude artifact {short}")),
+        at,
+        source,
+        path: None,
+        body: Some(url.to_owned()),
+        problems: Vec::new(),
+        url: Some(url.to_owned()),
+    }
+}
+
+/// Takes the registered links out of `files` and adds those found in the written files and the
+/// transcripts: each page once, a pasted link before a written one, before a transcript's.
+fn linked(dirs: &Dirs<'_>, ws: &str, files: Vec<Artifact>) -> Vec<Artifact> {
+    let (pasted, mut files): (Vec<_>, Vec<_>) =
+        files.into_iter().partition(|file| file.kind == Kind::Link);
+    let pasted = pasted.into_iter().rev().filter_map(|file| {
+        let text = artifact_text(dirs, &file);
+        let url = links::urls(&text).next()?;
+        // the heading a title was given as, else the file's first line, which is the address
+        let title = (!file.title.contains("https://")).then_some(file.title.as_str());
+        Some(link(ws, url, title, file.at, "pasted"))
+    });
+    let written: Vec<Artifact> = files
+        .iter()
+        .rev()
+        .filter(|file| file.path.is_some())
+        .flat_map(|file| {
+            let text = artifact_text(dirs, file);
+            links::urls(&text)
+                .map(|url| link(ws, url, None, file.at, file.source))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let said: Vec<links::Link> = dirs
+        .transcript_folders(ws)
+        .iter()
+        .flat_map(|folder| links::of_transcripts(folder))
+        .collect();
+    let spoken = |found: &links::Link| {
+        link(
+            ws,
+            &found.url,
+            found.title.as_deref(),
+            found.at,
+            "transcript",
+        )
+    };
+    let titled = said.iter().filter(|found| found.title.is_some());
+    let mut seen = BTreeSet::new();
+    let found: Vec<Artifact> = pasted
+        .chain(titled.map(spoken))
+        .chain(written)
+        .chain(said.iter().map(spoken))
+        .filter(|one| seen.insert(one.id.clone()))
+        .collect();
+    files.extend(found);
+
+    files
 }
 
 fn json_string(value: Option<&Value>) -> String {
@@ -461,6 +573,7 @@ fn review_in(ws: &str, dir: &Path, decisions: &Path) -> Option<Artifact> {
         path: Some(path),
         body: None,
         problems: Vec::new(),
+        url: None,
     })
 }
 
@@ -582,6 +695,7 @@ fn checks_of(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
                 path: None,
                 body: Some(body),
                 problems: output.map_or_else(Vec::new, problems_of),
+                url: None,
             }
         })
         .collect()
@@ -620,6 +734,7 @@ pub(super) fn scan_workspace(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
     all.extend(reviews);
     all.extend(manifests::scan(dirs, ws));
     all.extend(checks_of(dirs, ws));
+    let mut all = linked(dirs, ws, all);
     newest_first(&mut all);
 
     all

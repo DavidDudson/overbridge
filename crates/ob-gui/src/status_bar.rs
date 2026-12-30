@@ -651,6 +651,7 @@ mod tests {
             started_at: Some(60_000),
             completed_at: (result != CheckResult::Running).then_some(310_000),
             url: Some(format!("https://ci/{name}")),
+            needs: Vec::new(),
         }
     }
 
