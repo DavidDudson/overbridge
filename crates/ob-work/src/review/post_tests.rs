@@ -47,6 +47,7 @@ struct Played {
     err: String,
     calls: Vec<Value>,
     state: String,
+    findings: String,
 }
 
 /// Run one golden case with a `gh` that answers as the case says.
@@ -68,6 +69,10 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
 
     if let Some(held) = case["held"].as_str() {
         std::fs::write(meta.join("review-held/rv1.json"), held).expect("held");
+    }
+    if let Some(drafts) = case["drafts"].as_str() {
+        std::fs::create_dir_all(meta.join("review-drafts")).expect("folder");
+        std::fs::write(meta.join("review-drafts/rv1.json"), drafts).expect("drafts");
     }
     let env = Env {
         cwd: root.clone(),
@@ -131,6 +136,7 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
         err: String::from_utf8(err).expect("utf8"),
         calls: calls.into_inner(),
         state: std::fs::read_to_string(meta.join("state.json")).expect("state"),
+        findings: std::fs::read_to_string(meta.join("findings/rv1.jsonl")).unwrap_or_default(),
     }
 }
 
@@ -254,6 +260,26 @@ fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fail
             Exit::Code(1),
             vec!["reviews(states:PENDING", "addPullRequestReviewThread"]
         )
+    );
+}
+
+#[test]
+fn a_sent_draft_comment_is_kept_as_a_human_finding() {
+    let golden = golden();
+    let mut case = golden["cases"][0].clone();
+    case["drafts"] = json!({ "slug": "o/r", "pr": 7, "drafts": [
+        { "id": 1, "file": "src/mine.ts", "line": 4, "head": "abc123", "body": "rename this" },
+    ] })
+    .to_string()
+    .into();
+
+    let played = play(&case);
+
+    assert_eq!(played.exit, Exit::Code(0), "{}", played.err);
+    let finding: Value = serde_json::from_str(played.findings.trim()).expect("one finding");
+    assert_eq!(
+        (&finding["source"], &finding["file"], &finding["line"]),
+        (&json!("human"), &json!("src/mine.ts"), &json!(4))
     );
 }
 

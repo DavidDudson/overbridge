@@ -241,6 +241,9 @@ fn a_toggle_naming_a_hold_acts_only_on_that_hold(
     assert_eq!(review(&env, &args).0, want);
     let after = std::fs::read_to_string(held).expect("held");
     assert_eq!(after.replace(' ', "").contains("\"keep\":true"), kept);
+    let said = std::fs::read_to_string(env.meta().join("findings/w.jsonl")).unwrap_or_default();
+    let decided = said.contains("\"by\":\"user\"") && said.contains("\"user-dropped\"");
+    assert_eq!(decided, !kept, "{said}");
 }
 
 #[test]
