@@ -11,7 +11,7 @@ use super::{Overlay, Shell, docked_host, split_view};
 use crate::docked::{Docked, Read};
 use crate::feedback_panel;
 use crate::feedback_panel_view::{self, OnRow};
-use crate::sides::{Content, Side};
+use crate::sides::{Content, Side, Sides};
 
 #[derive(Debug, Default)]
 pub(super) struct FeedbackHost {
@@ -20,6 +20,8 @@ pub(super) struct FeedbackHost {
     picked: Option<(String, String)>,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: Option<String>,
+    /// The sides before the panel opened, to put back when it closes.
+    replaced: Option<Sides>,
 }
 
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
@@ -68,16 +70,23 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         sync(shell, cx);
         return;
     };
-    let (sides, side) = drawn(shell, &ws).map_or_else(
-        || {
-            let sides = sides.with_feedback();
-            (
-                sides,
-                sides.side_of(Content::Feedback).unwrap_or(Side::Left),
-            )
-        },
-        |side| (sides.picked(side, sides.restored(None)), side),
-    );
+    let (sides, side) = if let Some(side) = drawn(shell, &ws) {
+        (sides.without_feedback(shell.feedback.replaced.take()), side)
+    } else {
+        // a panel already on a hidden side keeps what it replaced
+        if !sides.shows(Content::Feedback) {
+            shell.feedback.replaced = Some(sides);
+        }
+        let sides = if split_view::editor_runs(shell, &ws) {
+            sides.with_feedback_beside_editor()
+        } else {
+            sides.with_feedback()
+        };
+        (
+            sides,
+            sides.side_of(Content::Feedback).unwrap_or(Side::Left),
+        )
+    };
     shell.focus_turns(false);
     shell.focus_top(false);
     shell.overlay = Overlay::None;
@@ -103,6 +112,11 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
     shell.feedback.picked = Some((ws.to_owned(), id.to_owned()));
     // a docked panel is over the diff it points at
     docked_host::hide(shell);
+    // a side picked from the diff's menu leaves no diff beside the list
+    let lost = split_view::split_sides(shell).filter(|sides| !sides.shows(Content::Diff));
+    if let Some(sides) = lost.filter(|_| !split_view::editor_runs(shell, ws)) {
+        split_view::set_sides(shell, sides.with_feedback(), cx);
+    }
     shell.show_code(ws, code, commits, cx);
     cx.notify();
 }
