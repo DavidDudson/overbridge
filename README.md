@@ -34,7 +34,7 @@ pr-label-rules:
 
 `project-management.sync` in a repo's `overbridge.yml` keeps the items workspaces claim in step: `assign: true` assigns an unassigned one to you, and `status` names what each stage (`todo`, `in-progress`, `in-review`, `done`) writes. On GitHub, `status.project` names the Projects board.
 
-On Jira, overbridge calls the REST API of the server in jira-cli's config (`jira init`) with `JIRA_API_TOKEN` from the server's environment; a token kept in the keychain or netrc is not read. `status` takes Jira status names and no `project`. A ticket at or past a stage's status, or done, is not moved. Where no single transition reaches the target, overbridge takes the shortest route it has learned: it saves the status names each ticket offers (never transition ids) in `jira-transitions.json`, so a longer route works once tickets have been seen along it. No route passes through a done status.
+On Jira, overbridge calls the REST API of the server in jira-cli's config (`jira init`) with `JIRA_API_TOKEN` from the server's environment; a token kept in the keychain or netrc is not read. The server must be `https`, or `http` on this machine. `status` takes Jira status names and no `project`. A ticket at or past a stage's status, or done, is not moved. Where no single transition reaches the target, overbridge takes the shortest route it has learned: it saves the status names each ticket offers (never transition ids) in `jira-transitions.json`, so a longer route works once tickets have been seen along it. No route passes through a done status.
 
 ## Quick start
 

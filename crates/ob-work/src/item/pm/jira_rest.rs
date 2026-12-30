@@ -34,6 +34,13 @@ fn config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     })
 }
 
+fn loopback_http(server: &str) -> bool {
+    reqwest::Url::parse(server).is_ok_and(|url| {
+        url.scheme() == "http"
+            && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    })
+}
+
 /// Why a reply failed, from Jira's error body.
 fn said(status: u16, body: &str) -> String {
     let parsed: Value = serde_json::from_str(body).unwrap_or_default();
@@ -65,7 +72,7 @@ impl Rest {
             .map_err(|why| format!("jira: {why}"))?
             .ok_or_else(|| format!("jira: {file} names no server"))?;
 
-        if !account.server.starts_with("https://") {
+        if !account.server.starts_with("https://") && !loopback_http(&account.server) {
             return Err(format!("jira: the server in {file} is not https"));
         }
         let kind = env("JIRA_AUTH_TYPE").or(account.auth_type);
@@ -93,7 +100,14 @@ impl Rest {
         path: &str,
         body: Option<&Value>,
     ) -> Result<(u16, String), reqwest::Error> {
-        let client = reqwest::Client::builder().timeout(TIMEOUT).build()?;
+        let builder = reqwest::Client::builder().timeout(TIMEOUT);
+        // a proxy would carry a loopback server's token off this machine in the clear
+        let builder = if loopback_http(&self.server) {
+            builder.no_proxy()
+        } else {
+            builder
+        };
+        let client = builder.build()?;
         let url = format!("{}{path}", self.server);
         let request = match method {
             Method::Get => client.get(url),
@@ -161,5 +175,23 @@ impl Routes for RouteFile {
         }
 
         learned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::ip("http://127.0.0.1:8080", true)]
+    #[case::name("http://localhost/jira", true)]
+    #[case::v6("http://[::1]:8080", true)]
+    #[case::remote("http://acme.example", false)]
+    #[case::userinfo("http://localhost:80@acme.example", false)]
+    #[case::suffix("http://localhost.acme.example", false)]
+    fn plain_http_only_stays_on_this_machine(#[case] server: &str, #[case] allowed: bool) {
+        assert_eq!(loopback_http(server), allowed);
     }
 }
