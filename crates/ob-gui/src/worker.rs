@@ -102,6 +102,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
             vec![
                 ViewKey::Sidebar,
                 ViewKey::Armadas,
+                ViewKey::Milestones,
                 ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
@@ -118,6 +119,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Top(ws.to_owned()),
                 ViewKey::Turns(ws.to_owned()),
                 ViewKey::Apps,
+                ViewKey::Milestones,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
                 ViewKey::WsChecks(ws.to_owned()),
@@ -696,6 +698,7 @@ mod tests {
             || path == "/view/thread"
             || path == "/v1/hello"
             || path == "/view/requests"
+            || path == "/view/milestones"
             || path == "/view/proposals"
             || path == "/view/agent/@root"
             || path.starts_with("/view/prs")
@@ -746,6 +749,7 @@ mod tests {
                 Event::Read(
                     ViewKey::Apps
                     | ViewKey::Armadas
+                    | ViewKey::Milestones
                     | ViewKey::Bindings
                     | ViewKey::Components
                     | ViewKey::Procs

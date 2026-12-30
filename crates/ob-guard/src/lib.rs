@@ -12,6 +12,8 @@ pub mod log_reads;
 pub mod native;
 pub mod orchestrator;
 pub mod paths;
+mod private;
+pub use ob_private::gate::recorded;
 mod refusals;
 pub mod review_posts;
 pub mod rm_allow;

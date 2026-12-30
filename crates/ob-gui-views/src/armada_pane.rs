@@ -33,6 +33,65 @@ pub struct ArmadaEntry {
     pub word: Option<Span>,
     pub readable: bool,
     pub selected: bool,
+    pub standing: ArmadaStanding,
+}
+
+/// The sidebar section an armada is listed in, in the order they are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ArmadaStanding {
+    NeedsYou,
+    Running,
+    Paused,
+    Unreadable,
+    Done,
+    Closed,
+}
+
+impl ArmadaStanding {
+    pub const ALL: [Self; 6] = [
+        Self::NeedsYou,
+        Self::Running,
+        Self::Paused,
+        Self::Unreadable,
+        Self::Done,
+        Self::Closed,
+    ];
+
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "Needs you",
+            Self::Running => "Running",
+            Self::Paused => "Paused",
+            Self::Unreadable => "Unreadable",
+            Self::Done => "Done",
+            Self::Closed => "Closed",
+        }
+    }
+
+    const fn opens_first(self) -> bool {
+        !matches!(self, Self::Done | Self::Closed)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArmadaSection {
+    pub standing: ArmadaStanding,
+    pub open: bool,
+    /// Filled even when the section is folded.
+    pub cards: Vec<ArmadaEntry>,
+}
+
+fn standing(armada: &Armada) -> ArmadaStanding {
+    if finished(armada) {
+        ArmadaStanding::Done
+    } else if count(armada, needs_you) > 0 {
+        ArmadaStanding::NeedsYou
+    } else if armada.paused {
+        ArmadaStanding::Paused
+    } else {
+        ArmadaStanding::Running
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,6 +456,8 @@ pub struct ArmadaPane {
     show_done: bool,
     graph_view: GraphView,
     panels: ArmadaPanels,
+    /// The sections folded or unfolded from how they open at start.
+    toggled: BTreeSet<ArmadaStanding>,
     /// The divider moved and is not yet saved.
     resizing: bool,
     call: Option<ActionCall>,
@@ -411,14 +472,19 @@ impl ArmadaPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_keys();
+        let standing = self.selected_standing();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
+        let listed = self.is_listed();
         // before the first read there is nothing to choose from, so a pick made early stands
-        if changed && self.view.model().is_some() && !self.is_listed() {
+        if changed && self.view.model().is_some() && !listed {
             let first = self.armadas().find(|armada| !finished(armada));
             let first = first.or_else(|| self.armadas().next());
             let name = first.map(|armada| armada.name.clone());
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
+        }
+        if changed && self.selected_standing() != standing {
+            self.reveal_selected();
         }
         // the old pan and zoom would frame a graph whose nodes came or went
         if changed && before != self.shown_keys() {
@@ -538,8 +604,57 @@ impl ArmadaPane {
         }
     }
 
+    /// Picks an armada and unfolds the section it is in.
     pub fn select(&mut self, name: &str) {
         self.pick(Some(name.to_owned()));
+        self.reveal_selected();
+    }
+
+    fn is_open(&self, standing: ArmadaStanding) -> bool {
+        standing.opens_first() != self.toggled.contains(&standing)
+    }
+
+    pub fn toggle_section(&mut self, standing: ArmadaStanding) {
+        if !self.toggled.remove(&standing) {
+            self.toggled.insert(standing);
+        }
+    }
+
+    fn selected_standing(&self) -> Option<ArmadaStanding> {
+        self.entries()?
+            .into_iter()
+            .find(|entry| entry.selected)
+            .map(|entry| entry.standing)
+    }
+
+    fn reveal_selected(&mut self) {
+        let folded = self
+            .selected_standing()
+            .filter(|&standing| !self.is_open(standing));
+        if let Some(standing) = folded {
+            self.toggle_section(standing);
+        }
+    }
+
+    /// The sidebar's sections, empty ones left out. None until the first read.
+    #[must_use]
+    pub fn sections(&self) -> Option<Vec<ArmadaSection>> {
+        let entries = self.entries()?;
+        let sections = ArmadaStanding::ALL.into_iter().filter_map(|standing| {
+            let cards: Vec<ArmadaEntry> = entries
+                .iter()
+                .filter(|entry| entry.standing == standing)
+                .cloned()
+                .collect();
+
+            (!cards.is_empty()).then(|| ArmadaSection {
+                standing,
+                open: self.is_open(standing),
+                cards,
+            })
+        });
+
+        Some(sections.collect())
     }
 
     #[must_use]
@@ -554,8 +669,7 @@ impl ArmadaPane {
     }
 
     /// None until the first read.
-    #[must_use]
-    pub fn entries(&self) -> Option<Vec<ArmadaEntry>> {
+    fn entries(&self) -> Option<Vec<ArmadaEntry>> {
         let view = self.view.model()?;
         let readable = view.armadas.iter().map(|armada| ArmadaEntry {
             name: armada.name.clone(),
@@ -563,6 +677,7 @@ impl ArmadaPane {
             word: word(armada),
             readable: true,
             selected: self.selected.as_deref() == Some(armada.name.as_str()),
+            standing: standing(armada),
         });
         let broken = view.unreadable.iter().map(|broken| ArmadaEntry {
             name: plain(&broken.name),
@@ -570,6 +685,7 @@ impl ArmadaPane {
             word: None,
             readable: false,
             selected: false,
+            standing: ArmadaStanding::Unreadable,
         });
 
         let closed = view.closed.iter().map(|armada| ArmadaEntry {
@@ -578,6 +694,7 @@ impl ArmadaPane {
             word: Some(Span::new("closed", Token::InkMuted)),
             readable: true,
             selected: self.selected.as_deref() == Some(armada.name.as_str()),
+            standing: ArmadaStanding::Closed,
         });
 
         Some(readable.chain(closed).chain(broken).collect())
@@ -771,16 +888,22 @@ impl ArmadaPane {
             }
             _other => return KeyOutcome::Ignored,
         };
-        let names: Vec<&str> = self.names().collect();
+        let names: Vec<String> = self
+            .sections()
+            .into_iter()
+            .flatten()
+            .flat_map(|section| section.cards)
+            .filter(|card| card.readable)
+            .map(|card| card.name)
+            .collect();
         let at = names
             .iter()
-            .position(|name| Some(*name) == self.selected.as_deref());
+            .position(|name| Some(name) == self.selected.as_ref());
         let next = at
             .map(|at| crate::lines::step(at, delta, names.len()))
-            .and_then(|to| names.get(to))
-            .map(|name| (*name).to_owned());
-        if next.is_some() {
-            self.pick(next);
+            .and_then(|to| names.get(to));
+        if let Some(next) = next {
+            self.select(next);
         }
 
         KeyOutcome::Consumed
@@ -891,6 +1014,75 @@ mod tests {
                 ("infra".to_owned(), "Can't read its file".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn armadas_are_sectioned_by_standing_and_picking_one_unfolds_its_section() {
+        let mut pane = pane();
+        let shown = |pane: &ArmadaPane| -> Vec<(ArmadaStanding, bool, Vec<String>)> {
+            pane.sections()
+                .expect("read")
+                .into_iter()
+                .map(|section| {
+                    let names = section.cards.into_iter().map(|card| card.name).collect();
+                    (section.standing, section.open, names)
+                })
+                .collect()
+        };
+        let section = |standing, open, name: &str| (standing, open, vec![name.to_owned()]);
+
+        assert_eq!(
+            shown(&pane),
+            [
+                section(ArmadaStanding::NeedsYou, true, "night"),
+                section(ArmadaStanding::Unreadable, true, "infra"),
+                section(ArmadaStanding::Done, false, "done"),
+            ]
+        );
+        pane.toggle_section(ArmadaStanding::NeedsYou);
+        pane.select("done");
+        assert_eq!(
+            shown(&pane),
+            [
+                section(ArmadaStanding::NeedsYou, false, "night"),
+                section(ArmadaStanding::Unreadable, true, "infra"),
+                section(ArmadaStanding::Done, true, "done"),
+            ]
+        );
+        pane.toggle_section(ArmadaStanding::NeedsYou);
+        pane.toggle_section(ArmadaStanding::Done);
+        pane.select("night");
+        let _outcome = pane.key(&Key {
+            name: "j".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        assert_eq!(
+            (pane.selected.as_deref(), shown(&pane)[2].1),
+            (Some("done"), true)
+        );
+    }
+
+    #[test]
+    fn a_read_that_folds_the_picked_armada_away_unfolds_its_new_section() {
+        let mut pane = ArmadaPane::default();
+        let read = |status: &str| {
+            Body(
+                serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+                    "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                        "title": "t", "status": status, "workspace": "one"}]}]})
+                .to_string(),
+            )
+        };
+        pane.refresh(&read("running"));
+        pane.refresh(&read("merged"));
+
+        let open: Vec<_> = pane
+            .sections()
+            .expect("read")
+            .into_iter()
+            .map(|section| (section.standing, section.open))
+            .collect();
+        assert_eq!(open, [(ArmadaStanding::Done, true)]);
     }
 
     #[test]
@@ -1227,10 +1419,12 @@ mod tests {
         pane.retry("app#2");
         assert_eq!(pane.take_call(), Some(armada_retry_call("night", "app#2")));
 
-        pane.key(&Key {
-            name: "k".to_owned(),
+        let down = Key {
+            name: "j".to_owned(),
             modifiers: Modifiers::NONE,
-        });
+        };
+        pane.key(&down);
+        pane.key(&down);
         pane.toggle_pause();
         let call = pane.take_call();
         assert_eq!((pane.selected(), call), (Some("done"), None));

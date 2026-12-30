@@ -236,6 +236,14 @@ impl CliGit {
         )
     }
 
+    /// `origin`'s fetch URL; `None` without that remote.
+    #[must_use]
+    pub fn remote_url(&self, wt: &Path) -> Option<String> {
+        let output = self.run_in(wt, &["remote", "get-url", "origin"])?;
+
+        Some(output.text().to_owned()).filter(|url| output.ok && !url.is_empty())
+    }
+
     /// `path` is repo-relative. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
     #[must_use]
     pub fn is_ignored(&self, wt: &Path, path: &str) -> bool {

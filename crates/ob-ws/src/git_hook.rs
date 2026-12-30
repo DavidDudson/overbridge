@@ -21,6 +21,8 @@ pub(crate) struct GitHookSite {
     pub in_workspace: bool,
     /// The command that runs overbridge again.
     pub own: Vec<String>,
+    /// The `pre-push` lines from stdin, read when an agent's push is screened for private information.
+    pub pushed: Option<String>,
 }
 
 pub(crate) trait GitHookHost {
@@ -28,8 +30,16 @@ pub(crate) trait GitHookHost {
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String>;
     /// `pre-commit.skip` and `pre-commit.run` of the repo at `top`; none when its config does not load.
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)>;
-    /// Runs with exactly `env`, on this process's stdio; returns the exit code.
-    fn run(&self, cmd: &[String], cwd: &Path, env: &Env) -> i32;
+    /// Runs with exactly `env`, on this process's stdio, or with `stdin` in place of it; returns the exit code.
+    fn run(&self, cmd: &[String], cwd: &Path, env: &Env, stdin: Option<&str>) -> i32;
+    /// Why the refs of a push to `remote` may not be published.
+    fn screen_push(
+        &self,
+        env: &Env,
+        top: &Path,
+        remote: [&str; 2],
+        refs: &str,
+    ) -> Result<(), String>;
     fn say(&self, line: &str);
 }
 
@@ -48,6 +58,19 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     }
     let env = without_hooks_path(&site.env, ours);
     let git = |cwd: &Path, words: &[&str]| host.git(&env, cwd, words);
+    let top = || {
+        git(&site.cwd, &["rev-parse", "--show-toplevel"])
+            .filter(|text| !text.is_empty())
+            .map_or_else(|| site.cwd.clone(), PathBuf::from)
+    };
+
+    if let (Some(refs), [remote, url, ..]) = (&site.pushed, rest)
+        && let Err(why) = host.screen_push(&env, &top(), [remote, url], refs)
+    {
+        host.say(&format!("overbridge: the push stopped. {why}"));
+
+        return 1;
+    }
     let Some(dir) = repo_hooks_dir(&site.cwd, &git) else {
         return 0;
     };
@@ -55,9 +78,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     if dir == resolve(&site.cwd, Path::new(ours)) {
         return 0;
     }
-    let top = git(&site.cwd, &["rev-parse", "--show-toplevel"])
-        .filter(|text| !text.is_empty())
-        .map_or_else(|| site.cwd.clone(), PathBuf::from);
+    let top = top();
     // a config that cannot load leaves every hook as the repo wrote it
     let replacement = if hook == SKIPPED_HOOK || hook == PUSH_HOOK {
         host.pre_commit(&top)
@@ -94,7 +115,9 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     let mut cmd = vec![path.display().to_string()];
     cmd.extend(rest.iter().cloned());
 
-    host.run(&cmd, &site.cwd, &env)
+    let stdin = site.pushed.as_deref().filter(|_| hook == PUSH_HOOK);
+
+    host.run(&cmd, &site.cwd, &env, stdin)
 }
 
 /// Runs the replacement before a push; a failure, or files it changed, stops the push.
@@ -112,7 +135,7 @@ fn check_before_push(
     let before = status();
     let mut cmd = site.own.clone();
     cmd.extend(["check".to_owned(), "--pre-commit".to_owned()]);
-    let code = host.run(&cmd, top, env);
+    let code = host.run(&cmd, top, env, None);
 
     if code != 0 {
         host.say(&format!(
@@ -173,7 +196,21 @@ mod tests {
             self.config.clone()
         }
 
-        fn run(&self, cmd: &[String], _cwd: &Path, _env: &Env) -> i32 {
+        fn screen_push(
+            &self,
+            _env: &Env,
+            _top: &Path,
+            remote: [&str; 2],
+            refs: &str,
+        ) -> Result<(), String> {
+            if refs.contains("vault") {
+                Err(format!("refused for {}", remote[1]))
+            } else {
+                Ok(())
+            }
+        }
+
+        fn run(&self, cmd: &[String], _cwd: &Path, _env: &Env, _stdin: Option<&str>) -> i32 {
             self.ran.borrow_mut().push(cmd.to_vec());
             let changes_files = self.child == 99;
             let is_check = cmd.get(1).is_some_and(|word| word == "check");
@@ -197,6 +234,7 @@ mod tests {
             cwd: top.to_path_buf(),
             in_workspace: true,
             own: words(&["overbridge"]),
+            pushed: None,
         }
     }
 
@@ -313,6 +351,30 @@ mod tests {
         assert_eq!(
             (code, fake.said.take()),
             (1, vec!["overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_refused_push_runs_no_hook() {
+        let (dir, fake) = repo(&[("pre-push", "#!/bin/sh\n")]);
+        let pushed = GitHookSite {
+            pushed: Some("refs/heads/vault".to_owned()),
+            ..site(dir.path())
+        };
+
+        let code = run_git_hook(
+            &words(&["--dir", "/ours", "pre-push", "origin", "url"]),
+            &pushed,
+            &fake,
+        );
+
+        assert_eq!(
+            (code, fake.said.take(), fake.ran.take()),
+            (
+                1,
+                vec!["overbridge: the push stopped. refused for url".to_owned()],
+                Vec::<Vec<String>>::new()
+            )
         );
     }
 

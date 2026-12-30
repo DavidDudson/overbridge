@@ -9,6 +9,7 @@ Say the same thing plainly, with nothing extra. A longer literal sentence beats 
 
 ## Every text
 
+- Text for a public repo names no employer, customer, private repo, internal host, tracker key, person or local path, also not in other words. Leave it out. This wins over a rule elsewhere that asks for a tracker key, such as `TODO(ENG-123)` or a Jira key in a PR title. Use a GitHub issue number or none.
 - Lead with the conclusion or the ask.
 - Don't join parts of a sentence with a colon or semicolon. Write two sentences. This covers commit bodies and review replies too. Labels, lead-ins to a list and title prefixes such as `fix:` are fine.
 - Keep a sentence only if it changes what the reader knows or does. Cut background they already have, recaps, closing summaries and offers of more help.

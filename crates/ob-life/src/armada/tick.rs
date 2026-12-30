@@ -40,6 +40,7 @@ use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::light_read;
 use crate::order::pid_alive;
+use crate::relaunch::agent_running;
 use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
@@ -203,6 +204,9 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
 
                 found.extend(fact.map(|fact| (item.key(), fact)));
                 found.push((item.key(), Fact::Shelved(shelve::shelved(record))));
+                if !iceboxed && item.shelf == Some(Shelf::Frozen) && agent_running(ctx, ws) {
+                    found.push((item.key(), Fact::Awake));
+                }
             }
         }
     }

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Armada sidebar lists armadas as cards in sections that fold, each with its pause, disband and remove menu."
+width = 1280
+height = 720
+video = "gui-armada-sidebar-12b52611.mp4"
+video_sha256 = "12b526114d90209ca84caae5ce083e461da9b992faf7f6f4c972fcf158aacb46"
+poster = "gui-armada-sidebar-d23b730d.png"
+poster_sha256 = "d23b730d126db175888ceeb9108a86165b8c07dcf3d612bb84eaec7c6ec34fee"

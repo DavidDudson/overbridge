@@ -768,6 +768,7 @@ check-kinds:
 - `--skip-nx-cache`, `NX_SKIP_NX_CACHE`
 - `cargo test`, `nextest` or `clippy` with `--workspace` or `--all` (use `-p`)
 - a `just` recipe named in `full-suite-recipes`
+- under `lint: changed`, a lint of whole projects: `eslint` without file paths, `nx lint`, `nx run <p>:lint`, `-t lint`
 
 A narrow `--include` names a file stem (`**/a.spec.ts`) or a literal folder two levels deep (`libs/app/**`). `check-scope` is root only (`defaults`, `owners`, `repos`):
 
@@ -777,7 +778,10 @@ defaults:
     mode: enforce      # enforce (default) | warn | off
     max-projects: 5
     full-suite-recipes: []
+    lint: project      # project (default) | changed; changed is the default from the next major release
 ```
+
+**Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and every part of it is one; it also runs when `commands.lint` is unset in a repo with a root ESLint config. A changed source file under no flat config fails the run, so set `lint: project` for a repo without one. A Cargo lint, and an Nx `lint` target that is not ESLint, still run beside it. The replaced command's flags, such as `--max-warnings`, are not applied: CI enforces them.
 
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 
@@ -1125,6 +1129,24 @@ A root `guard` block applies to every workspace.
 | `lone-poll` | `off` (default), `record` or `refuse`: a model `Poll` with no `REPL` call in the same reply. `record` only counts it, and each `Poll` it cannot place (`history --by denials`, source `would-deny`) |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
 | `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
+
+#### Private information
+
+From the next major (`OVERBRIDGE_NEXT=1`), nothing private to you or your organisation may go to a public GitHub repo. A repo that cannot be read counts as public.
+
+Checked: overbridge's own item, PR, reply, review and receipt writes; an agent's `gh` writes, GitHub MCP writes and text typed into a browser; and an agent's push (commit and tag messages, ref names, added lines and paths). An agent's `git push --no-verify` and `core.hooksPath` changes are refused. Text that cannot be read, and files that are not text, are refused too.
+
+Private words are the names and owners of registered private repos, your Jira hosts and issue keys, your user name and home and workspaces paths, and what you list:
+
+```yaml
+# <root>/config.yml (root only)
+private:
+  terms: [Initech]        # whole words, ignoring case
+  patterns: ['\bacme-\d+\b']
+  allow: [tool]           # words that are fine, or the id of a finding
+```
+
+A refusal names the field, the text and a finding id. To let one through, add its id to `private.allow`. An agent cannot edit that file.
 
 ```yaml
 guard:

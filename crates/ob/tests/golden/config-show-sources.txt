@@ -93,3 +93,6 @@ release.released-when: published  # default
 release.production-environment: production  # default
 release.stale-after: 7d  # default
 work.handoff: {}  # default
+private.terms: []  # default
+private.patterns: []  # default
+private.allow: []  # default

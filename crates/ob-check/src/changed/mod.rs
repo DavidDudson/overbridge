@@ -7,6 +7,7 @@
 //! scoped to the packages the changes reach. The goldens in `tests/changed/cases.json` are frozen.
 
 pub(crate) mod cargo;
+pub(crate) mod lint;
 pub(crate) mod summary;
 
 #[cfg(test)]
@@ -60,6 +61,19 @@ pub(crate) struct ChangedPlan {
     /// `check-scope.full-suite-recipes` under `enforce`: a Cargo target whose full command runs one is narrowed instead.
     pub(crate) full_suite: Vec<String>,
     pub(crate) per_package: bool,
+    /// `check-scope.lint: changed`: how the `lint` target runs; `None` runs it like any other target.
+    pub(crate) lint: Option<ChangedLint>,
+}
+
+/// The changed-files lint of one run.
+#[derive(Debug, Clone)]
+pub(crate) struct ChangedLint {
+    /// The written [`lint::SCRIPT`].
+    pub(crate) script: String,
+    /// The worktree's path.
+    pub(crate) root: String,
+    /// The groups and the source files under no config; `None` when git could not list the changes.
+    pub(crate) groups: Option<(Vec<lint::LintGroup>, Vec<String>)>,
 }
 
 /// One queued check with its output captured.
@@ -482,6 +496,7 @@ fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
                 usize::MAX,
                 Some(full_suite),
                 &HashMap::<String, String>::new(),
+                false,
             )
             .is_some_and(|refusal| refusal.rule == Rule::FullSuite)
         })
@@ -734,8 +749,189 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     run_steps(&plan.repo, &plan.base, &planned, deps).summary
 }
 
+const LINT_TARGET: &str = "lint";
+
+/// One step per `ESLint` config the changed files sit under.
+fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 {
+    let Some((groups, orphans)) = &lint.groups else {
+        say(
+            deps,
+            &format!(
+                "git could not list the changes since {}. Lint did not run",
+                plan.base
+            ),
+        );
+
+        return 1;
+    };
+
+    if !orphans.is_empty() {
+        say(
+            deps,
+            &format!(
+                "not linted, under no flat ESLint config (eslint.config.*, ESLint 9 or later): {}. Set check-scope.lint: project for a repo without one",
+                orphans.join(", ")
+            ),
+        );
+    }
+    let others = match other_linters(plan, deps) {
+        Ok(others) => others,
+        Err(code) => return code,
+    };
+
+    if groups.is_empty() && others.is_empty() {
+        if !orphans.is_empty() {
+            return 1;
+        }
+        say(
+            deps,
+            &format!(
+                "no file changed since {} is under an ESLint config. Skipped `{LINT_TARGET}`",
+                plan.base
+            ),
+        );
+
+        return 0;
+    }
+    let steps: Vec<Step> = groups
+        .iter()
+        .map(|group| {
+            // absolute, as the step runs in the caller's folder
+            let folder = match group.dir.as_str() {
+                "." => lint.root.clone(),
+                dir => format!("{}/{dir}", lint.root),
+            };
+            let words: Vec<String> = ["node", &lint.script, &folder]
+                .into_iter()
+                .map(str::to_owned)
+                .chain(group.files.iter().cloned())
+                .collect();
+
+            Step {
+                project: group.dir.clone(),
+                target: LINT_TARGET.to_owned(),
+                command: shell_join(&words),
+                // the rerun is `--changed` again, not the long node command
+                kind: StepKind::FullTarget,
+            }
+        })
+        .chain(others)
+        .collect();
+    let ran = run_steps(&plan.repo, &plan.base, &steps, deps);
+
+    if !ran.summary.text.is_empty() {
+        deps.log(&ran.summary.text);
+    }
+
+    match ran.failed.filter(|code| SIGNALLED.contains(code)) {
+        Some(signal) => signal,
+        None => worst(i32::from(!orphans.is_empty()), ran.summary.exit_code),
+    }
+}
+
+/// The changed Nx projects whose `lint` target is not `ESLint`, so it still runs.
+fn other_linters(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Vec<Step>, i32> {
+    if !plan.nx {
+        return Ok(Vec::new());
+    }
+    let listing = [
+        "nx",
+        "show",
+        "projects",
+        "--affected",
+        &format!("--base={}", plan.base),
+        "--withTarget=lint",
+        "--json",
+    ]
+    .map(str::to_owned);
+    let listed = deps.step(&listing, StepKind::List);
+    let Some(projects) = (listed.code == 0)
+        .then(|| parse_project_list(&listed.output))
+        .flatten()
+    else {
+        say(
+            deps,
+            &format!(
+                "could not list the projects with a lint target (exit {}). Lint did not run",
+                listed.code
+            ),
+        );
+
+        return Err(listed.code.max(1));
+    };
+
+    Ok(projects
+        .into_iter()
+        .filter(|project| {
+            let show = ["nx", "show", "project", project, "--json"].map(str::to_owned);
+
+            !lint::runs_eslint(&deps.step(&show, StepKind::List).output)
+        })
+        .map(|project| {
+            let words = ["nx".to_owned(), "run".to_owned(), format!("{project}:lint")];
+
+            Step {
+                command: shell_join(&words),
+                project,
+                target: LINT_TARGET.to_owned(),
+                kind: StepKind::FullTarget,
+            }
+        })
+        .collect())
+}
+
+/// A time limit beats a stall, then any failure, a queued run and a pass, as in one summary.
+fn worst(first: i32, second: i32) -> i32 {
+    let rank = |code: &i32| match code {
+        124 => 4,
+        137 => 3,
+        0 => 0,
+        75 => 1,
+        _ => 2,
+    };
+
+    [second, first]
+        .into_iter()
+        .max_by_key(rank)
+        .unwrap_or(first)
+}
+
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.
 pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
+    let Some(lint) = plan
+        .lint
+        .as_ref()
+        .filter(|_| plan.targets.iter().any(|target| target == LINT_TARGET))
+    else {
+        return check_targets(plan, deps);
+    };
+    let linted = lint_changed(plan, lint, deps);
+
+    if SIGNALLED.contains(&linted) {
+        return linted;
+    }
+    let rest = ChangedPlan {
+        targets: plan
+            .targets
+            .iter()
+            // a Cargo lint covers other files than ESLint does
+            .filter(|target| *target != LINT_TARGET || plan.cargo.contains_key(LINT_TARGET))
+            .cloned()
+            .collect(),
+        ..plan.clone()
+    };
+
+    let configured =
+        |target: &String| plan.commands.contains_key(target) || plan.cargo.contains_key(target);
+
+    if rest.targets.is_empty() || (!plan.nx && !rest.targets.iter().any(configured)) {
+        return linted;
+    }
+
+    worst(linted, check_targets(&rest, deps))
+}
+
+fn check_targets(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
     let result = if plan.nx {
         nx_changed(plan, deps)
     } else {

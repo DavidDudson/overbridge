@@ -40,6 +40,7 @@ ob-life = { path = "../ob-life" }
 ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
 ob-machine = { path = "../ob-machine" }
+ob-private = { path = "../ob-private" }
 ob-stack = { path = "../ob-stack" }
 ob-release = { path = "../ob-release" }
 ob-state = { path = "../ob-state" }

@@ -14,6 +14,8 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-time = { path = "../ob-time" }
 ob-git = { path = "../ob-git" }
+ob-private = { path = "../ob-private" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }

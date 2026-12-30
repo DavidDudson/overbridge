@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The signpost button beside the bell opens a log of pull requests opened, merged and approved, and reviews asked of you."
+width = 1280
+height = 720
+video = "gui-milestones-2c61ded5.mp4"
+video_sha256 = "2c61ded5b01cd54dc2fe6ec793946337e2b04cd0689d01b24cd4a444cc1d73bf"
+poster = "gui-milestones-d316befd.png"
+poster_sha256 = "d316befd3d8961a9155b2cb4eea720278f5d5c20567f85e1647335f87e344e2b"

@@ -5,7 +5,6 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use ob_finish::{GitFacts, claims_of, default_base};
-use ob_git::CliGit;
 use ob_guard::ship_ask::mark_live;
 use ob_proto::gui::{HoldMeter, HoldReading};
 use ob_state::{Finish, Finisher};
@@ -144,7 +143,7 @@ pub(crate) fn marks(
         .cloned()
         .collect();
     let git = GitFacts::new(
-        CliGit::default(),
+        ob_git::Git::default(),
         meta.to_path_buf(),
         root.to_path_buf(),
         Box::new(|ws| claims_of(&state, ws)),

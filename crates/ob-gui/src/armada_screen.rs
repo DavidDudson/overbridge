@@ -1,4 +1,4 @@
-//! The Armada screen: the armadas on the left, the picked one's progress, order and remaining work on the right.
+//! The Armada screen: the picked armada's progress, order and remaining work.
 //! `ArmadaPane` decides what is shown; this only draws it.
 
 use std::rc::Rc;
@@ -12,13 +12,13 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
     ARMADA_CLEAR_FOCUS, ARMADA_DONE, ARMADA_FOCUS, ARMADA_FOLD, ARMADA_ITEM, ARMADA_LOWER,
     ARMADA_MAXIMISE, ARMADA_ORCHESTRATOR, ARMADA_PAUSE, ARMADA_PR, ARMADA_RAISE, ARMADA_RESUME,
-    ARMADA_RETRY, ARMADA_ROW, ARMADA_SELECT, ARMADA_SPLIT_RESET, ARMADA_SUMMARY, ControlId,
+    ARMADA_RETRY, ARMADA_ROW, ARMADA_SPLIT_RESET, ARMADA_SUMMARY, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaPanel, ArmadaPanels, ArmadaRow, EdgeKind,
-    HIGHEST_PRIORITY, LOWEST_PRIORITY, PanelShown, SummaryLine, SummaryPrLine, WorkGraph,
+    ArmadaDetail, ArmadaPane, ArmadaPanel, ArmadaPanels, ArmadaRow, EdgeKind, HIGHEST_PRIORITY,
+    LOWEST_PRIORITY, PanelShown, SummaryLine, SummaryPrLine, WorkGraph,
 };
 
 use crate::actions;
@@ -62,7 +62,6 @@ pub(crate) enum ArmadaInput {
 struct PanelDrag;
 
 pub(crate) type OnArmada = Rc<dyn Fn(ArmadaInput, &mut Window, &mut App)>;
-pub(crate) type Menu<'a> = &'a dyn Fn(&str, AnyElement) -> AnyElement;
 
 fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
@@ -138,55 +137,6 @@ fn empty(theme: &Theme, on: &OnArmada) -> Div {
         )
         .into_any_element(),
     ])
-}
-
-fn entry(
-    index: usize,
-    entry: ArmadaEntry,
-    theme: &Theme,
-    on: &OnArmada,
-    menu: Menu<'_>,
-) -> AnyElement {
-    let on = Rc::clone(on);
-    let line = div()
-        .flex()
-        .items_center()
-        .gap(px(f32::from(space::S8)))
-        .px(px(f32::from(space::S8)))
-        .py(px(f32::from(space::S6)))
-        .child(
-            ink(Token::InkBright, entry.name.clone(), theme)
-                .flex_1()
-                .truncate(),
-        )
-        .child(ink(Token::InkMuted, entry.count, theme))
-        .children(
-            entry
-                .word
-                .map(|word| ink(word.token, word.text, theme).flex_none()),
-        );
-    if !entry.readable {
-        return line.into_any_element();
-    }
-    let name = entry.name;
-    let of = name.clone();
-    let line = line
-        .id(("armada-entry", index))
-        .clickable_unless(entry.selected, theme)
-        .on_press(ARMADA_SELECT, move |_, window, cx| {
-            on(ArmadaInput::Select(name.clone()), window, cx);
-        })
-        .bg(paint(
-            theme,
-            Some(if entry.selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            }),
-        ))
-        .into_any_element();
-
-    menu(&of, line)
 }
 
 fn cell(token: Token, value: impl Into<SharedString>, width: u16, theme: &Theme) -> Div {
@@ -886,8 +836,6 @@ pub(crate) struct Hands<'a> {
     pub(crate) input: &'a OnInput,
     pub(crate) on: &'a OnArmada,
     pub(crate) draw: &'a dyn Fn(ViewHeader) -> Div,
-    /// Puts the armada's right-click menu on its line of the list.
-    pub(crate) menu: Menu<'a>,
 }
 
 pub(crate) fn screen(
@@ -896,46 +844,20 @@ pub(crate) fn screen(
     theme: &Theme,
     hands: &Hands<'_>,
 ) -> AnyElement {
-    let &Hands {
-        input,
-        on,
-        draw,
-        menu,
-    } = hands;
+    let &Hands { input, on, draw } = hands;
     for error in pane.errors() {
         lines_view::fault(error);
     }
-    let Some(entries) = pane.entries() else {
+    let Some(sections) = pane.sections() else {
         let reading = pane.errors().next().is_none();
         return centred(
             reading.then(|| ink(Token::InkMuted, "Reading armadas", theme).into_any_element()),
         )
         .into_any_element();
     };
-    if entries.is_empty() {
+    if sections.is_empty() {
         return empty(theme, on).into_any_element();
     }
-    let list = div()
-        .id("armada-list")
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(px(f32::from(size::STEP_NAME)))
-        .h_full()
-        .border_r_1()
-        .border_color(paint(theme, Some(Token::Line)))
-        .child(
-            ink(Token::InkBright, "Armadas", theme)
-                .typeset(text::LABEL_STRONG)
-                .p(px(f32::from(space::S8))),
-        )
-        .children(
-            entries
-                .into_iter()
-                .enumerate()
-                .map(|(index, found)| entry(index, found, theme, on, menu)),
-        );
     let ctx = Ctx { theme, on, down };
     let work_of = pane.detail().zip(pane.graph());
     let work_of = work_of.filter(|_| !pane.shows_summary());
@@ -962,7 +884,6 @@ pub(crate) fn screen(
     div()
         .flex()
         .size_full()
-        .child(list)
         .children(main)
         .children(summed)
         .into_any_element()

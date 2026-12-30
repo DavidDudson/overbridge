@@ -791,6 +791,31 @@ fn reply(body: &Value) -> Reply {
     }
 }
 
+const MILESTONE_NEWEST_MS: u64 = 1_798_560_000_000;
+
+/// The milestone log, at constant times.
+fn milestones() -> Value {
+    let entry = |minutes: u64,
+                 kind: &str,
+                 number: u64,
+                 title: &str,
+                 ws: Option<&str>,
+                 by: Option<&str>| {
+        json!({
+            "atMs": MILESTONE_NEWEST_MS.saturating_sub(minutes.saturating_mul(60_000)), "kind": kind, "repo": "owner/app",
+            "number": number, "title": title, "url": format!("https://github.com/owner/app/pull/{number}"),
+            "ws": ws, "by": by,
+        })
+    };
+
+    json!({"entries": [
+        entry(3, "approved", 41, "feat: saved filters", Some("ws1"), Some("alice")),
+        entry(26, "review-requested", 52, "fix: retry the upload", None, Some("bob")),
+        entry(95, "merged", 38, "chore: bump the toolchain", None, None),
+        entry(180, "opened", 41, "feat: saved filters", Some("ws1"), None),
+    ]})
+}
+
 /// Workspace-scoped views are served once per sidebar workspace.
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
@@ -822,6 +847,7 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
+    put("/view/milestones".to_owned(), &milestones());
     put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
@@ -1300,6 +1326,7 @@ mod tests {
                 "/view/local/ws2",
                 "/view/menu/ws1",
                 "/view/menu/ws2",
+                "/view/milestones",
                 "/view/perf/1h",
                 "/view/perf/24h",
                 "/view/perf/7d",

@@ -224,12 +224,16 @@ pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
     ActionCall::new(action, [("name", name.into())])
 }
 
-/// `workspaces` removes the armada's workspaces too.
+/// `workspaces` removes the armada's workspaces too. `created` is the armada the person confirmed.
 #[must_use]
-pub fn armada_rm_call(name: &str, workspaces: bool) -> ActionCall {
+pub fn armada_rm_call(name: &str, workspaces: bool, created: u64) -> ActionCall {
     ActionCall::new(
         Action::ArmadaRm,
-        [("name", name.into()), ("workspaces", workspaces.into())],
+        [
+            ("name", name.into()),
+            ("workspaces", workspaces.into()),
+            ("created", created.to_string().into()),
+        ],
     )
 }
 

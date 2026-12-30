@@ -119,21 +119,59 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
     )
 }
 
+/// The Armada screen's rail: one plate per armada, picked by name.
+pub(crate) fn armadas(
+    workspaces: &Workspaces,
+    selected: Option<&str>,
+    theme: &Theme,
+    pick: &Pick,
+    hands: &ArmadaHands,
+) -> impl IntoElement {
+    div()
+        .id("rail")
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .size_full()
+        .py(px(f32::from(space::S8)))
+        .overflow_y_scroll()
+        .children(workspaces.armadas().iter().map(|head| {
+            let press = (head.name.clone(), Rc::clone(pick));
+            let lit = selected == Some(head.name.as_str());
+
+            armada_plate(head, workspaces, (lit, Some(press)), theme, hands)
+        }))
+}
+
 /// A click opens the armada's first workspace in list order.
-fn armada_plate(
+fn opening_plate(
     head: &ArmadaHead,
     workspaces: &Workspaces,
     theme: &Theme,
     pick: &Pick,
     hands: &ArmadaHands,
 ) -> impl IntoElement {
-    let pick = Rc::clone(pick);
-    let cards = workspaces.cards();
     let focused = workspaces.focused();
-    let first = cards
+    let lit = focused.is_some_and(|ws| head.members.contains(ws));
+    // With no workspace listed there is nothing to open.
+    let press = workspaces
+        .cards()
         .iter()
         .find(|card| head.members.contains(&card.ws))
-        .map(|card| card.ws.clone());
+        .map(|card| (card.ws.clone(), Rc::clone(pick)));
+
+    armada_plate(head, workspaces, (lit, press), theme, hands)
+}
+
+fn armada_plate(
+    head: &ArmadaHead,
+    workspaces: &Workspaces,
+    (lit, press): (bool, Option<(String, Pick)>),
+    theme: &Theme,
+    hands: &ArmadaHands,
+) -> impl IntoElement {
+    let cards = workspaces.cards();
     let shown = head.name.clone();
     let face = div()
         .id(SharedString::from(format!(
@@ -147,17 +185,12 @@ fn armada_plate(
         .child(
             StatePlate::new(theme, armadas::worst(head, cards))
                 .icon(Lucide::Flag)
-                .numbered(
-                    theme,
-                    None,
-                    focused.is_some_and(|ws| head.members.contains(ws)),
-                ),
+                .numbered(theme, None, lit),
         );
-    // With no workspace listed there is nothing to open.
-    let face = match first {
-        Some(first) => face
+    let face = match press {
+        Some((target, pick)) => face
             .clickable(theme)
-            .on_press(RAIL_ARMADA, move |_, window, cx| pick(&first, window, cx)),
+            .on_press(RAIL_ARMADA, move |_, window, cx| pick(&target, window, cx)),
         None => face,
     };
 
@@ -198,7 +231,7 @@ pub(crate) fn plates(
     let heads: Vec<_> = workspaces
         .armadas()
         .iter()
-        .map(|head| armada_plate(head, workspaces, theme, pick, &pointer.armada))
+        .map(|head| opening_plate(head, workspaces, theme, pick, &pointer.armada))
         .collect();
     let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 

@@ -13,6 +13,7 @@ use ob_action::{DiffView, EditedFile, Edits, FindingSeverity, HeldMark, Scope};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Held, Read, Severity, read_held};
+use ob_git::GitRead as _;
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
 use ob_worktree::{DiffHost, Failure, Git as _, RepoTrees, SystemGit};
@@ -219,7 +220,7 @@ fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
     let run = |repo: &str, args: &[&str]| git.run(&root.join(ws).join(repo), args, "");
     current_risks(
         record,
-        &|repo| run(repo, &["rev-parse", "HEAD"]).ok(),
+        &|repo| ob_git::Git::default().head_sha(&root.join(ws).join(repo)),
         &|repo, file| run(repo, &["diff", "--quiet", "HEAD", "--", file]).is_err(),
     )
 }
@@ -269,15 +270,10 @@ fn held_on(root: &Path, ws: &str) -> Option<(Held, String, bool)> {
     if held.findings.is_empty() && held.changes.is_empty() {
         return None;
     }
-    let git = SystemGit::new(GIT_LIMIT);
-    let ask = |dir: &Path, args: &[&str]| {
-        git.run(dir, args, "")
-            .ok()
-            .map(|text| text.trim().to_owned())
-    };
-    let repo = review_repo(&root.join(ws), &held.slug, ask);
+    let git = ob_git::Git::default();
+    let repo = review_repo(&root.join(ws), &held.slug, |dir| git.remote_url(dir));
     let stale = repo.as_ref().is_some_and(|(_, dir)| {
-        !held.head.is_empty() && ask(dir, &["rev-parse", "HEAD"]).as_ref() != Some(&held.head)
+        !held.head.is_empty() && git.head_sha(dir).as_ref() != Some(&held.head)
     });
     let name = repo.map_or_default(|(name, _)| name);
 
@@ -327,7 +323,7 @@ fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
 fn review_repo(
     ws: &Path,
     slug: &str,
-    ask: impl Fn(&Path, &[&str]) -> Option<String>,
+    origin_of: impl Fn(&Path) -> Option<String>,
 ) -> Option<(String, PathBuf)> {
     let repos: Vec<(String, PathBuf)> = std::fs::read_dir(ws)
         .ok()?
@@ -340,7 +336,7 @@ fn review_repo(
     }
     let wanted = slug.to_lowercase();
     repos.into_iter().find(|(_, dir)| {
-        ask(dir, &["remote", "get-url", "origin"]).is_some_and(|url| {
+        origin_of(dir).is_some_and(|url| {
             let url = url.to_lowercase();
             let path = url.strip_suffix(".git").unwrap_or(&url);
             path.strip_suffix(&wanted)

@@ -17,6 +17,7 @@ use crate::hosted::SessionApi;
 use crate::keep_fault::{cache_fault, workspace_fault};
 use crate::layout::own_command;
 use crate::login_watch;
+use crate::order::is_removing;
 use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
@@ -42,6 +43,13 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
+/// A claim `armada rm` left when it was killed: nothing else takes it off.
+fn dead_claim(record: &Record) -> bool {
+    let cause = record.get("removing").and_then(|mark| mark.get("cause"));
+
+    cause.and_then(Value::as_str) == Some("armada") && !is_removing(record, 0)
+}
+
 /// The sidebar entries the reaper looks at: every workspace not being removed and not iceboxed.
 fn candidates(
     workspaces: &Record,
@@ -52,7 +60,7 @@ fn candidates(
         .filter(|(_tab, record)| {
             let found = record.as_object();
 
-            !found.is_some_and(|inner| truthy(inner.get("removing")))
+            !found.is_some_and(|inner| truthy(inner.get("removing")) && !dead_claim(inner))
                 && !found.is_some_and(|inner| inner.contains_key("iceboxed"))
         })
         .map(|(tab, record)| {
@@ -208,6 +216,7 @@ mod tests {
             "live": {"repos": {}},
             "bad": {},
             "gone": {"repos": {}, "removing": {"since": "2026-01-01T00:00:00Z"}},
+            "killed": {"repos": {}, "removing": {"since": "2026-01-01T00:00:00Z", "cause": "armada", "pid": 999_999_999}},
             "cold": {"repos": {}, "iceboxed": {}},
             "boss": {"repos": {}, "admin": {}},
             "failed": {"repos": {}, "removeError": "nope"}
@@ -235,6 +244,7 @@ mod tests {
                     Some("state record has no repos".to_owned()),
                     false
                 ),
+                ("killed".to_owned(), None, None, false),
                 ("boss".to_owned(), None, None, true),
                 ("failed".to_owned(), Some("nope".to_owned()), None, false),
             ]

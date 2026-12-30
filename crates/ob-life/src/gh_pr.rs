@@ -17,7 +17,6 @@ use crate::state::{read_state_value, repo_names, require_ws, workspace};
 
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
-const GIT_LIMIT: Duration = Duration::from_secs(10);
 /// The words for `gh`, and the repo `--in` names.
 fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
@@ -173,8 +172,8 @@ fn target(
 }
 
 fn slug_of(dir: &Path) -> Option<String> {
-    ob_git::git_text(dir, &["remote", "get-url", "origin"], GIT_LIMIT)?
-        .trim()
+    ob_git::Git::default()
+        .remote_url(dir)?
         .parse::<GithubRepo>()
         .ok()
         .map(|repo| repo.to_string())
@@ -197,6 +196,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     }
     let words = absolute_files(verb, words, &ctx.env.cwd);
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
+    let line: Vec<&str> = words.iter().map(String::as_str).collect();
+    ob_work::private::gh(&ctx.env.root, &line, &dir, input.as_deref()).map_err(Failure::say)?;
     let path = (ctx.var)("PATH");
     let call = GhCall::new(&words, LIMIT)
         .in_dir(&dir)

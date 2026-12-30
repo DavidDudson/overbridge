@@ -58,6 +58,7 @@ mod pr_stage;
 mod pr_status;
 mod pr_target;
 mod pr_thread;
+pub mod private;
 mod prs_triage;
 mod registry;
 mod repo_unlock;

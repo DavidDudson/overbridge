@@ -75,7 +75,8 @@ mod work_table;
 mod worklist;
 
 pub use armada_pane::{
-    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, HIGHEST_PRIORITY, LOWEST_PRIORITY,
+    ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, ArmadaSection, ArmadaStanding,
+    HIGHEST_PRIORITY, LOWEST_PRIORITY,
 };
 pub use armada_panels::{ArmadaPanel, ArmadaPanels, PanelShown};
 pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};

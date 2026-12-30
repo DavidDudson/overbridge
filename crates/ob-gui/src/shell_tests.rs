@@ -2848,6 +2848,62 @@ fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext
     assert_eq!(asked, [true, true]);
 }
 
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
+#[gpui::test]
+fn the_armada_sidebar_card_offers_disbanding_and_folds_with_its_section(cx: &mut TestAppContext) {
+    struct Night;
+
+    impl ob_gui_views::Fetch for Night {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(
+                serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+                "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                    "title": "t", "status": "running", "workspace": "one"}]}]})
+                .to_string(),
+            )
+        }
+    }
+
+    let (shell, cx) = bare_shell(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let read = ob_gui_views::Fetch::get(&Night, "").expect("a body");
+            assert!(shell.controller.apply_armadas(&read));
+            shell.tabs.armada().refresh(&Night);
+            // a menu offers nothing while the server is down
+            shell.link = ServerLink::new(Server::Connecting);
+            shell.show(Screen::Armada, window, cx);
+        });
+    });
+    cx.run_until_parked();
+
+    let at = cx
+        .debug_bounds("armada-card-night")
+        .expect("drawn")
+        .center();
+    cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
+    cx.run_until_parked();
+    // "Disband…": the third row of the menu opened at the pointer
+    cx.simulate_click(
+        at + gpui::point(px(44.0), px(79.0)),
+        gpui::Modifiers::default(),
+    );
+    cx.run_until_parked();
+    let asked = cx.update(Window::has_active_dialog);
+    cx.simulate_keystrokes("escape");
+    shell.update(cx, |shell, cx| {
+        shell
+            .tabs
+            .armada()
+            .toggle_section(ob_gui_views::ArmadaStanding::Running);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert_eq!((asked, cx.debug_bounds("armada-card-night")), (true, None));
+}
+
 #[gpui::test]
 fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);

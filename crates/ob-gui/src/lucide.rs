@@ -73,6 +73,7 @@ lucide! {
     Maximize2 => "maximize-2",
     MemoryStick => "memory-stick",
     MessageSquare => "message-square",
+    Milestone => "milestone",
     Minimize2 => "minimize-2",
     Minus => "minus",
     OctagonAlert => "octagon-alert",

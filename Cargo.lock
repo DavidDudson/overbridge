@@ -5063,6 +5063,7 @@ dependencies = [
  "ob-meter",
  "ob-migrate",
  "ob-mods",
+ "ob-private",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5520,6 +5521,7 @@ name = "ob-git"
 version = "0.1.0-dev"
 dependencies = [
  "gix",
+ "ob-fs",
  "ob-meter",
  "ob-spawn",
  "pretty_assertions",
@@ -5544,6 +5546,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-private",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
@@ -6099,6 +6102,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-private"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-ids",
+ "ob-meter",
+ "ob-section",
+ "ob-spawn",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
@@ -6616,6 +6639,7 @@ dependencies = [
  "ob-inbox",
  "ob-localreview",
  "ob-meter",
+ "ob-private",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
@@ -6670,6 +6694,7 @@ dependencies = [
 name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-meter",
  "ob-proto",
  "ob-spawn",
@@ -6688,6 +6713,8 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
+ "ob-private",
+ "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",

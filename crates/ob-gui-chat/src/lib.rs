@@ -11,6 +11,7 @@ mod pane;
 mod prompts;
 mod prompts_pane;
 mod render;
+mod repl;
 mod transcript;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
@@ -23,4 +24,5 @@ pub use pane::ChatPane;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};
 pub use prompts_pane::PromptPane;
 pub use render::{Options, block_lines};
+pub use repl::{Summary, first_error, summary};
 pub use transcript::{Block, Tool, Transcript};

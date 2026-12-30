@@ -102,6 +102,26 @@ pub fn load_root_layers(path: &Path) -> Result<RootLayers, ConfigError> {
     root_layers_beside_app(raw.as_ref(), path)
 }
 
+/// The root `config.yml` as written, over the app file beside it. A crate section is read from this:
+/// [`RootLayers::to_json`] holds none.
+///
+/// # Errors
+/// A config that cannot be read or parsed.
+pub fn load_root_raw(path: &Path) -> Result<Json, ConfigError> {
+    let text = match read_root_text(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Json::Null),
+        Err(error) => {
+            return Err(ConfigError::Rejected(format!(
+                "{}: {error}",
+                path.display()
+            )));
+        }
+    };
+
+    parse_yaml(&text, &path.display().to_string())
+}
+
 /// The root layers of `config.yml` at `path`, parsed as `raw`, with the app file beside it under them.
 ///
 /// # Errors

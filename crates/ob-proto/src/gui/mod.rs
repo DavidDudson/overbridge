@@ -2614,6 +2614,9 @@ pub struct Armada {
     pub name: String,
     pub mode: ArmadaMode,
     pub paused: bool,
+    /// When it was created, so a removal can tell it from a later one of the same name.
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
     /// The key of the item to finish first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
@@ -2843,6 +2846,42 @@ pub struct ArmadaSummary {
     pub closed_at: Option<u64>,
     pub totals: ArmadaTotals,
     pub rows: Vec<ArmadaSummaryRow>,
+}
+
+wire_enum! {
+    /// What a milestone says happened to a PR.
+    MilestoneKind {
+        Opened => "opened",
+        Merged => "merged",
+        Approved => "approved",
+        ReviewRequested => "review-requested",
+    }
+}
+
+/// One entry of the milestone log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Milestone {
+    /// When the server saw it, in milliseconds since the epoch.
+    pub at_ms: u64,
+    pub kind: MilestoneKind,
+    /// `owner/name`.
+    pub repo: String,
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    /// The workspace that claimed the PR's branch when it was seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<String>,
+    /// Who approved, or whose PR asks for your review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// `GET /view/milestones`: the newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Milestones {
+    pub entries: Vec<Milestone>,
 }
 
 /// `GET /view/armadas`: every armada, by name.

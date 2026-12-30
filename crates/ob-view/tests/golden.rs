@@ -102,6 +102,7 @@ fn built(input: &Value, file: &str) -> Result<Value, String> {
         "gui-finished-summary" => build(input, file, |index: finished::Input| {
             finished::summary(&index)
         }),
+        "gui-milestones" => build(input, file, ob_view::milestones::milestones),
         "gui-inbox" => build(input, file, |index: inbox::Input| -> Inbox {
             inbox(&index)
         }),

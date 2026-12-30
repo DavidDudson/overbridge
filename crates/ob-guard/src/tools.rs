@@ -209,7 +209,7 @@ impl<'a> Scope<'a> {
 }
 
 /// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
-fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
     // quoted only when a shell would need it, so deny rules match as they do on `gh`
     let quoted = |text: &str| {
@@ -252,6 +252,16 @@ fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
 /// A payload with no `cwd` runs in the workspace folder.
 #[must_use]
 pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
+    let verdict = rules(input, ctx);
+
+    if !ctx.next_major || matches!(verdict, Verdict::Block(_)) {
+        return verdict;
+    }
+
+    crate::private::refusal(input, ctx).map_or(verdict, Verdict::Block)
+}
+
+fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let scope = Scope::new(input, ctx);
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
@@ -476,6 +486,25 @@ mod tests {
         let blocked = matches!(verdict, Verdict::Block(_));
 
         assert_eq!((said, blocked), (true, refused), "{verdict:?}");
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, true)]
+    #[case::stable(false, false)]
+    fn skipping_the_push_scan_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            next_major,
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(
+            &call("Bash", &json!({ "command": "git push --no-verify" })),
+            &ctx,
+        );
+
+        assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
     }
 
     fn call(tool: &str, input: &Value) -> hook::Input {

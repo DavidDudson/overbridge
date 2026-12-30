@@ -33,7 +33,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
+    TITLE_MILESTONES, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -92,6 +92,8 @@ use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::milestones;
+use crate::milestones_view;
 use crate::more_menu;
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -166,6 +168,8 @@ mod act_dialogs;
 mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "armada_sidebar.rs"]
+mod armada_sidebar;
 #[path = "artifacts_host.rs"]
 mod artifacts_host;
 #[path = "browser_host.rs"]
@@ -290,6 +294,13 @@ fn show_loaded(
             .update(cx, |shell, cx| shell.follow_loaded(name, loaded, cx))
             .is_ok()
     })
+}
+
+fn theme_task(
+    changes: Option<async_channel::Receiver<Theme>>,
+    cx: &Context<'_, Shell>,
+) -> Option<Task<()>> {
+    changes.map(|changes| watch_themes(changes, cx))
 }
 
 fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>) -> Task<()> {
@@ -469,6 +480,7 @@ pub(crate) struct Shell {
     notice: Option<String>,
     errors: ErrorLog,
     needed: needed::Menu,
+    milestones: milestones::Menu,
     palette: Option<PaletteState>,
     /// Newest first.
     recents: Vec<SharedString>,
@@ -628,6 +640,7 @@ impl Shell {
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         Self {
             needed: needed::Menu::default(),
+            milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
             palette: None,
@@ -651,9 +664,7 @@ impl Shell {
             shortcuts_scroll: ScrollHandle::new(),
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
-            _theme_task: launch
-                .theme_changes
-                .map(|changes| watch_themes(changes, cx)),
+            _theme_task: theme_task(launch.theme_changes, cx),
             proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
@@ -2839,6 +2850,7 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
+            .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
         let settings = select.clone();
@@ -3503,6 +3515,7 @@ impl Shell {
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
@@ -3512,18 +3525,7 @@ impl Shell {
                     .map(Rc::new);
                 std::mem::replace(&mut self.components, found) != self.components
             }
-            Event::ChecksStale { queue } => {
-                if self.overlay == Overlay::Tab(Tab::Checks)
-                    && self.tabs.checks_shows_queue() == queue
-                {
-                    self.read_tab(Tab::Checks, cx);
-                }
-                let perf = self.tabs.perf_shown();
-                if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
-                    self.read_view(perf.runs_key(), cx);
-                }
-                false
-            }
+            Event::ChecksStale { queue } => self.checks_stale(queue, cx),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let changed = if key == ViewKey::Procs {
                     self.tab_read(&key, body, cx);
@@ -3594,6 +3596,18 @@ impl Shell {
         }
 
         None
+    }
+
+    /// False, since only the read it asks for can change what is shown.
+    fn checks_stale(&self, queue: bool, cx: &Context<'_, Self>) -> bool {
+        if self.overlay == Overlay::Tab(Tab::Checks) && self.tabs.checks_shows_queue() == queue {
+            self.read_tab(Tab::Checks, cx);
+        }
+        let perf = self.tabs.perf_shown();
+        if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
+            self.read_view(perf.runs_key(), cx);
+        }
+        false
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -3838,9 +3852,11 @@ impl Shell {
 
     /// Taken before the panes, so a focused terminal never passes the key on to its agent.
     fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
-        let closes = self.needed.open && key_of(&event.keystroke).name == "escape";
+        let closes =
+            (self.needed.open || self.milestones.open) && key_of(&event.keystroke).name == "escape";
         if closes {
             self.needed.open = false;
+            self.milestones.open = false;
         }
 
         closes
@@ -3864,7 +3880,11 @@ impl Shell {
 
     fn open_needed(&mut self, item: &Needed, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.needed.open = false;
-        match &item.target {
+        self.open_spot(&item.target, window, cx);
+    }
+
+    fn open_spot(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match spot {
             Spot::Workspace(ws) => self.follow(Goto::Workspace(ws.clone()), window, cx),
             Spot::Url(url) => self.follow(Goto::Url(url.clone()), window, cx),
             Spot::Orchestrator => {
@@ -3933,6 +3953,80 @@ impl Shell {
                         });
                     }),
             )
+    }
+
+    fn milestones_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let shell = cx.entity().downgrade();
+        let hover = shell.clone();
+
+        div()
+            .id("milestones-hover")
+            .flex_none()
+            .on_hover(move |&over, _, cx| {
+                let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
+            })
+            .child(
+                Button::new("title-milestones", "", &self.theme)
+                    .icon(Lucide::Milestone)
+                    .on_press(TITLE_MILESTONES, move |_, _, cx| {
+                        let _gone = shell.update(cx, |shell, cx| {
+                            shell.milestones.open = !shell.milestones.open;
+                            cx.notify();
+                        });
+                    }),
+            )
+    }
+
+    fn press_milestones(
+        &mut self,
+        press: milestones_view::Press,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match press {
+            milestones_view::Press::Close if self.milestones.over_button => return,
+            milestones_view::Press::Close => self.milestones.open = false,
+            milestones_view::Press::Open(spot) => {
+                self.milestones.open = false;
+                self.open_spot(&spot, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn milestones_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
+        self.milestones.open.then(|| {
+            let shell = cx.entity().downgrade();
+            let on_press: milestones_view::OnPress = Rc::new(move |press, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.press_milestones(press, window, cx));
+            });
+            let listed: Vec<&str> = self
+                .controller
+                .workspaces()
+                .cards()
+                .iter()
+                .map(|card| card.ws.as_str())
+                .collect();
+            let now = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                });
+            let lines = self
+                .milestones
+                .entries
+                .iter()
+                .map(|entry| milestones::line(entry, now, &listed))
+                .collect();
+
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(f32::from(size::TITLE_BAR)))
+                    .right(px(f32::from(space::S8)))
+                    .child(milestones_view::panel(lines, &self.theme, &on_press)),
+            )
+        })
     }
 
     /// Under the title bar's right end, over the panes.
@@ -6843,17 +6937,46 @@ impl Shell {
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(problem)
-            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
-                self.controller.workspaces(),
-                &self.theme,
-                &pick,
-                &pointer,
-                rail::Marks {
-                    restore: self.controller.restore(),
-                    leaving: &self.removals.leaving,
+            .child(div().flex_1().min_h_0().w_full().child(
+                if self.controller.screen() == Screen::Armada {
+                    self.armada_rail(&pointer.armada, cx)
+                } else {
+                    rail::plates(
+                        self.controller.workspaces(),
+                        &self.theme,
+                        &pick,
+                        &pointer,
+                        rail::Marks {
+                            restore: self.controller.restore(),
+                            leaving: &self.removals.leaving,
+                        },
+                    )
+                    .into_any_element()
                 },
-            )))
+            ))
             .child(self.sidebar_toggle(cx))
+    }
+
+    fn armada_rail(
+        &self,
+        hands: &workspace_list::ArmadaHands,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |name, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                armada_host::select(shell, name, window, cx);
+            });
+        });
+
+        rail::armadas(
+            self.controller.workspaces(),
+            self.tabs.armada_shown().selected(),
+            &self.theme,
+            &pick,
+            hands,
+        )
+        .into_any_element()
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6863,6 +6986,8 @@ impl Shell {
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
+        let armada = self.controller.screen() == Screen::Armada;
+
         div()
             .w(px(width))
             .h_full()
@@ -6871,13 +6996,22 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(&self.theme))
-            .children(self.list_status())
+            // the armada list has no search and says nothing of workspaces
+            .children((!armada).then(|| self.search.row(&self.theme)))
+            .children((!armada).then(|| self.list_status()).flatten())
             .child(div().flex_1().min_h_0().overflow_hidden().child(
-                if self.controller.screen() == Screen::Reviews {
-                    self.review_list(width, window, cx)
-                } else {
-                    self.workspace_list(window, cx)
+                match self.controller.screen() {
+                    Screen::Reviews => self.review_list(width, window, cx),
+                    Screen::Armada => armada_sidebar::body(self, cx),
+                    Screen::Fleet
+                    | Screen::Orchestrator
+                    | Screen::Work
+                    | Screen::Repos
+                    | Screen::Running
+                    | Screen::Checks
+                    | Screen::Finished
+                    | Screen::Audit
+                    | Screen::Perf => self.workspace_list(window, cx),
                 },
             ))
             .children(self.list_note())
@@ -7158,6 +7292,7 @@ impl Shell {
             .child(main)
             .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
+            .children(self.milestones_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
             .child(screensaver_host::watcher(self))
