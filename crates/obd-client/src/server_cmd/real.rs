@@ -61,6 +61,11 @@ struct Process {
     identity: Vec<(&'static str, String)>,
 }
 
+/// Where `/proc` answers, a pid it does not hold is gone: asking `ps` would only cost a spawn.
+fn has_proc() -> bool {
+    Path::new("/proc/self").exists()
+}
+
 fn pid_of(pid: u32) -> Option<Pid> {
     Pid::from_raw(i32::try_from(pid).ok()?)
 }
@@ -118,23 +123,22 @@ impl Probe for Process {
                 .map(|word| String::from_utf8_lossy(word).into_owned())
                 .collect::<Vec<_>>()
         };
-        let argv = std::fs::read(format!("/proc/{pid}/cmdline")).map_or_else(
-            |_| {
-                Command::new("ps")
-                    .args(["-p", &pid.to_string(), "-o", "args="])
-                    .output()
-                    .map_or_else(
-                        |_| Vec::new(),
-                        |shown| {
-                            String::from_utf8_lossy(&shown.stdout)
-                                .split_whitespace()
-                                .map(str::to_owned)
-                                .collect()
-                        },
-                    )
-            },
-            nul,
-        );
+        let argv = if has_proc() {
+            std::fs::read(format!("/proc/{pid}/cmdline")).map_or_else(|_| Vec::new(), nul)
+        } else {
+            Command::new("ps")
+                .args(["-p", &pid.to_string(), "-o", "args="])
+                .output()
+                .map_or_else(
+                    |_| Vec::new(),
+                    |shown| {
+                        String::from_utf8_lossy(&shown.stdout)
+                            .split_whitespace()
+                            .map(str::to_owned)
+                            .collect()
+                    },
+                )
+        };
         let environ =
             std::fs::read(format!("/proc/{pid}/environ")).map_or_else(|_| Vec::new(), nul);
 
@@ -142,8 +146,10 @@ impl Probe for Process {
     }
 
     fn comm(&self, pid: u32) -> Option<String> {
-        if let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
-            return Some(text.trim().to_owned());
+        if has_proc() {
+            return std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .ok()
+                .map(|text| text.trim().to_owned());
         }
         let shown = Command::new("ps")
             .args(["-p", &pid.to_string(), "-o", "comm="])

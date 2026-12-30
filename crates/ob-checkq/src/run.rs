@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ob_proc::ProcFs;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 use thiserror::Error;
 
@@ -184,36 +185,15 @@ pub struct GroupMember {
     pub cpu_ms: u64,
 }
 
-/// A Linux `/proc/<pid>/stat`: `Some` when it is a live (non-zombie) process of group `pgid`. The tick rate is 100 Hz on every Linux target.
-fn member_from_stat(stat: &str, pgid: i32) -> Option<GroupMember> {
-    let close = stat.rfind(')')?;
-    let rest: Vec<&str> = stat.get(close.saturating_add(2)..)?.split(' ').collect();
-    let number = |idx: usize| rest.get(idx)?.parse::<u64>().ok();
-    let state = rest.first()?;
-    (rest.get(2)?.parse::<i32>().ok()? == pgid && !state.starts_with('Z')).then(|| {
-        let ticks = number(11)?.checked_add(number(12)?)?;
-        Some(GroupMember {
-            cpu_ms: ticks.saturating_mul(10),
+/// The live members of group `pgid` in the `/proc` at `fs`.
+fn members_from_proc(fs: &ProcFs, pgid: u32) -> Vec<GroupMember> {
+    fs.group_members(pgid)
+        .into_iter()
+        .map(|member| GroupMember {
+            cpu_ms: Duration::try_from_secs_f64(member.cpu_seconds)
+                .map_or(0, |cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
         })
-    })?
-}
-
-fn members_from_proc(root: &Path, pgid: i32) -> Option<Vec<GroupMember>> {
-    let entries = fs::read_dir(root).ok()?;
-    Some(
-        entries
-            .filter_map(Result::ok)
-            .filter(|error| {
-                error
-                    .file_name()
-                    .to_string_lossy()
-                    .bytes()
-                    .all(|right| right.is_ascii_digit())
-            })
-            .filter_map(|error| fs::read_to_string(error.path().join("stat")).ok())
-            .filter_map(|stat| member_from_stat(&stat, pgid))
-            .collect(),
-    )
+        .collect()
 }
 
 fn parse_group_line(line: &str, pgid: i32) -> Option<GroupMember> {
@@ -245,7 +225,9 @@ fn members_from_ps(pgid: i32) -> Option<Vec<GroupMember>> {
 #[must_use]
 pub fn group_members(pgid: i32) -> Option<Vec<GroupMember>> {
     if Path::new("/proc/self").exists() {
-        members_from_proc(Path::new("/proc"), pgid)
+        u32::try_from(pgid)
+            .ok()
+            .map(|pgid| members_from_proc(&ProcFs::new("/proc"), pgid))
     } else {
         members_from_ps(pgid)
     }
@@ -1221,17 +1203,26 @@ mod tests {
         assert_eq!(parse_group_line(line, 42).map(|msg| msg.cpu_ms), expected);
     }
 
-    #[rstest]
-    #[case(
-        "7 (a b) c) S 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20",
-        123,
-        Some(2_000)
-    )]
-    #[case("7 (x) S 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20", 124, None)]
-    #[case("7 (x) Z 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20", 123, None)]
-    #[case("garbage", 123, None)]
-    fn proc_stat_lines(#[case] stat: &str, #[case] pgid: i32, #[case] expected: Option<u64>) {
-        assert_eq!(member_from_stat(stat, pgid).map(|msg| msg.cpu_ms), expected);
+    #[test]
+    fn proc_members_are_the_live_ones_of_the_group_with_their_cpu_time() {
+        let root = tempfile::tempdir().unwrap();
+        let stats = [
+            (
+                7,
+                "7 (a b) c) S 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20",
+            ),
+            (8, "8 (x) Z 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20"),
+            (9, "9 (x) S 1 124 124 0 -1 4194560 100 0 0 0 1 1 0 0 20"),
+        ];
+
+        for (pid, stat) in stats {
+            fs::create_dir_all(root.path().join(pid.to_string())).unwrap();
+            fs::write(root.path().join(format!("{pid}/stat")), stat).unwrap();
+        }
+        let found = members_from_proc(&ProcFs::new(root.path()), 123);
+        let cpu: Vec<u64> = found.iter().map(|member| member.cpu_ms).collect();
+
+        assert_eq!(cpu, [2_000]);
     }
 
     #[test]
