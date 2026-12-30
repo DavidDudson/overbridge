@@ -41,6 +41,23 @@ fn ob_args(command: &str) -> Option<impl Iterator<Item = &str>> {
     ours.then_some(words)
 }
 
+/// The commands the old build ran as panes. A terminal pane ran `ob shell`, which holds the user's own programs.
+fn is_view(command: &str) -> bool {
+    let words: Vec<&str> = ob_args(command).into_iter().flatten().collect();
+    match words.as_slice() {
+        ["sidebar" | "turns" | "local-review-pane", ..]
+        | [
+            "explore" | "perf" | "prs" | "requests" | "reviews" | "top" | "worklist" | "propose-ui",
+        ]
+        | ["diff", "pane" | "viewer", ..]
+        | ["explore", "panel", ..]
+        | ["artifacts", "viewer", ..] => true,
+        ["top", flag, ..] => flag.starts_with("--ws"),
+        ["propose-ui", word, ..] => *word != "decide",
+        _ => false,
+    }
+}
+
 /// `--settings` marks a launched agent: a pane may also run `claude auth status`.
 fn is_agent(proc: &ProcInfo) -> bool {
     agent_args(proc).is_some()
@@ -106,17 +123,17 @@ fn members<'a>(pane: &'a ProcInfo, children: &Children<'a>) -> Vec<&'a ProcInfo>
     out
 }
 
-fn runs_ob(pane: &ProcInfo, children: &Children<'_>) -> bool {
-    ob_args(&pane.command).is_some()
+fn runs_view(pane: &ProcInfo, children: &Children<'_>) -> bool {
+    is_view(&pane.command)
         || (is_wrapper(pane)
             && children
                 .get(&pane.pid)
                 .into_iter()
                 .flatten()
-                .any(|child| ob_args(&child.command).is_some()))
+                .any(|child| is_view(&child.command)))
 }
 
-/// The panes of every tmux server started with `conf`: overbridge's are stopped, those with an agent are kept, and any
+/// The panes of every tmux server started with `conf`: overbridge's views are stopped, those with an agent are kept, and any
 /// other pane is the user's.
 #[must_use]
 pub fn old_panes(procs: &[ProcInfo], conf: &str) -> OldPanes {
@@ -136,7 +153,7 @@ pub fn old_panes(procs: &[ProcInfo], conf: &str) -> OldPanes {
                     pid: agent.pid,
                     ws: workspace_of(&tree),
                 });
-            } else if runs_ob(pane, &children) {
+            } else if runs_view(pane, &children) {
                 out.stop.extend(tree.iter().map(|proc| Stale {
                     pid: proc.pid,
                     command: proc.command.clone(),
@@ -188,7 +205,7 @@ mod tests {
     #[case::turns("overbridge turns --ws w1")]
     #[case::diff("ob diff pane w1")]
     #[case::bun("bun /x/src/cli.ts sidebar")]
-    fn an_overbridge_pane_is_stopped_with_its_children(#[case] pane: &str) {
+    fn a_view_pane_is_stopped_with_its_children(#[case] pane: &str) {
         let procs = [
             proc(1, 0, "systemd"),
             proc(10, 1, SERVER),
@@ -211,7 +228,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::the_users_shell(SERVER, "-zsh", "ob check overbridge")]
+    #[case::the_users_shell(SERVER, "-zsh", "ob sidebar")]
+    #[case::a_terminal_pane(SERVER, "ob shell r --ws w1 -- /bin/zsh", "nvim notes.md")]
+    #[case::an_explore_shell(SERVER, "ob explore shell r", "git log")]
     #[case::another_program(SERVER, "nvim", "git status")]
     #[case::another_server("tmux new-session", "ob sidebar", "git status")]
     #[case::another_root("tmux -f /other/.overbridge/tmux.conf", "ob sidebar", "git status")]

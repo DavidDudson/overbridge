@@ -58,7 +58,7 @@ fn signal(processes: &[Stale], signal: Signal) {
 }
 
 /// Logs every pass that keeps an agent; tells the user only when the kept set changes.
-fn report(told: &Path, agents: &[KeptAgent], notify: impl FnOnce(&str)) {
+fn report(told: &Path, agents: &[KeptAgent], notify: impl FnOnce(&str) -> bool) {
     if agents.is_empty() {
         drop(std::fs::remove_file(told));
         return;
@@ -76,15 +76,17 @@ fn report(told: &Path, agents: &[KeptAgent], notify: impl FnOnce(&str)) {
     if std::fs::read_to_string(told).is_ok_and(|before| before == names) {
         return;
     }
-    notify(&format!(
+    let shown = notify(&format!(
         "Still running: {names}. Exit them in tmux (tmux attach) when they are done."
     ));
-    if let Err(error) = std::fs::write(told, &names) {
+    // a notice nobody saw is tried again at the next start
+    if shown && let Err(error) = std::fs::write(told, &names) {
         tracing::warn!(%error, "could not record the kept agents");
     }
 }
 
-fn notify(body: &str) {
+/// Whether the desktop took the notice.
+fn notify(body: &str) -> bool {
     let mut command = if cfg!(target_os = "macos") {
         let mut script = Command::new("osascript");
         // passed as arguments, so no name is read as AppleScript
@@ -105,8 +107,16 @@ fn notify(body: &str) {
         send
     };
 
-    if let Err(error) = ob_spawn::capture(&mut command, NOTICE_LIMIT) {
-        tracing::warn!(%error, "could not show the notification");
+    match ob_spawn::capture(&mut command, NOTICE_LIMIT) {
+        Ok(done) if done.success => true,
+        Ok(done) => {
+            tracing::warn!(stderr = %done.stderr, "could not show the notification");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(%error, "could not show the notification");
+            false
+        }
     }
 }
 
@@ -132,15 +142,22 @@ mod tests {
             }]
         };
 
-        for agents in [kept(7), kept(7), Vec::new(), kept(7)] {
+        for (agents, took) in [
+            (kept(7), false),
+            (kept(7), true),
+            (kept(7), true),
+            (Vec::new(), true),
+            (kept(7), true),
+        ] {
             report(&told, &agents, |body| {
                 shown.borrow_mut().push(body.to_owned());
+                took
             });
         }
 
         let notice =
             "Still running: w1 (pid 7). Exit them in tmux (tmux attach) when they are done.";
-        assert_eq!(shown.into_inner(), [notice, notice]);
+        assert_eq!(shown.into_inner(), [notice, notice, notice]);
     }
 
     /// A shell that looks like an old server: `ob` is a link to `sh`, so each pane runs the script its argument names.
