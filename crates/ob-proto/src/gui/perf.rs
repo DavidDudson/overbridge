@@ -768,6 +768,12 @@ pub struct PerfTrends {
     /// The time to first reach each lifecycle stage, in lifecycle order.
     #[serde(default)]
     pub reach: Vec<PerfTrendReach>,
+    /// The cycle times over every repo, then per repo, placed where the PR opened or merged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cycles: Vec<PerfCycleTrend>,
+    /// The mean time each ended workspace spent in each stage, over every repo then per repo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spent: Vec<PerfSpentTrend>,
     /// Turns per merged PR over every repo then per repo, and per ended workspace.
     #[serde(default)]
     pub turns: Vec<PerfTurnTrend>,
@@ -810,6 +816,42 @@ pub struct PerfPrTrendBucket {
 pub struct PerfTrendReach {
     pub stage: String,
     /// The mean over every workspace of the window that entered the stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_ms: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTrendBucket>,
+}
+
+wire_enum! {
+    /// Which span of a workspace's cycle is graphed.
+    PerfCycleMetric {
+        ToPr => "toPr",
+        ToMerge => "toMerge",
+        Total => "total",
+    }
+}
+
+/// One cycle time, over every repo or one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfCycleTrend {
+    pub metric: PerfCycleMetric,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The mean over every workspace of the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_ms: Option<Figure>,
+    pub count: i64,
+    pub buckets: Vec<PerfTrendBucket>,
+}
+
+/// One stage's time in the workspaces that ended, over every repo or one; a workspace that skipped it counts as none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfSpentTrend {
+    pub stage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mean_ms: Option<Figure>,
     pub count: i64,

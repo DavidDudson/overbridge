@@ -25,6 +25,8 @@ pub struct Found {
     pub at: f64,
     #[serde(default)]
     pub text: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 #[must_use]
@@ -44,6 +46,7 @@ fn row(found: Found) -> ArtifactRow {
         path: found.path,
         at: Figure::from(found.at),
         text: found.text.map(|text| cut(drawable(&text))),
+        url: found.url,
     }
 }
 

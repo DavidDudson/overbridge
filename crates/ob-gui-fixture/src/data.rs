@@ -1188,6 +1188,7 @@ mod tests {
                 "/view/armadas/night",
                 "/view/artifacts",
                 "/view/artifacts/ws1",
+                "/view/artifacts/ws1/0d4a7b21",
                 "/view/artifacts/ws1/1a2b3c4d",
                 "/view/artifacts/ws1/7c2e9a10",
                 "/view/artifacts/ws1/b41d07e3",

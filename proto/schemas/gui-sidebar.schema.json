@@ -339,6 +339,13 @@
         "name": {
           "type": "string"
         },
+        "needs": {
+          "description": "The names of the same workflow's checks this one waits on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "result": {
           "$ref": "#/$defs/MainCheckResult"
         },
