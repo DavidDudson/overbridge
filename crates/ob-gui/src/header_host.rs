@@ -542,7 +542,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         Some(Target::Indicator(kind)) => top.indicators.shown(workspace, *kind),
         _ => None,
     };
-    let strip = (!top.checks.is_empty()).then(|| top.checks.strip());
+    let strip = top.checks.strip(&header, status_bar::epoch_ms());
     let table = (this.popover.open() == Some(&Target::LocalChecks))
         .then(|| top.checks.table(status_bar::epoch_ms()));
     let bar = Bar {

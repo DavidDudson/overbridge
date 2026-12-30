@@ -149,7 +149,11 @@ The job graph behind a pull request's CI mark, and the graph on a workspace's ho
 
 ## Running and queued checks
 
-While a workspace has checks running or queued, the header above its agent shows one icon for each. Hover the icons, or press them to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
+While a workspace has checks running or queued, the header above its agent names up to three of the running ones beside their icons, local checks first and then CI jobs (**CI test**), with **+N** for the rest and **N queued** for those still waiting. **ETA ~14:32** is when all of them should be done, across local checks and the CI of every open pull request. It reads **ETA unknown** while any of them has no usual time or is held by a gate, and **ETA due** once they are past it.
+
+{{<demo name="gui-header-names" />}}
+
+While local checks run or wait, hover the header's list, or press it to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
 
 {{<demo name="gui-header-checks" />}}
 
