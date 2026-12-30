@@ -5656,7 +5656,6 @@ dependencies = [
  "ob-gui-views",
  "pretty_assertions",
  "rstest",
- "serde",
  "serde_json",
 ]
 

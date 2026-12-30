@@ -14,7 +14,6 @@ ob-chat = { path = "../ob-chat" }
 ob-diff = { path = "../ob-diff" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-gui-views = { path = "../ob-gui-views" }
-serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
