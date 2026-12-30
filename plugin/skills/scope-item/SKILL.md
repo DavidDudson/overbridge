@@ -65,6 +65,8 @@ A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the 
 
 With `closeFully.on` (`mcp__overbridge__ship_prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
 
+An item that is only blocked is not a question. When nothing can ship until another open item lands, say which, run `mcp__overbridge__wait {"workspace": "<this workspace>", "until": ["issue-merged:<owner>/<repo>#<n>"]}` and end the turn. A blocker that is not a GitHub issue waits on its open PR (`pr-merged:<owner>/<repo>#<n>`); with no PR, ask. An armada member blocked by another item of its armada runs `mcp__overbridge__armada_blocked {"on": "<item>", "why": "<why>"}` instead of `wait`. Do not ask whether to park or stop, do not start the blocker's workspace and do not mark this one for cleanup. Ask only when a part could ship now.
+
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 
 To file the slices after the user agrees, one per slice:

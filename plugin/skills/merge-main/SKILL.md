@@ -137,6 +137,7 @@ Stop once everything is pushed, and say CI is left to the watch. The watch bring
 
 ## Rules
 
+- For a check that also fails on the default branch, follow "Red on the default branch" in `../pickup/ci.md`. Do not ask the user about it.
 - Ask about a conflict you do not understand.
 - Don't take one side wholesale without reading the other.
 - Report what you resolved and how (per file or commit), and anything unsure.
