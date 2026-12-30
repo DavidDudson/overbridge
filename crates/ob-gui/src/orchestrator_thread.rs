@@ -6,7 +6,7 @@ use gpui::{
 };
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_chat::{Block, ChatEvent, Tool, Transcript};
+use ob_gui_chat::{Block, ChatEvent, Tool, Transcript, first_error, summary};
 use serde::Deserialize;
 
 use crate::fonts::Typeset as _;
@@ -31,6 +31,64 @@ pub(crate) enum Answering {
     Failed,
     Answered,
     Typing,
+}
+
+/// What a call's closed row says.
+struct Row {
+    verb: String,
+    reason: String,
+    argument: String,
+    outcome: Outcome,
+    changed: Option<(u32, u32)>,
+    error: String,
+}
+
+impl Row {
+    fn of(tool: &Tool) -> Self {
+        if tool.name == "REPL" {
+            return Self::script(tool);
+        }
+        Self {
+            verb: clean(&tool.name),
+            reason: String::new(),
+            argument: clean(tool.input.lines().next().unwrap_or_default()),
+            outcome: match (&tool.output, tool.failed) {
+                (None, _) => Outcome::Live("running".into()),
+                (Some(_), true) => Outcome::Failed("failed".into()),
+                (Some(_), false) => Outcome::Done(None),
+            },
+            changed: tool.changed,
+            error: String::new(),
+        }
+    }
+
+    /// Its reason and what its calls did, never its code.
+    fn script(tool: &Tool) -> Self {
+        let did = summary(tool);
+        let elapsed = tool.millis.map(ob_time::duration::brief_millis);
+        let failed = tool.failed || did.failed > 0;
+        let outcome = match (&tool.output, failed) {
+            (None, _) => Outcome::Live("running".into()),
+            (Some(_), true) => {
+                Outcome::Failed(elapsed.unwrap_or_else(|| "failed".to_owned()).into())
+            }
+            (Some(_), false) => Outcome::Done(elapsed.map(Into::into)),
+        };
+        let reason = clean(tool.input.lines().next().unwrap_or_default());
+
+        Self {
+            verb: "Run".to_owned(),
+            reason: if reason.is_empty() {
+                "Ran a script".to_owned()
+            } else {
+                reason
+            },
+            argument: did.words(),
+            outcome,
+            changed: ((did.added, did.removed) != (0, 0)).then_some((did.added, did.removed)),
+            error: first_error(tool).map_or_else(String::new, clean),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -173,12 +231,7 @@ impl OrchestratorThread {
     }
 
     fn call(&self, tool: &Tool, theme: &Theme, shell: &WeakEntity<Shell>) -> ToolCall {
-        let outcome = match (&tool.output, tool.failed) {
-            (None, _) => Outcome::Live("running".into()),
-            (Some(_), true) => Outcome::Failed("failed".into()),
-            (Some(_), false) => Outcome::Done(None),
-        };
-        let argument = clean(tool.input.lines().next().unwrap_or_default());
+        let row = Row::of(tool);
         let nested = tool
             .children
             .iter()
@@ -192,14 +245,20 @@ impl OrchestratorThread {
             .collect();
         let mut call = ToolCall::new(
             SharedString::from(tool.id.clone()),
-            clean(&tool.name),
-            argument,
-            outcome,
+            row.verb,
+            row.argument,
+            row.outcome,
             theme,
         )
+        .reason(row.reason)
+        .script(clean(tool.script.as_deref().unwrap_or_default()))
+        .error(row.error)
         .output(clean(tool.output.as_deref().unwrap_or_default()))
         .all(self.all.contains(&tool.id))
         .nested(nested);
+        if let Some((added, removed)) = row.changed {
+            call = call.changed(added, removed);
+        }
         for open in [true, false] {
             if self.open.contains(&(tool.id.clone(), open)) {
                 call = call.open(open);
@@ -312,6 +371,35 @@ mod tests {
                 "322"
             )
         );
+    }
+
+    #[test]
+    fn a_closed_script_row_says_why_and_what_but_never_the_code() {
+        let events = r#"{"events":[
+            {"type":"tool-start","id":"r","name":"REPL","input":""},
+            {"type":"detail","id":"r","script":"await secretCode()"},
+            {"type":"tool-start","id":"b","parent":"r","name":"Bash","input":"ls"},
+            {"type":"tool-end","id":"b","output":"Exit code 1\nno such file","failed":true},
+            {"type":"tool-end","id":"r","output":"done"},
+            {"type":"detail","id":"r","millis":14000}
+        ]}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(events.to_owned()));
+        let Some(Block::Tool(tool)) = thread.transcript.blocks().first() else {
+            panic!("no call");
+        };
+
+        let row = Row::of(tool);
+
+        assert_eq!(
+            (
+                row.reason.as_str(),
+                row.argument.as_str(),
+                row.error.as_str()
+            ),
+            ("Ran a script", "1 command \u{b7} 1 failed", "no such file")
+        );
+        assert!(matches!(row.outcome, Outcome::Failed(elapsed) if elapsed == "14s"));
     }
 
     #[test]

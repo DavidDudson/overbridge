@@ -116,8 +116,10 @@ pub(crate) struct ToolCall {
     argument: SharedString,
     outcome: Outcome,
     theme: Theme,
-    changed: Option<(usize, usize)>,
+    changed: Option<(u32, u32)>,
     output: SharedString,
+    script: SharedString,
+    error: SharedString,
     open: Option<bool>,
     all: bool,
     nested: Vec<Self>,
@@ -145,6 +147,8 @@ impl ToolCall {
             theme: theme.clone(),
             changed: None,
             output: SharedString::default(),
+            script: SharedString::default(),
+            error: SharedString::default(),
             open: None,
             all: false,
             nested: Vec::new(),
@@ -160,13 +164,25 @@ impl ToolCall {
         self
     }
 
-    pub(crate) const fn changed(mut self, added: usize, removed: usize) -> Self {
+    pub(crate) const fn changed(mut self, added: u32, removed: u32) -> Self {
         self.changed = Some((added, removed));
         self
     }
 
     pub(crate) fn output(mut self, output: impl Into<SharedString>) -> Self {
         self.output = output.into();
+        self
+    }
+
+    /// The code it ran, drawn after its calls and before its output.
+    pub(crate) fn script(mut self, script: impl Into<SharedString>) -> Self {
+        self.script = script.into();
+        self
+    }
+
+    /// The first line saying why it failed, drawn under the row.
+    pub(crate) fn error(mut self, error: impl Into<SharedString>) -> Self {
+        self.error = error.into();
         self
     }
 
@@ -339,6 +355,37 @@ impl ToolCall {
             })
     }
 
+    fn error_line(&self) -> Option<Div> {
+        (!self.error.is_empty()).then(|| {
+            block(indent()).child(
+                div()
+                    .w_full()
+                    .truncate()
+                    .typeset(text::CODE)
+                    .text_color(paint(&self.theme, Some(Token::StatusFailed)))
+                    .child(self.error.clone()),
+            )
+        })
+    }
+
+    fn script_block(&self) -> Option<Div> {
+        if self.script.is_empty() {
+            return None;
+        }
+        let keep = if self.all { Keep::All } else { Keep::Head };
+        let (lines, _) = shown(&self.script, keep);
+        let block = block(indent())
+            .border_l(px(f32::from(space::S2)))
+            .border_color(paint(&self.theme, Some(Token::Line)))
+            .child(
+                self.muted()
+                    .typeset(text::CODE)
+                    .font_features(FontFeatures::disable_ligatures())
+                    .child(lines),
+            );
+        Some(block)
+    }
+
     fn output_block(&mut self) -> Option<Div> {
         if self.output.is_empty() {
             return None;
@@ -361,8 +408,7 @@ impl ToolCall {
                     handler(event, window, cx);
                 })
         });
-        let indent = px(f32::from(size::VERB_COLUMN.saturating_add(space::S16)));
-        let block = block(indent)
+        let block = block(indent())
             .border_l(px(f32::from(space::S2)))
             .border_color(paint(&self.theme, Some(self.outcome.look().1)))
             .child(
@@ -380,7 +426,10 @@ impl RenderOnce for ToolCall {
     fn render(mut self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let open = self.outcome.open(self.open);
         let row = self.row();
+        let error = self.error_line();
+        let script = open.then(|| self.script_block()).flatten();
         let output = open.then(|| self.output_block()).flatten();
+        let ran_script = !self.script.is_empty();
         let line = paint(&self.theme, Some(Token::Line));
         let nested = (open && !self.nested.is_empty()).then(|| {
             block(px(f32::from(space::S16.saturating_add(space::S4))))
@@ -388,13 +437,25 @@ impl RenderOnce for ToolCall {
                 .border_color(line)
                 .children(self.nested)
         });
+        // A script reads calls first, then code, then result; anything else its own output first.
+        let content = div().flex().flex_col();
+        let content = if ran_script {
+            content.children(nested).children(script).children(output)
+        } else {
+            content.children(output).children(nested)
+        };
         Collapsible::new()
             .open(open)
             .w_full()
             .max_w(px(f32::from(size::READING)))
             .child(row)
-            .content(div().flex().flex_col().children(output).children(nested))
+            .children(error)
+            .content(content)
     }
+}
+
+fn indent() -> gpui::Pixels {
+    px(f32::from(size::VERB_COLUMN.saturating_add(space::S16)))
 }
 
 fn block(indent: gpui::Pixels) -> Div {

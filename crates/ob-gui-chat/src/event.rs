@@ -35,6 +35,19 @@ pub enum ChatEvent {
         #[serde(default)]
         failed: bool,
     },
+    /// What a call's start and end do not carry; a field left out keeps the call's own.
+    Detail {
+        id: String,
+        /// The code of a `REPL` call.
+        #[serde(default)]
+        script: Option<String>,
+        /// Lines added and removed by an edit.
+        #[serde(default)]
+        changed: Option<(u32, u32)>,
+        /// How long the script ran.
+        #[serde(default)]
+        millis: Option<u64>,
+    },
     /// Not one tool's failure.
     Error {
         text: String,
