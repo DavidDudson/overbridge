@@ -181,6 +181,7 @@ mod tests {
             requeued_at_ms: None,
             armada: None,
             behind: None,
+            kind: None,
         };
         let live = [
             ticket("a", "lint", "web"),

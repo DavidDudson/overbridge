@@ -132,12 +132,17 @@ fn check_body(row: &SidebarRow, queue: Option<&CheckQueue>) -> Option<Body> {
     if let Some(check) = row.state.as_ref().and_then(|card| card.check) {
         return Some(match check.kind {
             _ if !check.running => Body::CheckQueue,
-            CheckKind::Lint => Body::Lint,
+            CheckKind::Lint | CheckKind::Deps => Body::Lint,
             CheckKind::Types => Body::Typecheck,
             CheckKind::Format => Body::Format,
-            CheckKind::Test => Body::Test,
+            CheckKind::Test | CheckKind::Visual => Body::Test,
             CheckKind::Build => Body::Build,
-            CheckKind::Other | CheckKind::Unknown => Body::Other,
+            CheckKind::Budget
+            | CheckKind::Docs
+            | CheckKind::Codegen
+            | CheckKind::Git
+            | CheckKind::Other
+            | CheckKind::Unknown => Body::Other,
         });
     }
     let mut mine = queue?
