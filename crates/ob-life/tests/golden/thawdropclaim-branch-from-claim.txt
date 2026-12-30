@@ -712,7 +712,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   It kills a run over its time limit (exit 124) or stalled (exit 137): split it into smaller checks. If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends.
   End your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).
 - One check is one command: no `a && b`, `sh -c`, pipes or `set -o pipefail`. It runs in the repo's worktree (`--dir <path>` picks a folder).
-  Shape output with `--quiet`, `--tail <n>` or `--grep <regex>`. Run package bins by name (`nx`, `vitest`), never `npx`, `bunx`, `pnpx` or `pnpm dlx`.
+  Shape output with `--quiet`, `--tail <n>` or `--grep <regex>`. Run package bins by name (`nx`, `vitest`), never `npx`, `bunx`, `pnpx` or `pnpm dlx`: use an installed tool, or stop and ask.
 - Scope each check to what the branch changed: one file, one project, or affected-only (`nx affected -t <target> --base=origin/<base>`,
   `vitest run --changed origin/<base>`, `<base>` being the PR's base). CI runs the full suite, and `overbridge check` refuses an unscoped run:
   scope it as the message says, never work around it.
@@ -749,7 +749,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   workspace once it has idled for the root `watch.idle-minutes` (10 by default). It brings it back with
   `--continue` and a task when a review bot comments, a conflict appears or CI fails.
 - Read GitHub through `overbridge gh`, one batched call rather than `gh pr view` per item: `issues <n>...`, `pr-state [<n>...]`, `diff <n>`,
-  `linked <n>...`, `prs --head <branch>... | --search <text>`, `search <query>`, `list`. For default-branch CI use the `main_ci` tool.
+  `linked <n>...`, `prs --head <branch>... | --search <text>`, `search <query>`, `list`. For default-branch CI use the `main_ci` tool, and `overbridge gh api` only when it reports no current read.
   Answers are cached and show their age: add `--fresh` before you act on one. Write issues with `overbridge item create|edit|comment|close|reopen`,
   PRs with `overbridge gh pr create|edit|ready|merge`. Open a new PR as `overbridge ship prepare` prints `prOpen`: `ready`, else a draft.
   For `ready-on-green`, put `<!-- ready-on-green -->` in its body.

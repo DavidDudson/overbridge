@@ -1,7 +1,8 @@
 ---
 paths:
   - "crates/obd/src/session_*.rs"
-  - "crates/obd/src/{holder_run,agent_run,spawn_run,spawns_run,tmux_run,daemon}.rs"
+  - "crates/obd/src/{holder_run,agent_run,spawn_run,spawns_run,tmux_run,daemon,main,watch_*,wake_*}.rs"
+  - "crates/obd/src/wake_run/**"
   - "crates/ob-pty/**"
   - "crates/ob-launch/src/**"
 ---

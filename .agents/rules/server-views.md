@@ -6,7 +6,7 @@ paths:
   - "crates/obd/src/checks_cache*.rs"
   - "crates/obd/src/diff_{cache,notes,run}.rs"
   - "crates/obd/src/apps_*.rs"
-  - "crates/obd/src/{artifact_watch,gui_watch,thread_run,analytics_run,events,prlist_run,top_run}.rs"
+  - "crates/obd/src/{artifact_watch,gui_watch,thread_run,analytics_run,events,prlist_run,prlist_store,top_run,ticker,worklist_run,worklist_store}.rs"
 ---
 
 - Build the `/view/stats` reply once per perf rebuild (`perf_view.rs`), never once per request. While rebuilds fail, build it per request.

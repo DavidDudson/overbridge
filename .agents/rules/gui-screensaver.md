@@ -2,6 +2,7 @@
 paths:
   - "crates/ob-gui-screensaver*/**"
   - "crates/ob-gui/src/screensaver_*.rs"
+  - "crates/ob-gui/src/shell.rs"
 ---
 
 - Map server views to the screensaver's ships only in `ob-gui-screensaver/src/fleet`, as a pure function with no clock or I/O. Take stages from `ob_state::Stage`, never derive them again. A label holds an item id or a shortened workspace name, never a title or prompt text. Every view but the sidebar is optional.
