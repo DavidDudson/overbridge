@@ -10,7 +10,8 @@ use tempfile::TempDir;
 const LIMIT: Duration = Duration::from_secs(10);
 
 fn path_text(path: &Path) -> io::Result<&str> {
-    path.to_str().ok_or_else(|| io::Error::other("path is not UTF-8"))
+    path.to_str()
+        .ok_or_else(|| io::Error::other("path is not UTF-8"))
 }
 
 fn root_with_app() -> io::Result<TempDir> {
@@ -19,7 +20,10 @@ fn root_with_app() -> io::Result<TempDir> {
     let seed = root.path().join("seed");
     fs::create_dir_all(&bare)?;
     git(&bare, &["init", "--bare", "--initial-branch=main", "."])?;
-    git(root.path(), &["clone", "--quiet", path_text(&bare)?, "seed"])?;
+    git(
+        root.path(),
+        &["clone", "--quiet", path_text(&bare)?, "seed"],
+    )?;
     git(&seed, &["checkout", "-b", "main"])?;
     fs::write(seed.join("a.txt"), "one\n")?;
     git(&seed, &["add", "-A"])?;
