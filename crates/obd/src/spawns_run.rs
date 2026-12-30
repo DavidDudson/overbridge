@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_machine::spawns_record::{Source, fallback_marker, flush_sites, record};
 
@@ -46,12 +46,12 @@ fn sites(meta: &Path, stop: &Receiver<()>) {
 
 #[cfg(target_os = "linux")]
 mod kernel {
+    use std::time::Instant;
+
     use ob_meter::spawns::{Seen, Tracker, program_name};
     use ob_proc::connector::{Connector, Event, Received};
 
-    use super::{
-        EVERY, Instant, Path, Receiver, fallback_marker, now_ms, record, stopped, warn, Source,
-    };
+    use super::{EVERY, Path, Receiver, Source, fallback_marker, now_ms, record, stopped, warn};
 
     fn seen(pid: u32) -> Option<Seen> {
         let (parent, comm, mut args) = ob_proc::read::ProcFs::system()?.command(pid)?;
