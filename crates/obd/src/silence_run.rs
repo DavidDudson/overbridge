@@ -166,7 +166,7 @@ impl Scanner {
     }
 
     async fn child(&self) -> Result<(), String> {
-        ob_meter::count_child();
+        ob_meter::count_spawn(&self.program, ["silence"]);
         let mut cmd = tokio::process::Command::new(&self.program);
 
         cmd.args(["silence", "refresh"])

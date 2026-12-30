@@ -60,7 +60,7 @@ pub fn git_text(dir: &Path, args: &[&str], limit: Duration) -> Option<String> {
 }
 
 pub(crate) fn capture(mut command: Command, limit: Duration) -> Result<GitOutput, GitRunError> {
-    ob_meter::count_spawn("git");
+    ob_meter::count_spawn(command.get_program(), command.get_args());
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

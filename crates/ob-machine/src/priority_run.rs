@@ -65,7 +65,7 @@ fn run_bounded(program: &str, args: &[String]) {
             return;
         }
     };
-    ob_meter::count_child();
+    ob_meter::count_spawn(program, [""; 0]);
     if wait_within(&mut child, CALL_LIMIT).is_none() {
         tracing::debug!(program, "stopped: over the call limit or unreadable");
     }

@@ -47,3 +47,4 @@ paths:
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in the perf views.
 - The usage interval is the root-only `perf.usage-interval-seconds`.
+- Keep process spawns in the usage store (`@spawns`, `ob-machine` `spawns_record.rs`): program, known subcommand word, caller and bucket, never an argument, path or environment value. A word is kept only when `ob_meter::spawns` lists it. Count a new spawn site with `ob_meter::count_spawn`.
