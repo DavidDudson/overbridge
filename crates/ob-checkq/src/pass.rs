@@ -474,10 +474,10 @@ pub trait Worktree {
 /// The stamp of the files `globs` match.
 ///
 /// It is a digest of the globs, then each matching path with its content digest, in path order.
-/// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt`
+/// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `namespace`
 /// goes into the digest: the pass store is shared by every workspace, and a command's effect (an
-/// install) lives in its own worktree, so the worktree path is the salt unless the command only verifies.
-pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Option<String> {
+/// install) lives in its own worktree, so the worktree path is the namespace unless the command only verifies.
+pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, namespace: &str) -> Option<String> {
     let matchers = matchers(globs);
 
     let mut paths: Vec<String> = deps
@@ -488,7 +488,7 @@ pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Opti
     paths.sort_by(|left, right| cmp_utf16(left, right));
 
     let mut hash = Sha256::new();
-    hash.update(json(&(salt, globs)).as_bytes());
+    hash.update(json(&(namespace, globs)).as_bytes());
     let mut found = 0_usize;
 
     for path in &paths {
@@ -555,7 +555,7 @@ pub enum InputsScope {
     Repo,
 }
 
-/// [`inputs_stamp`] over a real worktree, salted with `dir` unless `scope` shares it. A failed `git ls-files` gives none (no reuse).
+/// [`inputs_stamp`] over a real worktree, namespaced by `dir` unless `scope` shares it. A failed `git ls-files` gives none (no reuse).
 pub fn worktree_inputs_stamp(
     dir: &str,
     globs: &[String],
@@ -571,12 +571,12 @@ pub fn worktree_inputs_stamp(
         .collect();
 
     // the digest reads no submodule or directory link, so a match on one keeps the pass at home
-    let salt = match scope {
+    let namespace = match scope {
         InputsScope::Repo if !matches_a_directory(dir, globs, &paths, git) => "",
         InputsScope::Repo | InputsScope::Worktree => dir,
     };
 
-    inputs_stamp(globs, &WorktreeDeps { dir, paths, git }, salt)
+    inputs_stamp(globs, &WorktreeDeps { dir, paths, git }, namespace)
 }
 
 /// Glob match over a whole path: `*` and `?` stay inside a segment, `**` as a whole segment crosses
