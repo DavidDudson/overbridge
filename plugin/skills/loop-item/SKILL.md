@@ -71,7 +71,7 @@ If `prs` holds an open PR that covers it, stop and offer `pickup` instead of sta
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
-Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait.
+Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait. An item that is only blocked ends as `scope-item` says, with no question.
 If the item splits, run the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this workspace: never a new workspace for a layer. Size the layers with `mcp__overbridge__stack_policy {"layers": "..."}` (`ship-pr` step 1) before `gh stack add`. Keep the verdict and its one-line reason for the plan.
 
 ## 4. Claim the branch
@@ -178,7 +178,7 @@ is `pickup`, run on its own when the reviews land.
 
 A run ends only under the finish rule in `../workspace/tasks.md`, in both modes: `mcp__overbridge__task_status` has nothing open beyond what is `blocked`. A run that stops early resolves each task it drops, with the reason.
 
-Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear. Once nothing is uncommitted or unpushed, end such a run with `mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "<filed ids>"}` (`items` is optional). Then the orchestrator can remove the workspace.
+Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear and no `overbridge wait` condition covers. Once nothing is uncommitted or unpushed, end such a run with `mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "<filed ids>"}` (`items` is optional). Then the orchestrator can remove the workspace.
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
 Full mode, one line: item id, branch, PR URL, build status ("left to the watch"), and what the review left for the user. Name any spun-off follow-up items and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
