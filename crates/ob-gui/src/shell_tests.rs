@@ -2438,7 +2438,7 @@ fn main_ci_in_the_status_bar_opens_its_repos_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) {
+fn only_fleet_draws_a_rail_and_its_count_opens_the_first_workspace(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut made = None;
@@ -2473,35 +2473,42 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("f1");
     cx.run_until_parked();
     let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
-    // The Orchestrator, then Work: each draws the rail and each count leads to Fleet.
-    let opened = ["f1", "f4"].map(|screen| {
-        shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
+    let off_fleet = ["f1", "f4", "f11"].map(|screen| {
         cx.simulate_keystrokes(screen);
         cx.run_until_parked();
-        let count = cx.debug_bounds("rail-paused").expect("a count");
+        cx.debug_bounds("rail-paused").is_some()
+    });
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        shell.controller.toggle_sidebar();
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let count = cx.debug_bounds("rail-paused").expect("a count");
 
-        shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
-        cx.simulate_click(count.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
+    shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+    cx.simulate_click(count.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
 
-        shell.update(cx, |shell, _| {
-            let selected = shell.controller.workspaces().selected();
-            let selected = selected.map(|card| card.ws.clone());
-            let held = shell.controller.hover("ws1", false);
-            let collapsed = shell.controller.collapsed();
-            (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
-        })
+    let opened = shell.update(cx, |shell, _| {
+        let selected = shell.controller.workspaces().selected();
+        let selected = selected.map(|card| card.ws.clone());
+        let held = shell.controller.hover("ws1", false);
+        (shown_ws(shell), selected, held, shell.open_tab())
     });
 
     let ws2 = || Some("ws2".to_owned());
-    let fleet = (ws2(), ws2(), false, None, false);
-    assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
+    assert_eq!(
+        (still_held, off_fleet, opened),
+        (false, [false; 3], (ws2(), ws2(), false, None))
+    );
 
     shell.update(cx, |shell, cx| {
         let read = listed(&[("asks", "waiting-for-input"), ("ice", "iceboxed")]);
         shell.take_sidebar(&read, cx).expect("reads");
     });
-    cx.simulate_keystrokes("f1");
     cx.run_until_parked();
     let centres = [
         "rail-plate-asks",
@@ -2584,9 +2591,15 @@ fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut Tes
         (shell.open_tab(), selected)
     });
     assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
+    assert_eq!(cx.debug_bounds("armada-night"), None);
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
     click(cx, "armada-night");
     let folded = cx.debug_bounds("card-one").is_none();
+    assert_eq!(shell.update(cx, |shell, _| shell.open_tab()), None);
     click(cx, "armada-night");
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
     click(cx, "card-one");
     let opened = shell.update(cx, |shell, _| shown_ws(shell));
     shell.update(cx, |shell, cx| {

@@ -210,12 +210,14 @@ pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
 pub(crate) enum Column {
     List,
     Rail,
+    Hidden,
 }
 
 /// The configured list width is an upper limit.
 pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
     let sidebar = match column {
+        Column::Hidden => 0.0,
         Column::Rail => f32::from(size::RAIL),
         Column::List if narrow => f32::from(list_width.min(size::SIDEBAR_NARROW)),
         Column::List => {
