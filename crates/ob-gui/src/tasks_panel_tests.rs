@@ -157,8 +157,9 @@ fn only_the_task_a_busy_agent_is_on_moves() {
         (Activity::Idle, Glyph::Wrench),
         (Activity::Waiting, Glyph::Wheel),
     ];
-    for (agent, glyph) in cases {
-        let Body::Listed { tasks, .. } = panel(Some(&read), agent, at("2026-01-01T10:04:00Z")).body
+    for (activity, glyph) in cases {
+        let Body::Listed { tasks, .. } =
+            panel(Some(&read), activity, at("2026-01-01T10:04:00Z")).body
         else {
             panic!("no list");
         };

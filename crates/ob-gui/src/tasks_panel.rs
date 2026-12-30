@@ -71,8 +71,8 @@ pub(crate) struct Panel {
     pub(crate) body: Body,
 }
 
-/// `agent` says whether the workspace's agent is at work or waits on the user; `now` times the row in progress.
-pub(crate) fn panel(read: Option<&TaskStatus>, agent: Activity, now: Timestamp) -> Panel {
+/// `activity` is the workspace agent's; `now` times the row in progress.
+pub(crate) fn panel(read: Option<&TaskStatus>, activity: Activity, now: Timestamp) -> Panel {
     let Some(status) = read else {
         return Panel {
             head: String::new(),
@@ -95,8 +95,8 @@ pub(crate) fn panel(read: Option<&TaskStatus>, agent: Activity, now: Timestamp) 
             .map(|task| {
                 let turn = match current == Some(task.id) {
                     false => Turn::Elsewhere,
-                    true if agent == Activity::Waiting => Turn::Asking,
-                    true if agent == Activity::Busy => Turn::Working,
+                    true if activity == Activity::Waiting => Turn::Asking,
+                    true if activity == Activity::Busy => Turn::Working,
                     true => Turn::Stopped,
                 };
 
