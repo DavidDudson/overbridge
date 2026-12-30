@@ -109,7 +109,7 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
         return Some(reason);
     }
     if action == HeaderAction::Checks && this.top.as_ref().is_none_or(|top| top.checks.is_empty()) {
-        return Some("No checks are running or queued");
+        return Some("No local checks are running or queued");
     }
     action.blocked(header, merge_refusal(this)).or_else(|| {
         let down = this.daemon.as_ref().is_none_or(Daemon::is_down);

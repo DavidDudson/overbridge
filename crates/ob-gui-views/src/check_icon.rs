@@ -126,8 +126,11 @@ const fn word(kind: CheckKind) -> &'static str {
 fn nx_project<'a>(words: &[&'a str]) -> Option<&'a str> {
     match words {
         ["nx", "run-many", ..] => None,
-        ["nx", "run", project, ..] => Some(project),
-        ["nx", _, project, ..] if !project.starts_with('-') && !project.contains(['/', '*']) => {
+        ["nx", "run", target, ..] => target.split(':').next(),
+        ["nx", _, project, ..]
+            if !project.starts_with('-')
+                && (project.starts_with('@') || !project.contains(['/', '*'])) =>
+        {
             Some(project)
         }
         _ => None,
@@ -218,21 +221,24 @@ impl CheckIcon {
         }
     }
 
-    /// A short name for a command's check: its kind and the one package, project or file it names.
+    /// A short name for a command's check: its kind, the first package, project or file it
+    /// names, and how many more.
     #[must_use]
     pub fn name(command: &str) -> String {
         let words = words(command);
-        let target = named_parts(&words)
-            .next()
-            .or_else(|| nx_project(&words))
-            .or_else(|| {
-                words
-                    .iter()
-                    .skip(1)
-                    .filter_map(|word| file_of(word))
-                    .find_map(|path| path.rsplit('/').next())
-            })
-            .filter(|target| !target.is_empty());
+        let mut targets: Vec<&str> = named_parts(&words).collect();
+        if targets.is_empty() {
+            targets.extend(nx_project(&words));
+        }
+        if targets.is_empty() {
+            targets = words
+                .iter()
+                .skip(1)
+                .filter_map(|word| file_of(word))
+                .filter_map(|path| path.rsplit('/').next())
+                .collect();
+        }
+        targets.retain(|target| !target.is_empty());
         let kind = Self::of(command).kind;
         let kind = if kind == CheckKind::Other {
             words.iter().take(2).copied().collect::<Vec<_>>().join(" ")
@@ -240,9 +246,10 @@ impl CheckIcon {
             word(kind).to_owned()
         };
 
-        match target {
-            Some(target) => format!("{kind} {target}"),
-            None => kind,
+        match targets.as_slice() {
+            [] => kind,
+            [one] => format!("{kind} {one}"),
+            [one, rest @ ..] => format!("{kind} {one} +{}", rest.len()),
         }
     }
 
@@ -313,6 +320,9 @@ mod tests {
             ("RUST_LOG=x cargo clippy --package=ob-gui", "Lint ob-gui"),
             ("vitest run src/a/date.spec.ts", "Test date.spec.ts"),
             ("nx test web", "Test web"),
+            ("nx run web:test", "Test web"),
+            ("nx test @acme/web", "Test @acme/web"),
+            ("cargo test -p ob-gui -p ob-cli", "Test ob-gui +1"),
             ("cargo test --workspace", "Test"),
             ("just rust-budget", "just rust-budget"),
         ];

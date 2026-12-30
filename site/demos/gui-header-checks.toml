@@ -1,4 +1,4 @@
-description = "The overbridge window on sample data. The workspace header shows an icon for each running and queued check, and the panel lists wait times, estimates and the latest runs."
+description = "The overbridge window on sample data. The workspace header lists running checks, and the panel lists wait times, estimates and the latest runs."
 width = 1280
 height = 720
 video = "gui-header-checks-5922f5b6.mp4"

@@ -48,10 +48,18 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
                 .flex_none()
                 .child(strip.eta.words(&TimeZone::system())),
         )
-        .children(strip.running.iter().map(|chip| {
+        .child(
             div()
                 .flex()
                 .min_w_0()
+                .overflow_hidden()
+                .items_center()
+                .gap(px(f32::from(space::S8)))
+                .children(strip.running.iter().map(|chip| {
+            div()
+                .flex()
+                .min_w_0()
+                .overflow_hidden()
                 .items_center()
                 .gap(px(f32::from(space::S4)))
                 .child(check_icon::drawn(
@@ -67,7 +75,8 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
                         .truncate()
                         .child(chip.name.clone()),
                 )
-        }))
+        })),
+        )
         .children((strip.more > 0).then(|| div().flex_none().child(format!("+{}", strip.more))))
         .children((strip.queued > 0).then(|| {
             div()

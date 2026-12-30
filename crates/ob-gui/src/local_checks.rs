@@ -4,7 +4,7 @@
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ob_gui_api::{Finish, Header, HeaderJob, JobState, PrState, Token, finish};
+use ob_gui_api::{Finish, Header, HeaderChecks, HeaderJob, JobState, PrState, Token, finish};
 use ob_gui_views::{CheckIcon, FetchError, ViewKey};
 use ob_proto::gui::checks::CheckOutcome;
 use ob_proto::gui::ws_checks::{WsCheck, WsCheckRun, WsChecks};
@@ -94,14 +94,18 @@ impl Held {
         let more = running.len().saturating_sub(NAMED);
         running.truncate(NAMED);
 
-        let ends = local.iter().map(|check| check.done_at_ms).chain(
-            ci.iter()
-                .filter_map(|jobs| finish(jobs, now_ms))
-                .map(|finish| match finish {
-                    Finish::In(ms) => Some(now_ms.saturating_add(ms)),
-                    Finish::Unknown => None,
-                }),
-        );
+        let ends = local
+            .iter()
+            .map(|check| check.done_at_ms)
+            .chain(
+                ci.iter()
+                    .filter_map(|jobs| finish(jobs, now_ms))
+                    .map(|finish| match finish {
+                        Finish::In(ms) => Some(now_ms.saturating_add(ms)),
+                        Finish::Unknown => None,
+                    }),
+            )
+            .chain(unlisted(header).then_some(None));
         let eta = ends
             .collect::<Option<Vec<_>>>()
             .map_or(Eta::Unknown, |ends| match ends.into_iter().max() {
@@ -136,22 +140,30 @@ impl Held {
     }
 }
 
-/// The unfinished jobs of each PR that is neither merged nor closed.
-fn open_jobs(header: &Header) -> impl Iterator<Item = Vec<HeaderJob>> {
+/// Whether an open PR has checks pending that it does not list as jobs.
+fn unlisted(header: &Header) -> bool {
+    open_checks(header).any(|checks| checks.pending > 0 && checks.jobs.is_empty())
+}
+
+fn open_checks(header: &Header) -> impl Iterator<Item = &HeaderChecks> {
     header
         .repos
         .iter()
         .flat_map(|repo| repo.prs.iter())
         .filter(|pr| !matches!(pr.state, PrState::Merged | PrState::Closed))
         .filter_map(|pr| pr.checks.as_ref())
-        .map(|checks| {
-            checks
-                .jobs
-                .iter()
-                .filter(|job| !job.state.finished())
-                .cloned()
-                .collect()
-        })
+}
+
+/// The unfinished jobs of each PR that is neither merged nor closed.
+fn open_jobs(header: &Header) -> impl Iterator<Item = Vec<HeaderJob>> {
+    open_checks(header).map(|checks| {
+        checks
+            .jobs
+            .iter()
+            .filter(|job| !job.state.finished())
+            .cloned()
+            .collect()
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,7 +311,7 @@ fn recent_row(run: &WsCheckRun, now_ms: u64) -> Row {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{HeaderChecks, HeaderPr, HeaderRepo};
+    use ob_gui_api::{HeaderPr, HeaderRepo};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -379,6 +391,24 @@ mod tests {
             .iter()
             .map(|chip| chip.name.as_str())
             .collect()
+    }
+
+    #[test]
+    fn an_end_that_has_passed_is_due_and_pending_checks_without_jobs_leave_it_unknown() {
+        let done = header(
+            PrState::Pending,
+            vec![job("test", JobState::Running, Some(0))],
+        );
+        let mut unlisted = header(PrState::Pending, Vec::new());
+        for checks in unlisted.repos[0].prs.iter_mut().filter_map(|pr| pr.checks.as_mut()) {
+            checks.pending = 1;
+        }
+        let cases = [(&done, 1_790_003_660_000, Eta::Due), (&unlisted, NOW, Eta::Unknown)];
+
+        for (header, now, eta) in cases {
+            let strip = loaded().strip(header, now).expect("a strip");
+            assert_eq!(strip.eta, eta);
+        }
     }
 
     #[test]
