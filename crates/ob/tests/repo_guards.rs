@@ -2001,7 +2001,8 @@ fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String>
     Ok(())
 }
 
-const PROBED_REPL: &str = r#"{"hook_event_name":"PreToolUse","tool_name":"REPL","tool_use_id":"toolu_1"}"#;
+const PROBED_REPL: &str =
+    r#"{"hook_event_name":"PreToolUse","tool_name":"REPL","tool_use_id":"toolu_1"}"#;
 const HARNESS_DELIVERY: &str =
     r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"poll_1"}]}}"#;
 
