@@ -12,7 +12,7 @@ use crate::local_checks_view;
 use crate::overlays::popover::{Input, Target};
 use crate::palette_model::{self, HeaderEntry};
 use crate::pr_header::{self, HeaderAction};
-use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
+use crate::pr_header_view::{self, AppsBar, Bar, Failures, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::status_bar;
@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{artifacts_host, browser_host, inbox_host, popover_host};
+use super::{artifacts_host, browser_host, docked_host, inbox_host, popover_host};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -368,6 +368,10 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::CloseChecks => {
             popover_host::feed(this, Input::PressedOutside, cx);
         }
+        Press::CiPanel => {
+            popover_host::feed(this, Input::PressedOutside, cx);
+            docked_host::show(this, Docked::Ci, cx);
+        }
         Press::OverDetails(over) => {
             if let Some(top) = this.top.as_mut() {
                 top.over_details = over;
@@ -553,7 +557,11 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         browser: browser_host::offered(this),
         turns: this.turns_shown(),
         open: top.details_open,
-        graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
+        failures: if this.popover.open() == Some(&Target::Checks) {
+            Failures::Shown(status_bar::epoch_ms())
+        } else {
+            Failures::Hidden
+        },
         fallback: Some(&fallback),
         merge,
         rows: &rows,

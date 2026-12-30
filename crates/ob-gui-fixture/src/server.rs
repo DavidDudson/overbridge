@@ -312,6 +312,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
     match (method, path) {
         ("GET", "/events") => follow(stream, shared),
         ("GET", "/v1/hello") => respond(&mut stream, 200, HELLO_BODY),
+        ("GET", "/view/config/screensaver") => respond(&mut stream, 200, "{}"),
         ("GET", _) => {
             let reply = served(&table, path).cloned().unwrap_or_else(|| Reply {
                 status: 404,
@@ -580,7 +581,7 @@ mod tests {
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
-        while keys.len() < 53 {
+        while keys.len() < 54 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: Value = serde_json::from_str(data).expect("json");

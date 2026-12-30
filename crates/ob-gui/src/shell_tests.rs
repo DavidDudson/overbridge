@@ -3409,3 +3409,16 @@ fn a_command_chord_is_never_the_bare_key() {
         assert_eq!(key_of(&keystroke).name, want, "{typed}");
     }
 }
+
+#[gpui::test]
+fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    let cover = shell.update(cx, |shell, cx| {
+        shell.cover = Cover::Gallery;
+        docked_host::show(shell, Docked::Ci, cx);
+        shell.cover
+    });
+
+    assert_eq!(cover, Cover::None);
+}

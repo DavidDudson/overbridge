@@ -6,7 +6,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{Graph, LegendEntry, MachinePanel, ReachPanel, TrendRow};
+use ob_gui_views::{FLOW_AT, FlowPanel, Graph, LegendEntry, MachinePanel, ReachPanel, TrendRow};
 
 use crate::chart::Chart;
 use crate::fonts::Typeset as _;
@@ -103,6 +103,30 @@ fn reach((chips, panel): (Vec<AnyElement>, ReachPanel), theme: &Theme) -> AnyEle
                     )
                 }),
         )
+        .into_any_element()
+}
+
+/// The graph above a table and its fills.
+pub(crate) fn flow(panel: &FlowPanel, theme: &Theme) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S12)))
+        .child(
+            div()
+                .flex()
+                .child(graph(FLOW_AT, &panel.graph, size::PERF_GRAPH, theme)),
+        )
+        .children((!panel.legend.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(f32::from(space::S12)))
+                .text_color(rgb(theme.color(Token::InkMuted).hex()))
+                .children(panel.legend.iter().map(|entry| legend_entry(entry, theme)))
+        }))
         .into_any_element()
 }
 

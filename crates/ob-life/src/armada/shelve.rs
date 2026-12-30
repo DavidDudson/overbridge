@@ -17,7 +17,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::journal;
 use crate::order::pid_alive;
 use crate::relaunch::agent_running;
-use crate::state::{read_state_value, workspaces_of};
+use crate::state::{read_state_value, with_state, workspace, workspaces_of};
 use crate::thaw::thaw_in;
 use crate::watch_deliver::can_open;
 
@@ -34,6 +34,22 @@ pub(super) fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Va
         .get(ws)
         .and_then(Value::as_object)
         .cloned())
+}
+
+/// Put back the pause's mark that a failed thaw dropped, so a later pass or removal tries again.
+fn keep_paused(ctx: &mut Ctx<'_>, ws: &str, was: &Map<String, Value>) -> Result<(), Failure> {
+    let Some(Value::Object(mut mark)) = was.get("iceboxed").cloned() else {
+        return Ok(());
+    };
+    // the worktrees are back by now, and a thaw refuses to restore over one
+    mark.shift_remove("dropped");
+
+    with_state(ctx, |_ctx, state| {
+        workspace(state, ws)?
+            .entry("iceboxed")
+            .or_insert(Value::Object(mark));
+        Ok(())
+    })
 }
 
 /// The icebox reason of `record`, none when it is not iceboxed.
@@ -211,7 +227,11 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
 
     if let Some(record) = record.filter(|_| frozen) {
         say(ctx, armada, (&ws, &key, "resume"), &body)?;
-        thaw_in(ctx, &ws, &record, (LaunchRole::Implementer, None, true))?;
+        let thawed = thaw_in(ctx, &ws, &record, (LaunchRole::Implementer, None, true));
+        if let Err(failure) = thawed {
+            keep_paused(ctx, &ws, &record)?;
+            return Err(failure);
+        }
         let said = format!("{key}: thawed {ws}");
         let note = Note::done(("armada", "thaw"), &said).ws(&ws);
         journal(ctx).note(&note.target(&armada.name));

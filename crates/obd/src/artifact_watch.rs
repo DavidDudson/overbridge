@@ -91,7 +91,7 @@ fn read_by_the_scan(name: &str) -> bool {
     matches!(name, "aggregate.json" | "plan.json" | "receipts.json")
         || Path::new(name)
             .extension()
-            .is_some_and(|found| found == "md" || found == "txt")
+            .is_some_and(|found| found == "md" || found == "txt" || found == "jsonl")
 }
 
 /// What the write of `name`, a folder when `is_dir`, means to a folder's watches.

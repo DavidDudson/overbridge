@@ -14,6 +14,7 @@ use crate::parts::WsPart;
 use crate::prs::{self, MergedPr, PrRuns};
 use crate::reach::Life;
 use crate::stages::STAGE_ORDER;
+use crate::time::parse_iso;
 
 /// The figures graphed: the wire name and what one check adds to its workspace's total.
 const METRICS: [Metric; 2] = [("run", |run, _| run), ("queue", |_, queued| queued)];
@@ -123,16 +124,8 @@ fn put_points(series: &mut Map<String, Value>, points: &[(f64, f64)], window: Wi
 
 /// The time to reach each stage, in lifecycle order, over the lives that ended in the window; a stage none entered has no series.
 fn reach_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> Vec<Value> {
-    let (from, now) = window.range;
-    let ended: Vec<&Life> = all
-        .iter()
-        .flat_map(|(ws, part)| {
-            let listed = deps.lists(ws);
-            part.lives
-                .iter()
-                .filter(move |life| life.removed() || !listed)
-        })
-        .filter(|life| life.end() >= from && life.end() <= now)
+    let ended: Vec<&Life> = ended_lives(all, deps, window.range)
+        .map(|(_, life)| life)
         .collect();
 
     STAGE_ORDER
@@ -151,6 +144,168 @@ fn reach_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) 
             })
         })
         .collect()
+}
+
+/// The overbridge name of one repo of a workspace's links.
+fn repo_name(repo: &Value) -> Option<&str> {
+    repo.get("repo")
+        .or_else(|| repo.get("slug"))
+        .and_then(Value::as_str)
+}
+
+fn linked_repos(links: &Value) -> impl Iterator<Item = &str> {
+    links
+        .get("repos")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(repo_name)
+}
+
+/// The links of one repo alone.
+fn only_repo(links: &Value, repo: &str) -> Value {
+    let mut links = links.clone();
+    if let Some(repos) = links.get_mut("repos").and_then(Value::as_array_mut) {
+        repos.retain(|one| repo_name(one) == Some(repo));
+    }
+
+    links
+}
+
+/// The span of a cycle row that each graphed time is, and the instant that places it.
+const CYCLES: [(&str, &str, &str); 3] = [
+    ("toPr", "toPrMs", "prOpenedAt"),
+    ("toMerge", "toMergeMs", "mergedAt"),
+    ("total", "totalMs", "mergedAt"),
+];
+
+fn timed_series(
+    (key, name): (&str, &str),
+    repo: Option<&str>,
+    points: &[(f64, f64)],
+    window: Window<'_>,
+) -> Value {
+    let mut series = Map::new();
+    series.insert(key.to_owned(), Value::from(name));
+    if let Some(repo) = repo {
+        series.insert("repo".to_owned(), Value::from(repo));
+    }
+    put_points(&mut series, points, window);
+
+    Value::Object(series)
+}
+
+/// The cycle times that ended in the window, over every repo then per repo.
+fn cycle_series(
+    all: &[(String, Arc<WsPart>)],
+    deps: &Deps,
+    window: Window<'_>,
+    all_time: bool,
+) -> Vec<Value> {
+    let (from, now) = window.range;
+    let rows: Vec<(Option<&str>, Map<String, Value>)> = all
+        .iter()
+        .filter_map(|(ws, _)| deps.links.get(ws))
+        .flat_map(|links| {
+            let repos: BTreeSet<&str> = linked_repos(links).collect();
+            let each = repos
+                .into_iter()
+                .filter_map(|repo| Some((Some(repo), prs::cycle(&only_repo(links, repo))?)));
+
+            prs::cycle(links)
+                .map(|row| (None, row))
+                .into_iter()
+                .chain(each)
+        })
+        .collect();
+    let repos: BTreeSet<Option<&str>> = rows.iter().map(|(repo, _)| *repo).collect();
+    let from = if all_time {
+        rows.iter()
+            .flat_map(|(_, row)| CYCLES.map(|(_, _, end)| parse_iso(row.get(end)?.as_str()?)))
+            .flatten()
+            .fold(from, f64::min)
+    } else {
+        from
+    };
+    let window = Window {
+        range: (from, now),
+        ..window
+    };
+
+    repos
+        .into_iter()
+        .flat_map(|repo| CYCLES.map(|cycle| (repo, cycle)))
+        .filter_map(|(repo, (metric, span, end))| {
+            let points: Vec<(f64, f64)> = rows
+                .iter()
+                .filter(|(of, _)| *of == repo)
+                .filter_map(|(_, row)| {
+                    let at = parse_iso(row.get(end)?.as_str()?)?;
+                    Some((at, row.get(span)?.as_f64()?))
+                })
+                .filter(|(at, _)| *at >= from && *at <= now)
+                .collect();
+
+            (!points.is_empty()).then(|| timed_series(("metric", metric), repo, &points, window))
+        })
+        .collect()
+}
+
+/// The mean time each ended workspace spent in each stage, over every repo then per repo; a stage none spent time in has no series.
+fn spent_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> Vec<Value> {
+    let ended: Vec<(&Life, BTreeSet<&str>)> = ended_lives(all, deps, window.range)
+        .map(|(ws, life)| {
+            let repos = deps.links.get(ws).into_iter().flat_map(linked_repos);
+
+            (life, repos.collect())
+        })
+        .filter(|(life, _): &(&Life, _)| {
+            (0..STAGE_ORDER.len()).any(|stage| life.spent(stage) > 0.0)
+        })
+        .collect();
+    let repos: BTreeSet<&str> = ended
+        .iter()
+        .flat_map(|(_, repos)| repos.iter().copied())
+        .collect();
+
+    std::iter::once(None)
+        .chain(repos.into_iter().map(Some))
+        .flat_map(|repo| {
+            STAGE_ORDER
+                .iter()
+                .enumerate()
+                .map(move |stage| (repo, stage))
+        })
+        .filter_map(|(repo, (stage, name))| {
+            let points: Vec<(f64, f64)> = ended
+                .iter()
+                .filter(|(_, repos)| repo.is_none_or(|repo| repos.contains(repo)))
+                .map(|(life, _)| (life.end(), life.spent(stage)))
+                .collect();
+
+            points
+                .iter()
+                .any(|(_, ms)| *ms > 0.0)
+                .then(|| timed_series(("stage", name), repo, &points, window))
+        })
+        .collect()
+}
+
+/// Each workspace life that ended in the window, with its workspace.
+fn ended_lives<'a>(
+    all: &'a [(String, Arc<WsPart>)],
+    deps: &'a Deps,
+    (from, now): (f64, f64),
+) -> impl Iterator<Item = (&'a str, &'a Life)> {
+    all.iter()
+        .flat_map(|(ws, part)| {
+            let listed = deps.lists(ws);
+            part.lives
+                .iter()
+                .filter(move |life| life.removed() || !listed)
+                .map(move |life| (ws.as_str(), life))
+        })
+        .filter(move |(_, life)| life.end() >= from && life.end() <= now)
 }
 
 fn one_series(
@@ -513,6 +668,14 @@ pub(crate) fn view(
     let reach = reach_series(all, deps, window);
     if !reach.is_empty() {
         view.insert("reach".to_owned(), Value::Array(reach));
+    }
+    for (key, found) in [
+        ("cycles", cycle_series(all, deps, window, since.is_none())),
+        ("spent", spent_series(all, deps, window)),
+    ] {
+        if !found.is_empty() {
+            view.insert(key.to_owned(), Value::Array(found));
+        }
     }
     view.insert(
         "turns".to_owned(),

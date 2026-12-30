@@ -165,7 +165,7 @@ fn on_screen(shell: &Shell) -> Option<String> {
     if popout_host::out(shell, Panel::Browser) {
         return focused_workspace(shell);
     }
-    if !listed(shell) {
+    if shell.screensaver.is_open() || !listed(shell) {
         return None;
     }
 

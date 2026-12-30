@@ -1,16 +1,20 @@
 //! Shows the docked panel in the diff's place and the tasks on a side, and keeps their views read.
 
+use std::rc::Rc;
+
 use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
 use jiff::Timestamp;
-use ob_gui_api::Activity;
+use ob_gui_api::{Activity, Folds};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
-use super::{Overlay, Shell, feedback_host, inbox_host, panel_host, split_view};
+use super::{Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, split_view};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
+use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
 use crate::sides::{Content, Side};
+use crate::status_bar;
 use crate::tasks_panel;
 use crate::tasks_panel_view;
 
@@ -27,6 +31,8 @@ fn wanted(shell: &Shell, ws: &str) -> Wanted {
 #[derive(Debug, Default)]
 pub(super) struct DockedReads {
     tasks: Read<TaskStatus>,
+    /// The CI workflows opened or closed by hand.
+    folds: Folds,
     /// What was last asked for, so a failed read is not asked again on every frame.
     asked: (String, Wanted),
     /// The panel moved with no window at hand, so the keyboard goes to what is drawn next.
@@ -60,6 +66,16 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
         read(shell, cx);
     }
     cx.notify();
+}
+
+/// Brings the panel up, leaving one already on screen where it is. It ends a Cinema or Full mode
+/// and closes the gallery, so hiding it goes back to the split.
+pub(super) fn show(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, Shell>) {
+    shell.cover = Cover::None;
+    shell.diff_column.enlarged = None;
+    if shown(shell) != Some(docked) {
+        toggle(shell, docked, cx);
+    }
 }
 
 /// Clears what would draw over a panel about to show.
@@ -203,7 +219,36 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
         Docked::Tasks => task_list(shell, ws, hide),
         Docked::Inbox => inbox_host::element(shell, ws, hide, cx),
         Docked::Feedback => feedback_host::element(shell, ws, hide, cx),
+        Docked::Ci => ci(shell, hide, cx),
     })
+}
+
+fn ci(
+    shell: &Shell,
+    hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let header = shell
+        .top
+        .as_ref()
+        .is_some_and(|top| top.host.loaded())
+        .then(|| header_host::header(shell));
+    let weak = cx.weak_entity();
+    let on_fold: OnFold = Rc::new(move |scope, workflow, open, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.docked.folds.set(scope, workflow, open);
+            cx.notify();
+        });
+    });
+    let on_open: OnOpen = Rc::new(|url, _, cx| cx.open_url(&url));
+
+    ci_view::panel(
+        &ci_view::body(header.as_ref()),
+        (&shell.docked.folds, &on_fold, &on_open),
+        status_bar::epoch_ms(),
+        &shell.theme,
+        hide,
+    )
 }
 
 fn task_list(

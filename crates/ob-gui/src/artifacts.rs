@@ -154,7 +154,8 @@ impl Model {
 
     /// The text to read, once for each write of the picked artifact.
     pub(crate) fn wanted_text(&mut self) -> Option<ViewKey> {
-        let row = self.row()?;
+        // a link has no text to read
+        let row = self.row().filter(|row| row.url.is_none())?;
         let wanted = (id_of(row), format!("{:?}", row.at));
         if self.asked.as_ref() == Some(&wanted) {
             return None;

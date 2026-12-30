@@ -50,7 +50,7 @@ pub use layering::{get_config_value, overlay, resolve_config};
 pub use local_review::{local_review, needs_local_review, repo_roles_path, wants_repo_role};
 pub use ob_ids::is_jira_project;
 pub use ob_section::SectionInfo;
-pub use pr_open::{PrOpen, pr_open};
+pub use pr_open::{PrOpen, auto_merge_slugs, pr_open};
 pub use repo::{Options, validate_config};
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;

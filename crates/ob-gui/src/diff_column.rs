@@ -82,27 +82,27 @@ impl DiffColumn {
         }
     }
 
-    /// Only a window with one pane docks a panel, and a saved layout may still have one docked.
+    /// Only a window with one pane docks the tasks or the inbox, and a saved layout may still have one docked.
+    /// The CI panel has no side, so it stays.
     fn undock(&mut self) {
-        let Some(docked) = self.docked.take() else {
-            return;
-        };
-        let content = match docked {
-            Docked::Tasks => {
+        let content = match self.docked {
+            None | Some(Docked::Ci) => return,
+            Some(Docked::Tasks) => {
                 self.sides = self.sides.with_tasks();
                 Content::Tasks
             }
-            Docked::Inbox => {
+            Some(Docked::Inbox) => {
                 if !self.sides.shows(Content::Inbox) {
                     self.sides = self.sides.picked(self.sides.beside_agent(), Content::Inbox);
                 }
                 Content::Inbox
             }
-            Docked::Feedback => {
+            Some(Docked::Feedback) => {
                 self.sides = self.sides.with_feedback();
                 Content::Feedback
             }
         };
+        self.docked = None;
         if let Some(side) = self.sides.side_of(content) {
             self.reveal(side);
         }
@@ -411,6 +411,18 @@ mod tests {
             kept,
             [(Some(Docked::Tasks), None), (None, Some(Side::Right))]
         );
+    }
+
+    #[test]
+    fn a_wide_window_leaves_the_ci_panel_docked() {
+        let mut column = DiffColumn {
+            docked: Some(Docked::Ci),
+            ..DiffColumn::default()
+        };
+
+        column.fit(Some(800.0));
+
+        assert_eq!(column.docked, Some(Docked::Ci));
     }
 
     #[test]

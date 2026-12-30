@@ -14,12 +14,11 @@
         "broke": { "pr": 41, "author": "sam", "onTop": 1 },
         "at": 1700000000000,
         "checks": [
-          {
-            "name": "test",
-            "workflow": "ci",
-            "result": "failed",
-            "url": "https://github.com/acme/api/actions/runs/1/job/2"
-          }
+          {"name":"changes","workflow":"ci","result":"passed","url":"https://github.com/acme/api/actions/runs/1/job/2"},
+          {"name":"test","workflow":"ci","result":"failed","url":"https://github.com/acme/api/actions/runs/1/job/2","needs":["changes"]},
+          {"name":"build","workflow":"ci","result":"passed","url":"https://github.com/acme/api/actions/runs/1/job/2","needs":["changes"]},
+          {"name":"lint docs","workflow":"docs","result":"passed","url":"https://github.com/acme/api/actions/runs/1/job/2"},
+          {"name":"build site","workflow":"docs","result":"passed","url":"https://github.com/acme/api/actions/runs/1/job/2","needs":["lint docs"]}
         ]
       },
       "release": {

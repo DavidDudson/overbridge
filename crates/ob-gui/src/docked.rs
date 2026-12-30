@@ -9,6 +9,7 @@ pub(crate) enum Docked {
     Tasks,
     Inbox,
     Feedback,
+    Ci,
 }
 
 /// The view of one workspace, as last read.
