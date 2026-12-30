@@ -626,6 +626,13 @@ impl WatchActs for Port<'_> {
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
+    fn clear(&mut self, ws: &str, gone: &[Cause]) {
+        let gone: Vec<String> = gone.iter().map(Cause::group).collect();
+
+        if !ob_fs::inbox::clear_groups(&self.run.meta, ws, &gone, &SystemPace) {
+            tracing::warn!("watch: could not clear {ws}'s settled messages");
+        }
+    }
     fn nudge(
         &mut self,
         ws: &str,

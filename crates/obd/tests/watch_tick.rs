@@ -30,6 +30,7 @@ struct Fake {
     nudged: Vec<(String, String)>,
     labels: Vec<String>,
     causes: Vec<ob_watch::Cause>,
+    cleared: Vec<String>,
     removed: Vec<String>,
     fail_delivery: Option<String>,
     warned: RefCell<Vec<String>>,
@@ -158,6 +159,9 @@ impl WatchActs for Fake {
         self.causes.extend_from_slice(causes);
         Ok("sent".into())
     }
+    fn clear(&mut self, _ws: &str, gone: &[ob_watch::Cause]) {
+        self.cleared.extend(gone.iter().map(ob_watch::Cause::group));
+    }
     fn nudge(
         &mut self,
         ws: &str,
@@ -231,6 +235,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         nudged: Vec::new(),
         labels: Vec::new(),
         causes: Vec::new(),
+        cleared: Vec::new(),
         removed: Vec::new(),
         fail_delivery: None,
         warned: RefCell::default(),
@@ -647,7 +652,8 @@ fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> 
         [ob_watch::Cause {
             kind: ob_watch::CauseKind::Ci,
             repo: "acme/app".into(),
-            pr: 7
+            pr: 7,
+            head: None,
         }],
         "the nudge says what it is about"
     );
@@ -877,4 +883,14 @@ fn the_recorded_trigger_cases_fire_through_a_whole_tick() {
             }
         }
     }
+}
+
+#[test]
+fn a_mergeable_green_pr_clears_its_conflict_and_ci_messages() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
+
+    tick(&mut file);
+
+    assert_eq!(file.cleared, ["conflict:acme/app#7", "ci:acme/app#7"]);
+    Ok(())
 }

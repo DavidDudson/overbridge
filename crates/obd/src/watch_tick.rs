@@ -177,6 +177,8 @@ pub trait WatchActs {
         prompt: &str,
         causes: &[Cause],
     ) -> Result<String, pass::Failure>;
+    /// Supersede the inbox messages of `ws` about causes that are gone.
+    fn clear(&mut self, ws: &str, gone: &[Cause]);
     /// Put `prompt` in the inbox of the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
@@ -787,6 +789,15 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let Some(row) = self.visit(pass, slot) else {
             return;
         };
+        let gone = ob_watch::causes_gone(
+            row.mergeable.as_deref(),
+            row.ci.as_deref(),
+            &entry.slug,
+            entry.pr,
+        );
+        if !gone.is_empty() {
+            self.port.clear(&entry.ws, &gone);
+        }
         let firing = Firing {
             key,
             entry,

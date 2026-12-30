@@ -22,6 +22,46 @@ pub struct Cause {
     /// `owner/name`.
     pub repo: String,
     pub pr: u64,
+    /// The head commit a CI failure was seen on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+}
+
+impl Cause {
+    /// The name the inbox groups a message about this cause under.
+    #[must_use]
+    pub fn group(&self) -> String {
+        let word = match self.kind {
+            CauseKind::Retarget => "retarget",
+            CauseKind::Conflict => "conflict",
+            CauseKind::Ci => "ci",
+            CauseKind::Review => "review",
+        };
+        let subject = format!("{word}:{}#{}", self.repo, self.pr);
+
+        match &self.head {
+            Some(head) => format!("{subject}@{head}"),
+            None => subject,
+        }
+    }
+}
+
+/// The causes a PR in this state no longer has. An unknown merge state may still be a conflict.
+#[must_use]
+pub fn causes_gone(mergeable: Option<&str>, ci: Option<&str>, repo: &str, pr: u64) -> Vec<Cause> {
+    [
+        (CauseKind::Conflict, mergeable == Some("MERGEABLE")),
+        (CauseKind::Ci, ci == Some("success")),
+    ]
+    .into_iter()
+    .filter(|&(_, gone)| gone)
+    .map(|(kind, _)| Cause {
+        kind,
+        repo: repo.to_owned(),
+        pr,
+        head: None,
+    })
+    .collect()
 }
 
 #[must_use]
@@ -37,6 +77,8 @@ pub fn causes_of_triggers(triggers: &[Trigger], repo: &str, pr: u64) -> Vec<Caus
             },
             repo: repo.to_owned(),
             pr,
+            head: (trigger.kind == TriggerKind::Ci && !trigger.key.is_empty())
+                .then(|| trigger.key.clone()),
         })
         .collect()
 }
@@ -59,6 +101,7 @@ pub fn causes_of_layers(layers: &[NudgeLayer], repo: &str) -> Vec<Cause> {
                     kind,
                     repo: repo.to_owned(),
                     pr: layer.pr,
+                    head: None,
                 })
             })
         })
@@ -91,7 +134,8 @@ mod tests {
             [Cause {
                 kind: CauseKind::Ci,
                 repo: "o/r".to_owned(),
-                pr: 7
+                pr: 7,
+                head: None
             }]
         );
     }

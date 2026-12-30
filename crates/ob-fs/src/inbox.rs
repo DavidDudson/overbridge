@@ -94,6 +94,11 @@ pub struct Event {
     pub needs_ack: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acked_at_ms: Option<u64>,
+    /// What it is about, such as `ci:o/r#1@<head>`: a newer event or a cause that is gone supersedes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub superseded_at_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempts: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -146,6 +151,8 @@ impl Event {
             read_at_ms: None,
             needs_ack: needs_ack(category),
             acked_at_ms: None,
+            groups: Vec::new(),
+            superseded_at_ms: None,
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
@@ -167,7 +174,16 @@ impl Event {
     /// Still waiting for the agent to acknowledge it.
     #[must_use]
     pub const fn awaits_ack(&self) -> bool {
-        self.needs_ack && self.acked_at_ms.is_none()
+        self.needs_ack && self.acked_at_ms.is_none() && self.superseded_at_ms.is_none()
+    }
+
+    /// Replaced by a newer one, or about something that is gone: not delivered and not waiting for the agent.
+    fn superseded(self, now_ms: u64) -> Self {
+        Self {
+            read_at_ms: self.read_at_ms.or(Some(now_ms)),
+            superseded_at_ms: self.superseded_at_ms.or(Some(now_ms)),
+            ..self
+        }
     }
 
     /// Marked read at `now_ms`, having arrived by `route`.
@@ -199,6 +215,8 @@ impl Event {
             read_at_ms: None,
             needs_ack: false,
             acked_at_ms: None,
+            groups: Vec::new(),
+            superseded_at_ms: None,
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
@@ -247,6 +265,87 @@ pub fn acknowledge(
     written.then_some(done)
 }
 
+/// A group without the head commit it was raised on, and that commit.
+fn split_head(group: &str) -> (&str, Option<&str>) {
+    group
+        .split_once('@')
+        .map_or((group, None), |(subject, head)| (subject, Some(head)))
+}
+
+/// Whether a message about `new` says again what `old` said. Review feedback only adds up, and CI failures of one head
+/// commit do too.
+fn replaced(old: &str, new: &[String]) -> bool {
+    let (subject, head) = split_head(old);
+
+    !subject.starts_with("review:")
+        && new
+            .iter()
+            .map(|group| split_head(group))
+            .any(|(other, moved)| {
+                other == subject
+                    && (!subject.starts_with("ci:")
+                        || head
+                            .zip(moved)
+                            .is_some_and(|(before, after)| before != after))
+            })
+}
+
+/// Records what event `id` is about and supersedes the older events it replaces. False when it could not be written.
+#[must_use]
+pub fn regroup(meta: &Path, ws: &str, id: &str, groups: &[String], pace: &impl Pace) -> bool {
+    let now_ms = epoch_ms(pace);
+
+    update(meta, ws, pace, |all| {
+        all.into_iter()
+            .map(|event| {
+                if event.id == id {
+                    Event {
+                        groups: groups.to_vec(),
+                        ..event
+                    }
+                } else if !event.groups.is_empty()
+                    && event.groups.iter().all(|old| replaced(old, groups))
+                {
+                    event.superseded(now_ms)
+                } else {
+                    event
+                }
+            })
+            .collect()
+    })
+}
+
+/// Supersedes the events whose every cause is in `gone`, named without a head commit. False when it could not be written.
+#[must_use]
+pub fn clear_groups(meta: &Path, ws: &str, gone: &[String], pace: &impl Pace) -> bool {
+    let cleared = |event: &Event| {
+        event.superseded_at_ms.is_none()
+            && !event.groups.is_empty()
+            && event
+                .groups
+                .iter()
+                .all(|group| gone.iter().any(|one| one == split_head(group).0))
+    };
+
+    // nothing to clear: take no lock
+    if !read(meta, ws).iter().any(cleared) {
+        return true;
+    }
+    let now_ms = epoch_ms(pace);
+
+    update(meta, ws, pace, |all| {
+        all.into_iter()
+            .map(|event| {
+                if cleared(&event) {
+                    event.superseded(now_ms)
+                } else {
+                    event
+                }
+            })
+            .collect()
+    })
+}
+
 /// None for an unknown category or a missing or mistyped required field. A number that is not a whole non-negative one reads as absent.
 fn parse_event(value: &Value) -> Option<Event> {
     let mut extra = value.as_object()?.clone();
@@ -268,6 +367,10 @@ fn parse_event(value: &Value) -> Option<Event> {
         read_at_ms: number(take("readAtMs")),
         needs_ack: take("needsAck").and_then(|value| value.as_bool()) == Some(true),
         acked_at_ms: number(take("ackedAtMs")),
+        groups: take("groups")
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default(),
+        superseded_at_ms: number(take("supersededAtMs")),
         attempts: number(take("attempts")),
         retry_at_ms: number(take("retryAtMs")),
         gave_up_at_ms: number(take("gaveUpAtMs")),
@@ -1168,6 +1271,54 @@ mod tests {
 
         let held = read(meta.path(), "w1");
         assert_eq!((held.len(), held[0].id.as_str()), (READ_KEPT + 1, "owed"));
+    }
+
+    #[rstest]
+    #[case::conflict_replaces("conflict:o/r#1", "conflict:o/r#1", false)]
+    #[case::other_pr_stays("conflict:o/r#1", "conflict:o/r#2", true)]
+    #[case::ci_new_head_replaces("ci:o/r#1@a", "ci:o/r#1@b", false)]
+    #[case::ci_same_head_adds("ci:o/r#1@a", "ci:o/r#1@a", true)]
+    #[case::review_adds("review:o/r#1", "review:o/r#1", true)]
+    fn a_newer_event_supersedes_what_it_says_again(
+        #[case] old: &str,
+        #[case] new: &str,
+        #[case] owed: bool,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        for group in [old, new] {
+            let id = note(meta.path(), "w1", "ci-failure", false).unwrap();
+            assert!(regroup(
+                meta.path(),
+                "w1",
+                &id,
+                &[group.to_owned()],
+                &SystemPace
+            ));
+        }
+
+        assert_eq!(read(meta.path(), "w1")[0].awaits_ack(), owed);
+    }
+
+    #[test]
+    fn an_event_is_cleared_once_every_cause_is_gone() {
+        let meta = tempfile::tempdir().unwrap();
+        let id = note(meta.path(), "w1", "conflict", false).unwrap();
+        let groups = ["conflict:o/r#1", "ci:o/r#1@a"].map(str::to_owned);
+        assert!(regroup(meta.path(), "w1", &id, &groups, &SystemPace));
+        let owed = |gone: &[&str]| {
+            let gone: Vec<String> = gone.iter().map(|&one| one.to_owned()).collect();
+            assert!(clear_groups(meta.path(), "w1", &gone, &SystemPace));
+            read(meta.path(), "w1")[0].awaits_ack()
+        };
+
+        assert_eq!(
+            [
+                owed(&["conflict:o/r#1"]),
+                owed(&["conflict:o/r#1", "ci:o/r#1"])
+            ],
+            [true, false]
+        );
+        assert_eq!(has_unread(meta.path(), "w1"), false);
     }
 
     #[test]
