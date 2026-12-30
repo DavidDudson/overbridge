@@ -18,8 +18,8 @@ struct Look {
     ws: String,
     in_flight: bool,
     stale: bool,
-    answered: bool,
-    running: bool,
+    /// The last answer; none until the first one lands.
+    running: Option<bool>,
 }
 
 #[derive(Debug, Default)]
@@ -47,8 +47,7 @@ impl ReviewAgent {
                     ws: ws.to_owned(),
                     in_flight: true,
                     stale: false,
-                    answered: false,
-                    running: false,
+                    running: None,
                 });
                 true
             }
@@ -67,18 +66,20 @@ impl ReviewAgent {
         let Some(look) = self.look.as_mut().filter(|look| look.ws == ws) else {
             return false;
         };
-        (look.in_flight, look.answered, look.running) = (false, true, running);
+        (look.in_flight, look.running) = (false, Some(running));
         true
     }
 
     fn running(&self) -> bool {
         self.look
             .as_ref()
-            .is_some_and(|look| look.running && !look.in_flight)
+            .is_some_and(|look| look.running == Some(true) && !look.in_flight)
     }
 
     pub(super) fn answered(&self) -> bool {
-        self.look.as_ref().is_some_and(|look| look.answered)
+        self.look
+            .as_ref()
+            .is_some_and(|look| look.running.is_some())
     }
 
     /// The workspace whose panel is on screen.
