@@ -1126,6 +1126,24 @@ A root `guard` block applies to every workspace.
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
 | `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
 
+#### Private information
+
+From the next major (`OVERBRIDGE_NEXT=1`), nothing private to you or your organisation may go to a public GitHub repo. A repo that cannot be read counts as public.
+
+Checked: overbridge's own item, PR, reply, review and receipt writes; an agent's `gh` writes, GitHub MCP writes and text typed into a browser; and an agent's push (commit and tag messages, ref names, added lines and paths). An agent's `git push --no-verify` and `core.hooksPath` changes are refused. Text that cannot be read, and files that are not text, are refused too.
+
+Private words are the names and owners of registered private repos, your Jira hosts and issue keys, your user name and home and workspaces paths, and what you list:
+
+```yaml
+# <root>/config.yml (root only)
+private:
+  terms: [Initech]        # whole words, ignoring case
+  patterns: ['\bacme-\d+\b']
+  allow: [tool]           # words that are fine, or the id of a finding
+```
+
+A refusal names the field, the text and a finding id. To let one through, add its id to `private.allow`. An agent cannot edit that file.
+
 ```yaml
 guard:
   read-paths: [~/workspaces/.seeds]

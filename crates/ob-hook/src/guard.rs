@@ -89,7 +89,7 @@ fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
     let tool = str_field(input, "tool_name")
         .filter(|tool| !tool.is_empty())
         .unwrap_or("?");
-    let reason = normalize_reason(reason);
+    let reason = normalize_reason(ob_guard::recorded(reason));
     let mut record = Map::new();
 
     record.insert("kind".into(), "denial".into());

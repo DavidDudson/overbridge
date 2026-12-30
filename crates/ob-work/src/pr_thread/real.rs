@@ -65,6 +65,14 @@ impl Host for Real<'_> {
         gh_run(None, args)
     }
 
+    fn publishable(&self, slug: &str, fields: &[(&str, &str)]) -> Result<(), String> {
+        crate::private::fields(&self.env.root, Some(slug), fields)
+    }
+
+    fn publishable_file(&self, slug: &str, path: &str) -> Result<(), String> {
+        crate::private::file(&self.env.root, slug, std::path::Path::new(path))
+    }
+
     fn upload(&self, args: &[&str]) -> GhOut {
         gh_run_within(None, args, UPLOAD_LIMIT)
     }

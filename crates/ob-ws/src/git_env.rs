@@ -23,6 +23,8 @@ pub struct GitSite<'site> {
     pub ws: &'site str,
     /// The forwarding scripts call it.
     pub own: &'site [String],
+    /// Whether a push is screened, so the hooks are installed also where no pre-commit hook is replaced.
+    pub screen: bool,
 }
 
 /// The client-side hooks husky installs. Server-side hooks never run in a worktree; `reference-transaction` and
@@ -223,10 +225,12 @@ pub fn agent_git_env(
     let clean = without_hooks_path(env, &name);
     let in_clean = |cwd: &Path, args: &[&str]| git(&clean, cwd, args);
 
-    if !repos
-        .iter()
-        .any(|repo| pre_commit_replacement(repo.dir, repo.skip, repo.run, &in_clean).is_some())
-    {
+    let replaces = || {
+        repos
+            .iter()
+            .any(|repo| pre_commit_replacement(repo.dir, repo.skip, repo.run, &in_clean).is_some())
+    };
+    if !site.screen && !replaces() {
         return Ok(Env::new());
     }
 
@@ -314,6 +318,7 @@ mod tests {
                 root: self.root.path(),
                 ws: "w1",
                 own: &own,
+                screen: false,
             };
             let got = agent_git_env(&site, env, repos, &git).expect("env");
 
@@ -416,6 +421,22 @@ mod tests {
             want["agent"]["already-set"]
         );
         assert!(world.scratch().join("git-hooks/pre-commit").exists());
+    }
+
+    #[test]
+    fn a_screened_push_needs_the_hooks_without_a_pre_commit_hook() {
+        let world = World::new();
+        let own = ["/usr/bin/ob".to_owned()];
+        let site = GitSite {
+            root: world.root.path(),
+            ws: "w1",
+            own: &own,
+            screen: true,
+        };
+
+        let got = agent_git_env(&site, &world.base, &[], &git).expect("env");
+
+        assert!(!got.is_empty());
     }
 
     #[test]

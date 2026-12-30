@@ -230,3 +230,15 @@ Reload: hot. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `work.handoff.context-pct` | integer or null | `` | A phase change with more than this percentage of the context window used tells the agent to write a handoff. Unset is off. |
+
+## private
+
+The `private:` section: what else must stay out of public repos. Root-only, since `allow` loosens the check.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `private.terms` | array | `[]` | More words or phrases to refuse, matched whole and ignoring case. |
+| `private.patterns` | array | `[]` | More regular expressions to refuse, ignoring case. |
+| `private.allow` | array | `[]` | Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word, and the ids of findings a person has let through. |

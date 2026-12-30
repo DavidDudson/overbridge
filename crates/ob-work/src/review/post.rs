@@ -593,6 +593,26 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
         );
     }
 
+    let payload = built(
+        &Parts {
+            held: &held,
+            drafts: &drafts,
+        },
+        event,
+        send.with_comments,
+    );
+    let texts: Vec<(&str, &str)> = core::iter::once(("body", payload.body.as_str()))
+        .chain(
+            payload
+                .comments
+                .iter()
+                .map(|note| ("comment", note.body.as_str())),
+        )
+        .collect();
+    if let Err(why) = crate::private::fields(&env.root, Some(&held.slug), &texts) {
+        return fail(io, &why);
+    }
+
     match deliver(&send, gh) {
         Err(NotSent(why)) => crate::audited::fail(io, &why),
         Ok((used, was_folded, mine)) => finish(env, &send, &used, (was_folded, mine), io),

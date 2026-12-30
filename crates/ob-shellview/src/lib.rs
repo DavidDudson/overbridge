@@ -34,4 +34,17 @@ pub use shell_view::{
 };
 pub use split::{Refused, split_command};
 pub use tokens::command_pieces;
+/// The body of each heredoc of `cmd`; empty when it has none or does not parse.
+#[must_use]
+pub fn heredoc_bodies(cmd: &str) -> Vec<String> {
+    let lines: Vec<&str> = cmd.split('\n').collect();
+
+    ast::heredocs(cmd)
+        .into_iter()
+        .flatten()
+        .filter_map(|doc| lines.get(doc.body_rows))
+        .map(|rows| rows.join("\n"))
+        .collect()
+}
+
 pub use waits::{LONG_WAIT_SECONDS, ScriptWait, script_wait, shell_waits_in_loop};

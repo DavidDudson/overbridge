@@ -196,6 +196,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     }
     let words = absolute_files(verb, words, &ctx.env.cwd);
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
+    let line: Vec<&str> = words.iter().map(String::as_str).collect();
+    ob_work::private::gh(&ctx.env.root, &line, &dir, input.as_deref()).map_err(Failure::say)?;
     let path = (ctx.var)("PATH");
     let call = GhCall::new(&words, LIMIT)
         .in_dir(&dir)

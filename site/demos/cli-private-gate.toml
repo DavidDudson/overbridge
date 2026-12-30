@@ -1,0 +1,7 @@
+description = "In a terminal, the guard refuses an agent's public comment that names a configured private term, and lets the reworded comment through."
+width = 1280
+height = 720
+video = "cli-private-gate-c4c1643f.mp4"
+video_sha256 = "c4c1643f93bf95a451dde47c03bd815fd54815ec8423b69165d4b3e496938dd4"
+poster = "cli-private-gate-14981e5b.png"
+poster_sha256 = "14981e5b3e314dc68b11692663de1eb5867262a33724b4e09d8e80e3a8f9ac9c"

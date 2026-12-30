@@ -83,6 +83,11 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
         stdout: String::new(),
         stderr,
     };
+    if program == "gh"
+        && let Err(why) = crate::private::gh_here(args, dir)
+    {
+        return failed(why);
+    }
     let done = match ob_spawn::run(&mut command, &[], LIMIT, Group::Shared) {
         Ok(done) => done,
         Err(why) => return failed(why.to_string()),

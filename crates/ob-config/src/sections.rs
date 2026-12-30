@@ -24,6 +24,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "automation",
     "release",
     "work",
+    "private",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
