@@ -1,25 +1,53 @@
-//! The held findings as a side of the split: a table whose rows show their code in the diff.
+//! The held findings' own state and how they draw. It reads no other state: the facts come in as
+//! arguments and what the shell must do goes out as effects (`findings_glue.rs`).
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use ob_gui_api::control_ids::{FINDINGS_KEEP, FINDINGS_KEEP_ALL};
 use ob_gui_api::metrics::{size, space};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
-use ob_gui_diff::CodeRef;
-use ob_gui_views::{FetchError, FindingsPane, ViewKey, ViewLine};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Theme, Token};
+use ob_gui_views::{ActionCall, FetchError, FindingAt, FindingsPane, ViewKey, ViewLine};
 
-use super::{Shell, split_view};
-use crate::actions;
+use super::{Shell, findings_glue};
 use crate::controls::button::Button;
 use crate::lines_view;
-use crate::sides::{Content, Side};
 use crate::table_view::{self, Scrolls};
 use crate::top_host::Prefetched;
+
+/// Who has the keyboard after the diff shows a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Then {
+    Stay,
+    Diff,
+}
+
+/// What the shell does for the findings.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Effect {
+    Post {
+        ws: String,
+        call: ActionCall,
+    },
+    Show {
+        ws: String,
+        at: FindingAt,
+        then: Then,
+    },
+    /// Gives the keyboard back to the agent.
+    Leave,
+}
+
+/// A pointer press on the drawn findings.
+pub(super) enum Press {
+    Toggle,
+    ToggleAll,
+    Sort(usize),
+    Pick(String),
+}
 
 #[derive(Default)]
 pub(super) struct FindingsHost {
@@ -29,232 +57,117 @@ pub(super) struct FindingsHost {
     keys: bool,
 }
 
-fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
-    split_view::drawn_sides(shell, ws)
-        .into_iter()
-        .find(|&side| {
-            shell.diff_column.sides.of(side) == Content::Findings
-                && !split_view::editor_covers(shell, ws, side)
-        })
-}
-
-fn shown_ws(shell: &Shell) -> Option<String> {
-    let ws = shell.controller.workspaces().focused()?;
-    drawn(shell, ws).map(|_| ws.to_owned())
-}
-
-fn on_review(shell: &Shell) -> bool {
-    let workspaces = shell.controller.workspaces();
-    let focused = workspaces.focused();
-
-    workspaces
-        .cards()
-        .iter()
-        .any(|card| card.review && Some(card.ws.as_str()) == focused)
-}
-
-/// Reads what the table needs once it is on screen.
-pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    let Some(ws) = shown_ws(shell).filter(|_| on_review(shell)) else {
-        return;
-    };
-    if let Some(key) = shell.findings.model.want(Some(&ws)) {
-        shell.read_view(key, cx);
+impl FindingsHost {
+    /// The read wanted now that `shown` is the review workspace on screen.
+    pub(super) fn want(&mut self, shown: &str) -> Option<ViewKey> {
+        self.model.want(Some(shown))
     }
-}
 
-pub(super) fn wants(shell: &Shell, key: &ViewKey) -> bool {
-    matches!(key, ViewKey::Held(ws) if shell.findings.model.ws() == Some(ws))
-}
-
-/// Marks the read old; the next frame reads it again. True when it is the one shown.
-pub(super) fn changed(shell: &mut Shell, ws: &str) -> bool {
-    let shown = shell.findings.model.changed(ws);
-
-    shell.tabs.held().changed(ws) || shown
-}
-
-pub(super) const fn stale(shell: &mut Shell) {
-    shell.findings.model.stale();
-}
-
-/// True when the read changed what is on screen.
-pub(super) fn read(shell: &mut Shell, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
-    let ViewKey::Held(ws) = key else {
-        return false;
-    };
-    let fetch = Prefetched {
-        path: key.path(),
-        body: body.clone(),
-    };
-
-    shell.findings.model.apply(ws, &fetch) && shown_ws(shell).as_ref() == Some(ws)
-}
-
-pub(super) fn focused(shell: &Shell) -> bool {
-    shell.findings.keys
-        && !shell.overlay.covers()
-        && on_review(shell)
-        && shell.controller.workspaces().focused().is_some_and(|ws| {
-            // the table still holds the last review's rows until this one's read lands
-            shell.findings.model.ws() == Some(ws)
-                && drawn(shell, ws).is_some()
-                && !shell
-                    .diff_column
-                    .has_keyboard(ws, shell.diff_column.width())
-        })
-}
-
-/// Every other taker of the keyboard goes through `Shell::focus_turns`, which calls this.
-pub(super) const fn release(shell: &mut Shell) {
-    shell.findings.keys = false;
-}
-
-pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    shell.focus_top(false);
-    shell.focus_turns(false);
-    shell.diff_column.blur();
-    shell.findings.keys = true;
-    window.focus(&shell.focus, cx);
-    cx.notify();
-}
-
-/// Who has the keyboard after the diff shows a finding.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Then {
-    Stay,
-    Diff,
-}
-
-/// Puts the findings beside the agent, or gives the keyboard to the side that has them.
-pub(super) fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    let focused = shell.controller.workspaces().focused().map(str::to_owned);
-    if let Some(ws) = focused {
-        shell.go_to(&ws, window, cx);
+    pub(super) fn wants(&self, key: &ViewKey) -> bool {
+        matches!(key, ViewKey::Held(ws) if self.model.ws() == Some(ws))
     }
-    if split_view::split_sides(shell).is_none() {
-        shell.notice = Some("Widen the window to see findings".to_owned());
-        cx.notify();
-        return;
-    }
-    if !shell.diff_column.sides.shows(Content::Findings) {
-        let side = shell.diff_column.sides.beside_agent();
-        let sides = shell.diff_column.sides.picked(side, Content::Findings);
-        split_view::set_sides(shell, sides, cx);
-    }
-    shell.reveal_content(Content::Findings);
-    take_keys(shell, window, cx);
-}
 
-/// Shows the picked finding's lines, putting the diff across from the table when no side has it.
-fn show(shell: &mut Shell, then: Then, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    let (Some(ws), Some(at)) = (shown_ws(shell), shell.findings.model.at()) else {
-        return;
-    };
-    let Some(side) = drawn(shell, &ws) else {
-        return;
-    };
-    if !shell.diff_column.sides.shows(Content::Diff) {
-        let sides = shell.diff_column.sides.picked(side.across(), Content::Diff);
-        split_view::set_sides(shell, sides, cx);
+    /// Marks the read old. True when it is the one shown.
+    pub(super) fn changed(&mut self, ws: &str) -> bool {
+        self.model.changed(ws)
     }
-    shell.reveal_content(Content::Diff);
-    let code = CodeRef {
-        // a review workspace holds the one repo of its PR
-        repo: String::new(),
-        pr: None,
-        path: at.file,
-        old: false,
-        lines: at.line.map(|line| line..=line),
-    };
-    shell.show_code(&ws, code, None, cx);
-    match then {
-        Then::Stay => take_keys(shell, window, cx),
-        Then::Diff => {
-            release(shell);
-            window.focus(&shell.focus, cx);
+
+    pub(super) const fn stale(&mut self) {
+        self.model.stale();
+    }
+
+    /// True when the read changed what the table of `ws` draws.
+    pub(super) fn read(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+        let ViewKey::Held(ws) = key else {
+            return false;
+        };
+        let fetch = Prefetched {
+            path: key.path(),
+            body: body.clone(),
+        };
+
+        self.model.apply(ws, &fetch)
+    }
+
+    /// Whether it has the keys while `free` is the workspace whose drawn table may take them.
+    pub(super) fn focused(&self, free: &str) -> bool {
+        // the table still holds the last review's rows until this one's read lands
+        self.keys && self.model.ws() == Some(free)
+    }
+
+    pub(super) const fn take_keys(&mut self) {
+        self.keys = true;
+    }
+
+    pub(super) const fn release(&mut self) {
+        self.keys = false;
+    }
+
+    pub(super) fn posted(&mut self, ws: &str, result: &Result<(), String>) {
+        self.model
+            .posted(ws, &result.clone().map(|()| String::new()));
+    }
+
+    /// What a key does with the table focused, or `None` when the table leaves it.
+    pub(super) fn key(&mut self, key: &Key, shown: Option<&str>) -> Option<Vec<Effect>> {
+        let plain = key.modifiers == Modifiers::NONE;
+        if plain && key.name == "escape" {
+            self.release();
+            return Some(vec![Effect::Leave]);
         }
-    }
-}
-
-fn post(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    let (Some(call), Some(ws)) = (
-        shell.findings.model.take_call(),
-        shell.findings.model.ws().map(str::to_owned),
-    ) else {
-        return;
-    };
-    let actions = Arc::clone(&shell.tab_actions);
-    cx.spawn(async move |this, cx| {
-        let result = cx
-            .background_executor()
-            .spawn(async move { actions::run_off_thread(&actions, &call) })
-            .await;
-        this.update(cx, |shell, cx| {
-            let result = result.map(drop);
-            if let Err(why) = &result {
-                shell.report(why.clone());
-            }
-            shell
-                .findings
-                .model
-                .posted(&ws, &result.map(|()| String::new()));
-            shell.tabs.held().stale();
-            cx.notify();
-        })
-        .unwrap_or_default();
-    })
-    .detach();
-}
-
-/// True when the table took the key.
-pub(super) fn key(
-    shell: &mut Shell,
-    key: &Key,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) -> bool {
-    if !focused(shell) {
-        return false;
-    }
-    if key.modifiers == Modifiers::NONE && key.name == "escape" {
-        release(shell);
-        // showing a finding's diff may have taken the agent's side
-        if let Some(side) = shell.diff_column.sides.side_of(Content::Diff)
-            && !shell.diff_column.sides.shows(Content::Claude)
-        {
-            let sides = shell.diff_column.sides.picked(side, Content::Claude);
-            split_view::set_sides(shell, sides, cx);
+        if plain && key.name == "enter" {
+            return Some(self.show(shown, Then::Diff).into_iter().collect());
         }
-        shell.reveal_content(Content::Claude);
-        shell.focus_tab(window, cx);
-        return true;
-    }
-    if key.modifiers == Modifiers::NONE && key.name == "enter" {
-        show(shell, Then::Diff, window, cx);
-        return true;
-    }
-    let before = shell.findings.model.table().selected;
-    let used = shell.findings.model.key(key) == KeyOutcome::Consumed;
-    post(shell, cx);
-    let after = shell.findings.model.table().selected;
-    if let Some(row) = after.filter(|_| after != before) {
-        shell
-            .findings
-            .scrolls
-            .list
-            .scroll_to_item(row, ScrollStrategy::Nearest);
+        let before = self.model.table().selected;
+        let used = self.model.key(key) == KeyOutcome::Consumed;
+        let post = self.post();
+        let after = self.model.table().selected;
+        let moved = after.filter(|_| after != before);
+        if let Some(row) = moved {
+            self.scrolls
+                .list
+                .scroll_to_item(row, ScrollStrategy::Nearest);
+        }
         // a sort moves the row, not the pick
-        if matches!(key.name.as_str(), "j" | "k" | "g" | "up" | "down") {
-            show(shell, Then::Stay, window, cx);
-        }
+        let show = moved
+            .filter(|_| matches!(key.name.as_str(), "j" | "k" | "g" | "up" | "down"))
+            .and_then(|_| self.show(shown, Then::Stay));
+
+        used.then(|| post.into_iter().chain(show).collect())
     }
 
-    used
+    pub(super) fn press(&mut self, press: Press, shown: Option<&str>) -> Option<Effect> {
+        match press {
+            Press::Toggle => self.model.toggle(),
+            Press::ToggleAll => self.model.toggle_all(),
+            Press::Sort(column) => self.model.sort_by(column),
+            Press::Pick(id) => {
+                self.model.select(&id);
+                return self.show(shown, Then::Stay);
+            }
+        }
+
+        self.post()
+    }
+
+    fn post(&mut self) -> Option<Effect> {
+        let call = self.model.take_call()?;
+        let ws = self.model.ws()?.to_owned();
+
+        Some(Effect::Post { ws, call })
+    }
+
+    fn show(&self, shown: Option<&str>, then: Then) -> Option<Effect> {
+        Some(Effect::Show {
+            ws: shown?.to_owned(),
+            at: self.model.at()?,
+            then,
+        })
+    }
 }
 
-fn buttons(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
-    let table = shell.findings.model.table();
+fn buttons(host: &FindingsHost, theme: &Theme, cx: &Context<'_, Shell>) -> AnyElement {
+    let table = host.model.table();
     let kept = table
         .selected
         .and_then(|at| table.rows.get(at))
@@ -264,24 +177,20 @@ fn buttons(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let keep = Button::new(
         "findings-keep",
         if kept == Some(true) { "Drop" } else { "Keep" },
-        &shell.theme,
+        theme,
     )
     .disabled(kept.is_none())
-    .on_press(FINDINGS_KEEP, move |_, _, cx| {
+    .on_press(FINDINGS_KEEP, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| {
-            shell.findings.model.toggle();
-            post(shell, cx);
-            cx.notify();
+            findings_glue::press(shell, Press::Toggle, window, cx);
         });
     });
     let weak = cx.weak_entity();
-    let all = Button::new("findings-keep-all", "Keep or drop all", &shell.theme)
+    let all = Button::new("findings-keep-all", "Keep or drop all", theme)
         .disabled(table.rows.is_empty())
-        .on_press(FINDINGS_KEEP_ALL, move |_, _, cx| {
+        .on_press(FINDINGS_KEEP_ALL, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                shell.findings.model.toggle_all();
-                post(shell, cx);
-                cx.notify();
+                findings_glue::press(shell, Press::ToggleAll, window, cx);
             });
         });
 
@@ -295,13 +204,18 @@ fn buttons(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
-    if !on_review(shell) {
+pub(super) fn area(
+    host: &FindingsHost,
+    theme: &Theme,
+    on_review: bool,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    if !on_review {
         let none = ViewLine::plain("Only a review workspace holds findings", Token::InkMuted);
-        return lines_view::lines(&[none], &shell.theme).into_any_element();
+        return lines_view::lines(&[none], theme).into_any_element();
     }
 
-    let model = &shell.findings.model;
+    let model = &host.model;
     let table = Rc::new(model.table());
     let status = model.status();
     let detail = model.detail();
@@ -310,19 +224,16 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let body = (!table.rows.is_empty()).then(|| {
         table_view::table(
             &table,
-            &shell.theme,
-            &shell.findings.scrolls,
-            move |column, _, cx| {
+            theme,
+            &host.scrolls,
+            move |column, window, cx| {
                 let _gone = weak.update(cx, |shell, cx| {
-                    shell.findings.model.sort_by(column);
-                    cx.notify();
+                    findings_glue::press(shell, Press::Sort(column), window, cx);
                 });
             },
             move |id, window, cx| {
                 let _gone = rows.update(cx, |shell, cx| {
-                    shell.findings.model.select(id);
-                    show(shell, Then::Stay, window, cx);
-                    cx.notify();
+                    findings_glue::press(shell, Press::Pick(id.to_owned()), window, cx);
                 });
             },
         )
@@ -332,10 +243,12 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .size_full()
         .flex()
         .flex_col()
-        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| take_keys(shell, window, cx)))
-        .child(buttons(shell, cx))
+        .capture_any_mouse_down(
+            cx.listener(|shell, _, window, cx| findings_glue::take_keys(shell, window, cx)),
+        )
+        .child(buttons(host, theme, cx))
         .children(body)
-        .child(lines_view::listed_wrapping(&status, &shell.theme))
+        .child(lines_view::listed_wrapping(&status, theme))
         .children((!detail.is_empty()).then(|| {
             div()
                 .id("findings-detail")
@@ -343,7 +256,86 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 .max_h(px(f32::from(size::ROW) * 6.0))
                 .overflow_y_scroll()
                 .p(px(f32::from(space::S8)))
-                .child(lines_view::listed_wrapping(&detail, &shell.theme))
+                .child(lines_view::listed_wrapping(&detail, theme))
         }))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::{Key, Modifiers};
+    use ob_gui_views::{FindingAt, ViewKey};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::{Value, json};
+
+    use super::{Effect, FindingsHost, Press, Then};
+
+    const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
+    const WS: &str = "app-review-7";
+
+    fn loaded() -> FindingsHost {
+        let mut body: Value = serde_json::from_str(HELD).expect("fixture");
+        body["newCommits"] = json!(false);
+        body["held"]["findings"] = json!([
+            {"id": 0, "severity": "nit", "persona": "p", "file": "b.rs", "line": 9,
+             "summary": "name", "detail": "", "suggestion": "", "send": false},
+        ]);
+        let mut host = FindingsHost::default();
+        host.want(WS);
+        host.read(&ViewKey::Held(WS.to_owned()), &Ok(body.to_string()));
+        host.take_keys();
+        host
+    }
+
+    fn shows(then: Then) -> Effect {
+        Effect::Show {
+            ws: WS.to_owned(),
+            at: FindingAt {
+                file: "b.rs".to_owned(),
+                line: Some(9),
+            },
+            then,
+        }
+    }
+
+    fn pressed(host: &mut FindingsHost, name: &str) -> Option<Vec<Effect>> {
+        host.key(
+            &Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            },
+            Some(WS),
+        )
+    }
+
+    #[rstest]
+    #[case::a_move_shows_the_code(&["j"], Some(vec![shows(Then::Stay)]))]
+    #[case::enter_hands_the_diff_the_keys(&["j", "enter"], Some(vec![shows(Then::Diff)]))]
+    #[case::escape_leaves(&["escape"], Some(vec![Effect::Leave]))]
+    #[case::an_unknown_key_passes(&["x"], None)]
+    fn a_key_asks_the_shell(#[case] keys: &[&str], #[case] want: Option<Vec<Effect>>) {
+        let mut host = loaded();
+
+        let last = keys.iter().map(|name| pressed(&mut host, name)).last();
+
+        assert_eq!(last, Some(want));
+    }
+
+    #[test]
+    fn a_toggle_posts_for_the_workspace_read() {
+        let mut host = loaded();
+        host.press(Press::Pick("0".to_owned()), Some(WS));
+
+        let effect = host.press(Press::Toggle, Some(WS));
+
+        assert!(matches!(effect, Some(Effect::Post { ws, .. }) if ws == WS));
+    }
+
+    #[rstest]
+    #[case::read_workspace(WS, true)]
+    #[case::another("app-review-8", false)]
+    fn it_has_the_keys_only_over_the_rows_it_read(#[case] free: &str, #[case] want: bool) {
+        assert_eq!(loaded().focused(free), want);
+    }
 }
