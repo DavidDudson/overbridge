@@ -291,6 +291,29 @@ impl Port<'_> {
         ob_cli::needs_at(git, &revs, &checks)
     }
 
+    fn deliver_comments(&self) {
+        let Some(read) = self.rows() else {
+            return;
+        };
+        let delivered = crate::pr_comments::run(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            (&read.rows, read.complete),
+            |query| self.graphql(query),
+        );
+
+        for done in delivered {
+            let what = ("watch", "comments");
+            let note = match done.sent {
+                Some(0) => Note::idle(what, "no new comment"),
+                Some(_) => Note::done(what, "new comments put in the inbox"),
+                None => Note::idle(what, "the comments could not be delivered; asking again"),
+            };
+            self.record(&note.ws(&done.target.ws).target(&done.target.key));
+        }
+    }
+
     fn refresh_main_ci(&self) {
         let Some((root, slugs)) = self
             .run
@@ -863,6 +886,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         let report = watch_tick(&mut port);
         run.machine
             .keep_watch(status_of(&port.state(), &report, epoch_ms()));
+        port.deliver_comments();
         port.refresh_main_ci();
         report
     });

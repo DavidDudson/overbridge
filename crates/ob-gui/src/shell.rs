@@ -203,6 +203,8 @@ mod popover_host;
 mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "review_sidebar.rs"]
+mod review_sidebar;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "screensaver_host.rs"]
@@ -602,7 +604,8 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
-        let (entries, changelog) = changelog_host::load(&root, launch.stub.is_some());
+        let keep = launch.stub.is_none() && !cfg!(test);
+        let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
@@ -640,7 +643,7 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews: ReviewsHost::new(root.clone(), daemon.clone()),
+            reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
@@ -650,7 +653,7 @@ impl Shell {
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
-            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
+            screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -1401,11 +1404,13 @@ impl Shell {
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
+                // only the review diff keeps viewed marks
                 Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
                 | Effect::PendingSave { .. }
                 | Effect::PendingDiscard { .. }
                 | Effect::PendingSubmit { .. }
+                | Effect::Viewed { .. }
                 | Effect::None => {}
             }
         }
@@ -2657,6 +2662,7 @@ impl Shell {
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
                 Place::Artifacts
             }
+            Overlay::None if browser_host::comments_view::live(self).is_some() => Place::Browser,
             Overlay::None => Place::List,
         }
     }
@@ -2711,7 +2717,11 @@ impl Shell {
                 .iter()
                 .filter(|card| !card.review)
                 .count(),
-            Screen::Reviews => self.controller.review_count(),
+            Screen::Reviews => self
+                .tabs
+                .prs()
+                .asked_count()
+                .saturating_add(review_sidebar::unlisted(self).len()),
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
@@ -3233,6 +3243,14 @@ impl Shell {
         }
         if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
             reviews_host::ask_thread_write(self, window, cx);
+            return true;
+        }
+        if tab == Tab::Prs
+            && !matches!(key.name.as_str(), "q" | "escape")
+            && !self.reviews.diff.full()
+            && self.controller.expand_reviews()
+        {
+            cx.notify();
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -4294,7 +4312,7 @@ impl Shell {
             }
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
-            return Some(reviews_host::reviews_area(self, &rows, window, cx));
+            return Some(reviews_host::reviews_area(self, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
             return Some(self.checks_area(cx));
@@ -5901,7 +5919,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if artifacts_host::comments_view::key(self, &key, keystroke.key_char.as_deref(), cx) {
+        if self.side_comment_key(&key, keystroke.key_char.as_deref(), window, cx) {
             cx.notify();
             return;
         }
@@ -5971,6 +5989,20 @@ impl Shell {
         self.press_list(&key, window, cx);
     }
 
+    /// A key for the comments on what a side shows: the artifacts first, unless the browser is engaged.
+    fn side_comment_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        (browser_host::comments_view::engaged(self)
+            && browser_host::comments_view::key(self, key, typed, window, cx))
+            || artifacts_host::comments_view::key(self, key, typed, cx)
+            || browser_host::comments_view::key(self, key, typed, window, cx)
+    }
+
     /// The keys taken before any surface: help, and a repeat that would give a merge its own confirming press.
     fn takes_early(&mut self, event: &KeyDownEvent, key: &Key, cx: &mut Context<'_, Self>) -> bool {
         if self.typing() {
@@ -6021,6 +6053,21 @@ impl Shell {
         }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
+        // a workspace key acts on the selected PR's workspace, never on one the list does not mark
+        if self.open_tab() == Some(Tab::Prs) {
+            let ws = self.tabs.prs().review_workspace().map(str::to_owned);
+            let acts = Controller::acts_on_selected(key);
+            let point = if acts {
+                Controller::reveal_review
+            } else {
+                Controller::point_at
+            };
+            let marked = ws.is_some_and(|ws| point(&mut self.controller, &ws));
+            if !marked && acts {
+                cx.notify();
+                return;
+            }
+        }
         let outcome = self.controller.press(key);
         let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
@@ -6269,11 +6316,11 @@ impl Shell {
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let screen = self
-            .stub
-            .as_ref()
-            .and_then(|stub| stub.scenario().opens())
-            .and_then(Tab::from_name);
+        let scenario = self.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+        if scenario == Some(Scenario::Screensaver) {
+            screensaver_host::open(self, window, cx);
+        }
+        let screen = scenario.and_then(Scenario::opens).and_then(Tab::from_name);
         if let Some(tab) = screen {
             self.toggle_tab(tab, window, cx);
         }
@@ -6457,6 +6504,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
+            review_sidebar::reveal_workspace(self);
+            return;
+        }
         let cursor = self
             .controller
             .workspaces()
@@ -6471,22 +6522,34 @@ impl Shell {
         }
     }
 
+    fn review_list(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let listed = self.listed_pull_requests();
+        let pointer = list_pointer(cx, listed, self.link.state());
+
+        review_sidebar::body(self, width, &pointer, window, cx).into_any_element()
+    }
+
+    /// The workspace whose hover card shows.
+    fn peeked(&self, keyboard: bool) -> Option<&str> {
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
+
+        match self.popover.open() {
+            Some(Hung::Card(ws)) => Some(ws.as_str()),
+            Some(_) => None,
+            None => self.controller.peek(keyboard),
+        }
+        .filter(|_| !covered)
+    }
+
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
-        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
-
         let view = workspace_list::View {
             keyboard,
             compact: self.controller.compact(),
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
-            peek: match self.popover.open() {
-                Some(Hung::Card(ws)) => Some(ws.as_str()),
-                Some(_) => None,
-                None => self.controller.peek(keyboard),
-            }
-            .filter(|_| !covered),
+            peek: self.peeked(keyboard),
             scroll: &self.list_scroll,
             leaving: &self.removals.leaving,
         };
@@ -6695,13 +6758,13 @@ impl Shell {
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .child(self.search.row(&self.theme))
             .children(self.list_status())
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(self.workspace_list(window, cx)),
-            )
+            .child(div().flex_1().min_h_0().overflow_hidden().child(
+                if self.controller.screen() == Screen::Reviews {
+                    self.review_list(width, window, cx)
+                } else {
+                    self.workspace_list(window, cx)
+                },
+            ))
             .children(self.list_note())
             .child(
                 div()
@@ -6828,18 +6891,13 @@ impl Shell {
             .children(orchestrating.then(|| self.list_status()).flatten())
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(
-                (orchestrating || self.controller.column_shown() == Column::Gone)
-                    .then(|| self.list_note())
-                    .flatten(),
-            );
+            .children(orchestrating.then(|| self.list_note()).flatten());
         div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .children(match self.controller.column_shown() {
-                Column::Gone => None,
                 column if orchestrating || column == Column::Rail => {
                     Some(self.rail_column(orchestrating, cx))
                 }

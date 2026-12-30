@@ -122,7 +122,10 @@ pub use prs::{
 };
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
-pub use reviews::ReviewTarget;
+pub use reviews::{
+    Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
+    Standing,
+};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;

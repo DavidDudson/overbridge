@@ -7,7 +7,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
     DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
-    DIFF_RELOAD, DIFF_THREADS,
+    DIFF_RELOAD, DIFF_SINCE_VIEW, DIFF_THREADS, DIFF_VIEWED,
 };
 use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
 
@@ -93,17 +93,73 @@ fn churn_control(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> Control {
     }
 }
 
-/// Churn, then the layout.
+/// Marks what is at the cursor viewed, and narrows the diff to what is not.
+fn viewed_controls(pane: &DiffPane, theme: &Theme, on_pick: &OnPick) -> [Control; 2] {
+    let since = pane.state().since_view();
+    let count = pane.state().viewed_count();
+    let narrowed = if since {
+        format!("Since last view \u{b7} {count} viewed hidden")
+    } else {
+        "Since last view".to_owned()
+    };
+    let control = |id, selector: &'static str, label: String, command, on: bool| {
+        let click = Rc::clone(on_pick);
+        let button = Button::new(selector, label.clone(), theme)
+            .in_bar()
+            .variant(if on {
+                Variant::Secondary
+            } else {
+                Variant::Ghost
+            })
+            .on_press(id, move |_, window, cx| {
+                click(Pick::Command(command), window, cx);
+            });
+        Control {
+            width: button_width(&label),
+            inline: div()
+                .debug_selector(move || selector.to_owned())
+                .child(button)
+                .into_any_element(),
+            entries: vec![picks(Item::new(label).checked(on), id, on_pick, command)],
+        }
+    };
+    [
+        control(
+            DIFF_VIEWED,
+            "diff-viewed",
+            "Viewed".to_owned(),
+            Command::Viewed,
+            false,
+        ),
+        control(
+            DIFF_SINCE_VIEW,
+            "diff-since-view",
+            narrowed,
+            Command::SinceView,
+            since,
+        ),
+    ]
+}
+
+/// The viewed marks where they are kept, churn, then the layout.
 pub(super) fn view_controls(
     layout_id: &'static str,
     pane: &DiffPane,
     theme: &Theme,
     on_pick: &OnPick,
 ) -> Vec<Control> {
-    vec![
-        churn_control(pane, theme, on_pick),
-        layout_control(layout_id, pane, theme, on_pick),
-    ]
+    let viewed = pane
+        .state()
+        .keeps_viewed()
+        .then(|| viewed_controls(pane, theme, on_pick));
+    viewed
+        .into_iter()
+        .flatten()
+        .chain([
+            churn_control(pane, theme, on_pick),
+            layout_control(layout_id, pane, theme, on_pick),
+        ])
+        .collect()
 }
 
 /// The context width while there is one to change, then the item names.

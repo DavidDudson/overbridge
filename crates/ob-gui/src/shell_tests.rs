@@ -1454,12 +1454,6 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
                 cx.notify();
             });
             cx.run_until_parked();
-            // The Reviews screen starts with the sidebar collapsed.
-            shell.update(cx, |shell, cx| {
-                shell.controller.toggle_sidebar();
-                cx.notify();
-            });
-            cx.run_until_parked();
             let card = cx.debug_bounds("card-work").expect("a card");
             cx.simulate_click(card.center(), gpui::Modifiers::default());
             cx.run_until_parked();
@@ -3266,6 +3260,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
             .pane()
             .is_some_and(|pane| pane.rows() > 1)
     });
+    let carded = cx.debug_bounds("pr-app#7").is_some();
     cx.simulate_keystrokes("shift-d");
     cx.run_until_parked();
     let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
@@ -3283,8 +3278,8 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     });
 
     assert_eq!(
-        (read, full, away, back, compact),
-        (true, true, true, false, true)
+        (read, carded, full, away, back, compact),
+        (true, true, true, false, false, true)
     );
 }
 

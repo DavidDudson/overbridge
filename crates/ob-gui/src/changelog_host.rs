@@ -12,10 +12,10 @@ use crate::changelog_view::{self, OnSide};
 use crate::controls::view_header::ViewHeader;
 use crate::tabs::Tab;
 
-/// The pane and what was seen of it. A stub window keeps nothing.
-pub(super) fn load(root: &Path, stubbed: bool) -> (ChangelogPane, State) {
+/// The pane and what was seen of it, which is written back only with `keep`.
+pub(super) fn load(root: &Path, keep: bool) -> (ChangelogPane, State) {
     let entries = ChangelogPane::new(notes());
-    let state = State::load(root, !stubbed && !cfg!(test), &entries);
+    let state = State::load(root, keep, &entries);
     (entries, state)
 }
 

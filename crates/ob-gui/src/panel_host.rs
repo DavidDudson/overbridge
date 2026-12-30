@@ -253,7 +253,8 @@ fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
                 | Effect::PendingSave { .. }
                 | Effect::PendingDiscard { .. }
                 | Effect::PendingSubmit { .. }
-                | Effect::Edit { .. } => {}
+                | Effect::Edit { .. }
+                | Effect::Viewed { .. } => {}
             }
             picked
         })

@@ -8,6 +8,7 @@
 )]
 
 pub mod body;
+pub mod config;
 pub mod craft;
 pub mod effect;
 pub mod fleet;
@@ -19,5 +20,6 @@ pub mod sim;
 pub mod sky;
 mod surface;
 
+pub use config::ScreensaverSection;
 pub use pen::Point;
 pub use surface::{Area, DrawList, Image, Ink, Op, Sprite, SpriteKey, Sprites, Surface};

@@ -29,7 +29,18 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Screensaver
 
-The moon button in the title bar, or **Start screensaver** in the command palette, covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+After 5 idle minutes the window is covered with a picture of your workspaces, each a craft at the planet for its stage. The moon button in the title bar, or **Start screensaver** in the command palette, shows it at once. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+
+Set it in the `screensaver` section of the root `config.yml`, and restart the window to apply it:
+
+```yaml
+screensaver:
+  enabled: true   # false: it starts only from the palette
+  idle: 5m        # how long without input starts it
+  labels: true    # false: craft carry no item id or workspace name
+  races:          # pin a repo's alien race; others get one from the repo name
+    app: stonekin # tallybacks, wardclaws, weavers, haulwhales, drifters, quillwings or stonekin
+```
 
 {{<demo name="gui-screensaver" />}}
 
@@ -62,6 +73,10 @@ The size menu beside the address bar sets the page's real viewport: Fill (the si
 The browser is headless, uses the workspace's own profile and draws only while its side is on screen. It closes after `browser.idle-close-minutes` hidden, and its memory is shown beside the address bar, apart from the window's. It needs `chromium` on the `PATH`, or `OVERBRIDGE_BROWSER_BIN`. Close a window from `overbridge browser open` for the same workspace first, since only one browser can hold a profile.
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
+
+**Comment** beside the address bar, or `c` while the page does not have the keyboard, turns on picking: the element under the pointer is outlined, and a click on it takes what should change. Each comment gets a numbered pin on the page and a line under it, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the page's address and size and each element's selector and text, marked as data from the page, and shows them **With the agent**. A comment turns **Done** when its element changes or goes. Comments last until the window closes.
+
+{{<demo name="gui-page-comments" />}}
 
 ## Panels in their own window
 
@@ -109,9 +124,15 @@ The diff header switches the layout. **Churn** shows how many files and hunks ar
 
 ## Your pull requests
 
-The Reviews screen lists your own pull requests beside the reviews asked of you. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack and `r` reads the list again. A silenced row is marked, and an action that fails stays on screen until the next one.
+The Reviews screen's sidebar lists the reviews asked of you, and your own pull requests under **Yours**, as cards in folding sections. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
+
+{{<demo name="gui-review-sidebar" />}}
 
 {{<demo name="gui-pr-list" />}}
+
+In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked, plus any marked hunk with an unresolved thread or a flagged risk. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
+
+{{<demo name="gui-viewed" />}}
 
 The buttons under the list act on the selected pull request, with or without a workspace: merge, mark ready, update the branch, rerun failed checks and auto-merge, as far as its state allows. Merging takes two presses, and so does auto-merge on a ready pull request. A pull request higher in a stack can't merge before the ones below it. Watch or pause and wake act only on pull requests overbridge already watches.
 

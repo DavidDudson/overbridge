@@ -7,6 +7,7 @@
 mod blocker;
 mod cause;
 mod cleanup_mark;
+mod comments;
 mod config;
 mod digest;
 mod entries;
@@ -28,6 +29,10 @@ pub use blocker::{
 };
 pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
+pub use comments::{
+    CommentLedger, CommentTarget, PostedComment, PrLedger, comment_body, comment_summary,
+    comment_targets, comments_query, fresh_comments, parse_comments,
+};
 pub use config::{LastSession, NudgeConfig, Session, Sessions, WatchConfig};
 pub use digest::{DigestSource, age_text, digest_of};
 pub use entries::{
