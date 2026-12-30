@@ -27,8 +27,8 @@ type Change = fn(&mut Vec<Task>) -> Result<(), Refusal>;
 #[case::on_itself(|tasks: &mut Vec<Task>| dep(tasks, 2, 2), Refusal::OnItself(2))]
 #[case::cycle(|tasks: &mut Vec<Task>| dep(tasks, 1, 3), Refusal::Cycle { id: 1, on: 3 })]
 #[case::waiting(|tasks: &mut Vec<Task>| start(tasks, 2, "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
-#[case::no_note(|tasks: &mut Vec<Task>| resolve(tasks, 1, TaskResult::Failed, Some(" "), "t1"), Refusal::NoNote("failed".into()))]
-#[case::done_too_early(|tasks: &mut Vec<Task>| resolve(tasks, 2, TaskResult::Done, None, "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
+#[case::no_note(|tasks: &mut Vec<Task>| resolve(tasks, 1, TaskResult::Failed, (Some(" "), None), "t1"), Refusal::NoNote("failed".into()))]
+#[case::done_too_early(|tasks: &mut Vec<Task>| resolve(tasks, 2, TaskResult::Done, (None, None), "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
 #[case::no_title(
     |tasks: &mut Vec<Task>| add(tasks, &New { title: "  ", kind: TaskKind::Ack, after: &[] }, "t1").map(drop),
     Refusal::NoTitle
@@ -51,7 +51,7 @@ fn only_a_met_dependency_lets_the_next_task_start(
     #[case] starts: bool,
 ) {
     let mut tasks = chain();
-    resolve(&mut tasks, 1, result, Some("why"), "t1").expect("resolve");
+    resolve(&mut tasks, 1, result, (Some("why"), None), "t1").expect("resolve");
 
     assert_eq!(start(&mut tasks, 2, "t2").is_ok(), starts);
 }
@@ -73,7 +73,7 @@ fn a_title_is_kept_on_one_line() {
 #[test]
 fn starting_a_resolved_task_reopens_it() {
     let mut tasks = chain();
-    resolve(&mut tasks, 1, TaskResult::Done, None, "t1").expect("resolve");
+    resolve(&mut tasks, 1, TaskResult::Done, (None, None), "t1").expect("resolve");
 
     start(&mut tasks, 1, "t2").expect("start");
 
@@ -106,7 +106,7 @@ fn status_splits_left_blocked_and_criteria() {
         (6, TaskResult::Obsolete, Some("cut")),
         (7, TaskResult::Blocked, Some("later")),
     ] {
-        resolve(&mut tasks, id, result, note, "t1").expect("resolve");
+        resolve(&mut tasks, id, result, (note, None), "t1").expect("resolve");
     }
 
     let want: TaskStatus = serde_json::from_str(
@@ -149,7 +149,7 @@ fn rows_keep_every_task_in_order_and_count_done_like_the_heading() {
         (2, TaskResult::Skipped, Some("cut")),
         (4, TaskResult::Done, None),
     ] {
-        resolve(&mut tasks, id, result, note, "t2").expect("resolve");
+        resolve(&mut tasks, id, result, (note, None), "t2").expect("resolve");
     }
     let want: Vec<TaskRow> = serde_json::from_str(
         r#"[
@@ -185,7 +185,7 @@ fn open_tasks_after_the_first_resolves(#[case] result: Option<TaskResult>, #[cas
     let mut tasks = chain();
 
     if let Some(result) = result {
-        resolve(&mut tasks, 1, result, Some("why"), "t1").expect("resolve");
+        resolve(&mut tasks, 1, result, (Some("why"), None), "t1").expect("resolve");
     }
 
     let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
@@ -197,8 +197,8 @@ fn open_tasks_after_the_first_resolves(#[case] result: Option<TaskResult>, #[cas
 fn a_met_task_frees_what_follows_it_from_a_blocked_one() {
     let mut tasks = chain();
 
-    resolve(&mut tasks, 1, TaskResult::Blocked, Some("why"), "t1").expect("resolve");
-    resolve(&mut tasks, 2, TaskResult::Skipped, Some("why"), "t1").expect("resolve");
+    resolve(&mut tasks, 1, TaskResult::Blocked, (Some("why"), None), "t1").expect("resolve");
+    resolve(&mut tasks, 2, TaskResult::Skipped, (Some("why"), None), "t1").expect("resolve");
 
     let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
 
@@ -276,7 +276,7 @@ fn a_raised_source_keeps_one_task_and_reopens_only_a_done_one(
 
     assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t0"), Ok(1));
     if let Some(result) = resolved_as {
-        assert_eq!(resolve(&mut tasks, 1, result, Some("why"), "t1"), Ok(()));
+        assert_eq!(resolve(&mut tasks, 1, result, (Some("why"), None), "t1"), Ok(()));
     }
     assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t2"), Ok(1));
 
@@ -287,4 +287,122 @@ fn a_raised_source_keeps_one_task_and_reopens_only_a_done_one(
             .collect::<Vec<_>>(),
         [(1, open)]
     );
+}
+
+fn comment(id: &str) -> TaskComment {
+    TaskComment {
+        id: id.into(),
+        label: format!("comment {id}"),
+        url: "https://g/x".into(),
+        outcome: None,
+        extra: Extra::new(),
+    }
+}
+
+fn outcomes(tasks: &[Task]) -> Vec<Option<CommentOutcome>> {
+    tasks[0]
+        .comments
+        .iter()
+        .map(|comment| comment.outcome.clone())
+        .collect()
+}
+
+/// Triage task 1 holding comments `a` and `b`.
+fn filed() -> Vec<Task> {
+    let mut tasks = Vec::new();
+    let held = [comment("a"), comment("b")];
+    file_comments(&mut tasks, "review:o/r#1", "triage", &held, "t0").expect("file");
+
+    tasks
+}
+
+/// `filed` with `a` to be fixed by task 2 and `b` declined.
+fn triaged() -> Vec<Task> {
+    let mut tasks = filed();
+
+    assert_eq!(
+        triage(&mut tasks, 1, "a", Verdict::Fix(None), "t1"),
+        Ok(Some(2))
+    );
+    assert_eq!(
+        resolve(&mut tasks, 1, TaskResult::Done, (None, None), "t1"),
+        Err(Refusal::Untriaged { id: 1, count: 1 })
+    );
+    assert_eq!(
+        triage(&mut tasks, 1, "b", Verdict::Decline("intended"), "t1"),
+        Ok(None)
+    );
+
+    tasks
+}
+
+#[test]
+fn a_fix_is_linked_met_with_its_commit_and_a_decline_keeps_its_reason() {
+    let mut tasks = triaged();
+
+    assert_eq!(
+        resolve(&mut tasks, 1, TaskResult::Done, (None, None), "t1"),
+        Ok(())
+    );
+    assert_eq!(
+        resolve(&mut tasks, 2, TaskResult::Done, (None, None), "t2"),
+        Err(Refusal::NoCommit(2))
+    );
+    assert_eq!(
+        resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2"),
+        Ok(())
+    );
+
+    assert_eq!(tasks[1].source.as_deref(), Some("fix:a"));
+    assert_eq!(
+        outcomes(&tasks),
+        [
+            Some(CommentOutcome::Met {
+                task: 2,
+                commit: "1a2b3c4".into()
+            }),
+            Some(CommentOutcome::Declined {
+                reason: "intended".into()
+            }),
+        ]
+    );
+}
+
+#[test]
+fn reopening_a_fix_task_unmeets_its_comment() {
+    let mut tasks = triaged();
+    resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2").expect("met");
+
+    assert_eq!(start(&mut tasks, 2, "t3"), Ok(()));
+    assert_eq!(outcomes(&tasks)[0], Some(CommentOutcome::Fix { task: 2 }));
+}
+
+#[rstest]
+#[case::unknown_comment("z", Verdict::Fix(None), Refusal::NoComment { id: 1, comment: "z".into() })]
+#[case::no_reason("b", Verdict::Decline(" "), Refusal::NoReason)]
+#[case::already_being_fixed("a", Verdict::Decline("no"), Refusal::HasFix { comment: "a".into(), task: 2 })]
+fn a_refused_triage_leaves_the_list_alone(
+    #[case] on: &str,
+    #[case] verdict: Verdict<'static>,
+    #[case] why: Refusal,
+) {
+    let mut tasks = filed();
+    triage(&mut tasks, 1, "a", Verdict::Fix(None), "t1").expect("fix");
+    let before = tasks.clone();
+
+    assert_eq!(triage(&mut tasks, 1, on, verdict, "t2"), Err(why));
+    assert_eq!(tasks, before);
+}
+
+#[rstest]
+#[case::seen_again("a", false)]
+#[case::new_one("c", true)]
+fn only_a_new_comment_reopens_the_triage_task(#[case] id: &str, #[case] open: bool) {
+    let mut tasks = filed();
+    resolve(&mut tasks, 1, TaskResult::Skipped, (Some("why"), None), "t1").expect("skip");
+
+    let got = file_comments(&mut tasks, "review:o/r#1", "triage", &[comment(id)], "t2");
+
+    assert_eq!(got, Ok(1));
+    assert_eq!(tasks[0].resolution.is_none(), open);
 }

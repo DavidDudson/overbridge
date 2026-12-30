@@ -134,6 +134,8 @@ that is only behind is left alone. `BLOCKED` with no conflicts is just CI or app
 clone lacks the commits) says nothing: check with `git merge-tree --write-tree HEAD origin/<default-branch>`, which exits 1 on a
 conflict. `next.action` names the step after that.
 
+Posted comments already sit on a triage task ("Review comments" in `../workspace/tasks.md`): triage them there as you decide each one.
+
 A conflict is a task: add it with `mcp__overbridge__task_add {"title": "<pr>: merge conflicts", "kind": "conflict"}` unless `mcp__overbridge__task_ls` already lists one. Resolve it once the merge is committed. The task rules are in `../workspace/tasks.md` (from this skill's folder).
 
 ## 1. Read the comments

@@ -272,6 +272,70 @@
       ],
       "type": "object"
     },
+    "CommentOutcome": {
+      "description": "What triage made of one review comment.",
+      "oneOf": [
+        {
+          "description": "Task `task` fixes it.",
+          "properties": {
+            "result": {
+              "const": "fix",
+              "type": "string"
+            },
+            "task": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "result",
+            "task"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Task `task` fixed it in `commit`.",
+          "properties": {
+            "commit": {
+              "type": "string"
+            },
+            "result": {
+              "const": "met",
+              "type": "string"
+            },
+            "task": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "result",
+            "task",
+            "commit"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Left as it is, and why.",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "result": {
+              "const": "declined",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "DroppedRepo": {
       "additionalProperties": true,
       "description": "A repo whose worktree `icebox --drop-worktree` removed.",
@@ -696,6 +760,13 @@
           },
           "type": "array"
         },
+        "comments": {
+          "description": "The review comments a triage task answers for.",
+          "items": {
+            "$ref": "#/$defs/TaskComment"
+          },
+          "type": "array"
+        },
         "created": {
           "type": "string"
         },
@@ -739,6 +810,39 @@
         "title",
         "kind",
         "created"
+      ],
+      "type": "object"
+    },
+    "TaskComment": {
+      "additionalProperties": true,
+      "description": "One posted review comment a triage task holds.",
+      "properties": {
+        "id": {
+          "description": "GitHub node id.",
+          "type": "string"
+        },
+        "label": {
+          "description": "Author, PR and place, on one line. The text stays in the inbox.",
+          "type": "string"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommentOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "url"
       ],
       "type": "object"
     },

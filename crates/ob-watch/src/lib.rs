@@ -31,6 +31,7 @@ pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
 pub use comments::{
     CommentLedger, CommentTarget, PostedComment, PrLedger, comment_body, comment_summary,
+    task_comment,
     comment_targets, comments_query, fresh_comments, parse_comments,
 };
 pub use config::{LastSession, NudgeConfig, Session, Sessions, WatchConfig};

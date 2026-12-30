@@ -2,7 +2,7 @@
 
 use ob_proto::Extra;
 use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskRow, TaskStatus};
-use ob_proto::state::{Resolution, Task, TaskKind, TaskResult};
+use ob_proto::state::{CommentOutcome, Resolution, Task, TaskComment, TaskKind, TaskResult};
 use serde::Deserialize as _;
 use serde_json::Value;
 
@@ -23,6 +23,28 @@ pub enum Refusal {
     Waiting { id: u64, on: Vec<u64> },
     #[error("resolving as {0} needs a note")]
     NoNote(String),
+    #[error("task {id} has {count} comment(s) without an outcome")]
+    Untriaged { id: u64, count: usize },
+    #[error("task {0} fixes a review comment: pass --commit <sha>")]
+    NoCommit(u64),
+    #[error("'{0}' is not a commit id (7 to 40 hex digits)")]
+    BadCommit(String),
+    #[error("--commit is only for finishing a task that fixes a review comment, not task {0}")]
+    StrayCommit(u64),
+    #[error("task {id} holds no comment '{comment}'")]
+    NoComment { id: u64, comment: String },
+    #[error("comment '{comment}' already has fix task {task}")]
+    HasFix { comment: String, task: u64 },
+    #[error("declining a comment needs a reason (--note)")]
+    NoReason,
+}
+
+/// What triage says of one comment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict<'a> {
+    /// Open a fix task, titled after the comment when `None`.
+    Fix(Option<&'a str>),
+    Decline(&'a str),
 }
 
 fn list(ids: &[u64]) -> String {
@@ -126,6 +148,7 @@ pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refus
         started_at: None,
         resolution: None,
         source: None,
+        comments: Vec::new(),
         extra: Extra::new(),
     });
 
@@ -163,6 +186,150 @@ pub fn raise(
     Ok(id)
 }
 
+/// The triage task of `source`, holding `comments`: added when missing, reopened when one of them is new.
+///
+/// # Errors
+/// An empty title.
+pub fn file_comments(
+    tasks: &mut Vec<Task>,
+    source: &str,
+    title: &str,
+    comments: &[TaskComment],
+    now: &str,
+) -> Result<u64, Refusal> {
+    let held = tasks
+        .iter()
+        .find(|task| task.source.as_deref() == Some(source))
+        .map(|task| task.id);
+    let id = match held {
+        Some(id) => id,
+        None => raise(
+            tasks,
+            source,
+            &New {
+                title,
+                kind: TaskKind::Ack,
+                after: &[],
+            },
+            now,
+        )?,
+    };
+    let task = find_mut(tasks, id)?;
+    let fresh: Vec<TaskComment> = comments
+        .iter()
+        .filter(|new| task.comments.iter().all(|old| old.id != new.id))
+        .cloned()
+        .collect();
+
+    if !fresh.is_empty() {
+        task.comments.extend(fresh);
+        task.resolution = None;
+        task.started_at = None;
+    }
+
+    Ok(id)
+}
+
+/// Records the outcome of one comment of triage task `id`; answers the fix task it added.
+///
+/// # Errors
+/// An unknown task or comment, a decline with no reason, or a comment already fixed or being fixed.
+pub fn triage(
+    tasks: &mut Vec<Task>,
+    id: u64,
+    comment: &str,
+    verdict: Verdict<'_>,
+    now: &str,
+) -> Result<Option<u64>, Refusal> {
+    let missing = || Refusal::NoComment {
+        id,
+        comment: comment.to_owned(),
+    };
+    let held = find(tasks, id)?
+        .comments
+        .iter()
+        .find(|held| held.id == comment)
+        .ok_or_else(missing)?;
+
+    match held.outcome {
+        // a fix task given up on can be replaced
+        Some(CommentOutcome::Fix { task })
+            if !find(tasks, task).is_ok_and(|fix| {
+                matches!(
+                    result_of(fix),
+                    Some(TaskResult::Skipped | TaskResult::Obsolete)
+                )
+            }) =>
+        {
+            return Err(Refusal::HasFix {
+                comment: comment.to_owned(),
+                task,
+            });
+        }
+        Some(CommentOutcome::Met { task, .. }) => {
+            return Err(Refusal::HasFix {
+                comment: comment.to_owned(),
+                task,
+            });
+        }
+        _ => {}
+    }
+    let (outcome, added) = match verdict {
+        Verdict::Decline(reason) => {
+            let reason = reason.trim();
+
+            if reason.is_empty() {
+                return Err(Refusal::NoReason);
+            }
+            let declined = CommentOutcome::Declined {
+                reason: reason.to_owned(),
+            };
+
+            (declined, None)
+        }
+        Verdict::Fix(title) => {
+            let title = title.map_or_else(|| format!("fix: {}", held.label), str::to_owned);
+            let fix = add(
+                tasks,
+                &New {
+                    title: &title,
+                    kind: TaskKind::Impl,
+                    after: &[],
+                },
+                now,
+            )?;
+            find_mut(tasks, fix)?.source = Some(format!("fix:{comment}"));
+
+            (CommentOutcome::Fix { task: fix }, Some(fix))
+        }
+    };
+
+    if let Some(held) = find_mut(tasks, id)?
+        .comments
+        .iter_mut()
+        .find(|held| held.id == comment)
+    {
+        held.outcome = Some(outcome);
+    }
+
+    Ok(added)
+}
+
+/// The outcome of the comment that task `id` fixes.
+fn fixed_by(tasks: &mut [Task], id: u64) -> Option<&mut CommentOutcome> {
+    tasks
+        .iter_mut()
+        .flat_map(|task| &mut task.comments)
+        .filter_map(|comment| comment.outcome.as_mut())
+        .find(|outcome| {
+            matches!(outcome, CommentOutcome::Fix { task } | CommentOutcome::Met { task, .. } if *task == id)
+        })
+}
+
+fn is_commit(text: &str) -> bool {
+    (7..=40).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 /// # Errors
 /// An unknown id, or a dependency cycle.
 pub fn dep(tasks: &mut [Task], id: u64, on: u64) -> Result<(), Refusal> {
@@ -198,16 +365,25 @@ pub fn start(tasks: &mut [Task], id: u64, now: &str) -> Result<(), Refusal> {
     task.started_at = Some(now.to_owned());
     task.resolution = None;
 
+    if let Some(outcome) = fixed_by(tasks, id)
+        && matches!(outcome, CommentOutcome::Met { .. })
+    {
+        *outcome = CommentOutcome::Fix { task: id };
+    }
+
     Ok(())
 }
 
+/// `done` on a task that fixes a review comment marks the comment met in `commit`.
+///
 /// # Errors
-/// An unknown id, no note for anything but `done`, or `done` with an unmet dependency.
+/// An unknown id, no note for anything but `done`, `done` with an unmet dependency or an untriaged comment, or a
+/// `commit` that is missing, malformed or not asked for.
 pub fn resolve(
     tasks: &mut [Task],
     id: u64,
     result: TaskResult,
-    note: Option<&str>,
+    (note, commit): (Option<&str>, Option<&str>),
     now: &str,
 ) -> Result<(), Refusal> {
     let on = waiting_on(tasks, find(tasks, id)?);
@@ -219,6 +395,25 @@ pub fn resolve(
     if result == TaskResult::Done && !on.is_empty() {
         return Err(Refusal::Waiting { id, on });
     }
+    if result == TaskResult::Done {
+        let count = find(tasks, id)?
+            .comments
+            .iter()
+            .filter(|comment| comment.outcome.is_none())
+            .count();
+
+        if count > 0 {
+            return Err(Refusal::Untriaged { id, count });
+        }
+    }
+    let fixes = result == TaskResult::Done && fixed_by(tasks, id).is_some();
+
+    match commit {
+        None if fixes => return Err(Refusal::NoCommit(id)),
+        Some(_) if !fixes => return Err(Refusal::StrayCommit(id)),
+        Some(commit) if !is_commit(commit) => return Err(Refusal::BadCommit(commit.to_owned())),
+        _ => {}
+    }
     let task = find_mut(tasks, id)?;
     task.resolution = Some(Resolution {
         result,
@@ -226,6 +421,15 @@ pub fn resolve(
         at: now.to_owned(),
         extra: Extra::new(),
     });
+
+    if let Some(commit) = commit
+        && let Some(outcome) = fixed_by(tasks, id)
+    {
+        *outcome = CommentOutcome::Met {
+            task: id,
+            commit: commit.to_owned(),
+        };
+    }
 
     Ok(())
 }

@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use ob_proto::state::State;
+use ob_proto::Extra;
+use ob_proto::state::{State, TaskComment};
 use ob_time::parse_utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,6 +32,8 @@ pub struct PrLedger {
     pub from: u64,
     /// Ids of the comments delivered. An edit keeps its id, so it is not delivered again.
     pub seen: BTreeSet<String>,
+    /// Delivered comments not yet on a triage task: the workspace was away.
+    pub unfiled: Vec<TaskComment>,
 }
 
 /// What the comment pass keeps between ticks.
@@ -237,6 +240,24 @@ pub fn comment_summary(slug: &str, pr: u64, comment: &PostedComment) -> String {
     let kind = if comment.bot { " (bot)" } else { "" };
 
     format!("comment by {}{kind} on {slug}#{pr}", plain(&comment.author))
+}
+
+/// The comment as its triage task holds it, with no outcome yet.
+#[must_use]
+pub fn task_comment(slug: &str, pr: u64, comment: &PostedComment) -> TaskComment {
+    let place = comment.place.as_ref().map_or_else(String::new, |(path, line)| {
+        let line = line.map_or_else(String::new, |line| format!(":{line}"));
+
+        format!(" at {}{line}", plain(path))
+    });
+
+    TaskComment {
+        id: comment.id.clone(),
+        label: format!("{}{place}", comment_summary(slug, pr, comment)),
+        url: plain(&comment.url),
+        outcome: None,
+        extra: Extra::new(),
+    }
 }
 
 /// The event's body: where, the link, and the text quoted as data.

@@ -12,7 +12,7 @@ use ob_history::store::file_for;
 use ob_proto::Extra;
 use ob_proto::gui::TaskCounts;
 use ob_proto::history::{HistoryRecord, TasksRecord};
-use ob_proto::state::{Task, TaskKind};
+use ob_proto::state::{Task, TaskComment, TaskKind};
 use ob_task::New;
 use ob_time::iso_text;
 use serde_json::{Value, json};
@@ -152,6 +152,14 @@ fn title_of(text: &str) -> String {
     line.chars().take(TITLE_MAX).collect()
 }
 
+fn millis(pace: &impl Pace) -> u64 {
+    pace.now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 /// Opens or reopens the tasks `asked`.
 ///
 /// # Errors
@@ -160,12 +168,7 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
     if asked.is_empty() || !has_record(meta, ws)? {
         return Ok(());
     }
-    let ms = pace
-        .now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| u64::try_from(since.as_millis()).ok())
-        .unwrap_or(0);
+    let ms = millis(pace);
     let now = iso_text(ms);
 
     change_tasks(meta, ws, pace, ms, |tasks| {
@@ -180,6 +183,32 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
         }
 
         Ok(())
+    })
+}
+
+/// Puts the posted comments of PR `at` (`owner/name#n`) on its triage task, the one the watch's review cause raises.
+/// False when the workspace has no record to hold it yet.
+///
+/// # Errors
+/// The state file was not read or not written.
+pub fn file_comments(
+    meta: &Path,
+    ws: &str,
+    at: &str,
+    comments: &[TaskComment],
+    pace: &impl Pace,
+) -> Result<bool, TaskError> {
+    if !has_record(meta, ws)? {
+        return Ok(false);
+    }
+    let ms = millis(pace);
+    let now = iso_text(ms);
+    let title = format!("triage the review comments on {at}");
+
+    change_tasks(meta, ws, pace, ms, |tasks| {
+        ob_task::file_comments(tasks, &format!("review:{at}"), &title, comments, &now)
+            .map(|_| true)
+            .map_err(|why| why.to_string())
     })
 }
 

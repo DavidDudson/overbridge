@@ -97,6 +97,36 @@ fn a_removed_workspace_finds_its_comment_in_the_inbox() {
 }
 
 #[test]
+fn comments_wait_for_the_workspace_and_then_share_one_triage_task() {
+    let meta = tempfile::tempdir().unwrap();
+    let file = meta.path().join("state.json");
+    let tasks = || -> Vec<(String, Vec<String>)> {
+        let held: State = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        ob_inbox::tasks_of(&serde_json::to_value(&held.workspaces["low"]).unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|task| {
+                let comments = task.comments.into_iter().map(|one| one.id).collect();
+                (task.source.unwrap(), comments)
+            })
+            .collect()
+    };
+    let rows = rows("2027-01-01T00:00:00Z");
+    let mut away = state();
+    away.workspaces.clear();
+    std::fs::write(&file, serde_json::to_vec(&away).unwrap()).unwrap();
+
+    run(meta.path(), NOW, &away, (&rows, true), |_| reply());
+    std::fs::write(&file, serde_json::to_vec(&state()).unwrap()).unwrap();
+    run(meta.path(), NOW, &state(), (&rows, true), |_| reply());
+
+    assert_eq!(
+        tasks(),
+        [("review:acme/app#1".to_owned(), vec!["a".to_owned()])]
+    );
+}
+
+#[test]
 fn a_pr_that_did_not_move_is_not_read_and_a_failed_read_is_asked_again() {
     let meta = tempfile::tempdir().unwrap();
     let state = state();
