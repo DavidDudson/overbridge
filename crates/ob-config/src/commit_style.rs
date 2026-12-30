@@ -44,7 +44,10 @@ pub(crate) fn valid_subject(template: &str) -> bool {
             .is_some_and(|(name, tail)| PLACEHOLDERS.contains(&name) && !tail.contains('}'))
     });
 
-    literal_head && known && !template.contains(['\n', '\r', '$', '`', '"', '\'', '\\']) && template.contains("{summary}")
+    literal_head
+        && known
+        && !template.contains(['\n', '\r', '$', '`', '"', '\'', '\\'])
+        && template.contains("{summary}")
 }
 
 #[cfg(test)]
