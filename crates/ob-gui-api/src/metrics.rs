@@ -286,6 +286,7 @@ pub mod settings {
     pub const SIDE: f32 = 280.0;
     pub const BAR: f32 = 48.0;
     pub const NUMBER_FIELD: f32 = 112.0;
+    pub const REPO_ACTION: f32 = 120.0;
 }
 
 pub mod running {

@@ -17,7 +17,9 @@ time-mode = "report"
 # backend for Linux and macOS.
 # 304: +7 for png (fdeflate, flate2 and theirs), which `overbridge shot diff` decodes screenshots with (#3293); the
 # window's graph already holds it.
-max-unique-crates = 304
+# 305: +2 for the https ready check (#3663), rustls-native-certs and openssl-probe, so it trusts the system store as
+# the `curl` it replaces did.
+max-unique-crates = 305
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).

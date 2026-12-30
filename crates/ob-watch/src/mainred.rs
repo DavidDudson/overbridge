@@ -54,6 +54,13 @@ pub fn main_red_query(slugs: &[String]) -> String {
 }
 
 fn query(slugs: &[String], history: &str) -> String {
+    // the status read also asks for the name GitHub now gives each repo, which costs no points
+    let name_now = if history.is_empty() {
+        ""
+    } else {
+        "nameWithOwner "
+    };
+    let after_name = AFTER_NAME.replacen("){", &format!("){{{name_now}"), 1);
     let repos = slugs
         .iter()
         .filter(|slug| slug.parse::<RepoSlug>().is_ok())
@@ -61,7 +68,7 @@ fn query(slugs: &[String], history: &str) -> String {
         .map(|(index, slug)| {
             let (owner, name) = slug.split_once('/').unwrap_or_default();
             format!(
-                "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{AFTER_NAME}{history}{AFTER_HISTORY}",
+                "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{after_name}{history}{AFTER_HISTORY}",
                 alias(index)
             )
         })
@@ -439,6 +446,24 @@ pub fn read_main_red(
     parse_main_red(&out, &wanted).unwrap_or_default()
 }
 
+/// Each asked slug of a status reply that GitHub now knows by another name, with that name.
+#[must_use]
+pub fn renamed(out: &str, slugs: &[String]) -> BTreeMap<String, String> {
+    let body: Value = serde_json::from_str(out).unwrap_or_default();
+
+    wanted(slugs)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, slug)| {
+            let now = body
+                .pointer(&format!("/data/{}/nameWithOwner", alias(index)))?
+                .as_str()?;
+
+            (!now.eq_ignore_ascii_case(slug)).then(|| (slug.to_owned(), now.to_owned()))
+        })
+        .collect()
+}
+
 /// The slugs of a reply whose default branch head has no check.
 #[must_use]
 pub fn without_checks(out: &str, slugs: &[String]) -> BTreeSet<String> {
@@ -585,6 +610,22 @@ mod tests {
             ],
         };
         assert_eq!(got, Some(BTreeMap::from([("o/a".to_owned(), want)])));
+    }
+
+    #[test]
+    fn only_a_repo_answering_to_another_name_is_renamed() {
+        let reply = json!({"data": {
+            "r0": {"nameWithOwner": "O/A"},
+            "r1": {"nameWithOwner": "o/new"},
+            "r2": null,
+        }});
+
+        let got = renamed(&reply.to_string(), &slugs(&["o/a", "o/old", "o/gone"]));
+
+        assert_eq!(
+            got,
+            BTreeMap::from([("o/old".to_owned(), "o/new".to_owned())])
+        );
     }
 
     #[test]

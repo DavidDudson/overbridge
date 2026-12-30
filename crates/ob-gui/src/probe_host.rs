@@ -4,7 +4,7 @@
 use std::io::Write as _;
 
 use gpui::App;
-use ob_gui_views::{SettingsPane, ViewLine};
+use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
 use super::{Overlay, Shell};
 use crate::diff_column::Placement;
@@ -127,7 +127,13 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
         std::iter::once(value).chain(error)
     });
 
-    head.into_iter().chain(rows).collect()
+    let repos = (pane.page().id == REPOS_PAGE)
+        .then(|| pane.repo_rows())
+        .into_iter()
+        .flatten()
+        .map(|repo| format!("repo {} {}", repo.name, repo.on_github));
+
+    head.into_iter().chain(rows).chain(repos).collect()
 }
 
 fn text(line: &ViewLine) -> String {

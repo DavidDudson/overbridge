@@ -1,0 +1,29 @@
+# Drop a repo a workspace uses, asked about twice and gone only on save: `just gui-record settings-repos`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key ctrl+comma
+expect settings-page check-queue
+move 470 500
+scroll 30
+wait 800
+move 440 489
+click
+expect settings-page repos
+expect repo app Found
+
+move 943 371
+click
+expect settings-unsaved 0
+wait 1000
+move 943 371
+click
+expect repo app Will be dropped
+expect settings-unsaved 1
+wait 1000
+
+key ctrl+s
+expect settings-unsaved 0
+wait 2000

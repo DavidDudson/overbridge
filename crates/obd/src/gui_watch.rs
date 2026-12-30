@@ -74,6 +74,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "agent:@root".to_owned(),
             "departures".to_owned(),
             "repos".to_owned(),
+            "settings".to_owned(),
         ],
         "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
         "milestones.json" => vec!["milestones".to_owned()],
@@ -83,7 +84,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "limits.json" | "reclaim.json" => vec!["sidebar".to_owned()],
-        "main-ci.json" => vec!["sidebar".to_owned(), "repos".to_owned()],
+        "main-ci.json" => ["sidebar", "repos", "settings"].map(str::to_owned).to_vec(),
         "unreleased.json" => vec!["repos".to_owned()],
         "releases.json" => vec!["releases".to_owned()],
         ob_fs::gui_focus::ASKED => vec!["focus".to_owned()],
@@ -187,7 +188,12 @@ fn decorator_keys(name: &str) -> Vec<String> {
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
-        ROOT_DIR if matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json") => {
+        ROOT_DIR
+            if matches!(
+                name,
+                ob_config::ROOT_CONFIG_FILE | "app-settings.json" | "repos.toml"
+            ) =>
+        {
             vec!["settings".to_owned()]
         }
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
@@ -764,7 +770,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos"]
+        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
@@ -772,7 +778,7 @@ mod tests {
     #[case("", "level-mapping.json", &["worklist"])]
     #[case("", "milestones.json", &["milestones"])]
     #[case("", "limits.json", &["sidebar"])]
-    #[case("", "main-ci.json", &["sidebar", "repos"])]
+    #[case("", "main-ci.json", &["sidebar", "repos", "settings"])]
     #[case("", "reclaim.json", &["sidebar"])]
     #[case("", "gui-focus.json", &["focus"])]
     #[case("", "gui-current.json", &[])]
@@ -836,6 +842,7 @@ mod tests {
     #[case("elsewhere", "state.json", &[])]
     #[case("..", "config.yml", &["settings"])]
     #[case("..", "app-settings.json", &["settings"])]
+    #[case("..", "repos.toml", &["settings"])]
     #[case("..", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use ob_fs::{read_json, write_atomic};
 use ob_proto::state::State;
-use ob_watch::{MainCheck, MainRead, read_main_status, without_checks};
+use ob_watch::{MainCheck, MainRead, read_main_status, renamed, without_checks};
 use serde_json::{Value, json};
 
 const EVERY_MS: u64 = 300_000;
@@ -113,6 +113,23 @@ pub(crate) fn refresh(
             .cloned()
             .unwrap_or_else(|| json!([]))
     };
+    // by repo name, the slug GitHub redirects its registered one to
+    let moved = if read {
+        let renamed = renamed(&reply, &wanted);
+
+        json!(
+            repos
+                .iter()
+                .filter_map(|(repo, slug)| Some((repo.clone(), renamed.get(slug)?.clone())))
+                .collect::<BTreeMap<_, _>>()
+        )
+    } else {
+        stored
+            .as_ref()
+            .and_then(|stored| stored.get("moved"))
+            .cloned()
+            .unwrap_or_else(|| json!({}))
+    };
     let (at, rows) = found.map_or_else(
         || {
             let kept = stored_rows(stored.as_ref())
@@ -154,7 +171,7 @@ pub(crate) fn refresh(
             .and_then(Value::as_str)
             .is_some_and(|repo| held.contains(repo))
     });
-    let body = json!({ "at": at, "tried": now, "repos": shown, "others": others, "bare": bare })
+    let body = json!({ "at": at, "tried": now, "repos": shown, "others": others, "bare": bare, "moved": moved })
         .to_string();
 
     if let Err(err) = write_atomic(&path, body.as_bytes()) {
