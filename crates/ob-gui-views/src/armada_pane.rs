@@ -474,8 +474,8 @@ impl ArmadaPane {
         let before = self.shown_keys();
         let unread = self.view.model().is_none();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
-        // before the first read there is nothing to choose from, so a pick made early stands
         let listed = self.is_listed();
+        // before the first read there is nothing to choose from, so a pick made early stands
         if changed && self.view.model().is_some() && !listed {
             let first = self.armadas().find(|armada| !finished(armada));
             let first = first.or_else(|| self.armadas().next());
