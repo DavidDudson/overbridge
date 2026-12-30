@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use ob_shellview::shell_quote;
 use serde_json::{Map, Value as Json, json};
 
 use crate::plugins::PluginSettings;
@@ -92,20 +91,27 @@ pub struct HookSettings<'set> {
     pub prompt_seconds: Option<u64>,
 }
 
-fn command_line(words: &[&str]) -> String {
-    words
-        .iter()
-        .map(|word| shell_quote(word))
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Exec form: with `args`, Claude starts `bin` itself and no shell.
+fn command_hook(bin: &str, args: &[&str], timeout: u64) -> Json {
+    json!({ "type": "command", "command": bin, "args": args, "timeout": timeout })
+}
+
+fn waiter(bin: &str, args: &[&str]) -> Json {
+    json!({
+        "type": "command",
+        "command": bin,
+        "args": args,
+        "asyncRewake": true,
+        "timeout": INBOX_WAIT_SECONDS,
+    })
 }
 
 fn permission_gate(bin: &str, seconds: u64) -> Json {
-    json!({
-        "type": "command",
-        "command": command_line(&[bin, "permission-gate"]),
-        "timeout": seconds.saturating_add(GATE_SLACK_SECONDS),
-    })
+    command_hook(
+        bin,
+        &["permission-gate"],
+        seconds.saturating_add(GATE_SLACK_SECONDS),
+    )
 }
 
 /// All run by `ob-hook`; no binary means no hooks.
@@ -114,31 +120,21 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     let Some(bin) = settings.bin else {
         return json!({});
     };
-    let hook = |sub: &str, timeout: u64| {
-        let mut words = vec![bin];
-
-        if sub != "hook" {
-            words.push(sub);
-        }
-
-        if sub == "guard" {
-            words.push("--record");
-        }
-
-        json!({ "type": "command", "command": command_line(&words), "timeout": timeout })
-    };
+    let recorder = |timeout: u64| command_hook(bin, &[], timeout);
     let wait = settings.gate_wait_seconds.to_string();
-    let gate = json!({
-        "type": "command",
-        "command": command_line(&[bin, "agent-gate", "--wait-seconds", wait.as_str()]),
-        "timeout": settings.gate_wait_seconds.saturating_add(GATE_SLACK_SECONDS),
-    });
-    let state = json!([{ "hooks": [hook("hook", STATE_HOOK_TIMEOUT_SECONDS)] }]);
+    let gate = command_hook(
+        bin,
+        &["agent-gate", "--wait-seconds", wait.as_str()],
+        settings
+            .gate_wait_seconds
+            .saturating_add(GATE_SLACK_SECONDS),
+    );
+    let state = json!([{ "hooks": [recorder(STATE_HOOK_TIMEOUT_SECONDS)] }]);
     let mut out = Map::new();
     out.insert(
         "PreToolUse".to_owned(),
         json!([
-            { "matcher": "*", "hooks": [hook("guard", GUARD_TIMEOUT_SECONDS)] },
+            { "matcher": "*", "hooks": [command_hook(bin, &["guard", "--record"], GUARD_TIMEOUT_SECONDS)] },
             { "matcher": "Agent|Task", "hooks": [gate] },
         ]),
     );
@@ -146,18 +142,11 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     for event in STATE_EVENTS {
         out.insert(event.to_owned(), state.clone());
     }
-    let waiter = json!({
-        "type": "command",
-        "command": command_line(&[bin, "inbox-wait"]),
-        "asyncRewake": true,
-        "timeout": INBOX_WAIT_SECONDS,
-    });
-
     // a prompt and a tool call restart the waiter too: an interrupted or failed turn ends with no Stop
     for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
         out.insert(
             event.to_owned(),
-            json!([{ "hooks": [hook("hook", STATE_HOOK_TIMEOUT_SECONDS), waiter.clone()] }]),
+            json!([{ "hooks": [recorder(STATE_HOOK_TIMEOUT_SECONDS), waiter(bin, &["inbox-wait"])] }]),
         );
     }
     out.insert(
@@ -165,26 +154,24 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
         settings.prompt_seconds.map_or_else(
             || state.clone(),
             |seconds| {
-                json!([{ "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), permission_gate(bin, seconds)] }])
+                json!([{ "hooks": [recorder(HOOK_TIMEOUT_SECONDS), permission_gate(bin, seconds)] }])
             },
         ),
     );
     out.insert(
         "PostToolUse".to_owned(),
-        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), {
-            "type": "command",
-            "command": command_line(&[bin, "inbox-wait", "--if-none"]),
-            "asyncRewake": true,
-            "timeout": INBOX_WAIT_SECONDS,
-        }] }]),
+        json!([{ "matcher": "*", "hooks": [
+            recorder(HOOK_TIMEOUT_SECONDS),
+            waiter(bin, &["inbox-wait", "--if-none"]),
+        ] }]),
     );
     out.insert(
         "PostToolUseFailure".to_owned(),
-        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+        json!([{ "matcher": "*", "hooks": [recorder(HOOK_TIMEOUT_SECONDS)] }]),
     );
     out.insert(
         "PermissionDenied".to_owned(),
-        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+        json!([{ "matcher": "*", "hooks": [recorder(HOOK_TIMEOUT_SECONDS)] }]),
     );
     for event in ["PostToolBatch", "Interrupt", "StopFailure"] {
         out.insert(event.to_owned(), state.clone());
@@ -350,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn hooks_keep_the_order_and_timeouts_the_typescript_wrote() {
+    fn hooks_keep_their_order_and_timeouts_and_name_no_shell() {
         let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), None));
 
         assert_eq!(
@@ -377,30 +364,30 @@ mod tests {
         assert_eq!(
             hooks["PreToolUse"],
             json!([
-                { "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook guard --record", "timeout": 30 }] },
-                { "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "/bin/ob-hook agent-gate --wait-seconds 600", "timeout": 630 }] },
+                { "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "args": ["guard", "--record"], "timeout": 30 }] },
+                { "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "args": ["agent-gate", "--wait-seconds", "600"], "timeout": 630 }] },
             ])
         );
         assert_eq!(
             hooks["Stop"],
             json!([{ "hooks": [
-                { "type": "command", "command": "/bin/ob-hook", "timeout": 60 },
-                { "type": "command", "command": "/bin/ob-hook inbox-wait", "asyncRewake": true, "timeout": 604_800 },
+                { "type": "command", "command": "/bin/ob-hook", "args": [], "timeout": 60 },
+                { "type": "command", "command": "/bin/ob-hook", "args": ["inbox-wait"], "asyncRewake": true, "timeout": 604_800 },
             ] }])
         );
         assert_eq!(hooks["SessionStart"], hooks["Stop"]);
         assert_eq!(hooks["UserPromptSubmit"], hooks["Stop"]);
         assert_eq!(
-            hooks["PostToolUse"][0]["hooks"][1]["command"],
-            "/bin/ob-hook inbox-wait --if-none"
+            hooks["PostToolUse"][0]["hooks"][1]["args"],
+            json!(["inbox-wait", "--if-none"])
         );
         assert_eq!(
             hooks["PermissionRequest"],
-            json!([{ "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 60 }] }])
+            json!([{ "hooks": [{ "type": "command", "command": "/bin/ob-hook", "args": [], "timeout": 60 }] }])
         );
         assert_eq!(
             hooks["PostToolUseFailure"],
-            json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 15 }] }])
+            json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "args": [], "timeout": 15 }] }])
         );
     }
 
@@ -411,8 +398,8 @@ mod tests {
         assert_eq!(
             hooks["PermissionRequest"],
             json!([{ "hooks": [
-                { "type": "command", "command": "'/opt/my bin/ob-hook'", "timeout": 15 },
-                { "type": "command", "command": "'/opt/my bin/ob-hook' permission-gate", "timeout": 150 },
+                { "type": "command", "command": "/opt/my bin/ob-hook", "args": [], "timeout": 15 },
+                { "type": "command", "command": "/opt/my bin/ob-hook", "args": ["permission-gate"], "timeout": 150 },
             ] }])
         );
     }
