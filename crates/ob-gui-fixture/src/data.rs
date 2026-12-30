@@ -500,6 +500,17 @@ fn many(views: &mut Views) {
     set(&mut views.worklist, "rows", Value::Array(items));
 }
 
+fn review_workspace(views: &mut Views) {
+    let mut workspaces = rows(&views.sidebar, "workspaces");
+    if let Some(mut card) = workspaces.first().cloned() {
+        set(&mut card, "ws", json!(REVIEW_WS));
+        set(&mut card, "title", json!("Review app#7"));
+        set(&mut card, "review", json!(true));
+        workspaces.push(card);
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
+}
+
 fn waiting(views: &mut Views) {
     let mut workspaces = rows(&views.sidebar, "workspaces");
     for item in &mut workspaces {
@@ -1074,6 +1085,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Perf
         | Scenario::Work
         | Scenario::Running => {}
+        Scenario::HeldReview => review_workspace(&mut views),
         Scenario::SharedBrowser => {
             if let Some(apps) = views.apps.as_object_mut() {
                 apps.insert("browserDrive".to_owned(), json!(true));
