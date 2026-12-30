@@ -119,10 +119,10 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
     world(dir.path())?;
     let (meta, config) = (dir.path().join("meta"), dir.path().join("config.yml"));
 
-    let mut cache = PatchCache::default();
+    let cache = PatchCache::default();
 
-    let listed = open(&meta, &config, &mut cache);
-    assert_eq!(open(&meta, &config, &mut cache), listed);
+    let listed = open(&meta, &config, &cache);
+    assert_eq!(open(&meta, &config, &cache), listed);
     let [found] = listed.as_slice() else {
         return Err("one open proposal".into());
     };
@@ -134,7 +134,7 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
     assert!(found.diff.contains("+    - /srv/more"), "{}", found.diff);
     let (code, _text) = call(dir.path(), false, &["apply-shown", ID, &found.digest])?;
     assert_eq!(code, 0);
-    assert_eq!(open(&meta, &config, &mut cache), []);
+    assert_eq!(open(&meta, &config, &cache), []);
 
     Ok(())
 }

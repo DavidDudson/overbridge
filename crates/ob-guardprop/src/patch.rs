@@ -121,6 +121,16 @@ fn scratch() -> Result<TempDir, Failure> {
         .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
+/// Only a judgement on the patch is final: exit 1, or the 128 of a corrupt patch. Any other exit
+/// may be git failing around it, such as on a full disk.
+fn refusal(code: Option<i32>, why: String) -> Failure {
+    if code == Some(1) || why.contains("corrupt patch") {
+        Failure::new(why)
+    } else {
+        Failure::unfinished(why)
+    }
+}
+
 /// The error is git's first line.
 fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     let dir = scratch()?;
@@ -147,11 +157,8 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
         ],
     )?;
 
-    if run.status.code().is_none() {
-        return Err(Failure::unfinished(first_line(&run.stderr)));
-    }
     if !run.status.success() {
-        return Err(Failure::new(first_line(&run.stderr)));
+        return Err(refusal(run.status.code(), first_line(&run.stderr)));
     }
 
     fs::read_to_string(dir.path().join(CONFIG_NAME))
@@ -189,10 +196,7 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
             why
         };
 
-        return Err(match run.status.code() {
-            Some(_) => Failure::new(text),
-            None => Failure::unfinished(text),
-        });
+        return Err(Failure::unfinished(text));
     }
     let text = String::from_utf8_lossy(&run.stdout)
         .split('\n')
@@ -234,4 +238,29 @@ pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> 
     let shown = diff(current, &text)?;
 
     Ok(Applied { text, diff: shown })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::does_not_apply(Some(1), "error: patch failed: config.yml:1", false)]
+    #[case::corrupt(Some(128), "error: corrupt patch at line 4", false)]
+    #[case::fatal(
+        Some(128),
+        "fatal: unable to write file: No space left on device",
+        true
+    )]
+    #[case::killed(None, "", true)]
+    fn only_a_judgement_on_the_patch_is_final(
+        #[case] code: Option<i32>,
+        #[case] why: &str,
+        #[case] unfinished: bool,
+    ) {
+        assert_eq!(refusal(code, why.to_owned()).unfinished, unfinished);
+    }
 }

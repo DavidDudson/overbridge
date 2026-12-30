@@ -8,7 +8,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
@@ -261,15 +261,11 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
 }
 
 /// Outlives a view build, so an unchanged proposal runs no git on the next one.
-static PATCHES: LazyLock<Mutex<ob_guardprop::PatchCache>> = LazyLock::new(Mutex::default);
+static PATCHES: LazyLock<ob_guardprop::PatchCache> = LazyLock::new(Default::default);
 
 /// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
 fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
-    let mut patches = PATCHES.lock().unwrap_or_else(PoisonError::into_inner);
-    let open = ob_guardprop::open(meta, &root.join("config.yml"), &mut patches);
-
-    drop(patches);
-    let rules: Vec<RuleRow> = open
+    let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"), &PATCHES)
         .into_iter()
         .map(|found| RuleRow {
             id: found.id,

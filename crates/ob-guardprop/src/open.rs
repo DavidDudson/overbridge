@@ -26,11 +26,7 @@ pub struct Open {
 }
 
 /// The diff to show and digest, or why there is none to apply.
-fn judged(
-    config_file: &Path,
-    patch: Option<&str>,
-    cache: &mut PatchCache,
-) -> (String, Option<String>) {
+fn judged(config_file: &Path, patch: Option<&str>, cache: &PatchCache) -> (String, Option<String>) {
     let Some(patch) = patch else {
         return (
             String::new(),
@@ -60,7 +56,7 @@ fn judged(
 
 /// Oldest first.
 #[must_use]
-pub fn open(meta: &Path, config_file: &Path, cache: &mut PatchCache) -> Vec<Open> {
+pub fn open(meta: &Path, config_file: &Path, cache: &PatchCache) -> Vec<Open> {
     let found: Vec<_> = list(meta)
         .into_iter()
         .filter(|found| found.status.is_open())
