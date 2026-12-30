@@ -40,7 +40,8 @@ impl Panel {
             | Content::Inbox
             | Content::Tasks
             | Content::Findings
-            | Content::KeyChanges => None,
+            | Content::KeyChanges
+            | Content::Feedback => None,
         }
     }
 

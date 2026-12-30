@@ -97,6 +97,10 @@ impl DiffColumn {
                 }
                 Content::Inbox
             }
+            Some(Docked::Feedback) => {
+                self.sides = self.sides.with_feedback();
+                Content::Feedback
+            }
         };
         self.docked = None;
         if let Some(side) = self.sides.side_of(content) {

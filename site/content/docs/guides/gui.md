@@ -98,6 +98,8 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 ## Tasks panel
 
+Beside the acceptance criteria icon, the review feedback icon counts the findings of the review panel that nothing has decided, and shows a tick once all are fixed or skipped. A click shows **Feedback** across from the diff: every finding of every run, with the commit it was found in. A fixed one reads `abc1234 → def5678`, and a click shows the diff between those two commits at its line. One that is skipped or still open says why, and a click shows the change up to the commit it was found in.
+
 Either side of the split can show **Tasks**, picked from its menu like the diff or Claude. A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, shows it on the side beside Claude. The panel counts what is done, marks each task's state, says what raised it (a CI failure, a merge conflict, review comments or a message) and what it waits on, and lists acceptance criteria below. It follows the workspace you switch to, and the window remembers it across restarts. Hide it with its close button or `Alt-K`, and the side shows what it did before. A window too narrow to split shows the list in place of the pane. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
 ## Key changes

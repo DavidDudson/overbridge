@@ -1,0 +1,84 @@
+{
+  "ws": "ws1",
+  "repos": [
+    "app"
+  ],
+  "records": [
+    {
+      "kind": "finding",
+      "id": "a1b2",
+      "at": 1798000000000,
+      "ws": "ws1",
+      "source": "panel",
+      "reviewer": "persona-security",
+      "severity": "change-requested",
+      "file": "src/auth.ts",
+      "line": 42,
+      "summary": "Token is logged",
+      "recommendation": "The access token reaches the log. Redact it.",
+      "sha": "abc1234"
+    },
+    {
+      "kind": "finding",
+      "id": "c3d4",
+      "at": 1798000000000,
+      "ws": "ws1",
+      "source": "panel",
+      "reviewer": "persona-tests",
+      "severity": "nit",
+      "file": "src/auth.test.ts",
+      "line": 7,
+      "summary": "No case for an expired token",
+      "recommendation": "Add an expired token case.",
+      "sha": "abc1234"
+    },
+    {
+      "kind": "finding",
+      "id": "e5f6",
+      "at": 1798000300000,
+      "ws": "ws1",
+      "source": "panel",
+      "reviewer": "persona-architecture",
+      "severity": "future",
+      "file": "src/session.ts",
+      "line": 12,
+      "summary": "Session store is global",
+      "recommendation": "Inject the store.",
+      "sha": "def5678"
+    },
+    {
+      "kind": "finding",
+      "id": "bot1",
+      "at": 1798000300000,
+      "ws": "ws1",
+      "source": "coderabbit",
+      "reviewer": "coderabbitai[bot]",
+      "severity": "nit",
+      "file": "src/auth.ts",
+      "line": 1,
+      "summary": "A bot's comment",
+      "recommendation": "x",
+      "sha": "def5678"
+    },
+    {
+      "kind": "disposition",
+      "at": 1798000600000,
+      "ws": "ws1",
+      "id": "a1b2",
+      "outcome": "actioned",
+      "note": "",
+      "by": "review-outcome",
+      "fixSha": "def5678"
+    },
+    {
+      "kind": "disposition",
+      "at": 1798000600000,
+      "ws": "ws1",
+      "id": "c3d4",
+      "outcome": "not-actioned",
+      "reason": "wont-fix",
+      "note": "The library already rejects it",
+      "by": "agent"
+    }
+  ]
+}
