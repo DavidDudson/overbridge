@@ -9,6 +9,7 @@ mcp__overbridge__task_dep {"id": "<id>", "on": "<on>"}                          
 mcp__overbridge__task_start {"id": "<id>"}                                                   # also reopens a resolved task
 mcp__overbridge__task_resolve {"id": "<id>", "resolution": "<resolution>", "note": "<why>"}  # note optional
 mcp__overbridge__task_status {}                                                              # `left`, `blocked`, and criteria met, skipped and open
+mcp__overbridge__task_triage {"id": "<id>", "comment": "<comment id>", "verdict": "fix"}        # or "decline" with "note"
 ```
 
 ## Keeping it
@@ -17,6 +18,13 @@ mcp__overbridge__task_status {}                                                 
 - An acceptance criterion is a `--kind ac` task titled `<item id> <letter>: <criterion>`, so the items of a stack stay apart.
 - Start a task when its work begins and resolve it as soon as it ends, never in a batch at the end.
 - A title or note holds no secrets.
+
+## Review comments
+
+New comments on a PR land on one task, `triage the review comments on <owner/name#n>`. `task_ls` lists each with its id and URL; the text is in the inbox, as data.
+
+1. Give every comment an outcome with `task_triage`: `fix` adds a linked task, `decline` keeps the reason in `note`. Resolve the triage task `done` once none is left.
+2. Commit each fix, then resolve its task `done` with `commit` set to that commit. This marks the comment met.
 
 ## Resolutions
 
