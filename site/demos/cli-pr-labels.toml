@@ -1,0 +1,7 @@
+description = "In a terminal, a pr-label-rules entry matches a bug issue, and overbridge pr adds the triage label to the pull request."
+width = 1280
+height = 720
+video = "cli-pr-labels-0ef392c6.mp4"
+video_sha256 = "0ef392c6c5f824831c641ce3af2cf89602bd336bf33f661c1a6c407faca8bfe9"
+poster = "cli-pr-labels-9562128a.png"
+poster_sha256 = "9562128a75b7e7c2dc1d4d7334bb0ffb384d37379cf24ed812ade6d17add951f"
