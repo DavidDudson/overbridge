@@ -46,6 +46,8 @@ pub enum Action {
     ThreadResolve,
     PendingComment,
     PendingSubmit,
+    /// Register a repo and clone it. A human decision: a frontend only; an agent runs `repo add` itself.
+    RepoAdd,
     /// Save a batch of changes to the app settings. A human decision.
     SettingsSave,
     WatchToggle,
@@ -122,7 +124,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 71] = [
+const ALL: [Action; 72] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -148,6 +150,7 @@ const ALL: [Action; 71] = [
     Action::PendingComment,
     Action::PendingSubmit,
     Action::SettingsSave,
+    Action::RepoAdd,
     Action::WatchToggle,
     Action::PrReady,
     Action::PrDraft,
@@ -231,6 +234,7 @@ impl Action {
             Self::PendingComment => "pending-comment",
             Self::PendingSubmit => "pending-submit",
             Self::SettingsSave => "settings-save",
+            Self::RepoAdd => "repo-add",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
@@ -300,6 +304,7 @@ impl Action {
                 | Self::PendingComment
                 | Self::PendingSubmit
                 | Self::SettingsSave
+                | Self::RepoAdd
                 | Self::ProposalDecide
                 | Self::GuessDecide
                 | Self::ReviewApprove
@@ -618,6 +623,7 @@ fn top_args(
         | Action::PendingComment
         | Action::PendingSubmit
         | Action::SettingsSave
+        | Action::RepoAdd
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -1219,6 +1225,7 @@ fn command_words(action: Action) -> Vec<String> {
             vec![action.name().to_owned()]
         }
         Action::AdminStart => vec!["admin".to_owned(), "start".to_owned()],
+        Action::RepoAdd => vec!["repo".to_owned(), "add".to_owned()],
         Action::FixMain => vec!["start".to_owned()],
         Action::LocalReviewClear => vec!["local-review".to_owned(), "clear".to_owned()],
         Action::RmBackup => vec!["rm".to_owned()],
@@ -1320,6 +1327,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
         Action::PendingComment | Action::PendingSubmit => pending_args(action, args, &mut line)?,
         Action::SettingsSave => settings_args(args, &mut line)?,
+        Action::RepoAdd => {
+            only(args, &["name", "url"])?;
+            line.extend([word(args, "name")?, text(args, "url")?].map(str::to_owned));
+        }
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -1960,6 +1971,7 @@ mod tests {
     #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "approve", "body": ""}), &["pending-submit", "o/r", "7", "APPROVE", ""])]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("settings-save", json!({"changes": r#"[{"key":"max-workspaces","value":4}]"#}), &["settings-save", r#"[{"key":"max-workspaces","value":4}]"#])]
+    #[case("repo-add", json!({"name": "web", "url": "git@github.com:o/web.git"}), &["repo", "add", "web", "git@github.com:o/web.git"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     #[case("loop-start", json!({"items": ["app#1", "app#2"], "atOnce": 2}), &["armada", "loop", "app#1", "app#2", "--at-once", "2"])]
     #[case("loop-stop", json!({}), &["armada", "pause", "loop"])]
@@ -2013,6 +2025,9 @@ mod tests {
     #[case("settings-save", json!({"changes": "[]"}), 400)]
     #[case("settings-save", json!({"changes": "{}"}), 400)]
     #[case("settings-save", json!({"changes": r#"[{"key":"a"}]"#}), 403)]
+    #[case("repo-add", json!({"name": "web", "url": "--upload-pack=x"}), 400)]
+    #[case("repo-add", json!({"name": "web"}), 400)]
+    #[case("repo-add", json!({"name": "web", "url": "git@h:o/r"}), 403)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("watch-toggle", json!({"ref": "acme/-app#1"}), 400)]

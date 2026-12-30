@@ -32,6 +32,8 @@ pub(super) fn save(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
 fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let pane = shell.tabs.settings_pane();
 
+    let adding = asked == Act::AddRepo;
+
     match asked {
         Act::Page(id) => {
             pane.show(id);
@@ -45,8 +47,16 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
         Act::ResetPage => pane.reset_page(),
         Act::ResetAll => pane.reset_all(),
         Act::Discard => pane.discard(),
-        Act::Save => {
-            pane.save();
+        Act::Repo(name) => pane.press_repo(&name),
+        Act::ToggleAdd => pane.toggle_add(),
+        Act::AddName(name) => pane.type_add(Some(&name), None),
+        Act::AddUrl(url) => pane.type_add(None, Some(&url)),
+        Act::Save | Act::AddRepo => {
+            if adding {
+                pane.add_repo();
+            } else {
+                pane.save();
+            }
             if let Some((from, call)) = shell.tabs.take_call() {
                 shell.post_tab_call(from, call, cx);
             }

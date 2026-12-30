@@ -1,6 +1,10 @@
 //! The settings view, from what `overbridge config settings` prints.
 
-use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ob_proto::gui::{
+    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -10,6 +14,14 @@ pub struct Input {
     pub file: String,
     pub settings: Vec<Entry>,
     pub repos: Vec<Repo>,
+    /// By repo name, the GitHub slug its `repos.toml` URL gives.
+    pub registry: BTreeMap<String, Option<String>>,
+    /// The repos the default-branch CI read found on GitHub.
+    pub seen: BTreeSet<String>,
+    /// By repo name, the slug GitHub redirects its own to.
+    pub moved: BTreeMap<String, String>,
+    /// By repo name, the workspaces that hold it.
+    pub workspaces: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -41,9 +53,50 @@ fn row(entry: Entry) -> ConfigSetting {
     }
 }
 
+/// The shell of `name`: its own `repos.<name>.shell`, else the one every repo takes.
+fn registered(input: &Input, name: &str, slug: Option<&String>) -> RegisteredRepo {
+    let own = input
+        .repos
+        .iter()
+        .find(|repo| repo.name == name)
+        .and_then(|repo| repo.settings.iter().find(|entry| entry.key == "shell"));
+    let shared = ["defaults.shell", "shell"]
+        .iter()
+        .find_map(|key| input.settings.iter().find(|entry| entry.key == *key));
+    let shell = own.or(shared);
+    let moved_to = input.moved.get(name).cloned();
+    let github = match (slug, &moved_to) {
+        (None, _) => RepoOnGithub::NoRemote,
+        (Some(_), Some(_)) => RepoOnGithub::Moved,
+        (Some(_), None) if input.seen.contains(name) => RepoOnGithub::Found,
+        (Some(_), None) => RepoOnGithub::NotRead,
+    };
+
+    RegisteredRepo {
+        name: name.to_owned(),
+        github,
+        slug: slug.cloned(),
+        moved_to,
+        shell: shell
+            .and_then(|entry| entry.value.as_str())
+            .unwrap_or_default()
+            .to_owned(),
+        own_shell: own.is_some(),
+        shell_line: shell.and_then(|entry| entry.line),
+        workspaces: input.workspaces.get(name).cloned().unwrap_or_default(),
+    }
+}
+
 #[must_use]
 pub fn settings(input: Input) -> ConfigSettings {
+    let listed = input
+        .registry
+        .iter()
+        .map(|(name, slug)| registered(&input, name, slug.as_ref()))
+        .collect();
+
     ConfigSettings {
+        registered: listed,
         file: input.file,
         settings: input.settings.into_iter().map(row).collect(),
         repos: input
