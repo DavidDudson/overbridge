@@ -981,7 +981,7 @@ Keys that could loosen safety are read only from the root file.
 
 ### Hooks
 
-Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only.
+Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only. `hooks.enabled.<name>: false` switches one off without removing its command. The Settings window's Hooks page writes only that switch: commands stay hand-written in `config.yml`, and `app-settings.json` refuses them.
 
 | Hook | Runs |
 | --- | --- |

@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
 use crate::error::ConfigError;
 use crate::layering::overlay;
-use crate::repo::{CHECK_QUEUE_KEYS, default_config};
+use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
 use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
@@ -252,6 +252,22 @@ impl Files<'_> {
             .collect()
     }
 
+    /// Each hook's switch no file sets: it is on.
+    fn hook_defaults(&self, set: &[SettingEntry]) -> Vec<SettingEntry> {
+        HOOK_NAMES
+            .iter()
+            .filter_map(|name| {
+                let plain = format!("hooks.enabled.{name}");
+                let key = format!("defaults.{plain}");
+                let listed = set
+                    .iter()
+                    .any(|entry| entry.key == key || entry.key == plain);
+
+                (!listed).then(|| self.entry(key, Value::Bool(true), SettingSource::Default, None))
+            })
+            .collect()
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -323,6 +339,7 @@ pub fn read_settings(
     let mut settings = files.section_settings(env);
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
+    settings.extend(files.hook_defaults(&settings));
 
     Ok(SettingsReport {
         file,

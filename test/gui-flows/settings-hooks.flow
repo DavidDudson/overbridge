@@ -1,0 +1,29 @@
+# Switch a hook off, save and reopen: `just gui-record settings-hooks`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key ctrl+comma
+wait 800
+move 399 349
+click
+expect settings-page hooks
+expect setting defaults.hooks.enabled.post-add default true
+wait 2000
+
+move 641 491
+click
+expect setting defaults.hooks.enabled.post-add default false
+expect settings-save on
+wait 1500
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.hooks.enabled.post-add app false
+wait 1500
+
+key ctrl+comma
+wait 800
+key ctrl+comma
+expect setting defaults.hooks.enabled.post-add app false
+wait 2000

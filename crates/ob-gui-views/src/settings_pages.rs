@@ -27,6 +27,10 @@ pub enum Control {
     Radio(&'static [SettingChoice]),
     Text,
     List,
+    /// A hook's on and off switch, under the command `command` holds, which is read-only.
+    Hook {
+        command: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +49,8 @@ pub struct Page {
     pub group: usize,
     pub title: &'static str,
     pub detail: &'static str,
+    /// What to know before changing anything here; empty for none.
+    pub warning: &'static str,
     pub settings: &'static [Setting],
 }
 
@@ -54,6 +60,7 @@ const fn empty(id: &'static str, group: usize, title: &'static str) -> Page {
         group,
         title,
         detail: "",
+        warning: "",
         settings: &[],
     }
 }
@@ -78,6 +85,47 @@ const fn number(
 }
 
 const MAX_PARALLEL: &str = "defaults.check-queue.max-parallel";
+
+macro_rules! hook {
+    ($name:literal, $title:literal, $detail:literal) => {
+        Setting {
+            key: concat!("defaults.hooks.enabled.", $name),
+            title: $title,
+            detail: $detail,
+            control: Control::Hook {
+                command: concat!("defaults.hooks.", $name),
+            },
+        }
+    };
+}
+
+const HOOKS: &[Setting] = &[
+    hook!(
+        "post-add",
+        "After a worktree is added",
+        "Runs when a repo's worktree is added to a workspace."
+    ),
+    hook!(
+        "post-checkout",
+        "After a checkout",
+        "Runs after overbridge checkout claims a branch or PR."
+    ),
+    hook!(
+        "post-pr",
+        "After a PR is recorded",
+        "Runs after overbridge records an open PR."
+    ),
+    hook!(
+        "pre-remove",
+        "Before a workspace is removed",
+        "A failing command stops the removal."
+    ),
+    hook!(
+        "sync-conflict",
+        "When a sync stops on conflicts",
+        "Runs during a sync with the default branch that has conflicts."
+    ),
+];
 
 const CHECK_QUEUE: &[Setting] = &[
     Setting {
@@ -135,7 +183,14 @@ pub const SETTINGS_PAGES: [Page; 21] = [
     empty("agents", 0, "Agents"),
     empty("comments", 0, "Comments"),
     empty("buttons", 0, "Top buttons"),
-    empty("hooks", 0, "Hooks"),
+    Page {
+        id: "hooks",
+        group: 0,
+        title: "Hooks",
+        detail: "Shell commands that run at set points. Switch one off here; write its command in config.yml.",
+        warning: "A hook runs on this machine with your permissions. With the pre-remove hook off, workspaces are removed without its check.",
+        settings: HOOKS,
+    },
     empty("icebox", 0, "Icebox"),
     empty("cleanup", 0, "Cleanup"),
     empty("stack", 0, "Stacking"),
@@ -144,6 +199,7 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         group: 1,
         title: "Check queue",
         detail: "Paces builds and tests across all workspaces, so 12 agents don't start 12 builds at once.",
+        warning: "",
         settings: CHECK_QUEUE,
     },
     empty("browser", 1, "Browser"),

@@ -315,6 +315,18 @@ mod tests {
     }
 
     #[test]
+    fn a_hook_switched_off_does_not_run() {
+        let (root, tree) = repo_with(
+            "defaults:\n  hooks:\n    post-pr: ['exit 1']\n    enabled: {post-pr: false}\n",
+            "",
+        );
+
+        let (report, _, _) = go(root.path(), &tree, Hook::PostPr);
+
+        assert!(report.ok, "{report:?}");
+    }
+
+    #[test]
     fn no_hooks_or_another_hook_is_a_pass_and_an_unreadable_config_is_skipped() {
         let (root, tree) = repo_with("defaults:\n  hooks:\n    post-pr: ['exit 1']\n", "");
         assert_eq!(

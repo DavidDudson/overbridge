@@ -5657,6 +5657,24 @@
     }
   },
   {
+    "name": "root: hooks switch not a boolean",
+    "kind": "repo",
+    "yaml": "hooks:\n  enabled:\n    post-add: 'no'\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  hooks.enabled.post-add: expected true or false"
+    }
+  },
+  {
+    "name": "root: hooks switches not a mapping",
+    "kind": "repo",
+    "yaml": "hooks:\n  enabled: [post-add]\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  hooks.enabled: expected a mapping of hook name to true or false"
+    }
+  },
+  {
     "name": "root: hooks string and list",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: a\n  post-pr: [b, c]\n  pre-remove: ''\n",
@@ -5698,7 +5716,7 @@
     "yaml": "hooks:\n  post-add: [1]\n  nope: x\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict)\n  hooks.post-add[0]: expected a non-empty string"
+      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict, enabled)\n  hooks.post-add[0]: expected a non-empty string"
     }
   },
   {
@@ -5708,7 +5726,7 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict)\n  hooks.post-add[0]: expected a non-empty string"
+      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict, enabled)\n  hooks.post-add[0]: expected a non-empty string"
     }
   },
   {

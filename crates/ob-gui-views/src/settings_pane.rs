@@ -50,9 +50,28 @@ pub struct SettingRow {
     pub error: Option<String>,
     pub note: Option<String>,
     pub restart: bool,
+    /// What a hook's switch turns off.
+    pub hook: Option<HookCommand>,
+}
+
+/// A hook's commands as the files hold them. The app never changes them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HookCommand {
+    /// What runs in every repo that does not set its own.
+    pub lines: Vec<String>,
+    /// The `config.yml` line that sets `lines`.
+    pub line: Option<u32>,
+    /// The repos that set their own.
+    pub repos: Vec<String>,
 }
 
 impl SettingRow {
+    /// Whether a toggle or a hook's switch is on. A hook reset and not saved yet is on.
+    #[must_use]
+    pub fn on(&self) -> bool {
+        self.value.as_bool().unwrap_or_else(|| self.hook.is_some())
+    }
+
     /// The value as a field holds it.
     #[must_use]
     pub fn text(&self) -> String {
@@ -151,12 +170,38 @@ impl SettingsPane {
         }
     }
 
+    /// `config.yml` may spell a `defaults.` key without that prefix.
     fn entry(&self, key: &str) -> Option<&ConfigSetting> {
-        self.read
-            .model()?
-            .settings
-            .iter()
-            .find(|setting| setting.key == key)
+        let settings = &self.read.model()?.settings;
+        let find = |key: &str| settings.iter().find(|setting| setting.key == key);
+
+        find(key).or_else(|| find(key.strip_prefix("defaults.")?))
+    }
+
+    fn hook_command(&self, key: &str) -> HookCommand {
+        let entry = self.entry(key);
+        let lines = entry
+            .map(parsed)
+            .map_or_else(Vec::new, |value| match value {
+                Value::String(line) => vec![plain(&line)],
+                Value::Array(list) => list.iter().filter_map(Value::as_str).map(plain).collect(),
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
+            });
+        let spelled = key.strip_prefix("defaults.").unwrap_or(key);
+        let repos = self.read.model().map_or_else(Vec::new, |model| {
+            model
+                .repos
+                .iter()
+                .filter(|repo| repo.settings.iter().any(|setting| setting.key == spelled))
+                .map(|repo| plain(&repo.name))
+                .collect()
+        });
+
+        HookCommand {
+            lines,
+            line: entry.and_then(|entry| entry.line),
+            repos,
+        }
     }
 
     fn value(&self, key: &str) -> Value {
@@ -211,7 +256,8 @@ impl SettingsPane {
                     | Control::Segmented(_)
                     | Control::Radio(_)
                     | Control::Text
-                    | Control::List => None,
+                    | Control::List
+                    | Control::Hook { .. } => None,
                 };
 
                 self.edits.contains_key(setting.key)
@@ -261,6 +307,15 @@ impl SettingsPane {
                     error: self.error_of(setting),
                     note: self.note_of(setting),
                     restart: entry.restart,
+                    hook: match setting.control {
+                        Control::Hook { command } => Some(self.hook_command(command)),
+                        Control::Number { .. }
+                        | Control::Toggle
+                        | Control::Segmented(_)
+                        | Control::Radio(_)
+                        | Control::Text
+                        | Control::List => None,
+                    },
                 })
             })
             .collect()
@@ -531,6 +586,33 @@ mod tests {
 
     fn row_of(pane: &SettingsPane, key: &str) -> Option<SettingRow> {
         pane.rows().into_iter().find(|row| row.setting.key == key)
+    }
+
+    #[test]
+    fn a_hook_shows_its_commands_and_switches_off() {
+        const SWITCH: &str = "defaults.hooks.enabled.pre-remove";
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "settings": [
+            row("hooks.pre-remove", r#"["just keep","just tidy"]"#, "config", Some(4)),
+            row(SWITCH, "true", "default", None),
+        ], "repos": [{"name": "web", "settings": [row("hooks.pre-remove", r#""x""#, "config", Some(9))]}]});
+        pane.refresh(&Body(body));
+        pane.show("hooks");
+
+        pane.set(SWITCH, json!(false));
+
+        let shown = row_of(&pane, SWITCH).map(|row| (row.on(), row.hook));
+        assert_eq!(
+            shown,
+            Some((
+                false,
+                Some(HookCommand {
+                    lines: vec!["just keep".to_owned(), "just tidy".to_owned()],
+                    line: Some(4),
+                    repos: vec!["web".to_owned()],
+                })
+            ))
+        );
     }
 
     #[rstest]

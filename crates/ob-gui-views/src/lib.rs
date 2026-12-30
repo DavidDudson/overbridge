@@ -136,7 +136,7 @@ pub use reviews::{
     Standing,
 };
 pub use settings_pages::{Control, Page, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice};
-pub use settings_pane::{DocLine, Origin, SettingRow, SettingsPane};
+pub use settings_pane::{DocLine, HookCommand, Origin, SettingRow, SettingsPane};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;
