@@ -97,6 +97,11 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     json!({"key": "defaults.commands.test", "value": "x"}),
     "defaults.commands.test: locked, config.yml:3 sets it"
 )]
+#[case::locked_in_the_other_spelling(
+    "defaults:\n  stack:\n    max-depth: 2\n",
+    json!({"key": "stack.max-depth", "value": 4}),
+    "stack.max-depth: locked, config.yml:3 sets it"
+)]
 #[case::bad_value("", json!({"key": "stack.max-depth", "value": "many"}), "stack")]
 #[case::unknown_key("", json!({"key": "nope", "value": 1}), "unknown key 'nope'")]
 fn one_refused_change_saves_nothing(
@@ -137,6 +142,31 @@ fn a_batch_writes_and_resets_together_and_a_check_writes_nothing() -> Fallible {
     save_settings(&root.config(), &registry(), &batch)?;
     let saved: Value = serde_json::from_str(&root.app().unwrap_or_default())?;
     assert_eq!(saved, json!({"stack": {"max-depth": 2}}));
+
+    Ok(())
+}
+
+#[test]
+fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallible {
+    let root = Root::new(
+        "",
+        Some(r#"{"warm":{"my.app":["make"]},"perf":{"live-export":false}}"#),
+    )?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
+        .collect();
+
+    assert_eq!(
+        shown,
+        [
+            ("warm", r#"{"my.app":["make"]}"#.to_owned(), false),
+            ("perf.live-export", "false".to_owned(), true),
+        ]
+    );
 
     Ok(())
 }

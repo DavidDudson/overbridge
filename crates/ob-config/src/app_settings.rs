@@ -304,6 +304,17 @@ struct Checked<'a> {
     writes: Vec<(Vec<&'a str>, Option<&'a Value>)>,
 }
 
+/// The `config.yml` line that sets `path`, outside `repos` with or without its `defaults` spelling.
+pub(crate) fn locked_line(text: &str, raw: &Json, path: &[&str]) -> Option<usize> {
+    let other = match path {
+        ["repos", ..] => return fixed_line(text, raw, path),
+        ["defaults", rest @ ..] => rest.to_vec(),
+        _ => [&["defaults"], path].concat(),
+    };
+
+    fixed_line(text, raw, path).or_else(|| fixed_line(text, raw, &other))
+}
+
 /// Refuses a change to an unknown key, or one that `config.yml` already sets.
 fn checked_changes<'a>(
     root_config: &Path,
@@ -329,7 +340,7 @@ fn checked_changes<'a>(
             }
 
             if change.value.is_some()
-                && let Some(line) = fixed_line(&text, &raw, &path)
+                && let Some(line) = locked_line(&text, &raw, &path)
             {
                 return Err(SetError::from(format!(
                     "{shown}: locked, {ROOT_CONFIG_FILE}:{line} sets it"

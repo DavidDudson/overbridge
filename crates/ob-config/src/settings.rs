@@ -7,7 +7,7 @@ use ob_section::{Reload, Scope};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::app_settings::{Change, fixed_line, read_app_settings, read_optional};
+use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
 use crate::error::ConfigError;
 use crate::layering::overlay;
 use crate::schema::unknown_key_problem;
@@ -16,6 +16,27 @@ use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
 
 /// Top-level keys that group other keys and are not settings themselves.
 const GROUPS: [&str; 2] = ["owners", "repos"];
+/// Keys outside every section that the daemon reads only when it starts.
+const AT_START: [&str; 2] = ["perf.live-export", "webhook"];
+
+/// As `leaves`, but a map with a dot in a key stays whole: a dotted change key could not name its entries.
+fn settable<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>) {
+    match value.as_object() {
+        Some(map) if !map.is_empty() && !map.keys().any(|key| key.contains('.')) => {
+            for (key, child) in map {
+                let below = [path, key.as_str()].map(str::to_owned);
+                let below = if path.is_empty() {
+                    key.clone()
+                } else {
+                    below.join(".")
+                };
+
+                settable(child, &below, out);
+            }
+        }
+        _ => out.push((path.to_owned(), value)),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -96,7 +117,7 @@ impl Files<'_> {
             .chain(key.split('.'))
             .collect();
 
-        fixed_line(&self.text, &self.raw, &path)
+        locked_line(&self.text, &self.raw, &path)
     }
 
     fn entry(
@@ -120,7 +141,15 @@ impl Files<'_> {
             },
             |found| found.scope() != Scope::Root,
         );
-        let restart = section.is_some_and(|found| found.reload() == Reload::Restart);
+        let restart = section.map_or_else(
+            || {
+                AT_START.iter().any(|start| {
+                    key.strip_prefix(start)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                })
+            },
+            |found| found.reload() == Reload::Restart,
+        );
 
         SettingEntry {
             key,
@@ -143,12 +172,19 @@ impl Files<'_> {
             .sections
             .effective(&with_app(layers, Some(&self.app), None));
         let mut found = Vec::new();
-        leaves(effective.value(), "", &mut found);
+        settable(effective.value(), "", &mut found);
 
         found
             .into_iter()
             .map(|(key, value)| {
-                let (source, line) = match effective.source_of(&key) {
+                let mut inside = Vec::new();
+                leaves(value, &key, &mut inside);
+                let set_by = inside
+                    .iter()
+                    .filter_map(|(below, _)| effective.source_of(below))
+                    .find(|source| !matches!(source, Source::Default))
+                    .or_else(|| effective.source_of(&key));
+                let (source, line) = match set_by {
                     None | Some(Source::Default) => (SettingSource::Default, None),
                     Some(Source::App | Source::AppRepo) => (SettingSource::App, None),
                     Some(Source::Env(_)) => (SettingSource::Env, None),
@@ -185,7 +221,7 @@ impl Files<'_> {
         if let Some(value) =
             merged.filter(|value| value.as_object().is_some_and(|map| !map.is_empty()))
         {
-            leaves(value, "", &mut found);
+            settable(value, "", &mut found);
         }
 
         found
