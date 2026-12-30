@@ -23,7 +23,7 @@ pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
 pub(super) use board::set_status;
-pub(super) use jira_fill::{estimate, fill};
+pub(super) use jira_fill::{fill, write_estimate};
 pub(super) use jira_rest::{Rest, RouteFile};
 pub(super) use jira_sync::JiraSync;
 pub(super) use lifecycle::{

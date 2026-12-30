@@ -1,7 +1,7 @@
 //! The provider's write side: file an item, replace an item's body. Each call is one `gh` or `jira` command, so a
 //! command table is the whole contract.
 
-use super::{Kind, Provider, Ran, Refusal, Rest, WorkItem, estimate, fill, is_digits};
+use super::{Kind, Provider, Ran, Refusal, Rest, WorkItem, fill, is_digits};
 
 /// What `item edit` changes; an empty list or `None` leaves that part alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -231,7 +231,7 @@ impl Provider<'_> {
             })?;
 
         Rest::load(&|key: &str| std::env::var(key).ok())
-            .and_then(|rest| estimate(&rest, &self.normalize(id), field, value))
+            .and_then(|rest| super::write_estimate(&rest, &self.normalize(id), field, value))
             .map(|answer| answer.to_string())
             .map_err(Refusal)
     }

@@ -1,5 +1,5 @@
-//! The fields and labels a claimed or filed ticket is given. Only a blank field is written, one at a time, so one Jira
-//! refuses does not hold back the rest.
+//! Writes to a Jira ticket's fields and labels: on claim or filing, and for an estimate. Only a blank field is
+//! written, one at a time, so one Jira refuses does not hold back the rest.
 
 use serde_json::{Value, json};
 
@@ -132,7 +132,7 @@ fn same_estimate(held: &Value, value: &Value) -> bool {
 }
 
 /// Write `estimate` to the ticket's `field` when that is blank; another value there is answered beside the new one.
-pub(crate) fn estimate(
+pub(crate) fn write_estimate(
     api: &dyn JiraApi,
     key: &str,
     field: &str,
@@ -260,7 +260,10 @@ mod tests {
     ) {
         let fake = Fake::default();
 
-        assert_eq!(estimate(&fake, "ENG-1", field, value).unwrap(), answer);
+        assert_eq!(
+            write_estimate(&fake, "ENG-1", field, value).unwrap(),
+            answer
+        );
         assert_eq!(fake.writes.borrow().len(), writes);
     }
 
