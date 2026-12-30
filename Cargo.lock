@@ -5223,6 +5223,18 @@ name = "ob-channel"
 version = "0.1.0-dev"
 
 [[package]]
+name = "ob-chat"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-check"
 version = "0.1.0-dev"
 dependencies = [
@@ -5638,13 +5650,12 @@ dependencies = [
 name = "ob-gui-chat"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
- "ob-section",
  "pretty_assertions",
  "rstest",
- "schemars",
  "serde",
  "serde_json",
 ]
@@ -6757,6 +6768,7 @@ dependencies = [
  "ob-bindings-run",
  "ob-browser",
  "ob-cache",
+ "ob-chat",
  "ob-checkq",
  "ob-checks",
  "ob-cli",
@@ -6770,7 +6782,6 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-guardprop",
- "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
