@@ -230,6 +230,14 @@ impl Terminals {
         move || client.running(&id).unwrap_or(false)
     }
 
+    /// Drops an agent pane that ended or never attached, so its place can offer a start.
+    pub(crate) fn drop_dead(&mut self, workspace: &str) {
+        let id = session_id(workspace, PaneKind::Claude);
+        if self.ended(&id) || matches!(self.slots.get(&id), Some(Slot::Failed(_))) {
+            self.close(&id);
+        }
+    }
+
     /// Swaps an ended agent pane for its replacement, and says whether it did. Call it only once the check passed, so
     /// an agent the user quit is never started again.
     pub(crate) fn replace_agent(&mut self, workspace: &str, cx: &mut App) -> bool {

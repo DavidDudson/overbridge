@@ -7377,6 +7377,7 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        cx.defer_in(window, review_agent::hand_on_keys);
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);

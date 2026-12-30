@@ -2,13 +2,13 @@
 //! session that already runs, so moving down the list starts no agent; obd starts one on the panel's button.
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, Window, div, px, rgb,
+    AnyElement, Context, FocusHandle, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Styled as _, Window, div, px, rgb,
 };
 use ob_gui_api::Token;
 use ob_gui_api::metrics::space;
 
-use super::{PaneKind, Shell, agent_start, session_id};
+use super::{Overlay, PaneKind, Shell, Tab, agent_start, session_id};
 use crate::layout::{layout, review_agent_width};
 use crate::pane_frame::PaneFrame;
 
@@ -19,6 +19,7 @@ struct Look {
     in_flight: bool,
     stale: bool,
     answered: bool,
+    running: bool,
 }
 
 #[derive(Debug, Default)]
@@ -26,6 +27,8 @@ pub(super) struct ReviewAgent {
     look: Option<Look>,
     /// The panel's width in the last frame; 0 while none is drawn.
     pub(super) width: f32,
+    /// The focus of the pane last on screen.
+    held: Option<FocusHandle>,
 }
 
 impl ReviewAgent {
@@ -45,6 +48,7 @@ impl ReviewAgent {
                     in_flight: true,
                     stale: false,
                     answered: false,
+                    running: false,
                 });
                 true
             }
@@ -59,12 +63,18 @@ impl ReviewAgent {
     }
 
     /// False for an answer about a workspace the panel has left.
-    fn answer(&mut self, ws: &str) -> bool {
+    fn answer(&mut self, ws: &str, running: bool) -> bool {
         let Some(look) = self.look.as_mut().filter(|look| look.ws == ws) else {
             return false;
         };
-        (look.in_flight, look.answered) = (false, true);
+        (look.in_flight, look.answered, look.running) = (false, true, running);
         true
+    }
+
+    fn running(&self) -> bool {
+        self.look
+            .as_ref()
+            .is_some_and(|look| look.running && !look.in_flight)
     }
 
     pub(super) fn answered(&self) -> bool {
@@ -98,6 +108,10 @@ pub(super) fn place(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) 
     this.reviews.agent.width = found.as_ref().map_or(0.0, |(_, width)| *width);
     let ws = found.map(|(ws, _)| ws);
     if let Some(ws) = &ws {
+        // the pane cap can drop the pane while another screen shows
+        if this.reviews.agent.running() && !this.terminals.has(&session_id(ws, PaneKind::Claude)) {
+            this.reviews.agent.changed();
+        }
         look(this, ws, cx);
     }
     ws
@@ -106,8 +120,41 @@ pub(super) fn place(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) 
 /// Asks again about the panel on screen.
 pub(super) fn changed(this: &mut Shell, cx: &Context<'_, Shell>) {
     this.reviews.agent.changed();
-    if let Some(ws) = this.reviews.agent.shown().map(str::to_owned) {
+    if on_screen(this)
+        && let Some(ws) = this.reviews.agent.shown().map(str::to_owned)
+    {
         look(this, &ws, cx);
+    }
+}
+
+fn on_screen(this: &Shell) -> bool {
+    this.overlay == Overlay::Tab(Tab::Prs)
+}
+
+/// The review workspace's own tab draws the same pane.
+fn own_tab_draws(this: &Shell, pane: &FocusHandle, cx: &Context<'_, Shell>) -> bool {
+    this.controller.workspaces().focused().is_some_and(|ws| {
+        this.terminals
+            .focus_handle(&session_id(ws, PaneKind::Claude), cx)
+            .as_ref()
+            == Some(pane)
+    })
+}
+
+/// Keeps typing on a pane that can be seen: a replaced pane takes its keys over, a gone one gives them back.
+pub(super) fn hand_on_keys(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let on = on_screen(this);
+    let now = this.reviews.agent.shown().filter(|_| on).and_then(|ws| {
+        this.terminals
+            .focus_handle(&session_id(ws, PaneKind::Claude), cx)
+    });
+    let held = std::mem::replace(&mut this.reviews.agent.held, now.clone());
+    if let Some(held) = held
+        && now.as_ref() != Some(&held)
+        && held.is_focused(window)
+        && (on || !own_tab_draws(this, &held, cx))
+    {
+        window.focus(now.as_ref().unwrap_or(&this.focus), cx);
     }
 }
 
@@ -126,18 +173,20 @@ fn look(this: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
 }
 
 fn found(this: &mut Shell, ws: &str, running: bool, cx: &mut Context<'_, Shell>) {
-    if !this.reviews.agent.answer(ws) {
+    let first = !this.reviews.agent.answered();
+    if !this.reviews.agent.answer(ws, running) {
         return;
     }
-    if running {
-        let focus = this
-            .terminals
-            .focus_handle(&session_id(ws, PaneKind::Claude), cx);
-        if this.terminals.replace_agent(ws, cx) {
-            this.replaced = focus;
-        } else {
-            this.terminals.ensure(ws, PaneKind::Claude, cx);
-        }
+    if !on_screen(this) {
+        this.reviews.agent.changed();
+        return;
+    }
+    let id = session_id(ws, PaneKind::Claude);
+    if !running {
+        this.terminals.drop_dead(ws);
+    } else if !this.terminals.replace_agent(ws, cx) && (first || !this.terminals.has(&id)) {
+        // only picking the review again retries a failed attach
+        this.terminals.ensure(ws, PaneKind::Claude, cx);
     }
     cx.notify();
     // a change that landed while this check ran
@@ -193,10 +242,14 @@ pub(super) fn beside(
 }
 
 fn panel_content(this: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
-    if this.terminals.has(id)
-        && let Ok(view) = this.terminals.view(id)
-    {
-        return view;
+    if this.terminals.has(id) {
+        return this.terminals.view(id).unwrap_or_else(|why| {
+            div()
+                .p(px(f32::from(space::S8)))
+                .text_color(rgb(this.theme.color(Token::StatusFailed).hex()))
+                .child(why)
+                .into_any_element()
+        });
     }
     this.terminals.hide_all();
     if this.reviews.agent.answered() {
@@ -222,8 +275,8 @@ mod tests {
         let first = (agent.due("w1"), agent.due("w1"), agent.answered());
         agent.changed();
         let in_flight = agent.due("w1");
-        let answer = (agent.answer("w1"), agent.due("w1"), agent.answered());
-        let moved = (agent.due("w2"), agent.answer("w1"), agent.answered());
+        let answer = (agent.answer("w1", true), agent.due("w1"), agent.answered());
+        let moved = (agent.due("w2"), agent.answer("w1", true), agent.answered());
 
         assert_eq!(first, (true, false, false));
         assert!(!in_flight, "one check at a time");
