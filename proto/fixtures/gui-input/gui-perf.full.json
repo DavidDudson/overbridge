@@ -538,6 +538,82 @@
             null
           ]
         },
+        "spawns": {
+          "from": -86399000,
+          "to": 1000,
+          "perMin": [
+            18,
+            21,
+            19,
+            24,
+            null,
+            null,
+            null,
+            31,
+            42,
+            55,
+            48,
+            39,
+            33,
+            36,
+            29,
+            27,
+            64,
+            88,
+            71,
+            46,
+            35,
+            28,
+            22,
+            19
+          ],
+          "now": 19,
+          "avg": 37,
+          "peak": 88,
+          "rows": [
+            {
+              "program": "git",
+              "word": "status",
+              "caller": "obd",
+              "bucket": "overbridge",
+              "perMin": 11.5
+            },
+            {
+              "program": "git",
+              "word": "rev-parse",
+              "caller": "ob hook",
+              "bucket": "overbridge",
+              "perMin": 7.2
+            },
+            {
+              "program": "gh",
+              "word": "api",
+              "caller": "obd",
+              "bucket": "overbridge",
+              "perMin": 3.1
+            },
+            {
+              "program": "cargo",
+              "caller": "ob check",
+              "bucket": "check",
+              "perMin": 2.4
+            },
+            {
+              "program": "rg",
+              "caller": "claude",
+              "bucket": "agent",
+              "perMin": 1.8
+            },
+            {
+              "program": "sh",
+              "caller": "claude",
+              "bucket": "agent",
+              "perMin": 0.9
+            }
+          ],
+          "sitesOnly": false,
+          "lost": 0
+        },
         "calls": [
           {
             "id": "c2",

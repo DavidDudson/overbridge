@@ -10,7 +10,7 @@ use ob_gui_views::inbox_retry_call;
 use ob_gui_views::{FetchError, Selected, ViewKey};
 use ob_proto::gui::{Inbox, TopMenuPrAct};
 
-use super::{Overlay, Shell, docked_host, header_host, more_host, split_view};
+use super::{Overlay, Shell, docked_host, feedback_host, header_host, more_host, split_view};
 use crate::docked::{Docked, Read};
 use crate::inbox_panel::{self, Handled};
 use crate::inbox_panel_view::{self, Foot, OnAgain, OnRow, Presses};
@@ -116,6 +116,7 @@ pub(super) fn toggle_panel(shell: &mut Shell, panel: Docked, cx: &mut Context<'_
     match panel {
         Docked::Inbox => toggle(shell, cx),
         Docked::Tasks | Docked::Ci => docked_host::toggle(shell, panel, cx),
+        Docked::Feedback => feedback_host::toggle(shell, cx),
     }
 }
 

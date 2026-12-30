@@ -10,8 +10,8 @@ use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
-    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, findings_host,
-    inbox_host, view_mode_host,
+    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
+    findings_host, inbox_host, view_mode_host,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -161,7 +161,8 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Findings
         | Content::Inbox
         | Content::Tasks
-        | Content::KeyChanges => None,
+        | Content::KeyChanges
+        | Content::Feedback => None,
     }
 }
 
@@ -218,7 +219,8 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Findings
             | Content::Inbox
             | Content::Tasks
-            | Content::KeyChanges => None,
+            | Content::KeyChanges
+            | Content::Feedback => None,
         })
         .collect()
 }
@@ -371,7 +373,8 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Findings
         | Content::Inbox
         | Content::Tasks
-        | Content::KeyChanges) => Button::new(id, content.label(), &shell.theme)
+        | Content::KeyChanges
+        | Content::Feedback) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_press(SPLIT_CONTENT, press)
@@ -476,6 +479,7 @@ pub(super) fn side_pane(
         (None, Content::Findings) => findings_host::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
+        (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
         (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };

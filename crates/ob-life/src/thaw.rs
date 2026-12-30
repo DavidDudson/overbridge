@@ -239,6 +239,16 @@ pub(crate) fn thaw_in(
     let dropped = dropped_of(ws, iceboxed)?;
 
     restore_worktrees(ctx, ws, record, &dropped)?;
+    // before the mark goes, so a failure leaves the next thaw everything to restore and run
+    if !dropped.is_empty()
+        && let Err(why) = scaffold(ctx, ws)
+    {
+        for entry in &dropped {
+            undo_one(ctx, ws, &entry.repo);
+        }
+
+        return Err(why);
+    }
     with_state(ctx, |_ctx, state| {
         let record = workspace(state, ws)?;
         // an automatic pause is not the end of what the agent waits for
@@ -259,13 +269,23 @@ pub(crate) fn thaw_in(
     drop(ob_fs::capacity::mark_thawed(&ctx.env.meta(), ws));
 
     if !dropped.is_empty() {
-        scaffold(ctx, ws)?;
         let claimed = read_workspace(ctx, ws)?;
 
         run_restore_hooks(ctx, ws, &claimed, &dropped);
     }
-    let first = thaw_first_message(prompt);
+    start_thawed(ctx, ws, (role, prompt, resume))?;
+    log(ctx, &format!("{ws} thawed"));
 
+    Ok(())
+}
+
+/// Start the agent of a workspace that has left the icebox.
+pub(crate) fn start_thawed(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    (role, prompt, resume): (LaunchRole, Option<&str>, bool),
+) -> Result<(), Failure> {
+    let first = thaw_first_message(prompt);
     let opening = Opening {
         ws,
         prompt: Some(&first),
@@ -273,10 +293,7 @@ pub(crate) fn thaw_in(
         role,
     };
 
-    require_tab(ctx, &opening)?;
-    log(ctx, &format!("{ws} thawed"));
-
-    Ok(())
+    require_tab(ctx, &opening)
 }
 
 /// `overbridge thaw`.

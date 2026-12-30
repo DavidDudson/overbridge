@@ -117,6 +117,18 @@ impl ProcFs {
         read_lossy(&self.file(pid, "stat"))
     }
 
+    /// A process's parent, comm and command line words.
+    #[must_use]
+    pub fn command(&self, pid: u32) -> Option<(u32, String, Vec<String>)> {
+        let proc = self.read_proc(pid)?;
+        let args = read_lossy(&self.file(pid, "cmdline"))
+            .unwrap_or_default()
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect();
+        Some((proc.ppid, proc.comm, args))
+    }
+
     #[must_use]
     pub fn read_proc(&self, pid: u32) -> Option<Proc> {
         parse::proc_stat(pid, &self.stat(pid)?)

@@ -201,6 +201,7 @@ impl CallFold {
             | Record::EngineError(_)
             | Record::UsageSample(_)
             | Record::MachineSample(_)
+            | Record::Spawns(_)
             | Record::LimitSample(_)
             | Record::Check(_)
             | Record::CheckReuse(_)

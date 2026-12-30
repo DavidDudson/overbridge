@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum Docked {
     Tasks,
     Inbox,
+    Feedback,
     Ci,
 }
 

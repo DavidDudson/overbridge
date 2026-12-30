@@ -144,7 +144,9 @@ fn drawn(found: &PerfMachine, now: i64, plot: Plot<'_>) -> Graph {
         ticks: ticks(top, show),
         buckets: (0..series.len())
             .map(|sample| {
-                let ago = sample_age(found, now, sample, series.len());
+                let ago = found.from.zip(found.to).map(|(from, to)| {
+                    sample_age((from.get(), to.get()), now, sample, series.len())
+                });
 
                 Bucket {
                     title: ago
@@ -193,11 +195,15 @@ fn labelled(mut levels: Vec<Level>) -> Vec<Level> {
     clippy::cast_precision_loss,
     reason = "epoch milliseconds keep their whole part in f64"
 )]
-fn sample_age(found: &PerfMachine, now: i64, sample: usize, samples: usize) -> Option<String> {
-    let (from, to) = (found.from?.get(), found.to?.get());
+pub(crate) fn sample_age(
+    (from, to): (f64, f64),
+    now: i64,
+    sample: usize,
+    samples: usize,
+) -> String {
     let middle = from + (to - from) * (sample as f64 + 0.5) / samples as f64;
 
-    Some(age(now, middle as i64))
+    age(now, middle as i64)
 }
 
 fn peak(found: &PerfMachine, graph: PerfGraph, series: &[Option<Figure>]) -> f64 {

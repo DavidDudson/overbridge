@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-meter = { path = "../ob-meter" }
 ob-time = { path = "../ob-time" }
 ob-fs = { path = "../ob-fs" }
 ob-proc = { path = "../ob-proc" }

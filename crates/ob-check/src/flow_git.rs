@@ -17,6 +17,7 @@ const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
 /// The output of a bounded `git` (or other) call, or none when it fails, runs over `timeout_ms` or prints over `max_bytes`.
 pub(crate) fn run_bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
     let limit = Duration::from_millis(timeout_ms);
+    ob_meter::count_spawn(cmd.get_program(), cmd.get_args());
     let output = ob_spawn::output_capped(&mut cmd, limit, max_bytes).ok()?;
 
     output

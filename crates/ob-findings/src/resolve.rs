@@ -52,17 +52,28 @@ fn newest_copies(sorted: &[Object]) -> Vec<Object> {
     order
 }
 
-fn decisions(sorted: &[Object]) -> BTreeMap<String, Vec<&Object>> {
+/// The records of one kind, by workspace and the id or thread they name.
+fn named<'rec>(sorted: &'rec [Object], kind: &str) -> BTreeMap<String, Vec<&'rec Object>> {
     let mut decided: BTreeMap<String, Vec<&Object>> = BTreeMap::new();
 
-    for record in sorted
-        .iter()
-        .filter(|record| kind_is(record, "disposition"))
-    {
+    for record in sorted.iter().filter(|record| kind_is(record, kind)) {
         decided.entry(pair(record, "id")).or_default().push(record);
     }
 
     decided
+}
+
+/// The finding with its newest triage under keys of its own, so the stored category still counts in the stats.
+fn triaged(mut record: Object, triage: &BTreeMap<String, Vec<&Object>>) -> Object {
+    if let Some(found) = latest(&record, triage) {
+        record.extend(
+            [("category", "triageCategory"), ("recommend", "recommend")]
+                .into_iter()
+                .filter_map(|(from, to)| Some((to.to_owned(), found.get(from)?.clone()))),
+        );
+    }
+
+    record
 }
 
 /// Decisions before the first sighting do not count.
@@ -90,10 +101,12 @@ fn latest(record: &Object, decided: &BTreeMap<String, Vec<&Object>>) -> Option<O
 
 pub(crate) fn resolve(mut records: Vec<Object>, since: f64) -> Folded {
     records.sort_by(|left, right| at(left).total_cmp(&at(right)));
-    let decided = decisions(&records);
+    let decided = named(&records, "disposition");
+    let triage = named(&records, "finding-triage");
     let findings = newest_copies(&records)
         .into_iter()
         .filter(|record| at(record) >= since)
+        .map(|record| triaged(record, &triage))
         .map(|record| Resolved {
             disposition: latest(&record, &decided),
             record,

@@ -131,15 +131,18 @@ fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
 
 fn seeded(dir: &Path, index: &Path, seed: Seed, limit: Limit) {
     if seed == Seed::Index {
-        let own = run_trim(
-            dir,
-            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-            None,
-            limit.next(),
-        );
+        let own = ob_fs::git_index_path(dir).or_else(|| {
+            run_trim(
+                dir,
+                &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+                None,
+                limit.next(),
+            )
+            .map(PathBuf::from)
+        });
 
         // `add -A` trusts stat data of assume-unchanged and skip-worktree entries and misses their edits.
-        let copied = own.is_some_and(|path| copy_index(Path::new(&path), index).is_ok());
+        let copied = own.is_some_and(|path| copy_index(&path, index).is_ok());
 
         if copied && !has_flagged_entries(dir, index, limit) {
             return;

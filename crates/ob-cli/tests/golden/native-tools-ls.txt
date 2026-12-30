@@ -92,6 +92,7 @@ mcp__overbridge__review_stats [workspace]       overbridge review stats
 mcp__overbridge__review_outcome [workspace]     overbridge review outcome
 mcp__overbridge__findings_ingest [workspace]    overbridge findings ingest
 mcp__overbridge__findings_dispose [workspace]   overbridge findings dispose
+mcp__overbridge__findings_triage [workspace]    overbridge findings triage
 mcp__overbridge__findings_add [workspace]       overbridge findings add
 mcp__overbridge__findings_link [workspace]      overbridge findings link
 mcp__overbridge__findings_ls [workspace]        overbridge findings ls
