@@ -94,18 +94,17 @@ impl Held {
         let more = running.len().saturating_sub(NAMED);
         running.truncate(NAMED);
 
-        let ends = local
-            .iter()
-            .map(|check| check.done_at_ms)
-            .chain(
-                ci.iter()
-                    .filter_map(|jobs| finish(jobs, now_ms))
-                    .map(|finish| match finish {
+        let ends =
+            local
+                .iter()
+                .map(|check| check.done_at_ms)
+                .chain(ci.iter().filter_map(|jobs| finish(jobs, now_ms)).map(
+                    |finish| match finish {
                         Finish::In(ms) => Some(now_ms.saturating_add(ms)),
                         Finish::Unknown => None,
-                    }),
-            )
-            .chain(unlisted(header).then_some(None));
+                    },
+                ))
+                .chain(unlisted(header).then_some(None));
         let eta = ends
             .collect::<Option<Vec<_>>>()
             .map_or(Eta::Unknown, |ends| match ends.into_iter().max() {
@@ -400,10 +399,17 @@ mod tests {
             vec![job("test", JobState::Running, Some(0))],
         );
         let mut unlisted = header(PrState::Pending, Vec::new());
-        for checks in unlisted.repos[0].prs.iter_mut().filter_map(|pr| pr.checks.as_mut()) {
+        for checks in unlisted.repos[0]
+            .prs
+            .iter_mut()
+            .filter_map(|pr| pr.checks.as_mut())
+        {
             checks.pending = 1;
         }
-        let cases = [(&done, 1_790_003_660_000, Eta::Due), (&unlisted, NOW, Eta::Unknown)];
+        let cases = [
+            (&done, 1_790_003_660_000, Eta::Due),
+            (&unlisted, NOW, Eta::Unknown),
+        ];
 
         for (header, now, eta) in cases {
             let strip = loaded().strip(header, now).expect("a strip");

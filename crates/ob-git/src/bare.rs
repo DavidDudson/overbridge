@@ -95,7 +95,8 @@ pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -
         return false;
     };
 
-    git.current_branch(&bare_path(root, repo)).is_some_and(|default| default != current)
+    git.current_branch(&bare_path(root, repo))
+        .is_some_and(|default| default != current)
 }
 
 /// The registered branch, else the bare repo's HEAD.
