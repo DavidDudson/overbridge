@@ -4,6 +4,7 @@ description = "The claude.ai pages a workspace's agent published or mentioned ar
 date = 2026-12-30
 
 [extra]
-group = "new"
+group = "added"
+docs = "docs/guides/gui.md"
 media = "demos/gui-claude-artifacts-59cf5867.mp4"
 +++
