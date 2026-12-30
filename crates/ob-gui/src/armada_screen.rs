@@ -17,8 +17,8 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    ArmadaDetail, ArmadaPane, ArmadaPanel, ArmadaPanels, ArmadaRow, EdgeKind,
-    HIGHEST_PRIORITY, LOWEST_PRIORITY, PanelShown, SummaryLine, SummaryPrLine, WorkGraph,
+    ArmadaDetail, ArmadaPane, ArmadaPanel, ArmadaPanels, ArmadaRow, EdgeKind, HIGHEST_PRIORITY,
+    LOWEST_PRIORITY, PanelShown, SummaryLine, SummaryPrLine, WorkGraph,
 };
 
 use crate::actions;

@@ -352,8 +352,7 @@ fn pr_card(
                 .iter()
                 .map(|row| lines_view::bare(row, theme).typeset(text::CAPTION)),
         );
-    let face =
-        card_face(theme, plate, (indent, selected), body).clickable_unless(selected, theme);
+    let face = card_face(theme, plate, (indent, selected), body).clickable_unless(selected, theme);
     let url = card.url.clone();
     let row = div()
         .id(SharedString::from(format!("pr-{}", card.url)))
