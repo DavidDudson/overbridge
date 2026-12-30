@@ -39,9 +39,8 @@ use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
-    WatchGit,
-    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
-    WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
+    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchGit, WatchJournal,
+    WatchPrs, WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
 use ob_machine::reclaim_run::iso;

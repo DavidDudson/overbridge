@@ -210,13 +210,7 @@ pub trait WatchPort:
 }
 
 impl<Item> WatchPort for Item where
-    Item: WatchStore
-        + WatchPrs
-        + WatchAgents
-        + WatchRepos
-        + WatchActs
-        + WatchJournal
-        + WatchGit
+    Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal + WatchGit
 {
 }
 
