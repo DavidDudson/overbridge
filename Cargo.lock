@@ -5058,6 +5058,7 @@ dependencies = [
  "ob-job",
  "ob-life",
  "ob-lsp",
+ "ob-machine",
  "ob-mcp",
  "ob-meter",
  "ob-migrate",
@@ -5229,6 +5230,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
+ "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-section",
@@ -5255,6 +5257,7 @@ name = "ob-checkq"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-meter",
  "ob-proc",
  "ob-section",
  "ob-shellview",
@@ -6118,6 +6121,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -6537,6 +6541,7 @@ dependencies = [
  "ob-armada",
  "ob-automation",
  "ob-config",
+ "ob-findings",
  "ob-fs",
  "ob-history",
  "ob-ids",
@@ -6665,6 +6670,7 @@ dependencies = [
 name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-meter",
  "ob-proto",
  "ob-spawn",
  "pretty_assertions",

@@ -6,7 +6,6 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -17,6 +16,7 @@ use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
 use crate::indicators::{Body, Indicator, Kind, Line};
 use crate::overlays::surface;
+use crate::state_glyph::StateGlyph;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Act {
@@ -31,23 +31,17 @@ pub(crate) type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
 /// The icon, its state's shape and its count.
 pub(crate) fn mark(one: Indicator, theme: &Theme) -> impl IntoElement {
     let ink = paint(theme, Some(one.mark.ink()));
-    let icon = |name: crate::lucide::Lucide, side: u16| {
-        Icon::new(name)
-            .with_size(px(f32::from(side)))
-            .text_color(ink)
-    };
-
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(px(f32::from(space::S4)))
         .text_color(ink)
-        .child(icon(one.kind.icon(), size::ICON))
+        .child(StateGlyph::new(one.kind.glyph(), ink))
         .children(
             one.mark
                 .shape()
-                .map(|shape| icon(shape, size::PRIORITY_ICON)),
+                .map(|shape| StateGlyph::new(shape, ink).sized(size::PRIORITY_ICON)),
         )
         .children(
             (one.count > 0).then(|| count_badge(usize::try_from(one.count).unwrap_or(usize::MAX))),
@@ -55,7 +49,7 @@ pub(crate) fn mark(one: Indicator, theme: &Theme) -> impl IntoElement {
 }
 
 /// Each button is as tall as `row`, so the popover under the row touches it.
-pub(crate) fn buttons(all: [Indicator; 3], row: u16, theme: &Theme, on_act: &OnAct) -> Div {
+pub(crate) fn buttons(all: [Indicator; 4], row: u16, theme: &Theme, on_act: &OnAct) -> Div {
     div().flex().flex_none().children(all.map(|one| {
         let kind = one.kind;
         let press = Rc::clone(on_act);
@@ -91,9 +85,8 @@ fn line(one: &Line, theme: &Theme) -> impl IntoElement {
                 .flex_none()
                 .w(px(f32::from(size::PRIORITY_ICON)))
                 .children(one.mark.shape().map(|shape| {
-                    Icon::new(shape)
-                        .with_size(px(f32::from(size::PRIORITY_ICON)))
-                        .text_color(paint(theme, Some(one.mark.ink())))
+                    StateGlyph::new(shape, paint(theme, Some(one.mark.ink())))
+                        .sized(size::PRIORITY_ICON)
                 })),
         )
         .child(

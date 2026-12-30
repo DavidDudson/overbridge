@@ -183,6 +183,8 @@ mod chords_host;
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "feedback_host.rs"]
+mod feedback_host;
 #[path = "findings_host.rs"]
 mod findings_host;
 #[path = "focus_host.rs"]
@@ -533,6 +535,7 @@ pub(crate) struct Shell {
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
     inbox: inbox_host::InboxHost,
+    feedback: feedback_host::FeedbackHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -624,7 +627,6 @@ impl Shell {
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
-        let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -640,6 +642,7 @@ impl Shell {
             repos: ReposScreen::default(),
             list: listening_link(&launch.settings, cx),
             started: launch.started,
+            requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
@@ -652,7 +655,6 @@ impl Shell {
             _theme_task: launch
                 .theme_changes
                 .map(|changes| watch_themes(changes, cx)),
-            requests,
             proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
@@ -684,6 +686,7 @@ impl Shell {
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
             inbox: inbox_host::InboxHost::default(),
+            feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -3673,7 +3676,11 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
+        if let Event::Read(
+            key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_)),
+            body,
+        ) = event
+        {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -7495,6 +7502,7 @@ impl Render for Shell {
         artifacts_host::sync(self, cx);
         findings_host::sync(self, cx);
         inbox_host::sync(self, cx);
+        feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);

@@ -56,7 +56,11 @@ impl Runner for CommandRunner {
         let Some((program, args)) = cmd.split_first() else {
             return failed(String::new());
         };
-        ob_meter::count_spawn(program);
+        // `gh::spawned` below records the spawn itself
+        ob_meter::count_child();
+        if program == "gh" {
+            ob_meter::count_gh();
+        }
         let mut command = Command::new(program);
         command.args(args);
         let Ok(done) = ob_spawn::run(&mut command, &[], RUN_LIMIT, Group::Shared) else {

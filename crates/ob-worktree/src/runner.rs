@@ -63,6 +63,7 @@ impl SystemGit {
             .args(args)
             .current_dir(dir)
             .envs(index.map(|path| ("GIT_INDEX_FILE", path)));
+        ob_meter::count_spawn("git", args);
         let done = ob_spawn::run(&mut command, input.as_bytes(), self.timeout, Group::Shared)
             .map_err(Failure::from)?;
         if done.timed_out {

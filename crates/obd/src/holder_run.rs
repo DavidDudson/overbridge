@@ -31,6 +31,7 @@ pub struct ProcessLaunch {
 impl Launch for ProcessLaunch {
     fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<Stop> {
         let mut command = Command::new(&self.exe);
+        ob_meter::count_spawn(&self.exe, ["hold"]);
         let mut child = ob_spawn::scrub_command(&mut command)
             .arg("hold")
             .arg("--dir")
