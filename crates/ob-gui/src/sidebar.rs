@@ -98,6 +98,7 @@ fn main_check(read: &ob_proto::gui::MainCheck) -> Option<MainCheck> {
         started_at: read.started_at,
         completed_at: read.completed_at,
         url: read.url.clone(),
+        needs: read.needs.clone(),
     })
 }
 

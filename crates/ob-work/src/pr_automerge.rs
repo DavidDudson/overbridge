@@ -29,7 +29,7 @@ pub(crate) struct Candidate<'run> {
     pub worktree: Option<PathBuf>,
 }
 
-fn printed(gh: &dyn Gh, args: &[&str]) -> Result<String, String> {
+pub(crate) fn printed(gh: &dyn Gh, args: &[&str]) -> Result<String, String> {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let Reply {
         code,
@@ -51,7 +51,7 @@ fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
     serde_json::from_str(&printed(gh, args)?).map_err(|err| format!("unreadable gh reply: {err}"))
 }
 
-fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
+pub(crate) fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -78,6 +78,18 @@ fn pr_hold(pr: &Value, default: &str, head: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether an open PR is based on the branch.
+pub(crate) fn stacked_on(gh: &dyn Gh, repo: &str, branch: &str) -> Result<bool, String> {
+    let children = read(
+        gh,
+        &[
+            "pr", "list", "-R", repo, "--base", branch, "--state", "open", "--json", "number",
+        ],
+    )?;
+
+    Ok(children.as_array().is_none_or(|list| !list.is_empty()))
+}
+
 const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
 
 fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
@@ -100,7 +112,7 @@ const OPT_IN: &str = "<!-- ready-on-green -->";
 
 const TOGGLES: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(first:1,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename}}}}}";
 
-fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
+pub(crate) fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, String> {
     let (owner, name) = repo.split_once('/').unwrap_or_default();
 
     read(
@@ -120,7 +132,7 @@ fn pr_query(gh: &dyn Gh, query: &str, repo: &str, number: u64) -> Result<Value, 
     )
 }
 
-fn login(gh: &dyn Gh, values: &Values, now_ms: i64) -> Result<String, String> {
+pub(crate) fn login(gh: &dyn Gh, values: &Values, now_ms: i64) -> Result<String, String> {
     let vars = |key: &str| std::env::var(key).ok();
     let mut failed = "unreadable gh reply".to_owned();
     let mut fetch = |args: &[&str]| {
@@ -236,23 +248,7 @@ pub(crate) fn hold(
     if !text(&pr, "/author/login").eq_ignore_ascii_case(&me) {
         return Err("someone else wrote it".to_owned());
     }
-    let children = read(
-        gh,
-        &[
-            "pr",
-            "list",
-            "-R",
-            repo,
-            "--base",
-            text(&pr, "/headRefName"),
-            "--state",
-            "open",
-            "--json",
-            "number",
-        ],
-    )?;
-
-    if children.as_array().is_none_or(|list| !list.is_empty()) {
+    if stacked_on(gh, repo, text(&pr, "/headRefName"))? {
         return Err("another PR is stacked on it".to_owned());
     }
     if open_threads(gh, repo, number)? {

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt-O shows the workspace artifacts beside the agent, and the panel menu opens a published claude.ai page, with buttons to open it in the browser or copy its link."
+width = 1280
+height = 720
+video = "gui-claude-artifacts-59cf5867.mp4"
+video_sha256 = "59cf586754c1d9d27f5bfd4697f369f3b662f8ef198e51b497b8e5b4180af560"
+poster = "gui-claude-artifacts-add0e10e.png"
+poster_sha256 = "add0e10e1fb50bb67f043dced6d6883cc762a927af2dc6d5716050d5addc74dc"
