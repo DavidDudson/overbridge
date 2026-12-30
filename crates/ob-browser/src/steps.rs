@@ -44,6 +44,10 @@ pub(crate) fn step_of(method: &str, params: Option<&Value>) -> Option<String> {
 fn place(url: &str) -> String {
     let bare = url.split(['?', '#']).next().unwrap_or_default();
     let rest = bare.split_once("://").map_or(bare, |(_, rest)| rest);
+    let (authority, _) = rest.split_once('/').unwrap_or((rest, ""));
+    let rest = authority
+        .rfind('@')
+        .map_or(rest, |at| rest.split_at(at.saturating_add(1)).1);
     let path = rest
         .find('/')
         .map(|at| rest.split_at(at))
@@ -123,6 +127,7 @@ mod tests {
     #[rstest]
     #[case::path("Page.navigate", json!({"url": "http://a.test:3000/pricing?token=s3cret#top"}), Some("Open /pricing"))]
     #[case::root("Page.navigate", json!({"url": "http://127.0.0.1:3000/"}), Some("Open 127.0.0.1:3000"))]
+    #[case::userinfo("Page.navigate", json!({"url": "http://me:pw@a.test/"}), Some("Open a.test"))]
     #[case::typed("Input.insertText", json!({"text": "hunter2"}), Some("Type"))]
     #[case::click("Input.dispatchMouseEvent", json!({"type": "mousePressed"}), Some("Click"))]
     #[case::moved("Input.dispatchMouseEvent", json!({"type": "mouseMoved"}), None)]

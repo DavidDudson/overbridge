@@ -575,10 +575,23 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
         return false;
     };
     let area = shell.browser.area.get().and_then(size_of);
-    let layout = area.map(|area| Layout::of(shell.browser.size, shell.browser.screen, area));
+    let (size, screen) = (shell.browser.size, shell.browser.screen);
     let Some(live) = shell.browser.sessions.get_mut(&ws) else {
         return true;
     };
+    // while an agent drives, the banner and the steps shrink the area: scale the page, never resize it under the agent
+    let held = live
+        .bridge
+        .drive()
+        .driving
+        .then(|| live.laid.map(|laid| laid.page))
+        .flatten();
+    let layout = area.map(|area| {
+        held.map_or_else(
+            || Layout::of(size, screen, area),
+            |page| Layout::fitted(page, area),
+        )
+    });
 
     if let Some(layout) = layout
         && live.laid != Some(layout)
@@ -884,6 +897,10 @@ pub(super) fn to_address(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
+    // the banner stands where the address bar is
+    if driven(shell) {
+        return false;
+    }
     if !popout_host::out(shell, Panel::Browser) {
         view_mode_host::leave(shell, window, cx);
     }
@@ -900,7 +917,7 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
     let pressed: Key = key_of(&event.keystroke);
     let escape = pressed.name == "escape" && pressed.modifiers == ShellModifiers::NONE;
     if escape && driven(shell) {
-        hand(shell, Hand::Back, cx);
+        hand(shell, Hand::ToUser, cx);
         cx.stop_propagation();
         return;
     }
@@ -1030,7 +1047,7 @@ fn icon(name: Lucide, theme: &Theme, token: Token) -> Icon {
 #[derive(Debug, Clone, Copy)]
 enum Hand {
     /// To the user: the agents are stopped.
-    Back,
+    ToUser,
     ToAgent,
 }
 
@@ -1042,7 +1059,7 @@ fn hand(shell: &mut Shell, to: Hand, cx: &mut Context<'_, Shell>) {
         return;
     };
     let sent = match to {
-        Hand::Back => live.bridge.stop(),
+        Hand::ToUser => live.bridge.stop(),
         Hand::ToAgent => live.bridge.resume(),
     };
     if let Err(why) = sent {
@@ -1060,7 +1077,7 @@ fn banner(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let stop = Button::new("browser-stop", "Stop", &shell.theme).on_press(
         BROWSER_STOP,
         move |_, _, cx| {
-            let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::Back, cx));
+            let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::ToUser, cx));
         },
     );
 

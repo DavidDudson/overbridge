@@ -270,7 +270,11 @@ impl Mux {
             return Vec::new();
         };
 
-        if stopped && !client.user {
+        // a new target waits for this before it runs, so refusing it would freeze the user's popup
+        let release = request.get("method").and_then(Value::as_str)
+            == Some("Runtime.runIfWaitingForDebugger");
+
+        if stopped && !client.user && !release {
             return vec![Out::Client(id, refusal(&request, STOPPED))];
         }
 
@@ -562,6 +566,23 @@ mod tests {
         assert_eq!(unmoved, []);
         assert_eq!(own.len(), 1);
         assert_eq!(passed.len(), 2);
+    }
+
+    #[test]
+    fn a_stopped_agent_still_releases_a_new_target() {
+        let mut mux = two_clients();
+        mux.client_sent(USER, br#"{"method":"Overbridge.stop"}"#);
+
+        let out = mux.client_sent(
+            AGENT,
+            br#"{"id":5,"method":"Runtime.runIfWaitingForDebugger","sessionId":"PA"}"#,
+        );
+
+        assert!(
+            lines(out).iter().any(
+                |line| line.starts_with("browser ") && line.contains("runIfWaitingForDebugger")
+            )
+        );
     }
 
     #[rstest]

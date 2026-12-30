@@ -133,7 +133,7 @@ struct Peer {
 struct State {
     mux: Mux,
     peers: BTreeMap<ClientId, Peer>,
-    /// Present while the agents are stopped, so a holder started again keeps them stopped.
+    /// Path of the file that exists while the agents are stopped, so a new holder stays stopped.
     marker: Option<PathBuf>,
 }
 

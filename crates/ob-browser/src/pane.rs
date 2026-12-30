@@ -14,6 +14,7 @@ use crate::input::{
     key_request, mouse_request, normalize_url, paste_request,
 };
 use crate::screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
+use crate::{Button, MouseKind};
 
 #[derive(Clone, Debug)]
 pub struct Frame {
@@ -50,6 +51,8 @@ pub struct BrowserPane {
     emulation: Option<Emulation>,
     /// An agent is using the page: what the user does is not sent to it.
     locked: bool,
+    /// Buttons down on the page, whose releases are owed even once locked.
+    pressed: Vec<Button>,
 }
 
 impl BrowserPane {
@@ -72,6 +75,7 @@ impl BrowserPane {
             outbox: Vec::new(),
             emulation: None,
             locked: false,
+            pressed: Vec::new(),
         }
     }
 
@@ -216,7 +220,14 @@ impl BrowserPane {
             return;
         };
 
-        if self.streaming() && !self.locked {
+        let owed = event.kind == MouseKind::Released && self.pressed.contains(&event.button);
+
+        if self.streaming() && (!self.locked || owed) {
+            match event.kind {
+                MouseKind::Pressed => self.pressed.push(event.button),
+                MouseKind::Released => self.pressed.retain(|button| *button != event.button),
+                MouseKind::Moved | MouseKind::Wheel { .. } => {}
+            }
             self.cast(CastEvent::Input);
             self.outbox.push(mouse_request(view, event));
         }
@@ -456,7 +467,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::input::{Button, MouseKind};
 
     fn key(name: &str) -> Key {
         Key {
@@ -566,6 +576,30 @@ mod tests {
 
         pane.shown(false);
         assert_eq!(sent(&mut pane), [("Page.stopScreencast", json!({}))]);
+    }
+
+    #[test]
+    fn a_button_down_when_the_agent_starts_is_still_released() {
+        let mut pane = live();
+        let click = |kind, button| MouseEvent {
+            kind,
+            left: 10,
+            top: 10,
+            button,
+            held: Button::None,
+            clicks: 1,
+            modifiers: Modifiers::NONE,
+        };
+        pane.mouse(click(MouseKind::Pressed, Button::Left));
+        pane.mouse(click(MouseKind::Pressed, Button::Right));
+        pane.take_requests();
+        pane.lock(true);
+
+        pane.mouse(click(MouseKind::Released, Button::Right));
+        pane.mouse(click(MouseKind::Released, Button::Left));
+        pane.mouse(click(MouseKind::Released, Button::Left));
+
+        assert_eq!(sent(&mut pane).len(), 2);
     }
 
     #[test]

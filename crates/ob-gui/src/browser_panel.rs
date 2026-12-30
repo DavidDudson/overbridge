@@ -147,6 +147,12 @@ impl Layout {
             .preset
             .emulation(screen, size.custom)
             .unwrap_or_else(|| Emulation::new(area.width, area.height, false));
+
+        Self::fitted(page, area)
+    }
+
+    /// `page` as it is, shrunk into `area`.
+    pub(crate) fn fitted(page: Emulation, area: Size) -> Self {
         let (width, height) = page.fit((area.width, area.height));
 
         Self {
@@ -456,6 +462,22 @@ mod tests {
 
         assert_eq!((in_group(stat, 40), in_group(stat, 41)), (true, false));
         assert_eq!(proportional_kb(rollup), Some(2048));
+    }
+
+    #[test]
+    fn a_held_page_keeps_its_size_and_scales_into_a_smaller_room() {
+        let page = Emulation::new(800, 600, false);
+        let room = Size {
+            width: 400,
+            height: 500,
+        };
+
+        let layout = Layout::fitted(page, room);
+
+        assert_eq!(
+            (layout.page, layout.painted.width, layout.painted.height),
+            (page, 400, 300)
+        );
     }
 
     #[test]

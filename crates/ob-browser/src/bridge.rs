@@ -58,6 +58,8 @@ pub struct Drive {
 impl Drive {
     fn of(params: &Value) -> Self {
         let flag = |name| params.get(name).and_then(Value::as_bool) == Some(true);
+        // a holder from before Stop reports no `stopped`: locking behind a Stop it drops would mislead
+        let can_stop = params.get("stopped").is_some();
         let steps: Vec<Step> = params
             .get("steps")
             .and_then(Value::as_array)
@@ -77,7 +79,7 @@ impl Drive {
             .unwrap_or(steps.len());
 
         Self {
-            driving: flag("driving"),
+            driving: can_stop && flag("driving"),
             stopped: flag("stopped"),
             steps,
             count,
@@ -541,6 +543,13 @@ mod tests {
     }
 
     #[test]
+    fn a_holder_that_cannot_stop_never_locks() {
+        let old = json!({"driving": true, "targetId": "two"});
+
+        assert_eq!(Drive::of(&old).driving, false);
+    }
+
+    #[test]
     fn a_held_browser_shows_the_page_the_agent_acts_on() {
         use crate::Emulation;
         use ob_gui_api::Pane as _;
@@ -563,7 +572,7 @@ mod tests {
             json!({"method": "Overbridge.hello", "params": {"pid": 7, "driving": false}}),
             page("S1", "one"),
             page("S2", "two"),
-            json!({"method": "Overbridge.driving", "params": {"driving": true, "targetId": "two"}}),
+            json!({"method": "Overbridge.driving", "params": {"driving": true, "stopped": false, "targetId": "two"}}),
         ] {
             holder.write_all(format!("{message}\0").as_bytes()).unwrap();
         }
