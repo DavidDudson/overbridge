@@ -65,20 +65,20 @@ pub(super) fn find_key(
     true
 }
 
-/// Escape in the search field ends the search; true when it did.
+/// Escape ends the search, from the field or after Enter left it; true when it did.
 pub(super) fn leave_find(
     shell: &mut Shell,
     keystroke: &gpui::Keystroke,
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    let typing = open(shell)
-        && shell
-            .settings_screen
-            .find
-            .focus_handle(cx)
-            .is_focused(window);
-    if !typing || keystroke.key != "escape" {
+    let in_field = shell
+        .settings_screen
+        .find
+        .focus_handle(cx)
+        .is_focused(window);
+    let left_searching = shell.focus.is_focused(window) && shell.tabs.settings_shown().searching();
+    if !open(shell) || !(in_field || left_searching) || keystroke.key != "escape" {
         return false;
     }
     shell.tabs.settings_pane().find("");

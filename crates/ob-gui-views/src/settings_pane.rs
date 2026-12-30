@@ -91,7 +91,6 @@ type Edit = Option<Value>;
 pub struct SettingsPane {
     read: Slot<ConfigSettings>,
     page: &'static str,
-    /// What the search field holds, and the same as a query.
     typed: String,
     query: Query,
     edits: BTreeMap<String, Edit>,
@@ -158,7 +157,6 @@ impl SettingsPane {
         }
     }
 
-    /// While the query has a term, the rows are every page's that it finds.
     pub fn find(&mut self, typed: &str) {
         typed.clone_into(&mut self.typed);
         self.query = Query::new(typed);
@@ -267,7 +265,7 @@ impl SettingsPane {
         }
     }
 
-    /// The open page's rows, or what a search finds. A key the report lacks has none.
+    /// The open page's rows, or during a search the matches from every page. A key the report lacks has none.
     #[must_use]
     pub fn rows(&self) -> Vec<SettingRow> {
         let open = self.page().id;

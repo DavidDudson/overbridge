@@ -1844,8 +1844,19 @@ fn the_filter_key_searches_settings_and_escape_ends_the_search(cx: &mut TestAppC
     let left = shell.update(cx, |shell, _| {
         shell.tabs.settings_shown().typed().to_owned()
     });
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("load");
+    cx.simulate_keystrokes("enter escape");
+    cx.run_until_parked();
+    let after_enter = shell.update(cx, |shell, _| {
+        shell.tabs.settings_shown().typed().to_owned()
+    });
 
-    assert_eq!((typed.as_str(), left.as_str()), ("stall", ""));
+    assert_eq!(
+        (typed.as_str(), left.as_str(), after_enter.as_str()),
+        ("stall", "", "")
+    );
 }
 
 #[gpui::test]
