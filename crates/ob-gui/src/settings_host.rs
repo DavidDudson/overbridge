@@ -8,6 +8,7 @@ use gpui::{
     Window,
 };
 use gpui_component::input::{InputEvent, InputState};
+use ob_gui_views::StatePart;
 
 use super::{Overlay, Shell};
 use crate::layout::layout;
@@ -127,6 +128,9 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
         Act::Type(key, text) => pane.type_text(key, &text),
         Act::Step(key, up) => pane.step(key, up),
         Act::Reset(key) => pane.reset(key),
+        Act::Label(row, text) => pane.set_state(row, StatePart::Label, Some(&text)),
+        Act::State(row, part, value) => pane.set_state(row, part, value),
+        Act::ResetState(row) => pane.reset_state(row),
         Act::ResetPage => pane.reset_page(),
         Act::ResetAll => pane.reset_all(),
         Act::Discard => pane.discard(),

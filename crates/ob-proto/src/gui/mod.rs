@@ -1237,6 +1237,18 @@ pub struct BreakingMerge {
     pub on_top: u64,
 }
 
+/// What `state.rows` changes of one sidebar group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GroupLook {
+    /// The group's key, as a row's `group` names it.
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// A colour name, as a `StateLine` carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1253,6 +1265,9 @@ pub struct Sidebar {
     /// The configured decorators, in config order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<SidebarDecorator>,
+    /// The groups `state.rows` renames or recolours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<GroupLook>,
     /// Present only while the server is still taking over the agents a previous one left running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore: Option<Restore>,
