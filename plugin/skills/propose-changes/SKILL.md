@@ -54,7 +54,7 @@ Each `changed` entry is `{id, file, note}`: the user's words. Rework that propos
 
 ## 4. Commit
 
-When `done` is true, `commit` lists `{dir, files}` per repo. Stage exactly those files, commit them (`docs: ...`, or the repo's convention), then call `propose_clear`. An edited file is committed as the user left it: do not touch it. Denied proposals leave nothing to commit.
+When `done` is true, `commit` lists `{dir, files}` per repo. Stage exactly those files, commit them (`docs: ...`, or the repo's convention), then call `propose_clear`. When `mcp__overbridge__ship_prepare` prints `commitSubject` or `attribution`, `../ship-pr/SKILL.md` "Commit style" wins. An edited file is committed as the user left it: do not touch it. Denied proposals leave nothing to commit.
 
 When an open proposal no longer applies (the change was made another way, or is no longer wanted), remove it with `propose_withdraw` (`id`). Never withdraw one to skip the user's decision and then make the change yourself.
 

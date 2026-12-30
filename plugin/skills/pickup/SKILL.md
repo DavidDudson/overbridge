@@ -185,6 +185,8 @@ A task resolution is not a thread resolution: the rules on replies above still d
 
 ## 3. Apply the fixes
 
+Commit each fix by `ship-pr` "Commit style" when `mcp__overbridge__ship_prepare` prints `commitSubject` or `attribution`.
+
 `ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
 
 Approvals come from `mcp__overbridge__ship_prepare`'s `approvals`, or the "Approvals" section in the workspace's `CLAUDE.md`. In a fix:
