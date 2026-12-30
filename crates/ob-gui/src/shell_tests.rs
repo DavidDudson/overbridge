@@ -143,6 +143,9 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 
 const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
 
+/// The same diff with its one line marked.
+const MARKED_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}],"risks":[{"repo":"repo","file":"a.txt","lines":[1,1],"why":"the core"}]}"#;
+
 /// One file the analysis hides whole.
 const CHURN_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n","notes":{"files":[{"path":"a.txt","hidden":true,"reason":"generated","hunks":[]}],"counts":{"files":1,"filesToRead":0,"lines":2,"linesToRead":0,"hidden":[]}}}]}"#;
 
@@ -597,6 +600,39 @@ fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppC
 
     let _removed = std::fs::remove_dir_all(&dir);
     assert_eq!((followed, reopened), (Some(1), Scope::Uncommitted));
+}
+
+#[gpui::test]
+fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-key-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", MARKED_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    // before the first read lands, so the list alone has to ask for the diff
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = shell
+            .diff_column
+            .sides
+            .picked(Side::Left, Content::KeyChanges);
+        shell.diff_column.split.shows = Shows::only(Side::Left);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let row = cx.debug_bounds("key-change-0").expect("the row");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let (selected, beside) = shell.update(cx, |shell, _| {
+        (
+            shell
+                .diffs
+                .get("work")
+                .map(|pane| pane.state().selected_text()),
+            shell.diff_column.sides.shows(Content::Diff),
+        )
+    });
+    let _gone = std::fs::remove_dir_all(&dir);
+    assert_eq!((selected.as_deref(), beside), (Some("+three\n"), true));
 }
 
 #[gpui::test]

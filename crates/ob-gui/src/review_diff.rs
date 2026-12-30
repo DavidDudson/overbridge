@@ -6,8 +6,8 @@ use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Event, Mode, Pick, Viewed};
-use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
-use ob_proto::gui::{DiffNotes, FindingSeverity, HeldFinding, HeldReview, PrThreads};
+use ob_gui_views::{Fetch as _, HeldPane, Picked, ReviewTarget, Spot};
+use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
 use ob_gui_views::{ActionCall, PendingLines};
@@ -110,6 +110,9 @@ impl DiffJob {
     }
 }
 
+/// The PR, file and lines of the row the diff last moved to.
+type Followed = (u64, String, Option<(u64, u64)>);
+
 /// One repo of a read: its diff, its notes and why it could not be read.
 type Part = (String, Option<DiffNotes>, Option<String>);
 
@@ -136,7 +139,7 @@ pub(crate) struct ReviewDiff {
     ticket: u64,
     pane: Option<DiffPane>,
     /// The finding the diff was last moved to, so a redraw moves it no more.
-    followed: Option<(u64, u64, u64)>,
+    followed: Option<Followed>,
     read: Vec<(String, Option<String>)>,
     /// The last good read of each PR, by the path it was read from.
     good: HashMap<String, Vec<Part>>,
@@ -259,15 +262,15 @@ impl ReviewDiff {
             .collect()
     }
 
-    /// Draws the held findings and moves to the one picked in their list.
+    /// Draws the held findings and moves to the row picked in their list.
     pub(crate) fn sync(&mut self, held: &HeldPane) {
         self.mark(held.model());
         self.follow(held.picked());
     }
 
-    /// Moves the diff to the code of the finding the held list's cursor came onto.
-    pub(crate) fn follow(&mut self, picked: Option<(&HeldReview, &HeldFinding)>) {
-        let key = picked.map(|(review, found)| (review.pr, found.id, found.line));
+    /// Moves the diff to the code of the row the held list's cursor came onto.
+    pub(crate) fn follow(&mut self, picked: Option<Picked<'_>>) {
+        let key = picked.map(|row| (row.review.pr, row.file.to_owned(), row.lines));
         let Some(pane) = &mut self.pane else {
             self.followed = None;
             return;
@@ -276,19 +279,26 @@ impl ReviewDiff {
             return;
         }
         self.followed = key;
-        let Some((review, found)) = picked else {
+        let Some(Picked {
+            review,
+            file,
+            lines,
+        }) = picked
+        else {
             return;
         };
         // lines counted on an older head would select other code
-        let line = usize::try_from(found.line)
-            .ok()
-            .filter(|line| *line > 0 && review.new_commits != Some(true));
+        let lines = lines
+            .filter(|_| review.new_commits != Some(true))
+            .and_then(|(start, end)| {
+                Some(usize::try_from(start).ok()?..=usize::try_from(end).ok()?)
+            });
         pane.show_code(&CodeRef {
             repo: review.slug.clone(),
             pr: Some(review.pr),
-            path: found.file.clone(),
+            path: file.to_owned(),
             old: false,
-            lines: line.map(|line| line..=line),
+            lines,
         });
     }
 
@@ -895,6 +905,7 @@ const fn submit_words(event: Event) -> (&'static str, &'static str, &'static str
 mod tests {
     use ob_gui_api::Token;
     use ob_gui_diff::{ListRow, head_parts};
+    use ob_proto::gui::HeldFinding;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -1442,12 +1453,20 @@ mod tests {
                 },
                 Theme::darcula(),
             );
-            diff.follow(Some((&review, &found)));
+            diff.follow(Some(row(&review, &found)));
             let pane = diff.pane().expect("pane");
             pane.state().selection().is_some()
         });
 
         assert_eq!(seen, [false, true]);
+    }
+
+    fn row<'a>(review: &'a HeldReview, found: &'a HeldFinding) -> Picked<'a> {
+        Picked {
+            review,
+            file: &found.file,
+            lines: Some((found.line, found.line)),
+        }
     }
 
     fn picks(case: (&str, u64, bool, bool, Option<&str>)) {
@@ -1474,7 +1493,7 @@ mod tests {
             Theme::darcula()
         ));
 
-        diff.follow(Some((&review, &found)));
+        diff.follow(Some(row(&review, &found)));
 
         let pane = diff.pane().expect("pane");
         assert_eq!(

@@ -1437,7 +1437,7 @@
         "local-review",
         "risk"
       ],
-      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. One call per chunk, a few per review at most."
+      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. The window lists these as the key changes in the order marked, so mark the most important first. One call per chunk, a few per review at most."
     },
     {
       "positionals": [],
