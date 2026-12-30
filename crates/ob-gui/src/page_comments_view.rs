@@ -387,7 +387,7 @@ pub(super) fn panel(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<
             let ws = key.clone();
             let row = comment_dock::Entry {
                 number,
-                target: Some(item.anchor.selector.clone()),
+                target: Some(shell.browser.pages.selector(&item.anchor).to_owned()),
                 body: item.body.clone(),
                 state: item.state.label(),
             };
@@ -415,7 +415,10 @@ pub(super) fn panel(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<
             hint,
             send: send_button,
             rows,
-            draft: writing.map(|writing| (writing.anchor.selector.clone(), writing.body.clone())),
+            draft: writing.map(|writing| {
+                let selector = shell.browser.pages.selector(&writing.anchor).to_owned();
+                (selector, writing.body.clone())
+            }),
         },
     ))
 }

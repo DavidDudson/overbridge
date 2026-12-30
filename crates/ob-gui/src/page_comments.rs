@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_browser::{Area, Element, Probed};
+use ob_browser::{Area, Element, Probed, Target};
 use ob_gui_api::Size;
 use ob_gui_diff::flat_line;
 use serde_json::Value;
@@ -12,20 +12,22 @@ use crate::comment_set::CommentSet;
 /// The element a comment is on, as it was when written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Spot {
+    /// Names the comment's element: its selector changes as siblings come and go.
+    id: u64,
     pub(crate) address: String,
     pub(crate) page: Size,
-    pub(crate) selector: String,
-    parent: String,
+    target: Target,
     text: String,
     /// None when first read under the pointer, whose hover style is no baseline.
     sign: Option<String>,
 }
 
-/// A workspace, a page's address and a selector on it.
-type At = (String, String, String);
-
+/// The element as last read.
 struct Seen {
-    area: Area,
+    /// Where its own markup was last found.
+    target: Target,
+    /// None while nothing is at its selector.
+    area: Option<Area>,
     text: String,
     sign: Option<String>,
 }
@@ -34,16 +36,23 @@ struct Seen {
 #[derive(Default)]
 pub(crate) struct Pages {
     pub(crate) set: CommentSet<String, Spot>,
-    seen: BTreeMap<At, Seen>,
+    seen: BTreeMap<u64, Seen>,
     /// What an element read as when its comment was sent, and the page's width then.
-    baseline: BTreeMap<At, (Option<String>, u32)>,
+    baseline: BTreeMap<u64, (Option<String>, u32)>,
+    /// The last id given to a comment.
+    last: u64,
     /// The workspace whose page is on screen; picking does not follow to another.
     shown: Option<String>,
 }
 
-impl Spot {
-    fn key(&self, ws: &str) -> At {
-        (ws.to_owned(), self.address.clone(), self.selector.clone())
+fn target(key: u64, element: &Element) -> Target {
+    Target {
+        key,
+        selector: element.selector.clone(),
+        parent: element.parent.clone(),
+        mark: element.mark.clone(),
+        nth: element.nth,
+        of: element.of,
     }
 }
 
@@ -57,40 +66,65 @@ impl Pages {
 
     /// Writes on `element`, starting from the comment already on it.
     pub(crate) fn open(&mut self, ws: &str, address: &str, page: Size, element: Element) {
-        let sign = (!element.hovered).then_some(element.sign);
-        let mut spot = Spot {
+        self.set.keep();
+        let held = self.set.of(&ws.to_owned()).iter().find(|held| {
+            let seen = self.seen.get(&held.anchor.id);
+            held.anchor.address == address
+                && seen.is_some_and(|seen| {
+                    let target = &seen.target;
+                    target.selector == element.selector
+                        && (seen.area.is_some()
+                            || (&target.mark, target.nth) == (&element.mark, element.nth))
+                })
+        });
+        let id = held.map_or_else(
+            || {
+                self.last = self.last.saturating_add(1);
+                self.last
+            },
+            |held| held.anchor.id,
+        );
+        let sign = (!element.hovered)
+            .then(|| element.sign.clone())
+            .or_else(|| self.seen.get(&id).and_then(|old| old.sign.clone()));
+        let spot = Spot {
+            id,
             address: address.to_owned(),
             page,
-            selector: element.selector,
-            parent: element.parent,
+            target: target(id, &element),
             text: element.text,
             sign,
         };
-        let at = spot.key(ws);
-        spot.sign = spot
-            .sign
-            .or_else(|| self.seen.get(&at).and_then(|old| old.sign.clone()));
         self.seen.insert(
-            at,
+            id,
             Seen {
-                area: element.area,
+                target: spot.target.clone(),
+                area: Some(element.area),
                 text: spot.text.clone(),
                 sign: spot.sign.clone(),
             },
         );
-        let (address, selector) = (spot.address.clone(), spot.selector.clone());
-        self.set.write(&ws.to_owned(), spot, |held| {
-            held.address == address && held.selector == selector
-        });
+        self.set.write(&ws.to_owned(), spot, |held| held.id == id);
     }
 
-    /// The selectors, each with its parent's, to read again on the page at `address`.
-    pub(crate) fn targets(&self, ws: &str, address: &str) -> Vec<(String, String)> {
+    /// The selector that reaches the element of `spot` now.
+    pub(crate) fn selector<'a>(&'a self, spot: &'a Spot) -> &'a str {
+        let seen = self.seen.get(&spot.id);
+
+        &seen.map_or(&spot.target, |seen| &seen.target).selector
+    }
+
+    /// The elements to find again on the page at `address`.
+    pub(crate) fn targets(&self, ws: &str, address: &str) -> Vec<Target> {
         self.set
             .of(&ws.to_owned())
             .iter()
             .filter(|held| held.anchor.address == address)
-            .map(|held| (held.anchor.selector.clone(), held.anchor.parent.clone()))
+            .map(|held| {
+                let seen = self.seen.get(&held.anchor.id);
+                seen.map_or(&held.anchor.target, |seen| &seen.target)
+                    .clone()
+            })
             .collect()
     }
 
@@ -99,48 +133,49 @@ impl Pages {
         let mut moved = false;
         let mut changed = Vec::new();
         for one in found {
-            let at = (ws.to_owned(), address.to_owned(), one.selector.clone());
             let Some(element) = &one.element else {
-                moved |= self.seen.remove(&at).is_some();
-                changed.extend(one.parent.then_some(one.selector.as_str()));
+                let seen = self.seen.get_mut(&one.key);
+                moved |= seen.and_then(|seen| seen.area.take()).is_some();
+                changed.extend(one.parent.then_some(one.key));
                 continue;
             };
-            if self.look(&at, width, element, &mut moved) {
-                changed.push(one.selector.as_str());
+            if self.look(one.key, width, element, &mut moved) {
+                changed.push(one.key);
             }
         }
         let done = self.set.done(&ws.to_owned(), |spot| {
-            spot.address == address && changed.contains(&spot.selector.as_str())
+            spot.address == address && changed.contains(&spot.id)
         });
 
         moved || done
     }
 
-    /// Notes what the element at `at` looks like now; whether it changed since its comment was sent.
-    fn look(
-        &mut self,
-        at: &(String, String, String),
-        width: u32,
-        element: &Element,
-        moved: &mut bool,
-    ) -> bool {
-        let old = self.seen.get(at);
-        *moved |= old.is_none_or(|old| old.area != element.area);
+    /// Notes what the element of `id` looks like now; whether it changed since its comment was sent.
+    fn look(&mut self, id: u64, width: u32, element: &Element, moved: &mut bool) -> bool {
+        let old = self.seen.get(&id);
+        *moved |= old.is_none_or(|old| old.area != Some(element.area));
+        // other markup at the selector may be a neighbour standing in, so it is not taken as this one
+        let found = old
+            .map(|old| &old.target)
+            .filter(|known| known.mark != element.mark)
+            .cloned()
+            .unwrap_or_else(|| target(id, element));
         let sign = if element.hovered {
             old.and_then(|old| old.sign.clone())
         } else {
             Some(element.sign.clone())
         };
         let seen = Seen {
-            area: element.area,
+            target: found,
+            area: Some(element.area),
             text: element.text.clone(),
             sign,
         };
-        self.seen.insert(at.clone(), seen);
+        self.seen.insert(id, seen);
         if element.hovered {
             return false;
         }
-        match self.baseline.get_mut(at) {
+        match self.baseline.get_mut(&id) {
             // a resized page draws itself anew, which is no change of the agent's
             Some(base) if base.0.is_none() || base.1 != width => {
                 *base = (Some(element.sign.clone()), width);
@@ -157,9 +192,9 @@ impl Pages {
             .zip(self.set.of(&ws.to_owned()))
             .filter(|(_, held)| held.anchor.address == address)
             .filter_map(|(number, held)| {
-                let seen = self.seen.get(&held.anchor.key(ws))?;
+                let seen = self.seen.get(&held.anchor.id)?;
 
-                Some((number, seen.area))
+                Some((number, seen.area?))
             })
             .collect()
     }
@@ -171,20 +206,20 @@ impl Pages {
             .zip(&unsent)
             .map(|(number, item)| {
                 let spot = &item.anchor;
-                let at = spot.key(ws);
-                let seen = self.seen.get(&at);
+                let seen = self.seen.get(&spot.id);
                 let sign = seen
                     .and_then(|seen| seen.sign.clone())
                     .or_else(|| spot.sign.clone());
                 let text = quoted(seen.map_or(&spot.text, |seen| &seen.text));
-                self.baseline.insert(at, (sign, spot.page.width));
+                let selector = quoted(self.selector(spot));
+                self.baseline.insert(spot.id, (sign, spot.page.width));
 
                 format!(
                     "({number}) page {} at {}x{}, element {} reading {}: {}",
                     quoted(&spot.address),
                     spot.page.width,
                     spot.page.height,
-                    quoted(&spot.selector),
+                    selector,
                     text,
                     item.body
                 )
