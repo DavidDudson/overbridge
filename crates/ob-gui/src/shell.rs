@@ -180,6 +180,8 @@ mod chords_host;
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "findings_host.rs"]
+mod findings_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
@@ -503,6 +505,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    findings: findings_host::FindingsHost,
     browser: browser_host::BrowserHost,
     popouts: popout_host::Popouts,
     diff_header: DiffHeader,
@@ -616,7 +619,7 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
-        let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
+        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         Self {
@@ -653,6 +656,7 @@ impl Shell {
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            findings: findings_host::FindingsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
             popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
@@ -1670,7 +1674,7 @@ impl Shell {
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
         {
             self.focus_tab(window, cx);
         }
@@ -1766,7 +1770,13 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
+    /// The turns or the findings table has the keys.
+    fn side_list_focused(&self) -> bool {
+        self.turns_focused() || findings_host::focused(self)
+    }
+
     fn focus_turns(&mut self, focused: bool) {
+        findings_host::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -2286,7 +2296,9 @@ impl Shell {
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
-        let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
+        let wanted = artifacts_host::wants(self, key)
+            || findings_host::wants(self, key)
+            || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
@@ -2424,6 +2436,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
+            findings_host::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2441,6 +2454,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
+        let findings = findings_host::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2450,7 +2464,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads || repos || artifacts {
+        if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
@@ -2628,7 +2642,7 @@ impl Shell {
             || self.overlay == Overlay::None && self.open_tab().is_none())
             && self.cover == Cover::None
             && !self.top_focused
-            && !self.turns_focused();
+            && !self.side_list_focused();
         let open = self.full_diff().is_some() || uncovered;
         self.diff_workspace()
             .filter(|workspace| open && self.diffs.writing(workspace))
@@ -2718,6 +2732,7 @@ impl Shell {
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
+            Overlay::None if findings_host::focused(self) => Place::Findings,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
@@ -3515,7 +3530,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -4155,6 +4170,7 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::Findings => findings_host::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
                 docked_host::show(self, Docked::Ci, cx);
@@ -5892,7 +5908,8 @@ impl Shell {
     }
 
     fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.turns_focused()) || self.panel_idle()
+        self.overlay.is_panel() && (self.top_focused || self.side_list_focused())
+            || self.panel_idle()
     }
 
     fn panel_wants_escape(&self) -> bool {
@@ -6039,7 +6056,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.route_to_turns(&key, window, cx) {
+        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -6147,7 +6164,11 @@ impl Shell {
         if opened {
             self.leave_orchestrator();
         }
-        if opened && !self.top_focused && !self.turns_focused() && self.diff_workspace().is_none() {
+        if opened
+            && !self.top_focused
+            && !self.side_list_focused()
+            && self.diff_workspace().is_none()
+        {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -6548,7 +6569,7 @@ impl Shell {
     fn list_has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
             && (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
     }
@@ -6936,7 +6957,8 @@ impl Shell {
         let width = f32::from(viewport.width);
         // With no sidebar, what it says stands beside the pane.
         let hidden = self.controller.column_shown() == Column::Hidden;
-        let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
+        let keyboard =
+            self.focus.is_focused(window) && !self.top_focused && !self.side_list_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
         self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
@@ -7448,6 +7470,7 @@ impl Render for Shell {
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
+        findings_host::sync(self, cx);
         inbox_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
@@ -7472,6 +7495,15 @@ impl Render for Shell {
 
         element
     }
+}
+
+fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
+    let mut actions = Actions::new(root.to_owned(), daemon);
+    if stub {
+        actions.use_stub();
+    }
+
+    Arc::new(Mutex::new(actions))
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {

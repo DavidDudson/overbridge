@@ -39,6 +39,7 @@ impl Panel {
             | Content::Turns
             | Content::Inbox
             | Content::Tasks
+            | Content::Findings
             | Content::KeyChanges => None,
         }
     }

@@ -69,7 +69,7 @@ fn tick_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 fn keyboard_elsewhere(shell: &Shell) -> bool {
-    shell.top_focused || shell.turns_focused()
+    shell.top_focused || shell.side_list_focused()
 }
 
 fn on_tick(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {

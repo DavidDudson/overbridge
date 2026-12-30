@@ -466,6 +466,22 @@
     ]
   },
   {
+    "title": "Findings",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First finding"],
+      ["G", "Last finding"],
+      ["<", "Sort by the column to the left"],
+      [">", "Sort by the column to the right"],
+      ["S", "Reverse the sort"],
+      ["space", "Keep or drop the finding"],
+      ["a", "Keep or drop all"],
+      ["enter", "Show its lines in the diff"],
+      ["esc", "Back to the agent"]
+    ]
+  },
+  {
     "title": "Browser",
     "rows": [
       ["c", "Click an element of the page to comment on it"],

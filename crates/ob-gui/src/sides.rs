@@ -1,8 +1,8 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_INBOX,
-    SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ pub(crate) enum Content {
     Editor,
     Turns,
     Artifacts,
+    Findings,
     Inbox,
     Tasks,
     KeyChanges,
@@ -31,13 +32,14 @@ impl Content {
             Self::Editor => SPLIT_EDITOR,
             Self::Turns => SPLIT_TURNS,
             Self::Artifacts => SPLIT_ARTIFACTS,
+            Self::Findings => SPLIT_FINDINGS,
             Self::Inbox => SPLIT_INBOX,
             Self::Tasks => SPLIT_TASKS,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
         }
     }
 
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -45,6 +47,7 @@ impl Content {
         Self::Editor,
         Self::Turns,
         Self::Artifacts,
+        Self::Findings,
         Self::Inbox,
         Self::Tasks,
         Self::KeyChanges,
@@ -59,6 +62,7 @@ impl Content {
             Self::Editor => "Editor",
             Self::Turns => "Turns",
             Self::Artifacts => "Artifacts",
+            Self::Findings => "Findings",
             Self::Inbox => "Inbox",
             Self::Tasks => "Tasks",
             Self::KeyChanges => "Key changes",
