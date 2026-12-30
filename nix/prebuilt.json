@@ -1,0 +1,13 @@
+{
+  "version": "2026.12.88-nightly.20261230",
+  "assets": {
+    "x86_64-linux": {
+      "url": "https://github.com/DavidDudson/overbridge/releases/download/v2026.12.88-nightly.20261230/overbridge-v2026.12.88-nightly.20261230-x86_64-linux.tar.gz",
+      "hash": "sha256-9B9iqeA/ZeB2jdNyT6Brq7Tg12F71xDhoQPhsGL9O+8="
+    },
+    "aarch64-linux": {
+      "url": "https://github.com/DavidDudson/overbridge/releases/download/v2026.12.88-nightly.20261230/overbridge-v2026.12.88-nightly.20261230-aarch64-linux.tar.gz",
+      "hash": "sha256-yXdzZrJVtOooJ4sjQd18czRM1leR6DWnpX5gYZr3LFk="
+    }
+  }
+}
