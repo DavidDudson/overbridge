@@ -1,32 +1,33 @@
 //! Folder watches on a worktree and its git dirs, read without blocking when a stamp is asked for.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rustix::fs::inotify::{CreateFlags, ReadFlags, Reader, WatchFlags, add_watch, init};
 
+use super::outside::Outside;
 use crate::runner::Git;
 
 /// Worktrees watched at once, the most recently asked first.
 const TREES: usize = 16;
 
-/// Folders watched per worktree; a larger one has no signal.
-const FOLDERS: usize = 20_000;
+/// Folders watched per worktree; a larger one has no signal. All of [`TREES`] stay within a quarter of the usual
+/// `max_user_watches`.
+const FOLDERS: usize = 8_192;
 
-/// The files of a worktree's git dir that change what a diff shows.
-const GIT_FILES: [&str; 3] = ["index", "HEAD", "config.worktree"];
+/// How long a worktree that could not be watched is read from git without trying again.
+const REFUSED: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Folder {
     Worktree,
-    /// Only [`GIT_FILES`] count.
+    /// Only the index and `HEAD` count.
     GitDir,
-    /// The shared git dir: its `config`.
-    Common,
     /// `info/`: excludes and attributes.
     Info,
 }
@@ -42,16 +43,26 @@ enum Seen {
 
 #[derive(Debug)]
 struct Tree {
-    root: PathBuf,
     events: OwnedFd,
-    folders: std::collections::HashMap<i32, Folder>,
+    folders: HashMap<i32, Folder>,
+    /// The git files outside the watched folders.
+    outside: Outside,
     stamp: u64,
+    lost: bool,
 }
+
+/// A watched worktree, locked apart from the list so one worktree's events never hold up another.
+type Held = (PathBuf, Arc<Mutex<Tree>>);
 
 #[derive(Debug, Default)]
 pub struct Signal {
-    trees: Mutex<VecDeque<Tree>>,
+    trees: Mutex<VecDeque<Held>>,
+    refused: Mutex<Vec<(PathBuf, Instant)>>,
     stamps: AtomicU64,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Signal {
@@ -61,76 +72,118 @@ impl Signal {
         if let Some(stamp) = self.watched(worktree) {
             return Some(stamp);
         }
+        if self.is_refused(worktree) {
+            return None;
+        }
         // Armed outside the lock: it runs git, and another worktree's read need not wait.
-        let tree = self.arm(git, worktree)?;
+        let Some(tree) = self.arm(git, worktree) else {
+            // A lost tree has no events left to say so, and its stamp must not be given again.
+            self.drop_tree(worktree);
+            locked(&self.refused).push((worktree.to_path_buf(), Instant::now()));
+            return None;
+        };
         let stamp = tree.stamp;
-        let mut trees = self.trees();
-        trees.retain(|held| held.root != worktree);
-        trees.push_front(tree);
-        trees.truncate(TREES);
-        drop(trees);
+        self.hold((worktree.to_path_buf(), Arc::new(Mutex::new(tree))));
         Some(stamp)
+    }
+
+    fn drop_tree(&self, worktree: &Path) {
+        let mut trees = locked(&self.trees);
+        let (gone, kept): (VecDeque<Held>, VecDeque<Held>) =
+            trees.drain(..).partition(|(root, _)| root == worktree);
+        *trees = kept;
+        drop(trees);
+        drop(gone);
     }
 
     /// Folders watched now.
     #[must_use]
     pub fn watches(&self) -> usize {
-        self.trees().iter().map(|tree| tree.folders.len()).sum()
-    }
-
-    fn trees(&self) -> MutexGuard<'_, VecDeque<Tree>> {
-        self.trees
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        let held: Vec<_> = locked(&self.trees)
+            .iter()
+            .map(|(_, tree)| Arc::clone(tree))
+            .collect();
+        held.iter().map(|tree| locked(tree).folders.len()).sum()
     }
 
     fn next(&self) -> u64 {
         self.stamps.fetch_add(1, Ordering::Relaxed)
     }
 
-    fn watched(&self, worktree: &Path) -> Option<u64> {
-        let mut trees = self.trees();
-        let at = trees.iter().position(|tree| tree.root == worktree)?;
-        let mut tree = trees.remove(at)?;
-        match drain(&tree) {
-            Seen::Quiet => {}
-            Seen::Changed => tree.stamp = self.next(),
-            Seen::Stale => return None,
-        }
-        let stamp = tree.stamp;
-        trees.push_front(tree);
+    fn is_refused(&self, worktree: &Path) -> bool {
+        let mut refused = locked(&self.refused);
+        refused.retain(|(_, at)| at.elapsed() < REFUSED);
+        refused.iter().any(|(root, _)| root == worktree)
+    }
+
+    /// Put `held` first. What it pushes out is closed after the lock is let go.
+    fn hold(&self, held: Held) {
+        let mut trees = locked(&self.trees);
+        let (same, mut kept): (VecDeque<Held>, VecDeque<Held>) =
+            trees.drain(..).partition(|(root, _)| *root == held.0);
+        kept.push_front(held);
+        let evicted = kept.split_off(kept.len().min(TREES));
+        *trees = kept;
         drop(trees);
+        drop((same, evicted));
+    }
+
+    fn watched(&self, worktree: &Path) -> Option<u64> {
+        let tree = locked(&self.trees)
+            .iter()
+            .find(|(root, _)| root == worktree)
+            .map(|(_, tree)| Arc::clone(tree))?;
+        let mut watched = locked(&tree);
+        let seen = if watched.lost || watched.outside.moved() {
+            Seen::Stale
+        } else {
+            drain(&watched)
+        };
+        match seen {
+            Seen::Quiet => {}
+            Seen::Changed => watched.stamp = self.next(),
+            Seen::Stale => {
+                // for another reader of this tree, who would find the queue empty
+                watched.lost = true;
+                return None;
+            }
+        }
+        let stamp = watched.stamp;
+        drop(watched);
+        self.hold((worktree.to_path_buf(), tree));
         Some(stamp)
     }
 
     fn arm(&self, git: &impl Git, root: &Path) -> Option<Tree> {
         // A change inside a submodule shows in the diff, and its folders are another repo's.
-        if root.join(".gitmodules").exists() {
+        let listed = git.run(root, &["ls-files", "-z", "--stage"], "").ok()?;
+        let tracked: Vec<(&str, &str)> = listed
+            .split_terminator('\0')
+            .map(|entry| entry.split_once('\t'))
+            .collect::<Option<_>>()?;
+        if tracked.iter().any(|(mode, _)| mode.starts_with("160000")) {
             return None;
         }
         let events = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).ok()?;
-        let mut tree = Tree {
-            root: root.to_path_buf(),
-            events,
-            folders: std::collections::HashMap::new(),
-            stamp: self.next(),
-        };
         let git_dir = ob_fs::git_index_path(root)?.parent()?.to_path_buf();
         let common = std::fs::read_to_string(git_dir.join("commondir"))
             .map_or_else(|_| git_dir.clone(), |named| git_dir.join(named.trim_end()));
+        let mut tree = Tree {
+            events,
+            folders: HashMap::new(),
+            outside: Outside::read(git, root)?,
+            stamp: self.next(),
+            lost: false,
+        };
         watch(&mut tree, &git_dir, Folder::GitDir)?;
-        if common != git_dir {
-            watch(&mut tree, &common, Folder::Common)?;
-        }
         if common.join("info").is_dir() {
             watch(&mut tree, &common.join("info"), Folder::Info)?;
         }
         let walked = walk(&mut tree, git, root)?;
         // A tracked file may sit in an ignored folder.
-        let tracked = git.run(root, &["ls-files", "-z"], "").ok()?;
         let extra: BTreeSet<PathBuf> = tracked
-            .split_terminator('\0')
-            .flat_map(|file| Path::new(file).ancestors().skip(1))
+            .iter()
+            .flat_map(|(_, file)| Path::new(file).ancestors().skip(1))
             .map(|folder| root.join(folder))
             .filter(|folder| !walked.contains(folder) && folder.is_dir())
             .collect();
@@ -195,6 +248,7 @@ fn watch(tree: &mut Tree, folder: &Path, kind: Folder) -> Option<()> {
         | WatchFlags::MOVED_FROM
         | WatchFlags::MOVED_TO
         | WatchFlags::DELETE_SELF
+        | WatchFlags::MOVE_SELF
         | WatchFlags::ONLYDIR;
     let id = add_watch(&tree.events, folder, mask).ok()?;
     tree.folders.insert(id, kind);
@@ -223,7 +277,12 @@ fn drain(tree: &Tree) -> Seen {
 }
 
 fn judge(folder: Option<Folder>, events: ReadFlags, name: Option<&str>) -> Seen {
-    if events.contains(ReadFlags::QUEUE_OVERFLOW) {
+    let lost = ReadFlags::QUEUE_OVERFLOW
+        | ReadFlags::DELETE_SELF
+        | ReadFlags::MOVE_SELF
+        | ReadFlags::UNMOUNT
+        | ReadFlags::IGNORED;
+    if events.intersects(lost) {
         return Seen::Stale;
     }
     let Some(folder) = folder else {
@@ -231,14 +290,15 @@ fn judge(folder: Option<Folder>, events: ReadFlags, name: Option<&str>) -> Seen 
     };
     let named = |wanted: &[&str]| name.is_some_and(|name| wanted.contains(&name));
     match folder {
-        Folder::GitDir if named(&GIT_FILES) => Seen::Changed,
-        Folder::Common if named(&["config"]) => Seen::Changed,
-        Folder::GitDir | Folder::Common => Seen::Quiet,
+        // the index may now track a file in a folder that is not watched
+        Folder::GitDir if named(&["index"]) => Seen::Stale,
+        Folder::GitDir if named(&["HEAD"]) => Seen::Changed,
+        Folder::GitDir => Seen::Quiet,
         Folder::Info => Seen::Stale,
         Folder::Worktree => {
             let appeared = events.intersects(ReadFlags::CREATE | ReadFlags::MOVED_TO)
                 && events.contains(ReadFlags::ISDIR);
-            if appeared || named(&[".gitignore", ".gitmodules"]) {
+            if appeared || named(&[".gitignore"]) {
                 Seen::Stale
             } else {
                 Seen::Changed

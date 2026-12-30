@@ -74,16 +74,18 @@ impl Reuse {
     }
 
     fn held(&self, key: &Key, stamp: u64) -> Option<Read> {
-        let held = self
+        let mut held = self
             .held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let found = held
+        let at = held
             .iter()
-            .find(|(of, at, _)| of == key && *at == stamp)
-            .map(|(_, _, read)| read.clone());
+            .position(|(of, at, _)| of == key && *at == stamp)?;
+        let entry = held.remove(at)?;
+        let read = entry.2.clone();
+        held.push_front(entry);
         drop(held);
-        found
+        Some(read)
     }
 
     fn keep(&self, key: Key, stamp: u64, read: Read) {

@@ -3,6 +3,7 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -96,6 +97,11 @@ fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
         .write(true)
         .open(to)?
         .set_modified(written)
+}
+
+/// A repo git cannot read has every file edited.
+fn lists(names: Option<&str>, file: &str) -> bool {
+    names.is_none_or(|names| names.split_terminator('\0').any(|name| name == file))
 }
 
 fn plain(name: &str) -> bool {
@@ -237,14 +243,17 @@ impl<G: Git> DiffHost<G> {
     /// Whether `file` of the worktree at `dir` differs from `HEAD`; `true` when git cannot say.
     #[must_use]
     pub fn edited(&self, dir: &Path, file: &str) -> bool {
+        lists(self.edited_files(dir).as_deref(), file)
+    }
+
+    /// The NUL-ended names that differ from `HEAD`; `None` when git cannot say.
+    fn edited_files(&self, dir: &Path) -> Option<String> {
         let args = ["diff", "--name-only", "--no-renames", "-z", "HEAD"];
         let names = self.through(dir, &args, false, || {
             let diff = self.git.run(dir, &args, "")?;
             Ok((Read { diff, index: None }, true))
         });
-        names.map_or(true, |read| {
-            read.diff.split_terminator('\0').any(|name| name == file)
-        })
+        names.ok().map(|read| read.diff)
     }
 
     fn reused(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<Read, Failure> {
@@ -533,8 +542,20 @@ impl<G: Git> DiffHost<G> {
         let view = self.compare(ws, scope, pr_base)?;
         Ok(DiffView {
             held: (self.held)(ws),
-            risks: (self.risks)(ws, &|dir, file| self.edited(dir, file)),
+            risks: self.risks_of(ws),
             ..view
+        })
+    }
+
+    /// The risks of `ws`, asking git for each repo's edited files once.
+    fn risks_of(&self, ws: &str) -> Vec<Risk> {
+        let asked: RefCell<HashMap<PathBuf, Option<String>>> = RefCell::default();
+        (self.risks)(ws, &|dir, file| {
+            let mut asked = asked.borrow_mut();
+            let names = asked
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| self.edited_files(dir));
+            lists(names.as_deref(), file)
         })
     }
 

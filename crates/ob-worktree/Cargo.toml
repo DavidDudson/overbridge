@@ -14,10 +14,12 @@ ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
-rustix.workspace = true
 serde.workspace = true
 tempfile.workspace = true
 toml.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

@@ -3,6 +3,8 @@
 #[cfg(target_os = "linux")]
 mod inotify;
 #[cfg(target_os = "linux")]
+mod outside;
+#[cfg(target_os = "linux")]
 pub use inotify::Signal;
 
 /// Without inotify there is no signal that is complete when a read asks, so every read goes to git.

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ob_proto::gui::Scope;
-use ob_worktree::{DiffHost, Failure, Git, SystemGit};
+use ob_worktree::{DiffHost, Failure, Git, Signal, SystemGit};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -190,6 +190,106 @@ fn an_edited_file_is_asked_of_git_once_until_a_change() {
     put(&fixture.repo, "src/b.txt", "sea\n");
 
     assert_eq!(asked("src/b.txt"), (true, 1));
+}
+
+#[test]
+fn a_file_added_from_an_ignored_folder_is_followed() {
+    let fixture = Fixture::new();
+    put(&fixture.repo, "out.log/y", "first\n");
+    put(&fixture.repo, ".git/info/exclude", "out.log/\n");
+    fixture.view();
+    git(&fixture.repo, &["add", "-f", "out.log/y"]);
+    fixture.view();
+
+    put(&fixture.repo, "out.log/y", "later\n");
+
+    let (diff, _) = fixture.view();
+    assert!(diff.contains("+later"), "{diff}");
+}
+
+#[test]
+fn a_worktree_made_again_at_the_same_path_is_read() {
+    let fixture = Fixture::new();
+    fixture.view();
+    let moved = fixture.repo.with_file_name(".moved");
+    std::fs::rename(&fixture.repo, &moved).expect("move");
+    git(&moved, &["clone", "-q", ".", "../r"]);
+    fixture.view();
+
+    put(&fixture.repo, "a.txt", "anew\n");
+
+    let (diff, _) = fixture.view();
+    assert!(diff.contains("+anew"), "{diff}");
+}
+
+#[test]
+fn an_excludes_file_outside_the_worktree_is_followed() {
+    let fixture = Fixture::new();
+    let outside = tempfile::NamedTempFile::new().expect("file");
+    let path = outside.path().to_str().expect("utf8");
+    git(&fixture.repo, &["config", "core.excludesFile", path]);
+    put(&fixture.repo, "src/new.txt", "fresh\n");
+    assert!(fixture.view().0.contains("+fresh"));
+
+    std::fs::write(outside.path(), "new.txt\n").expect("write");
+
+    let (diff, _) = fixture.view();
+    assert!(!diff.contains("+fresh"), "{diff}");
+}
+
+#[test]
+fn a_repo_holding_another_as_a_link_is_always_read() {
+    let fixture = Fixture::new();
+    let inner = fixture.repo.join("inner");
+    put(&inner, "c.txt", "c\n");
+    git(&inner, &["init", "-q"]);
+    git(&inner, &["add", "-A"]);
+    git(
+        &inner,
+        &[
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "c",
+        ],
+    );
+    git(&fixture.repo, &["add", "inner"]);
+    fixture.view();
+
+    let (_, diffs) = fixture.view();
+
+    assert!(diffs > 0);
+}
+
+#[test]
+fn a_worktree_that_stops_being_watchable_gets_no_stamp_again() {
+    let fixture = Fixture::new();
+    let inner = fixture.repo.join("inner");
+    put(&inner, "c.txt", "c\n");
+    git(&inner, &["init", "-q"]);
+    git(&inner, &["add", "-A"]);
+    git(
+        &inner,
+        &[
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "c",
+        ],
+    );
+    let (signal, run) = (Signal::default(), SystemGit::new(LIMIT));
+    assert!(signal.stamp(&run, &fixture.repo).is_some());
+
+    git(&fixture.repo, &["add", "inner"]);
+
+    assert_eq!(signal.stamp(&run, &fixture.repo), None);
+    assert_eq!(signal.stamp(&run, &fixture.repo), None);
 }
 
 #[test]
