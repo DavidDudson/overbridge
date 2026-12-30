@@ -98,6 +98,12 @@ The diff header has a button each for unified, side by side and word diff, and `
 
 Either side of the split can show **Tasks**, picked from its menu like the diff or Claude. A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, shows it on the side beside Claude. The panel counts what is done, marks each task's state, says what raised it (a CI failure, a merge conflict, review comments or a message) and what it waits on, and lists acceptance criteria below. It follows the workspace you switch to, and the window remembers it across restarts. Hide it with its close button or `Alt-K`, and the side shows what it did before. A window too narrow to split shows the list in place of the pane. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
+## Key changes
+
+Either side of the split can show **Key changes**, picked from its menu. It lists the most important changes first, each with its file, lines and why it matters. Click one to highlight those lines in the diff. The list holds the risk marks of your local review, or the key changes of a review held for you, which the Reviews screen also lists above the findings.
+
+{{<demo name="gui-key-changes" />}}
+
 ## Inbox panel
 
 A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent on one side of the split, and again gives the side back. A window too narrow to split puts it where the diff was. A click on a message that reached the agent also shows the turns beside it, on the turn that handled it; one that has not says **Not handled yet**. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
