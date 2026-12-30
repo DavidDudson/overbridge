@@ -116,7 +116,7 @@ impl Tab {
             ],
             Self::Repos => vec![ViewKey::Repos],
             Self::Changelog => vec![ViewKey::Releases],
-            Self::Settings => vec![ViewKey::Settings],
+            Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
@@ -333,7 +333,8 @@ impl Tabs {
             ViewKey::Settings => open == Some(Tab::Settings),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
-            ViewKey::Repos | ViewKey::Checkout(_) => open == Some(Tab::Repos),
+            ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),
+            ViewKey::Checkout(_) => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
                 Some(Tab::Checks) => *key == self.checks.view_key(),
@@ -446,8 +447,8 @@ impl Tabs {
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Settings => self.settings.refresh(&fetch),
-            ViewKey::Repos
-            | ViewKey::Milestones
+            ViewKey::Repos => self.settings.refresh_repos(&fetch),
+            ViewKey::Milestones
             | ViewKey::Departures
             | ViewKey::Checkout(_)
             | ViewKey::Apps

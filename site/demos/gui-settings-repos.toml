@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Settings switches to one repo, a value is overridden for it and saved, then the repo is reset to the global values."
+width = 1280
+height = 720
+video = "gui-settings-repos-7401b34e.mp4"
+video_sha256 = "7401b34e33bb152df4cf897d78995bd5cefc7936397a107d7184626a60eae9b5"
+poster = "gui-settings-repos-02835746.png"
+poster_sha256 = "0283574660ab46a14cf38b2a92b208d3a6b3cee9903df221fdc5ba0227ea257c"

@@ -107,7 +107,7 @@ pub use finished::{
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{HeldPane, Picked, Spot};
-pub use key::{PerfWindow, PrKind, ViewKey};
+pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
@@ -136,7 +136,7 @@ pub use reviews::{
     Standing,
 };
 pub use settings_pages::{Control, Page, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice};
-pub use settings_pane::{DocLine, Origin, SettingRow, SettingsPane};
+pub use settings_pane::{DocLine, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;

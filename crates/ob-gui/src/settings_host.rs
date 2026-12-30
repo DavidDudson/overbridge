@@ -38,6 +38,11 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
             shell.settings_screen.page = ScrollHandle::new();
             window.focus(&shell.focus, cx);
         }
+        Act::Scope(repo) => {
+            pane.show_scope(repo.as_deref());
+            shell.settings_screen.page = ScrollHandle::new();
+            window.focus(&shell.focus, cx);
+        }
         Act::Set(key, value) => pane.set(key, value),
         Act::Type(key, text) => pane.type_text(key, &text),
         Act::Step(key, up) => pane.step(key, up),

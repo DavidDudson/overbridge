@@ -11,14 +11,14 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
     ControlId, SETTINGS_DISCARD, SETTINGS_DOWN, SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE,
     SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO, SETTINGS_RESET,
-    SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SEGMENT, SETTINGS_TOGGLE,
-    SETTINGS_UP,
+    SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SCOPE, SETTINGS_SEGMENT,
+    SETTINGS_TOGGLE, SETTINGS_UP,
 };
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, Origin, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice, SettingRow,
-    SettingsPane,
+    Control, DocLine, Origin, SETTINGS_GROUPS, ScopeChoice, SettingChoice, SettingRow,
+    SettingsPane, plain,
 };
 use serde_json::Value;
 
@@ -41,6 +41,8 @@ use crate::lucide::Lucide;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Act {
     Page(&'static str),
+    /// The "Settings for" switcher and the "Different in" links; none is every repo.
+    Scope(Option<String>),
     Set(&'static str, Value),
     Type(&'static str, String),
     Step(&'static str, bool),
@@ -70,7 +72,7 @@ fn space_px(steps: u16) -> gpui::Pixels {
 
 fn button(
     id: impl Into<gpui::ElementId>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     theme: &Theme,
     (control, act): (ControlId, Act),
     on_act: &OnAct,
@@ -82,58 +84,119 @@ fn button(
     })
 }
 
+fn nav_item(
+    id: SharedString,
+    label: SharedString,
+    (on, changed): (bool, usize),
+    theme: &Theme,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .justify_between()
+        .items_center()
+        .gap(space_px(space::S8))
+        .px(space_px(space::S12))
+        .py(space_px(space::S4))
+        .rounded(space_px(radius::CONTROL))
+        .when(on, |item| item.bg(paint(theme, Some(Token::Selected))))
+        .child(
+            ink(
+                theme,
+                text::LABEL,
+                if on { Token::InkBright } else { Token::Ink },
+            )
+            .min_w_0()
+            .truncate()
+            .child(label),
+        )
+        .when(changed > 0, |item| {
+            item.child(
+                ink(theme, text::CAPTION, Token::InkMuted)
+                    .flex_none()
+                    .child(format!("{changed} changed")),
+            )
+        })
+}
+
+fn heading(label: &'static str, theme: &Theme) -> Div {
+    ink(theme, text::CAPTION, Token::InkMuted)
+        .px(space_px(space::S12))
+        .py(space_px(space::S8))
+        .child(label)
+}
+
+fn scope_item(at: usize, choice: ScopeChoice, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
+    let label = choice
+        .repo
+        .as_deref()
+        .map_or_else(|| "All repos (global)".to_owned(), plain);
+    let on_act = Rc::clone(on_act);
+    let repo = choice.repo;
+
+    nav_item(
+        SharedString::from(format!("settings-scope-{at}")),
+        label.into(),
+        (choice.open, choice.changes),
+        theme,
+    )
+    .clickable(theme)
+    .on_press(SETTINGS_SCOPE, move |_, window, cx| {
+        on_act(Act::Scope(repo.clone()), window, cx);
+    })
+}
+
+/// The switcher is left out while no repo is known.
+fn switcher(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> Option<Div> {
+    let scopes = pane.scopes();
+
+    (scopes.len() > 1).then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .child(heading("Settings for", theme))
+            .children(
+                scopes
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, choice)| scope_item(at, choice, theme, on_act)),
+            )
+    })
+}
+
 fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
     let open = pane.page().id;
-    let groups = SETTINGS_GROUPS.iter().enumerate().map(|(group, name)| {
-        let pages = SETTINGS_PAGES
-            .iter()
-            .filter(move |page| page.group == group)
-            .map(|page| {
-                let on = page.id == open;
-                let changed = pane.unsaved_on(page);
-                let on_act = Rc::clone(on_act);
-                let id = page.id;
+    let listed = pane.pages();
+    let groups = SETTINGS_GROUPS
+        .iter()
+        .enumerate()
+        .filter(|(group, _)| listed.iter().any(|page| page.group == *group))
+        .map(|(group, name)| {
+            let pages = listed
+                .iter()
+                .filter(|page| page.group == group)
+                .map(|page| {
+                    let on_act = Rc::clone(on_act);
+                    let id = page.id;
 
-                div()
-                    .id(SharedString::from(format!("settings-page-{id}")))
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .px(space_px(space::S12))
-                    .py(space_px(space::S4))
-                    .rounded(space_px(radius::CONTROL))
-                    .when(on, |item| item.bg(paint(theme, Some(Token::Selected))))
-                    .child(
-                        ink(
-                            theme,
-                            text::LABEL,
-                            if on { Token::InkBright } else { Token::Ink },
-                        )
-                        .child(page.title),
+                    nav_item(
+                        SharedString::from(format!("settings-page-{id}")),
+                        page.title.into(),
+                        (id == open, pane.unsaved_on(page)),
+                        theme,
                     )
-                    .when(changed > 0, |item| {
-                        item.child(
-                            ink(theme, text::CAPTION, Token::InkMuted)
-                                .child(format!("{changed} changed")),
-                        )
-                    })
                     .clickable(theme)
                     .on_press(SETTINGS_PAGE, move |_, window, cx| {
                         on_act(Act::Page(id), window, cx);
                     })
-            });
+                });
 
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                ink(theme, text::CAPTION, Token::InkMuted)
-                    .px(space_px(space::S12))
-                    .py(space_px(space::S8))
-                    .child(*name),
-            )
-            .children(pages)
-    });
+            div()
+                .flex()
+                .flex_col()
+                .child(heading(name, theme))
+                .children(pages)
+        });
 
     div()
         .id("settings-nav")
@@ -144,6 +207,7 @@ fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
         .px(space_px(space::S8))
         .border_r_1()
         .border_color(paint(theme, Some(Token::Line)))
+        .children(switcher(pane, theme, on_act))
         .children(groups)
 }
 
@@ -308,10 +372,14 @@ impl gpui::RenderOnce for TextControl {
     }
 }
 
-fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -> Div {
     let key = row.setting.key;
     let line = div().flex().items_center().gap(space_px(space::S8));
-    let said = |text: &'static str| ink(theme, text::CAPTION, Token::InkMuted).child(text);
+    let said = |text: SharedString| ink(theme, text::CAPTION, Token::InkMuted).child(text);
+    let global = || match row.replaces.as_deref() {
+        None | Some("") => "Set for this repo".into(),
+        Some(value) => format!("Global is {value}").into(),
+    };
 
     let line = match row.origin {
         Origin::Config(at) => line
@@ -320,10 +388,7 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                     .xsmall()
                     .text_color(paint(theme, Some(Token::InkMuted))),
             )
-            .child(
-                ink(theme, text::CAPTION, Token::InkMuted)
-                    .child(format!("Set by config, line {at}")),
-            )
+            .child(said(format!("Set by config, line {at}").into()))
             .child(button(
                 SharedString::from(format!("settings-line-{key}")),
                 "Open",
@@ -331,16 +396,25 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                 (SETTINGS_OPEN_LINE, Act::Open(Some(at))),
                 on_act,
             )),
-        Origin::Env => line.child(said("Set by the environment")),
-        Origin::App if !row.changed => line.child(said("Set here")),
-        Origin::Default | Origin::App if row.changed => line.child(said("Not saved")),
-        Origin::Default | Origin::App => line.child(said("Default")),
+        Origin::Env => line.child(said("Set by the environment".into())),
+        Origin::Default | Origin::App | Origin::Global if row.changed => {
+            line.child(said("Not saved".into()))
+        }
+        Origin::App if repo.is_some() => line.child(said(global())),
+        Origin::App => line.child(said("Set here".into())),
+        Origin::Global => line.child(said("Same as global".into())),
+        Origin::Default => line.child(said("Default".into())),
+    };
+    let reset = if repo.is_some() {
+        "Reset to global"
+    } else {
+        "Reset to default"
     };
 
     line.when(row.can_reset, |line| {
         line.child(button(
             SharedString::from(format!("settings-reset-{key}")),
-            "Reset to default",
+            reset,
             theme,
             (SETTINGS_RESET, Act::Reset(key)),
             on_act,
@@ -348,7 +422,30 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
     })
 }
 
-fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+/// The repos that override a row, each a way into that repo.
+fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
+    let key = row.setting.key;
+
+    (!row.differs.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(space_px(space::S8))
+            .child(ink(theme, text::CAPTION, Token::InkMuted).child("Different in"))
+            .children(row.differs.iter().enumerate().map(|(at, other)| {
+                button(
+                    SharedString::from(format!("settings-differs-{key}-{at}")),
+                    format!("{}: {}", plain(&other.repo), other.value),
+                    theme,
+                    (SETTINGS_SCOPE, Act::Scope(Some(other.repo.clone()))),
+                    on_act,
+                )
+            }))
+    })
+}
+
+fn setting(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -> Div {
     let restart = row.restart.then_some("Takes effect after a restart.");
     let notes = row
         .note
@@ -363,6 +460,12 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
         .py(space_px(space::S16))
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
+        .when(row.replaces.is_some(), |setting| {
+            setting
+                .pl(space_px(space::S12))
+                .border_l_2()
+                .border_color(paint(theme, Some(Token::Focus)))
+        })
         .child(
             div()
                 .flex()
@@ -374,7 +477,8 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                 .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
         )
         .child(div().flex().child(control(row, theme, on_act)))
-        .child(source(row, theme, on_act).flex_wrap())
+        .child(source(row, repo, theme, on_act).flex_wrap())
+        .children(different(row, theme, on_act))
 }
 
 fn page(
@@ -427,12 +531,16 @@ fn page(
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(shown.detail))
                 .children(empty)
-                .children(rows.iter().map(|row| setting(row, theme, on_act))),
+                .children(
+                    rows.iter()
+                        .map(|row| setting(row, pane.scope(), theme, on_act)),
+                ),
         )
 }
 
 fn file(
     lines: Vec<DocLine>,
+    repo: Option<&str>,
     scroll: &ScrollHandle,
     theme: &Theme,
     on_act: &OnAct,
@@ -457,7 +565,12 @@ fn file(
         .border_l_1()
         .border_color(paint(theme, Some(Token::Line)))
         .child(ink(theme, text::HEADING, Token::InkBright).child("Values set"))
-        .child(ink(theme, text::CAPTION, Token::InkMuted).child("For every repo"))
+        .child(
+            ink(theme, text::CAPTION, Token::InkMuted).child(repo.map_or_else(
+                || "For every repo".to_owned(),
+                |repo| format!("Only what differs in {}", plain(repo)),
+            )),
+        )
         .child(div().flex().child(button(
             "settings-open-config",
             "Open config.yml",
@@ -495,15 +608,20 @@ fn save_bar(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> Div {
         .border_color(paint(theme, Some(Token::Line)))
         .child(ink(theme, text::LABEL, Token::Ink).child(said))
         .when(pane.has_errors(), |bar| {
-            bar.child(
-                ink(theme, text::LABEL, Token::StatusFailed)
-                    .child("Fix the marked values to save."),
-            )
+            bar.child(ink(theme, text::LABEL, Token::StatusFailed).child(
+                pane.error_elsewhere().map_or_else(
+                    || "Fix the marked values to save.".to_owned(),
+                    |repo| format!("Fix the marked values in {} to save.", plain(repo)),
+                ),
+            ))
         })
         .child(div().flex_1())
         .child(button(
             "settings-reset-all",
-            "Reset all to default",
+            pane.scope().map_or_else(
+                || "Reset all to default".to_owned(),
+                |repo| format!("Reset {} to global", plain(repo)),
+            ),
             theme,
             (SETTINGS_RESET_ALL, Act::ResetAll),
             on_act,
@@ -555,7 +673,13 @@ pub(crate) fn screen(
                 .child(nav(pane, theme, on_act))
                 .child(page(pane, scrolls.page, theme, on_act))
                 .when(beside, |body| {
-                    body.child(file(pane.document(), scrolls.file, theme, on_act))
+                    body.child(file(
+                        pane.document(),
+                        pane.scope(),
+                        scrolls.file,
+                        theme,
+                        on_act,
+                    ))
                 }),
         )
         .child(save_bar(pane, theme, on_act))

@@ -48,4 +48,38 @@ key ctrl+comma
 wait 800
 key ctrl+comma
 expect setting defaults.check-queue.heavy-max-parallel app 3
+expect setting-differs defaults.check-queue.stall-seconds api 30
+wait 1500
+
+# one repo: what it overrides, and the global values for the rest
+move 390 237
+click
+expect settings-scope api
+expect setting defaults.check-queue.stall-seconds app 30
+expect setting defaults.check-queue.heavy-max-parallel global 3
+wait 1500
+
+# an override saves under that repo only
+move 782 556
+click
+expect setting defaults.check-queue.heavy-max-parallel global 4
+expect settings-save on
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.check-queue.heavy-max-parallel app 4
+wait 1500
+
+# reset to global removes the repo's overrides
+move 1110 667
+click
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.check-queue.heavy-max-parallel global 3
+expect setting defaults.check-queue.stall-seconds global 90
+wait 1500
+
+move 433 209
+click
+expect settings-scope all
+expect setting defaults.check-queue.heavy-max-parallel app 3
 wait 2000

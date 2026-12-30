@@ -1,8 +1,9 @@
 //! The Settings screen: the settings read, the edits not saved yet and what a save sends. The renderer draws them.
+//! It shows every repo's global values, or one repo's: its `repos.<name>` overrides over the global ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource};
+use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig, Repos};
 use serde_json::{Value, json};
 
 use crate::call::ActionCall;
@@ -19,6 +20,8 @@ pub enum Origin {
     /// `config.yml` sets it on this line, so it cannot be edited here.
     Config(u32),
     Env,
+    /// The open repo does not override it.
+    Global,
 }
 
 impl Origin {
@@ -50,6 +53,42 @@ pub struct SettingRow {
     pub error: Option<String>,
     pub note: Option<String>,
     pub restart: bool,
+    /// When the open repo overrides it, the value for every repo that it replaces, as a field holds it.
+    pub replaces: Option<String>,
+    /// The repos that override it, listed while every repo is open.
+    pub differs: Vec<RepoValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoValue {
+    pub repo: String,
+    pub value: String,
+}
+
+/// One entry of the "Settings for" switcher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeChoice {
+    /// None is every repo.
+    pub repo: Option<String>,
+    /// How many keys the repo overrides.
+    pub changes: usize,
+    pub open: bool,
+}
+
+/// What an edit writes. A repo's key is spelled without `defaults.`, as `repos.<name>` takes it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Target {
+    repo: Option<String>,
+    key: String,
+}
+
+fn spelled(repo: Option<&str>, key: &str) -> Target {
+    let key = repo.map_or(key, |_| key.strip_prefix("defaults.").unwrap_or(key));
+
+    Target {
+        repo: repo.map(str::to_owned),
+        key: key.to_owned(),
+    }
 }
 
 impl SettingRow {
@@ -86,12 +125,18 @@ fn parsed(setting: &ConfigSetting) -> Value {
 /// None resets the key.
 type Edit = Option<Value>;
 
+/// A file view's values and their `config.yml` lines, by key path.
+type Set<'a> = BTreeMap<Vec<&'a str>, (Value, Option<u32>)>;
+
 #[derive(Debug)]
 pub struct SettingsPane {
     read: Slot<ConfigSettings>,
+    repos: Slot<Repos>,
     page: &'static str,
-    edits: BTreeMap<String, Edit>,
-    sending: Option<BTreeMap<String, Edit>>,
+    /// The repo the screen is open for; none is every repo.
+    scope: Option<String>,
+    edits: BTreeMap<Target, Edit>,
+    sending: Option<BTreeMap<Target, Edit>>,
     call: Option<ActionCall>,
     refused: Option<String>,
 }
@@ -100,7 +145,9 @@ impl Default for SettingsPane {
     fn default() -> Self {
         Self {
             read: Slot::default(),
+            repos: Slot::default(),
             page: FIRST_PAGE,
+            scope: None,
             edits: BTreeMap::new(),
             sending: None,
             call: None,
@@ -112,12 +159,17 @@ impl Default for SettingsPane {
 impl SettingsPane {
     #[must_use]
     pub fn view_keys(&self) -> Vec<ViewKey> {
-        vec![ViewKey::Settings]
+        vec![ViewKey::Settings, ViewKey::Repos]
     }
 
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         self.read.refresh(fetch, &ViewKey::Settings)
+    }
+
+    /// The registered repos, which the switcher lists. Returns whether to redraw.
+    pub fn refresh_repos(&mut self, fetch: &dyn Fetch) -> bool {
+        self.repos.refresh(fetch, &ViewKey::Repos)
     }
 
     #[must_use]
@@ -151,6 +203,89 @@ impl SettingsPane {
         }
     }
 
+    #[must_use]
+    pub fn scope(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
+
+    /// Opens every repo, or one. A page the repo cannot override gives way to the first it can.
+    pub fn show_scope(&mut self, repo: Option<&str>) {
+        self.scope = repo.map(str::to_owned);
+        let pages = self.pages();
+
+        if let Some(first) = pages.first()
+            && pages.iter().all(|page| page.id != self.page)
+        {
+            self.page = first.id;
+        }
+    }
+
+    /// The pages the nav lists: one repo has only those with a setting it may override.
+    #[must_use]
+    pub fn pages(&self) -> Vec<&'static Page> {
+        SETTINGS_PAGES
+            .iter()
+            .filter(|page| {
+                self.scope.is_none()
+                    || page
+                        .settings
+                        .iter()
+                        .any(|setting| self.entry(setting.key).is_some_and(|entry| entry.per_repo))
+            })
+            .collect()
+    }
+
+    fn repo_names(&self) -> BTreeSet<&str> {
+        let registered = self
+            .repos
+            .model()
+            .into_iter()
+            .flat_map(|model| &model.repos);
+        let overriding = self.read.model().into_iter().flat_map(|model| &model.repos);
+
+        registered
+            .map(|repo| repo.repo.as_str())
+            .chain(overriding.map(|repo| repo.name.as_str()))
+            .collect()
+    }
+
+    /// The keys `repo` overrides, with the edits not saved yet.
+    fn overrides(&self, repo: &str) -> BTreeSet<&str> {
+        let held = self
+            .repo_entries(repo)
+            .iter()
+            .map(|entry| entry.key.as_str());
+        let edited = self
+            .edits
+            .keys()
+            .filter(|target| target.repo.as_deref() == Some(repo))
+            .map(|target| target.key.as_str());
+
+        held.chain(edited)
+            .filter(|key| {
+                let target = spelled(Some(repo), key);
+                !matches!(self.edits.get(&target), Some(None))
+            })
+            .collect()
+    }
+
+    /// Every repo, then each one by name.
+    #[must_use]
+    pub fn scopes(&self) -> Vec<ScopeChoice> {
+        let every = ScopeChoice {
+            repo: None,
+            changes: 0,
+            open: self.scope.is_none(),
+        };
+        let repos = self.repo_names().into_iter().map(|name| ScopeChoice {
+            repo: Some(name.to_owned()),
+            changes: self.overrides(name).len(),
+            open: self.scope.as_deref() == Some(name),
+        });
+
+        std::iter::once(every).chain(repos).collect()
+    }
+
     fn entry(&self, key: &str) -> Option<&ConfigSetting> {
         self.read
             .model()?
@@ -159,11 +294,64 @@ impl SettingsPane {
             .find(|setting| setting.key == key)
     }
 
-    fn value(&self, key: &str) -> Value {
-        self.edits.get(key).map_or_else(
-            || self.entry(key).map_or(Value::Null, parsed),
-            |edit| edit.clone().unwrap_or(Value::Null),
+    fn repo_entries(&self, repo: &str) -> &[ConfigSetting] {
+        self.read
+            .model()
+            .and_then(|model| model.repos.iter().find(|held| held.name == repo))
+            .map_or(&[], |held| held.settings.as_slice())
+    }
+
+    /// What the files hold for exactly this repo and key.
+    fn held(&self, target: &Target) -> Option<&ConfigSetting> {
+        target.repo.as_deref().map_or_else(
+            || self.entry(&target.key),
+            |repo| {
+                self.repo_entries(repo)
+                    .iter()
+                    .find(|entry| entry.key == target.key)
+            },
         )
+    }
+
+    /// What a repo that does not override `repo_key` takes, with the edit for every repo not saved yet.
+    fn inherited(&self, repo_key: &str) -> Value {
+        self.read
+            .model()
+            .and_then(|model| {
+                model
+                    .settings
+                    .iter()
+                    .find(|entry| spelled(Some(""), &entry.key).key == repo_key)
+            })
+            .map_or(Value::Null, |entry| self.value(None, &entry.key))
+    }
+
+    /// What a key comes to in a scope, without that scope's own edit.
+    fn saved(&self, target: &Target) -> Value {
+        match (self.held(target), &target.repo) {
+            (Some(entry), _) => parsed(entry),
+            (None, Some(_)) => self.inherited(&target.key),
+            (None, None) => Value::Null,
+        }
+    }
+
+    fn value(&self, repo: Option<&str>, key: &str) -> Value {
+        let target = spelled(repo, key);
+
+        match (self.edits.get(&target), repo) {
+            (Some(Some(value)), _) => value.clone(),
+            (Some(None), Some(_)) => self.inherited(&target.key),
+            (Some(None), None) => Value::Null,
+            (None, _) => self.saved(&target),
+        }
+    }
+
+    fn origin(&self, target: &Target) -> Origin {
+        match (self.held(target), target.repo.as_deref()) {
+            (Some(entry), _) => Origin::of(entry),
+            (None, Some(_)) => Origin::Global,
+            (None, None) => Origin::Default,
+        }
     }
 
     fn setting(key: &str) -> Option<&'static Setting> {
@@ -173,7 +361,7 @@ impl SettingsPane {
             .find(|setting| setting.key == key)
     }
 
-    fn error_of(&self, setting: &Setting) -> Option<String> {
+    fn error_of(&self, repo: Option<&str>, setting: &Setting) -> Option<String> {
         let Control::Number {
             min,
             at_most,
@@ -183,48 +371,54 @@ impl SettingsPane {
         else {
             return None;
         };
-        let edited = self.edits.get(setting.key);
-        let value = self.value(setting.key);
+        let edited = self.edits.get(&spelled(repo, setting.key));
+        let value = self.value(repo, setting.key);
 
-        // A reset, and a key nothing sets, have nothing to check.
-        if matches!(edited, Some(None)) || (value.is_null() && (optional || edited.is_none())) {
+        // A reset to the default, and a key nothing sets, have nothing to check.
+        if (repo.is_none() && matches!(edited, Some(None)))
+            || (value.is_null() && (optional || edited.is_none()))
+        {
             return None;
         }
         let Some(number) = value.as_u64().filter(|number| *number >= min) else {
             return Some(format!("Use a whole number, {min} or more."));
         };
-        let limit = self.value(at_most?).as_u64()?;
+        let limit = self.value(repo, at_most?).as_u64()?;
 
         (number > limit)
             .then(|| format!("This can't be more than {limit}, your limit for commands at once."))
     }
 
-    /// Whether a save would write a value that is wrong, on its own or against its limit.
-    fn blocked(&self) -> bool {
-        SETTINGS_PAGES
-            .iter()
-            .flat_map(|page| page.settings)
-            .filter(|setting| {
-                let bound = match setting.control {
-                    Control::Number { at_most, .. } => at_most,
-                    Control::Toggle
-                    | Control::Segmented(_)
-                    | Control::Radio(_)
-                    | Control::Text
-                    | Control::List => None,
-                };
+    /// The first scope where a save would write a value that is wrong, on its own or against its limit.
+    fn blocked(&self) -> Option<&Target> {
+        self.edits.keys().find(|target| {
+            let repo = target.repo.as_deref();
 
-                self.edits.contains_key(setting.key)
-                    || bound.is_some_and(|key| self.edits.contains_key(key))
-            })
-            .any(|setting| self.error_of(setting).is_some())
+            SETTINGS_PAGES
+                .iter()
+                .flat_map(|page| page.settings)
+                .filter(|setting| {
+                    let bound = match setting.control {
+                        Control::Number { at_most, .. } => at_most,
+                        Control::Toggle
+                        | Control::Segmented(_)
+                        | Control::Radio(_)
+                        | Control::Text
+                        | Control::List => None,
+                    };
+                    let edited = |key| self.edits.contains_key(&spelled(repo, key));
+
+                    edited(setting.key) || bound.is_some_and(edited)
+                })
+                .any(|setting| self.error_of(repo, setting).is_some())
+        })
     }
 
     fn note_of(&self, setting: &Setting) -> Option<String> {
         let Control::Number { unit, .. } = setting.control else {
             return None;
         };
-        let number = self.value(setting.key).as_u64()?;
+        let number = self.value(self.scope(), setting.key).as_u64()?;
 
         match unit {
             "seconds" if number >= 60 => {
@@ -239,38 +433,69 @@ impl SettingsPane {
         }
     }
 
-    /// The open page's rows. A key the report lacks has none.
+    fn differs(&self, key: &str) -> Vec<RepoValue> {
+        if self.scope.is_some() {
+            return Vec::new();
+        }
+
+        self.repo_names()
+            .into_iter()
+            .filter(|repo| {
+                self.overrides(repo)
+                    .contains(spelled(Some(repo), key).key.as_str())
+            })
+            .map(|repo| RepoValue {
+                repo: repo.to_owned(),
+                value: text_of(&self.value(Some(repo), key)),
+            })
+            .collect()
+    }
+
+    /// The open page's rows. A key the report lacks has none, nor has one the open repo cannot override.
     #[must_use]
     pub fn rows(&self) -> Vec<SettingRow> {
+        let repo = self.scope();
+
         self.page()
             .settings
             .iter()
             .filter_map(|setting| {
-                let entry = self.entry(setting.key)?;
-                let origin = Origin::of(entry);
-                let edit = self.edits.get(setting.key);
+                let entry = self
+                    .entry(setting.key)
+                    .filter(|entry| repo.is_none() || entry.per_repo)?;
+                let target = spelled(repo, setting.key);
+                // the environment outranks what a repo would override
+                let origin = match (self.origin(&target), Origin::of(entry)) {
+                    (Origin::Global, Origin::Env) => Origin::Env,
+                    (origin, _) => origin,
+                };
+                let edit = self.edits.get(&target);
                 let can_reset =
                     !origin.locked() && edit.map_or(origin == Origin::App, Option::is_some);
+                let overridden = repo.is_some()
+                    && edit.map_or_else(|| self.held(&target).is_some(), Option::is_some);
 
                 Some(SettingRow {
                     setting,
-                    value: self.value(setting.key),
+                    value: self.value(repo, setting.key),
                     origin,
                     changed: edit.is_some(),
                     can_reset,
-                    error: self.error_of(setting),
+                    error: self.error_of(repo, setting),
                     note: self.note_of(setting),
                     restart: entry.restart,
+                    replaces: overridden.then(|| text_of(&self.value(None, setting.key))),
+                    differs: self.differs(setting.key),
                 })
             })
             .collect()
     }
 
-    fn put(&mut self, key: &str, edit: Edit) {
-        let Some(entry) = self.entry(key) else {
+    fn put(&mut self, target: Target, edit: Edit) {
+        if target.repo.is_none() && self.entry(&target.key).is_none() {
             return;
-        };
-        let origin = Origin::of(entry);
+        }
+        let origin = self.origin(&target);
 
         if origin.locked() {
             return;
@@ -279,22 +504,32 @@ impl SettingsPane {
         let in_flight = self
             .sending
             .as_ref()
-            .is_some_and(|sent| sent.contains_key(key));
+            .is_some_and(|sent| sent.contains_key(&target));
         let same = !in_flight
-            && edit
-                .as_ref()
-                .map_or_else(|| origin != Origin::App, |value| *value == parsed(entry));
+            && edit.as_ref().map_or_else(
+                || origin != Origin::App,
+                |value| *value == self.saved(&target),
+            );
 
         self.refused = None;
         if same {
-            self.edits.remove(key);
+            self.edits.remove(&target);
         } else {
-            self.edits.insert(key.to_owned(), edit);
+            self.edits.insert(target, edit);
         }
     }
 
+    fn put_open(&mut self, key: &str, edit: Edit) {
+        let repo = self.scope();
+
+        if repo.is_some() && !self.entry(key).is_some_and(|entry| entry.per_repo) {
+            return;
+        }
+        self.put(spelled(repo, key), edit);
+    }
+
     pub fn set(&mut self, key: &str, value: Value) {
-        self.put(key, Some(value));
+        self.put_open(key, Some(value));
     }
 
     /// What a number or text field now holds.
@@ -303,15 +538,15 @@ impl SettingsPane {
             return;
         };
         let Control::Number { optional, .. } = setting.control else {
-            return self.put(key, Some(Value::from(text)));
+            return self.put_open(key, Some(Value::from(text)));
         };
         let text = text.trim();
 
         match text.parse::<u64>() {
-            Ok(number) => self.put(key, Some(Value::from(number))),
-            Err(_) if text.is_empty() && optional => self.put(key, None),
+            Ok(number) => self.put_open(key, Some(Value::from(number))),
+            Err(_) if text.is_empty() && optional => self.put_open(key, None),
             // kept as typed, so the field shows it and says why it cannot be saved
-            Err(_) => self.put(key, Some(Value::from(text))),
+            Err(_) => self.put_open(key, Some(Value::from(text))),
         }
     }
 
@@ -321,11 +556,12 @@ impl SettingsPane {
         else {
             return;
         };
+        let repo = self.scope();
         // the default a reset brings back is not known here, so there is nothing to step from
-        if matches!(self.edits.get(key), Some(None)) {
+        if repo.is_none() && matches!(self.edits.get(&spelled(None, key)), Some(None)) {
             return;
         }
-        let next = match self.value(key).as_u64() {
+        let next = match self.value(repo, key).as_u64() {
             Some(number) if up => number.saturating_add(1),
             Some(number) => number.saturating_sub(1).max(min),
             None => min.max(1),
@@ -334,28 +570,39 @@ impl SettingsPane {
         self.set(key, Value::from(next));
     }
 
+    /// Back to the default, or in a repo back to the global value.
     pub fn reset(&mut self, key: &str) {
-        self.put(key, None);
+        self.put_open(key, None);
     }
 
     pub fn reset_page(&mut self) {
         for setting in self.page().settings {
-            self.put(setting.key, None);
+            self.put_open(setting.key, None);
         }
     }
 
-    /// Every value the app set, on any page or none.
+    /// Every value the app set in the open scope, on any page or none.
     pub fn reset_all(&mut self) {
-        let keys: Vec<String> = self.read.model().map_or_else(Vec::new, |model| {
-            model
-                .settings
-                .iter()
-                .map(|setting| setting.key.clone())
-                .collect()
-        });
+        let targets: Vec<Target> = self.scope.as_deref().map_or_else(
+            || {
+                self.read.model().map_or_else(Vec::new, |model| {
+                    model
+                        .settings
+                        .iter()
+                        .map(|setting| spelled(None, &setting.key))
+                        .collect()
+                })
+            },
+            |repo| {
+                self.overrides(repo)
+                    .into_iter()
+                    .map(|key| spelled(Some(repo), key))
+                    .collect()
+            },
+        );
 
-        for key in keys {
-            self.put(&key, None);
+        for target in targets {
+            self.put(target, None);
         }
     }
 
@@ -368,28 +615,39 @@ impl SettingsPane {
         self.refused = None;
     }
 
+    /// Across every scope.
     #[must_use]
     pub fn unsaved(&self) -> usize {
         self.edits.len()
     }
 
+    /// In the open scope.
     #[must_use]
     pub fn unsaved_on(&self, page: &Page) -> usize {
         page.settings
             .iter()
-            .filter(|setting| self.edits.contains_key(setting.key))
+            .filter(|setting| self.edits.contains_key(&spelled(self.scope(), setting.key)))
             .count()
     }
 
     #[must_use]
     pub fn can_save(&self) -> bool {
-        !self.edits.is_empty() && self.sending.is_none() && !self.blocked()
+        !self.edits.is_empty() && self.sending.is_none() && self.blocked().is_none()
     }
 
     /// Whether an edit's error holds the save back.
     #[must_use]
     pub fn has_errors(&self) -> bool {
+        self.blocked().is_some()
+    }
+
+    /// The repo whose error holds the save back, when it is not on screen.
+    #[must_use]
+    pub fn error_elsewhere(&self) -> Option<&str> {
         self.blocked()
+            .map(|target| target.repo.as_deref())
+            .filter(|repo| *repo != self.scope())
+            .map(|repo| repo.unwrap_or("all repos"))
     }
 
     pub fn save(&mut self) {
@@ -399,11 +657,16 @@ impl SettingsPane {
         let changes: Vec<Value> = self
             .edits
             .iter()
-            .map(|(key, edit)| {
-                edit.as_ref().map_or_else(
-                    || json!({"key": key}),
-                    |value| json!({"key": key, "value": value}),
-                )
+            .map(|(target, edit)| {
+                let repo = target.repo.as_ref().map(|repo| ("repo", json!(repo)));
+                let value = edit.as_ref().map(|value| ("value", value.clone()));
+
+                std::iter::once(("key", json!(target.key)))
+                    .chain(repo)
+                    .chain(value)
+                    .map(|(name, held)| (name.to_owned(), held))
+                    .collect::<serde_json::Map<_, _>>()
+                    .into()
             })
             .collect();
 
@@ -424,45 +687,63 @@ impl SettingsPane {
             self.refused = Some(plain(&why));
             return;
         }
-        for (key, edit) in sent {
-            if self.edits.get(&key) != Some(&edit) {
+        for (target, edit) in sent {
+            if self.edits.get(&target) != Some(&edit) {
                 continue;
             }
-            self.edits.remove(&key);
-            let entry = self
-                .read
-                .model_mut()
-                .and_then(|model| model.settings.iter_mut().find(|entry| entry.key == key));
-            if let Some(entry) = entry {
-                entry.source = match edit {
-                    Some(_) => ConfigSource::App,
-                    None => ConfigSource::Default,
-                };
-                entry.value = edit.unwrap_or(Value::Null).to_string();
+            self.edits.remove(&target);
+            if let Some(model) = self.read.model_mut() {
+                apply(model, &target, edit);
             }
         }
     }
 
-    /// The values that are set, nested as the file writes them, with the edits not saved yet.
+    fn every_set<'a>(&self, model: &'a ConfigSettings) -> Set<'a> {
+        model
+            .settings
+            .iter()
+            .filter(|entry| {
+                entry.source != ConfigSource::Default
+                    || self.edits.contains_key(&spelled(None, &entry.key))
+            })
+            .map(|entry| {
+                let path = entry.key.split('.').collect();
+                (path, (self.value(None, &entry.key), entry.line))
+            })
+            .collect()
+    }
+
+    fn repo_set<'a>(&'a self, repo: &'a str) -> Set<'a> {
+        self.overrides(repo)
+            .into_iter()
+            .map(|key| {
+                let target = spelled(Some(repo), key);
+                let held = self.held(&target);
+                let value = self.edits.get(&target).cloned().map_or_else(
+                    || held.map_or(Value::Null, parsed),
+                    |edit| edit.unwrap_or(Value::Null),
+                );
+                let path = ["repos", repo].into_iter().chain(key.split('.')).collect();
+                (path, (value, held.and_then(|entry| entry.line)))
+            })
+            .collect()
+    }
+
+    /// The values that are set, nested as the file writes them, with the edits not saved yet. One repo lists only
+    /// what it overrides.
     #[must_use]
     pub fn document(&self) -> Vec<DocLine> {
         let Some(model) = self.read.model() else {
             return Vec::new();
         };
-        let set: BTreeMap<&str, (Value, Option<u32>)> = model
-            .settings
-            .iter()
-            .filter(|entry| {
-                entry.source != ConfigSource::Default || self.edits.contains_key(&entry.key)
-            })
-            .map(|entry| (entry.key.as_str(), (self.value(&entry.key), entry.line)))
-            .filter(|(_, (value, _))| !value.is_null())
-            .collect();
+        let set = self
+            .scope()
+            .map_or_else(|| self.every_set(model), |repo| self.repo_set(repo));
         let mut above: Vec<&str> = Vec::new();
         let mut lines = Vec::new();
 
-        for (key, (value, line)) in set {
-            let mut parts: Vec<&str> = key.split('.').collect();
+        for (mut parts, (value, line)) in set.into_iter().filter(|(_, (value, _))| !value.is_null())
+        {
             let leaf = parts.pop().unwrap_or_default();
             let shared = above
                 .iter()
@@ -493,6 +774,48 @@ impl SettingsPane {
     }
 }
 
+/// Writes a saved edit into the read.
+fn apply(model: &mut ConfigSettings, target: &Target, edit: Edit) {
+    let Some(repo) = &target.repo else {
+        if let Some(entry) = model
+            .settings
+            .iter_mut()
+            .find(|entry| entry.key == target.key)
+        {
+            entry.source = match edit {
+                Some(_) => ConfigSource::App,
+                None => ConfigSource::Default,
+            };
+            entry.value = edit.unwrap_or(Value::Null).to_string();
+        }
+        return;
+    };
+    if !model.repos.iter().any(|held| held.name == *repo) {
+        model.repos.push(RepoConfig {
+            name: repo.clone(),
+            settings: Vec::new(),
+        });
+    }
+    let Some(settings) = model
+        .repos
+        .iter_mut()
+        .find(|held| held.name == *repo)
+        .map(|held| &mut held.settings)
+    else {
+        return;
+    };
+
+    settings.retain(|entry| entry.key != target.key);
+    settings.extend(edit.map(|value| ConfigSetting {
+        key: target.key.clone(),
+        value: value.to_string(),
+        source: ConfigSource::App,
+        line: None,
+        per_repo: true,
+        restart: false,
+    }));
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -515,6 +838,124 @@ mod tests {
 
     fn row(key: &str, value: &str, source: &str, line: Option<u32>) -> Value {
         json!({"key": key, "value": value, "source": source, "line": line, "perRepo": true, "restart": false})
+    }
+
+    fn repo_pane() -> SettingsPane {
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "settings": [
+            row(MAX, "12", "config", Some(3)),
+            row(HEAVY, "1", "default", None),
+            row(STALL, "90", "app", None),
+        ], "repos": [{"name": "web", "settings": [
+            row("check-queue.stall-seconds", "30", "app", None),
+        ]}]});
+        pane.refresh(&Body(body));
+        pane.show_scope(Some("web"));
+
+        pane
+    }
+
+    fn sent(pane: &mut SettingsPane) -> Option<String> {
+        pane.save();
+        pane.take_call().and_then(|call| {
+            call.args
+                .get("changes")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+    }
+
+    #[test]
+    fn an_override_saves_under_that_repo_only() {
+        let mut pane = repo_pane();
+
+        pane.type_text(HEAVY, "4");
+        let sent = sent(&mut pane);
+        pane.posted(Ok(()));
+
+        assert_eq!(
+            sent.as_deref(),
+            Some(r#"[{"key":"check-queue.heavy-max-parallel","repo":"web","value":4}]"#)
+        );
+        let here = row_of(&pane, HEAVY).map(|row| (row.value, row.replaces));
+        assert_eq!(here, Some((json!(4), Some("1".to_owned()))));
+        pane.show_scope(None);
+        let every = row_of(&pane, HEAVY).map(|row| row.value);
+        assert_eq!(every, Some(json!(1)));
+    }
+
+    #[test]
+    fn reset_to_global_removes_the_override() {
+        let mut pane = repo_pane();
+
+        pane.reset(STALL);
+        let sent = sent(&mut pane);
+        pane.posted(Ok(()));
+
+        assert_eq!(
+            sent.as_deref(),
+            Some(r#"[{"key":"check-queue.stall-seconds","repo":"web"}]"#)
+        );
+        let row = row_of(&pane, STALL).map(|row| (row.value, row.origin, row.replaces));
+        assert_eq!(row, Some((json!(90), Origin::Global, None)));
+    }
+
+    #[test]
+    fn a_repo_can_override_what_config_yml_sets_for_every_repo() {
+        let mut pane = repo_pane();
+
+        pane.step(MAX, false);
+
+        let row = row_of(&pane, MAX).map(|row| (row.origin, row.value));
+        assert_eq!(row, Some((Origin::Global, json!(11))));
+    }
+
+    #[test]
+    fn each_repo_counts_its_changes_and_every_repo_links_to_them() {
+        let mut pane = repo_pane();
+        pane.refresh_repos(&Body(json!({"repos": [
+            {"repo": "web", "state": "ready"},
+            {"repo": "api", "state": "ready"},
+        ]})));
+        pane.type_text(HEAVY, "4");
+
+        pane.show_scope(None);
+
+        let scopes: Vec<_> = pane
+            .scopes()
+            .into_iter()
+            .map(|scope| (scope.repo, scope.changes))
+            .collect();
+        assert_eq!(
+            scopes,
+            [
+                (None, 0),
+                (Some("api".to_owned()), 0),
+                (Some("web".to_owned()), 2)
+            ]
+        );
+        let differs = row_of(&pane, STALL).map(|row| row.differs);
+        assert_eq!(
+            differs,
+            Some(vec![RepoValue {
+                repo: "web".to_owned(),
+                value: "30".to_owned()
+            }])
+        );
+    }
+
+    #[test]
+    fn a_repo_lists_only_the_pages_and_values_it_overrides() {
+        let pane = repo_pane();
+
+        let pages: Vec<_> = pane.pages().into_iter().map(|page| page.id).collect();
+        let lines: Vec<_> = pane.document().into_iter().map(|line| line.text).collect();
+
+        assert_eq!(pages, ["check-queue"]);
+        assert_eq!(
+            lines,
+            ["repos:", "web:", "check-queue:", "stall-seconds: 30"]
+        );
     }
 
     fn pane() -> SettingsPane {
