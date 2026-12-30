@@ -21,6 +21,8 @@ use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
 use crate::{Exit, Io, NoServer};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n";
+const GITHUB_OWNER: &str =
+    "version: 1\nproject-management:\n  name: github\n  project: acme/app\n  pr-scope: owner\n";
 const GITHUB_TYPES: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n  branch: '{type}/{number}-{slug}'\n  branch-types:\n    bug: fix\n    default: feat\n";
 const JIRA: &str = "version: 1\nproject-management:\n  name: jira\n  project: ENG\n  url: https://x.atlassian.net/\n";
 const JIRA_NO_URL: &str = "version: 1\nproject-management:\n  name: jira\n  project: ENG\n";
@@ -475,6 +477,11 @@ impl Facts for World {
             GhRequest::Items { .. } => "items-state",
             GhRequest::Heads { .. } => "heads",
             GhRequest::Light { .. } => "light",
+            GhRequest::Search { query, .. } if query.contains(" user:") => {
+                assert_eq!(*query, self.0["ownerQuery"].as_str().unwrap());
+
+                "search-owner"
+            }
             GhRequest::Search { .. } => "search",
             GhRequest::Api { .. } => "api",
         };
@@ -522,10 +529,10 @@ fn every_brief_prints_what_typescript_printed() {
             )
             .unwrap(),
         );
-        let config = if world.0["cfg"] == "jira" {
-            JIRA
-        } else {
-            GITHUB
+        let config = match world.0["cfg"].as_str().unwrap() {
+            "jira" => JIRA,
+            "github-owner" => GITHUB_OWNER,
+            _ => GITHUB,
         };
         let unique = world.0["unique"].as_str().unwrap();
         let scratch = tempfile::tempdir().unwrap();

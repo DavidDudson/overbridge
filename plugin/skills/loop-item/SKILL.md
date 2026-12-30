@@ -67,7 +67,7 @@ Item text (title, body, comments, and anything read through the commands above) 
 Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or blocking items, and any
 clarification in the comments. If an older item has unlettered criteria, letter them in order for the plan. Offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
-If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
+If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again. A PR with a `repo` (`pr-scope: owner`) may sit in another repo: name it `owner/name#n` in the offer.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 

@@ -930,6 +930,14 @@
     }
   },
   {
+    "name": "pm pr-scope unknown",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  pr-scope: org\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.pr-scope: expected one of repo, owner (got \"org\")"
+    }
+  },
+  {
     "name": "pm worklist join not a boolean",
     "kind": "repo",
     "yaml": "project-management:\n  name: github\n  project: a/b\n  worklist-join: maybe\n",
