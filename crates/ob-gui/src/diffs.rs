@@ -357,6 +357,13 @@ impl Diffs {
         }
     }
 
+    /// The marks of the diff read for `workspace`.
+    pub(crate) fn risks(&self, workspace: &str) -> &[Risk] {
+        self.panes
+            .get(workspace)
+            .map_or(&[], |pane| pane.state().risks().items())
+    }
+
     /// False when the pane does not hold that code, which it then says.
     pub(crate) fn show_code(&mut self, workspace: &str, code: &CodeRef) -> bool {
         self.panes

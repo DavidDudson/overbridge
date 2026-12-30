@@ -10,7 +10,8 @@ use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
-    Overlay, PAD, Shell, artifacts_host, browser_host, docked_host, inbox_host, view_mode_host,
+    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, inbox_host,
+    view_mode_host,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -70,7 +71,7 @@ pub(super) fn shows(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     })
 }
 
-fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
+pub(super) fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
     drawn_sides(shell, ws)
         .into_iter()
         .any(|side| shell.diff_column.sides.of(side) == content)
@@ -158,7 +159,8 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Turns
         | Content::Artifacts
         | Content::Inbox
-        | Content::Tasks => None,
+        | Content::Tasks
+        | Content::KeyChanges => None,
     }
 }
 
@@ -213,7 +215,8 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Turns
             | Content::Artifacts
             | Content::Inbox
-            | Content::Tasks => None,
+            | Content::Tasks
+            | Content::KeyChanges => None,
         })
         .collect()
 }
@@ -360,7 +363,8 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Turns
         | Content::Artifacts
         | Content::Inbox
-        | Content::Tasks) => Button::new(id, content.label(), &shell.theme)
+        | Content::Tasks
+        | Content::KeyChanges) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_press(SPLIT_CONTENT, press)
@@ -464,6 +468,7 @@ pub(super) fn side_pane(
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
+        (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };
     if content == Content::Turns && !diff {

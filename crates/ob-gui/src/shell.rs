@@ -172,6 +172,8 @@ mod artifacts_host;
 mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "changes_host.rs"]
+mod changes_host;
 #[path = "chords_host.rs"]
 mod chords_host;
 #[path = "diff_header.rs"]
@@ -1291,6 +1293,7 @@ impl Shell {
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
+            .or_else(|| changes_host::wanted(self))
         else {
             self.diff_column.read = None;
             return;
@@ -1552,7 +1555,10 @@ impl Shell {
         loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+        if self.placement(workspace) == Placement::Hidden
+            && self.full_diff() != Some(workspace)
+            && changes_host::wanted(self).as_deref() != Some(workspace)
+        {
             return;
         }
         if self.over.peek.state.open(workspace).is_some()
@@ -2026,10 +2032,6 @@ impl Shell {
     }
 
     /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
-    #[expect(
-        dead_code,
-        reason = "the findings, key change and feedback panels are its callers"
-    )]
     pub(crate) fn show_code(
         &mut self,
         ws: &str,

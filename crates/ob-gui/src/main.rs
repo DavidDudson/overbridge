@@ -64,6 +64,8 @@ mod inbox_panel;
 mod inbox_panel_view;
 mod indicators;
 mod indicators_view;
+mod key_changes;
+mod key_changes_view;
 mod key_groups;
 mod kit;
 mod launch;

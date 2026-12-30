@@ -2,7 +2,7 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_INBOX,
-    SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
+    SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ pub(crate) enum Content {
     Artifacts,
     Inbox,
     Tasks,
+    KeyChanges,
 }
 
 impl Content {
@@ -32,10 +33,11 @@ impl Content {
             Self::Artifacts => SPLIT_ARTIFACTS,
             Self::Inbox => SPLIT_INBOX,
             Self::Tasks => SPLIT_TASKS,
+            Self::KeyChanges => SPLIT_KEY_CHANGES,
         }
     }
 
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -45,6 +47,7 @@ impl Content {
         Self::Artifacts,
         Self::Inbox,
         Self::Tasks,
+        Self::KeyChanges,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -58,6 +61,7 @@ impl Content {
             Self::Artifacts => "Artifacts",
             Self::Inbox => "Inbox",
             Self::Tasks => "Tasks",
+            Self::KeyChanges => "Key changes",
         }
     }
 }
