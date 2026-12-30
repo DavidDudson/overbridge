@@ -1454,6 +1454,96 @@
       ],
       "type": "object"
     },
+    "PerfSpawnRow": {
+      "description": "One kind of process start and how often it happened.",
+      "properties": {
+        "bucket": {
+          "description": "`overbridge`, `check`, `agent` or `other`.",
+          "type": "string"
+        },
+        "caller": {
+          "type": "string"
+        },
+        "perMin": {
+          "type": "number"
+        },
+        "program": {
+          "type": "string"
+        },
+        "word": {
+          "description": "The program's subcommand, where it is a known one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "program",
+        "caller",
+        "bucket",
+        "perMin"
+      ],
+      "type": "object"
+    },
+    "PerfSpawns": {
+      "description": "Processes started per minute. The series holds one value per bucket, `null` where nothing was recorded.",
+      "properties": {
+        "avg": {
+          "type": "number"
+        },
+        "from": {
+          "type": "number"
+        },
+        "lost": {
+          "default": 0,
+          "description": "Events the kernel dropped.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "now": {
+          "description": "The newest bucket with a record.",
+          "type": "number"
+        },
+        "peak": {
+          "type": "number"
+        },
+        "perMin": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "rows": {
+          "description": "The most frequent first.",
+          "items": {
+            "$ref": "#/$defs/PerfSpawnRow"
+          },
+          "type": "array"
+        },
+        "sitesOnly": {
+          "default": false,
+          "description": "Only overbridge's own spawns were counted.",
+          "type": "boolean"
+        },
+        "to": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "perMin",
+        "now",
+        "avg",
+        "peak",
+        "rows"
+      ],
+      "type": "object"
+    },
     "PerfSpentTrend": {
       "description": "One stage's time in the workspaces that ended, over every repo or one; a workspace that skipped it counts as none.",
       "properties": {
@@ -2377,6 +2467,16 @@
         "$ref": "#/$defs/PerfRepo"
       },
       "type": "array"
+    },
+    "spawns": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfSpawns"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "trends": {
       "anyOf": [

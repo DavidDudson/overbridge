@@ -538,6 +538,28 @@
             null
           ]
         },
+        "spawns": {
+          "from": 0,
+          "to": 1000,
+          "perMin": [
+            12.5,
+            null
+          ],
+          "now": 12.5,
+          "avg": 12.5,
+          "peak": 12.5,
+          "rows": [
+            {
+              "program": "git",
+              "word": "status",
+              "caller": "obd",
+              "bucket": "overbridge",
+              "perMin": 12.5
+            }
+          ],
+          "sitesOnly": true,
+          "lost": 3
+        },
         "calls": [
           {
             "id": "c2",
