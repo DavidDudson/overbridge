@@ -24,6 +24,7 @@ paths:
 - Deliver each posted comment of another author, bot or human, once: one inbox event per GitHub node id (`ob-watch` `comments.rs`, `obd` `pr_comments.rs`). Quote its text line by line under the line that says it is data. Read a PR's comments only after its `updatedAt` moved. Send it in a category that wakes and thaws nothing.
 - File each delivered comment on the PR's `review:<owner/name>#<n>` task, the one the review cause raises. Hold it in the ledger while the workspace has no record.
 - Nudge through the workspace's inbox. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
+- Never remove an idle `--local-dir` workspace: a revival loses the user's grant.
 - Thaw an iceboxed workspace only through the inbox: senders write an event and the `inbox-wake` effect alone thaws it. Which events thaw it is decided in `crates/ob-watch/src/wake.rs`. Delivering a task may still start the agent of one that is not iceboxed.
 - A paused workspace has a live trigger; one with a dead trigger is iceboxed. Derive which only through `IceboxReason::standing` in `ob-proto`, never from the reason string. A paused one still carries the stored `iceboxed` mark, and every rule that skips iceboxed workspaces covers it. Behind `next_major`, a dead trigger never wakes its workspace.
 - Every layer of a stack belongs to the workspace that claims any layer.

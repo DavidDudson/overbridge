@@ -86,11 +86,21 @@ fn local_access(
     LocalAccess {
         granted: !dirs.is_empty() && record.is_some_and(|(meta, ws)| is_local_dir(meta, ws)),
         dirs,
-        claude_config: vars
-            .get("CLAUDE_CONFIG_DIR")
-            .filter(|dir| !dir.is_empty())
-            .map_or_else(|| home.join(".claude"), PathBuf::from),
+        claude_config: claude_config(vars, home),
     }
+}
+
+fn tab_verdict(input: &hook::Input, vars: &dyn Vars, ctx: &OrchCtx, listed: &[String]) -> Verdict {
+    let config_dir = claude_config(vars, &ctx.home);
+
+    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir)
+        .map_or_else(|| orchestrator::check(input, ctx), Verdict::Block)
+}
+
+fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
+    vars.get("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| home.join(".claude"), PathBuf::from)
 }
 
 #[must_use]
@@ -123,7 +133,10 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
             native_allow,
             native_loaded: mcp_loaded(&meta, tab),
         };
-        let verdict = orchestrator::check(input, &ctx);
+        let listed = cfg
+            .as_ref()
+            .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
+        let verdict = tab_verdict(input, vars, &ctx, listed);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();

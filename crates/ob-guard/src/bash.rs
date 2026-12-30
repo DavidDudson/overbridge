@@ -412,7 +412,9 @@ fn files_a_request(piece: &str) -> bool {
     matches!(
         (words.next(), words.next()),
         (Some("overbridge" | "ob" | "ws"), Some("request"))
-    ) && !["<", ">", "`", "$("].iter().any(|run| piece.contains(run))
+    ) && !["<", ">", "|", "&", "`", "$("]
+        .iter()
+        .any(|run| piece.contains(run))
 }
 
 fn with_attached_value(token: &str) -> impl Iterator<Item = &str> {

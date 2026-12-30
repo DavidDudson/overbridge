@@ -379,10 +379,15 @@ fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
     }
 
     if tool == GLOB_TOOL
-        && let Some(pattern) =
-            string_field(ti, "pattern").filter(|path| path.starts_with(['~', '/']))
+        && let Some(pattern) = string_field(ti, "pattern")
     {
-        paths.push(pattern.to_owned());
+        if pattern.starts_with(['~', '/']) {
+            paths.push(pattern.to_owned());
+        } else if pattern.split('/').any(|part| part == "..") {
+            let base = string_field(ti, "path").unwrap_or(".");
+
+            paths.push(format!("{base}/{}", glob_base(pattern)));
+        }
     }
 
     paths

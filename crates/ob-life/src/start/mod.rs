@@ -565,13 +565,6 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             .filter(|held| held.is_object())
     });
 
-    if let Some(ws) = bound
-        .as_deref()
-        .filter(|_| flags.local_dir && claim.is_some())
-    {
-        return Err(Failure::say(new_only(ws)));
-    }
-
     if let Some((ws, claim)) = bound.as_deref().zip(claim) {
         let old = claim
             .get("branch")
@@ -581,6 +574,9 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             old.is_some_and(|name| name.starts_with(TASK_PREFIX)) && claim.get("pr").is_none();
 
         if old != Some(branch.as_str()) && (flags.here || task) {
+            if flags.local_dir {
+                return Err(Failure::say(new_only(ws)));
+            }
             rebind(ctx, (ws, repo), (id, &branch), claim)?;
 
             if flags.prompt.is_some_and(|text| !text.is_empty()) {
