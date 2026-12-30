@@ -42,6 +42,12 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
         .gap(px(f32::from(space::S8)))
         .h(px(f32::from(row)))
         .px(px(f32::from(space::S4)))
+        // First, so a header too narrow for the strip never cuts it.
+        .child(
+            div()
+                .flex_none()
+                .child(strip.eta.words(&TimeZone::system())),
+        )
         .children(strip.running.iter().map(|chip| {
             div()
                 .flex()
@@ -56,7 +62,7 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
                 ))
                 .child(
                     div()
-                        .min_w_0()
+                        .min_w(px(f32::from(size::CHECKS_NAME_MIN)))
                         .max_w(px(f32::from(size::CHECKS_NAME)))
                         .truncate()
                         .child(chip.name.clone()),
@@ -68,12 +74,7 @@ pub(crate) fn strip(strip: &Strip, row: u16, theme: &Theme, on_act: &OnAct) -> A
                 .flex_none()
                 .text_color(muted)
                 .child(format!("{} queued", strip.queued))
-        }))
-        .child(
-            div()
-                .flex_none()
-                .child(strip.eta.words(&TimeZone::system())),
-        );
+        }));
 
     if !strip.local {
         return body.into_any_element();
