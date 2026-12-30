@@ -220,9 +220,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             std::sync::Arc::new(move |key: &str| core.events().publish(key)),
         )
     };
-    // a count that cannot start is only a gap on the Perf tab
-    let spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root))
-        .inspect_err(|err| tracing::warn!(error = %err, "could not count process spawns"));
+    let _spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root));
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     // its own task: retrying a busy port must not delay serving
     let receiver = {
@@ -252,7 +250,6 @@ async fn main() -> anyhow::Result<ExitCode> {
     drop(gui_watch);
     // a shutdown inside the grace must still send the kill
     drop(old_panes.await);
-    drop(spawns_watch);
     Ok(ExitCode::SUCCESS)
 }
 

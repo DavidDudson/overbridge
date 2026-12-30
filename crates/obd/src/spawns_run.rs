@@ -121,15 +121,15 @@ fn run(meta: &Path, stop: &Receiver<()>) {
     }
 }
 
-/// Starts the counting thread; dropping the result stops it.
-///
-/// # Errors
-///
-/// Returns `Err` when the thread cannot start.
-pub fn start(meta: PathBuf) -> std::io::Result<Watch> {
+/// Starts the counting thread; dropping the result stops it. A thread that cannot start is logged
+/// and gives none, which is only a gap on the Perf tab.
+#[must_use]
+pub fn start(meta: PathBuf) -> Option<Watch> {
     let (sender, stop) = channel();
     thread::Builder::new()
         .name("spawns".to_owned())
-        .spawn(move || run(&meta, &stop))?;
-    Ok(Watch(sender))
+        .spawn(move || run(&meta, &stop))
+        .inspect_err(|err| tracing::warn!(error = %err, "could not count process spawns"))
+        .ok()?;
+    Some(Watch(sender))
 }
