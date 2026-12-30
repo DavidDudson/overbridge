@@ -60,6 +60,7 @@ pub mod pr_threads_run;
 mod prlist_files;
 pub mod prlist_run;
 pub mod prlist_store;
+mod registered;
 mod releases;
 pub mod session_route;
 pub mod session_run;
