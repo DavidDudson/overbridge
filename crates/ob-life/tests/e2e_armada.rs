@@ -919,6 +919,75 @@ fn a_pause_freezes_running_work_and_a_resume_thaws_only_that() -> Res<()> {
 }
 
 #[test]
+fn a_retried_removal_starts_the_paused_agent_the_first_one_could_not() -> Res<()> {
+    let server = server()?;
+    let deaf = FakeObd::serving(&[])?;
+    let world = fixture()?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(&world, &server, &["create", "epic", "--file", &list])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["pause", "epic"])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    // one the removal keeps, so it has to carry on
+    let path = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    state["workspaces"]["w-5"]["admin"] = serde_json::json!(true);
+    std::fs::write(&path, state.to_string())?;
+
+    let failed = run_next(&world, &deaf, &["rm", "epic", "--workspaces"])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    let before = server.typed().len();
+    let retried = run_next(&world, &server, &["rm", "epic", "--workspaces"])?;
+
+    let started: Vec<String> = server.typed()[before..]
+        .iter()
+        .map(|(path, _)| path.clone())
+        .collect();
+    assert_eq!(
+        (failed.code, retried.code, started),
+        (1, 0, vec!["/agent/ensure/w-5".to_owned()]),
+        "{}{}",
+        failed.err,
+        retried.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_resume_whose_agent_did_not_start_starts_it_on_the_next_pass() -> Res<()> {
+    let server = server()?;
+    let deaf = FakeObd::serving(&["/session/workspace/w-5/reap"])?;
+    let world = fixture()?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(&world, &server, &["create", "epic", "--file", &list])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["pause", "epic"])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["resume", "epic"])?;
+
+    let failed = run_next(&world, &deaf, &["tick", "epic"])?;
+    let before = server.typed().len();
+    let next = run_next(&world, &server, &["tick", "epic"])?;
+
+    let started: Vec<String> = server.typed()[before..]
+        .iter()
+        .map(|(path, _)| path.clone())
+        .collect();
+    assert_eq!(started, ["/agent/ensure/w-5"], "{}{}", failed.err, next.err);
+
+    Ok(())
+}
+
+#[test]
 fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
     let server = server()?;
     let world = fixture()?;

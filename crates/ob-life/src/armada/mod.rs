@@ -541,9 +541,13 @@ fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure
     let _held = tick::hold(ctx)?;
     let armada = store::read(ctx, name)?;
     let kept = if workspaces {
-        remove_members(ctx, name, &armada.items)?
+        // a pre-remove hook has no time limit, so the lock is renewed beside it
+        let lock = tick::lock_path(ctx);
+        tick::renewing(&lock, tick::HOLD_BEAT, || {
+            remove_members(ctx, name, &armada.items)
+        })?
     } else {
-        armada.items.clone()
+        armada.items
     };
 
     tick::release(ctx, name, &kept)?;
