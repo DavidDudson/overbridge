@@ -5,5 +5,5 @@ date = 2026-12-30
 
 [extra]
 group = "added"
-media = "demos/gui-findings-table-d105a0f7.mp4"
+media = "demos/gui-findings-table-6e038d71.mp4"
 +++
