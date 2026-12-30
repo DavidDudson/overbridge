@@ -204,6 +204,16 @@ fn a_second_click_mid_draft_continues_the_draft() {
 }
 
 #[test]
+fn a_click_on_a_returned_element_continues_its_comment() {
+    let mut pages = Pages::default();
+    comment(&mut pages, element("a", "Buy"), "x");
+    pages.probed("w", AT, 800, &read(None, true));
+    comment(&mut pages, element("a", "Buy"), "y");
+
+    assert_eq!(pages.set.of(&"w".to_owned()).len(), 1);
+}
+
+#[test]
 fn a_neighbour_standing_in_does_not_take_over_the_comment() {
     let neighbour = Element {
         mark: "n:button".to_owned(),

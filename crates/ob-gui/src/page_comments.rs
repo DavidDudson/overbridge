@@ -71,7 +71,10 @@ impl Pages {
             let seen = self.seen.get(&held.anchor.id);
             held.anchor.address == address
                 && seen.is_some_and(|seen| {
-                    seen.area.is_some() && seen.target.selector == element.selector
+                    let target = &seen.target;
+                    target.selector == element.selector
+                        && (seen.area.is_some()
+                            || (&target.mark, target.nth) == (&element.mark, element.nth))
                 })
         });
         let id = held.map_or_else(
