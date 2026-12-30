@@ -7,7 +7,7 @@ use ob_gui_api::{Face, Tallies, Token};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::{Feedback, FeedbackState, Inbox, TaskLeft, TaskStatus};
 
-use crate::lucide::Lucide;
+use crate::state_glyph::Glyph;
 
 pub(crate) const NOTHING: &str = "Nothing has been sent to this agent.";
 
@@ -31,12 +31,12 @@ impl Kind {
         }
     }
 
-    pub(crate) const fn icon(self) -> Lucide {
+    pub(crate) const fn glyph(self) -> Glyph {
         match self {
-            Self::Inbox => Lucide::Inbox,
-            Self::Tasks => Lucide::ListChecks,
-            Self::Criteria => Lucide::Target,
-            Self::Feedback => Lucide::MessageSquare,
+            Self::Inbox => Glyph::SignalFlag,
+            Self::Tasks => Glyph::Logbook,
+            Self::Criteria => Glyph::Caliper,
+            Self::Feedback => Glyph::ShipBell,
         }
     }
 
@@ -57,16 +57,18 @@ pub(crate) enum Mark {
     Open,
     Blocked,
     Stuck,
+    Failed,
     Done,
 }
 
 impl Mark {
-    pub(crate) const fn shape(self) -> Option<Lucide> {
+    pub(crate) const fn shape(self) -> Option<Glyph> {
         match self {
             Self::Nothing | Self::Open => None,
-            Self::Blocked => Some(Lucide::Hourglass),
-            Self::Stuck => Some(Lucide::OctagonAlert),
-            Self::Done => Some(Lucide::Check),
+            Self::Blocked => Some(Glyph::Crew),
+            Self::Stuck => Some(Glyph::Anchor),
+            Self::Failed => Some(Glyph::Gear),
+            Self::Done => Some(Glyph::Crate),
         }
     }
 
@@ -75,7 +77,7 @@ impl Mark {
             Self::Nothing => Token::InkMuted,
             Self::Open => Token::InkBright,
             Self::Blocked => Token::StatusAttention,
-            Self::Stuck => Token::StatusFailed,
+            Self::Stuck | Self::Failed => Token::StatusFailed,
             Self::Done => Token::StatusDone,
         }
     }
@@ -299,7 +301,7 @@ pub(crate) fn waits_on(status: &TaskStatus, ids: &[u64]) -> Option<String> {
 
 fn left_line(status: &TaskStatus, task: &TaskLeft) -> Line {
     let (mark, state) = match (task.failed, task.started) {
-        (true, _) => (Mark::Stuck, Some("failed".to_owned())),
+        (true, _) => (Mark::Failed, Some("failed".to_owned())),
         (false, true) => (Mark::Open, Some("in progress".to_owned())),
         (false, false) => (Mark::Open, None),
     };

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt-K lists the agent's tasks and Alt-U its inbox, each drawn with the ship and engineering icons."
+width = 1280
+height = 720
+video = "gui-task-icons-2fb08bb6.mp4"
+video_sha256 = "2fb08bb6fd97abdd4a467f02e5089d6b0ef951db8f3c05216e282c2ec209c9fd"
+poster = "gui-task-icons-30b64ca3.png"
+poster_sha256 = "30b64ca31357872a5e58666bbfaddb5ed33def367ea8b5ab7a5fd3fafb9929d9"

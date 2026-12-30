@@ -259,10 +259,11 @@ fn task_list(
     hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
 ) -> AnyElement {
     let cards = shell.controller.workspaces().cards();
-    let asking = cards
+    let activity = cards
         .iter()
-        .any(|card| card.ws == ws && card.activity == Activity::Waiting);
-    let model = tasks_panel::panel(shell.docked.tasks.of(ws), asking, Timestamp::now());
+        .find(|card| card.ws == ws)
+        .map_or(Activity::Away, |card| card.activity);
+    let model = tasks_panel::panel(shell.docked.tasks.of(ws), activity, Timestamp::now());
 
     tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
 }
