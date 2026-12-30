@@ -1,0 +1,14 @@
+# The keys and clicks of demos/gui-settings-search.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 2500
+key slash
+wait 1000
+type stall-seconds
+wait 3500
+# the + button of the row the search found
+move 782 350
+click
+wait 2000
+key ctrl+s
+wait 3000
