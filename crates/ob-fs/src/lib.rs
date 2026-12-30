@@ -9,6 +9,7 @@ mod cast;
 mod claude;
 pub mod closeness;
 mod error;
+mod gitdir;
 pub mod gui_focus;
 mod hex;
 pub mod inbox;
@@ -36,6 +37,7 @@ pub use cast::{
 };
 pub use claude::claude_project_folder;
 pub use error::{FsError, LockError};
+pub use gitdir::{bare_head_branch, git_index_path};
 pub use hex::hex;
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace, set_stale_aside};

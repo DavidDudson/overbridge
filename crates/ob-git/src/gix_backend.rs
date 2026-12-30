@@ -48,6 +48,20 @@ impl GixGit {
         Some(id.shorten_or_id().to_string())
     }
 
+    /// `origin`'s fetch URL, `url.*.insteadOf` rewrites applied.
+    #[must_use]
+    pub fn remote_url(&self, wt: &Path) -> Option<String> {
+        let repo = open(wt)?;
+        let remote = repo.find_remote("origin").ok()?;
+
+        Some(
+            remote
+                .url(gix::remote::Direction::Fetch)?
+                .to_bstring()
+                .to_string(),
+        )
+    }
+
     #[must_use]
     pub fn head_time_ms(&self, wt: &Path) -> Option<i64> {
         let repo = open(wt)?;

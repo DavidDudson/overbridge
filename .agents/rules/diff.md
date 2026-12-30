@@ -28,6 +28,8 @@ paths:
 - Run writes through the `git` CLI under a hard time limit (`CliGit`). Never write through gix.
 - A `GixGit` read returns `None` when gix cannot tell, and `Git` then asks the CLI.
 - Keep the guards against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fail-safe on a git error. A missing worktree gets a neutral answer.
+- In a clean-worktree check run `has_stash`, then `has_unpushed`, then `is_dirty`, so `git status` starts only when nothing cheaper decides. Never answer `is_dirty` from a cached read.
+- Read the index path and a bare repo's HEAD branch with `ob_fs::git_index_path` and `ob_fs::bare_head_branch`, asking git only on `None`; the hook takes no gix.
 - Pick the gix or CLI backend per operation in `Backends::BENCHMARKED`. Keep gix only when its p50 is at most half the CLI's (`cargo run --release -p ob-git --example bench -- <repo>`). Stay on the CLI for `has_unpushed`, `commits_past`, `is_dirty` and `changed_files`.
 - Add a case to `tests/it/parity.rs` for every gix read: build a fixture repo with the real CLI and assert the same literal answer from both backends.
 - Keep gix at `default-features = false, features = ["revision"]`.

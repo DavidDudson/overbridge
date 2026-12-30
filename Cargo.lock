@@ -6670,6 +6670,7 @@ dependencies = [
 name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-meter",
  "ob-proto",
  "ob-spawn",

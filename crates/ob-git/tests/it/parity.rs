@@ -495,3 +495,26 @@ fn a_switch_runs_a_hook_from_the_worktree_only_when_hooks_run(
 
     Ok(())
 }
+
+#[test]
+fn the_origin_url_is_rewritten_the_same_way() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["remote", "set-url", "origin", "short:o/app.git"])?;
+    fixture.git(&["config", "url.https://example.com/.insteadOf", "short:"])?;
+
+    for (name, backend) in backends() {
+        assert_eq!(
+            backend.remote_url(fixture.wt()).as_deref(),
+            Some("https://example.com/o/app.git"),
+            "{name} url"
+        );
+    }
+
+    fixture.git(&["remote", "remove", "origin"])?;
+
+    for (name, backend) in backends() {
+        assert_eq!(backend.remote_url(fixture.wt()), None, "{name} no origin");
+    }
+
+    Ok(())
+}

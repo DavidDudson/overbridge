@@ -102,6 +102,11 @@ fn report(repo: &Path) -> io::Result<()> {
         time(|| cli.has_stash(repo, &[])),
         Some(time(|| gix.has_stash(repo, &["main"]))),
     )?;
+    row(
+        "remote_url",
+        time(|| cli.remote_url(repo)),
+        Some(time(|| gix.remote_url(repo))),
+    )?;
     row("is_dirty", time(|| cli.is_dirty(repo)), None)?;
     row("changed_files", time(|| cli.changed_files(repo, 50)), None)?;
 

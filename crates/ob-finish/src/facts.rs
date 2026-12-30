@@ -158,9 +158,9 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         claims.iter().all(|claim| {
             let tree = self.tree(ws, &claim.repo);
 
-            !self.probe.is_dirty(&tree)
+            !self.probe.has_stash(&tree, claim.branch.as_deref())
                 && !self.probe.has_unpushed(&tree)
-                && !self.probe.has_stash(&tree, claim.branch.as_deref())
+                && !self.probe.is_dirty(&tree)
         })
     }
 
@@ -173,7 +173,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
                 return true;
             }
 
-            if self.probe.is_dirty(&tree) || self.probe.has_stash(&tree, claim.branch.as_deref()) {
+            if self.probe.has_stash(&tree, claim.branch.as_deref()) || self.probe.is_dirty(&tree) {
                 return false;
             }
 

@@ -304,14 +304,21 @@ impl<G: Git> DiffHost<G> {
             return self.diff_of(dir, None, &[rev]);
         }
 
-        let own = self.git.run(
-            dir,
-            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-            "",
-        )?;
+        let own = match ob_fs::git_index_path(dir) {
+            Some(path) => path,
+            None => PathBuf::from(
+                self.git
+                    .run(
+                        dir,
+                        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+                        "",
+                    )?
+                    .trim_end_matches('\n'),
+            ),
+        };
         let folder = tempfile::tempdir()?;
         let index = folder.path().join("index");
-        copy_index(Path::new(own.trim_end_matches('\n')), &index)?;
+        copy_index(&own, &index)?;
         self.git.run_indexed(
             dir,
             &index,
@@ -392,6 +399,10 @@ impl<G: Git> DiffHost<G> {
             .filter(|branch| !branch.is_empty());
         named.or_else(|| {
             let bare = self.root.join(".bare").join(format!("{repo}.git"));
+
+            if let Some(branch) = ob_fs::bare_head_branch(&bare) {
+                return Some(branch);
+            }
             self.git
                 .run(&bare, &["symbolic-ref", "--short", "HEAD"], "")
                 .ok()
