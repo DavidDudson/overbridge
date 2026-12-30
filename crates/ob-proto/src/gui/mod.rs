@@ -2614,6 +2614,9 @@ pub struct Armada {
     pub name: String,
     pub mode: ArmadaMode,
     pub paused: bool,
+    /// When it was created, so a removal can tell it from a later one of the same name.
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
     /// The key of the item to finish first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,

@@ -12,6 +12,15 @@
             "null"
           ]
         },
+        "createdAt": {
+          "description": "When it was created, so a removal can tell it from a later one of the same name.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "focus": {
           "description": "The key of the item to finish first.",
           "type": [
