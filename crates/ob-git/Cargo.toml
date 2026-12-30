@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-fs = { path = "../ob-fs" }
 gix.workspace = true
+ob-gitrun = { path = "../ob-gitrun" }
 ob-meter = { path = "../ob-meter" }
 ob-spawn = { path = "../ob-spawn" }
 rustix = { workspace = true, features = ["process"] }

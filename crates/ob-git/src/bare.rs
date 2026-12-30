@@ -3,8 +3,9 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
+
+use ob_gitrun::{Git as GitCall, GitRunError};
 
 use crate::{Backends, CliGit, Git, GitRead as _};
 
@@ -50,23 +51,27 @@ pub(crate) fn must(
         command: command.clone(),
         detail,
     };
-    let mut git = Command::new("git");
-    git.args(args);
+    let git = GitCall::new().args(args);
+    let git = match cwd {
+        Some(dir) => git.current_dir(dir),
+        None => git,
+    };
+    let done = git.run(limit).map_err(|fault| {
+        failed(match fault {
+            GitRunError::TimedOut => format!("git timed out after {}s", limit.as_secs()),
+            GitRunError::Start(_) | GitRunError::TooLarge(_) => fault.to_string(),
+        })
+    })?;
+    let stdout = done.stdout.trim();
 
-    if let Some(dir) = cwd {
-        git.current_dir(dir);
+    if done.ok {
+        return Ok(stdout.to_owned());
     }
-    let done = ob_spawn::capture(&mut git, limit).map_err(|fault| failed(fault.to_string()))?;
+    let stderr = done.stderr.trim();
 
-    if done.success {
-        return Ok(done.stdout);
-    }
-
-    Err(failed(if done.stderr.is_empty() {
-        done.stdout
-    } else {
-        done.stderr
-    }))
+    Err(failed(
+        if stderr.is_empty() { stdout } else { stderr }.to_owned(),
+    ))
 }
 
 /// `git -C <bare clone> args` under `limit`, trimmed stdout.

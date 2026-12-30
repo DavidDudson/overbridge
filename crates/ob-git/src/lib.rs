@@ -7,7 +7,6 @@ mod cli;
 mod dispatch;
 mod gix_backend;
 mod prune;
-mod run;
 mod scratch;
 mod switch;
 
@@ -18,8 +17,8 @@ pub use bare::{
 pub use cli::CliGit;
 pub use dispatch::{Backend, Backends, Git};
 pub use gix_backend::GixGit;
+pub use ob_gitrun::{Git as GitCall, GitBytes, GitOutput, GitRunError, git_text, run_git};
 pub use prune::Tracked;
-pub use run::{GitOutput, GitRunError, git_text, run_git};
 pub use scratch::{drop_scratch_trees, registered_worktrees, trusted_scratch_root};
 pub use switch::{Hooks, detach, fetch, fetch_pull_head, is_branch_name, switch_to};
 

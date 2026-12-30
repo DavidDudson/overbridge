@@ -5536,12 +5536,24 @@ version = "0.1.0-dev"
 dependencies = [
  "gix",
  "ob-fs",
+ "ob-gitrun",
  "ob-meter",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
  "rustix",
  "tempfile",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-gitrun"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-meter",
+ "ob-spawn",
+ "pretty_assertions",
+ "rustix",
  "thiserror 2.0.27",
 ]
 

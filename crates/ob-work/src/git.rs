@@ -72,6 +72,7 @@ pub(crate) fn run_out_within(dir: &Path, args: &[&str], limit: Duration) -> Out 
             stderr: output.stderr.trim().to_owned(),
         },
         Err(ob_git::GitRunError::Start(_)) => failed("git could not start".to_owned()),
+        Err(why @ ob_git::GitRunError::TooLarge(_)) => failed(why.to_string()),
         Err(ob_git::GitRunError::TimedOut) => {
             failed(format!("git timed out after {}s", limit.as_secs()))
         }
