@@ -29,6 +29,10 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
 
+## Settings
+
+The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value set in `config.yml` is read-only and opens the file at its line. The Check queue page is the first one built.
+
 ## Screensaver
 
 After 5 idle minutes the window is covered with a picture of your workspaces, each a craft at the planet for its stage. The moon button in the title bar, or **Start screensaver** in the command palette, shows it at once. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.

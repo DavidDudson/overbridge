@@ -32,6 +32,7 @@ pub(crate) struct TitleBar {
     on_screen: Option<OnScreen>,
     on_screensaver: Option<OnClick>,
     on_settings: Option<OnClick>,
+    settings_open: bool,
     on_help: Option<OnClick>,
     on_close_window: Option<OnClick>,
 }
@@ -47,6 +48,7 @@ impl TitleBar {
             on_screen: None,
             on_screensaver: None,
             on_settings: None,
+            settings_open: false,
             on_help: None,
             on_close_window: None,
         }
@@ -88,6 +90,11 @@ impl TitleBar {
         self
     }
 
+    pub(crate) const fn settings_open(mut self, open: bool) -> Self {
+        self.settings_open = open;
+        self
+    }
+
     pub(crate) fn on_help(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -120,14 +127,11 @@ impl RenderOnce for TitleBar {
                 None => button,
             }
         };
+        let open = self.settings_open;
         let settings = self.on_settings.map(|on_settings| {
-            button(
-                "title-settings",
-                Lucide::SlidersHorizontal,
-                "Settings",
-                TITLE_SETTINGS,
-                Some(on_settings),
-            )
+            IconButton::new("title-settings", Lucide::SlidersHorizontal, "Settings", &theme)
+                .on(open)
+                .on_press(TITLE_SETTINGS, on_settings)
         });
         let screensaver = self.on_screensaver.map(|on_screensaver| {
             div()

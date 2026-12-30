@@ -62,6 +62,7 @@ const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automatio
 const RELEASES: &str = include_str!("../../../proto/fixtures/gui/gui-releases.full.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
+const SETTINGS: &str = r#"{"file":"/srv/ob/config.yml","repos":[],"settings":[{"key":"defaults.check-queue.max-parallel","value":"8","source":"config","line":14,"perRepo":false,"restart":false},{"key":"defaults.check-queue.heavy-max-parallel","value":"2","source":"default","perRepo":false,"restart":false},{"key":"defaults.check-queue.max-load-percent","value":"150","source":"app","perRepo":false,"restart":false},{"key":"defaults.check-queue.stall-seconds","value":"90","source":"default","perRepo":false,"restart":false},{"key":"defaults.check-queue.timeout-seconds","value":"1800","source":"default","perRepo":false,"restart":false},{"key":"defaults.check-queue.wait-seconds","value":"600","source":"default","perRepo":false,"restart":false}]}"#;
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
@@ -114,6 +115,7 @@ struct Views {
     automation: Value,
     releases: Value,
     repos: Value,
+    settings: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -140,6 +142,7 @@ fn full() -> Views {
         automation: load(AUTOMATION),
         releases: load(RELEASES),
         repos: load(REPOS),
+        settings: load(SETTINGS),
     }
 }
 
@@ -830,6 +833,7 @@ fn serve(views: &Views) -> Table {
         put(path.to_owned(), &views.automation);
     }
     put("/view/releases".to_owned(), &views.releases);
+    put("/view/settings".to_owned(), &views.settings);
     put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
@@ -1287,6 +1291,7 @@ mod tests {
                 "/view/repos",
                 "/view/requests",
                 "/view/review",
+                "/view/settings",
                 "/view/sidebar",
                 "/view/stats",
                 "/view/tasks/ws1",

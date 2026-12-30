@@ -62,7 +62,8 @@ use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
+    is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
+    is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
     requests_refused, tab_move, under_agent,
@@ -172,6 +173,8 @@ mod artifacts_host;
 mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "settings_host.rs"]
+mod settings_host;
 #[path = "changes_host.rs"]
 mod changes_host;
 #[path = "chords_host.rs"]
@@ -520,6 +523,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     changelog: changelog_host::State,
+    settings_screen: settings_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
@@ -621,7 +625,6 @@ impl Shell {
         let daemon = request_daemon(&launch.settings);
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
-        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -650,7 +653,7 @@ impl Shell {
                 .theme_changes
                 .map(|changes| watch_themes(changes, cx)),
             requests,
-            proposals,
+            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
@@ -675,6 +678,7 @@ impl Shell {
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
+            settings_screen: settings_host::State::default(),
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
@@ -2730,6 +2734,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
+            Overlay::Tab(Tab::Settings) => Place::Settings,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if findings_host::focused(self) => Place::Findings,
@@ -2834,7 +2839,19 @@ impl Shell {
             .child(waiting)
             .child(self.needed_button(cx));
 
-        TitleBar::new(items, self.active_screen(), &self.theme)
+        let settings = select.clone();
+        // the gear is the lit one, so no screen's tab is
+        let active = if settings_host::open(self) {
+            usize::MAX
+        } else {
+            self.active_screen()
+        };
+
+        TitleBar::new(items, active, &self.theme)
+            .settings_open(settings_host::open(self))
+            .on_settings(move |_, window, cx| {
+                let _gone = settings.update(cx, |shell, cx| settings_host::toggle(shell, window, cx));
+            })
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
@@ -3540,6 +3557,7 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
+            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }
@@ -4382,6 +4400,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
+            Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -5458,6 +5477,10 @@ impl Shell {
             self.toggle_turns(window, cx);
         } else if is_toggle_perf(event) {
             self.toggle_tab(Tab::Perf, window, cx);
+        } else if is_settings(event) {
+            settings_host::toggle(self, window, cx);
+        } else if settings_host::open(self) && is_save(event) {
+            settings_host::save(self, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }

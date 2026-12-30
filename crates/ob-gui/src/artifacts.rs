@@ -146,6 +146,7 @@ impl Model {
             | ViewKey::Checkout(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Releases
+            | ViewKey::Settings
             | ViewKey::Repos
             | ViewKey::Departures => false,
         }

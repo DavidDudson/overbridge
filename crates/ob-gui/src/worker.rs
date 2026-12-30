@@ -275,6 +275,7 @@ impl Worker {
                     && self.stale(ViewKey::Artifacts(None))
                     && self.stale(ViewKey::Automation(String::new()))
                     && self.stale(ViewKey::Releases)
+                    && self.stale(ViewKey::Settings)
                     && self.stale(ViewKey::Departures)
                     && self.read_all()
                     && self.checks_stale(true)
@@ -298,6 +299,7 @@ impl Worker {
                             | ViewKey::Repos
                             | ViewKey::Automation(_)
                             | ViewKey::Releases
+                            | ViewKey::Settings
                             | ViewKey::FinishedSummary(_)
                             | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)

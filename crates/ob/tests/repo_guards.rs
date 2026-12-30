@@ -282,6 +282,11 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
         "the library button, its handler wrapped to record",
     ),
     (
+        "ob-gui/src/controls/radio_group.rs",
+        1,
+        "the library radio, its handler wrapped to record",
+    ),
+    (
         "ob-gui/src/controls/segmented_control.rs",
         1,
         "the library group, its handler wrapped to record",

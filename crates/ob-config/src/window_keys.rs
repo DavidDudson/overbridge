@@ -36,6 +36,7 @@ pub(crate) const PRESSABLE: &[(&str, &str)] = &[
     ("alt-o", "Artifacts"),
     ("alt-k", "Tasks"),
     ("alt-u", "Inbox"),
+    ("ctrl-,", "Settings"),
 ];
 
 /// Taken by the window or its terminal, but not something a `press` names.
@@ -108,9 +109,9 @@ pub(crate) fn window_owner(chord: &str) -> Option<&'static str> {
     owner_under(chord, ob_channel::next_major())
 }
 
-/// Alt-K and Alt-U became the window's after configs could bind them, so only the next major takes them back.
+/// Alt-K, Alt-U and Ctrl-, became the window's after configs could bind them, so only the next major takes them back.
 fn owner_under(chord: &str, next_major: bool) -> Option<&'static str> {
-    if matches!(chord, "alt-k" | "alt-u") && !next_major {
+    if matches!(chord, "alt-k" | "alt-u" | "ctrl-,") && !next_major {
         return None;
     }
     let owned = |name: &str| {
@@ -186,10 +187,14 @@ mod tests {
 
     #[test]
     fn only_the_next_major_takes_a_panel_key_from_a_binding() {
-        let owners = ["alt-k", "alt-u"]
+        let owners = ["alt-k", "alt-u", "ctrl-,"]
             .map(|chord| [false, true].map(|next_major| owner_under(chord, next_major)));
 
-        assert_eq!(owners, [[None, Some("Tasks")], [None, Some("Inbox")]]);
+        assert_eq!(owners, [
+                [None, Some("Tasks")],
+                [None, Some("Inbox")],
+                [None, Some("Settings")],
+            ]);
     }
 
     #[test]
@@ -210,6 +215,6 @@ mod tests {
             .filter(|key| PRESSABLE.iter().all(|(chord, _)| chord != *key))
             .collect();
 
-        assert_eq!((listed.len(), free), (26, Vec::new()));
+        assert_eq!((listed.len(), free), (27, Vec::new()));
     }
 }

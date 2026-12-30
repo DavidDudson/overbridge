@@ -57,6 +57,15 @@ pub struct ActionCall {
 }
 
 impl ActionCall {
+    /// `changes` is the batch `settings-save` takes: each a key, with no value for a reset.
+    #[must_use]
+    pub fn settings_save(changes: &Value) -> Self {
+        Self::new(
+            Action::SettingsSave,
+            [("changes", Value::from(changes.to_string()))],
+        )
+    }
+
     #[must_use]
     pub fn thread_reply(thread: &str, body: &str) -> Self {
         Self::new(

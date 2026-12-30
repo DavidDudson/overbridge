@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
 use crate::error::ConfigError;
 use crate::layering::overlay;
+use crate::repo::{CHECK_QUEUE_KEYS, default_config};
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
 use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
@@ -36,6 +37,18 @@ fn settable<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>
         }
         _ => out.push((path.to_owned(), value)),
     }
+}
+
+fn camel(name: &str) -> String {
+    let mut words = name.split('-');
+    let first = words.next().unwrap_or_default().to_owned();
+
+    words.fold(first, |mut joined, word| {
+        let mut letters = word.chars();
+        joined.extend(letters.next().map(|letter| letter.to_ascii_uppercase()));
+        joined.extend(letters);
+        joined
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -215,6 +228,29 @@ impl Files<'_> {
         self.listed(None, merged.as_ref())
     }
 
+    /// Each plain `check-queue` key no file sets, so the Settings screen shows what it is without one. Null has none.
+    fn queue_defaults(&self, set: &[SettingEntry]) -> Vec<SettingEntry> {
+        let defaults = default_config();
+
+        CHECK_QUEUE_KEYS
+            .iter()
+            .filter_map(|name| {
+                let plain = format!("check-queue.{name}");
+                let key = format!("defaults.{plain}");
+                let value = defaults["checkQueue"]
+                    .get(camel(name))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                let listed = set
+                    .iter()
+                    .any(|entry| entry.key == key || entry.key == plain);
+
+                (!listed && !value.is_array() && !value.is_object())
+                    .then(|| self.entry(key, value, SettingSource::Default, None))
+            })
+            .collect()
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -285,6 +321,7 @@ pub fn read_settings(
     };
     let mut settings = files.section_settings(env);
     settings.extend(files.other_settings());
+    settings.extend(files.queue_defaults(&settings));
 
     Ok(SettingsReport {
         file,

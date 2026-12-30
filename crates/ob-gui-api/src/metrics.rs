@@ -279,6 +279,14 @@ pub mod perf_graph {
     pub const DASH: f32 = 5.0;
 }
 
+pub mod settings {
+    pub const NAV: f32 = 236.0;
+    pub const PAGE_MAX: f32 = 820.0;
+    pub const PAGE_MIN: f32 = 400.0;
+    pub const SIDE: f32 = 280.0;
+    pub const BAR: f32 = 48.0;
+}
+
 pub mod running {
     pub const APP_MIN: f32 = 120.0;
     pub const SAID_MAX: f32 = 120.0;
